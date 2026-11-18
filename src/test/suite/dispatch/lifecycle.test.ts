@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { Issue } from '../../../backend/types';
+import { Issue, IssueChanges } from '../../../backend/types';
 import {
   LABEL_CLEANUP_PENDING,
   LABEL_MERGING,
@@ -47,6 +47,18 @@ class CountingBackend extends FakeIssueBackend {
     this.log(`setMetadata ${key}`);
     await super.setMetadata(id, key, value);
   }
+  /** bw-kmvu: a transition is one `update`; its labels and keys are one log entry however the fake applies them. */
+  async update(id: string, changes: IssueChanges): Promise<void> {
+    const add = (changes.addLabels ?? []).map((l) => `+${l}`);
+    const remove = (changes.removeLabels ?? []).map((l) => `-${l}`);
+    this.log(`update ${[...add, ...remove, ...Object.keys(changes.metadata ?? {}), ...(changes.unsetMetadata ?? []).map((k) => `unset:${k}`)].join(' ')}`);
+    this.depth++;
+    try {
+      await super.update(id, changes);
+    } finally {
+      this.depth--;
+    }
+  }
 }
 
 const STATES: readonly DispatchState[] = [
@@ -75,16 +87,12 @@ suite('dispatch lifecycle transitions (bw-bbjt)', () => {
   });
 
   for (const [from, to] of legal) {
-    test(`legal ${from ?? 'none'} -> ${to ?? 'none'}: metadata first, then exactly one label write, ending with only the new label`, async () => {
+    test(`legal ${from ?? 'none'} -> ${to ?? 'none'}: the metadata and the label change are exactly one update, ending with only the new label`, async () => {
       const backend = new CountingBackend();
       backend.seed(bead(from === null ? [] : [from]));
       await transition(backend, 'bw-t', { from, to, metadata: { note: 'x' } });
 
-      assert.strictEqual(backend.writes[0], 'setMetadata note', 'metadata is written before the label');
-      const labelWrites = backend.writes.slice(1);
-      assert.strictEqual(labelWrites.length, 1, `one label write, got ${JSON.stringify(labelWrites)}`);
-      const expected = to === null ? [`removeLabel ${from}`] : [`relabel ${to} <- ${from ?? ''}`];
-      assert.deepStrictEqual(labelWrites, expected);
+      assert.deepStrictEqual(backend.writes, [`update ${[...(to === null ? [] : [`+${to}`]), ...(from === null ? [] : [`-${from}`]), 'note'].join(' ')}`]);
       assert.deepStrictEqual((await backend.show('bw-t')).labels, to === null ? [] : [to]);
     });
   }
@@ -93,7 +101,7 @@ suite('dispatch lifecycle transitions (bw-bbjt)', () => {
     const backend = new CountingBackend();
     backend.seed(bead([LABEL_RUNNING, LABEL_VERIFYING]));
     await transition(backend, 'bw-t', { from: [LABEL_RUNNING, LABEL_VERIFYING], to: LABEL_WAITING });
-    assert.deepStrictEqual(backend.writes, [`relabel ${LABEL_WAITING} <- ${LABEL_RUNNING},${LABEL_VERIFYING}`]);
+    assert.deepStrictEqual(backend.writes, [`update +${LABEL_WAITING} -${LABEL_RUNNING} -${LABEL_VERIFYING}`]);
     assert.deepStrictEqual((await backend.show('bw-t')).labels, [LABEL_WAITING]);
   });
 
@@ -121,20 +129,20 @@ suite('dispatch lifecycle transitions (bw-bbjt)', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('markWaiting writes waiting_reason, then the label in one relabel', async () => {
+  test('markWaiting writes the reason, the extras and the label in one update', async () => {
     const backend = new CountingBackend();
     backend.seed(bead([LABEL_MERGING]));
     await markWaiting(backend, 'bw-t', 'conflict', [LABEL_MERGING], { failure_reason: 'why' });
-    assert.deepStrictEqual(backend.writes, ['setMetadata failure_reason', `setMetadata ${META_WAITING_REASON}`, `relabel ${LABEL_WAITING} <- ${LABEL_MERGING}`]);
+    assert.deepStrictEqual(backend.writes, [`update +${LABEL_WAITING} -${LABEL_MERGING} failure_reason ${META_WAITING_REASON}`]);
   });
 
   test('markCleanupPending stamps merged_commit only when it differs, then adds the label', async () => {
     const backend = new CountingBackend();
     backend.seed(bead([]));
     await markCleanupPending(backend, 'bw-t', 'abc', undefined);
-    assert.deepStrictEqual(backend.writes, [`setMetadata ${META_MERGED_COMMIT}`, `relabel ${LABEL_CLEANUP_PENDING} <- `]);
+    assert.deepStrictEqual(backend.writes, [`update +${LABEL_CLEANUP_PENDING} ${META_MERGED_COMMIT}`]);
     backend.writes.length = 0;
     await markCleanupPending(backend, 'bw-t', 'abc', 'abc');
-    assert.deepStrictEqual(backend.writes, [`relabel ${LABEL_CLEANUP_PENDING} <- `]);
+    assert.deepStrictEqual(backend.writes, [`update +${LABEL_CLEANUP_PENDING}`]);
   });
 });

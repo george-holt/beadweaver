@@ -415,19 +415,17 @@ suite('Launcher.launch', () => {
     failed.terminals.failOpen = true;
     await assert.rejects(failed.launcher.launch('bw-b'));
     assert.strictEqual(failed.backend.beads[0].metadata?.[META_SLING], undefined);
-    assert.deepStrictEqual(failed.backend.metaWrites.filter((w) => w.endsWith('dispatch_sling')), []);
+    // bw-kmvu: the record goes in with the claim, so a failed launch wrote it and then took it back out.
+    assert.deepStrictEqual(failed.backend.metaWrites.filter((w) => w.endsWith('dispatch_sling')), ['bw-b dispatch_sling', 'bw-b unset dispatch_sling']);
   });
 
-  test('a record that cannot be written or does not read back does not undo the launch, and is reported', async () => {
-    for (const mode of ['failSet', 'dropSet'] as const) {
-      const { backend, terminals, launcher } = setup([bead('bw-a')]);
-      backend[mode] = true;
-      const result = await launcher.launch('bw-a');
-      assert.strictEqual(result.launched, true);
-      assert.match((result as { recordError?: string }).recordError ?? '', /dispatch_sling/);
-      assert.strictEqual(terminals.opened.length, 1);
-      assert.ok(backend.beads[0].labels?.includes('dispatch-running'));
-    }
+  test('a sling record that cannot be written fails the claim (it is one write with the label) and rolls everything back', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-a')]);
+    backend.failSet = true;
+    await assert.rejects(launcher.launch('bw-a'), /metadata write refused/);
+    assert.strictEqual(terminals.opened.length, 0, 'no session was opened');
+    assert.deepStrictEqual([backend.beads[0].status, backend.beads[0].labels], ['open', []]);
+    assert.strictEqual(backend.beads[0].metadata?.[META_SLING], undefined);
   });
 
   test('launches an eligible bead with no metadata.footprint: label written, then session started running /bw-dispatch', async () => {
@@ -735,7 +733,7 @@ suite('Launcher.launch', () => {
     const { backend, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(backend.updates.filter((u) => u.includes('addLabels')), [
-      `bw-a addLabels,metadata,status ${[META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, 'git_branch', 'git_worktree_path'].sort().join(',')}`,
+      `bw-a addLabels,metadata,status ${[META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, 'git_branch', 'git_worktree_path'].sort().join(',')}`,
     ]);
     const b = backend.beads[0];
     assert.deepStrictEqual([b.status, b.labels], ['in_progress', ['dispatch-running']]);
@@ -1754,7 +1752,7 @@ suite('Launcher: guards and rollbacks pinned by mutation testing (bw-jztx.5)', (
       backend.unsetMetadata = async () => {
         throw new Error('meta locked');
       };
-      await assert.rejects(launcher.launch('bw-a'), exactly('status refused (rollback incomplete: label: label locked; metadata dispatch_wait_reason: meta locked)'));
+      await assert.rejects(launcher.launch('bw-a'), exactly('status refused (rollback incomplete: label: label locked; metadata dispatch_wait_reason: meta locked; metadata dispatch_sling: meta locked)'));
     });
   });
 

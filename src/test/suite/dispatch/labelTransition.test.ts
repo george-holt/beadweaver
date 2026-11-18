@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { Issue } from '../../../backend/types';
+import { Issue, IssueChanges } from '../../../backend/types';
 import { isDispatchLabel } from '../../../dispatch/conventions';
 import { retryFailedVerify } from '../../../dispatch/retry';
 import { verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
@@ -32,6 +32,30 @@ class RecordingBackend extends FakeIssueBackend {
   async removeLabel(id: string, label: string): Promise<void> {
     await super.removeLabel(id, label);
     this.settle(id, `remove ${label}`);
+  }
+
+  /** bw-kmvu: a transition is one `bd update`; a read can only see it before or after, never between its parts. */
+  async update(id: string, changes: IssueChanges): Promise<void> {
+    const add = changes.addLabels ?? [];
+    const remove = changes.removeLabels ?? [];
+    for (const [key, value] of Object.entries(changes.metadata ?? {})) {
+      await super.setMetadata(id, key, value);
+    }
+    for (const key of changes.unsetMetadata ?? []) {
+      await super.unsetMetadata(id, key);
+    }
+    for (const l of add) {
+      await super.addLabel(id, l);
+    }
+    for (const l of remove) {
+      await super.removeLabel(id, l);
+    }
+    if (changes.status !== undefined) {
+      await super.setStatus(id, changes.status);
+    }
+    if (add.length > 0 || remove.length > 0) {
+      this.settle(id, `relabel +${add.join(' +')} -${remove.join(' -')}`);
+    }
   }
 
   async relabel(id: string, add: string, remove: readonly string[]): Promise<void> {

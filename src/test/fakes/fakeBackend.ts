@@ -119,6 +119,9 @@ export class FakeIssueBackend implements IssueBackend {
     for (const label of changes.removeLabels ?? []) {
       await this.removeLabel(id, label);
     }
+    for (const key of changes.unsetMetadata ?? []) {
+      await this.unsetMetadata(id, key);
+    }
     if (changes.status !== undefined) {
       await this.setStatus(id, changes.status);
     }

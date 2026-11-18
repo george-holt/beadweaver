@@ -15,6 +15,8 @@ export interface IssueChanges {
   removeLabels?: readonly string[];
   status?: string;
   metadata?: Readonly<Record<string, string>>;
+  /** Keys dropped in the same write (`--unset-metadata`), so a transition never needs a second write to clear a stale key. */
+  unsetMetadata?: readonly string[];
 }
 
 export interface CreateIssueInput {

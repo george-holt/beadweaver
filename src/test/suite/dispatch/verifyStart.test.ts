@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Issue } from '../../../backend/types';
+import { Issue, IssueChanges } from '../../../backend/types';
 import { isDispatchLabel } from '../../../dispatch/conventions';
 import { reconcileBead } from '../../../dispatch/reconcile';
 import { CLAIM_DIR_NAME, readVerifyClaim, verifyClaimFile, writeVerifyClaim } from '../../../dispatch/verifyClaimFile';
@@ -26,6 +26,14 @@ class RecordingBackend extends FakeIssueBackend {
   async relabel(id: string, add: string, remove: readonly string[]): Promise<void> {
     await super.relabel(id, add, remove);
     this.writes.push(`relabel +${add} -${remove.join(' -')}`);
+  }
+
+  /** bw-kmvu: a whole `update` is one logged write, however the fake applies it. */
+  async update(id: string, changes: IssueChanges): Promise<void> {
+    const before = this.writes.length;
+    await super.update(id, changes);
+    this.writes.length = before;
+    this.writes.push(`update +${(changes.addLabels ?? []).join(' +')} -${(changes.removeLabels ?? []).join(' -')} {${Object.keys(changes.metadata ?? {}).sort().join(',')}}`);
   }
 }
 
@@ -64,10 +72,8 @@ suite('verify start (bw-xncg.2): could not start', () => {
     const record = JSON.parse(String(meta.verify)) as { passed: boolean; at: string };
     assert.strictEqual(record.passed, false);
     assert.ok(Date.parse(record.at) > Date.parse(done.handoff_at));
-    // reasons before the label, and one label write
-    assert.deepStrictEqual(b.writes.filter((w) => w.startsWith('relabel')), ['relabel +dispatch-waiting -dispatch-verifying']);
-    assert.ok(b.writes.indexOf('meta failure_reason') < b.writes.indexOf('relabel +dispatch-waiting -dispatch-verifying'));
-    assert.ok(b.writes.indexOf('meta waiting_reason') < b.writes.indexOf('relabel +dispatch-waiting -dispatch-verifying'));
+    // the reasons, the record and the label are one write (bw-kmvu)
+    assert.deepStrictEqual(b.writes, ['update +dispatch-waiting -dispatch-verifying {failure_reason,verify,waiting_reason}']);
   });
 
   test('could not start: the verify workspace failing to open lands dispatch-waiting with its error, not left in dispatch-verifying', async () => {

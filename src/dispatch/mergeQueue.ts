@@ -72,7 +72,7 @@ export function withOverride(result: VerifyResult, overridden: readonly string[]
 }
 
 /** `list` is optional: only the push-pending settling (bw-mjzh.2) reads it, and a queue without it simply never settles. */
-export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'> & Partial<Pick<IssueBackend, 'list' | 'unsetMetadata'>>;
+export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'> & Partial<Pick<IssueBackend, 'list' | 'unsetMetadata' | 'update'>>;
 
 /**
  * `commit` is the squash itself. `kitCommit` (bw-jbnb.4) is the reinstall commit on top of it, present exactly when
@@ -953,8 +953,7 @@ export class MergeQueue {
     // Stamped before the reachability check below: land() already pushed this commit to origin, so this is
     // the source of truth a retried pass can self-heal from even if that check itself throws (bw-vwgq.1).
     // Mirrored onto the in-memory `issue` so `finish` below sees it is already set and does not write it twice.
-    await backend.setMetadata(id, META_MERGED_COMMIT, landing.commit);
-    issue.metadata = { ...issue.metadata, [META_MERGED_COMMIT]: landing.commit };
+    await this.stampLanded(issue, landing.commit, landing.pushPending === true);
     if (!(await git.isOnMain(landing.commit))) {
       throw new Error(`${id}: squash commit ${landing.commit} is not on main after landing; branch and worktree kept`);
     }
@@ -1142,8 +1141,7 @@ export class MergeQueue {
       return this.returnToReady(issue, `Merge is refused in Stealth (local landing): ${landed.reason}.`);
     }
     await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'passed' });
-    await backend.setMetadata(id, META_MERGED_COMMIT, landed.commit);
-    issue.metadata = { ...issue.metadata, [META_MERGED_COMMIT]: landed.commit };
+    await this.stampLanded(issue, landed.commit, false);
     const checked = await ws.checkLanded?.(landed.commit);
     if (checked && !checked.ok) {
       await this.deps.events?.record(id, { kind: 'step', step: 'verify-landed', edge: 'ended', outcome: 'failed', detail: boundReason(checked.detail) });
@@ -1287,13 +1285,9 @@ export class MergeQueue {
   private async finish(issue: Issue, commit: string, warning?: string, pushPending = false, closeReason?: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     const id = issue.id;
-    if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
-      await backend.setMetadata(id, META_MERGED_COMMIT, commit);
+    if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit || (pushPending && text(issue.metadata?.[META_PUSH_PENDING]) !== commit)) {
+      await this.stampLanded(issue, commit, pushPending);
     }
-    if (pushPending) {
-      await backend.setMetadata(id, META_PUSH_PENDING, commit);
-    }
-    await this.recordBranchStats(issue, commit);
     if (afterMergeCriteriaOf(issue.acceptanceCriteria).length > 0 || isHumanAfter(issue)) {
       // bw-uvke.19: an [after-merge] criterion is a human step only possible now that the commit is on main, so the
       // bead stays open for it: dispatch-merging becomes dispatch-review in one write (never unlabelled, never two),
@@ -1343,8 +1337,26 @@ export class MergeQueue {
    * called from `finish()`, before `cleanup()` deletes it. A failure to compute them (`git.branchStats` returning
    * `undefined`, or throwing) is recorded as absent and never blocks the merge.
    */
-  private async recordBranchStats(issue: Issue, landedCommit: string): Promise<void> {
-    const { backend, git } = this.deps;
+  private async stampLanded(issue: Issue, commit: string, pushPending: boolean): Promise<void> {
+    const { backend } = this.deps;
+    const metadata: Record<string, string> = {
+      [META_MERGED_COMMIT]: commit,
+      ...(pushPending ? { [META_PUSH_PENDING]: commit } : {}),
+      ...(await this.branchStats(issue, commit)),
+    };
+    // One write (bw-kmvu): the stamp a retried pass self-heals from, the push mark and the branch stats together.
+    if (backend.update) {
+      await backend.update(issue.id, { metadata });
+    } else {
+      for (const [key, value] of Object.entries(metadata)) {
+        await backend.setMetadata(issue.id, key, value);
+      }
+    }
+    issue.metadata = { ...issue.metadata, ...metadata };
+  }
+
+  private async branchStats(issue: Issue, landedCommit: string): Promise<Record<string, string>> {
+    const { git } = this.deps;
     const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
     let stats: { firstCommitAt: string; commitCount: number } | undefined;
     try {
@@ -1352,11 +1364,7 @@ export class MergeQueue {
     } catch {
       stats = undefined;
     }
-    if (!stats) {
-      return;
-    }
-    await backend.setMetadata(issue.id, META_FIRST_COMMIT_AT, stats.firstCommitAt);
-    await backend.setMetadata(issue.id, META_BRANCH_COMMIT_COUNT, String(stats.commitCount));
+    return stats ? { [META_FIRST_COMMIT_AT]: stats.firstCommitAt, [META_BRANCH_COMMIT_COUNT]: String(stats.commitCount) } : {};
   }
 
   /**

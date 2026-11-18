@@ -1077,6 +1077,29 @@ stays 5 — this adds an instruction, not a handoff field).
 refuses `outcome: done` while `git status --porcelain` is non-empty (naming the files) or the
 branch has no commits beyond its merge base with `main`. `blocked` and `needs-input` are unaffected.
 
+## One bd write per transition (bw-kmvu)
+
+Every `bd` write is a Dolt commit and costs 0.5-1 s, so **a lifecycle transition is one `bd update`**: the
+label change, the status and every metadata key it sets or clears (`--add-label`, `--remove-label`,
+`--status`, `--metadata`, `--unset-metadata`) go in the same call, never a call per key. A reader then never
+sees a label without the metadata that explains it. In the extension this is `transition()` in
+`src/dispatch/lifecycle.ts` over `BdBackend.update` (`IssueChanges` carries `metadata` and `unsetMetadata`).
+
+| Transition | Writes |
+|---|---|
+| Claim or launch (running or queued) | one `update`: label, `in_progress`, branch, worktree, session, retry count, `dispatch_sling` |
+| Handoff | one `update` (`scripts/dispatch/handoff.js`): metadata and labels |
+| Verify result | one `update`: `verify`, `failure_reason`, `ai_review`, `gate_decision`, the label, and the stale `waiting_reason`/`failure_reason` unset |
+| Merge | one `update` for the stamp (`merged_commit`, `push_pending`, branch stats), then `bd close`, then one `update` dropping `dispatch-merging` |
+
+Three honest exceptions. The Merge verb is one `update` for the label, but when the bead has `[review]` criteria or the
+user gives a rating it writes the approval and the rating first and reads them back before the label, so a bead is never
+queued unapproved (bw-puwb.1, bw-dnqf): those are separate writes by design. A verify that hands a failure to another session (a conflict, a send-back) writes the
+record once first, because that session reads it from the store, so it is two updates. And the merge keeps the
+stamp before the close and the label drop after it: the stamp is what a retried pass heals from, and `close` is
+its own bd verb. Keys the data-placement table sends to the journal or coordination are not written to the
+bead at all and are out of scope here.
+
 ## Verify
 
 *Refinement of v2: v2's verify is a Gas City formula step; lite gets the same step*

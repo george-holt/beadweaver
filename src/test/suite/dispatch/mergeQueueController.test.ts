@@ -106,14 +106,14 @@ suite('MergeQueueController (bw-ugnd)', () => {
   test('a state change goes through transition(): the un-park swaps the label in one relabel and refreshes the source', async () => {
     const r = rig([parked()]);
     const writes: string[] = [];
-    const real = r.backend.relabel.bind(r.backend);
-    r.backend.relabel = async (id, add, remove) => {
-      writes.push(`relabel +${add} -${remove.join(',')} ${id}`);
-      return real(id, add, remove);
+    const real = r.backend.update.bind(r.backend);
+    r.backend.update = async (id, changes) => {
+      writes.push(`update +${(changes.addLabels ?? []).join(',')} -${(changes.removeLabels ?? []).join(',')} ${id}`);
+      return real(id, changes);
     };
     await r.controller.reconciler.check();
 
-    assert.deepStrictEqual(writes, ['relabel +dispatch-merging -dispatch-parked bw-a']);
+    assert.deepStrictEqual(writes, ['update +dispatch-merging -dispatch-parked bw-a']);
     assert.deepStrictEqual((await r.backend.show('bw-a')).labels, ['dispatch-merging']);
     assert.ok(r.refreshes.length > 0, 'the source is asked to re-read after the write');
     r.controller.dispose();

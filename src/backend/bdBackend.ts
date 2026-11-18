@@ -323,6 +323,10 @@ export class BdBackend implements IssueBackend {
     for (const [key] of metadata) {
       inert(INERT_ID, 'metadata key', key);
     }
+    const unset = (changes.unsetMetadata ?? []).filter((k) => !(changes.metadata && k in changes.metadata));
+    for (const key of unset) {
+      args.push('--unset-metadata', inert(INERT_ID, 'metadata key', key));
+    }
     const confirms = (r: Record<string, unknown>) => {
       const labels = Array.isArray(r.labels) ? r.labels : [];
       const stored = r.metadata as Record<string, unknown> | undefined;
@@ -330,7 +334,8 @@ export class BdBackend implements IssueBackend {
         add.every((l) => labels.includes(l)) &&
         remove.every((l) => !labels.includes(l)) &&
         (changes.status === undefined || r.status === changes.status) &&
-        metadata.every(([key, value]) => storedAs(stored?.[key], value))
+        metadata.every(([key, value]) => storedAs(stored?.[key], value)) &&
+        unset.every((key) => stored?.[key] === undefined)
       );
     };
     if (metadata.length === 0) {

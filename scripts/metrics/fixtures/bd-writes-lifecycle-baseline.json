@@ -1,0 +1,10 @@
+{
+  "about": "bd calls one bead makes through launch, handoff, verify, the Merge verb and the merge queue (src/test/fakes/lifecycleScenario.ts), recorded by running that function unchanged on e581d95f, the commit before bw-kmvu. Regenerate only by running it on that commit.",
+  "commit": "e581d95f",
+  "calls": {
+    "launch": ["update", "update"],
+    "handoff": ["update"],
+    "verify": ["update", "update"],
+    "merge": ["update", "update", "update", "update", "close", "label"]
+  }
+}

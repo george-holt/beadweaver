@@ -39,7 +39,7 @@ import { checkStealthLeaks } from './stealthLeaks';
  */
 export type CommandPaths = Readonly<Record<string, readonly string[]>>;
 
-export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'>;
+export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'> & Partial<Pick<IssueBackend, 'update'>>;
 
 export interface ChangedFile {
   path: string;
@@ -950,20 +950,40 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   const result = await checkBead(issue, ws, opts);
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
-  await backend.setMetadata(id, META_VERIFY, record);
+  // One write per result (bw-kmvu): the record, failure reason, AI review and gate decision are collected here and land
+  // with the label in the transition below. Only a hand-off to another session (conflict, send-back) writes earlier,
+  // because that session reads the record from the store.
+  const pending: Record<string, string> = { [META_VERIFY]: record };
+  const flush = async (): Promise<void> => {
+    const entries = Object.entries(pending);
+    if (entries.length === 0) {
+      return;
+    }
+    if (backend.update) {
+      await backend.update(id, { metadata: { ...pending } });
+    } else {
+      for (const [key, value] of entries) {
+        await backend.setMetadata(id, key, value);
+      }
+    }
+    for (const [key] of entries) {
+      delete pending[key];
+    }
+  };
   // A branch whose only problem is a conflict with main goes to its own session with the merge paused, as at Merge
   // (bw-xncg.4), under mergeFixRetries: it is never offered to `sendBack` as well.
   const conflict = opts.onConflict !== undefined && onlyConflicts(result);
   if (opts.onConflict && conflict) {
+    await flush();
     const sent = await opts.onConflict(issue);
     if (sent.sent) {
       return { ...result, sentBack: true };
     }
-    await backend.setMetadata(id, META_FAILURE_REASON, sent.reason);
+    pending[META_FAILURE_REASON] = sent.reason;
   }
   const failure = !result.passed && !isAnswerReason(result.waitingReason);
   if (failure && !conflict && result.reason) {
-    await backend.setMetadata(id, META_FAILURE_REASON, result.reason);
+    pending[META_FAILURE_REASON] = result.reason;
   }
   // Decided before any label is written (bw-xncg.3): a failure going back to its session never shows Waiting on you.
   // A sendBack that throws leaves the bead Waiting on you, and the error is raised once that label is read back.
@@ -971,6 +991,7 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   let sendBackError: unknown;
   if (failure && !conflict && opts.sendBack) {
     try {
+      await flush();
       sentBack = await opts.sendBack(result);
     } catch (err) {
       sendBackError = err;
@@ -1000,7 +1021,7 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
     if (gate.aiReview?.run) {
       await opts.events?.record(id, { kind: 'step', step: 'AI review', edge: 'started' });
       const review = await gate.aiReview.run();
-      await backend.setMetadata(id, META_AI_REVIEW, JSON.stringify(review));
+      pending[META_AI_REVIEW] = JSON.stringify(review);
       const holding = holdingFindings(review.findings, gate.aiReview.holdAt);
       if (queued && holding.length > 0) {
         queued = false;
@@ -1018,12 +1039,12 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'started' });
     // A human-after bead that was held (a [review] criterion, an AI finding) is merged by a person, so it lands closed, not into Review.
     const mode = gate.mode === 'human-after' && !queued ? 'human-before' : gate.mode;
-    await backend.setMetadata(id, META_GATE_DECISION, JSON.stringify({
+    pending[META_GATE_DECISION] = JSON.stringify({
       ...decisionRecord(gate),
       mode,
       rule,
       ...(decisions.length > 0 && gate.decisionReview ? { decisions, decisionMode: gate.decisionReview.mode } : {}),
-    }));
+    });
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'ended', outcome: queued ? 'queued' : 'held', detail: `${gate.layer}: ${rule}` });
   }
   const label = sentBack ? LABEL_RUNNING : queued ? LABEL_MERGING : aiHeld ? LABEL_WAITING : result.label;
@@ -1035,18 +1056,16 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   const current = await backend.show(id);
   const labels = current.labels ?? [];
   // The reason is written before the label (bw-eptd.3): a reader that sees dispatch-waiting always sees why.
+  // Off dispatch-waiting, an old reason must not outlive the wait (bw-xncg.3): unset in the same write as the label.
+  const stale = [...(label !== LABEL_WAITING ? [META_WAITING_REASON] : []), ...(result.passed ? [META_FAILURE_REASON] : [])].filter(
+    (key) => current.metadata?.[key] !== undefined && !(key in pending),
+  );
   await transition(backend, id, {
     from: labels.filter((x) => isDispatchLabel(x) && x !== label),
     to: label,
-    ...(waitingReason !== undefined ? { metadata: { [META_WAITING_REASON]: waitingReason } } : {}),
+    metadata: { ...pending, ...(waitingReason !== undefined ? { [META_WAITING_REASON]: waitingReason } : {}) },
+    ...(stale.length > 0 ? { unsetMetadata: stale } : {}),
   });
-  // After the label, for the same reason: off dispatch-waiting, an old reason must not outlive the wait (bw-xncg.3).
-  const stale = [...(label !== LABEL_WAITING ? [META_WAITING_REASON] : []), ...(result.passed ? [META_FAILURE_REASON] : [])];
-  for (const key of stale) {
-    if (current.metadata?.[key] !== undefined) {
-      await backend.unsetMetadata(id, key);
-    }
-  }
 
   const back = await backend.show(id);
   const dispatch = (back.labels ?? []).filter(isDispatchLabel);

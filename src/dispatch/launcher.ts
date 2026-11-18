@@ -580,6 +580,7 @@ export class Launcher {
       [META_DISPATCH_SESSION]: sessionId,
       [META_RETRY_COUNT]: '0',
       ...this.billingEntry(),
+      ...this.slingEntry(context),
     };
     try {
       await transitionInOneWrite(this.backend, id, { from: null, to: LABEL_RUNNING, status: 'in_progress', metadata });
@@ -616,20 +617,13 @@ export class Launcher {
    * via `startQueued`, once its blockers are closed and a slot is free.
    */
   private async enqueue(id: string, before: Issue, context: SlingContext, waitReason: string): Promise<LaunchResult> {
-    const done = { label: false, status: false, keys: [] as string[] };
-    const meta = async (key: string, value: string) => {
-      done.keys.push(key);
-      await this.backend.setMetadata(id, key, value);
-    };
+    const metadata = { [META_DISPATCH_WAIT_REASON]: waitReason, ...this.slingEntry(context) };
     try {
-      // Stamped before the label, same reasoning as the running label (bw-aakp): never shown queued without a reason.
-      await meta(META_DISPATCH_WAIT_REASON, waitReason);
-      await transition(this.backend, id, { from: null, to: LABEL_QUEUED });
-      done.label = true;
-      await this.backend.setStatus(id, 'in_progress');
-      done.status = true;
+      // One write (bw-kmvu): the reason, the label, in_progress and the sling record land together, never shown queued without a reason (bw-aakp).
+      await transitionInOneWrite(this.backend, id, { from: null, to: LABEL_QUEUED, status: 'in_progress', metadata });
     } catch (err) {
-      const problems = await this.rollBack(id, before, done, undefined, LABEL_QUEUED);
+      // bd applies it as one commit, so normally nothing landed; read back what did and undo only that.
+      const problems = await this.rollBack(id, before, await this.claimed(id, before, LABEL_QUEUED, Object.keys(metadata)), undefined, LABEL_QUEUED);
       if (problems.length > 0 && err instanceof Error) {
         err.message += ` (rollback incomplete: ${problems.join('; ')})`;
       }
@@ -776,17 +770,12 @@ export class Launcher {
     await this.events?.record(id, { kind: 'sling' }); // bw-vayz.3: the sling happened whether or not its record below is written
     // bw-aftb.2: the label the sling set, observed because the launcher set it itself.
     await this.events?.record(id, { kind: 'state', to, source: 'observed', cause: 'sling' });
-    try {
-      const record = encodeSling({ at: new Date().toISOString(), ...context });
-      await this.backend.setMetadata(id, META_SLING, record);
-      const back = await this.backend.show(id);
-      if (back.metadata?.[META_SLING] !== record) {
-        throw new Error('did not read back');
-      }
-      return { launched: true };
-    } catch (err) {
-      return { launched: true, recordError: `${META_SLING} not recorded for ${id}: ${err instanceof Error ? err.message : String(err)}` };
-    }
+    return { launched: true };
+  }
+
+  /** The sling record, written by the claim's own `update` (bw-kmvu) so a launch is one write, not a claim plus a record. */
+  private slingEntry(context: SlingContext): Record<string, string> {
+    return { [META_SLING]: encodeSling({ at: new Date().toISOString(), ...context }) };
   }
 
   private async doRelaunch(id: string): Promise<RelaunchResult> {

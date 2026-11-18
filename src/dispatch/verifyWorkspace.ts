@@ -997,10 +997,12 @@ async function holdClaim(id: string, claim: VerifyClaim | undefined): Promise<()
 async function verifyNotStarted(id: string, backend: VerifyBackend, why: string): Promise<VerifyResult> {
   const reason = `${VERIFY_NOT_STARTED}: ${why}`;
   const result: VerifyResult = { passed: false, label: LABEL_WAITING, waitingReason: 'checks-failed', reason, checks: [{ name: 'start', ok: false, detail: why }], notStarted: true };
-  await backend.setMetadata(id, META_FAILURE_REASON, reason);
-  await backend.setMetadata(id, META_VERIFY, JSON.stringify({ ...result, at: new Date().toISOString() }));
   const labels = (await backend.show(id)).labels ?? [];
-  await markWaiting(backend, id, 'checks-failed', labels.filter((l) => isDispatchLabel(l) && l !== LABEL_WAITING));
+  // One write (bw-kmvu): the reason, the verify record and the label together.
+  await markWaiting(backend, id, 'checks-failed', labels.filter((l) => isDispatchLabel(l) && l !== LABEL_WAITING), {
+    [META_FAILURE_REASON]: reason,
+    [META_VERIFY]: JSON.stringify({ ...result, at: new Date().toISOString() }),
+  });
   return result;
 }
 
@@ -1036,7 +1038,8 @@ async function runVerify(
     // replaces dispatch-verifying with the outcome.
     const from = labels.filter((l) => isDispatchLabel(l) && l !== LABEL_VERIFYING);
     if (!labels.includes(LABEL_VERIFYING)) {
-      await transition(backend, id, { from, to: LABEL_VERIFYING });
+      // Off dispatch-waiting, the wait's reason goes with the label, in the same write (bw-xncg.3, bw-kmvu); a failure writes its own again.
+      await transition(backend, id, { from, to: LABEL_VERIFYING, ...(issue.metadata?.[META_WAITING_REASON] !== undefined ? { unsetMetadata: [META_WAITING_REASON] } : {}) });
       // bw-aftb.2: this window set the label itself, so it is observed: a session that ended without moving the bead
       // itself, or a recheck of a bead already waiting or ready.
       const sessionEnded = labels.some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
@@ -1044,10 +1047,6 @@ async function runVerify(
     } else {
       // bw-aftb.2: the handoff script moved it here (bw-xncg.1) -- the session's own report, which this window only saw.
       await events?.record(id, { kind: 'state', to: 'verifying', source: 'reported', cause: 'handoff' });
-    }
-    // Off dispatch-waiting, the wait's reason goes too, after the label (bw-xncg.3); a failure writes its own again.
-    if (issue.metadata?.[META_WAITING_REASON] !== undefined) {
-      await backend.unsetMetadata(id, META_WAITING_REASON);
     }
     try {
       // `events` reaches the checks too (bw-ajwn.9): each records a step pair, the Timeline's observed verify entries.

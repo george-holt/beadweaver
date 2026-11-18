@@ -78,7 +78,7 @@ function describeState(s: DispatchState): string {
 }
 
 /** What a transition INTO a label needs. */
-export type LifecycleBackend = Pick<IssueBackend, 'setMetadata' | 'relabel'>;
+export type LifecycleBackend = Pick<IssueBackend, 'setMetadata' | 'relabel'> & Partial<Pick<IssueBackend, 'update'>>;
 /** What a transition to no label also needs. */
 export type LifecycleBackendWithRemove = LifecycleBackend & Pick<IssueBackend, 'removeLabel'>;
 
@@ -89,13 +89,31 @@ export interface TransitionSpec {
   to: DispatchState;
   /** Written first, in key order, so a reader that sees the new label always sees these. */
   metadata?: Readonly<Record<string, string>>;
+  /** Keys dropped by the same write. */
+  unsetMetadata?: readonly string[];
 }
 
-/** Moves bead `id` from `from` to `to`: validates, writes `metadata`, then makes the label change as one write. */
+/**
+ * Moves bead `id` from `from` to `to`: validates, then writes the label change, `metadata` and `unsetMetadata` as ONE
+ * `bd update` (bw-kmvu, docs/design/conventions.md "One bd write per transition"). A backend without `update` (a test
+ * double) gets the metadata first, then the label, so a reader that sees the label always sees the metadata.
+ */
 export async function transition(backend: LifecycleBackend, id: string, spec: TransitionSpec & { to: string }): Promise<void>;
 export async function transition(backend: LifecycleBackendWithRemove, id: string, spec: TransitionSpec): Promise<void>;
-export async function transition(backend: LifecycleBackend & Partial<Pick<IssueBackend, 'removeLabel'>>, id: string, spec: TransitionSpec): Promise<void> {
+export async function transition(backend: LifecycleBackend & Partial<Pick<IssueBackend, 'removeLabel' | 'update' | 'unsetMetadata'>>, id: string, spec: TransitionSpec): Promise<void> {
   const from = validated(id, spec);
+  if (backend.update) {
+    if (spec.to === null && from.length === 0 && spec.metadata === undefined && spec.unsetMetadata === undefined) {
+      return;
+    }
+    await backend.update(id, {
+      ...(spec.to !== null ? { addLabels: [spec.to] } : {}),
+      removeLabels: from.filter((l) => l !== spec.to),
+      ...(spec.metadata !== undefined ? { metadata: spec.metadata } : {}),
+      ...(spec.unsetMetadata !== undefined ? { unsetMetadata: spec.unsetMetadata } : {}),
+    });
+    return;
+  }
   for (const [key, value] of Object.entries(spec.metadata ?? {})) {
     await backend.setMetadata(id, key, value);
   }
@@ -107,6 +125,10 @@ export async function transition(backend: LifecycleBackend & Partial<Pick<IssueB
   } else {
     // `relabel` with nothing to remove is a plain add, still one bd write.
     await backend.relabel(id, spec.to, from);
+  }
+  // After the label: off a state, its old keys must not outlive it, and a reader of the new label sees only current ones.
+  for (const key of spec.unsetMetadata ?? []) {
+    await backend.unsetMetadata?.(id, key);
   }
 }
 
