@@ -2191,6 +2191,20 @@ are gone, to give the column's vertical space to the epics. Toggle Ranking Mode 
 `DispatchActions.resetEpicOrder` (undo this session's picker moves back to each epic's priority as first
 observed, `DispatchStore.epicBaselineMap`) stays in code, but no UI offers it any more: the human accepted that
 on 2026-10-30.
+**Lane-head reorder (bw-jxpx).** The Graph's epic lanes are one vertical stack in the same stack-rank order
+(`buildLanesView` makes one lane per `DispatchModel.epics` entry, in that order, and `layoutEpicParts` stacks the
+boxes top to bottom), so the lane heads reorder epics, ahead of the epic column going (bw-qsau). Three ways, one
+write: a **grip** on each epic lane head (the same `.handle .grip` as the epic row; the No epic lane has none),
+dragged to another lane (the pointer against the heads' rectangles, `dropNeighbours`); **Alt+Up / Alt+Down** on the
+focused head or its grip (the head is a tab stop, `aria-keyshortcuts` says so); and **Move Epic Up / Move Epic Down**
+on the epic's context menu (`6_manage`, `beadweaver.moveEpicUp` / `moveEpicDown`, also in the command palette, which
+asks which epic). All three name the epic's new neighbours among the *visible* epic lanes (`moveNeighbours` in
+[epicReorder.ts](../../src/dispatch/model/epicReorder.ts), which `keyNeighbours` also uses: nothing past the top or
+bottom) and send the same `{type:'reorder', id, before?, after?}` message, so only that epic's `stack_rank` is
+written, never its bd priority. The control is absent from a "Show in graph" scope (its lanes are a slice, not the
+whole order). A collapsed lane's box carries the same grip and keys. The menu entries are panel-only (allow-listed in
+`actionCatalogue.ts`: the sidebar Epics tree has no drag-and-drop). Checked in a real window by
+`npm run demo:webview-checks` ("Alt+Down on a focused lane head"), which reads the rank back from the store.
 **Built (bw-hjrn.2; redesigned bw-rnhf):** the ledger row's two capacity mini-meters
 (`DispatchView.capacityMeters`, `buildCapacityMeters`/`paceMeter` in `dispatchPanelModel.ts`, rendered by
 `CapacityMeters` in `capacityMeter.tsx`), and the status bar's new text and warning rule (`needsYouModel.ts`'s

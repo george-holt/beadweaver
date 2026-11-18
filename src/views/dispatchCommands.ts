@@ -18,6 +18,7 @@ import { toggledRankSetting, withProjectRankMode } from '../dispatch/preferences
 import { isStealth } from '../backend/stealth';
 import { beadweaverHome, projectName, readProjectSettings, writeProjectValue } from '../settings/projectSettings';
 import { DispatchStore } from '../dispatch/store';
+import { moveNeighbours } from '../dispatch/model/epicReorder';
 import type { HideSessionResult, ShowSessionResult } from '../dispatch/launcher';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
 import { describeArg, logVerb, registerLoggedCommand, VerbLog } from './verbLog';
@@ -481,6 +482,26 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
       await deps.openSlingPreview(epicId);
     }),
+    // Move Epic Up / Down (bw-jxpx): one place among the open epics, in the order the Graph's lanes stack them. Writes the
+    // epic's stack rank only (DispatchActions.reorder), never its bd priority.
+    ...(['Up', 'Down'] as const).map((way) =>
+      reg(`moveEpic${way}`, async (arg?: BeadArg) => {
+        const epicId = await pickEpic(arg, `Move which epic ${way.toLowerCase()} one place?`);
+        const model = store.model;
+        if (!epicId || !model) {
+          return;
+        }
+        const to = moveNeighbours(way === 'Up' ? 'up' : 'down', model.epics.map((e) => e.id), epicId);
+        if (!to) {
+          void vscode.window.showInformationMessage(`${epicId} is already the ${way === 'Up' ? 'first' : 'last'} epic.`);
+          return;
+        }
+        const r = await actions.reorder(epicId, to.before, to.after);
+        if (!r.ok) {
+          void vscode.window.showWarningMessage(`Epic order: ${r.message ?? 'refused'}`);
+        }
+      }),
+    ),
     reg('closeoutReview', async (arg?: BeadArg) => {
       const epicId = await pickEpic(arg, 'Close-out review of which epic? Its evidence, per acceptance criterion');
       if (epicId) {

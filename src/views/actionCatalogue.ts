@@ -63,6 +63,9 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'peekBead', command: 'beadweaver.peekBead', withId: true, surfaces: ['panel'] },
   { kind: 'spotlightEpic', command: 'beadweaver.spotlightEpic', withId: true, surfaces: ['panel'] },
   { kind: 'spotlightState', command: 'beadweaver.spotlightState', withId: true, surfaces: ['panel'] },
+  // bw-jxpx: Move Epic Up / Down, on an epic's lane head menu in the Graph (the same move as Alt+Up/Down on the head).
+  { kind: 'moveEpicUp', command: 'beadweaver.moveEpicUp', withId: true, surfaces: ['panel'] },
+  { kind: 'moveEpicDown', command: 'beadweaver.moveEpicDown', withId: true, surfaces: ['panel'] },
 
   // Closed by bw-eazq.2: the panel's own bead-row context menu (webview/context, BEAD_MENU's `1_state` group)
   // now offers Answer/Deny Session's Ask, Resolve Label Conflict… and Confirm Merged… wherever the bead has a
@@ -146,6 +149,8 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.peekBead', reason: 'panel-only: shows a card on the Dispatch graph canvas; the sidebar has no graph to peek on' },
   { command: 'beadweaver.spotlightEpic', reason: 'panel-only: dims the Dispatch graph to one epic; the sidebar tree already groups rows by epic' },
   { command: 'beadweaver.spotlightState', reason: 'panel-only: dims the Dispatch graph to one state; the sidebar tree already groups rows by state' },
+  { command: 'beadweaver.moveEpicUp', reason: 'panel-only: reorders the Graph lanes from their heads; the sidebar Epics tree has no drag-and-drop to match' },
+  { command: 'beadweaver.moveEpicDown', reason: 'panel-only: reorders the Graph lanes from their heads; the sidebar Epics tree has no drag-and-drop to match' },
   { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder of its epic rows, not this command' },
   { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic row click / Spotlight epic, not this command' },
   { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },

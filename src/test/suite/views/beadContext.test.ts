@@ -274,7 +274,7 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_mana
     assert.deepStrictEqual(inGroup('3_spotlight'), ['beadweaver.spotlightEpic', 'beadweaver.spotlightState']);
     assert.deepStrictEqual(inGroup('4_copy'), ['beadweaver.copyBeadId', 'beadweaver.copySessionId']);
     assert.deepStrictEqual(inGroup('5_edit'), ['beadweaver.editBead']);
-    assert.deepStrictEqual(inGroup('6_manage'), ['beadweaver.closeIssue', 'beadweaver.undeferIssue', 'beadweaver.newChildBead', 'beadweaver.deleteIssue']);
+    assert.deepStrictEqual(inGroup('6_manage'), ['beadweaver.closeIssue', 'beadweaver.undeferIssue', 'beadweaver.newChildBead', 'beadweaver.moveEpicUp', 'beadweaver.moveEpicDown', 'beadweaver.deleteIssue']);
   });
 
   test('for every state in the verb table: exactly its verbs (plus the bespoke View output and Approve), first verb primary', () => {

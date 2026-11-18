@@ -56,6 +56,9 @@ export const LATENCY_DEFINITIONS: Readonly<Record<string, LatencyDefinition>> = 
   'beadweaver.verifyNowBead': write({ completed: 'verify' }),
   'beadweaver.mergeBead': write({ completed: 'merge' }),
   'beadweaver.denyAsk': write(),
+  // bw-jxpx: Move Epic Up / Down write one stack rank through bd.
+  'beadweaver.moveEpicUp': write(),
+  'beadweaver.moveEpicDown': write(),
   'beadweaver.resolveLabelConflict': write(),
   'beadweaver.confirmMergedUnverifiedBead': write(),
   'beadweaver.confirmAlreadyMergedBead': write(),

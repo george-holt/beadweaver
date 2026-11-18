@@ -482,6 +482,16 @@
         "icon": "$(add)"
       },
       {
+        "command": "beadweaver.moveEpicUp",
+        "title": "Beadweaver: Move Epic Up",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "beadweaver.moveEpicDown",
+        "title": "Beadweaver: Move Epic Down",
+        "icon": "$(arrow-down)"
+      },
+      {
         "command": "beadweaver.closeIssue",
         "title": "Beadweaver: Close Bead…",
         "icon": "$(check)"
@@ -1185,9 +1195,19 @@
           "group": "6_manage@3"
         },
         {
+          "command": "beadweaver.moveEpicUp",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
+          "group": "6_manage@4"
+        },
+        {
+          "command": "beadweaver.moveEpicDown",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
+          "group": "6_manage@5"
+        },
+        {
           "command": "beadweaver.deleteIssue",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
-          "group": "6_manage@4"
+          "group": "6_manage@6"
         }
       ],
       "view/item/context": [
@@ -1399,7 +1419,7 @@
         {
           "command": "beadweaver.deleteIssue",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=/",
-          "group": "6_manage@4"
+          "group": "6_manage@6"
         },
         {
           "command": "beadweaver.answerAsk",

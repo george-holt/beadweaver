@@ -350,6 +350,10 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.closeIssue', group: '6_manage', hideWhenClosed: true },
   { command: 'beadweaver.undeferIssue', group: '6_manage', states: ['deferred'] },
   { command: 'beadweaver.newChildBead', group: '6_manage', epic: true },
+  // Move Epic Up / Down (bw-jxpx): the Graph's lane heads are the one place epics are reordered by hand, so the
+  // keyboard-free route is the epic's context menu there; an epic row only, like New Child Bead….
+  { command: 'beadweaver.moveEpicUp', group: '6_manage', epic: true },
+  { command: 'beadweaver.moveEpicDown', group: '6_manage', epic: true },
   { command: 'beadweaver.deleteIssue', group: '6_manage' },
 ];
 
@@ -440,7 +444,7 @@ export const SIDEBAR_BEAD_VIEWS = ['beadweaver.activeBeads', 'beadweaver.epics']
  * The graph-canvas verbs a sidebar tree has nothing to apply to (actionCatalogue.ts's PARITY_ALLOW_LIST says why):
  * every other `BEAD_MENU` item is also a sidebar tree row's right-click entry.
  */
-export const GRAPH_ONLY_COMMANDS: readonly string[] = ['beadweaver.peekBead', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState'];
+export const GRAPH_ONLY_COMMANDS: readonly string[] = ['beadweaver.peekBead', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.moveEpicUp', 'beadweaver.moveEpicDown'];
 
 const bit = (b: boolean): string => (b ? '1' : '0');
 

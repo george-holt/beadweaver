@@ -25,12 +25,19 @@ export interface Fold {
   onToggle: () => void;
 }
 
+/** The reorder control of a Graph lane head (bw-jxpx): `onMove` is called for Alt+Up / Alt+Down on the focused head or its grip, `onDragStart` / `onDragEnd` for the grip's drag. */
+export interface Move {
+  onMove: (direction: 'up' | 'down') => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+}
+
 /**
  * The one epic header control (bw-tzap.6): rank, title, the "need you" flag, the mini state bar, the open / done counts
  * and the step count. The Dependencies view's groups and the Graph view's lanes draw it as the header of each epic's group, and a
  * collapsed epic is this box at card size. Right-click opens the epic's context menu; Other / No epic get none.
  */
-export function EpicBoxView({ box, data, fold, strip }: { box: Box; data: EpicBox; fold?: Fold; strip?: boolean }) {
+export function EpicBoxView({ box, data, fold, strip, move }: { box: Box; data: EpicBox; fold?: Fold; strip?: boolean; move?: Move }) {
   const e = data.epic;
   const needsYou = e?.stateBar.find((s) => s.group === 'you');
   const act = (needsYou?.count ?? 0) > 0;
@@ -56,8 +63,25 @@ export function EpicBoxView({ box, data, fold, strip }: { box: Box; data: EpicBo
       style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}
       data-epic={data.id}
       data-collapsed={fold ? String(fold.collapsed) : undefined}
+      {...(move ? { tabIndex: 0, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown', onKeyDown: (ev: KeyboardEvent) => onMoveKey(ev, move) } : {})}
       {...(data.other ? {} : contextProps(data.id, undefined, undefined, false, false, true))}
     >
+      {move && (
+        <button
+          type="button"
+          class="handle"
+          draggable
+          aria-label={`Move ${data.id} (drag, or Alt+Up or Alt+Down)`}
+          title="Move (drag, or Alt+Up / Alt+Down)"
+          onDragStart={(ev) => {
+            ev.dataTransfer?.setData('text/plain', data.id);
+            move.onDragStart();
+          }}
+          onDragEnd={move.onDragEnd}
+        >
+          <span class="grip" aria-hidden="true" />
+        </button>
+      )}
       {/* A sibling of the title, never inside it (no nested interactive elements): a native button, so Enter / Space work. */}
       {fold && (
         <button
@@ -87,6 +111,13 @@ export function EpicBoxView({ box, data, fold, strip }: { box: Box; data: EpicBo
       )}
     </div>
   );
+}
+
+function onMoveKey(ev: KeyboardEvent, move: Move): void {
+  if (ev.altKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+    ev.preventDefault();
+    move.onMove(ev.key === 'ArrowUp' ? 'up' : 'down');
+  }
 }
 
 /** The group header's bar (bw-zwhb): one 6px segment per bead, done -> running -> needs decision -> ready -> blocked, coloured by state, with a legend counting each state under it. */

@@ -14,7 +14,8 @@ import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import { MoreActions, openNativeMenu } from '../shared/MoreActions';
 import { type CardKind, type CardProgress, ELAPSED_KINDS, KIND_SHAPE, metaLineOf, phaseName, progressOf, progressText } from '../../src/views/cardAnatomy';
-import { type EpicBox, EpicBoxView, type Fold } from './epicBox';
+import { type EpicBox, EpicBoxView, type Fold, type Move } from './epicBox';
+import { type Neighbours, dropNeighbours, moveNeighbours } from '../../src/dispatch/model/epicReorder';
 import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
 import {
   ACTIVITY_GLYPH_ICON,
@@ -71,16 +72,16 @@ function cardTitle(c: LaneCard): string {
 /** An epic lane's head (bw-tzap.6): the shared epic header control (epicBox.tsx), placed inside the lane's border at
  * GROUP_HEAD_Y, as the top strip of the boundary `w` wide (bw-cdjv). `epic` is the lane's row in the epic list (rank, stripe, state bar); the context menu is the epic's
  * when `lane.epicId` is set (No epic gets none). */
-export function LaneHead({ lane, epic, fold, w = EPIC_NODE_W }: { lane: Lane; epic?: EpicRow; fold?: Fold; w?: number }) {
+export function LaneHead({ lane, epic, fold, w = EPIC_NODE_W, move }: { lane: Lane; epic?: EpicRow; fold?: Fold; w?: number; move?: Move }) {
   const kinds = [...lane.columns.flat(), ...lane.plan].map((c) => c.kind).concat(Array.from({ length: lane.done }, (): CardKind => 'done'));
   const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps, kinds };
-  return <EpicBoxView box={{ id: lane.id, x: 0, y: GROUP_HEAD_Y, w, h: GROUP_HEAD_H }} data={data} fold={fold} strip />;
+  return <EpicBoxView box={{ id: lane.id, x: 0, y: GROUP_HEAD_Y, w, h: GROUP_HEAD_H }} data={data} fold={fold} strip move={move} />;
 }
 
 /** A collapsed lane (bw-tujc): the same header control, without the per-bead bar (so it shows the open / done counts), at the node the layout placed. */
-function CollapsedLane({ lane, epic, at, fold }: { lane: Lane; epic?: EpicRow; at: Box; fold: Fold }) {
+function CollapsedLane({ lane, epic, at, fold, move }: { lane: Lane; epic?: EpicRow; at: Box; fold: Fold; move?: Move }) {
   const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps };
-  return <EpicBoxView box={at} data={data} fold={fold} />;
+  return <EpicBoxView box={at} data={data} fold={fold} move={move} />;
 }
 
 /** A folded run of 4+ beads (bw-uczr.6): "N steps · a -> b", opening the chain back into its own member
@@ -305,11 +306,14 @@ function Canvas({
   onAction,
   collapsed,
   onToggleCollapse,
+  onReorder,
 }: {
   lanes: LanesView;
   /** The lanes collapsed to one box (bw-tujc) and the toggle that writes the page state. */
   collapsed: readonly string[];
   onToggleCollapse: (laneId: string) => void;
+  /** A lane head's move (bw-jxpx): the epic and where it now sits among the epic lanes; the host rewrites its stack rank only. */
+  onReorder?: (id: string, to: Neighbours) => void;
   /** Peek's actions (bw-zwhb); the card face has no buttons (bw-cfwm), its verbs are in the context menu and ⋯. */
   onAction: CardAction;
   /** The bead a Show in graph scope centres on (bw-vkgh.3): a new scope refits and starts at the top-left, like a new epic focus. */
@@ -462,6 +466,49 @@ function Canvas({
   const scope = scopeId !== undefined ? `hop:${scopeId}` : lanes.lanes.length === 1 ? lanes.lanes[0].id : '';
   // A new scope starts with every long chain folded again.
   useEffect(() => setExpanded(new Set()), [scope]);
+
+  // Reordering epics from their lane heads (bw-jxpx): the lanes are one vertical stack in stack-rank order, so a lane's
+  // neighbours are the lanes above and below it. The No epic lane has no rank and no control.
+  const epicLaneIds = lanes.lanes.flatMap((l) => (l.epicId !== undefined ? [l.epicId] : []));
+  const dragging = useRef<string | undefined>(undefined);
+  const moveOf = (epicId: string | undefined): Move | undefined =>
+    onReorder && epicId !== undefined
+      ? {
+          onMove: (direction) => {
+            const to = moveNeighbours(direction, epicLaneIds, epicId);
+            if (to) {
+              onReorder(epicId, to);
+            }
+          },
+          onDragStart: () => {
+            dragging.current = epicId;
+          },
+          onDragEnd: () => {
+            dragging.current = undefined;
+          },
+        }
+      : undefined;
+  const onLaneDragOver = (ev: DragEvent) => {
+    if (dragging.current !== undefined) {
+      ev.preventDefault();
+    }
+  };
+  const onLaneDrop = (ev: DragEvent) => {
+    const id = dragging.current;
+    dragging.current = undefined;
+    if (id === undefined || !onReorder) {
+      return;
+    }
+    ev.preventDefault();
+    const rows = epicLaneIds.flatMap((epicId) => {
+      const r = (ev.currentTarget as HTMLElement).querySelector(`.dep-box[data-epic="${epicId}"]`)?.getBoundingClientRect();
+      return r ? [{ id: epicId, top: r.top, bottom: r.bottom }] : [];
+    });
+    const to = dropNeighbours(ev.clientY, rows, id);
+    if (to.before !== undefined || to.after !== undefined) {
+      onReorder(id, to);
+    }
+  };
 
   const [, rerender] = useState(0);
   /** The page's scrolling pane: it scrolls the graph box vertically. */
@@ -799,7 +846,7 @@ function Canvas({
           {size.w > 0 && !routed && lastContent.current && <div class="canvas-scroll" style={{ width: `${lastContent.current.width}px`, height: `${lastContent.current.height}px` }} />}
           {size.w > 0 && routed && (
             <div class="canvas-scroll" style={{ width: `${content.width}px`, height: `${content.height}px` }}>
-              <div class="canvas-surface" style={{ width: `${layout.width}px`, height: `${layout.height}px`, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
+              <div class="canvas-surface" style={{ width: `${layout.width}px`, height: `${layout.height}px`, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }} onDragOver={onLaneDragOver} onDrop={onLaneDrop}>
                 {routed.groups.map((box) => {
                   const lane = lanes.lanes.find((l) => l.id === box.id);
                   const isShut = collapsed.includes(box.id);
@@ -807,7 +854,7 @@ function Canvas({
                   return (
                     lane && (
                       <section key={box.id} class={`lane${isShut ? ' collapsed' : ''}${laneLit(spotlight, box.id) ? '' : ' dim'}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
-                        {!isShut && <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} fold={fold} w={box.w} />}
+                        {!isShut && <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} fold={fold} w={box.w} move={moveOf(lane.epicId)} />}
                       </section>
                     )
                   );
@@ -843,7 +890,7 @@ function Canvas({
                   const shutLane = collapsedEpicOf(node.id);
                   const lane = shutLane !== undefined ? lanes.lanes.find((l) => l.id === shutLane) : undefined;
                   if (lane) {
-                    return <CollapsedLane key={node.id} lane={lane} epic={epics.find((e) => e.id === lane.epicId)} at={node} fold={{ collapsed: true, onToggle: () => onToggleCollapse(lane.id) }} />;
+                    return <CollapsedLane key={node.id} lane={lane} epic={epics.find((e) => e.id === lane.epicId)} at={node} fold={{ collapsed: true, onToggle: () => onToggleCollapse(lane.id) }} move={moveOf(lane.epicId)} />;
                   }
                   const chain = chainAt.get(node.id);
                   return chain && <ChainNodeView key={node.id} node={node} data={chain} onExpand={() => setExpanded(new Set([...expanded, chain.id]))} onHover={setHovered} />;
@@ -921,10 +968,13 @@ export function BeadGraph({
   onAction,
   collapsed = [],
   onToggleCollapse = () => {},
+  onReorder,
 }: {
   /** The lanes collapsed to one box (bw-tujc), by lane id, and the toggle that writes the page state. */
   collapsed?: readonly string[];
   onToggleCollapse?: (laneId: string) => void;
+  /** Lane-head reorder (bw-jxpx): the moved epic's new neighbours; absent, the heads carry no move control. */
+  onReorder?: (id: string, to: Neighbours) => void;
   lanes: LanesView;
   /** Set while the Graph shows one bead and its one hop (the Now tab's Show in graph, bw-vkgh.3): `lanes` is already narrowed to it. */
   scope?: GraphScope;
@@ -982,7 +1032,7 @@ export function BeadGraph({
           )}
         </div>
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} scopeId={scope?.id} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} onAction={onAction} collapsed={collapsed} onToggleCollapse={onToggleCollapse} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} scopeId={scope?.id} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} onAction={onAction} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onReorder={scope ? undefined : onReorder} />}
     </main>
   );
 }

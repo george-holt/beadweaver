@@ -390,6 +390,7 @@ function App() {
               onAction={(id, kind) => vscode.postMessage({ type: 'cardAction', id, kind })}
               collapsed={collapsedEpics}
               onToggleCollapse={toggleEpicCollapsed}
+              onReorder={(id, to) => vscode.postMessage({ type: 'reorder', id, ...to })}
             />
           ) : centre === 'list' ? (
             <>

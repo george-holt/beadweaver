@@ -12,7 +12,8 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { VSBrowser, Workbench, WebView, By } from 'vscode-extension-tester';
+import { spawnSync } from 'child_process';
+import { VSBrowser, Workbench, WebView, By, Key } from 'vscode-extension-tester';
 import { until } from 'selenium-webdriver';
 
 const OUT = process.env.BW_DEMO_OUT ?? path.resolve(__dirname, '../../docs/demos/bw-jztx.12');
@@ -126,8 +127,7 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
 
   test('Dispatch panel, Graph view', async function () {
     await openPanel('Beadweaver: Open Dispatch');
-    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']");
-    await click(".//div[@class='views']//button[normalize-space(text())='Graph']");
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Graph']");
     await driver().wait(until.elementLocated(By.css('main.graph .card')), 20_000);
     await sleep(SETTLE);
     const V = 'Dispatch/Graph';
@@ -316,8 +316,7 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
 
   test('Dispatch panel, Graph view: collapse and expand epics (bw-tujc)', async function () {
     await openPanel('Beadweaver: Open Dispatch');
-    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']");
-    await click(".//div[@class='views']//button[normalize-space(text())='Graph']");
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Graph']");
     await driver().wait(until.elementLocated(By.css('main.graph .card')), 20_000);
     await sleep(SETTLE);
     await collapseAndExpand('Dispatch/Graph', 'main.graph .card', 'bw-tujc-graph-collapsed');
@@ -325,11 +324,78 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
 
   test('Dispatch panel, Dependencies beads level: collapse and expand epics (bw-tujc)', async function () {
     await openPanel('Beadweaver: Open Dispatch');
-    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']");
-    await click(".//div[@class='views']//button[normalize-space(text())='Dependencies']");
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dependencies']");
     await driver().wait(until.elementLocated(By.css('.dep-graph .card')), 20_000);
     await sleep(SETTLE);
     await collapseAndExpand('Dispatch/Dependencies', '.dep-graph .card', 'bw-tujc-deps-collapsed');
+  });
+
+  /** bw-jxpx: the stored stack rank and bd priority of `id`, read from the seeded store with the bd CLI. */
+  function storeOf(id: string): { rank?: string; priority?: number } {
+    const dir = process.env.BW_DEMO_PATH ?? '';
+    assert.ok(dir, 'BW_DEMO_PATH is unset: run through scripts/demo/run-extest.js');
+    let cmd = 'bd';
+    let pre: string[] = [];
+    if (process.platform === 'win32') {
+      // bd's npm shim cannot be spawned without a shell on Windows: run its bd.js with node.
+      for (const d of (process.env.PATH ?? '').split(path.delimiter)) {
+        const jsFile = path.join(d, 'node_modules', '@beads', 'bd', 'bin', 'bd.js');
+        if (d && fs.existsSync(path.join(d, 'bd.cmd')) && fs.existsSync(jsFile)) {
+          cmd = 'node';
+          pre = [jsFile];
+          break;
+        }
+      }
+    }
+    const r = spawnSync(cmd, [...pre, 'show', id, '--json'], { cwd: dir, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, `bd show ${id}: ${r.stderr || r.error}`);
+    const parsed = JSON.parse(r.stdout);
+    const bead = (Array.isArray(parsed) ? parsed[0] : parsed) as { priority?: number; metadata?: { stack_rank?: string } };
+    return { rank: bead.metadata?.stack_rank, priority: bead.priority };
+  }
+
+  test('Dispatch panel, Graph view: Alt+Down on a focused lane head moves the lane one place down (bw-jxpx)', async function () {
+    await openPanel('Beadweaver: Open Dispatch');
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Graph']");
+    await driver().wait(until.elementLocated(By.css('main.graph .card')), 20_000);
+    await sleep(SETTLE);
+    const V = 'Dispatch/Graph lane heads';
+    const laneOrder = () =>
+      inFrame<string[]>(`
+        return [...document.querySelectorAll('main.graph .dep-box.strip[data-epic]')]
+          .filter((h) => h.querySelector('.rank'))
+          .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+          .map((h) => h.getAttribute('data-epic'));`);
+
+    const before = await laneOrder();
+    check(V, 'at least two epic lanes are stacked', () => assert.ok(before.length >= 2, `need two epic lanes, got ${before.join(',')}`));
+    const grips = await inFrame<number>(`return document.querySelectorAll('main.graph .dep-box.strip[data-epic] button.handle').length;`);
+    check(V, 'every lane head carries a grip', () => assert.ok(grips >= before.length, `${grips} grips for ${before.length} lanes`));
+
+    const [moved, neighbour] = before;
+    const priorityBefore = storeOf(moved).priority;
+    await inFrame(`document.querySelector('main.graph .dep-box.strip[data-epic="' + arguments[0] + '"]').focus();`, moved);
+    await driver().actions().keyDown(Key.ALT).sendKeys(Key.ARROW_DOWN).keyUp(Key.ALT).perform();
+    // The host writes the rank through bd, then refreshes: wait for the store to show it rather than a fixed pause.
+    for (let n = 0; n < 40 && !storeOf(moved).rank; n++) await sleep(1500);
+    await sleep(LONG_SETTLE);
+
+    const after = await laneOrder();
+    check(V, 'Alt+Down moved the focused lane one place down; the others kept their order', () => {
+      assert.deepStrictEqual(after.slice(0, 2), [neighbour, moved], `${before.join(',')} -> ${after.join(',')}`);
+      assert.deepStrictEqual(after.slice(2), before.slice(2));
+    });
+    const now = storeOf(moved);
+    const above = storeOf(neighbour);
+    check(V, "the moved epic's stack rank was read back from the store, sorting after the epic it passed", () => {
+      assert.ok(now.rank, `${moved} has no stack_rank in the store`);
+      assert.ok(above.rank, `${neighbour} has no stack_rank in the store`);
+      assert.ok(now.rank! > above.rank!, `${moved} ${now.rank} is not after ${neighbour} ${above.rank}`);
+    });
+    check(V, "the move never wrote the epic's bd priority", () => assert.strictEqual(now.priority, priorityBefore));
+    await view.switchBack();
+    await shot('bw-jxpx-lane-reorder');
+    await closePanel();
   });
 
   test(`at least ${MIN_PROPERTIES} DOM properties were asserted`, function () {

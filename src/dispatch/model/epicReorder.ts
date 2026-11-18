@@ -121,11 +121,20 @@ export function keyNeighbours(key: string, altKey: boolean, order: readonly stri
   if (!altKey || (key !== 'ArrowUp' && key !== 'ArrowDown')) {
     return undefined;
   }
+  return moveNeighbours(key === 'ArrowUp' ? 'up' : 'down', order, id);
+}
+
+/**
+ * One place up or down: Move Epic Up / Move Epic Down, and the Alt+Up/Down above (bw-jxpx). `order` is the list's ids,
+ * top to bottom; `id` ends directly above its upper neighbour (`after`) or directly below its lower one (`before`).
+ * `undefined` when `id` is not in the list or is already at that end.
+ */
+export function moveNeighbours(direction: 'up' | 'down', order: readonly string[], id: string): Neighbours | undefined {
   const n = order.indexOf(id);
   if (n < 0) {
     return undefined;
   }
-  if (key === 'ArrowUp') {
+  if (direction === 'up') {
     return n === 0 ? undefined : { after: order[n - 1] };
   }
   return n === order.length - 1 ? undefined : { before: order[n + 1] };

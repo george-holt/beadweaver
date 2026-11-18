@@ -1,3 +1,15 @@
+Dispatch/Graph: the graph draws at least one bead card
+Dispatch/Graph: every card shows a non-empty title
+Dispatch/Graph: every card is as wide as --card-w (rendered, within 1px)
+Dispatch/Graph: every card is as tall as --card-h (rendered, within 1px)
+Dispatch/Graph: no needle element is drawn (bw-uvdz)
+Dispatch/Graph: the Critical path toggle is visible
+Dispatch/Graph: the Critical path toggle is not disabled (no disabled attribute, no aria-disabled)
+Dispatch/Graph: the Critical path toggle rests unpressed
+Dispatch/Graph: the Critical path toggle text is the secondary-button foreground
+Dispatch/Graph: the Critical path toggle background is the secondary-button background
+Dispatch/Graph: pressing the toggle sets aria-pressed and a heavier weight than at rest
+Dispatch/Graph: the pressed toggle fills with the border colour (not transparent)
 Slot Planner: the planner is a labelled region
 Slot Planner: the heading says how many session slots are free of the cap (AC2)
 Slot Planner: one sentence under the heading states the job (AC1)
@@ -10,3 +22,16 @@ Slot Planner: every chosen candidate offers Remove, not Add
 Slot Planner: the start button counts the chosen batch in sessions (AC10)
 Slot Planner: an empty batch gives a visible reason beside Start (AC10)
 Slot Planner: the start button is painted in the themed primary-button colours
+Dispatch/Graph: every epic group has a collapse control with aria-expanded
+Dispatch/Graph: collapsing every epic leaves one box per epic and none of its beads
+Dispatch/Graph: the lines between collapsed epics carry a count
+Dispatch/Graph: expanding every epic restores the beads and the controls
+Dispatch/Dependencies: every epic group has a collapse control with aria-expanded
+Dispatch/Dependencies: collapsing every epic leaves one box per epic and none of its beads
+Dispatch/Dependencies: the lines between collapsed epics carry a count
+Dispatch/Dependencies: expanding every epic restores the beads and the controls
+Dispatch/Graph lane heads: at least two epic lanes are stacked
+Dispatch/Graph lane heads: every lane head carries a grip
+Dispatch/Graph lane heads: Alt+Down moved the focused lane one place down; the others kept their order
+Dispatch/Graph lane heads: the moved epic's stack rank was read back from the store, sorting after the epic it passed
+Dispatch/Graph lane heads: the move never wrote the epic's bd priority

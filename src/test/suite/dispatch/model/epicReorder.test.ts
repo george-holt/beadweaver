@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { dropNeighbours, keyNeighbours, planMove, Slot } from '../../../../dispatch/model/epicReorder';
+import { dropNeighbours, keyNeighbours, moveNeighbours, planMove, Slot } from '../../../../dispatch/model/epicReorder';
 
 const row = (id: string, top: number, bottom: number) => ({ id, top, bottom });
 
@@ -84,5 +84,37 @@ suite('reorder: dropNeighbours and keyNeighbours (bw-kkqa.1)', () => {
     assert.strictEqual(keyNeighbours('ArrowUp', false, ['a', 'b'], 'b'), undefined);
     assert.strictEqual(keyNeighbours('Enter', true, ['a', 'b'], 'b'), undefined);
     assert.strictEqual(keyNeighbours('ArrowUp', true, ['a', 'b'], 'z'), undefined);
+  });
+});
+
+suite('reorder: Move Epic Up / Move Epic Down name the right neighbours (bw-jxpx)', () => {
+  const epics = ['e1', 'e2', 'e3'];
+  const pair = (n: { before?: string; after?: string }): [string | undefined, string | undefined] => [n.before, n.after];
+
+  test('Move Epic Up in the middle names the epic above as `after`; Move Epic Down the epic below as `before`', () => {
+    assert.deepStrictEqual(moveNeighbours('up', epics, 'e2'), { after: 'e1' });
+    assert.deepStrictEqual(moveNeighbours('down', epics, 'e2'), { before: 'e3' });
+  });
+
+  test('the top epic cannot move up and the bottom epic cannot move down; the other direction works from there', () => {
+    assert.strictEqual(moveNeighbours('up', epics, 'e1'), undefined);
+    assert.strictEqual(moveNeighbours('down', epics, 'e3'), undefined);
+    assert.deepStrictEqual(moveNeighbours('down', epics, 'e1'), { before: 'e2' });
+    assert.deepStrictEqual(moveNeighbours('up', epics, 'e3'), { after: 'e2' });
+  });
+
+  test('an epic not in the list, or the only epic, has nowhere to move', () => {
+    assert.strictEqual(moveNeighbours('up', epics, 'ghost'), undefined);
+    assert.strictEqual(moveNeighbours('down', ['e1'], 'e1'), undefined);
+  });
+
+  test('the neighbours planMove takes put the epic one place away, and Alt+Up/Down give the same ones', () => {
+    const slots: Slot[] = [{ id: 'e1', rank: 'd' }, { id: 'e2', rank: 'n' }, { id: 'e3', rank: 't' }];
+    const down = planMove(slots, 'e1', ...pair(moveNeighbours('down', epics, 'e1')!));
+    assert.ok(down.ok && down.writes.length === 1 && down.writes[0].id === 'e1' && down.writes[0].rank > 'n' && down.writes[0].rank < 't');
+    const up = planMove(slots, 'e3', ...pair(moveNeighbours('up', epics, 'e3')!));
+    assert.ok(up.ok && up.writes.length === 1 && up.writes[0].id === 'e3' && up.writes[0].rank > 'd' && up.writes[0].rank < 'n');
+    assert.deepStrictEqual(keyNeighbours('ArrowDown', true, epics, 'e2'), moveNeighbours('down', epics, 'e2'));
+    assert.deepStrictEqual(keyNeighbours('ArrowUp', true, epics, 'e2'), moveNeighbours('up', epics, 'e2'));
   });
 });
