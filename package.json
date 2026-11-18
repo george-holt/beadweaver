@@ -269,6 +269,10 @@
         "icon": "$(arrow-down)"
       },
       {
+        "command": "beadweaver.compactStore",
+        "title": "Beadweaver: Compact store…"
+      },
+      {
         "command": "beadweaver.confirmAlreadyMergedBead",
         "title": "Beadweaver: Confirm Already Merged…",
         "icon": "$(git-merge)"

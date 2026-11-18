@@ -47,6 +47,7 @@ import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOu
 import { META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
+import { bdCompactionPorts, compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -1754,6 +1755,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const text = describeUpdateMain(u);
       void (u.kind === 'level' || u.kind === 'updated' ? vscode.window.showInformationMessage(text) : vscode.window.showWarningMessage(text));
       await refreshLocalMain();
+    }),
+    // Compact store (bw-dsca, docs/design/store-compaction.md): only the user starts it, only after a confirmation, and the
+    // backup force push runs here in the extension host, never in a session or hook.
+    registerTimed('beadweaver.compactStore', async () => {
+      const root = beadsFolder()?.uri.fsPath;
+      if (!root) {
+        void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
+        return;
+      }
+      const env = workspaceEnv(root, context.secrets);
+      const ports = bdCompactionPorts(root, async (args) => (await execBd(args, root, undefined, await env())).stdout, {
+        busyReason: () =>
+          terminals.terminalSessions().length > 0 ? 'a session is running. Compact when no session is running.' : mergeQueue.busy() ? 'a merge is in progress. Compact when it finishes.' : undefined,
+        confirm: async (plan) => (await vscode.window.showWarningMessage(describeConfirm(plan), { modal: true }, 'Compact')) === 'Compact',
+        now: () => Date.now(),
+      });
+      const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Compacting the bead store…' }, () => compactStore(ports, DEFAULT_KEEP_DAYS)).then(undefined, (e: unknown) => ({ kind: 'failed' as const, message: `Compaction failed: ${e instanceof Error ? e.message : String(e)}` }));
+      output.appendLine(`[store-compaction] ${describeResult(result)}`);
+      void (result.kind === 'compacted' || result.kind === 'declined' ? vscode.window.showInformationMessage(describeResult(result)) : vscode.window.showWarningMessage(describeResult(result)));
+      source.requestRefresh();
     }),
   );
   const retryCleanup = retryCleanupHandler({
