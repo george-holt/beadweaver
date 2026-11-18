@@ -73,6 +73,10 @@ untagged denial.
 | merge-gate | review-not-approved | a dispatched bead has `[review]` criteria not yet approved at Merge |
 | merge-gate | verify-not-passed | a dispatched bead's verify has not passed |
 
+### One bd write per lifecycle transition (bw-dnkr)
+
+Each kit hook that moves a bead through its lifecycle makes exactly one `bd update`: claim (`bd-claim.js`: claim, workspace keys and the Running stamp), submit (`bd-submit.js` and `lib/handoff.js`: handoff keys, `handoff_at`, the move to `dispatch-verifying` and the end of session ownership), release (`bd-session-release.js`) and abandon (`bd-abandon.js`). A new field on a transition goes into that update's arguments, never a second `bd` call, since every write is a Dolt commit. `kit/test/test-one-write.js` counts the writes of claim, submit, release and abandon, and `kit/test/test-handoff.js` the handoff writer's.
+
 ### Bead ownership, enforced at stop
 
 A worker claims and owns the Beads it works on. Claim and release are mechanism, not convention — never run a raw `bd update ... --claim` or `bd update ... --unset-metadata claude_session_id`; use the wrappers:
