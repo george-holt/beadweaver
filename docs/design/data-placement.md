@@ -28,6 +28,18 @@ capacity cost, efficiency), so it stays on the bead whole.
 standing rule the next key or event would be written to the bead by default. See the
 [decision](../decisions.md#high-frequency-bw-events-live-in-a-local-per-bead-file-not-in-the-dolt-store-2026-11-17-bw-kszn).
 
+## Converting the existing store (bw-akng)
+
+`scripts/store/convert.js` moves a store written before the table to the new shape in one pass: it exports the beads,
+archives the bd `events` audit table (not carried by an export), writes one journal record per journal-home value
+(stamped with the bead's `updated_at`), drops those keys from the export, moves the old store directory into
+`.beads/store-archive-<time>/old-store` (never deletes it; the report prints how to put it back), runs `bd init` and
+`bd import`, collects garbage, exports again and compares the two exports field by field (every date, label, dependency,
+comment and the metadata that stayed). `--rehearse <copy>` is the agent's run, on a copy of the repo directory; a
+rehearsal reports what a live run would refuse. `--live` refuses while any bead carries a `dispatch-running`,
+`dispatch-waiting` or `dispatch-verifying` label or an open bead's worktree is unclean, and is the user's to run; it
+pushes nothing. Overwriting `refs/dolt/data` on the remote is the user's step, then `bd dolt push`.
+
 ## The rule for choosing
 
 | home | holds | test |
