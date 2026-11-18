@@ -3,6 +3,7 @@
 :root {
   --line: var(--vscode-panel-border);
   --fill: var(--vscode-charts-green);
+  --gap-card: 8px;
 }
 
 body {
@@ -503,12 +504,12 @@ li.card-item:focus-within > .more-actions,
 .ledger-value { font-size: 1.4em; font-weight: 600; }
 
 /* Options tab (bw-1wr.18) */
-.option-cards { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.option-cards { display: flex; flex-direction: column; gap: var(--gap-card); margin: 0; padding: 0; list-style: none; }
 .option-card {
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(80px, 1fr) auto auto auto; align-items: center; gap: 12px; padding: 8px;
   background: var(--vscode-editorWidget-background); border: 1px solid var(--line); border-radius: 4px;
 }
-.option-open { display: flex; gap: 8px; align-items: baseline; min-width: 0; padding: 0; color: var(--vscode-foreground); background: none; border: 0; cursor: pointer; text-align: left; }
+.option-open { display: flex; gap: var(--gap-card); align-items: baseline; min-width: 0; padding: 0; color: var(--vscode-foreground); background: none; border: 0; cursor: pointer; text-align: left; }
 .option-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .option-rank { font-weight: 600; }
 .option-bar { position: relative; height: 16px; border: 1px solid var(--line); border-radius: 2px; }
