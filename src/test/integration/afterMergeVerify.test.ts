@@ -125,7 +125,7 @@ suite('After-merge criteria pass verify and show on the Merge review panel (bw-u
 
   test('AC2: the bead page handoff lists them under its own heading beside "Awaiting the user’s review"', () => {
     const html = renderBeadPanel({ kind: 'bead', issue: bead(CRITERIA, EVIDENCE) });
-    const review = html.indexOf('Awaiting the user’s review');
+    const review = html.indexOf("Awaiting the user's review");
     const after = html.indexOf('After merge, the user will need to');
     assert.ok(review >= 0 && after >= 0 && review !== after);
     assert.match(html.slice(after), /Reinstall the VSIX; the badge shows in the status bar/);
