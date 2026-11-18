@@ -88,7 +88,8 @@ import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { claudeSessionsDir } from './dispatch/claudeConfigDir';
 import { transcriptOnDisk } from './dispatch/sessionTranscriptOnDisk';
-import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
+import { beadIdOfTerminalName, SessionRegistry, TerminalWindow } from './dispatch/sessions';
+import { OutputTail, writeSessionLog } from './dispatch/sessionTail';
 import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
@@ -200,9 +201,35 @@ const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
       env: storeEnv(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? ''),
       location: prefs().terminalLocation === 'editor' ? vscode.TerminalLocation.Editor : vscode.TerminalLocation.Panel,
     }),
-  onDidClose: (cb) => vscode.window.onDidCloseTerminal(cb),
-  onDidEndCommand: (cb) => vscode.window.onDidEndTerminalShellExecution((e) => cb(e.terminal)),
+  onDidClose: (cb) =>
+    vscode.window.onDidCloseTerminal((t) => cb(t, t.exitStatus?.code === undefined ? undefined : { code: t.exitStatus.code })),
+  onDidEndCommand: (cb) =>
+    vscode.window.onDidEndTerminalShellExecution((e) => {
+      const id = beadIdOfTerminalName(e.terminal.name);
+      const tail = sessionOutputTails.get(e.execution);
+      const log = id !== undefined && sessionLogDir !== undefined && tail !== undefined ? writeSessionLog(sessionLogDir, id, tail.text()) : undefined;
+      cb(e.terminal, { code: e.exitCode, ...(log === undefined ? {} : { log }) });
+    }),
 };
+
+/** Where a session's last output is saved when its command ends (bw-anmf); set at activation, from globalStorage. */
+let sessionLogDir: string | undefined;
+/** The output tail of each running session command, filled from its shell execution stream (bw-anmf). */
+const sessionOutputTails = new WeakMap<vscode.TerminalShellExecution, OutputTail>();
+
+/** Starts keeping the tail of a `bead <id>` terminal's command output, so its end can leave a log (bw-anmf). */
+function captureSessionOutput(e: vscode.TerminalShellExecutionStartEvent): void {
+  if (beadIdOfTerminalName(e.terminal.name) === undefined) {
+    return;
+  }
+  const tail = new OutputTail();
+  sessionOutputTails.set(e.execution, tail);
+  void (async () => {
+    for await (const chunk of e.execution.read()) {
+      tail.append(chunk);
+    }
+  })().catch(() => undefined);
+}
 
 /**
  * The open workspace's project settings (src/settings/projectSettings.ts), migrated out of its
@@ -356,7 +383,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     return entry.run;
   };
+  sessionLogDir = path.join(context.globalStorageUri.fsPath, 'sessions');
   context.subscriptions.push(
+    vscode.window.onDidStartTerminalShellExecution(captureSessionOutput),
     { dispose: () => [...serves.values()].forEach((s) => s.sup.stop()) },
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('beadweaver.lite.useBdServe') && !bdServeEnabled()) {

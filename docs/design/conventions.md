@@ -643,6 +643,29 @@ sees one in two ways:
 These replace *Attach*, *Take over* and *Connect…* **for seeing a session**; those verbs themselves are removed by
 bw-eptd.6 (Take over) and bw-eptd.7 (Connect…).
 
+### What a session's end records (bw-anmf)
+
+*(Built: [sessions.ts](../../src/dispatch/sessions.ts) `onDidEndCommand`/`onDidClose` carry a `SessionExit`,
+[sessionTail.ts](../../src/dispatch/sessionTail.ts), the terminal adapter and `captureSessionOutput` in
+[extension.ts](../../src/extension.ts), and [verify.ts](../../src/dispatch/verify.ts) `exitNote`.)*
+
+A session that ends with no transcript used to leave no trace of why. Now, when the `bead <id>` terminal's command ends
+(`onDidEndTerminalShellExecution`) or the terminal closes (`onDidCloseTerminal`), the registry's `onSessionEnded` carries
+what VS Code reported, and the session-end chain writes it before push and verify, for interactive sessions as for any
+other:
+
+- `dispatch_exit_code` — the command's exit code (`0` included), from shell integration; at a close with no command-end
+  event, `Terminal.exitStatus.code`. Cleared when VS Code reports none (an end with no status leaves the key unset, not `0`).
+  The first end seen wins: a close after a command end does not replace its code.
+- `dispatch_session_log` — the last 16 KB of the command's terminal output, escapes stripped, in extension storage
+  (`sessions/<bead>.log`), rewritten at every end; unset when there was no output or the folder is unwritable. It is read
+  from the stream started at `onDidStartTerminalShellExecution`, so it needs shell integration, same as the exit code.
+- Verify's no-handoff reasons (nothing written, or only an earlier attempt's handoff) end with
+  "the session exited with status N" and "its output is in <log>" when those are recorded.
+
+Not recorded: a terminal that closes with neither shell integration nor an exit status (nothing is known), and a session
+the user stopped (Stop touches no bead field).
+
 **It comes forward when it needs you.** A live session whose Claude Code session file
 (`~/.claude/sessions/<pid>.json`, [claudeSessions.ts](../../src/dispatch/claudeSessions.ts)) reports `status: "waiting"`
 is attributed to its bead (`attributeSessions`'s `waiting` set). An `in-session` bead with one joins Needs You once, as

@@ -235,6 +235,18 @@ suite('verifyBead', () => {
     assert.match(bare.reason ?? '', /no handoff: metadata `outcome` is missing/, 'without an exit record the old wording stays');
   });
 
+  test('bw-anmf: a dispatched session that wrote no handoff (dispatch_started_at set) still names its exit code and output when recorded', async () => {
+    const started = { outcome: undefined, dispatch_started_at: '2026-10-17T11:00:00.000Z' };
+    const withExit = await verifyBead('bw-x', fakeBackend(bead({ ...started, dispatch_exit_code: '137', dispatch_session_log: 'C:/s/bw-x.log' })), fakeWorkspace(), CMDS);
+    assert.match(withExit.reason ?? '', /wrote none/);
+    assert.match(withExit.reason ?? '', /exited with status 137/);
+    assert.match(withExit.reason ?? '', /C:\/s\/bw-x\.log/);
+    const zero = await verifyBead('bw-x', fakeBackend(bead({ ...started, dispatch_exit_code: '0' })), fakeWorkspace(), CMDS);
+    assert.match(zero.reason ?? '', /exited with status 0/, 'code 0 is a recorded code');
+    const none = await verifyBead('bw-x', fakeBackend(bead(started)), fakeWorkspace(), CMDS);
+    assert.doesNotMatch(none.reason ?? '', /exited with status/, 'no recorded exit, nothing claimed');
+  });
+
   test('bw-krsy: a re-slung bead is verified against the previous attempt\'s handoff: handoff_at not later than dispatch_started_at is treated as no handoff, not the old outcome', async () => {
     const stale = await verifyBead(
       'bw-x',

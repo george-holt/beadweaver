@@ -596,9 +596,18 @@ function staleHandoff(meta: Record<string, unknown>): string | undefined {
   if (!Number.isNaN(written) && written > started) {
     return undefined;
   }
-  return handoffAt === ''
-    ? `no handoff: this session (started ${startedAt}) wrote none; the outcome on the bead is from an earlier attempt`
-    : `no handoff: the recorded handoff (written ${handoffAt}) predates this session's start (${startedAt}) -- it is from an earlier attempt`;
+  const why =
+    handoffAt === ''
+      ? `no handoff: this session (started ${startedAt}) wrote none; the outcome on the bead is from an earlier attempt`
+      : `no handoff: the recorded handoff (written ${handoffAt}) predates this session's start (${startedAt}) -- it is from an earlier attempt`;
+  return why + exitNote(meta);
+}
+
+/** What the dispatcher recorded of the session's end (bw-anmf): its exit status and where its output was saved; empty when neither is recorded. */
+function exitNote(meta: Record<string, unknown>): string {
+  const code = text(meta[META_EXIT_CODE]);
+  const log = text(meta[META_SESSION_LOG]);
+  return `${code === '' ? '' : `; the session exited with status ${code}`}${log === '' ? '' : `; its output is in ${log}`}`;
 }
 
 /**

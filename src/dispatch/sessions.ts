@@ -8,8 +8,9 @@
 import { AttachResult, MessageResult, SessionControl, SessionInfo, StopResult } from '../backend/types';
 
 /**
- * How a session's process ended: its exit status and the file its output was saved to (bw-rdcs.18). Only the background
- * mode bw-eptd.7 removed ever reported one; a terminal session's end carries none.
+ * How a session's process ended: its exit status and the file its output was saved to (bw-rdcs.18). The background mode
+ * bw-eptd.7 removed used to report both; a terminal session's end carries the command's exit code and the tail of its
+ * output when VS Code gives them (bw-anmf), and neither when it does not.
  */
 export interface SessionExit {
   code?: number;
@@ -43,9 +44,13 @@ export interface TerminalWindow<T extends SessionTerminal = SessionTerminal> {
   readonly terminals: readonly T[];
   /** `hideFromUser` (bw-eptd.2): the process runs as normal, but the terminal is not surfaced until `show()`. */
   create(options: { name: string; cwd?: string; hideFromUser?: boolean }): T;
-  onDidClose(cb: (t: T) => void): Unsubscribe;
-  /** The shell command in a terminal finished (needs shell integration; otherwise only closing is seen). */
-  onDidEndCommand(cb: (t: T) => void): Unsubscribe;
+  /** `exit` is the terminal's `exitStatus.code` when VS Code reports one (bw-anmf); undefined otherwise. */
+  onDidClose(cb: (t: T, exit?: SessionExit) => void): Unsubscribe;
+  /**
+   * The shell command in a terminal finished (needs shell integration; otherwise only closing is seen). `exit` carries the
+   * command's exit code when shell integration reports one, and the file its tail of output was saved to (bw-anmf).
+   */
+  onDidEndCommand(cb: (t: T, exit?: SessionExit) => void): Unsubscribe;
 }
 
 const PREFIX = 'bead ';
@@ -76,8 +81,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     private readonly pids?: PidStore,
   ) {
     this.subscriptions = [
-      window.onDidClose((t) => this.forget(t)),
-      window.onDidEndCommand((t) => this.commandEnded(t)),
+      window.onDidClose((t, exit) => this.forget(t, exit)),
+      window.onDidEndCommand((t, exit) => this.commandEnded(t, exit)),
     ];
   }
 
@@ -256,19 +261,19 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     this.subscriptions.forEach((s) => s.dispose());
   }
 
-  private commandEnded(terminal: T): void {
+  private commandEnded(terminal: T, exit?: SessionExit): void {
     for (const [id, t] of this.byBead) {
       if (t === terminal) {
-        this.end(id);
+        this.end(id, exit);
       }
     }
   }
 
-  private forget(closed: T): void {
+  private forget(closed: T, exit?: SessionExit): void {
     for (const [id, t] of this.byBead) {
       if (t === closed) {
         this.byBead.delete(id);
-        this.end(id);
+        this.end(id, exit);
         this.changed();
       }
     }

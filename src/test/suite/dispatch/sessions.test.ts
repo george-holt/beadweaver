@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { SessionRegistry, TerminalWindow, beadIdOfTerminalName } from '../../../dispatch/sessions';
+import { SessionExit, SessionRegistry, TerminalWindow, beadIdOfTerminalName } from '../../../dispatch/sessions';
 
 class FakeTerminal {
   shown = 0;
@@ -27,8 +27,8 @@ class FakeTerminal {
 /** A window that already holds `existing` terminals, as after a reload. */
 class FakeWindow implements TerminalWindow<FakeTerminal> {
   terminals: FakeTerminal[];
-  private closeL: Array<(t: FakeTerminal) => void> = [];
-  private endL: Array<(t: FakeTerminal) => void> = [];
+  private closeL: Array<(t: FakeTerminal, exit?: SessionExit) => void> = [];
+  private endL: Array<(t: FakeTerminal, exit?: SessionExit) => void> = [];
   constructor(existing: FakeTerminal[] = []) {
     this.terminals = [...existing];
   }
@@ -38,20 +38,20 @@ class FakeWindow implements TerminalWindow<FakeTerminal> {
     this.terminals.push(t);
     return t;
   }
-  onDidClose(cb: (t: FakeTerminal) => void) {
+  onDidClose(cb: (t: FakeTerminal, exit?: SessionExit) => void) {
     this.closeL.push(cb);
     return { dispose() {} };
   }
-  onDidEndCommand(cb: (t: FakeTerminal) => void) {
+  onDidEndCommand(cb: (t: FakeTerminal, exit?: SessionExit) => void) {
     this.endL.push(cb);
     return { dispose() {} };
   }
-  close(t: FakeTerminal) {
+  close(t: FakeTerminal, exit?: SessionExit) {
     this.terminals = this.terminals.filter((x) => x !== t);
-    this.closeL.forEach((f) => f(t));
+    this.closeL.forEach((f) => f(t, exit));
   }
-  endCommand(t: FakeTerminal) {
-    this.endL.forEach((f) => f(t));
+  endCommand(t: FakeTerminal, exit?: SessionExit) {
+    this.endL.forEach((f) => f(t, exit));
   }
 }
 
@@ -71,6 +71,46 @@ function make(w: FakeWindow, pids = pidStore()) {
 }
 
 suite('SessionRegistry', () => {
+  suite('exit status of a session end (bw-anmf)', () => {
+    function exits() {
+      const w = new FakeWindow();
+      const r = new SessionRegistry(w, () => '/repo', pidStore());
+      const seen: Array<SessionExit | undefined> = [];
+      r.onSessionEnded((_id, exit) => seen.push(exit));
+      r.open('bw-a', 'c');
+      return { w, seen };
+    }
+
+    test('a command that ends with a non-zero code reports it', () => {
+      const { w, seen } = exits();
+      w.endCommand(w.terminals[0], { code: 1, log: '/s/bw-a.log' });
+      assert.deepStrictEqual(seen, [{ code: 1, log: '/s/bw-a.log' }]);
+    });
+
+    test('a command that ends with code 0 reports 0, not none', () => {
+      const { w, seen } = exits();
+      w.endCommand(w.terminals[0], { code: 0 });
+      assert.strictEqual(seen[0]?.code, 0);
+    });
+
+    test('a terminal closed with no status from VS Code reports an end with no code', () => {
+      const { w, seen } = exits();
+      w.close(w.terminals[0], undefined);
+      assert.deepStrictEqual(seen, [undefined]);
+    });
+
+    test('a terminal closed with an exit status reports its code; a later close after the command end does not replace it', () => {
+      const { w, seen } = exits();
+      const t = w.terminals[0];
+      w.endCommand(t, { code: 3 });
+      w.close(t, { code: 0 });
+      assert.deepStrictEqual(seen, [{ code: 3 }]);
+      const second = exits();
+      second.w.close(second.w.terminals[0], { code: 130 });
+      assert.deepStrictEqual(second.seen, [{ code: 130 }]);
+    });
+  });
+
   test('isLive is true from open until the session ends, false for an unknown bead', () => {
     const w = new FakeWindow();
     const { r } = make(w);
