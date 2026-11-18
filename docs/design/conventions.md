@@ -38,11 +38,11 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 
 **What the user sees: three groups, five verbs (D4, bw-eptd.7;
 [decision](../decisions.md#the-dispatch-lifecycle-is-one-statelabelverb-contract-built-bead-by-bead-2026-10-0311-bw-napq-bw-dafz-bw-rdcs1-bw-rdcs14-bw-vczt1-bw-vczt2-bw-qrwj-bw-vcua-bw-rdcs19-bw-vsnu-bw-zfkb5-bw-dzsp-bw-zywh4-bw-rdcs8-bw-rdcs9)).**
-Every view that groups beads — Needs You, the Dispatch panel's Now tab, the Active Beads tree, the Graph — shows a
+Every view that groups beads — Needs the user, the Dispatch panel's Now tab, the Active Beads tree, the Graph — shows a
 slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../../src/dispatch/model/dispatch.ts)):
-**Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on you** with a reason (`question`, `blocked`,
+**Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on the user** with a reason (`question`, `blocked`,
 `checks-failed`, `conflict`, `permission`, or `ready-to-merge` for a `dispatch-needs-merge` bead;
-`waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-you reason offers the same five verbs from the one
+`waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-the-user reason offers the same five verbs from the one
 `VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current
 handoff and branch with no session (`recheckBead`, [verifyWorkspace.ts](../../src/dispatch/verifyWorkspace.ts));
@@ -58,7 +58,7 @@ flowchart LR
     Merging
     Parked
   end
-  subgraph WaitingOnYou["Waiting on you (+reason)"]
+  subgraph WaitingOnYou["Waiting on the user (+reason)"]
     question
     blocked
     checksFailed["checks-failed"]
@@ -88,11 +88,11 @@ Every Waiting-on-you reason: **Show Session · Verify now · Merge · Set aside 
 | Eligible | open | — | no | yes | dispatcher launches it, the user runs *Start & show* (a sling whose session terminal is shown at once), or a manual `/bead` claim stamps it Running ([Manual claims](#manual-claims-join-the-lifecycle-bw-eptd6)) |
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the user runs *Undefer* (the plain Issues view; `bd undefer`) |
 | Queued | in_progress | `dispatch-queued` | no | no | [the wait queue](#wait-queue-bw-hjrn3) starts it once a session slot frees (unless it joined Needs You first, past `beadweaver.dispatch.waitAlertMinutes`) |
-| Running | in_progress | `dispatch-running` | yes | no | its session hands off (→ Verifying: a handoff newer than the last verify record is verified whatever the label, [Verify](#verify)); its live session waits at its prompt (→ Waiting on you, `question`, reconciler R8); a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
+| Running | in_progress | `dispatch-running` | yes | no | its session hands off (→ Verifying: a handoff newer than the last verify record is verified whatever the label, [Verify](#verify)); its live session waits at its prompt (→ Waiting on the user, `question`, reconciler R8); a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
 | Waiting on you | in_progress | `dispatch-waiting` + metadata `waiting_reason` (`question` \| `blocked` \| `checks-failed` \| `conflict` \| `permission`) | yes while its session is live, else no | no | `question` with a live session: the session's next turn (→ Running, R8). Otherwise one of the five verbs (bw-eptd.7): *Show Session* (the user answers in the bead's own session; its fresh handoff → Verifying), *Verify now* (re-check as it stands, no session → Ready to merge or Waiting on you), *Merge* (with override for `checks-failed`, → Merging, [Retry](#retry-bw-rdcs5)), *Set aside…*, or *Hold*. A failed check goes back into the live session first, or resumes it in a hidden terminal, straight from Verifying without passing through here (→ Running, bw-eptd.4, bw-xncg.3); the merge queue's conflicts and post-merge test failures reach Waiting on you only once their own budget is spent (bw-eptd.8); `permission` is not written yet *(not built)* |
-| Verifying | in_progress | `dispatch-verifying` | while its session is live | no | the four verify checks finish: → Ready to merge; a failure with retry budget left and a session to send it to → Running directly, never through Waiting on you (bw-xncg.3, [Retry](#retry-bw-rdcs5)); otherwise → Waiting on you with the reason ([Verify](#verify)) |
-| Ready to merge | in_progress | `dispatch-needs-merge` | while its session is live | no | the user merges (→ Merging); or rejects at *Merge…* or uses *Show Session* to give new instructions in the bead's own session, whose fresh handoff is verified again (→ Verifying); or *Verify now* re-checks it as it stands. Shown as Waiting on you, reason `ready-to-merge` (bw-eptd.7) |
-| Merging | in_progress | `dispatch-merging` | while its session is live | no | the merge queue squash-merges it (→ Closed, or Cleanup pending), parks it (→ Parked), sends a merge conflict or post-merge test failure to the bead's own session (→ Running, [bw-eptd.8](#integration-failures-go-to-the-beads-session-bw-eptd8)), or stops (→ Waiting on you, `checks-failed`, or `conflict` once `mergeFixRetries` is spent) |
+| Verifying | in_progress | `dispatch-verifying` | while its session is live | no | the four verify checks finish: → Ready to merge; a failure with retry budget left and a session to send it to → Running directly, never through Waiting on the user (bw-xncg.3, [Retry](#retry-bw-rdcs5)); otherwise → Waiting on the user with the reason ([Verify](#verify)) |
+| Ready to merge | in_progress | `dispatch-needs-merge` | while its session is live | no | the user merges (→ Merging); or rejects at *Merge…* or uses *Show Session* to give new instructions in the bead's own session, whose fresh handoff is verified again (→ Verifying); or *Verify now* re-checks it as it stands. Shown as Waiting on the user, reason `ready-to-merge` (bw-eptd.7) |
+| Merging | in_progress | `dispatch-merging` | while its session is live | no | the merge queue squash-merges it (→ Closed, or Cleanup pending), parks it (→ Parked), sends a merge conflict or post-merge test failure to the bead's own session (→ Running, [bw-eptd.8](#integration-failures-go-to-the-beads-session-bw-eptd8)), or stops (→ Waiting on the user, `checks-failed`, or `conflict` once `mergeFixRetries` is spent) |
 | PR open | in_progress | `dispatch-pr-open` | no | no | Stealth only (bw-dfsv.7, [stealth.md](stealth.md#following-the-pull-request-bw-dfsv7)): the merge queue opened a pull request (`pr_url`) instead of pushing `main`. The merge watcher (`src/dispatch/mergeWatcher.ts`) polls `gh pr view --json state,mergeCommit` through `prLanding.ts`: `MERGED` → Closed with `merged_commit` = the PR's merge commit, and Cleanup pending as after a queue merge; `CLOSED` unmerged → Waiting on you (`checks-failed`) with a reason naming the PR; `OPEN` or a `gh` failure → stays. The sidebar and Dispatch panel show the word *PR open* and the PR URL |
 | Review | in_progress | `dispatch-review` | no | no | bw-uvke.19: the merge queue landed a bead carrying `[after-merge]` criteria. It pushed and recorded `merged_commit` but did **not** close the bead or remove its worktree or branch: a user does the after-merge step and says whether it worked, with **Done** or **Didn’t work…** (bw-uvke.20, [Review verbs](#review-verbs-bw-uvke20)); either closes the bead, and neither returns it to the dispatch queue. A bead with no `[after-merge]` criterion never passes through here |
 | Parked | in_progress | `dispatch-parked` | no | no | the reconciler returns it to Merging once `main` moves on from `parked_on` ([Merge queue: parking](#merge-queue-parking-bw-eptd9)) |
@@ -142,7 +142,7 @@ stateDiagram-v2
   CleanupPending --> Closed: cleaned up
   WaitingOnYou --> Closed: set aside (won't do)
   Closed --> [*]
-  state "Waiting on you" as WaitingOnYou
+  state "Waiting on the user" as WaitingOnYou
   state "Ready to merge" as ReadyToMerge
   state "Cleanup pending" as CleanupPending
 ```
