@@ -87,6 +87,7 @@ import { SlingProgressBroadcaster } from './dispatch/slingProgress';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { claudeSessionsDir } from './dispatch/claudeConfigDir';
+import { transcriptOnDisk } from './dispatch/sessionTranscriptOnDisk';
 import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
@@ -534,6 +535,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     permissionFlags: (beadId) => sessionPermissionFlags(beadId),
     message: (id, text) => terminals.message(id, text),
     openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
+    hasTranscript: transcriptOnDisk(),
     events,
     notify: {
       info: (m) => void vscode.window.showInformationMessage(m),
@@ -871,7 +873,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           TRUST,
         );
         return pick === TRUST ? 'trust' : 'cancel';
-      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined)) : undefined);
+      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined), transcriptOnDisk()) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -1113,6 +1115,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const folder = beadsFolder();
       return folder ? liveTestProgress({ cwd: folder.uri.fsPath }) : new Map();
     },
+    transcriptOnDisk(),
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on
@@ -1701,6 +1704,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         permissionFlags: (beadId) => sessionPermissionFlags(beadId),
         message: (id, text) => terminals.message(id, text),
         openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
+        hasTranscript: transcriptOnDisk(),
       }),
     // The reconciler re-runs a failed pass every tick (bw-rzuv.4): tell the human about a failure once, not every minute.
     report: (m) => {

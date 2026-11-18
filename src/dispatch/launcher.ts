@@ -31,6 +31,8 @@ import {
   noSessionMessage,
   META_RETRY_COUNT,
   META_SLING,
+  META_WAITING_REASON,
+  waitingLabelOf,
   SlingRecord,
   poolFromWaitReason,
   WAIT_REASON_BLOCKED,
@@ -47,6 +49,7 @@ import { enqueueChanges, notEnqueueable } from './enqueue';
 import { slotsUsed } from './slots';
 import type { EventSink } from './events';
 import { inert, MAX_TYPED, SESSION_ID } from './retry';
+import { neverStartedMessage, sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'updateMany' | 'unsetMetadata' | 'setStatus'>;
 
@@ -119,7 +122,7 @@ export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: fa
 /** Show session (bw-eptd.2): `resumed` when no session was live, so a new one was opened on the bead's `dispatch_session`. */
 export type ShowSessionResult =
   | { shown: true; resumed: boolean }
-  | { shown: false; reason: 'closed' | 'custom-command' | 'no-session' | 'no-worktree'; message: string };
+  | { shown: false; reason: 'closed' | 'custom-command' | 'no-session' | 'no-worktree' | 'never-started'; message: string };
 export type HideSessionResult = { hidden: true } | { hidden: false; reason: 'no-session'; message: string };
 export type StopRefusal = 'not-in-session' | 'no-session';
 /** Stop (bw-vbvr): the cockpit verb built on `SessionControl.stop`. */
@@ -192,6 +195,8 @@ export class Launcher {
      * default). A session launched without one cannot write its handoff, so the launch is refused with a named reason instead.
      */
     private readonly handoffMissing: () => string | undefined = () => undefined,
+    /** Whether the recorded session ever wrote a transcript (bw-jrmm, sessionStarted.ts): Show Session resumes only one that did. Default: assume so. */
+    private readonly hasTranscript: TranscriptCheck = () => true,
   ) {}
 
   /** The refusal message when this launch would carry no handoff script, else undefined. A `sessionCommand` override runs its own command. */
@@ -363,6 +368,9 @@ export class Launcher {
       const found = resumable(issue);
       if (!found.ok) {
         return refused({ shown: false, reason: found.reason, message: found.message });
+      }
+      if (!this.hasTranscript(found.cwd, found.session)) {
+        return refused({ shown: false, reason: 'never-started', message: neverStartedMessage(id) });
       }
       this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"${said === '' ? '' : ` "${said}"`}`, found.cwd);
       this.terminals.show(id);
@@ -778,6 +786,11 @@ export class Launcher {
     return { [META_SLING]: encodeSling({ at: new Date().toISOString(), ...context }) };
   }
 
+  /** A recorded, well-formed session in a recorded worktree that has no transcript on disk (bw-jrmm). */
+  private neverStarted(b: Issue): boolean {
+    return sessionNeverStarted(b.metadata, this.hasTranscript);
+  }
+
   private async doRelaunch(id: string): Promise<RelaunchResult> {
     const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
@@ -788,11 +801,23 @@ export class Launcher {
       return refuseRelaunch('handoff-script-missing', noScript);
     }
     const issue = await this.backend.show(id);
-    if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING)) {
+    // Session lost (dispatch-running, no terminal), or Waiting on the user with a recorded session that never wrote a
+    // transcript (bw-jrmm): nothing there can be resumed, so Relaunch is the only way to start one.
+    const running = (issue.labels ?? []).includes(LABEL_RUNNING);
+    const waiting = !running && waitingLabelOf(issue) !== undefined && this.neverStarted(issue);
+    if (issue.status === 'closed' || !(running || waiting)) {
       return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Show Session or Set aside)`);
     }
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
+    }
+    if (waiting) {
+      // One write: the label and the reason it replaces (the reason never outlives the wait, bw-xncg.3).
+      await transition(this.backend, id, {
+        from: (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING),
+        to: LABEL_RUNNING,
+        ...(issue.metadata?.[META_WAITING_REASON] !== undefined ? { unsetMetadata: [META_WAITING_REASON] } : {}),
+      });
     }
     // The claim guard matches the session's own id against dispatch_session (bw-qwbh), so the relaunched
     // session needs a fresh id that is recorded, and read back, before it starts.

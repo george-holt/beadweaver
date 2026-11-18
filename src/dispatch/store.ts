@@ -13,7 +13,8 @@ import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { liveSessionIds } from './slots';
-import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
+import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, waitingLabelOf } from './conventions';
+import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
 import { DispatchModel, DispatchPrefs, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
@@ -155,6 +156,8 @@ export class DispatchStore {
     private readonly capacityUnavailable: () => CapacityUnavailable | undefined = () => undefined,
     /** Live test-run progress by bead id (bw-awcj, `readTestProgress`), read fresh each refresh. Absent means none. */
     private readonly testProgress: () => ReadonlyMap<string, TestProgress> = () => new Map(),
+    /** Whether a recorded session wrote a transcript (bw-jrmm, sessionStarted.ts): feeds the snapshot's `neverStarted`. Default: assume so. */
+    private readonly hasTranscript: TranscriptCheck = () => true,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh('issues changed'));
     sessions.onDidChange(() => void this.refresh('sessions changed'));
@@ -230,6 +233,8 @@ export class DispatchStore {
         unreachableBackends,
         city,
         sessionActivity: this.sessionActivity?.snapshot(),
+        // Only a bead waiting on the user is looked up: that is the state that offers Relaunch for it, and it keeps the disk reads to a few.
+        neverStarted: new Set(issues.filter((i) => i.status !== 'closed' && waitingLabelOf(i) !== undefined && sessionNeverStarted(i.metadata, this.hasTranscript)).map((i) => i.id)),
         events,
         testProgress,
         now: this.now(),

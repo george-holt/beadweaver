@@ -692,6 +692,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
   const sessions = allBeadNodes(model);
   const byId = new Map(model.items.map((i) => [i.id, i]));
   const stateOf = new Map(model.items.map((i) => [i.id, i.state]));
+  const neverStarted = new Set(model.items.filter((i) => i.neverStarted).map((i) => i.id));
   const withState = (...states: DispatchState[]): BeadNode[] => sessions.filter((n) => states.includes(stateOf.get(n.id)!));
   const plain = (i: DispatchItem): BeadNode => ({ id: i.id, label: `${i.id} ${i.title}`, description: i.state, tooltip: tooltip(i), contextValue: 'bead' });
   // A dead retrying bead the reconciler offered is not a Sessions-tree node, but Set aside applies to it (bw-rzuv.3).
@@ -704,7 +705,8 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'stop':
       return withState('in-session');
     case 'relaunch':
-      return withState('session-lost');
+      // Session lost, or waiting on the user with a recorded session that never started (bw-jrmm): nothing to resume there.
+      return sessions.filter((n) => stateOf.get(n.id) === 'session-lost' || neverStarted.has(n.id));
     case 'verifyNow':
       // Every open bead (bw-eptd.11): the closed cleanup-pending one aside, whatever its label, held ones included (they
       // are told why nothing runs). Each row's detail is what Verify now would do for it, so a pick is never a surprise.

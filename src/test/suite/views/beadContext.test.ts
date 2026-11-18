@@ -54,6 +54,7 @@ suite('beadContext: the data-vscode-context a bead row carries', () => {
       beadHeld: false,
       beadEnded: false,
       beadStalled: false,
+      beadNeverStarted: false,
       preventDefaultContextMenuItems: true,
     });
   });
@@ -325,7 +326,7 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
     for (const e of entries) {
       const keys = [...e.when.matchAll(/([A-Za-z_.]+)\s*(?:==|!=|=~)/g)].map((m) => m[1]);
       const bare = e.when.replace(/\/[^/]*\//g, '').replace(/'[^']*'/g, '').split(/&&|\|\|/).map((t) => t.replace(/[()]/g, '').trim()).filter((t) => /^!?[A-Za-z_.]+$/.test(t));
-      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual', 'beadEpic', 'beadHeld', 'beadEnded', 'beadStalled'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
+      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual', 'beadEpic', 'beadHeld', 'beadEnded', 'beadStalled', 'beadNeverStarted'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
       assert.deepStrictEqual(keys.filter((k) => !['webviewId', 'webviewSection', 'beadState'].includes(k)), [], `${e.command}: ${e.when}`);
       assert.ok(keys.includes('webviewId'), `${e.command}: no webviewId clause in ${e.when}`);
     }
@@ -800,5 +801,57 @@ suite('All Issues closed rows: context value (bw-vrtg)', () => {
   test('an epic row\'s context value (no dispatch item either) is not a closed one: Close, not Reopen', () => {
     const epic = rowContextValue(model, { id: 'bw-epic', contextValue: 'epic' }, new Set(), true);
     assert.ok(treeOffers('beadweaver.closeIssue', view, epic) && !treeOffers('beadweaver.reopenIssue', view, epic), epic);
+  });
+});
+
+suite('Relaunch on a waiting bead whose recorded session never started (bw-jrmm AC3)', () => {
+  const AB = 'beadweaver.activeBeads';
+  const RELAUNCH = 'beadweaver.relaunchBead';
+  const waitingFailed = (): Issue =>
+    issue('bw-w', {
+      status: 'in_progress',
+      labels: ['dispatch-waiting'],
+      metadata: { dispatch_sling: '2026-11-17T23:43:46Z', dispatch_session: 'd152ec25-81e5-4c98-ac70-e5f65a6abc3a', git_worktree_path: '/w/bw-w', waiting_reason: 'checks-failed' },
+    });
+  const derive = (neverStarted: string[]) =>
+    deriveDispatch({ issues: [waitingFailed()], liveSessions: new Set(), neverStarted: new Set(neverStarted), now: Date.parse('2026-11-17T21:00:00Z') }, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 });
+
+  test('the model flags it only when the snapshot says its session never started', () => {
+    assert.strictEqual(derive(['bw-w']).items[0].state, 'failed');
+    assert.strictEqual(derive(['bw-w']).items[0].neverStarted, true);
+    assert.strictEqual(derive([]).items[0].neverStarted, false);
+  });
+
+  test('the inspector, the webview menu, the sidebar menu and the command picker all offer Relaunch for it, and none for a waiting bead whose session started', () => {
+    for (const [flagged, offered] of [[true, true], [false, false]] as const) {
+      const m = derive(flagged ? ['bw-w'] : []);
+      const item = m.items[0];
+      assert.strictEqual(actionsOf(item).some((a) => a.kind === 'relaunch'), offered, `inspector, flagged=${flagged}`);
+      assert.strictEqual(menuFor(item.state, true, false, false, false, false, false, false, false, false, false, false, item.neverStarted).some((m2) => m2.command === RELAUNCH), offered, `webview menu, flagged=${flagged}`);
+      const facts = menuFactsOf(item);
+      assert.strictEqual(facts.neverStarted, flagged);
+      assert.strictEqual(treeOffers(RELAUNCH, AB, `needsyou.failed${treeMenuSuffix(facts)}`), offered, `sidebar menu, flagged=${flagged}`);
+      assert.strictEqual(treeOffers(RELAUNCH, AB, `needsyou.failed${treeMenuSuffix(facts)}`, true), offered, `sidebar inline, flagged=${flagged}`);
+      assert.strictEqual(commandCandidates(m, 'relaunch').some((n) => n.id === 'bw-w'), offered, `command picker, flagged=${flagged}`);
+    }
+  });
+
+  test('the webview menu clause in package.json holds for the waiting states with beadNeverStarted, and not without it', () => {
+    const entries: { command: string; when: string }[] = manifest.contributes.menus['webview/context'];
+    const when = entries.find((e) => e.command === RELAUNCH)!.when;
+    const holds = (state: string, neverStarted: boolean): boolean => {
+      const expr = when
+        .replace(/webviewId =~ \/.*?\/(?= &&)/, 'true')
+        .replace(/webviewSection == 'bead'/, 'true')
+        .replace(/beadState =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(state)))
+        .replace(/\bbeadNeverStarted\b/g, String(neverStarted));
+      return Function(`return (${expr})`)() as boolean;
+    };
+    for (const state of ['needs-input', 'failed']) {
+      assert.ok(holds(state, true), `${state} with a session that never started`);
+      assert.ok(!holds(state, false), `${state} otherwise`);
+    }
+    assert.ok(holds('session-lost', false));
+    assert.ok(!holds('in-session', true) && !holds('ready', true) && !holds('awaiting-merge', true), 'a Ready to merge bead has a handoff, so its session started');
   });
 });

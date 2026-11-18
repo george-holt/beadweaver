@@ -250,6 +250,21 @@ only when it is stuck or a decision is theirs
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (a waiting bead's own
 session is brought forward, or resumed, by *Show Session*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
 
+**A session that never started (bw-jrmm).** A recorded `dispatch_session` whose process ended before its first turn has no
+transcript (`<config dir>/projects/<encoded worktree>/<session>.jsonl`), and `claude --resume <id>` on it only prints "No
+conversation found". One shared check (`sessionNeverStarted`, `src/dispatch/sessionStarted.ts`: a dispatcher-launched bead, a
+well-formed session id, a recorded worktree, and no transcript there; the disk side is `transcriptOnDisk`) is asked at every
+place that would resume a recorded session. *Show Session* opens no terminal, reports that the session never started and
+points to *Relaunch* (`never-started`). A verify retry, whether from the session end or from Waiting on you, and a merge-fix
+send are refused with the same message *before* `dispatch_retry_count` or `merge_fix_count` is spent and before any label is
+written. *Relaunch* is then offered on a bead in Waiting on you (reasons `question`, `blocked`, `checks-failed`, `conflict`,
+`permission`, i.e. the `needs-input` and `failed` states) whose recorded session has no transcript, on every surface that
+offers it for Session lost (`DispatchItem.neverStarted`, `VerbSpec.neverStartedStates`); running it writes a fresh session
+id, moves the bead to `dispatch-running` and drops `waiting_reason` in one write, and starts the session in the bead's
+worktree. *Relaunch* is the only way a session starts in this state: there is no automatic relaunch, because a failure that
+stays visible is easier to find. A manual `/bead` claim is left out (its transcript is under the main checkout, so absence
+under the worktree says nothing), as is Ready to merge (it has a handoff, so its session ran).
+
 *Relaunch* stays interactive (no `-p`), but it is not anonymous: it generates a fresh session id, writes it to
 `dispatch_session` (read back) before the terminal opens, and runs `claude <permission flags> --session-id <id>
 "/bw-dispatch <id>"`. It always opens a real terminal to show the user, and so always

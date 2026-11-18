@@ -203,6 +203,11 @@ export interface DispatchSnapshot {
   closed?: readonly Issue[];
   /** Ids with a live `bead ‹id›` terminal. */
   liveSessions: ReadonlySet<string>;
+  /**
+   * Ids of beads waiting on the user whose recorded dispatcher session never wrote a transcript (bw-jrmm, sessionStarted.ts):
+   * nothing to resume, so Relaunch is offered for them. Absent means none.
+   */
+  neverStarted?: ReadonlySet<string>;
   /** Ids whose live session is mid-turn (Claude Code's `busy`); a subset of what is live. Absent means unknown, so none. */
   workingSessions?: ReadonlySet<string>;
   /**
@@ -953,6 +958,11 @@ export interface DispatchItem {
    */
   manualClaim: boolean;
   /**
+   * Waiting on the user, with a recorded dispatcher session that never wrote a transcript (bw-jrmm): Show Session and
+   * the verify retry have nothing to resume, so Relaunch is offered in these states for it (`VerbSpec.neverStartedStates`).
+   */
+  neverStarted: boolean;
+  /**
    * A `manualClaim` bead whose `claude_session_id` matches no live Claude Code process (bw-vsnu): the
    * chat session that claimed it is gone, with no sign of that on the card otherwise. Always false
    * outside `manualClaim`, since a taken-over bead's liveness is tracked by its dispatcher session instead.
@@ -1427,6 +1437,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       stale,
       onHold: isHeld(i),
       manualClaim,
+      neverStarted: (state === 'needs-input' || state === 'failed') && (snapshot.neverStarted?.has(i.id) ?? false),
       sessionDead,
       neverClaimed,
       stalled,

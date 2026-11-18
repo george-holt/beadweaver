@@ -36,12 +36,14 @@ export interface BeadContext {
   beadEnded: boolean;
   /** Whether it is a stalled `in-session` bead not yet ended (`stalledLive`, bw-cmmw): a `stalledStates` verb tests it. */
   beadStalled: boolean;
+  /** Whether its recorded session never wrote a transcript (`DispatchItem.neverStarted`, bw-jrmm): a `neverStartedStates` verb (Relaunch) tests it. */
+  beadNeverStarted: boolean;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
 }
 
 /** `session`: the session id the bead records, if any (a blank one counts as none). */
-export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false, ended = false, stalled = false): BeadContext {
+export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false, ended = false, stalled = false, neverStarted = false): BeadContext {
   return {
     webviewSection: 'bead',
     id,
@@ -53,13 +55,14 @@ export function beadContext(id: string, state: string | undefined, session?: str
     beadHeld: held,
     beadEnded: ended,
     beadStalled: stalled,
+    beadNeverStarted: neverStarted,
     preventDefaultContextMenuItems: true,
   };
 }
 
 /** The attribute as a props object, for the Preact page to spread onto a bead's element. */
-export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false, ended = false, stalled = false): { 'data-vscode-context': string } {
-  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held, ended, stalled)) };
+export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false, ended = false, stalled = false, neverStarted = false): { 'data-vscode-context': string } {
+  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held, ended, stalled, neverStarted)) };
 }
 
 /** A stalled `in-session` bead whose session has not (yet) ended without a handoff (bw-cmmw): the one the sidebar's
@@ -154,6 +157,8 @@ export interface BeadMenuItem {
   endedStates?: readonly DispatchState[];
   /** Also shown in these states, but only for a live stalled bead (`beadStalled`, `stalledLive`, bw-cmmw). */
   stalledStates?: readonly DispatchState[];
+  /** Also shown in these states, but only for a bead whose recorded session never wrote a transcript (`beadNeverStarted`, bw-jrmm). */
+  neverStartedStates?: readonly DispatchState[];
   /** Shown only when the bead records a session (`beadSession`). */
   session?: true;
   /** Hidden on a manual claim (`beadManual`, bw-vsnu): see `VerbSpec.hideWhenManual`. */
@@ -188,6 +193,11 @@ export interface VerbSpec {
   terminalStates?: readonly DispatchState[];
   /** States in which it is offered only to a live stalled bead (`stalledLive`, bw-cmmw). No verb uses it since Connect went (bw-eptd.7). */
   stalledStates?: readonly DispatchState[];
+  /**
+   * States in which it is offered only to a bead whose recorded session never wrote a transcript (bw-jrmm): Show Session
+   * and the verify retry have nothing to resume there, so Relaunch is the only way to start a session.
+   */
+  neverStartedStates?: readonly DispatchState[];
   /**
    * Hidden on a manual claim (bw-vsnu): a verb that is certain to refuse on a bead the dispatcher never
    * held -- Show Session (bw-eptd.7) has no `dispatch_session` to resume on one. Only ever matters in the `yours`
@@ -224,7 +234,7 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.startSessionBead', kind: 'startSession', states: ['ready'] },
   // Stop (bw-vbvr): works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).
   { command: 'beadweaver.stopBead', kind: 'stop', states: ['in-session'] },
-  { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
+  { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'], neverStartedStates: ['needs-input', 'failed'] },
   // The five verbs every Waiting-on-you reason offers (bw-eptd.7, D4): Show Session, Verify now, Merge, Set aside and
   // Hold -- `WAITING_STATES` is the reasons' two families plus Ready to merge. Show Session (bw-eptd.2) is offered wherever a session can exist and replaces Input needed…, Send back…, Retry and Connect…: its next handoff
   // is verified as a fresh handoff. Merge asks which failed checks to override on checks-failed (bw-eptd.4) and refuses,
@@ -253,8 +263,9 @@ const MENU_VERBS = VERB_TABLE.filter((v) => v.states.length > 0);
  * `held` is the hold overlay (bw-eptd.5): a `hideWhenHeld` verb (Hold) is never offered once it is
  * set, an `onlyWhenHeld` one (Release hold) only once it is.
  */
-export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false, stalled = false): boolean =>
+export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false, stalled = false, neverStarted = false): boolean =>
   (verb.states.includes(state) ||
+    (neverStarted && (verb.neverStartedStates?.includes(state) ?? false)) ||
     (ended && (verb.endedStates?.includes(state) ?? false)) ||
     (terminal && (verb.terminalStates?.includes(state) ?? false)) ||
     (stalled && (verb.stalledStates?.includes(state) ?? false))) &&
@@ -272,6 +283,7 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
   ...(v.terminalStates ? { terminalStates: v.terminalStates } : {}),
   ...(v.endedStates ? { endedStates: v.endedStates } : {}),
   ...(v.stalledStates ? { stalledStates: v.stalledStates } : {}),
+  ...(v.neverStartedStates ? { neverStartedStates: v.neverStartedStates } : {}),
   ...(v.hideWhenManual ? { hideWhenManual: true as const } : {}),
   ...(v.hideWhenHeld ? { hideWhenHeld: true as const } : {}),
   ...(v.onlyWhenHeld ? { onlyWhenHeld: true as const } : {}),
@@ -357,11 +369,12 @@ export function menuFor(
   ended = false,
   stalled = false,
   closed = false,
+  neverStarted = false,
 ): BeadMenuItem[] {
   const inAny = (states: readonly DispatchState[] | undefined): boolean => state !== undefined && ((states ?? []) as readonly string[]).includes(state);
   return BEAD_MENU.filter(
     (m) =>
-      (m.states === undefined || inAny(m.states) || (terminal && inAny(m.terminalStates)) || (ended && inAny(m.endedStates)) || (stalled && inAny(m.stalledStates))) &&
+      (m.states === undefined || inAny(m.states) || (terminal && inAny(m.terminalStates)) || (ended && inAny(m.endedStates)) || (stalled && inAny(m.stalledStates)) || (neverStarted && inAny(m.neverStartedStates))) &&
       (m.session !== true || session) &&
       (m.epic !== true || epic) &&
       (m.asking !== true || asking) &&
@@ -386,6 +399,7 @@ export interface MenuFacts {
   held: boolean;
   ended: boolean;
   stalled: boolean;
+  neverStarted: boolean;
   asking: boolean;
   labelConflict: boolean;
   mergedUnverified: boolean;
@@ -395,7 +409,7 @@ export interface MenuFacts {
 
 /** The facts for `item` (undefined: a closed or unread bead, or an epic with `epic`), and whether it has a live pending ask or is a closed row. */
 export function menuFactsOf(
-  item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> | undefined,
+  item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> & { neverStarted?: boolean } | undefined,
   opts: { epic?: boolean; asking?: boolean; closed?: boolean } = {},
 ): MenuFacts {
   return {
@@ -407,6 +421,7 @@ export function menuFactsOf(
     held: Boolean(item?.onHold),
     ended: Boolean(item?.endedNoHandoff),
     stalled: item !== undefined && stalledLive(item),
+    neverStarted: Boolean(item?.neverStarted),
     asking: opts.asking === true,
     labelConflict: item?.labelConflict !== undefined,
     mergedUnverified: Boolean(item?.mergedUnverified),
@@ -416,7 +431,7 @@ export function menuFactsOf(
 
 /** `menuFor`, from one `MenuFacts`. */
 export const menuForFacts = (f: MenuFacts): BeadMenuItem[] =>
-  menuFor(f.state === '' ? undefined : f.state, f.session, f.terminal, f.manual, f.epic, f.held, f.asking, f.labelConflict, f.mergedUnverified, f.ended, f.stalled, f.closed);
+  menuFor(f.state === '' ? undefined : f.state, f.session, f.terminal, f.manual, f.epic, f.held, f.asking, f.labelConflict, f.mergedUnverified, f.ended, f.stalled, f.closed, f.neverStarted);
 
 /** The sidebar trees that carry the graph's bead menu (bw-cmmw): every bead row in them gets `treeMenuSuffix`. */
 export const SIDEBAR_BEAD_VIEWS = ['beadweaver.activeBeads', 'beadweaver.epics'] as const;
@@ -438,7 +453,7 @@ const bit = (b: boolean): string => (b ? '1' : '0');
 export function treeMenuSuffix(f: MenuFacts): string {
   return (
     `;state=${f.state};session=${bit(f.session)};terminal=${bit(f.terminal)};manual=${bit(f.manual)};epic=${bit(f.epic)};held=${bit(f.held)}` +
-    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};closed=${bit(f.closed)};`
+    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};neverstarted=${bit(f.neverStarted)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};closed=${bit(f.closed)};`
   );
 }
 
@@ -455,6 +470,7 @@ export function treeMenuWhen(m: BeadMenuItem): string {
     ...(m.terminalStates ? [`${st(m.terminalStates)} && viewItem =~ /;terminal=1;/`] : []),
     ...(m.endedStates ? [`${st(m.endedStates)} && viewItem =~ /;ended=1;/`] : []),
     ...(m.stalledStates ? [`${st(m.stalledStates)} && viewItem =~ /;stalled=1;/`] : []),
+    ...(m.neverStartedStates ? [`${st(m.neverStartedStates)} && viewItem =~ /;neverstarted=1;/`] : []),
   ];
   const gate = alts.length === 0 ? 'viewItem =~ /;state=/' : alts.length === 1 ? alts[0] : `(${alts.join(' || ')})`;
   const flags = [

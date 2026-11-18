@@ -1031,7 +1031,7 @@
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost)$/",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(session-lost)$/ || beadState =~ /^(needs-input|failed)$/ && beadNeverStarted)",
           "group": "1_state@4"
         },
         {
@@ -1253,7 +1253,7 @@
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(session-lost);/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && (viewItem =~ /;state=(session-lost);/ || viewItem =~ /;state=(needs-input|failed);/ && viewItem =~ /;neverstarted=1;/)",
           "group": "1_state@4"
         },
         {
@@ -1513,8 +1513,8 @@
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.(session-lost|ended-no-handoff);/",
-          "group": "inline@2"
+          "when": "view == beadweaver.activeBeads && (viewItem =~ /^needsyou.(session-lost|ended-no-handoff);/ || viewItem =~ /needsyou\\./ && viewItem =~ /;neverstarted=1;/)",
+          "group": "inline@3"
         },
         {
           "command": "beadweaver.mergeReviewBead",

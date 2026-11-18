@@ -966,6 +966,7 @@ suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason 
     beadHeld: false,
     beadEnded: false,
     beadStalled: false,
+    beadNeverStarted: false,
     preventDefaultContextMenuItems: true,
   });
 

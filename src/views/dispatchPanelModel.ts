@@ -238,6 +238,8 @@ export interface BeadRow {
   ended?: true;
   /** A live stalled bead (`stalledLive`): its context menu offers Connect (bw-cmmw). Set only when true. */
   stalled?: true;
+  /** Its recorded session never wrote a transcript (`DispatchItem.neverStarted`, bw-jrmm): its context menu offers Relaunch. Set only when true. */
+  neverStarted?: true;
   /** The pull request a `pr-open` bead waits on (bw-dfsv.7). */
   prUrl?: string;
 }
@@ -292,6 +294,8 @@ export interface BeadColumn {
   ended?: true;
   /** See `BeadRow.stalled`. */
   stalled?: true;
+  /** See `BeadRow.neverStarted`. */
+  neverStarted?: true;
   gates: Array<{ gate: GateName; ok: boolean; detail?: string }>;
   reason: string;
   /** `reason` as mention segments (bw-suxd.6): the bead's own id stays plain. */
@@ -735,6 +739,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       held: i.onHold,
       ...(i.endedNoHandoff ? { ended: true as const } : {}),
       ...(stalledLive(i) ? { stalled: true as const } : {}),
+      ...(i.neverStarted ? { neverStarted: true as const } : {}),
       ...(i.prUrl !== undefined ? { prUrl: i.prUrl } : {}),
       ...(i.session !== undefined ? { session: i.session } : {}),
       ...(i.terminal ? { terminal: true as const } : {}),
@@ -834,6 +839,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     held: item.onHold,
     ...(item.endedNoHandoff ? { ended: true as const } : {}),
     ...(stalledLive(item) ? { stalled: true as const } : {}),
+    ...(item.neverStarted ? { neverStarted: true as const } : {}),
     gates: item.gates,
     reason,
     reasonText: mentionSegments(reason, model, item.id),
@@ -978,9 +984,9 @@ const OPEN_DIFF: PanelAction = { kind: 'openDiff', label: 'Open diff' };
 const VIEW_DECISION: PanelAction = { kind: 'viewDecision', label: 'View decision…' };
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean }): PanelAction[] {
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean; neverStarted?: boolean }): PanelAction[] {
   const stalled = i.stalled === true && i.endedNoHandoff !== true;
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled)).map((v) => ({
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled, i.neverStarted)).map((v) => ({
     kind: v.kind,
     label: PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));

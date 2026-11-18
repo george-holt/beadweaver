@@ -663,6 +663,8 @@ export interface LaneCard {
   held?: true;
   ended?: true;
   stalled?: true;
+  /** Its recorded session never wrote a transcript (bw-jrmm): its context menu offers Relaunch. */
+  neverStarted?: true;
   /** The activity line and age-stamp source (bw-jzjz.2); set only when {@link cardActivity} finds one. */
   activity?: CardActivity;
   /** The description excerpt under the title (bw-hgdz); set only when the bead has a description. */
@@ -758,6 +760,7 @@ export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstre
     ...(i.onHold ? { held: true as const } : {}),
     ...(i.endedNoHandoff ? { ended: true as const } : {}),
     ...(stalledLive(i) ? { stalled: true as const } : {}),
+    ...(i.neverStarted ? { neverStarted: true as const } : {}),
     ...(activity ? { activity } : {}),
     ...(i.descriptionExcerpt !== undefined ? { excerpt: i.descriptionExcerpt } : {}),
     kind,

@@ -25,6 +25,7 @@ import type { MergeGateReader } from '../gates/mergeGate';
 import type { VerifyWorkspace } from './verify';
 import { gitVerifyWorkspace, recheckBead, VerifyClaim, verifyFinishedSession } from './verifyWorkspace';
 import { claudeConfigDir, transcriptPath } from './sessionTranscript';
+import type { TranscriptCheck } from './sessionStarted';
 
 export interface SessionEndChainDeps {
   /** Resolved per call (the workspace folder can change after activation). Undefined: no folder is open. */
@@ -41,6 +42,8 @@ export interface SessionEndChainDeps {
   message(beadId: string, text: string): Promise<MessageResult>;
   /** Resume an ended session in a hidden terminal (the session registry's own `open`). May throw. */
   openTerminal(beadId: string, command: string, cwd: string): void;
+  /** Whether the recorded session ever wrote a transcript (bw-jrmm): a retry or merge-fix send is refused for one that did not. Absent: assume so. */
+  hasTranscript?: TranscriptCheck;
   /** The cockpit event log (bw-vayz.3). */
   events: EventSink;
   notify: {
@@ -109,6 +112,7 @@ export class SessionEndChain {
           backend,
           message: (i, text) => this.deps.message(i, text),
           openTerminal: (i, command, cwd) => this.deps.openTerminal(i, command, cwd),
+          hasTranscript: this.deps.hasTranscript,
           retries: () => (sessionCommandOverride(this.deps.read) === undefined ? verifyRetries(this.deps.read) : 0),
           permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
         });
@@ -199,6 +203,7 @@ export class SessionEndChain {
           backend,
           message: (bid, text) => this.deps.message(bid, text),
           openTerminal: (bid, command, cwd) => this.deps.openTerminal(bid, command, cwd),
+          hasTranscript: this.deps.hasTranscript,
           // A custom session command cannot be resumed, so it gets none (same rule as at Merge).
           retries: () => (sessionCommandOverride(this.deps.read) === undefined ? mergeFixRetries(this.deps.read) : 0),
           permissionFlags: (beadId) => this.deps.permissionFlags(beadId),

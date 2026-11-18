@@ -497,3 +497,44 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
     assert.deepStrictEqual(failing.issue.labels, ['dispatch-verifying']);
   });
 });
+
+suite('a session with no transcript is never resumed by a retry (bw-jrmm AC4)', () => {
+  const sent = { dispatch_sling: '2026-11-17T23:43:46Z' };
+  const seen: string[] = [];
+  const noTranscript = (worktree: string, session: string): boolean => (seen.push(`${worktree} ${session}`), false);
+
+  test('retryFailedVerify refuses without spending dispatch_retry_count, writing a label or opening a terminal', async () => {
+    const { deps, issue, log, opened, messages } = setup(failedBead({ meta: sent }), 1, true);
+    const r = await retryFailedVerify('bw-a', { ...deps, hasTranscript: noTranscript });
+    assert.strictEqual((r as { reason?: string }).reason, 'never-started');
+    assert.match((r as { message: string }).message, /never started.*Relaunch/);
+    assert.deepStrictEqual([log, opened, messages], [[], [], []]);
+    assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], undefined);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.ok(seen.includes(`C:/repo/.beads/worktrees/bw-a ${SESSION}`), 'asked about the recorded session in the recorded worktree');
+  });
+
+  test('sendFailedVerifyBack (the session-end verify) refuses the same way, spending nothing', async () => {
+    const { deps, issue, log, opened } = setup(failedBead({ labels: ['dispatch-verifying'], meta: sent }));
+    const r = await sendFailedVerifyBack('bw-a', { ...deps, hasTranscript: noTranscript });
+    assert.strictEqual((r as { reason?: string }).reason, 'never-started');
+    assert.deepStrictEqual([log, opened], [[], []]);
+    assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], undefined);
+  });
+
+  test('sendMergeFix refuses the same way, spending no merge fix and leaving the label', async () => {
+    const { deps, issue, log, opened } = setup(failedBead({ labels: ['dispatch-merging'], meta: sent }));
+    const r = await sendMergeFix('bw-a', { kind: 'conflict', files: ['a.ts'] }, { ...deps, hasTranscript: noTranscript });
+    assert.strictEqual((r as { reason?: string }).reason, 'never-started');
+    assert.deepStrictEqual([log, opened], [[], []]);
+    assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], undefined);
+    assert.deepStrictEqual(issue.labels, ['dispatch-merging']);
+  });
+
+  test('a session that wrote its transcript, and a manual claim whose transcript is elsewhere, still resume', async () => {
+    const present = setup(failedBead({ meta: sent }), 1, true);
+    assert.strictEqual(((await retryFailedVerify('bw-a', { ...present.deps, hasTranscript: () => true })) as { retried?: boolean }).retried, true);
+    const manual = setup(failedBead(), 1, true); // no dispatch_sling
+    assert.strictEqual(((await retryFailedVerify('bw-a', { ...manual.deps, hasTranscript: () => false })) as { retried?: boolean }).retried, true);
+  });
+});

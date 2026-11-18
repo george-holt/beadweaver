@@ -200,7 +200,7 @@ export function Card({
     .join(' ');
   const label = pending ? `Starting, ${c.id}, ${c.title}` : failure ? `Not started: ${failure}, ${c.id}, ${c.title}` : title;
   const stateLabel = pending ? (pending.phase ?? 'Starting…') : failure ? 'Not started' : running ? 'Running' : c.word;
-  const ctx = contextProps(c.id, c.done ? undefined : (c.state as string), c.session, c.terminal === true, c.manualClaim === true, false, c.held === true, c.ended === true, c.stalled === true);
+  const ctx = contextProps(c.id, c.done ? undefined : (c.state as string), c.session, c.terminal === true, c.manualClaim === true, false, c.held === true, c.ended === true, c.stalled === true, c.neverStarted === true);
   const meta = pending || failure ? undefined : metaLineOf({ kind: c.kind, waitingOn: c.waitingOn, unblocks: c.unblocks });
   const elapsed = c.elapsedMs !== undefined && ELAPSED_KINDS.has(c.kind) && !pending ? formatDuration(c.elapsedMs) : undefined;
   // The newest three log lines, oldest first and dimmest (`lines` is newest first).
@@ -884,7 +884,7 @@ function Canvas({
           class="peek docked"
           role="dialog"
           aria-label={`Peek: ${column.id}, ${column.stateLabel.toLowerCase()}`}
-          {...contextProps(column.id, column.state, column.session, column.terminal === true, column.manualClaim, false, column.held, column.ended === true, column.stalled === true)}
+          {...contextProps(column.id, column.state, column.session, column.terminal === true, column.manualClaim, false, column.held, column.ended === true, column.stalled === true, column.neverStarted === true)}
         >
           <Peek column={column} epics={epics} card={cards.get(column.id)!} onClose={() => closePeek({ type: 'closeButton' })} onSelect={onSelect} onSling={onSling} onOpen={onOpen} onAction={onAction} />
         </div>

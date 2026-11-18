@@ -19,6 +19,7 @@ import {
   waitingReasonOf,
 } from './conventions';
 import { transition, undoTransition } from './lifecycle';
+import { neverStartedMessage, SESSION_ID, sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { verifyLogPathOf } from './verify';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'>;
@@ -33,9 +34,11 @@ export interface RetryDeps {
   message(beadId: string, text: string): Promise<MessageResult>;
   /** Open the bead's session terminal, hidden, running `command` in `cwd` (the registry's `open`). May throw. */
   openTerminal(beadId: string, command: string, cwd: string): void;
+  /** Whether the recorded session ever wrote a transcript (bw-jrmm). Absent: assume so. A session without one is refused, not resumed. */
+  hasTranscript?: TranscriptCheck;
 }
 
-export type RetryRefusal = 'not-failed' | 'handoff-blocked' | 'handoff-needs-input' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
+export type RetryRefusal = 'not-failed' | 'never-started' | 'handoff-blocked' | 'handoff-needs-input' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
 /** `via`: the failure went into the live session (`message`), or a hidden terminal resumed the ended one (`resume`). */
 export type RetryOutcome = { retried: true; attempt: number; via: 'message' | 'resume' } | { retried: false; reason: RetryRefusal; message: string };
 
@@ -64,8 +67,7 @@ function failureReason(verifyRaw: unknown, metaFailureReason: unknown): string {
 
 const refuse = (reason: RetryRefusal, message: string): RetryOutcome => ({ retried: false, reason, message });
 
-/** A claude session id is a UUID; it goes into a command line, so nothing else is accepted. */
-export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { SESSION_ID };
 
 /** What a retry needs once nothing refuses it. */
 interface RetryPlan {
@@ -94,6 +96,9 @@ function planRetry(id: string, meta: Record<string, unknown>, deps: RetryDeps): 
   const cwd = text(meta.git_worktree_path);
   if (cwd === '') {
     return refuse('no-worktree', `${id} records no git_worktree_path to resume in`);
+  }
+  if (deps.hasTranscript && sessionNeverStarted(meta, deps.hasTranscript)) {
+    return refuse('never-started', neverStartedMessage(id));
   }
   const log = verifyLogPathOf(meta[META_VERIFY]);
   const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY], meta[META_FAILURE_REASON]))}${log ? ` Full output: ${inert(log)}.` : ''}`;
@@ -229,7 +234,7 @@ export interface MergeFixDeps extends Omit<RetryDeps, 'retries'> {
   retries(): number;
 }
 
-export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'resume' } | { sent: false; reason: 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed'; message: string };
+export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'resume' } | { sent: false; reason: 'budget-spent' | 'no-session' | 'no-worktree' | 'never-started' | 'start-failed'; message: string };
 
 /**
  * Send a merge-queue integration failure into the bead's own session (bw-eptd.8), C4's mechanism (`retryFailedVerify`)
@@ -253,6 +258,9 @@ export async function sendMergeFix(id: string, failure: IntegrationFailure, deps
   const cwd = text(meta.git_worktree_path);
   if (cwd === '') {
     return { sent: false, reason: 'no-worktree', message: `${id} records no git_worktree_path to resume in` };
+  }
+  if (deps.hasTranscript && sessionNeverStarted(meta, deps.hasTranscript)) {
+    return { sent: false, reason: 'never-started', message: neverStartedMessage(id) };
   }
   const prompt = inert(mergeFixPrompt(failure));
   const attempt = spent + 1;

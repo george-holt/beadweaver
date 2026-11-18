@@ -927,6 +927,37 @@ suite('Launcher.relaunch', () => {
     assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'command-shadowed');
     assert.deepStrictEqual(terminals.opened, []);
   });
+
+  // bw-jrmm AC3: Waiting on the user with a recorded session that never wrote a transcript is relaunchable.
+  const NEVER_STARTED = { [META_DISPATCH_SESSION]: '11111111-2222-4333-8444-555555555555', [META_SLING]: '2026-11-17T23:43:46Z', git_worktree_path: '/wt/bw-a', waiting_reason: 'checks-failed' };
+  const noTranscript = () => false;
+  const withCheck = (beads: Issue[], check: (wt: string, s: string) => boolean) => {
+    const backend = new FakeBackend(beads);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => '00000000-0000-4000-8000-000000000001', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, check);
+    return { backend, terminals, launcher };
+  };
+
+  test('bw-jrmm AC3: a waiting bead whose recorded session has no transcript is relaunched with a fresh session id in its worktree, and is running again', async () => {
+    for (const label of ['dispatch-waiting']) {
+      const { backend, terminals, launcher } = withCheck([lost([label], { metadata: { ...NEVER_STARTED } })], noTranscript);
+      assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true }, label);
+      const sid = '00000000-0000-4000-8000-000000000001';
+      assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id ${sid} "/beadweaver-kit:bw-dispatch bw-a"`, cwd: '/wt/bw-a' }], label);
+      assert.strictEqual(backend.beads[0].metadata?.[META_DISPATCH_SESSION], sid);
+      assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-running'], label);
+      assert.strictEqual(backend.beads[0].metadata?.waiting_reason, undefined, 'the reason does not outlive the wait');
+    }
+  });
+
+  test('bw-jrmm AC3: a waiting bead whose session did write a transcript, or a manual claim with none, is not relaunched', async () => {
+    const present = withCheck([lost(['dispatch-waiting'], { metadata: { ...NEVER_STARTED } })], () => true);
+    assert.strictEqual(reason(await present.launcher.relaunch('bw-a')), 'not-relaunchable');
+    const { [META_SLING]: _sling, ...manual } = NEVER_STARTED;
+    const claimed = withCheck([lost(['dispatch-waiting'], { metadata: manual })], noTranscript);
+    assert.strictEqual(reason(await claimed.launcher.relaunch('bw-a')), 'not-relaunchable', 'its transcript is under the main checkout, so absence here says nothing');
+    assert.deepStrictEqual([present.backend.writes, present.terminals.opened, claimed.terminals.opened], [[], [], []]);
+  });
 });
 
 const SID = '11111111-2222-4333-8444-555555555555';
@@ -991,6 +1022,22 @@ suite('Launcher.showSession: Show Session (bw-eptd.2, bw-eptd.7)', () => {
       const launcher = new Launcher(backend, terminals, () => 2, () => [], command ?? (() => undefined), new FakeWorkspaces());
       assert.strictEqual(reason(await launcher.showSession('bw-a')), why);
       assert.deepStrictEqual(terminals.opened, []);
+    }
+  });
+
+  test('bw-jrmm AC2: a recorded session with no transcript opens no terminal and says the session never started, pointing to Relaunch', async () => {
+    for (const labels of [['dispatch-waiting'], ['dispatch-needs-merge'], ['dispatch-running']]) {
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels, metadata: { ...meta } })]);
+      const terminals = new FakeTerminals();
+      const seen: string[] = [];
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, (wt, s) => (seen.push(`${wt} ${s}`), false));
+      const r = await launcher.showSession('bw-a');
+      assert.strictEqual(reason(r), 'never-started', String(labels));
+      assert.match(message(r), /never started/);
+      assert.match(message(r), /Relaunch/);
+      assert.deepStrictEqual(terminals.opened, [], 'no terminal, so no "No conversation found"');
+      assert.deepStrictEqual(seen, [`/wt/bw-a ${SID}`], 'asked about the recorded session in the recorded worktree');
+      assert.deepStrictEqual([backend.writes, backend.metaWrites], [[], []]);
     }
   });
 
