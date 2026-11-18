@@ -6,6 +6,38 @@
   border-top: 1px solid var(--line);
 }
 
+.planner-purpose {
+  margin: 4px 0 8px;
+}
+
+.planner-heading {
+  margin: 12px 0 4px;
+  font-size: 1em;
+}
+
+.planner-full {
+  color: var(--vscode-editorWarning-foreground, var(--muted));
+}
+
+.planner-batch-note {
+  margin-top: 10px;
+}
+
+.planner-batch-note p,
+.planner .note {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.planner .planner-reason {
+  margin-left: 10px;
+}
+
+.planner .slot .meta {
+  color: var(--muted);
+  margin-left: 4px;
+}
+
 .slot.batch {
   border-color: var(--eligible);
   background: color-mix(in srgb, var(--eligible) 18%, transparent);

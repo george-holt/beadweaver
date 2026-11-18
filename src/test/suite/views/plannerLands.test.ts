@@ -54,17 +54,17 @@ suite('Planner: When this batch lands and the release valve render under the pla
 
   test('the batch-lands list follows the batch: a wider batch opens more', () => {
     assert.deepStrictEqual(view(1).planner.batch, ['bw-r1']);
-    const one = section(html(1), 'When this batch lands');
+    const one = section(html(1), 'Beads freed by this batch');
     assert.match(one, /bw-w1/);
     assert.doesNotMatch(one, /bw-w2/);
-    const two = section(html(2), 'When this batch lands');
+    const two = section(html(2), 'Beads freed by this batch');
     assert.match(two, /bw-w1/);
     assert.match(two, /bw-w2/);
-    assert.match(two, /opens 2/);
+    assert.match(two, /frees 2 beads/);
   });
 
   test('the valve lists held beads most-freeing first, each with its freed count', () => {
-    const valve = section(html(1), 'Your queue is the release valve');
+    const valve = section(html(1), 'Held beads that free the most work');
     assert.ok(valve.indexOf('bw-hm') < valve.indexOf('bw-hi'), valve);
     assert.match(valve, /frees 1/);
     assert.match(valve, /frees 0/);

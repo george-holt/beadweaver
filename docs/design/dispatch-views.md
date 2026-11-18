@@ -1052,8 +1052,8 @@ word already say what state a bead is in. Instead:
   yet, or before 5% of the period has elapsed (too noisy to extrapolate from), a meter says so in words rather
   than drawing a bar that implies a reading. Then, only when `beadweaver.pools` names any pools beyond the
   implicit session cap (`DispatchView.pools`, bw-hjrn.4), a **pools** count chip, each pool's own used/size —
-  with no pools configured the chip is absent; the session cap itself shows only in the slot planner's "N free
-  of cap" (`webview/dispatch/planner.tsx`), never here (bw-hxxz). Then a **Create Issue…** button (bw-eazq.3;
+  with no pools configured the chip is absent; the session cap itself shows only in the slot planner's "N of cap
+  session slots free" (`webview/dispatch/planner.tsx`), never here (bw-hxxz). Then a **Create Issue…** button (bw-eazq.3;
   `beadweaver.createIssue`, the same command the sidebar's own `view/title` toolbar runs), an icon-only
   **Go to bead** button (codicon search; accessible name and title "Go to bead", bw-reme.1; no shortcut, bw-hkwm) and
   **Start…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
@@ -2081,7 +2081,13 @@ change restores as the default tab (`restoreDispatchState`). The Focus mini-map'
 different thing and unchanged
 ([decision](../decisions/archive/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10), superseded).
 The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu (**Beadweaver: Open Slot Planner**, `beadweaver.openPlanner`; the Dispatch ledger's Start… opens it): slot, batch and held cards, the top-18 candidate table with
-Add/Remove, When this batch lands and Your queue is the release valve under it (bw-1wr.10), and Start N through `DispatchActions.slingBatch` with per-bead reporting
+Add/Remove, "Finishing this batch frees N beads" and "Held beads that free the most work" under it (bw-1wr.10), and Start N sessions through `DispatchActions.slingBatch` with per-bead reporting.
+**It explains itself in words (bw-zbuj):** one sentence under the heading says the job (choose which ready beads start in the free session slots, each in its own agent session);
+the count names its unit ("3 of 5 session slots free"); while the batch is unedited a line says Beadweaver suggested it, the top N ready beads by rank, and the active rank mode
+(`planner.rankMode`, epic-first or priority-first), and after an Add or Remove it says the user edited it, beside Reset to suggestion; the slot strip and the held strip have headings and every slot card a text
+status (Running, In this batch, Free); the held strip says those beads are already dispatched and not in a running session; the table's columns are Rank, Priority, Bead, Epic, Frees (`Candidate.opens`) and In batch;
+a full batch or zero free slots says so (and how to make room) in a line the disabled Add buttons reference with `aria-describedby`; an empty batch disables Start with a visible reason; with no ready beads the page says why and names a next action;
+batch changes are announced through a polite live region. "Frees" is the only verb for a bead unblocking others; "opens" and "lands" no longer appear on the page
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/archive/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
 **Built (bw-fuzw): Start Epic…** (`beadweaver.startEpic`, an inline action on an epic in the Epics view and in the

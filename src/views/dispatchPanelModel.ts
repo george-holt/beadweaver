@@ -347,6 +347,8 @@ export interface PlannerView {
   candidates: Candidate[];
   /** The top of the queue, one per free slot: the page starts from it and the user adds or removes. */
   batch: string[];
+  /** The active rank mode, so the page can say how the suggestion was ranked (bw-zbuj). */
+  rankMode: 'epic' | 'priority';
   /** The held cards (`DispatchView.held`), most beads freed first; ties keep the held order. */
   valve: ValveEntry[];
 }
@@ -803,6 +805,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
         return { id, title: i.title, rank: n + 1, effectivePriority: i.effectivePriority, epicId: i.epicId, opens: i.opens };
       }),
       batch: model.batch,
+      rankMode: model.rankMode,
       // Array.prototype.sort is stable, so equal counts keep the held cards' own order.
       valve: held.map((h): ValveEntry => ({ id: h.id, title: h.title, state: h.state, frees: items.get(h.id)!.opens.length })).sort((a, b) => b.frees - a.frees),
     },

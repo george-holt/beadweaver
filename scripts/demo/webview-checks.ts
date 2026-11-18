@@ -204,7 +204,7 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
     await sleep(SETTLE);
     const V = 'Slot Planner';
 
-    const section = await inFrame<{ label: string | null; heading: string; headers: string[]; rows: number; chosen: number; chosenButtons: string[]; free: number } | null>(`
+    const section = await inFrame<{ label: string | null; heading: string; purpose: string; batchNote: string; headers: string[]; rows: number; chosen: number; chosenButtons: string[]; free: number; slotsHeading: string; slotStatuses: string[]; heldHeading: string; heldNote: string; startReason: string } | null>(`
       const s = document.querySelector('section.planner');
       if (!s) return null;
       const rows = [...s.querySelectorAll('table.candidates tbody tr')];
@@ -212,6 +212,13 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
       return {
         label: s.getAttribute('aria-label'),
         heading: (s.querySelector('h2')?.textContent || '').replace(/\\s+/g, ' ').trim(),
+        purpose: (s.querySelector('.planner-purpose')?.textContent || '').trim(),
+        batchNote: (s.querySelector('.planner-batch-note')?.textContent || '').trim(),
+        slotsHeading: (s.querySelector('h3.planner-heading')?.textContent || '').trim(),
+        slotStatuses: [...s.querySelectorAll('.planner-slots .cell')].map((c) => (c.textContent || '').replace(/\\s+/g, ' ').trim()),
+        heldHeading: [...s.querySelectorAll('h3.planner-heading')].map((h) => h.textContent.trim()).find((t) => t === 'Held beads') || '',
+        heldNote: (s.querySelector('.planner-held')?.previousElementSibling?.textContent || '').trim(),
+        startReason: (s.querySelector('.actions .planner-reason')?.textContent || '').trim(),
         headers: [...s.querySelectorAll('table.candidates thead th')].map((t) => t.textContent.trim()),
         rows: rows.length,
         chosen: chosen.length,
@@ -220,13 +227,33 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
       };`);
     assert.ok(section, 'no section.planner');
     check(V, 'the planner is a labelled region', () => assert.strictEqual(section.label, 'Slot planner'));
-    check(V, 'the heading says how many slots are free of the cap', () => assert.match(section.heading, /^Slot planner \d+ free of \d+$/));
-    check(V, 'the candidates table has the Bead/Epic/Batch columns', () => assert.deepStrictEqual(section.headers, ['#', 'P', 'Bead', 'Epic', 'Batch']));
+    check(V, 'the heading says how many session slots are free of the cap (AC2)', () => assert.match(section.heading, /^Slot planner \d+ of \d+ session slots free$/));
+    check(V, 'one sentence under the heading states the job (AC1)', () => assert.match(section.purpose, /^Choose which ready beads start in the free session slots, each in its own agent session\.$/));
+    check(V, 'an unedited batch says Beadweaver suggested it and which rank mode (AC4)', () => assert.match(section.batchNote, /^Beadweaver suggested this batch: the top \d+ ready beads by rank \((epic|priority)-first\)\.$/));
+    check(V, 'the slot strip has a heading and every card a text status (AC6)', () => {
+      assert.strictEqual(section.slotsHeading, 'Session slots');
+      assert.ok(section.slotStatuses.length > 0, 'no slot cards');
+      for (const t of section.slotStatuses) {
+        assert.match(t, /(Running|In this batch|Free)$/);
+      }
+    });
+    check(V, 'the held strip has a heading and says its beads are dispatched, not in a running session (AC7)', () => {
+      if (section.heldHeading === '') {
+        return; // no held bead on this scenario: no strip
+      }
+      assert.match(section.heldNote, /already dispatched and are not in a running session/);
+    });
+    check(V, 'the candidates table has the Rank/Priority/Bead/Epic/Frees/In batch columns (AC8)', () => assert.deepStrictEqual(section.headers, ['Rank', 'Priority', 'Bead', 'Epic', 'Frees', 'In batch']));
     check(V, 'the table lists at least one candidate', () => assert.ok(section.rows > 0, 'no candidate rows'));
     check(V, 'every chosen candidate offers Remove, not Add', () => assert.deepStrictEqual(section.chosenButtons.filter((t) => t !== 'Remove'), []));
 
     const start = await read('section.planner .actions button.primary', [['color', 'var(--vscode-button-foreground)'], ['backgroundColor', 'var(--vscode-button-background)']]);
-    check(V, 'the start button counts the chosen batch', () => assert.strictEqual(start.text, `Start ${section.chosen}`));
+    check(V, 'the start button counts the chosen batch in sessions (AC10)', () => assert.strictEqual(start.text, `Start ${section.chosen} session${section.chosen === 1 ? '' : 's'}`));
+    check(V, 'an empty batch gives a visible reason beside Start (AC10)', () => {
+      if (section.chosen === 0) {
+        assert.notStrictEqual(section.startReason, '');
+      }
+    });
     check(V, 'the start button is painted in the themed primary-button colours', () => {
       assert.strictEqual(start.color, start.want[0]);
       assert.strictEqual(start.background, start.want[1]);

@@ -1149,6 +1149,8 @@ export interface DispatchModel {
   order: Record<RankMode, string[]>;
   /** `order` for the active mode. */
   queue: string[];
+  /** The active rank mode (`prefs.rankMode`): the planner names it beside the suggested batch (bw-zbuj). */
+  rankMode: RankMode;
   needsYou: NeedsYouEntry[];
   /** The top of `queue`, one per free slot. */
   batch: string[];
@@ -1552,6 +1554,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     epics: epics.open,
     order: ids,
     queue,
+    rankMode: prefs.rankMode,
     needsYou,
     batch: queue.slice(0, free),
     ledger: {

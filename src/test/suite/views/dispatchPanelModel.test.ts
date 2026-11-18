@@ -481,7 +481,7 @@ suite('buildDispatchView: slot planner', () => {
     assert.deepStrictEqual(full.planner.batch, []);
     assert.strictEqual(full.planner.candidates.length, 5);
     const none = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
-    assert.deepStrictEqual(none.planner, { candidates: [], batch: [], valve: [] });
+    assert.deepStrictEqual(none.planner, { candidates: [], batch: [], rankMode: 'epic', valve: [] });
   });
 });
 
