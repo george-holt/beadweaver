@@ -20,6 +20,9 @@ narrator; its script moved here from `docs/drafts/explainer/` by bw-zdzd.1 (its 
 latest `take-N/`, or into `docs/demos/<demo>/narration/` when it has no take yet (docs/testing.md
 "Demo narration").
 
+Per-epic demos: [bw-tsjb](bw-tsjb/README.md) (the Dispatch panel shows each epic once, and the
+fold controls work together; `npm run demo:capture-bw-tsjb`, bw-hgdw).
+
 A gitignored take written inside a bead worktree is deleted with that worktree when the merge
 queue lands the bead (bw-zsvy); record `flagship-dale` and `explainer` takes in the main checkout, or copy them
 out before the bead lands.
