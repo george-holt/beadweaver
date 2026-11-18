@@ -8,7 +8,7 @@ import { gitQueueGit } from '../../dispatch/mergeGit';
 import { MergeQueue, QueueOutcome } from '../../dispatch/mergeQueue';
 import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
 import { MemoryBackend, queuedBead } from '../fakes/memoryBackend';
-import { applicable, applied, BASE, fileFor, Fault, generate, initial, Kind, ModelState, Op, sharedFor, shrink, step } from './mergeModel';
+import { applicable, applied, BASE, fileFor, Fault, generate, initial, Kind, ModelState, Op, sharedFor, shrink, STAMPED_AT_BASE, step } from './mergeModel';
 
 /**
  * Model-based test of merge-path HISTORIES (bw-jztx.10). bw-jztx.7's grid checks single steps; here a seeded generator
@@ -212,6 +212,8 @@ async function runSequence(ops: readonly Op[], tmpRoot: string, fault?: Fault): 
       const stamped = String(bead.metadata?.[META_MERGED_COMMIT] ?? '');
       if (model.stamped === 0) {
         if (stamped !== '') return fail('merged_commit is unset until a land', `real ${stamped}`);
+      } else if (model.stamped === STAMPED_AT_BASE) {
+        if (stamped !== initialCommit) return fail('merged_commit names the branch tip (the initial commit) when the branch added nothing', `real ${stamped} initial ${initialCommit}`);
       } else {
         const commits = git(repo, 'rev-list', '--reverse', `${initialCommit}..${REF}`).split('\n').filter(Boolean);
         if (stamped !== commits[model.stamped - 1]) return fail('merged_commit names the squash commit on main', `real ${stamped} model commit #${model.stamped} = ${commits[model.stamped - 1]}`);
@@ -281,6 +283,7 @@ suite('Merge path histories (model-based, real git, sealed temp repos)', functio
     { name: 'a pass dying before the close is finished by the next pass, landing once', ops: ['commit', 'queue', 'crashClose', 'queue', 'merge'] },
     { name: 'a pass dying before the stamp is healed by the next pass from main, landing once', ops: ['commit', 'queue', 'crashStamp', 'merge'] },
     { name: 'a dirty worktree keeps the merged branch until it is cleaned, then cleanup removes it', ops: ['commit', 'push', 'dirty', 'queue', 'merge', 'cleanup', 'clean', 'cleanup'] },
+    { name: 'a branch with no commit of its own is closed as merged with nothing landed (bw-wsfx)', ops: ['queue', 'merge'] },
   ];
   for (const r of REGRESSIONS) test(`regression: ${r.name}`, () => check(r.name, r.ops));
 

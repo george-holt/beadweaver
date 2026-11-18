@@ -45,9 +45,12 @@ export interface ModelState {
   queued: boolean; // dispatch-merging
   waiting: boolean; // dispatch-waiting
   cleanupPending: boolean;
-  /** The main commit (1-based) merged_commit names, or 0 when it is unset. */
+  /** The main commit (1-based) merged_commit names, 0 when it is unset, or STAMPED_AT_BASE for the initial commit. */
   stamped: number;
 }
+
+/** merged_commit names the initial commit: what an empty branch (nothing to land) is stamped with. */
+export const STAMPED_AT_BASE = -1;
 
 /** Deliberate wrong rules, to prove the harness catches and shrinks a failing history (docs/testing.md). */
 export type Fault = 'conflictMerges' | 'dirtyCleans' | 'closeKeepsQueued';
@@ -187,7 +190,15 @@ function pass(s: ModelState, n: ModelState, op: 'merge' | 'crashClose' | 'crashS
   };
 
   // Recovery: an earlier pass landed and stamped but died before closing. Never squash twice.
-  if (s.stamped > 0) return finish(s.stamped);
+  if (s.stamped !== 0) return finish(s.stamped);
+
+  // Nothing to land (bw-wsfx, mergeQueue.ts one()): a branch with no commit of its own is already on main, so a clean
+  // worktree closes the bead as merged at once, stamping the branch tip (the initial commit: STAMPED_AT_BASE). A dirty
+  // worktree skips this and falls through to the squash path below, which finds nothing to add.
+  if (same(s.branch as Files, BASE) && !s.dirty) {
+    if (op === 'crashStamp') return { next: n, kind: 'error' };
+    return finish(STAMPED_AT_BASE);
+  }
 
   const result = threeWay(BASE, s.main, s.branch as Files);
   if (result === undefined && fault !== 'conflictMerges') return stuck();
