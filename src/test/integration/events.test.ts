@@ -226,6 +226,13 @@ suite('bead events against real bd (bw-vayz.1)', function () {
     }
     const comments = await backend.comments(bead.id);
     assert.strictEqual(comments.length, EVERY_KIND.length + 1);
-    assert.deepStrictEqual(eventsFromComments(comments), EVERY_KIND.map((e) => ({ ...e, v: 1, at: AT })));
+    // Every event here carries the same instant, and shared and local events (backend/localEvents.ts) are read back as
+    // two runs merged by `at` (events.ts eventsFromComments), so write order is not defined between the runs: compare
+    // the same set of events, each in full, not their order.
+    const byJson = (a: unknown, b: unknown) => JSON.stringify(a).localeCompare(JSON.stringify(b));
+    assert.deepStrictEqual(
+      eventsFromComments(comments).sort(byJson),
+      EVERY_KIND.map((e) => ({ ...e, v: 1, at: AT })).sort(byJson),
+    );
   });
 });
