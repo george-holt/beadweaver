@@ -24,9 +24,14 @@ test('slideCounts: words of the text, one element per line, a picture is one ele
 
 test('takeCounts counts only the targets logged inside the stretch', () => {
   const targets = [{ t: 1, label: 'Sling it' }, { t: 4, label: 'Open bead', typed: 'a plan' }, { t: 9, label: 'Merge' }];
-  assert.deepEqual(P.takeCounts(targets, 0, 5), { words: 6, elements: 2 });
+  assert.deepEqual(P.takeCounts(targets, 0, 5), { words: 4, elements: 2 });
   assert.deepEqual(P.takeCounts(targets, 5, 9), { words: 0, elements: 0 });
   assert.deepEqual(P.takeCounts(undefined, 0, 5), { words: 0, elements: 0 });
+});
+
+test('takeCounts counts no words for typed text, nor for its copy in the label (bw-jkvc)', () => {
+  const typed = 'I need to build a hello world app to illustrate the benefits of using Beadweaver.';
+  assert.deepEqual(P.takeCounts([{ t: 0, label: `Type ${typed}`, typed }], 0, 9), { words: 1, elements: 1 });
 });
 
 test('retime holds the frame where the app is faster than the beat needs', () => {

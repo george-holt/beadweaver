@@ -89,9 +89,12 @@ The app is no longer what sets a beat's length; the viewer's time to take the sc
 **The viewer's minimum** for what a segment shows:
 `max(1.5 s, words / 3.5 + elements × 0.8 s)`.
 
-- *words* are the words on screen: a slide's text (`slides.json`), or the labels and typed text of the pointer
-  targets a take logs in that stretch (`clicks.json`); *elements* are the slide's lines of text (a picture with no
-  text is one) or the take's pointer targets.
+- *words* are the words on screen: a slide's text (`slides.json`), or the labels of the pointer targets a take logs
+  in that stretch (`clicks.json`); *elements* are the slide's lines of text (a picture with no text is one) or the
+  take's pointer targets.
+- Typed text counts no words, neither as typed nor in its "Type ..." label: the viewer reads it as the cursor types
+  it, and the footage already holds that time. Counted (twice, as it was), take 12 froze on the typed request for
+  16 s after its narration ended (bw-jkvc).
 - 3.5 words/s is 210 wpm, under the usual 240 because the text is figures and names; 0.8 s is the time to find and
   register each new element.
 - Something the viewer has already read (a recall, a variant, a slide carried on or shown again, the BASIS word

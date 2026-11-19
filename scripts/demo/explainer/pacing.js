@@ -6,7 +6,8 @@
  *
  * The viewer's minimum for what a segment shows:
  *     minimum = max(MIN_SEGMENT, words / READING_WPS + elements * HOLD_PER_ELEMENT)
- * `words` are the words on screen (a slide's text, or the labels and typed text of the pointer targets a take shows) and
+ * `words` are the words on screen (a slide's text, or the labels of the pointer targets a take shows: typed text counts
+ * none, since the viewer reads it as it is typed and the footage already holds that time, bw-jkvc) and
  * `elements` the things that newly appear (a slide's lines of text, or a take's pointer targets; a picture with no text
  * counts as one). The numbers are stated here and in docs/demos/explainer/README.md, "Pacing by the viewer".
  */
@@ -39,10 +40,15 @@ function slideCounts(slide) {
   return { words: countWords(slide?.text), elements: Math.max(1, lines.length) };
 }
 
-/** A take stretch's counts: the labels and typed text of the pointer targets (`{ t, label?, typed? }`) logged in [from, to). */
+/**
+ * A take stretch's counts: the labels of the pointer targets (`{ t, label?, typed? }`) logged in [from, to). Typed text
+ * counts no words, neither `typed` nor its copy inside the label ("Type <typed>"): the viewer reads it while the cursor
+ * types it, so counting it again froze take 12's typed request for 16 s (bw-jkvc).
+ */
 function takeCounts(targets, from, to) {
   const shown = (targets ?? []).filter((c) => c.t >= from && c.t < to);
-  return { words: shown.reduce((n, c) => n + countWords(c.label) + countWords(c.typed), 0), elements: shown.length };
+  const labelWords = (c) => countWords(c.typed ? String(c.label ?? '').replace(c.typed, '') : c.label);
+  return { words: shown.reduce((n, c) => n + labelWords(c), 0), elements: shown.length };
 }
 
 /**
