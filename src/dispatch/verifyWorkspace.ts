@@ -58,6 +58,12 @@ export interface GitVerifyOptions {
    * Default with a `beadId`: `{ source: 'verify', beads: [beadId] }` (the dispatcher's own session-end verify).
    */
   runTag?: RunTag;
+  /**
+   * The ref the branch is merged onto, in place of the integration ref (bw-unfa). A local land (Stealth) squashes onto the
+   * local target branch's tip, so verify must test the merge onto that same tip (`refs/heads/<target>`), not onto
+   * `refs/beadweaver/<main>`, which can lack local-only commits. Absent: the integration ref.
+   */
+  baseRef?: string;
 }
 
 /** What a test run started by the dispatcher or the merge queue records about who started it (scripts/test-log.js `runTag`). */
@@ -691,14 +697,19 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     // bw-mjzh.2: the base is the integration ref (what a land squashes onto), a local read once bootstrapped, so a
     // land that has not reached origin yet is on it. The bootstrap's one fetch failing falls back to local `mainRef`.
     let onto = mainRef;
-    try {
-      const boot = await bootstrapLandedRef(async (cwd, args) => {
-        const r = await exec('git', args, cwd);
-        return { code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() };
-      }, dir, mainRef);
-      onto = boot.sha;
-    } catch {
-      // keep local mainRef
+    const fixed = options.baseRef !== undefined ? await exec('git', ['rev-parse', '--verify', '--quiet', `${options.baseRef}^{commit}`], dir) : undefined;
+    if (fixed !== undefined && fixed.code === 0 && fixed.stdout.trim() !== '') {
+      onto = fixed.stdout.trim(); // bw-unfa: the local land's own base, read once, so verify and landing name the same tip
+    } else {
+      try {
+        const boot = await bootstrapLandedRef(async (cwd, args) => {
+          const r = await exec('git', args, cwd);
+          return { code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() };
+        }, dir, mainRef);
+        onto = boot.sha;
+      } catch {
+        // keep local mainRef
+      }
     }
     mergedOnto = onto;
     // bw-mjzh.6 (design 4.8): the branch is merged onto the ref, never rebased -- `merge --no-ff <head>` on a checkout of
@@ -781,9 +792,32 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         return { ok: false, detail: 'no merged tree was verified for this bead, so the landed commit cannot be compared with one' };
       }
       const landed = (await git(worktree, ['rev-parse', `${commit}^{tree}`])).trim();
-      return landed === verifiedTree
-        ? { ok: true }
-        : { ok: false, detail: `its tree ${landed} is not the verified merged tree ${verifiedTree} (the ref moved after the check)` };
+      if (landed === verifiedTree) {
+        return { ok: true };
+      }
+      // bw-unfa: say which of the two it is. A different parent means the land was built on another base than the one verify
+      // merged onto: the target moved since verify (verify was pinned to the target), or verify and the land named different bases.
+      const parent = (await exec('git', ['rev-parse', '-q', '--verify', `${commit}^`], worktree)).stdout.trim();
+      const base = mergedOnto ?? mainRef;
+      const tree = `its tree ${landed} is not the verified merged tree ${verifiedTree}`;
+      if (parent !== '' && parent !== base) {
+        return {
+          ok: false,
+          detail:
+            options.baseRef !== undefined
+              ? `${tree}: the base moved since verify (verify merged onto ${base}, the land was built on ${parent})`
+              : `${tree}: verify and landing used different bases (verify merged onto ${base}, the land was built on ${parent})`,
+        };
+      }
+      return { ok: false, detail: `${tree}, though both are built on ${base}` };
+    },
+
+    /** Readable after `dispose`, like `checkLanded`'s tree: a checkout that was already made is never remade on a newer tip just to answer. */
+    async mergedBase() {
+      if (mergedOnto === undefined) {
+        await prepare();
+      }
+      return mergedOnto;
     },
 
     async dispose() {

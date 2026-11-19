@@ -106,6 +106,11 @@ export interface VerifyWorkspace {
    * Readable after `dispose`.
    */
   mergedTree?(): Promise<string | undefined>;
+  /**
+   * The commit the last `prepare` merged the branch onto (bw-unfa): a local land compares it with the target's tip before
+   * it squashes. Undefined when the workspace cannot say, which a caller reads as "not known to be the same".
+   */
+  mergedBase?(): Promise<string | undefined>;
 }
 
 export interface VerifyOptions {

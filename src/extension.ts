@@ -1684,6 +1684,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       pickPrBranch: (title) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').pickPrBranch as (t: string) => Promise<string>)(title),
       pushPrBranch: (branch, prBranch, message) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').pushPrBranch as NonNullable<QueueGit['pushPrBranch']>)(branch, prBranch, message),
       localLandProblem: () => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').localLandProblem as NonNullable<QueueGit['localLandProblem']>)(),
+      localTargetTip: () => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').localTargetTip as NonNullable<QueueGit['localTargetTip']>)(),
       landLocal: (branch, message) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').landLocal as NonNullable<QueueGit['landLocal']>)(branch, message),
     },
     // bw-dfsv.6: in Stealth, Merge opens a pull request instead of pushing main.
@@ -1711,7 +1712,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     ),
     workspaceFor: (issue, runTag) => {
       const wt = issue.metadata?.git_worktree_path;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
+      // bw-unfa: a local land squashes onto the local target branch, so verify merges onto that same tip.
+      const repoRoot = beadsFolder()?.uri.fsPath;
+      const baseRef = repoRoot !== undefined && landsLocally(repoRoot) ? `refs/heads/${resolveMainRef(repoRoot)}` : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, ...(baseRef ? { baseRef } : {}) }) : undefined;
     },
     get commands() {
       return verifyCommands();

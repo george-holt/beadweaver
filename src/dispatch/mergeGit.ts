@@ -521,6 +521,12 @@ export function gitQueueGit(
 
     localLandProblem: async () => (await localTarget()).problem,
 
+    // bw-unfa: the tip a local land would squash onto, read without moving anything.
+    async localTargetTip() {
+      const t = await localTarget();
+      return t.problem === undefined && t.tip !== '' ? t.tip : undefined;
+    },
+
     // bw-perw: squash onto the local target branch; nothing is fetched or pushed.
     async landLocal(branch, message) {
       const t = await localTarget();

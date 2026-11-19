@@ -207,6 +207,8 @@ export interface QueueGit {
    * nothing. In the main checkout when it holds the target (clean), else in a temporary worktree with a compare-and-swap of
    * the branch ref. `ok: false` leaves the branch and the checkout exactly as they were; `conflict` marks a squash that conflicted.
    */
+  /** The local target branch's tip now (bw-unfa): what a local land squashes onto, compared with verify's base before the squash. */
+  localTargetTip?(): Promise<string | undefined>;
   landLocal?(branch: string, message: string): Promise<{ ok: true; commit: string } | { ok: false; reason: string; conflict?: true }>;
 }
 
@@ -1125,6 +1127,31 @@ export class MergeQueue {
     const meta = issue.metadata ?? {};
     if (!git.landLocal) {
       return this.stuck(issue, `${id}: this repository's git adapter cannot land locally; nothing was changed`);
+    }
+    // bw-unfa: compare bases before anything lands. The squash is built on the target's tip, so when that is the commit verify
+    // merged onto, the squash's tree is the verified tree; when it is not, nothing is squashed.
+    let tip = await git.localTargetTip?.();
+    let base = await ws.mergedBase?.();
+    if (tip !== undefined && base !== undefined && tip !== base) {
+      // The target moved since verify (or verify used another base): verify again on the new tip, once, instead of landing.
+      await this.deps.events?.record(id, { kind: 'step', step: 'verify-landed', edge: 'ended', outcome: 'failed', detail: boundReason(`base ${base} is not the target tip ${tip}; verifying again`) });
+      const seen = tip;
+      await ws.dispose?.();
+      const again = await this.reverify(issue, ws);
+      if (!again.passed) {
+        const failed = again.checks.filter((c) => !c.ok);
+        if (isSlotContention(failed)) {
+          return this.returnToReady(issue, SLOT_CONTENTION_REASON);
+        }
+        return this.stuck(issue, `merge queue check failed after the target moved: ${again.reason ?? again.label}`, JSON.stringify({ ...again, at: new Date().toISOString() }), again.waitingReason);
+      }
+      tip = await git.localTargetTip?.();
+      base = await ws.mergedBase?.();
+      if (tip !== undefined && base !== undefined && tip !== base) {
+        return tip !== seen
+          ? this.returnToReady(issue, `Merge is refused in Stealth (local landing): ${this.landedOn()} moved again while ${id} was verified (tip ${tip}); nothing was landed`)
+          : this.stuck(issue, `${id}: verify and landing used different bases: verify merged onto ${base}, but the local target ${this.landedOn()} is at ${tip}. Nothing was landed.`);
+      }
     }
     const title = prTitle(issue.title, id);
     const first = text(meta.summary) === '' ? title : `${title}\n\n${prBody({ id, summary: text(meta.summary), criteria: undefined, evidence: undefined })}`;
