@@ -235,24 +235,29 @@ function basisLoopSlide(words, html = fs.readFileSync(BASIS_LOOP_HTML, 'utf8')) 
 const STRIP_HEIGHT = 72;
 
 /**
- * The strip with letter `lit` of B, A, S, I, S lit (an index, or 'all'), its word beside the letters; drawn at the
- * film's width, STRIP_HEIGHT high, laid over the top of the frame by the assembly.
+ * The strip with letter `lit` of B, A, S, I, S lit (an index, a list of indices, or 'all'), its word beside the letters
+ * (a list's words joined by " + "); drawn at the film's width, STRIP_HEIGHT high, laid over the top of the frame by the
+ * assembly.
  */
 function stripSlide(words, lit) {
-  const on = (i) => lit === 'all' || lit === i;
+  const lits = Array.isArray(lit) ? lit : [lit];
+  const on = (i) => lit === 'all' || lits.includes(i);
   const x0 = OUTPUT.width / 2 - 2 * 64;
   return {
     kind: 'strip',
     texts: [
       ...words.map((w, i) => t(w[0], 'bold', 40, on(i) ? COLORS.accent : COLORS.outline, `${Math.round(x0 + i * 64)}-text_w/2`, 12)),
-      ...(lit === 'all' ? [] : [t(words[lit], 'semibold', 28, COLORS.primary, Math.round(x0 + 4 * 64 + 56), 20)]),
+      ...(lit === 'all' ? [] : [t(lits.map((i) => words[i]).join(' + '), 'semibold', 28, COLORS.primary, Math.round(x0 + 4 * 64 + 56), 20)]),
     ],
   };
 }
 
-/** The strips the film lays over sections 3 to 8: one per letter, and all five lit. */
-const STRIPS = [0, 1, 2, 3, 4, 'all'];
-const stripId = (lit) => `strip-${lit}`;
+/**
+ * The strips the film lays over sections 3 to 8: one per letter, all five lit, and Intent beside State (bw-yhez: the spec-driven
+ * section is both, so its State beats light the first S beside the I).
+ */
+const STRIPS = [0, 1, 2, 3, 4, [3, 2], 'all'];
+const stripId = (lit) => `strip-${Array.isArray(lit) ? lit.join('-') : lit}`;
 
 /** The loop's spiral: centre, outer radius and turns, shared by the canvas and the labels placed around it. */
 const SPIRAL = { cx: OUTPUT.width / 2, cy: 450, r0: 320, turns: 2.5 };

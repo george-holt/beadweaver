@@ -23,10 +23,20 @@ test('each beat is held for its narration, as the film cuts it, the trust beat a
   const { voicedBeats } = require('./align');
   const holds = s.beatHolds();
   assert.deepStrictEqual(holds, footageHolds(voicedBeats().beats).sections457);
-  assert.deepStrictEqual(Object.keys(holds), ['sling', 'trust', 'aware', 'ask', 'verify', 'decide', 'close']);
+  assert.deepStrictEqual(Object.keys(holds), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide', 'close']);
 });
 
-test('the asking bead raises its question after the Slings and stays Working to the end; the merged bead hands off as it goes up', () => {
+test('the take is Sling epic over the four-piece epic: pieces 1 and 3 start, 2 and 4 wait; 3 asks, 1 is merged (bw-yhez AC4)', () => {
+  assert.deepStrictEqual([s.MERGE_BEAD, s.BLOCKED_BEAD, s.ASK_BEAD, s.README_BEAD], ['demo-hello.1', 'demo-hello.2', 'demo-hello.3', 'demo-hello.4']);
+  // Not "Start Next Eligible Bead" twice: one Sling epic, then its preview's Confirm.
+  const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
+  assert.ok(/executeCommand\('beadweaver\.startEpic', EPIC\)/.test(demo), 'Sling epic');
+  assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
+  assert.match(demo, /2 ready, 2 blocked/, 'two Ready and two Blocked before; the same two Blocked after');
+  assert.match(demo, /count\(b, 'system working'\) === 2 && count\(b, 'blocked'\) === 2/, 'two Working and two Blocked after Sling epic');
+});
+
+test('the asking bead raises its question after Sling epic and stays Working to the end; the merged bead hands off as it goes up', () => {
   const holds = s.beatHolds();
   const dry = s.sessionEnv({ record: false, holds });
   assert.strictEqual(dry.BW_FAKE_TERMINAL_ASK, s.ASK_BEAD);
@@ -34,10 +44,13 @@ test('the asking bead raises its question after the Slings and stays Working to 
   assert.ok(!('BW_FAKE_OUTPUT' in dry), 'no broken farewell: nothing in this take fails the gate');
   const lingers = (env) => Object.fromEntries(env.BW_FAKE_LINGERS.split(',').map((p) => p.split(':')).map(([id, n]) => [id, Number(n)]));
   assert.ok(lingers(dry)[s.ASK_BEAD] >= 3600, 'the asking bead is still Working at the close');
+  assert.ok(lingers(dry)[s.BLOCKED_BEAD] >= 3600, 'piece 2, started when piece 1 merges, stays Working too');
   assert.ok(lingers(dry)[s.MERGE_BEAD] > Number(dry.BW_FAKE_TERMINAL_ASK_AFTER), 'the merged bead is still Working when the question goes up');
   const rec = s.sessionEnv({ record: true, holds });
-  const askAfter = Math.max(holds.sling + holds.trust + holds.aware - 4, 60);
-  assert.strictEqual(Number(rec.BW_FAKE_TERMINAL_ASK_AFTER), askAfter, 'the question goes up 4s before the ask beat (bw-zdzd.9), but never before 60s: a recorded take is slower than the holds (bw-dnkp)');
+  const askAfter = Math.max(holds.sling + holds.parallel + holds.trust + holds.aware - s.ASK_EARLY, 60);
+  assert.strictEqual(s.ASK_EARLY, 4 + s.RECONCILE_POLL_SECONDS, 'the question goes up 4s before the ask beat (bw-zdzd.9) plus the reconciler\'s 60s poll, which is what moves the bead to Waiting on you (bw-mjzh.5, bw-yhez)');
+  assert.strictEqual(s.RECONCILE_POLL_SECONDS, 60);
+  assert.strictEqual(Number(rec.BW_FAKE_TERMINAL_ASK_AFTER), askAfter, 'but never before 60s: a recorded take is slower than the holds (bw-dnkp)');
   assert.strictEqual(lingers(rec)[s.MERGE_BEAD], askAfter + 4, 'it hands off as the question goes up, so its verify runs under the ask');
   assert.strictEqual(s.answerKey(), '1', 'Just goodbye is the first option');
   assert.strictEqual(dry.BW_FAKE_STAYS, s.MERGE_BEAD, 'the merged bead idles at its prompt after its handoff, so Merge can close its terminal');
@@ -49,9 +62,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 16);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 14);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 16/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 14/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -65,7 +78,7 @@ test('every phrase the take acts on is spoken in its beat, in the order the take
     const at = Object.values(phrases).map((p) => cueAt(cues[mark], p));
     for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `${mark}: "${Object.values(phrases)[i]}" comes after "${Object.values(phrases)[i - 1]}"`);
   }
-  assert.deepStrictEqual(Object.keys(s.CUES), ['sling', 'trust', 'aware', 'ask', 'verify', 'decide']);
+  assert.deepStrictEqual(Object.keys(s.CUES), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide']);
 });
 
 test('the trust beat films the Gates page: a team policy with a lock is committed to main for its Locked chip (bw-qkbm)', () => {

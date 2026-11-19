@@ -50,12 +50,12 @@ test('footageCues: per take and mark, the times into the footage, less a recall 
   const holds = footageHolds(bs);
   assert.deepStrictEqual(Object.keys(cues).sort(), Object.keys(holds).sort());
   for (const take of Object.keys(holds)) assert.deepStrictEqual(Object.keys(cues[take]), Object.keys(holds[take]), take);
-  // Boundaries' trust beat starts on its footage; Intent's first beat opens on a two-second recall of the first failure.
+  // Boundaries' trust beat starts on its footage; Intent's first beat (the request) opens on a two-second recall of the first failure.
   const trust = bs.filter((b) => b.slug === 'boundaries-parallel-without-trampling')[1];
   assert.deepStrictEqual(cues.sections457.trust, c.wordTimes(trust.text, trust.duration));
-  const plan = bs.find((b) => b.slug === 'intent-decide-before-you');
-  const unshifted = c.wordTimes(plan.text, plan.duration);
-  assert.deepStrictEqual(cues.sections23.plan.map((x) => x.t), unshifted.map((x) => Math.max(0, Math.round((x.t - RECALL_SECONDS) * 1000) / 1000)));
+  const request = bs.find((b) => b.slug === 'intent-and-state-spec-driven');
+  const unshifted = c.wordTimes(request.text, request.duration);
+  assert.deepStrictEqual(cues.sections23.request.map((x) => x.t), unshifted.map((x) => Math.max(0, Math.round((x.t - RECALL_SECONDS) * 1000) / 1000)));
 });
 
 test('footageCues uses the word timings it is given for a beat', () => {

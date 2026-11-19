@@ -15,7 +15,7 @@ const { execFileSync } = require('node:child_process');
 
 const { BD } = require('../../seed-bw-demo.js');
 const { tempWorkspace } = require('../../temp-workspace.js');
-const { createExplainerWorkspace, writeExplainerProfile, readGlobalState, POLICY_ACK_KEY, EPIC_ID, MERGE_BEAD, SEEDED_USAGE } = require('./seed.js');
+const { createExplainerWorkspace, writeExplainerProfile, readGlobalState, POLICY_ACK_KEY, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, SEEDED_USAGE } = require('./seed.js');
 
 const bdJson = (cwd, ...args) => JSON.parse(execFileSync(BD, [...args, '--json'], { cwd, encoding: 'utf8' }));
 
@@ -51,9 +51,10 @@ test.after(() => {
   }
 });
 
-test('the explainer workspace has Dale\'s beads: one Customer-value epic, three open children, one [review] criterion, only .1 and .3 ready', () => {
-  // Section 4's Sling twice launches exactly the epic's two unblocked children; .2 waits on .1.
+test('the explainer workspace has the spec-driven epic (bw-yhez): a Customer-value epic, four open children, one [review] criterion, only .1 and .3 ready, .2 and .4 blocked', () => {
+  // Sling epic starts exactly the epic's two unblocked children; .2 waits on .1, and .4 on .2 and .3.
   assert.deepStrictEqual(bdJson(ws.path, 'ready', '--limit', '0').map((b) => b.id).filter((id) => id !== EPIC_ID).sort(), [`${EPIC_ID}.1`, `${EPIC_ID}.3`]);
+  assert.deepStrictEqual(bdJson(ws.path, 'blocked').map((b) => b.id).sort(), [`${EPIC_ID}.2`, `${EPIC_ID}.4`]);
 
   const all = bdJson(ws.path, 'list', '--all', '--limit', '0');
   const epics = all.filter((b) => b.issue_type === 'epic');
@@ -61,14 +62,15 @@ test('the explainer workspace has Dale\'s beads: one Customer-value epic, three 
   assert.match(bdJson(ws.path, 'show', EPIC_ID)[0].description, /^Customer value: /);
 
   const children = all.filter((b) => b.id !== EPIC_ID).map((c) => bdJson(ws.path, 'show', c.id)[0]);
-  assert.strictEqual(children.length, 3);
+  assert.strictEqual(children.length, 4);
   for (const c of children) {
     assert.strictEqual(c.parent, EPIC_ID, `${c.id} is under the epic`);
     assert.ok(!(c.labels ?? []).includes('draft'), `${c.id} is not a draft`);
   }
   const criteria = children.flatMap((c) => c.acceptance_criteria.split('\n').filter((l) => l.trim()));
   assert.strictEqual(criteria.filter((l) => /^\s*(\d+\.\s*)?\[review\]/.test(l)).length, 1, 'exactly one [review] criterion');
-  assert.ok(children.find((c) => c.id === MERGE_BEAD).acceptance_criteria.includes('[review]'), 'the merged bead is the [review] one');
+  assert.ok(children.find((c) => c.id === README_BEAD).acceptance_criteria.includes('[review]'), 'the README piece is the [review] one');
+  assert.deepStrictEqual([MERGE_BEAD, ASK_BEAD], [`${EPIC_ID}.1`, `${EPIC_ID}.3`], 'section 7 merges piece 1; section 6 asks in piece 3');
 });
 
 test('the explainer profile caps sessions at 2 and records the dispatch policy as acknowledged', () => {

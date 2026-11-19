@@ -1,0 +1,136 @@
+'use strict';
+
+// The explainer film's scripted session (bw-yhez AC2): it sits at an empty prompt, plays the stage the take names (one
+// click's worth at a time), writes docs/spec.md, plans from the spec as the user left it, and creates the epic only on `yes`.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { PassThrough } = require('node:stream');
+const chat = require('./spec-chat');
+const spec = require('./spec');
+const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace');
+
+const { STAGE } = chat;
+const plain = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '');
+
+/** A session in a scratch folder: `{ dir, say(stage), seen(text), answer(line), created, screen(), stop() }`. */
+function session() {
+  const dir = tempWorkspace('bw-spec-chat-test-');
+  const stageFile = path.join(dir, 'stage');
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let out = '';
+  output.on('data', (d) => (out += d.toString()));
+  const created = [];
+  const done = chat.run(dir, { input, output, stageFile, typeMs: 0, pauseMs: 0, create: (d) => created.push(d) });
+  const until = async (pred) => {
+    for (let i = 0; i < 200 && !pred(); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(pred(), `timed out; the screen reads:\n${plain(out)}`);
+  };
+  return {
+    dir,
+    created,
+    screen: () => plain(out),
+    say: (n) => fs.writeFileSync(stageFile, String(n)),
+    until,
+    seen: (text) => until(() => plain(out).includes(text)),
+    answer: (line) => input.write(`${line}\n`),
+    async stop() {
+      input.end();
+      await done;
+      removeTempWorkspace(dir);
+    },
+  };
+}
+
+test('it opens at an empty prompt and prints nothing else until a stage is named', async () => {
+  const s = session();
+  try {
+    await s.seen('❯ ');
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(!s.screen().includes('I need to build'), 'the request is typed on stage 1, not before');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('the stages are one click each: the request; ask, answer, ask, tick, tick; the spec; the plan', () => {
+  assert.deepStrictEqual(Object.values(chat.STAGE), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.strictEqual(chat.LAST_STAGE, 8);
+});
+
+test('stage 1 types the request in full; each question is asked, then its answers ticked one at a time; stage 7 writes docs/spec.md (AC2)', async () => {
+  const s = session();
+  try {
+    s.say(STAGE.request);
+    await s.seen('two questions');
+    assert.ok(s.screen().includes(spec.REQUEST), 'the whole request on screen');
+
+    s.say(STAGE.askPlatform);
+    await s.seen('Command line or web page?');
+    assert.match(s.screen(), /○ Command line/);
+    assert.doesNotMatch(s.screen(), /◉/, 'nothing answered yet');
+    s.say(STAGE.answerPlatform);
+    await s.seen('◉ Command line');
+
+    s.say(STAGE.askFeatures);
+    await s.seen('Which features beyond hello world?');
+    assert.doesNotMatch(s.screen(), /☑/, 'nothing ticked yet');
+    s.say(STAGE.answerGreet);
+    await s.seen('☑ Greet by name');
+    assert.doesNotMatch(s.screen(), /☑ Say goodbye/, 'one tick at a time');
+    s.say(STAGE.answerGoodbye);
+    await s.seen('Got it:');
+    assert.match(s.screen(), /☑ Say goodbye/);
+    assert.match(s.screen(), /☐ Remember returning visitors/, 'left unticked');
+    assert.ok(!s.screen().includes('☑ Remember'), 'never ticked');
+
+    assert.ok(!fs.existsSync(path.join(s.dir, 'docs', 'spec.md')), 'no spec yet');
+    s.say(STAGE.writeSpec);
+    await s.seen('Wrote');
+    assert.strictEqual(fs.readFileSync(path.join(s.dir, 'docs', 'spec.md'), 'utf8'), spec.SPEC);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("the plan is planned from the spec as it is: without the user's line it refuses; with it, four pieces and one question; only the first yes creates (AC2)", async () => {
+  const s = session();
+  try {
+    s.say(STAGE.writeSpec);
+    await s.seen('Wrote');
+    s.say(STAGE.plan);
+    await s.seen('no README line yet');
+    s.answer('yes');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepStrictEqual(s.created, [], 'nothing planned, nothing created');
+  } finally {
+    await s.stop();
+  }
+  const t = session();
+  try {
+    t.say(STAGE.writeSpec);
+    await t.seen('Wrote');
+    fs.writeFileSync(path.join(t.dir, 'docs', 'spec.md'), spec.specWithReadmeLine());
+    t.say(STAGE.plan);
+    await t.seen('(yes / no)');
+    const screen = t.screen();
+    assert.ok(screen.includes(chat.PLAN_COMMAND), 'the command typed');
+    assert.ok(screen.includes('4. README shows all three'));
+    assert.ok(screen.includes('Blocks: 1 → 2; 2 → 4; 3 → 4'));
+    assert.deepStrictEqual(t.created, [], 'asked, not yet answered: nothing created');
+    t.answer('maybe');
+    await t.seen('Nothing created.');
+    assert.deepStrictEqual(t.created, []);
+    t.answer('yes');
+    await t.until(() => t.created.length === 1);
+    await t.seen(`Created ${spec.EPIC_ID} (epic) and ${spec.CHILDREN.map((c) => c.id).join(', ')}`);
+    t.answer('yes');
+    await new Promise((r) => setTimeout(r, 60));
+    assert.strictEqual(t.created.length, 1, 'only the first yes creates');
+  } finally {
+    await t.stop();
+  }
+});

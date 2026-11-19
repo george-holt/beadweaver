@@ -59,3 +59,24 @@ test('the session file says waiting while the question is up and busy once it is
     fs.rmSync(configDir, { recursive: true, force: true });
   }
 });
+
+test('the session has a transcript ending on its question, so a waiting session reads as asked, not as a dead turn (bw-tagp, bw-yhez)', async () => {
+  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-terminal-ask-'));
+  try {
+    const cwd = 'C:/w/demo-a';
+    let during;
+    await t.terminalAsk({
+      input: INPUT, configDir, pid: 1, sessionId: 'sess-2', cwd, say: () => {},
+      ask: async () => {
+        during = fs.readFileSync(path.join(configDir, 'projects', 'C--w-demo-a', 'sess-2.jsonl'), 'utf8');
+        return '1';
+      },
+    });
+    const rows = during.trim().split('\n').map((l) => JSON.parse(l));
+    assert.strictEqual(rows.at(-1).type, 'assistant', 'the last row is the assistant\'s');
+    assert.strictEqual(rows.at(-1).message.content[0].name, 'AskUserQuestion');
+    assert.deepStrictEqual(rows.at(-1).message.content[0].input, INPUT);
+  } finally {
+    fs.rmSync(configDir, { recursive: true, force: true });
+  }
+});

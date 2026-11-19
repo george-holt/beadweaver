@@ -170,6 +170,14 @@
       "text": "B\nA\nS\nI\nS\nSteering"
     },
     {
+      "id": "strip-3-2",
+      "section": null,
+      "file": "strip-3-2.png",
+      "kind": "strip",
+      "direction": null,
+      "text": "B\nA\nS\nI\nS\nIntent + State"
+    },
+    {
       "id": "strip-all",
       "section": null,
       "file": "strip-all.png",

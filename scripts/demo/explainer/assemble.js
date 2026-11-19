@@ -188,8 +188,12 @@ function canvasOf(width, height) {
   return { width: w, height: h, top: Math.round((h - height) / 2), left: Math.round((w - width) / 2) };
 }
 
+/** The BASIS strip with the I and the first S lit (B, A, S, I, S counted from 0): the spec-driven section's State beats. */
+const STRIP_IS = [3, 2];
+
 /**
- * The script's eighteen narration beats (draft 1.3, sections 2-9 around BASIS, George 2026-10-29), in film order, each
+ * The script's twenty-two narration beats (draft 1.4: sections 2-9 around BASIS, George 2026-10-29; sections 3 and 4 one
+ * spec-driven sequence, bw-yhez), in film order, each
  * as the parts shown under it: a take from a beat mark (clickLog.ts mark) or a fixed span, a slide, a take with a slide
  * over it, a recall (a failure's slide, or the terminals' last framing, for RECALL_SECONDS) or a slide shown `again`. A
  * beat's last part takes up whatever its clip needs beyond the parts before it; `until` ends a part where its phrase is
@@ -221,18 +225,24 @@ const BEAT_SOURCES = [
     { slide: 'basis', seen: true }, // the word whole: every letter and word was shown, one by one, on the variants before it
   ],
   [{ slide: 'basis-loop' }],
-  // Intent: the long conversation recalled, then the planning chat; the rest of the plan.
-  [{ recall: 'failure-long-conversation' }, { take: 'sections23', mark: 'plan' }],
-  [{ take: 'sections23', mark: 'read' }],
-  // State: the second failure recalled, then the yes, the epic's bar and the waiting piece's bead panel.
-  [{ recall: 'failure-many-windows' }, { take: 'sections23', mark: 'state' }],
-  // Boundaries: Sling; then the trust beat over the Dispatch panel (the refused push is still the script's open call).
-  // The first time beads run, the film pushes in on them: the Dispatch panel's critical-path graph, its cards moving from
-  // Ready into In flight with the blocked one behind, drawn from the take at its recorded resolution so they read. 2.5x
-  // keeps all three columns in frame, so the second card is seen moving from Ready into In flight (3.5x cut Ready off);
-  // from a second after the second Sling (7s into the take, about 3:28) to the beat's end. cx, cy: the columns' centre in
-  // the film's frame (take-5, 2026-10-29).
-  [{ recall: 'failure-many-windows' }, { take: 'sections457', mark: 'sling', pushIn: { z: 2.5, cx: 1206, cy: 534, from: 7 } }],
+  // Intent and State, one spec-driven sequence (bw-yhez, draft 1.4): the long conversation recalled, then the request typed
+  // into the session; the two questions; the spec it writes; the user's own line; /plan-epic from the spec; then State --
+  // the epic's bar and a waiting piece's bead panel, the strip lighting the first S beside the I with no caption and no
+  // cut (IS) -- and Sling epic, filmed in the other take (sections457) where the agents then run.
+  [{ recall: 'failure-long-conversation' }, { take: 'sections23', mark: 'request' }],
+  [{ take: 'sections23', mark: 'questions' }],
+  [{ take: 'sections23', mark: 'spec' }],
+  [{ take: 'sections23', mark: 'review' }],
+  [{ take: 'sections23', mark: 'plan' }],
+  [{ take: 'sections23', mark: 'state', strip: STRIP_IS }],
+  [{ take: 'sections457', mark: 'sling', strip: STRIP_IS }],
+  // Boundaries: the two agents Sling epic started, already working (the handover; the Sling is the beat before), then the trust beat over the
+  // Dispatch panel (the refused push is still the script's open call). The first time beads run, the film pushes in on them:
+  // the Dispatch panel's critical-path graph, its cards in In flight with the blocked ones behind, drawn from the take at its
+  // recorded resolution so they read. 2.5x keeps the columns in frame (3.5x cut Ready off); from the beat's start (take-5,
+  // 2026-10-29: cx, cy, the columns' centre in the film's frame; four pieces rather than three since bw-yhez, to be
+  // checked on a take).
+  [{ recall: 'failure-many-windows' }, { take: 'sections457', mark: 'parallel', pushIn: { z: 2.5, cx: 1206, cy: 534, from: 0 } }],
   [{ take: 'sections457', mark: 'trust' }],
   // Awareness: the eight terminals' last framing recalled, then Working, blocked and waiting lit; the ask.
   [{ recall: 'terminals-zoom', zoomed: true }, { take: 'sections457', mark: 'aware' }],
@@ -249,8 +259,7 @@ const SECTION_OF = {
   'cold-open': 0,
   'how-ai-work-goes': 1,
   'a-sane-basis-for': 2,
-  'intent-decide-before-you': 3,
-  'state-work-items-kept': 4,
+  'intent-and-state-spec-driven': 3,
   'boundaries-parallel-without-trampling': 5,
   'awareness-they-come-to': 6,
   'steering-evidence-then-judgement': 7,
@@ -259,9 +268,10 @@ const SECTION_OF = {
 };
 /**
  * The BASIS strip each section from 3 to 8 shows along the top of the frame (draft 1.3): its letter lit, B A S I S
- * counted from 0, or all five for the loop. Its footage is scaled down beneath it (STRIP_HEIGHT, slides.js).
+ * counted from 0, or all five for the loop. Its footage is scaled down beneath it (STRIP_HEIGHT, slides.js). Section 4 is
+ * gone (bw-yhez): State is part of section 3, whose last beats (a part's `strip`) light the first S beside the I.
  */
-const STRIP_OF = { 3: 3, 4: 2, 5: 0, 6: 1, 7: 4, 8: 'all' };
+const STRIP_OF = { 3: 3, 5: 0, 6: 1, 7: 4, 8: 'all' };
 
 /** Seconds a part takes before its beat's last part: a fixed take span or a recall. */
 const fixedSeconds = (p) => (p.recall ? RECALL_SECONDS : p.take && !p.mark ? p.to - p.from : 0);
@@ -404,8 +414,9 @@ function planFilm({ beats, takes, slides }) {
         if (p.zoomed) seg.zoom = { four: -2 * ZOOM.ease, eight: -ZOOM.ease };
         footage = RECALL_SECONDS;
       }
-      if (STRIP_OF[section] !== undefined) {
-        seg.strip = stripId(STRIP_OF[section]);
+      const lit = p.strip ?? STRIP_OF[section];
+      if (lit !== undefined) {
+        seg.strip = stripId(lit);
         if (!slideOf[seg.strip]) throw new Error(`no slide ${seg.strip} in slides.json (npm run demo:explainer-slides)`);
       }
       const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : footage;
@@ -673,16 +684,32 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   }
   found.sort((a, b) => a.film - b.film);
   if (found.length < 3) throw new Error(`the follow camera: only ${found.length} logged pointer targets are shown with the camera zoomed in; need three to check`);
-  const picked = [found[0], found[Math.floor(found.length / 2)], found.at(-1)];
   const grab = (args) => Uint8Array.from(execFileSync(ffmpeg, ['-loglevel', 'error', ...args, '-frames:v', '1', '-f', 'rawvideo', '-'], { windowsHide: true, maxBuffer: 1 << 20 }));
-  for (const f of picked) {
+  const cropped = (f) => {
     const shown = grab(['-ss', f.film.toFixed(3), '-i', film, '-vf', 'scale=96:54,format=gray']);
     const reference = (state) => grab(['-ss', f.t.toFixed(3), '-i', inputs[f.take].file, '-vf', referenceFilter(f.canvas, state, f.strip)]);
-    if (!closerTo(shown, reference(f.state), reference(null))) {
-      throw new Error(`the follow camera: the film at ${f.film.toFixed(1)}s (pointer target at ${f.t.toFixed(1)}s of ${f.take}) is not cropped tighter than the full screen`);
+    return closerTo(shown, reference(f.state), reference(null));
+  };
+  // Three targets spread across the film (first, middle, last), each swapped for its nearest neighbour when the frame is too
+  // uniform to tell cropped from whole (a mostly blank page, as the Gates page's top): the check wants three that show it,
+  // and fails when fewer than three of all the targets do (bw-yhez).
+  const spread = [0, Math.floor(found.length / 2), found.length - 1];
+  const picked = [];
+  const tried = new Set();
+  for (const start of spread) {
+    const nearest = found.map((_, k) => k).filter((k) => !tried.has(k)).sort((a, b) => Math.abs(a - start) - Math.abs(b - start));
+    for (const i of nearest) {
+      tried.add(i);
+      if (cropped(found[i])) {
+        picked.push(found[i]);
+        break;
+      }
     }
+  }
+  if (picked.length < 3) {
+    throw new Error(`the follow camera: only ${picked.length} of ${found.length} zoomed-in pointer targets show the film cropped tighter than the full screen; need three (the film is not cropped tighter than the full screen)`);
   }
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { LINGER, BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { LINGER, BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, STRIP_IS, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

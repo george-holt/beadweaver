@@ -209,3 +209,28 @@ These spans come from the take's pauses alone (`align.js`), and the transcript c
 every beat's first and last word fall inside its span (`npm run demo:guide-read` prints the read's
 span per beat). That includes the 16/17 boundary, which the pause-only aligner had to choose over a
 longer pause later in the close.
+
+## Spec-driven development: sections 3 and 4 as one sequence (take-1 of 2026-11-18, bw-yhez)
+
+Script draft 1.4 replaces sections 3 (Intent) and 4 (State) with one section, "Intent and State: spec-driven
+development" (22 narration beats in all, was 18): the user's request, two clarifying questions, the spec, the user's own
+line, `/plan-epic from docs/spec.md`, the epic created on `yes`, and Sling epic. The source is the redraft agreed with the user,
+`docs/drafts/explainer-spec-driven.md`.
+
+- **The scripted session** is `scripts/demo/explainer/spec-chat.js` (data in `spec.js`): no model runs, so every take films the
+  same request, questions and spec. The take (`explainerSections23.demo.ts`) names one stage at a time on the narration's words
+  and logs a pointer click for each answer; the runner types the README line into `docs/spec.md` in the editor and saves; the
+  plan is planned from the spec as saved and refuses without that line.
+- **The lower third** "Spec-driven development" is drawn into the VS Code window by the take for four seconds, on the words
+  that say it. Piece 4 (the line just added) is ringed in the terminal on "the line you just added".
+- **The strip** lights the I through the plan beats and the first S beside it (`strip-3-2`) for the State and Sling epic beats.
+- **sections457** films Sling epic (`Beadweaver: Start Epic…`, its preview's Confirm) once, where it slung twice: pieces 1 and 3
+  Working, 2 and 4 Blocked. Piece 3 asks; piece 1 is merged (its decision screen has no `[review]` criterion, so no Accept and
+  defer: that one is piece 4's).
+- **Takes that no longer ran on main, fixed on the way:** the per-epic bar went in bw-qsau (the take reads the ledger bar); the
+  reconciler moves a bead to Waiting on you only on its 60 s poll (bw-mjzh.5), so the question goes up 64 s before its beat
+  (`ASK_EARLY`; this was take 11's failure); and the scripted ask now writes a transcript ending on its question, which
+  bw-tagp needs to read a `waiting` session as asked.
+
+Film length 350.2 s (5:50) against take 7's 308 s (5:08) and the 6:30 target; `film-pacing.json` shows no short beat (0 of 22).
+The takes are gitignored (`docs/demos/explainer/take-1/`: `film.mp4`, `film-review.mp4`, `film-pacing.json`, `film-plan.json`).

@@ -1,7 +1,8 @@
 'use strict';
-// The explainer film's demo workspace (bw-zdzd.2): sections 2-5 are Dale's beats, so it is Dale's workspace
-// (scripts/demo/dale/seed.js, reused as-is) plus the one thing Dale's cut lacked -- cost data on the bead the film
-// merges, so its decision screen's Bill shows tokens and dollars rather than nothing.
+// The explainer film's demo workspace (bw-zdzd.2, bw-yhez): Dale's workspace (scripts/demo/dale/seed.js createDaleWorkspace,
+// its basic git repo, session cap and dispatch-policy profile) holding the epic the spec-driven sequence plans (spec.js:
+// "Hello, visitor", four pieces), plus the one thing Dale's cut lacked -- cost data on the bead the film merges, so its
+// decision screen's Bill shows tokens and dollars rather than nothing.
 //   node scripts/demo/explainer/seed.js [path-to-bw-demo] [--profile <dir>] [--home <dir>]
 // Same arguments as Dale's seed: without a path, builds a fresh workspace and keeps it; with one, reseeds that bw-demo.
 //
@@ -13,10 +14,15 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const dale = require('../dale/seed.js');
+const spec = require('./spec.js');
 const { seed, BD } = require('../../seed-bw-demo.js');
 
-/** The bead the film's decision screen merges: Dale's [review] README bead (scripts/demo/dale/sections.js REVIEW_BEAD). */
-const MERGE_BEAD = `${dale.EPIC_ID}.3`;
+/** The bead the film's decision screen merges: piece 1, Say hello (the one that hands off and passes; spec.js). */
+const MERGE_BEAD = `${spec.EPIC_ID}.1`;
+/** The bead that asks its question in section 6 and stays Working: piece 3, Say goodbye (its question is Dale's farewell one). */
+const ASK_BEAD = `${spec.EPIC_ID}.3`;
+/** The piece that waits on the asking bead, and on piece 2: piece 4, the [review] README. */
+const README_BEAD = `${spec.EPIC_ID}.4`;
 
 /**
  * What a short single-file docs bead costs a real dispatched Opus session, in DispatchUsage's shape
@@ -35,9 +41,13 @@ const SEEDED_USAGE = {
 
 const bd = (cwd, ...args) => execFileSync(BD, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** Dale's beads in `dir`, with {@link SEEDED_USAGE} as the merged bead's `dispatch_usage`; returns `{ epic, children, mergeBead }`. */
+/**
+ * The epic /plan-epic creates from docs/spec.md on the film's yes (spec.js: four pieces, blocks 1 -> 2, 2 -> 4, 3 -> 4) in `dir`,
+ * with {@link SEEDED_USAGE} as the merged bead's `dispatch_usage`; returns `{ epic, children, mergeBead }`.
+ */
 function seedExplainer(dir) {
-  const seeded = dale.seedDale(dir);
+  spec.clearBeads(dir);
+  const seeded = spec.importEpic(dir);
   // A JSON string, as a session end writes it (sessionEndChain.ts recordUsage); bd merges it into the bead's metadata.
   bd(dir, 'update', MERGE_BEAD, '--set-metadata', `dispatch_usage=${JSON.stringify(SEEDED_USAGE)}`);
   return { ...seeded, mergeBead: MERGE_BEAD };
@@ -62,8 +72,10 @@ module.exports = {
   readGlobalState: dale.readGlobalState,
   POLICY_ACK_KEY: dale.POLICY_ACK_KEY,
   SESSION_CAP: dale.SESSION_CAP,
-  EPIC_ID: dale.EPIC_ID,
+  EPIC_ID: spec.EPIC_ID,
   MERGE_BEAD,
+  ASK_BEAD,
+  README_BEAD,
   SEEDED_USAGE,
 };
 
@@ -84,7 +96,7 @@ if (require.main === module) {
     workspace = createExplainerWorkspace().path; // kept: the caller records in it
   }
   console.log(`Explainer workspace: ${workspace}${args[0] ? '' : ' (its Dolt server keeps running: bd dolt stop there stops it)'}`);
-  console.log(`  ${dale.EPIC_ID} (epic) and its three children, as the planning chat's yes creates them; ${MERGE_BEAD} carries $${SEEDED_USAGE.total_cost_usd.toFixed(2)} of seeded usage for its Bill`);
+  console.log(`  ${spec.EPIC_ID} (epic) and its four children, as the spec session's yes creates them; ${MERGE_BEAD} carries $${SEEDED_USAGE.total_cost_usd.toFixed(2)} of seeded usage for its Bill`);
   if (profile) {
     if (!home) throw new Error('--profile needs --home (the BEADWEAVER_HOME holding the session cap)');
     dale.writeDaleProfile(profile, { home, workspace });

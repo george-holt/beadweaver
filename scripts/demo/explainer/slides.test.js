@@ -131,10 +131,20 @@ test("the BASIS board: George's five-questions board, its pillars the narration'
 
 test('the BASIS strips: one per letter with its word, and all five lit, at the top of the frame and in no section', () => {
   const strips = planSlides(script()).filter((s) => s.kind === 'strip');
-  assert.deepStrictEqual(strips.map((s) => s.id), ['strip-0', 'strip-1', 'strip-2', 'strip-3', 'strip-4', 'strip-all']);
+  assert.deepStrictEqual(strips.map((s) => s.id), ['strip-0', 'strip-1', 'strip-2', 'strip-3', 'strip-4', 'strip-3-2', 'strip-all']);
   assert.ok(strips.every((s) => s.section === null));
   assert.ok(slideText(strips[3]).endsWith('Intent'), 'strip-3 is Intent');
-  assert.ok(!slideText(strips[5]).includes('Steering'), 'all five lit, no word');
+  assert.ok(!slideText(strips[6]).includes('Steering'), 'all five lit, no word');
+});
+
+test('the Intent + State strip (bw-yhez): the I and the first S both lit, the words beside the letters', () => {
+  const strip = planSlides(script()).find((s) => s.id === 'strip-3-2');
+  assert.ok(slideText(strip).endsWith('Intent + State'), slideText(strip));
+  const lit = strip.texts.filter((x) => x.text.length === 1).map((x) => x.color);
+  assert.strictEqual(lit.length, 5);
+  assert.strictEqual(lit[2], lit[3], 'the first S and the I are in the same colour');
+  assert.deepStrictEqual([0, 1, 4].map((i) => lit[i] === lit[0]), [true, true, true], 'B, A and the last S are in another');
+  assert.notStrictEqual(lit[0], lit[2], 'and that colour is not the lit one');
 });
 
 test('no slide for sections 3 to 7: their footage carries them, under the strip', () => {

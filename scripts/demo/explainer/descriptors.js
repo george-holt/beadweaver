@@ -27,8 +27,12 @@ const STEP_RE = /^\*\*Step \(on "([^"]+)"\):\*\*\s*(.+)$/;
 function parseDescriptors(script) {
   const sections = [];
   let current = null;
+  let fenced = false;
   for (const raw of script.split(/\r?\n/)) {
     const line = raw.trim();
+    // A ``` block (the spec the film shows, whose own headings start `## `) is screen text, not the script's structure.
+    if (line.startsWith('```')) fenced = !fenced;
+    if (fenced || line.startsWith('```')) continue;
     if (line.startsWith('## ')) {
       const h = HEADING_RE.exec(line);
       current = h ? { section: Number(h[1]), title: h[2], userStory: null, steps: [] } : null;
@@ -94,7 +98,10 @@ function beatSections(script) {
   const out = {};
   let section;
   let n = 0;
+  let fenced = false;
   for (const raw of script.split(/\r?\n/)) {
+    if (raw.trim().startsWith('```')) fenced = !fenced;
+    if (fenced) continue; // screen text in a ``` block, such as the spec's own `## ` headings
     const h = HEADING_RE.exec(raw.trim());
     if (raw.trim().startsWith('## ')) section = h ? Number(h[1]) : undefined;
     if (/^\*\*Narration:\*\*/.test(raw)) out[++n] = section;

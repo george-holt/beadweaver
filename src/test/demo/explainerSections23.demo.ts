@@ -1,16 +1,24 @@
 /**
- * The explainer film's Intent and State (draft 1.3 sections 3 and 4; bw-zdzd.4, cued to the narration's words by
- * bw-zdzd.9), one take in Dale's workspace with an empty store: the planning chat in a terminal
- * (scripts/demo/dale/plan-chat.js --stages, a stand-in for a /plan-epic session) printing the epic and its Customer
- * value, the design document beside it, the pieces as they are named, its [review] criterion and its one question; then
- * for State, `yes` typed, the epic and its three children created, the epic's 7-state bar on the Dispatch panel's Graph tab (two
- * Ready and one Blocked, which `bd ready` and `bd blocked` agree with), and the waiting piece's bead panel with its
- * purpose, criteria and dependency lit. Driven by `npm run demo:explainer -- --section 2,3` (the take's name from draft
- * 1.2's numbering) through the promo rig. Modelled on daleSections02.demo.ts; unlike Dale there is no early Sling.
+ * The explainer film's Intent and State (script.md section 3, "Intent and State: spec-driven development"; bw-zdzd.4,
+ * cued to the narration's words by bw-zdzd.9, replaced by the one spec-driven sequence in bw-yhez), one take in Dale's
+ * workspace with an empty store, each step on its words (BW_EXPLAINER_CUES, sections23.js CUES and beatCues):
  *
- * Every click is logged (clickLog.ts) for the film's pointer; typing `yes` is logged as a click on the terminal. When
- * recording, each step waits for the phrase it illustrates (BW_EXPLAINER_CUES, sections23.js CUES and beatCues) and
- * each beat is held for its narration (BW_EXPLAINER_HOLDS); a step that reaches its phrase late is listed in
+ *   request    the scripted session (scripts/demo/explainer/spec-chat.js, a stand-in for Claude Code, in a terminal in the
+ *              editor area) types the user's request
+ *   questions  its two clarifying questions, each answered with one click (Command line; Greet by name; Say goodbye)
+ *   spec       the agent writes docs/spec.md, which opens in the editor with its preview beside it; "Spec-driven
+ *              development" as a lower third for four seconds
+ *   review     the runner types the user's own README line at the end of "What done looks like" and saves; the preview shows it
+ *   plan       `/plan-epic from docs/spec.md`: the plan prints, planned from the spec as saved; piece 4, the README one
+ *              carrying the line just added, is highlighted; `yes` is typed and the epic and its four pieces exist
+ *   state      the epic's 7-state bar on the Dispatch panel's Graph tab (two Ready and two Blocked, which `bd ready` and
+ *              `bd blocked` agree with), then the README piece's bead panel with its criteria and what it waits on lit
+ *
+ * Driven by `npm run demo:explainer -- --section 2,3` (the take's name from draft 1.2's numbering) through the promo rig.
+ * Modelled on daleSections02.demo.ts. Nothing is created until `yes`: the take asserts that before and after.
+ *
+ * Every visible action is logged (clickLog.ts) for the film's pointer. When recording, each step waits for the phrase it
+ * illustrates and each beat is held for its narration (BW_EXPLAINER_HOLDS); a step that reaches its phrase late is listed in
  * sections23.json's lateCues. A dry run does not wait.
  */
 
@@ -19,7 +27,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { beatClock, HIGHLIGHT } from './beatCues';
+import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
 import { ClickLog } from './clickLog';
 import { layoutSidebar } from './explainerSidebar';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
@@ -34,31 +42,53 @@ const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { BD } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'seed-bw-demo.js')) as { BD: string };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { QUESTION } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'dale', 'plan-chat.js')) as { QUESTION: string };
+const spec = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'spec.js')) as {
+  REQUEST: string;
+  QUESTIONS: Array<{ question: string; options: string[]; answers: string[] }>;
+  SPEC: string;
+  README_LINE: string;
+  LAST_DONE_LINE: string;
+  specWithReadmeLine(): string;
+  planText(): string;
+};
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { STAGE, PLAN_COMMAND } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'spec-chat.js')) as {
+  STAGE: Record<'request' | 'askPlatform' | 'answerPlatform' | 'askFeatures' | 'answerGreet' | 'answerGoodbye' | 'writeSpec' | 'plan', number>;
+  PLAN_COMMAND: string;
+};
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { LOWER_THIRD_SECONDS, LOWER_THIRD_TEXT } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'sections23.js')) as {
+  LOWER_THIRD_SECONDS: number;
+  LOWER_THIRD_TEXT: string;
+};
 
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const RECORD = process.env.BW_PROMO_RECORD === '1';
 const EPIC = process.env.BW_EXPLAINER_EPIC ?? '';
 const CHILDREN = JSON.parse(process.env.BW_EXPLAINER_CHILDREN ?? '[]') as string[];
-const REVIEW_BEAD = process.env.BW_EXPLAINER_REVIEW_BEAD ?? '';
+const README_BEAD = process.env.BW_EXPLAINER_README_BEAD ?? '';
 const NODE = process.env.BW_EXPLAINER_NODE ?? '';
-const PLAN_CHAT = process.env.BW_EXPLAINER_PLAN_CHAT ?? '';
-const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'plan' | 'read' | 'state', number>;
-const PLAN_STAGES = process.env.BW_EXPLAINER_PLAN_STAGES ?? '';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { planStages } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'dale', 'plan-chat.js')) as { planStages(): string[] };
+const SPEC_CHAT = process.env.BW_EXPLAINER_SPEC_CHAT ?? '';
+const STAGE_FILE = process.env.BW_EXPLAINER_STAGE_FILE ?? '';
+const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'request' | 'questions' | 'spec' | 'review' | 'plan' | 'state', number>;
 
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
-const epicRow = `[...document.querySelectorAll('.epic-row')].find((r) => (r.querySelector('.id') || {}).textContent === ${JSON.stringify(EPIC)})`;
-/** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
+/**
+ * The ledger row, whose one 7-state bar counts every open bead: this workspace has the one epic, so it is the epic's bar. (The
+ * epic column and its per-epic bar went in bw-qsau; the panel has no `.epic-row` now.)
+ */
+const epicRow = `document.querySelector('.ledger')`;
+/** The Graph tab, the one the take clicks to show the lanes; the panel opens on Now (bw-rdad). */
 const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a graph tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
 /** The Command Palette's input box, the field `>command` is typed into. */
 const QUICK_INPUT = `document.querySelector('.quick-input-widget .quick-input-box input')`;
-/** The planning chat's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
+/** The session's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
 const terminalTexts = (): Promise<string[]> =>
   inPage<string[]>(`[...document.querySelectorAll('.xterm-rows')].map((r) => [...r.children].map((c) => c.textContent).join('\\n'))`);
+/** The terminal's row (a workbench-page expression) whose text matches `re`, the last such row. */
+const termRow = (re: RegExp): string => `[...document.querySelectorAll('.xterm-rows')].flatMap((r) => [...r.children]).filter((r) => ${re.toString()}.test(r.textContent)).pop()`;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -75,12 +105,36 @@ const bdIds = (...args: string[]): string[] =>
   (JSON.parse(execFileSync(BD, [...args, '--json'], { cwd: DEMO, encoding: 'utf8' })) as Array<{ id: string }> | null ?? []).map((b) => b.id).sort();
 const beadIds = (): string[] => bdIds('list', '--all', '--limit', '0');
 
-suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step on its words (bw-zdzd.4, bw-zdzd.9)', function () {
+/** A caption-style lower third over the whole window for `seconds`: the film's "spec-driven development" (script.md section 3). */
+const lowerThird = (text: string, seconds: number): Promise<boolean> =>
+  inPage<boolean>(`(() => {
+    const d = document.createElement('div');
+    d.id = 'bw-lower-third';
+    d.textContent = ${JSON.stringify(text)};
+    Object.assign(d.style, { position: 'fixed', left: '0', bottom: '14%', zIndex: '100000', padding: '0.5em 1.4em 0.5em 0.9em', font: '600 34px "Segoe UI", sans-serif', color: '#fff', background: 'rgba(21, 23, 27, 0.94)', borderLeft: '0.28em solid #e5c07b' });
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), ${seconds * 1000});
+    return true;
+  })()`);
+
+/** Rings the printed plan's piece 4 (its heading and criteria rows) in the session's terminal; how many rows it rang. */
+const highlightPiece4 = (): Promise<number> =>
+  inPage<number>(`(() => {
+    for (const o of document.querySelectorAll('[data-bw-highlight]')) { o.style.outline = ''; o.style.boxShadow = ''; o.style.background = ''; o.removeAttribute('data-bw-highlight'); }
+    const rows = [...document.querySelectorAll('.xterm-rows')].flatMap((r) => [...r.children]);
+    const at = rows.findLastIndex((r) => /^\\s*4\\.\\s*README shows all three/.test(r.textContent));
+    if (at < 0) return 0;
+    const ring = rows.slice(at, at + 3);
+    for (const r of ring) { r.style.boxShadow = 'inset 0 0 0 3px #e5c07b'; r.style.background = 'rgba(229, 192, 123, 0.2)'; r.setAttribute('data-bw-highlight', ''); }
+    return ring.length;
+  })()`);
+
+suite('Explainer film, Intent and State: a request, questions, a spec, the user\'s line, the plan, the epic (bw-yhez, bw-zdzd.9)', function () {
   this.timeout(10 * 60_000);
 
-  test('a finished bead shows its purpose, criteria and dependency; the plan prints as described; nothing exists until yes; then two Ready and one Blocked', async () => {
-    assert.ok(DEMO && OUT && EPIC && CHILDREN.length === 3 && REVIEW_BEAD && NODE && PLAN_CHAT && HOLDS.plan, 'run through scripts/demo/explainer/run.js --section 2,3');
-    assert.ok(process.env.BW_EXPLAINER_CUES && PLAN_STAGES, 'cues and the plan stage file (sections23.js)');
+  test('nothing exists until yes; the plan carries the line the user added; then two Ready and two Blocked', async () => {
+    assert.ok(DEMO && OUT && EPIC && CHILDREN.length === 4 && README_BEAD && NODE && SPEC_CHAT && HOLDS.request, 'run through scripts/demo/explainer/run.js --section 2,3');
+    assert.ok(process.env.BW_EXPLAINER_CUES && STAGE_FILE, 'cues and the stage file (sections23.js)');
     const scenarioStart = new Date().toISOString();
     const clicks = new ClickLog();
     const evidence: Record<string, unknown> = {};
@@ -109,24 +163,7 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
       await until(`${id}'s bead panel`, async () => (await inWebview<boolean>(beadForm(id), 'true')) === true, 60_000);
     };
     const filmBeads = (): string[] => beadIds().filter((id) => id === EPIC || id.startsWith(`${EPIC}.`));
-
-    await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
-    await vscode.commands.executeCommand('workbench.action.closePanel'); // setup: before the capture starts
-    await vscode.commands.executeCommand('workbench.view.extension.beadweaver'); // setup: before the capture starts
-    await sleep(2000);
-    assert.deepStrictEqual(filmBeads(), [], "the film's epic does not exist yet: the plan's yes creates it");
-    evidence.sidebar = await layoutSidebar();
-
-    const capture = maybeStartCapture(OUT);
-
-    // --- Intent (draft 1.3 section 3): the planning chat in the editor area so the whole plan fits; it prints on the
-    // narration's words. Each beat's start is marked for the film (beats.json), which cuts the take there.
-    clicks.mark('plan');
-    let b = beat('plan');
-    const chat = vscode.window.createTerminal({ name: 'claude', shellPath: NODE, shellArgs: [PLAN_CHAT, DEMO, '--stages', PLAN_STAGES], cwd: DEMO, location: { viewColumn: vscode.ViewColumn.One } });
-    await chat.processId;
-    const stages = planStages();
-    const stage = (n: number): void => fs.writeFileSync(PLAN_STAGES, String(n));
+    const specFile = path.join(DEMO, 'docs', 'spec.md');
     const shown = async (text: string): Promise<string> => {
       let screen = '';
       await until(`"${text.trim().split('\n')[0]}" on screen`, async () => {
@@ -135,87 +172,175 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
       }, 60_000);
       return screen;
     };
-    await b.cue('plan');
-    stage(1);
-    let screen = await shown('Customer value: ');
-    assert.ok(!screen.includes(QUESTION), 'the epic first; its pieces and the question come later');
-    evidence.customerValue = screen.split('\n').find((l) => /Customer value: /.test(l))?.trim();
-    await b.cue('design');
-    const design = await vscode.window.showTextDocument(vscode.Uri.file(path.join(DEMO, 'docs', 'design.md')), { viewColumn: vscode.ViewColumn.Two, preserveFocus: true, preview: false });
-    evidence.designDoc = design.document.lineAt(0).text;
-    assert.deepStrictEqual(filmBeads(), [], 'asked nothing yet: nothing created');
-    await b.held(HOLDS.plan);
+    const stage = (n: number): void => fs.writeFileSync(STAGE_FILE, String(n));
+    const xterm = `document.querySelector('.xterm-screen')`;
+    /** The question's option row as drawn (its box glyph, then the label): a click lands on it. */
+    const optionRow = (label: string): string => termRow(new RegExp(`^\\s*[○◉☐☑]\\s+${label}\\s*$`));
 
-    // --- The rest of the plan: the pieces as it says "smaller pieces", the [review] criterion and the question on
-    // "require human review".
-    clicks.mark('read');
-    b = beat('read');
-    await b.cue('full');
-    const designTab = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputText && t.input.uri.fsPath === design.document.uri.fsPath);
-    if (designTab) await vscode.window.tabGroups.close(designTab);
-    await b.cue('pieces');
-    for (let n = 2; n <= 1 + CHILDREN.length; n++) {
-      stage(n);
-      await shown(CHILDREN[n - 2]);
-      await sleep(RECORD ? 450 : 50);
-    }
-    await b.cue('question');
-    stage(stages.length);
-    screen = await shown(QUESTION);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.action.closePanel'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.view.extension.beadweaver'); // setup: before the capture starts
+    await sleep(2000);
+    assert.deepStrictEqual(filmBeads(), [], "the film's epic does not exist yet: the plan's yes creates it");
+    assert.ok(!fs.existsSync(specFile), 'no docs/spec.md yet: the agent writes it on camera');
+    evidence.sidebar = await layoutSidebar();
+
+    // The session sits in the editor area at an empty prompt, before the capture starts.
+    const chat = vscode.window.createTerminal({ name: 'claude', shellPath: NODE, shellArgs: [SPEC_CHAT, DEMO, '--stages', STAGE_FILE], cwd: DEMO, location: { viewColumn: vscode.ViewColumn.One } });
+    await chat.processId;
+    await shown('Claude Code');
+    const capture = maybeStartCapture(OUT);
+
+    // --- The request (script.md: "Intent comes first"): typed into the empty session and sent.
+    clicks.mark('request');
+    let b = beat('request');
+    await b.cue('type');
+    await clicks.typed({ page: xterm }, spec.REQUEST, () => stage(STAGE.request));
+    let screen = await shown('two questions');
+    // The terminal wraps by character, so compare without whitespace.
+    assert.ok(screen.replace(/\s+/g, '').includes(spec.REQUEST.replace(/\s+/g, '')), `the whole request is on screen:\n${screen}`);
+    evidence.request = spec.REQUEST;
+    await b.held(HOLDS.request);
+
+    // --- The questions: each answered with one click, on the words that name them.
+    clicks.mark('questions');
+    b = beat('questions');
+    const [platform, features] = spec.QUESTIONS;
+    await b.cue('askPlatform');
+    stage(STAGE.askPlatform);
+    await shown(platform.question);
+    await b.cue('platform');
+    await clicks.around({ page: optionRow(platform.answers[0]) }, `Pick ${platform.answers[0]}`, () => stage(STAGE.answerPlatform));
+    await until(`${platform.answers[0]} ticked`, async () => (await terminalTexts()).some((t) => t.includes(`◉ ${platform.answers[0]}`)), 30_000);
+    await b.cue('askFeatures');
+    stage(STAGE.askFeatures);
+    await shown(features.question);
+    await b.cue('greet');
+    await clicks.around({ page: optionRow(features.answers[0]) }, `Tick ${features.answers[0]}`, () => stage(STAGE.answerGreet));
+    await b.cue('bye');
+    await clicks.around({ page: optionRow(features.answers[1]) }, `Tick ${features.answers[1]}`, () => stage(STAGE.answerGoodbye));
+    screen = await shown('Got it:');
+    const left = features.options.find((o) => !features.answers.includes(o)) ?? '';
+    assert.ok(new RegExp(`☐\\s+${left}`).test(screen), `${left} is left unticked:\n${screen}`);
+    for (const a of features.answers) assert.ok(screen.includes(`☑ ${a}`), `${a} ticked:\n${screen}`);
+    evidence.questions = screen;
+    assert.deepStrictEqual(filmBeads(), [], 'asked nothing yet: nothing created');
+    await b.held(HOLDS.questions);
+
+    // --- The spec: the agent writes docs/spec.md; it opens in the editor with its preview beside it; "Spec-driven
+    // development" as a lower third.
+    clicks.mark('spec');
+    b = beat('spec');
+    await b.cue('write');
+    stage(STAGE.writeSpec);
+    await until('docs/spec.md written', () => fs.existsSync(specFile), 30_000);
+    assert.strictEqual(fs.readFileSync(specFile, 'utf8'), spec.SPEC, 'the spec the agent wrote is the script\'s');
+    const editor = await vscode.window.showTextDocument(vscode.Uri.file(specFile), { viewColumn: vscode.ViewColumn.Two, preserveFocus: false, preview: false });
+    await clicks.landed({ page: `document.querySelector('.tab.active')` }, 'Preview docs/spec.md', () => vscode.commands.executeCommand('markdown.showPreviewToSide'));
+    await until("the spec's preview", async () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((t) => /Preview/.test(t.label) && /spec\.md/.test(t.label)), 30_000);
+    await b.cue('lower');
+    await lowerThird(LOWER_THIRD_TEXT, LOWER_THIRD_SECONDS);
+    evidence.lowerThird = LOWER_THIRD_TEXT;
+    await b.held(HOLDS.spec);
+
+    // --- The user's own edit: a line at the end of "What done looks like", saved; the preview shows it.
+    clicks.mark('review');
+    b = beat('review');
+    await b.cue('type');
+    // Back to the spec itself: opening its preview moved the focus there.
+    await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false, preview: false });
+    const doc = editor.document;
+    const lastDone = doc.getText().split('\n').findIndex((l) => l === spec.LAST_DONE_LINE);
+    assert.ok(lastDone >= 0, 'the spec has the last "done" line to add to');
+    const endOfLine = doc.lineAt(lastDone).range.end;
+    editor.selection = new vscode.Selection(endOfLine, endOfLine);
+    editor.revealRange(new vscode.Range(endOfLine, endOfLine), vscode.TextEditorRevealType.InCenter);
+    const line = `\n${spec.README_LINE}`;
+    await clicks.typed({ page: `document.querySelector('.editor-group-container.active .monaco-editor')` }, spec.README_LINE, async () => {
+      let at = endOfLine;
+      for (const ch of line) {
+        await editor.edit((e) => e.insert(at, ch));
+        at = ch === '\n' ? new vscode.Position(at.line + 1, 0) : at.translate(0, ch.length);
+        await sleep(RECORD ? 30 : 1);
+      }
+    });
+    assert.strictEqual(doc.getText(), spec.specWithReadmeLine(), "the spec now has the user's line, and nothing else changed");
+    await b.cue('save');
+    await clicks.around({ page: `document.querySelector('.tab.active')` }, 'Save docs/spec.md', async () => {
+      await doc.save();
+    });
+    assert.strictEqual(fs.readFileSync(specFile, 'utf8'), spec.specWithReadmeLine(), 'saved to disk');
+    evidence.readmeLine = spec.README_LINE;
+    assert.deepStrictEqual(filmBeads(), [], 'a spec edit creates nothing');
+    await b.held(HOLDS.review);
+
+    // --- The plan: back in the session (the editor groups closed, so it has the width); /plan-epic from the spec; piece 4,
+    // the line just added, highlighted; yes.
+    clicks.mark('plan');
+    b = beat('plan');
+    await b.cue('plan');
+    for (const group of vscode.window.tabGroups.all.filter((g) => g.viewColumn !== vscode.ViewColumn.One)) await vscode.window.tabGroups.close(group);
+    chat.show();
+    await clicks.typed({ page: xterm }, PLAN_COMMAND, () => stage(STAGE.plan));
+    screen = await shown('(yes / no)');
     evidence.plan = screen;
-    const review = screen.split('\n').find((l) => /^\s*(\d+\.\s*)?\[review\]/.test(l));
-    assert.ok(review, `the plan shows a criterion starting [review]:\n${screen}`);
+    const flat = screen.replace(/ /g, ' ');
+    for (const piece of spec.planText().split('\n').filter((l) => /^\d\. /.test(l))) assert.ok(flat.includes(piece), `the plan lists "${piece}":\n${flat}`);
+    const review = flat.split('\n').find((l) => /^\s*-\s*\[review\]/.test(l));
+    assert.ok(review, `the plan shows a criterion starting [review]:\n${flat}`);
     evidence.reviewCriterion = review.trim();
     assert.deepStrictEqual(filmBeads(), [], 'asked, not yet answered: nothing created');
-    await b.held(HOLDS.read);
-
-    // --- State (draft 1.3 section 4): `yes` on "Write the work down", the pieces created; the epic's bar on "read the
-    // same page", two Ready and one Blocked; then the waiting piece's own bead panel, its purpose, criteria and
-    // dependency lit in turn.
-    clicks.mark('state');
-    b = beat('state');
+    await b.cue('line');
+    evidence.piece4Rows = await highlightPiece4();
+    assert.ok((evidence.piece4Rows as number) >= 2, 'piece 4 highlighted: its heading and criteria');
     await b.cue('yes');
-    chat.show();
-    await clicks.typed({ page: `document.querySelector('.xterm-screen')` }, 'yes', () => chat.sendText('yes'));
+    await clicks.typed({ page: xterm }, 'yes', () => chat.sendText('yes'));
     await until(`${EPIC} and its children created`, () => [EPIC, ...CHILDREN].every((id) => beadIds().includes(id)), 60_000);
     await until('the read-back on screen', async () => (await terminalTexts()).some((t) => t.includes(`Created ${EPIC} (epic)`)), 30_000);
-    await b.cue('page');
+    await b.held(HOLDS.plan);
+    await inPage<boolean>(CLEAR_HIGHLIGHTS);
+
+    // --- State: the epic's bar, two Ready and two Blocked; then the README piece's bead panel, its criteria and what it waits on.
+    clicks.mark('state');
+    b = beat('state');
     await palette('Beadweaver: Open Dispatch');
     // The panel opens on its Now tab; the epic column is on the Graph tab.
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await sleep(RECORD ? 400 : 100);
     await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
-    // .2 waits on .1 (dale/seed.js): two Ready and one Blocked, none left needing planning.
-    await until("the new epic's bar", async () => /\b2 ready, 1 blocked, 0 needs planning\b/.test((await bar()) ?? ''), 60_000).catch(async (err: Error) => {
-      const shownPanel = await inWebview<string>(DISPATCH, `document.querySelectorAll('.epic-row').length + ' epic rows; ' + document.body.innerText.slice(0, 1500)`).catch((e: Error) => `(${e.message})`);
+    // .2 waits on .1 and .4 on .2 and .3 (spec.js): two Ready and two Blocked, none left needing planning.
+    await until("the new epic's bar", async () => /\b2 ready, 2 blocked\b/.test((await bar()) ?? ''), 60_000).catch(async (err: Error) => {
+      const shownPanel = await inWebview<string>(DISPATCH, `document.querySelectorAll('.ledger').length + ' ledgers; bar ' + (document.querySelector('.ledger .state-bar')?.getAttribute('aria-label')) + '; ' + document.body.innerText.slice(0, 600)`).catch((e: Error) => `(${e.message})`);
       throw new Error(`${err.message}; the panel shows: ${shownPanel}`);
     });
+    await b.cue('page');
     evidence.bar = await bar();
+    await inDispatchPanel<boolean>(`(() => { const r = ${epicRow}; const seg = r && r.querySelector('.state-bar'); return seg ? ${HIGHLIGHT}(seg) : false; })()`);
     // The epic itself is open with no blockers, so bd ready lists it too; the pieces of work are its children.
     const ready = bdIds('ready', '--exclude-type', 'epic', '--limit', '0');
     const blocked = bdIds('blocked');
     evidence.bdReady = ready;
     evidence.bdBlocked = blocked;
-    assert.deepStrictEqual(ready, [CHILDREN[0], CHILDREN[2]], `bd ready lists the two unblocked children: ${ready.join(', ')}`);
-    assert.deepStrictEqual(blocked, [CHILDREN[1]], `bd blocked lists the one waiting on ${CHILDREN[0]}: ${blocked.join(', ')}`);
-    const piece = CHILDREN[1];
+    assert.deepStrictEqual(ready, [CHILDREN[0], CHILDREN[2]], `bd ready lists the two unblocked pieces: ${ready.join(', ')}`);
+    assert.deepStrictEqual(blocked, [CHILDREN[1], CHILDREN[3]], `bd blocked lists the two that wait: ${blocked.join(', ')}`);
     await b.cue('bead');
-    await openBeadPanel(piece);
-    await highlightField(piece, 'bf-description');
-    evidence.purpose = await inWebview<string>(beadForm(piece), `document.getElementById('bf-description').value`);
-    await b.cue('criteria');
-    await highlightField(piece, 'bf-acceptanceCriteria');
-    evidence.criteria = await inWebview<string>(beadForm(piece), `document.getElementById('bf-acceptanceCriteria').value`);
-    assert.match(String(evidence.criteria), /^1\. /, `${piece} lists what done means`);
+    await openBeadPanel(README_BEAD);
+    await highlightField(README_BEAD, 'bf-acceptanceCriteria');
+    evidence.criteria = await inWebview<string>(beadForm(README_BEAD), `document.getElementById('bf-acceptanceCriteria').value`);
+    assert.match(String(evidence.criteria), /^1\. \[review\]/, `${README_BEAD} lists the [review] criterion first`);
     await b.cue('dependsOn');
-    await highlightField(piece, 'bf-dependencies');
-    evidence.dependsOn = await inWebview<string[]>(beadForm(piece), `[...document.querySelectorAll('#bf-dependencies [data-dep-id]')].map((i) => i.value)`);
-    assert.ok((evidence.dependsOn as string[]).includes(CHILDREN[0]), `${piece} shows it depends on ${CHILDREN[0]}: ${JSON.stringify(evidence.dependsOn)}`);
+    await highlightField(README_BEAD, 'bf-dependencies');
+    evidence.dependsOn = await inWebview<string[]>(beadForm(README_BEAD), `[...document.querySelectorAll('#bf-dependencies [data-dep-id]')].map((i) => i.value)`);
+    for (const dep of [CHILDREN[1], CHILDREN[2]]) assert.ok((evidence.dependsOn as string[]).includes(dep), `${README_BEAD} shows it depends on ${dep}: ${JSON.stringify(evidence.dependsOn)}`);
     await b.held(HOLDS.state);
 
     await finish(OUT, capture, DEMO, scenarioStart, [EPIC, ...CHILDREN]);
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
-    clicks.assertLogged([`Type >Beadweaver: Open Dispatch`, 'Beadweaver: Open Dispatch', 'Type yes', `${GRAPH_LABEL} tab`, `Open ${piece}`]);
+    clicks.assertLogged([
+      `Type ${spec.REQUEST}`, `Pick ${platform.answers[0]}`, `Tick ${features.answers[0]}`, `Tick ${features.answers[1]}`, 'Preview docs/spec.md',
+      `Type ${spec.README_LINE}`, 'Save docs/spec.md', `Type ${PLAN_COMMAND}`, 'Type yes',
+      'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', `${GRAPH_LABEL} tab`, `Open ${README_BEAD}`,
+    ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     evidence.lateCues = late;
     chat.dispose();

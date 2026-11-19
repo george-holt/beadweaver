@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseDescriptors, reviewTimeline, reviewFromPlan, reviewAss, reviewArgs, REVIEW } = require('./descriptors');
+const { parseDescriptors, beatSections, reviewTimeline, reviewFromPlan, reviewAss, reviewArgs, REVIEW } = require('./descriptors');
 const { parseBeats } = require('../run-narrate');
 const { planSlides } = require('./slides');
 
@@ -67,9 +67,20 @@ test('the descriptor paragraphs change nothing the narration or the slides read 
 
 test('script.md has a UserStory in every numbered section, and Steps in each section the screen takes film', () => {
   const sections = parseDescriptors(fs.readFileSync(SCRIPT, 'utf8'));
-  assert.deepStrictEqual(sections.map((s) => s.section), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  // Section 4 (State) joined section 3 in the spec-driven redraft (bw-yhez).
+  assert.deepStrictEqual(sections.map((s) => s.section), [0, 1, 2, 3, 5, 6, 7, 8, 9]);
   for (const s of sections) assert.ok(s.userStory, `section ${s.section} has a UserStory`);
-  for (const n of [3, 4, 5, 6, 7, 9]) assert.ok(sections[n].steps.length, `section ${n} has Steps`);
+  for (const n of [3, 5, 6, 7, 9]) assert.ok(sections.find((s) => s.section === n).steps.length, `section ${n} has Steps`);
+  assert.strictEqual(sections.find((s) => s.section === 3).steps.length, 10, "section 3's ten Steps, request to Sling epic");
+});
+
+test('a ``` block\'s own "## " lines (the spec the film shows) are screen text: they end no section and open none (bw-yhez)', () => {
+  const script = ['## 3. Intent and State', '', '**UserStory:** As an engineer, I want a spec.', '', '```markdown', '# Hello', '## Who it\'s for', '```', '',
+    '**Step (on "a spec"):** Read it', '', '**Narration:**', '', '> Read a spec.', '', '## 5. Boundaries', '', '**Narration:**', '', '> Then run.'].join('\n');
+  assert.deepStrictEqual(beatSections(script), { 1: 3, 2: 5 });
+  const sections = parseDescriptors(script);
+  assert.deepStrictEqual(sections.map((s) => [s.section, s.steps.length]), [[3, 1], [5, 0]]);
+  assert.deepStrictEqual(parseDescriptors(script.replace('**Step', '```\n```\n**Step')).find((s) => s.section === 3).steps.length, 1);
 });
 
 // Two clips of section 4 and one of section 5, as film-plan.json's clips carry them.
@@ -105,7 +116,7 @@ test('reviewFromPlan times the script\'s descriptors on a film plan, each beat i
   let t = 0;
   const clips = beats.map((b) => { const c = { beat: b.index, file: `${b.index}.wav`, start: t, duration: 20, text: b.text }; t += 21; return c; });
   const timeline = reviewFromPlan({ script, plan: { clips, duration: t } });
-  assert.deepStrictEqual(timeline.sections.map((s) => s.section), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepStrictEqual(timeline.sections.map((s) => s.section), [0, 1, 2, 3, 5, 6, 7, 8, 9]);
   assert.strictEqual(timeline.sections.reduce((n, s) => n + s.steps.length, 0), parseDescriptors(script).reduce((n, s) => n + s.steps.length, 0));
 });
 

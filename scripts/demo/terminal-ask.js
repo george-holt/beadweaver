@@ -22,6 +22,23 @@ function writeSessionFile({ configDir, pid, sessionId, cwd, status }) {
   return file;
 }
 
+/**
+ * The session's transcript, ending on the assistant's AskUserQuestion call, where Claude Code keeps it
+ * (`<config>/projects/<cwd with every non-alphanumeric as ->/<session>.jsonl`, src/dispatch/sessionTranscript.ts
+ * transcriptPath). Since bw-tagp a `waiting` session whose transcript does not end on an assistant turn is a turn that died
+ * mid-request, so the bead reads Stopped, not Waiting on you (the sections 4-7 take stayed Working on its question, bw-yhez).
+ */
+function writeTranscript({ configDir, cwd, sessionId, input }) {
+  const file = path.join(configDir, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), `${sessionId}.jsonl`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const rows = [
+    { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'Start the bead.' }] } },
+    { type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `toolu_ask_${sessionId}`, name: 'AskUserQuestion', input }] } },
+  ];
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return file;
+}
+
 /** The question as the terminal shows it: header, question, each option numbered with its description, the prompt. */
 function renderQuestion(input) {
   const q = input.questions[0];
@@ -50,6 +67,7 @@ function pickAnswer(input, line) {
  * once answered. `say` logs; `ask` reads one line (stdin by default). Resolves to the chosen label.
  */
 async function terminalAsk({ input, configDir, pid, sessionId, cwd, say, ask = askStdin }) {
+  writeTranscript({ configDir, cwd, sessionId, input });
   writeSessionFile({ configDir, pid, sessionId, cwd, status: 'waiting' });
   // A clear screen first, as Claude Code's own question takes its terminal: the launch's long command line scrolls away.
   process.stdout.write('\x1b[2J\x1b[3J\x1b[H');
@@ -75,4 +93,4 @@ function askStdin() {
   });
 }
 
-module.exports = { writeSessionFile, renderQuestion, pickAnswer, terminalAsk };
+module.exports = { writeSessionFile, writeTranscript, renderQuestion, pickAnswer, terminalAsk };

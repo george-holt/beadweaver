@@ -1,88 +1,97 @@
 /*
- * The explainer film's Intent and State (draft 1.3 sections 3 and 4; bw-zdzd.4, restructured by bw-zdzd.9), one take
- * in Dale's workspace with its store emptied (scripts/demo/dale/seed.js clearBeads): the planning chat
- * (scripts/demo/dale/plan-chat.js) opening on the epic's Customer value, the rest of the plan with its [review]
- * criterion and its one question; then for State `yes` typed, the new epic's 7-state bar on the Dispatch panel, two
- * Ready and one Blocked, and the waiting piece's bead panel. The take keeps draft 1.2's name, sections23, and its
- * `--section 2,3`. [--out <dir>] [--record] [--keep], as every promo shot takes them; reached through run.js
- * (`npm run demo:explainer -- --section 2,3`).
+ * The explainer film's Intent and State (script.md section 3, "Intent and State: spec-driven development"; bw-zdzd.4,
+ * restructured by bw-zdzd.9, replaced by the one spec-driven sequence in bw-yhez), one take in Dale's workspace with its
+ * store emptied (spec.js clearBeads), each step on the narration's words:
+ *
+ *   request    a scripted Claude Code-style session (spec-chat.js, in the style of scripts/demo/dale/plan-chat.js): the
+ *              user's request typed and sent
+ *   questions  its two clarifying questions, each answered with one click
+ *   spec       the agent writes docs/spec.md; it opens in the editor with its preview beside it, "Spec-driven development"
+ *              as a lower third
+ *   review     the runner types the user's README line into the spec in the editor and saves; the preview updates
+ *   plan       `/plan-epic from docs/spec.md`: the plan prints, piece 4 (the line just added) highlighted, `yes` typed and
+ *              the epic and its four pieces created
+ *   state      the epic's 7-state bar on the Dispatch panel, two Ready and two Blocked, and the README piece's bead panel
+ *
+ * The take keeps draft 1.2's name, sections23, and its `--section 2,3`. [--out <dir>] [--record] [--keep], as every promo
+ * shot takes them; reached through run.js (`npm run demo:explainer -- --section 2,3`). Sling epic is the next take's
+ * (sections457), where the agents then run.
  *
  * Runs through the promo rig (scripts/demo/promo/harness.js runPromoScenario, realtime-recorder.js under --record) and
  * src/test/demo/explainerSections23.demo.ts, which asserts what the screen shows and what bd reports, and logs every
  * click (clickLog.ts) so the film can draw the pointer. A dry run (no --record) drives the same scenario off screen and
  * writes clicks.json and sections23.json into <out>; --record also writes recording.mp4. Each beat is held for as long
  * as the film shows it (beatHolds), so the take lines up with the narration before any editing.
- *
- * The scripted Drafts page and Approve (the bead's first wording) went with bw-pyyk: the planning chat's yes is the
- * approval (the human's call, 2026-10-26).
  */
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { clearBeads, EPIC_ID, SESSION_CAP, DALE_STORE } = require('../dale/seed.js');
+const { DALE_STORE, SESSION_CAP } = require('../dale/seed.js');
+const spec = require('./spec.js');
 const { validateClicks } = require('../shared/cursor/clicks.js');
+
+const { EPIC_ID } = spec;
 
 /** The capacity meters' set readings for the film (George, 2026-10-29): Window 34%, Week 48%. */
 const DEMO_CAPACITY = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage', 'capacity.json');
 
-const CHILDREN = [1, 2, 3].map((n) => `${EPIC_ID}.${n}`);
-/** The bead whose criteria include the [review] line (dale/seed.js). */
-const REVIEW_BEAD = `${EPIC_ID}.3`;
+const CHILDREN = spec.CHILDREN.map((c) => c.id);
+/** The piece the take opens: the README one, carrying the user's line, waiting on 2 and 3. */
+const README_BEAD = `${EPIC_ID}.4`;
 /**
- * The pointer entries explainerSections23.demo.ts logs, in order, all in State: `yes` typed into the planning chat,
- * Open Dispatch (typed into the palette, then its row picked), its Dispatch tab for the new epic's bar, and the bead
- * panel opening (bw-ccnp: every visible action has a target; the list is pointer-targets.js's).
+ * The pointer entries explainerSections23.demo.ts logs, in order (bw-ccnp: every visible action has a target; the list is
+ * pointer-targets.js's): the request typed; the three answers clicked; the spec's preview opened; the user's line typed and
+ * saved; `/plan-epic` and `yes` typed; Open Dispatch (typed into the palette, then its row picked), its Dispatch tab for
+ * the new epic's bar, and the README piece's bead panel opening.
  */
-const SCRIPTED_CLICKS = 5;
+const SCRIPTED_CLICKS = 13;
 
 /**
- * The phrases each beat acts on (bw-zdzd.9), in the order it acts: the take waits for each before its step, so the
- * screen moves with the narration's words (cues.js). Draft 1.3's words: Intent prints the plan as it is described;
- * State creates the pieces as the work is written down.
+ * The phrases each beat acts on (bw-zdzd.9), in the order it acts: the take waits for each before its step, so the screen
+ * moves with the narration's words (cues.js). Script.md section 3's words.
  */
 const CUES = {
-  plan: {
-    plan: 'We describe', // the planning chat prints the epic and its Customer value
-    design: "who it's for", // the design document it was planned from, beside it
+  request: {
+    type: 'Intent comes first', // the request typed and sent
   },
-  read: {
-    full: 'Then we break', // the design document closed, the plan full width
-    pieces: 'smaller pieces', // the three pieces print, one after another
-    question: 'require human review', // the [review] criterion, the blocks edge and the one question
+  questions: {
+    askPlatform: "What's in", // the first question
+    platform: "what's out", // Command line clicked
+    askFeatures: 'what does it run on', // the second question
+    greet: 'A minute of questions', // Greet by name ticked
+    bye: 'saves an hour', // Say goodbye ticked
+  },
+  spec: {
+    write: 'This is spec-driven development', // the agent writes docs/spec.md; it opens with its preview
+    lower: 'spec-driven development', // the lower third
+  },
+  review: {
+    type: 'And you review it', // the user's line typed into the spec
+    save: 'so you just fix it', // saved: the preview updates
+  },
+  plan: {
+    plan: 'Then the spec becomes a plan', // /plan-epic typed, the plan prints
+    line: 'the line you just added', // piece 4 highlighted
+    yes: 'Nothing exists until you say yes', // `yes`: the epic and its pieces created
   },
   state: {
-    yes: 'Write the work down', // `yes`: the epic and its pieces created
-    page: 'read the same page', // the Dispatch panel's bar, two Ready and one Blocked
-    bead: 'structured work items', // the waiting piece's bead panel, its purpose
-    criteria: 'People hate them', // its acceptance criteria
-    dependsOn: "doesn't mind", // what it depends on
+    page: 'read the same page', // the Dispatch panel's bar, two Ready and two Blocked
+    bead: 'People hate paperwork', // the README piece's bead panel: its criteria
+    dependsOn: "AI doesn't mind", // what it waits on
   },
 };
 
-/** The design document the planning chat plans from (dale/plan-chat.js PROMPT). */
-const DESIGN_DOC = [
-  '# Saying goodbye',
-  '',
-  'greet welcomes a visitor; nothing sees them off. Every goodbye is typed by hand.',
-  '',
-  '## Who it is for',
-  '',
-  'Whoever runs greet at the door: the same people, at the other end of the visit.',
-  '',
-  '## What done looks like',
-  '',
-  '- `farewell(name)` says "Goodbye, <name>!", as greet says hello',
-  '- `python greet.py --bye Ada` uses it',
-  '- the README shows both, for someone who has never run greet',
-  '',
-].join('\n');
+/** How long the lower third stays on screen, in seconds (script.md: "for four seconds"). */
+const LOWER_THIRD_SECONDS = 4;
+/** The lower third's words (script.md section 3). */
+const LOWER_THIRD_TEXT = 'Spec-driven development';
+
 /** As dale/sections.js: off screen at 1600x1000 the promo's zoom 2 hides the Dispatch panel's epic list; zoomed out it does not. */
 const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
 
 /**
  * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail less the recall before
- * it (assemble.js footageHolds, bw-zdzd.7) -- Intent's two (the plan's Customer value, the rest of the plan), then
- * State's (the yes, the bar and the bead panel).
+ * it (assemble.js footageHolds, bw-zdzd.7) -- request, questions, spec, review, plan, state.
  */
 function beatHolds() {
   const { footageHolds } = require('./assemble');
@@ -108,13 +117,12 @@ function checkClicks(out, expected = SCRIPTED_CLICKS) {
 }
 
 /**
- * Dale's workspace with an empty store and the design document Intent plans from: the planning chat's `yes` creates
- * this film's epic and its children on camera.
+ * Dale's workspace (its basic repo) with an empty store and no docs/spec.md: the scripted session writes the spec on
+ * camera, and its `yes` creates this film's epic and its pieces.
  */
 function seedSections23(demo) {
-  clearBeads(demo);
-  fs.mkdirSync(path.join(demo, 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(demo, 'docs', 'design.md'), DESIGN_DOC);
+  spec.clearBeads(demo);
+  fs.rmSync(path.join(demo, 'docs', 'spec.md'), { force: true });
   return { epic: EPIC_ID, children: CHILDREN };
 }
 
@@ -132,19 +140,19 @@ async function runSections23(argv) {
         // The capacity meters' readings, set for the film rather than the recorder's own plan (demoCapacity.ts).
         BW_DEMO_CAPACITY: DEMO_CAPACITY,
         BW_EXPLAINER_CHILDREN: JSON.stringify(CHILDREN),
-        BW_EXPLAINER_REVIEW_BEAD: REVIEW_BEAD,
+        BW_EXPLAINER_README_BEAD: README_BEAD,
         BW_EXPLAINER_HOLDS: JSON.stringify(beatHolds()),
         BW_EXPLAINER_CUES: JSON.stringify(beatCues()),
         BW_EXPLAINER_CUE_PHRASES: JSON.stringify(CUES),
-        // The planning chat runs in a terminal under this same node, printing the plan a stage at a time.
+        // The scripted session runs in a terminal under this same node, playing the stage the take names.
         BW_EXPLAINER_NODE: process.execPath,
-        BW_EXPLAINER_PLAN_CHAT: path.join(__dirname, '..', 'dale', 'plan-chat.js'),
-        BW_EXPLAINER_PLAN_STAGES: path.join(stageDir, 'stage'),
+        BW_EXPLAINER_SPEC_CHAT: path.join(__dirname, 'spec-chat.js'),
+        BW_EXPLAINER_STAGE_FILE: path.join(stageDir, 'stage'),
       },
       settings: {
         // The recording setup the explainer shares with Dale: two agents (dale/seed.js SESSION_CAP). Nothing launches here.
         'beadweaver.lite.maxSessions': SESSION_CAP,
-        // The DOM renderer, so the scenario can read the planning chat off the screen (.xterm-rows).
+        // The DOM renderer, so the scenario can read the session off the screen (.xterm-rows).
         'terminal.integrated.gpuAcceleration': 'off',
         ...(args.record ? {} : DRY_RUN_ZOOM),
       },
@@ -161,4 +169,7 @@ async function runSections23(argv) {
   console.log(`sections 2,3: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { runSections23, beatHolds, beatCues, checkClicks, seedSections23, SCRIPTED_CLICKS, CUES, CHILDREN, REVIEW_BEAD };
+module.exports = {
+  runSections23, beatHolds, beatCues, checkClicks, seedSections23, SCRIPTED_CLICKS, CUES, CHILDREN, README_BEAD,
+  LOWER_THIRD_SECONDS, LOWER_THIRD_TEXT,
+};

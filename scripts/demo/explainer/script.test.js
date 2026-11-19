@@ -25,7 +25,7 @@ test('the explainer script names the Dale narrator\'s British voice', () => {
 test('the explainer script has beats in every section, 0-9, in order (draft 1.3, around BASIS)', () => {
   const sections = [...new Set(parsed().beats.map((b) => b.slug))];
   assert.deepStrictEqual(sections, [
-    'cold-open', 'how-ai-work-goes', 'a-sane-basis-for', 'intent-decide-before-you', 'state-work-items-kept',
+    'cold-open', 'how-ai-work-goes', 'a-sane-basis-for', 'intent-and-state-spec-driven',
     'boundaries-parallel-without-trampling', 'awareness-they-come-to', 'steering-evidence-then-judgement', 'the-loop', 'close',
   ]);
 });
@@ -42,9 +42,35 @@ test('the explainer script drops no Narration block: every Narration: header and
 
 test('section 3 plans in chat: no Drafts page or Approve, which bw-pyyk left without a producer (bw-vjtr)', () => {
   const text = source();
-  const section3 = text.slice(text.indexOf('## 3.'), text.indexOf('## 4.'));
+  const section3 = text.slice(text.indexOf('## 3.'), text.indexOf('## 5.'));
   assert.doesNotMatch(section3, /Drafts|\bApprove\b|draftsHtml|draftsApprove/);
   assert.match(section3, /\/plan-epic/);
+});
+
+// bw-yhez AC1: sections 3 and 4 are one spec-driven sequence (the agreed redraft, docs/drafts/explainer-spec-driven.md).
+test('section 3 is Intent and State as spec-driven development: the request, two questions, the spec, the user\'s line, /plan-epic, Sling epic (bw-yhez)', () => {
+  const text = source();
+  assert.match(text, /^## 3\. Intent and State: spec-driven development/m);
+  assert.doesNotMatch(text, /^## 4\./m, 'State is no longer a section of its own');
+  const section3 = text.slice(text.indexOf('## 3.'), text.indexOf('## 5.'));
+  assert.match(section3, /I need to build a hello world app to illustrate the benefits of using Beadweaver\. We need to\n {2}start with "hello world"/, "the user's request, verbatim");
+  assert.match(section3, /Command line or web page\?/);
+  assert.match(section3, /Which features beyond hello world\?/);
+  assert.match(section3, /- a README that shows all three, for someone who has never run it, checked by a person/, "the line the runner types");
+  assert.match(section3, /\/plan-epic from docs\/spec\.md/);
+  assert.match(section3, /Blocks: 1 → 2; 2 → 4; 3 → 4/);
+  assert.match(section3, /\*\*Sling epic\*\*/);
+  const narration = parsed().beats.filter((b) => b.slug === 'intent-and-state-spec-driven');
+  assert.strictEqual(narration.length, 7, 'request, questions, spec, review, plan, written down, Sling epic');
+  assert.ok(narration.some((b) => /spec-driven development/.test(b.text)), "'spec-driven development' is spoken");
+  assert.match(section3, /lower third[^\n]*\n?[^\n]*\*\*Spec-driven development\*\*/, "and shown as a lower third");
+});
+
+test("section 5's first narration is the draft's handover: the agents are already working, so it keeps only the boundary (bw-yhez)", () => {
+  const first = parsed().beats.find((b) => b.slug === 'boundaries-parallel-without-trampling');
+  assert.match(first.text, /^Running in parallel takes Boundaries\./);
+  assert.match(first.text, /its own branch/);
+  assert.doesNotMatch(first.text, /Now we run them|the third waits/);
 });
 
 test('the explainer script\'s beat windows run in order and never overlap', () => {
