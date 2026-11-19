@@ -16,15 +16,16 @@ dry and occasional. No George on screen; the cursor is the user.
 
 ## 0. Cold open (0:00–0:30)
 
-**UserStory:** As someone who uses AI tools seriously, I want to know why working with AI can feel like working for the AI.
+**UserStory:** As someone who uses AI tools seriously, I want to know why the IDE still matters, and what it must do now: put me back in control of the AI.
 
 **Screen (0:00–0:20):** the title card, as at the close: Beadweaver and its one line. **slide**
 
 **Narration:**
 
-> You were told that AI would do work for you. (beat 0.7) Somehow, it feels like you are working for the AI. 
-> You're waiting on its answers, re-explaining yourself, and checking work you can't quite trust. 
-> This video is about fixing that relationship. (beat 0.4) First, let's talk about why we need such a thing.
+> It has been said that the era of IDEs is over. (beat 0.7) We don't believe that's true.
+> The IDE has always been about giving engineers more capabilities without needing to
+> understand dozens or hundreds of small tools. (beat 0.5) Today's IDEs have a different
+> challenge - putting engineers back in control. (beat 0.7) This video is about fixing that relationship.
 
 
 

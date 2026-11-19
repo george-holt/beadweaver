@@ -209,6 +209,20 @@ grown."
 May not (yet): cheaper per item, in tokens or in human time; better than chat windows (no
 comparison exists; proposed same-job-both-ways test in raw-material.md 8a).
 
+## The opening claim: "the era of IDEs is over" (bw-pkbu, 2026-11-18)
+
+The film's cold open says "It has been said that the era of IDEs is over", then disagrees. It is
+reported speech, backed by commentary of the kind below (found 2026-11-18; vendor or opinion pieces,
+so the film reports that it is *said*, never that it is true):
+
+- InfoWorld, "The IDE is dead, long live the ADE" (2026): https://www.infoworld.com/article/4193975/the-ide-is-dead-long-live-the-ade.html
+- Zed, "Death of the IDE": https://zed.dev/blog/death-of-the-ide
+- Augment Code, "Beyond the IDE": https://www.augmentcode.com/blog/beyond-the-ide
+- Coder, "Is the IDE dead? The rise of agentic AI in software development" (Jul 2025): https://coder.com/blog/is-the-ide-dead-the-rise-of-agentic-ai-in-software-development
+
+The film's own position, that the IDE's job is putting engineers back in control, matches the
+counter-view in Tessl's "Coding Interfaces" and 1Password's "Demoting the IDE".
+
 ## Decisions and open items for the film
 
 - **VS Code:** stays. "VS Code is free. So there is no cost to a PM to use it." "Too convenient to
