@@ -92,7 +92,7 @@ three seconds without narration.
 ---
 ## 2. A sane BASIS for working with agents in parallel (2:07–2:52)
 
-**UserStory:** As that viewer, I want to know the five things a tool must supply so that I don't become the scheduler of my own agents.
+**UserStory:** As that viewer, I want to know the five things the IDE must do so that I don't have to be the scheduler of my own agents.
 
 *New in draft 1.3. It sets up the five pillars and replaces the PILOT slide that used to sit in the
 parallel-work section. From here on, each section opens on a thin BASIS strip along the top of
@@ -107,8 +107,8 @@ one letter at a time as each word is spoken, the word dropping in under its lett
 
 > Notice what the three have in common: (beat 0.3) the person is the one holding it all
 > together. (beat 0.7) Run several agents at once, (beat 0.3) and the job stops being building
-> (beat 0.3) and becomes supervision. (beat 0.4) So the question is what the system has to
-> supply, so that you don't become the scheduler. (beat 0.4) We think it's five things.
+> (beat 0.3) and becomes supervision. (beat 0.4) What can the IDE do so that you don't have to be
+> the scheduler? (beat 0.4) We think it's five things.
 > (beat 0.3) Boundaries, (beat 0.3) Awareness, (beat 0.3) State, (beat
 > 0.3) Intent, (beat 0.3) and Steering.
 
