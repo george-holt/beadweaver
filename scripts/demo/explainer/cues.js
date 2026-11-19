@@ -101,7 +101,7 @@ function transcribeClip(wav) {
   const { venvPython } = require('../tts-setup');
   const python = venvPython();
   if (!fs.existsSync(python)) throw new Error('tts venv not found; run: npm run demo:tts-setup');
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-cue-words-')), 'words.json');
+  const out = path.join(require('../../temp-workspace').tempWorkspace('bw-cue-words-'), 'words.json');
   const ffmpeg = findTool('ffmpeg');
   const r = spawnSync(python, ['-X', 'utf8', path.join(__dirname, '..', 'tts', 'words.py'), wav, out], {
     stdio: ['ignore', 'inherit', 'inherit'],

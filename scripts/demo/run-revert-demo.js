@@ -120,7 +120,7 @@ function beadBranch(repo, id, title, file, content) {
 /** The interval run's `run`: the suite in a clean checkout of `sha` (a real `git worktree`), titles read from its output. */
 function suiteRunner(repo) {
   return async (sha) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-revert-run-'));
+    const dir = require('../temp-workspace.js').tempWorkspace('bw-revert-run-');
     try {
       git(repo, 'worktree', 'add', '-q', '--detach', dir, sha);
       let stdout = '';
@@ -213,7 +213,7 @@ function shoot(ctx, name, caption, html, height) {
 // ---- the scenario ------------------------------------------------------------------------------------------------
 
 async function scenario(mode, ctx) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), `bw-revert-demo-${mode}-`));
+  const root = require('../temp-workspace.js').tempWorkspace(`bw-revert-demo-${mode}-`);
   const log = [];
   const say = (m) => {
     log.push(m);
@@ -357,7 +357,7 @@ async function main() {
   const outIdx = argv.indexOf('--out');
   const outDir = path.resolve(outIdx >= 0 ? argv[outIdx + 1] : path.join(ROOT, 'docs', 'demos', 'bw-zwmx'));
   fs.mkdirSync(path.join(outDir, 'screenshots'), { recursive: true });
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-revert-pages-'));
+  const work = require('../temp-workspace.js').tempWorkspace('bw-revert-pages-');
   const ctx = { outDir, work, backend: undefined, mainLog: () => '' };
   try {
     const results = [];

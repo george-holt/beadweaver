@@ -28,7 +28,7 @@ if (!fs.existsSync(retryJs)) {
 }
 const { mergeFixPrompt } = require(retryJs);
 
-const sealed = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-mergefix-eval-'));
+const sealed = require('../temp-workspace').tempWorkspace('bw-mergefix-eval-', { keep });
 const repo = path.join(sealed, 'repo');
 const git = (...a) => cp.execFileSync('git', ['-C', repo, '-c', 'user.name=eval', '-c', 'user.email=eval@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
 const put = (rel, text) => fs.writeFileSync(path.join(repo, rel), text);

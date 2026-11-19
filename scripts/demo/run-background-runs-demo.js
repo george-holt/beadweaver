@@ -12,9 +12,9 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { tempWorkspace } = require('../temp-workspace.js');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
@@ -40,7 +40,7 @@ async function main() {
 
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, 'screenshots'), { recursive: true });
-  const slotDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-caxn-slots-'));
+  const slotDir = tempWorkspace('bw-caxn-slots-');
 
   const { runTests } = require('@vscode/test-electron');
   try {

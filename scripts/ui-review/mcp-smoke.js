@@ -60,7 +60,7 @@ async function main() {
 
   // From a directory outside the repo, as Claude Desktop starts it (bw-evjv): started from the repo, the smoke passed
   // while the real server failed to find the VS Code cache.
-  const elsewhere = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bw-mcp-smoke-cwd-'));
+  const elsewhere = require('../temp-workspace.js').tempWorkspace('bw-mcp-smoke-cwd-');
   const child = spawn(process.execPath, [SERVER], { cwd: elsewhere, stdio: ['pipe', 'pipe', 'inherit'] });
   const exited = new Promise((resolve) => child.on('exit', (code, sig) => resolve({ code, sig })));
   const waiting = new Map();

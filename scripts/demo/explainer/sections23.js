@@ -122,7 +122,7 @@ async function runSections23(argv) {
   const { runPromoScenario, parseShotArgs, scratchOutDir } = require('../promo/harness');
   const args = parseShotArgs(argv);
   const out = args.out ?? scratchOutDir('explainer-sections23');
-  const stageDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bw-explainer-plan-'));
+  const stageDir = require('../../temp-workspace').tempWorkspace('bw-explainer-plan-');
   try {
     await runPromoScenario({
       demoScript: 'explainerSections23.demo.js',

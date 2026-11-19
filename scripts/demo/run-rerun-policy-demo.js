@@ -266,7 +266,7 @@ function pick(samples, max) {
 // ---- main ----
 
 async function main() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-rerun-demo-'));
+  const root = require('../temp-workspace.js').tempWorkspace('bw-rerun-demo-');
   const home = path.join(root, 'home');
   const markers = path.join(root, 'markers');
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });

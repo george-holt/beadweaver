@@ -199,7 +199,7 @@ async function main() {
     expect(edit, /\bSave\b/.test(edit.full) && !/Edit this gate…/.test(visibleText(edit.full)), 'the capture already shows the editor (Save) and no longer the list ("Edit this gate…")');
 
     // 6. bw-bknu: the preflight, from a checkout with no build output.
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-wqyk-nobuild-'));
+    const empty = require('../temp-workspace.js').tempWorkspace('bw-wqyk-nobuild-');
     let preflight = '';
     try { assertBuilt(empty); } catch (e) { preflight = e.message; } finally { fs.rmSync(empty, { recursive: true, force: true }); }
     n += 1;
