@@ -32,6 +32,12 @@ export function forcedPushes(file: string, text: string): string[] {
     if (!/['"`]push['"`]|git push/.test(line)) {
       return;
     }
+    // `bd dolt push` updates the bead store's Dolt backup, not a git branch. The rule guards git refs; storeCompaction.ts's
+    // user-confirmed `bd dolt push --force` after a compaction (docs/design/store-compaction.md) is the one such push, so
+    // any other file's dolt push stays scanned.
+    if (/['"`]dolt['"`]\s*,\s*['"`]push['"`]/.test(line) && file === 'dispatch/storeCompaction.ts') {
+      return;
+    }
     const at = `${file}:${i + 1}`;
     if (/['"`\s]--force['"`\s]/.test(line) || /['"`\s]-f['"`\s]/.test(line) || /--mirror/.test(line)) {
       found.push(`${at} forced push`);
@@ -87,5 +93,9 @@ suite('the extension host force-pushes nothing (bw-mjzh.6 AC3)', () => {
     assert.strictEqual(flagged("run(cwd, ['push', `--force-with-lease=${ref}:${sha}`, 'origin', '--delete', branch]);"), 0);
     assert.strictEqual(flagged("run(cwd, ['push', '-u', 'origin', `${ref}:${ref}`]);", 'dispatch/branchPush.ts'), 0);
     assert.strictEqual(flagged("run(cwd, ['push', 'origin', `${tip}:refs/heads/${mainRef}`]);"), 0);
+    // the Dolt store backup push is exempt in storeCompaction.ts only; a git force push there or a dolt force push elsewhere is not
+    assert.strictEqual(flagged("await bd(['dolt', 'push', '--force']);", 'dispatch/storeCompaction.ts'), 0);
+    assert.strictEqual(flagged("await bd(['dolt', 'push', '--force']);", 'dispatch/other.ts'), 1);
+    assert.strictEqual(flagged("run(cwd, ['push', '--force', 'origin', branch]);", 'dispatch/storeCompaction.ts'), 1);
   });
 });

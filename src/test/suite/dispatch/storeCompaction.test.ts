@@ -191,7 +191,7 @@ suite('compactStore (bw-dsca)', () => {
     const roots = ['src', 'kit', 'scripts', '.claude', 'plugin', 'pack'];
     const pattern = /storeCompaction|compactStore|\bbd compact\b|\[\s*['"]compact['"]\s*,\s*['"]--days/;
     const allowed = new Set(
-      ['src/dispatch/storeCompaction.ts', 'src/extension.ts', 'src/metrics/catalogueLatency.ts', 'src/views/actionCatalogue.ts', 'src/test/suite/dispatch/storeCompaction.test.ts', 'src/test/integration/storeCompaction.test.ts'].map((p) => path.join(ROOT, ...p.split('/'))),
+      ['src/dispatch/storeCompaction.ts', 'src/extension.ts', 'src/metrics/catalogueLatency.ts', 'src/views/actionCatalogue.ts', 'src/test/suite/dispatch/storeCompaction.test.ts', 'src/test/integration/storeCompaction.test.ts', 'src/test/integration/noForcePush.test.ts'].map((p) => path.join(ROOT, ...p.split('/'))),
     );
     const hits: string[] = [];
     const walk = (dir: string): void => {
