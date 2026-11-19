@@ -19,6 +19,8 @@ dry and occasional. No George on screen; the cursor is the user.
 **UserStory:** As someone who uses AI tools seriously, I want to know why the IDE still matters, and what it must do now: put me back in control of the AI.
 
 **Screen (0:00–0:20):** the title card, as at the close: Beadweaver and its one line. **slide**
+Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration
+starts after that hold (assemble.js `leadIn`, bw-uxha).
 
 **Narration:**
 

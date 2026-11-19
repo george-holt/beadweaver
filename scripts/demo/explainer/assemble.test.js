@@ -59,9 +59,24 @@ test("each narration clip starts at its beat's start and ends inside its beat", 
     const parts = p.segments.filter((s) => s.beat === c.beat);
     const begin = parts[0].start;
     const end = parts.at(-1).start + parts.at(-1).duration;
-    assert.strictEqual(c.start, begin, `clip ${c.file}`);
+    assert.ok(near(c.start, begin + (parts[0].lead ?? 0)), `clip ${c.file}`);
     assert.ok(c.start + c.duration + a.TAIL <= end + 1e-9, `${c.file} ends inside its beat`);
   });
+});
+
+test("the opening title card is silent for its viewer minimum before section 0's narration starts (bw-uxha)", () => {
+  const { viewerMinimum, slideCounts } = require('./pacing');
+  const p = plan();
+  const title = SLIDES.find((s) => s.id === 'opening-title');
+  const minimum = viewerMinimum(slideCounts(title));
+  const first = p.clips[0];
+  assert.strictEqual(p.segments[0].slide, 'opening-title');
+  assert.ok(first.start + 1e-9 >= minimum, `narration starts at ${first.start}s, before the title's viewer minimum ${minimum}s`);
+  assert.ok(near(p.segments[0].lead, minimum), 'the hold is the plan\'s lead-in rule');
+  assert.ok(near(p.segments[0].duration, minimum + first.duration + a.TAIL), 'the card lasts the hold, the clip and the tail');
+  // The rest of the film shifts by the hold: the next beat starts where this one's narration and tail end.
+  assert.ok(near(p.clips[1].start, first.start + first.duration + a.TAIL));
+  assert.ok(pacingReport(p).every((r) => !r.short), 'no beat goes short');
 });
 
 // Pacing by the viewer (bw-jtrb): pacing.js's rule applied to the plan.

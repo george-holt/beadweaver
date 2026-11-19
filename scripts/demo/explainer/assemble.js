@@ -303,6 +303,13 @@ function scriptedMarks(beats) {
   return { marks, spans, length };
 }
 
+/** The silent hold before the opening beat's narration: the first slide's viewer minimum (pacing.js), so its words are read first. */
+function leadIn(parts, slideOf) {
+  const first = parts[0];
+  if (!first?.slide) return 0;
+  return viewerMinimum(slideCounts(slideOf[first.slide]));
+}
+
 /**
  * The film's timeline. `beats`: voicedBeats' seventeen, each with its clip's `file` and `duration`. `takes`: per take
  * name, `{ duration, cursor, marks? }` -- `marks` (beat mark -> seconds into the take) from its beats.json. `slides`:
@@ -332,7 +339,10 @@ function planFilm({ beats, takes, slides }) {
     const parts = BEAT_SOURCES[i];
     const need = b.duration + TAIL;
     let elapsed = 0;
-    clips.push({ beat: b.index, file: b.file, start, duration: b.duration, text: b.text });
+    // The opening title card is held silent for its viewer minimum before the first narration word (bw-uxha): a rule of
+    // the plan, not silence in the narration clip. Every later beat shifts by it, since each starts where the last ended.
+    const lead = i === 0 ? leadIn(parts, slideOf) : 0;
+    clips.push({ beat: b.index, file: b.file, start: start + lead, duration: b.duration, text: b.text });
     parts.forEach((p, k) => {
       const last = k === parts.length - 1;
       const seg = { section, beat: b.index };
@@ -398,8 +408,10 @@ function planFilm({ beats, takes, slides }) {
         seg.strip = stripId(STRIP_OF[section]);
         if (!slideOf[seg.strip]) throw new Error(`no slide ${seg.strip} in slides.json (npm run demo:explainer-slides)`);
       }
-      const duration = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : footage;
-      segments.push({ ...seg, hold: retimed ? retimed.hold : p.take ? duration - footage : 0, viewer, start, duration });
+      const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : footage;
+      const silent = k === 0 ? lead : 0;
+      const duration = own + silent;
+      segments.push({ ...seg, ...(silent ? { lead: silent } : {}), hold: retimed ? retimed.hold : p.take ? duration - footage - silent : 0, viewer, start, duration });
       start += duration;
       elapsed += duration;
     });

@@ -109,6 +109,12 @@ footage of `f` seconds is fitted to it:
 A push-in segment, the whole long conversation and a segment that is not its beat's last are never retimed (their
 length is the take's, the script's or the clip's); a slide under its minimum is lengthened to it.
 
+**The lead-in (bw-uxha).** The opening title card is on screen, silent, for its own viewer minimum before the first
+narration word (4.457 s for `opening-title`; take 7's narration began at 0:00). It is a rule in `planFilm` (`leadIn`:
+the first slide's viewer minimum, carried as `lead` on the beat's first segment, which lasts `lead + clip + TAIL`), not
+silence in the narration wav; the clip starts at `lead` and every later beat shifts by it. `assemble.test.js` fails if
+section 0's narration starts before that minimum.
+
 **The report.** Every assembly logs, and writes to `take-<n>/film-pacing.json`, one row per beat: the app's own time
 (seconds of take footage it shows; `-` for a beat of slides), the narration's, the viewer minimum, the time shown,
 and `SHORT of the viewer minimum` where the time shown is under it (a non-last part of a beat, whose length the
