@@ -96,8 +96,8 @@ const figureOf = (d) => need(/"([^"]+)"/.exec(d.text), `a quoted figure in "${d.
 const sourceOf = (d) => need(/(?:"\s*|\.\s+)([^."]+?)\.\s*\*\*slide\*\*/.exec(d.text), `a source line in "${d.text}"`)[1];
 /**
  * The failure's name from its narration's opener: "The first is the long conversation." (bold or not), or, as the
- * script now reads, the opening phrase itself: "The long conversation - A study ...", "Babysitting multiple chat
- * sessions. Researchers ...".
+ * script now reads, the opening phrase itself: "The long conversation - A study ...", "Many, many AI chat
+ * sessions. One terminal. ..." (the zoom-out's narration; see failureNames).
  */
 function failureName(d) {
   const named = /(?:\*\*)?The (?:first|second|third) is (the [^.]+)\.(?:\*\*)?/.exec(d.narration);
@@ -175,12 +175,16 @@ function quotesSlide(d) {
   };
 }
 
-function togetherSlide(failures) {
+/**
+ * `names` are the directions each failure's name is read from: the second failure now opens on its terminals zoom-out
+ * ("Many, many AI chat sessions."), not on the quotes slide's narration (bw-yrpj).
+ */
+function togetherSlide(failures, names = failures) {
   const lines = [figureOf(failures[0]), curly(quotesOf(failures[1])[0]), figureOf(failures[2])];
   return {
     kind: 'text',
     texts: failures.flatMap((f, i) => [
-      t(failureName(f), 'semibold', 38, COLORS.muted, center, 220 + i * 230),
+      t(failureName(names[i]), 'semibold', 38, COLORS.muted, center, 220 + i * 230),
       t(lines[i], 'bold', 56, COLORS.primary, center, 275 + i * 230),
     ]),
   };
@@ -355,7 +359,10 @@ function titleSlide(script) {
 
 /** Section 1's three failure directions, by their slides' ids: other section 1 slides sit among them. */
 const FAILURES = ['failure-long-conversation', 'failure-many-windows', 'failure-dice-roll'];
-const failures = (ctx) => FAILURES.map((id) => ctx.directions[SLIDES.findIndex((s) => s.id === id)]);
+const directionOf = (ctx, id) => ctx.directions[SLIDES.findIndex((s) => s.id === id)];
+const failures = (ctx) => FAILURES.map((id) => directionOf(ctx, id));
+/** The directions the three failures' names are read from: the many windows' name opens its terminals zoom-out's narration. */
+const failureNames = (ctx) => FAILURES.map((id) => directionOf(ctx, id === 'failure-many-windows' ? 'terminals-zoom' : id));
 
 /**
  * The dice roll's pictures beside its figure (George, 2026-10-28): the Mona Lisa, almost right but not quite; then, after
@@ -366,14 +373,14 @@ const DICE_REROLL = { id: 'failure-dice-roll-reroll', image: path.join(ROOT, 'do
 
 /** The slides slides.js draws, in film order, one per slide direction: its id, its section and how it is built. */
 const SLIDES = [
-  // Section 0 opens on the title card (the close's). The terminals' zoom out follows the many windows (George,
-  // 2026-10-28): the assembly builds it from the terminals take itself (assemble.js zoomChain); this still is its poster.
+  // Section 0 opens on the title card (the close's). The terminals' zoom out opens the second failure, before its quotes
+  // slide (George, 2026-11-18): the assembly builds it from the terminals take itself (assemble.js zoomChain); this still is its poster.
   { id: 'opening-title', section: 0, build: (ctx) => titleSlide(ctx.script) },
   { id: 'failure-long-conversation', section: 1, build: (ctx, d) => failureSlide(d) },
-  { id: 'failure-many-windows', section: 1, build: (ctx, d) => quotesSlide(d) },
   { id: 'terminals-zoom', section: 1, build: (ctx) => ({ kind: 'frame', from: path.join(ctx.chaos, 'recording.mp4'), at: FREEZE_AT }) },
+  { id: 'failure-many-windows', section: 1, build: (ctx, d) => quotesSlide(d) },
   { id: 'failure-dice-roll', section: 1, build: (ctx, d) => failureSlide(d, { image: DICE_IMAGE }), variants: [DICE_REROLL] },
-  { id: 'failures-together', section: 1, build: (ctx) => togetherSlide(failures(ctx)) },
+  { id: 'failures-together', section: 1, build: (ctx) => togetherSlide(failures(ctx), failureNames(ctx)) },
   // Draft 1.3's BASIS (section 2): the word built letter by letter as each pillar is named -- a variant per word so far,
   // the whole word the slide itself -- then the loop the pillars make.
   {

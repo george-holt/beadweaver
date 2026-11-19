@@ -35,10 +35,10 @@ starts after that hold (assemble.js `leadIn`, bw-uxha).
 
 ## 1. How AI work goes wrong (0:30–2:07)
 
-**UserStory:** As that viewer, I want to recognise the three ways AI work goes wrong: the long conversation, the many windows and the dice roll.
+**UserStory:** As that viewer, I want to recognise the three ways AI work goes wrong: the long conversation, many, many AI chat sessions and the dice roll.
 
 *A plain slide per failure, one line of text each, with the study figures appearing as they are
-spoken. Small source line at the bottom of each slide. Windows split the section by word count
+spoken (the second failure, "Many, many AI chat sessions", opens on its terminals zoom-out, then the quotes slide). Small source line at the bottom of each slide. Windows split the section by word count
 (bw-zdzd.1), estimates like the rest until a read-through.*
 
 **Screen (0:30–0:59):** the first failure's slide: "Worked 19% slower, but believed they were 20% faster." METR
@@ -55,26 +55,27 @@ last text can be read.
 > clarify. It rewrites. (beat 0.3) After an hour of waiting you have something expensive
 > and mediocre. (beat 0.4) But it felt productive.
 
-**Screen (0:59–1:33):** the second failure's slide: the three quotes. ParallelPilot, Microsoft
+**Screen (0:59–1:11):** eight real Claude Code sessions at work, zooming out: one terminal, then
+four (one of them silently waiting on its unanswered question), then eight. **slide** (filmed:
+`npm run demo:explainer -- --section 0`; moved here from the cold open, George 2026-10-28; it plays
+before the quotes slide, George 2026-11-18, bw-yrpj)
+
+**Narration:**
+
+> Many, many AI chat sessions. (beat 0.4) One terminal. Adorable. (beat) Four: now you're a professional. (beat) Eight. (beat) Guess which
+> one has been waiting for you since you went to get coffee. (beat) Yesterday.
+
+*The zoom-out has to make the picture self-explanatory. The zoom steps land on "Four" and "Eight".*
+
+**Screen (1:11–1:45):** the second failure's slide: the three quotes. ParallelPilot, Microsoft
 Research and Columbia, 2026. **slide**
 
 **Narration:**
 
-> Babysitting multiple chat sessions. (beat 0.4) Researchers at Microsoft watched people open
+> Researchers at Microsoft watched people open
 > several AI sessions to go faster. (beat 0.3) One said they felt "like a quarterback across three
 > sessions". (beat 0.5) Another "couldn't even remember what I had told" the AI. 
 
-
-**Screen (1:33–1:45):** eight real Claude Code sessions at work, zooming out: one terminal, then
-four (one of them silently waiting on its unanswered question), then eight. **slide** (filmed:
-`npm run demo:explainer -- --section 0`; moved here from the cold open, George 2026-10-28)
-
-*The zoom-out has to make the picture self-explanatory. The zoom steps land on "Four" and "Eight".*
-
-**Narration:**
-
-> One terminal. Adorable. (beat) Four: now you're a professional. (beat) Eight. (beat) Guess which
-> one has been waiting for you since you went to get coffee. (beat) Yesterday.
 
 **Screen (1:45–1:56):** the third failure's slide: "66%: almost right, but not quite." Stack
 Overflow Developer Survey, 2025. **slide** George's not-quite Mona Lisa
@@ -249,7 +250,7 @@ by itself across real merges before it can be filmed.* **built**
 **Step (on "answer a single question"):** Type the answer: the session carries on
 
 **Screen (5:09–5:25):** the BASIS strip with **A** lit; for two seconds, the last frame of
-section 1's zoom-out (eight terminals, one waiting). Then the Dispatch panel and Active Beads,
+the "Many, many AI chat sessions" zoom-out in section 1 (eight terminals, one waiting). Then the Dispatch panel and Active Beads,
 held. **built**
 
 **Narration:**
@@ -364,8 +365,8 @@ title card. **built**, then **slide**
 - **Draft 1.3 (2026-10-29): sections 2–9 restructured around BASIS.** The three fixes became five
   pillars, each opening on its callback caption and the BASIS strip:
   Intent (section 3) answers the long conversation; State (4) answers "re-explaining yourself"
-  and the "couldn't even remember" quote; Boundaries (5) and Awareness (6) answer the many
-  windows; Steering (7) answers the dice roll. The old work-items section is now State, moved
+  and the "couldn't even remember" quote; Boundaries (5) and Awareness (6) answer "Many, many AI
+  chat sessions"; Steering (7) answers the dice roll. The old work-items section is now State, moved
   after the plan so its pieces exist on screen when it explains them.
 - **Moved:** the guardrail beat (agent can build but can't merge; rules it can't edit) went from
   the end of the Steering section to Boundaries, where BASIS puts it. That reopens the decision

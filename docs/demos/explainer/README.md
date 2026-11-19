@@ -189,7 +189,7 @@ The take's beats, for finding a line in `voiceover/`:
 |---|---|---|---|
 | 01 | 1.9–18.9s | "You may remember George." | "and what to do instead." |
 | 02 | 20.6–55.6s | "There are three ways it goes wrong" | "twenty percent faster." |
-| 03 | 58.9–105.3s | "The second is the many windows." | "what you know they are doing." |
+| 03 | 58.9–105.3s | "The second is the many windows." (now "Many, many AI chat sessions.", bw-yrpj) | "what you know they are doing." |
 | 04 | 107.4–133.7s | "The third is the dice roll." | "almost right, but not quite." |
 | 05 | 136.7–146.7s | "Put the three together" | "working for it." |
 | 06 | 149.1–196.1s | "Here's what actually happened to George." | "now costs almost nothing." (the last line is not read) |

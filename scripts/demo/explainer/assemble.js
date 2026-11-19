@@ -202,10 +202,10 @@ const BEAT_SOURCES = [
   // beat (`fill`, at least a second), so the typing starts as soon as it can and the recording, played whole at 0.13 of
   // its own volume (its keyboard), ends LINGER seconds after the narration and its tail: the last text is read.
   [{ slide: 'failure-long-conversation', fill: true }, { take: LONG_CONVERSATION, whole: true, volume: 0.13 }],
-  [{ slide: 'failure-many-windows' }],
-  // The many windows, shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four" and
-  // "Eight" (zoomChain); moved here from the cold open (George, 2026-10-28).
+  // "Many, many AI chat sessions", shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four" and
+  // "Eight" (zoomChain); moved here from the cold open (George, 2026-10-28), and before the quotes slide (2026-11-18, bw-yrpj).
   [{ zoom: 'terminals-zoom' }],
+  [{ slide: 'failure-many-windows' }],
   // The dice roll beside the not-quite Mona Lisa; a second after "roll again and hope" lands, the reroll (her face
   // sideways), held without narration (George, 2026-10-28).
   [{ slide: 'failure-dice-roll', afterClip: 1 }, { slide: 'failure-dice-roll-reroll', variant: true, seconds: 3 }],

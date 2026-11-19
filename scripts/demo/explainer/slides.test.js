@@ -21,7 +21,7 @@ test('one slide per **slide** direction in the script, in the script\'s order', 
   assert.strictEqual(plan.length, markers);
   assert.deepStrictEqual(plan.map((s) => s.section), directions.map((d) => d.section));
   assert.deepStrictEqual(plan.map((s) => s.section), [0, 1, 1, 1, 1, 1, 2, 2, 8, 9]);
-  assert.deepStrictEqual(plan.slice(1, 6).map((s) => s.id), ['failure-long-conversation', 'failure-many-windows', 'terminals-zoom', 'failure-dice-roll', 'failures-together'], 'the terminals follow the many windows (George, 2026-10-28)');
+  assert.deepStrictEqual(plan.slice(1, 6).map((s) => s.id), ['failure-long-conversation', 'terminals-zoom', 'failure-many-windows', 'failure-dice-roll', 'failures-together'], 'the terminals zoom-out plays before the quotes slide (George, 2026-11-18)');
   assert.strictEqual(new Set(plan.map((s) => s.file)).size, plan.length, 'each slide has its own file');
 });
 
@@ -89,9 +89,16 @@ test('the reroll: the dice roll\'s slide again, the sideways Mona Lisa in the sa
 
 test('the three failures together: each failure\'s name with its slide\'s line', () => {
   const text = slideText(byId('failures-together'));
-  for (const line of ['The long conversation', 'Babysitting multiple chat sessions', 'The dice roll', 'Worked 19% slower, but believed they were 20% faster.', '66%: almost right, but not quite.']) {
+  for (const line of ['The long conversation', 'Many, many AI chat sessions', 'The dice roll', 'Worked 19% slower, but believed they were 20% faster.', '66%: almost right, but not quite.']) {
     assert.ok(text.includes(line), `missing ${line} in ${text}`);
   }
+  assert.ok(!text.includes('Babysitting'), 'the old opener is gone');
+});
+
+test('the second failure\'s name is read from script.md (the zoom-out\'s opening words), not hardcoded', () => {
+  const renamed = script().replace('Many, many AI chat sessions.', 'A great many AI chat sessions.');
+  assert.ok(slideText(planSlides(renamed).find((s) => s.id === 'failures-together')).includes('A great many AI chat sessions'));
+  assert.ok(!slideText(planSlides(renamed).find((s) => s.id === 'failures-together')).includes('Many, many AI chat sessions'));
 });
 
 test('BASIS builds a letter and its word at a time, in the order the narration names them (draft 1.3)', () => {

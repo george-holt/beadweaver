@@ -17,7 +17,7 @@ const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explai
 const SCRIPT = fs.readFileSync(path.join(DEMO_DIR, 'script.md'), 'utf8');
 const SLIDES = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, 'slides', 'slides.json'), 'utf8')).slides;
 /** The script's eighteen beats (draft 1.3) with the voiced clips' durations (narration/manifest.json at the time of writing). */
-const DURATIONS = [17.88, 26.64, 20.335, 14.005, 21.33, 22.945, 12.615, 11.3, 11.86, 18.32, 14.175, 17.065, 10.82, 9.93, 15.18, 16.485, 13.202, 18.275];
+const DURATIONS = [17.88, 26.64, 16.4, 13.5, 21.33, 22.945, 12.615, 11.3, 11.86, 18.32, 14.175, 17.065, 10.82, 9.93, 15.18, 16.485, 13.202, 18.275];
 const beats = () => parseBeats(SCRIPT).beats.map((b, i) => ({ ...b, file: `${String(b.index).padStart(2, '0')}-${b.slug}.wav`, duration: DURATIONS[i] }));
 const MARKS_23 = { plan: 0, read: 12, state: 25 };
 const MARKS_457 = { sling: 0, trust: 20, aware: 25, ask: 40, verify: 55, decide: 75, close: 95 };
@@ -117,10 +117,10 @@ test('each slide is shown once, in the order and section the script directs; the
   const byBeat = Object.fromEntries(p.segments.filter((s) => s.slide && !s.recall && !s.variant).map((s) => [s.slide, s.beat]));
   assert.deepStrictEqual(
     [byBeat['failure-long-conversation'], byBeat['failure-many-windows'], byBeat['failure-dice-roll'], byBeat['failures-together']],
-    [2, 3, 5, 6],
+    [2, 4, 5, 6],
     "section 1's failures, one slide each, the three together opening BASIS",
   );
-  assert.deepStrictEqual([byBeat['opening-title'], byBeat['terminals-zoom']], [1, 4], 'the cold open is the title card; the terminals follow the many windows');
+  assert.deepStrictEqual([byBeat['opening-title'], byBeat['terminals-zoom']], [1, 3], 'the cold open is the title card; the terminals zoom-out comes before the quotes');
   assert.deepStrictEqual([byBeat.basis, byBeat['basis-loop'], byBeat['the-loop']], [6, 7, 17], 'BASIS and its loop in section 2; the narrowing loop opens section 8');
   assert.ok(!p.segments.some((s) => s.slide === 'pilot'), 'draft 1.3 has no PILOT slide');
 });
@@ -183,14 +183,14 @@ test('the takes are filmed to the narration: each beat held for its clip and the
   for (const s of filmed.segments.filter((x) => x.take && x.take !== a.LONG_CONVERSATION)) assert.ok(s.hold < 1e-6, `beat ${s.beat} holds ${s.hold}s`);
 });
 
-test('the cold open is the title card; the terminals zoom out on "Four" and "Eight" right after the many windows', () => {
+test('the cold open is the title card; the terminals zoom out on "Four" and "Eight" right before the quotes slide', () => {
   const p = plan();
   const cold = p.segments.filter((s) => s.section === 0);
   assert.deepStrictEqual(cold.map((s) => [s.beat, s.slide, s.take]), [[1, 'opening-title', undefined]]);
-  const [zoom] = p.segments.filter((s) => s.beat === 4);
+  const [zoom] = p.segments.filter((s) => s.beat === 3);
   assert.deepStrictEqual([zoom.slide, zoom.section], ['terminals-zoom', 1]);
-  assert.strictEqual(p.segments.find((s) => s.beat === 3).slide, 'failure-many-windows', 'after the many windows');
-  assert.ok(near(zoom.duration, 14.005 + a.TAIL), 'as long as its clip and the tail');
+  assert.strictEqual(p.segments.find((s) => s.beat === 4).slide, 'failure-many-windows', 'the quotes follow the zoom-out');
+  assert.ok(near(zoom.duration, 16.4 + a.TAIL), 'as long as its clip and the tail');
   // "One terminal. Adorable. (beat) Four: ... (beat) Eight. ...": Four after the first part and its pause, Eight later.
   assert.ok(zoom.zoom.four > 1.5 && zoom.zoom.four < zoom.zoom.eight && zoom.zoom.eight < zoom.duration, JSON.stringify(zoom.zoom));
   assert.throws(() => a.zoomSteps('One terminal. (beat) Many.', 5), /Four.*Eight/);
