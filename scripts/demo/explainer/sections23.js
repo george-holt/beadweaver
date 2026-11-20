@@ -9,9 +9,10 @@
  *   spec       the agent writes docs/spec.md; it opens in the editor with its preview beside it, "Spec-driven development"
  *              as a lower third
  *   review     the runner types the user's README line into the spec in the editor and saves; the preview updates
- *   plan       `/plan-epic from docs/spec.md`: the plan prints, piece 4 (the line just added) highlighted, `yes` typed and
- *              the epic and its four pieces created
- *   state      the epic's 7-state bar on the Dispatch panel, two Ready and two Blocked, and the README piece's bead panel
+ *   plan       `/plan-epic from docs/spec.md`: the plan prints, piece 8 (the line just added) highlighted
+ *   blocks     the camera on the printed Blocks lines, held; then `yes` typed and the epic and its eight pieces created (bw-kcmp)
+ *   state      the Dispatch panel's Dependencies tab, drawn and held 3 s, its 7-state bar three Ready and five Blocked, then the
+ *              README piece's bead panel
  *
  * The take keeps draft 1.2's name, sections23, and its `--section 2,3`. [--out <dir>] [--record] [--keep], as every promo
  * shot takes them; reached through run.js (`npm run demo:explainer -- --section 2,3`). Sling epic is the next take's
@@ -26,7 +27,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { DALE_STORE, SESSION_CAP } = require('../dale/seed.js');
+const { DALE_STORE } = require('../dale/seed.js');
+const { SESSION_CAP } = require('./seed.js');
 const spec = require('./spec.js');
 const { validateClicks } = require('../shared/cursor/clicks.js');
 
@@ -36,15 +38,15 @@ const { EPIC_ID } = spec;
 const DEMO_CAPACITY = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage', 'capacity.json');
 
 const CHILDREN = spec.CHILDREN.map((c) => c.id);
-/** The piece the take opens: the README one, carrying the user's line, waiting on 2 and 3. */
-const README_BEAD = `${EPIC_ID}.4`;
+/** The piece the take opens: the README one, carrying the user's line, the end of the chain (spec.js). */
+const README_BEAD = `${EPIC_ID}.8`;
 /**
  * The pointer entries explainerSections23.demo.ts logs, in order (bw-ccnp: every visible action has a target; the list is
  * pointer-targets.js's): the request typed; the three answers clicked; the spec's preview opened; the user's line typed and
  * saved; `/plan-epic` and `yes` typed; Open Dispatch (typed into the palette, then its row picked), its Dispatch tab for
- * the new epic's bar, and the README piece's bead panel opening.
+ * the new epic's bar, and the README piece's bead panel opening. (The Blocks lines' pointer target is one of the 15 too, bw-kcmp.)
  */
-const SCRIPTED_CLICKS = 13;
+const SCRIPTED_CLICKS = 15;
 
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts: the take waits for each before its step, so the screen
@@ -59,7 +61,8 @@ const CUES = {
     platform: "what's out", // Command line clicked
     askFeatures: 'what does it run on', // the second question
     greet: 'A minute of questions', // Greet by name ticked
-    bye: 'saves an hour', // Say goodbye ticked
+    language: 'now saves an hour', // Choose a language ticked
+    bye: 'of rewrites later', // Say goodbye ticked
   },
   spec: {
     write: 'This is spec-driven development', // the agent writes docs/spec.md; it opens with its preview
@@ -71,11 +74,15 @@ const CUES = {
   },
   plan: {
     plan: 'Then the spec becomes a plan', // /plan-epic typed, the plan prints
-    line: 'the line you just added', // piece 4 highlighted
+    line: 'the line you just added', // the README piece highlighted
+  },
+  // The plan beat's second mark (bw-kcmp): the camera on the printed Blocks lines, held before `yes`.
+  blocks: {
+    blocks: 'what waits on what', // the camera on the Blocks lines
     yes: 'Nothing exists until you say yes', // `yes`: the epic and its pieces created
   },
   state: {
-    page: 'read the same page', // the Dispatch panel's bar, two Ready and two Blocked
+    page: 'read the same page', // the Dispatch panel's Dependencies tab, drawn and held; its bar, three Ready and five Blocked
     bead: 'People hate paperwork', // the README piece's bead panel: its criteria
     dependsOn: "AI doesn't mind", // what it waits on
   },
@@ -91,7 +98,7 @@ const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
 
 /**
  * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail less the recall before
- * it (assemble.js footageHolds, bw-zdzd.7) -- request, questions, spec, review, plan, state.
+ * it (assemble.js footageHolds, bw-zdzd.7) -- request, questions, spec, review, plan, blocks, state.
  */
 function beatHolds() {
   const { footageHolds } = require('./assemble');

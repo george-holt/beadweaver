@@ -233,7 +233,8 @@ const BEAT_SOURCES = [
   [{ take: 'sections23', mark: 'questions' }],
   [{ take: 'sections23', mark: 'spec' }],
   [{ take: 'sections23', mark: 'review' }],
-  [{ take: 'sections23', mark: 'plan' }],
+  // The plan beat shows two marks (bw-kcmp): the plan printed, then the camera on its Blocks lines, held before `yes`.
+  [{ take: 'sections23', mark: 'plan' }, { take: 'sections23', mark: 'blocks' }],
   [{ take: 'sections23', mark: 'state', strip: STRIP_IS }],
   [{ take: 'sections457', mark: 'sling', strip: STRIP_IS }],
   // Boundaries: the two agents Sling epic started, already working (the handover; the Sling is the beat before), then the trust beat over the

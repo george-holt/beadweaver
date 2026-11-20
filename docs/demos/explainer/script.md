@@ -136,9 +136,10 @@ board 00, the current loop, or 05, the fast and slow loops)
 [explainer-spec-driven.md](../../drafts/explainer-spec-driven.md): a plain request, the agent's questions, the spec, the user's own
 edit, the epic planned from it, and the epic launched with Sling epic. Beats 1-3 are a scripted session in the style of
 `scripts/demo/dale/plan-chat.js` (`scripts/demo/explainer/spec-chat.js`), not a live agent, so every take films the same questions and
-the same spec. The demo app has four pieces: 1 Say hello; 2 Greet by name, waits on 1; 3 Say goodbye; 4 README shows all three
-**[review]**, waits on 2 and 3. After Sling epic, 1 and 3 are Working and 2 and 4 are Blocked. Piece 3 is the one that asks its
-question in section 6.*
+the same spec. The demo app has eight pieces (bw-kcmp, 2026-11-19): three roots, 1 Parse arguments, 2 Greetings by language and
+3 Say goodbye; a diamond, 4 Greet by name (waits on 1) and 5 Choose a language (waits on 1 and 2), both feeding 6 Tests for
+every command (waits on 3, 4 and 5); then 7 Package it and 8 README shows every command **[review]**, in a chain. After Sling
+epic, 1, 2 and 3 are Working and the other five are Blocked. Piece 3 is the one that asks its question in section 6.*
 
 **Step (on "one request"):** Type the request into a Claude Code session
 **Step (on "asks before it builds"):** Answer the agent's clarifying questions
@@ -146,10 +147,11 @@ question in section 6.*
 **Step (on "you review it"):** Add a line to the spec and save it
 **Step (on "becomes a plan"):** Run /plan-epic from the spec
 **Step (on "the line you just added"):** See the README piece, marked [review]
+**Step (on "what waits on what"):** See the plan's Blocks lines, held
 **Step (on "until you say yes"):** Type yes: the epic and its pieces are created
-**Step (on "read the same page"):** See the epic on the Dispatch panel: two Ready, two Blocked
+**Step (on "read the same page"):** See the plan drawn on the Dispatch panel's Dependencies tab: three Ready, five Blocked
 **Step (on "doesn't mind"):** Open a waiting piece: its criteria and what it waits on
-**Step (on "One click"):** Sling epic: two pieces start, no terminal opens
+**Step (on "One click"):** Sling epic: three pieces start, no terminal opens
 
 **Screen (2:52–3:06):** the BASIS strip with **I** lit; for two seconds the first failure's slide line ("Worked 19% slower, but
 believed they were 20% faster."). Then a Claude Code session in a terminal, empty. The cursor types, and Enter:
@@ -182,7 +184,7 @@ four seconds: **Spec-driven development**. The spec as written (`scripts/demo/ex
 ```markdown
 # Hello, visitor
 
-A command-line greeter: it says hello, greets a visitor by name, and sees them off.
+A command-line greeter: it says hello, greets a visitor by name and in their language, and sees them off.
 
 ## Who it's for
 
@@ -192,7 +194,10 @@ Anyone at a terminal who runs it, starting with someone running it for the first
 
 - `python hello.py` prints "Hello, world!"
 - `python hello.py --name Ada` prints "Hello, Ada!"
+- `python hello.py --name Ada --lang fr` prints "Bonjour, Ada!"
 - `python hello.py --bye Ada` prints "Goodbye, Ada!"
+- `python -m pytest` passes
+- `pip install .` installs a `hello` command
 
 ## Out of scope
 
@@ -207,7 +212,7 @@ Anyone at a terminal who runs it, starting with someone running it for the first
 > 0.3) who it's for, (beat 0.3) and what "done" means, (beat 0.3) before anyone writes code.
 
 **Screen (3:32–3:42):** the cursor goes to the end of *What done looks like*; the runner types a new line and saves (Ctrl+S); the
-preview updates: `- a README that shows all three, for someone who has never run it, checked by a person`. **built** (the editor;
+preview updates: `- a README that shows every command, for someone who has never run it, checked by a person`. **built** (the editor;
 the user's own edit, not the agent's)
 
 **Narration:**
@@ -215,34 +220,45 @@ the user's own edit, not the agent's)
 > And you review it. (beat 0.3) It's a page, not a chat, (beat 0.3) so you just fix it.
 
 **Screen (3:42–4:02):** back in the session; the cursor types `/plan-epic from docs/spec.md`. The plan prints, opening on the epic
-and ending with `Blocks: 1 → 2; 2 → 4; 3 → 4` and the one question, *Create the epic and these 4 beads? (yes / no)*. On "the line
-you just added", piece 4 (*README shows all three*, its `[review]` criterion first) is highlighted. The cursor types `yes`.
-**convention** (`/plan-epic` shows the whole plan and asks once before creating anything, `.claude/commands/plan-epic.md:206-213`; a
-`[review]` criterion is judged by a person at Merge, `src/views/beadPanelHtml.ts:114-121`)
+and ending with `Blocks: 1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8` and the one question,
+*Create the epic and these 8 beads? (yes / no)*. On "the line you just added", piece 8 (*README shows every command*, its `[review]` criterion first) is
+highlighted. The beat is split in two (bw-kcmp): first the printed plan, then, on "what waits on what", the camera on the Blocks
+lines, held, before the cursor types `yes`. **convention** (`/plan-epic` shows the whole plan and asks once before creating
+anything, `.claude/commands/plan-epic.md:206-213`; a `[review]` criterion is judged by a person at Merge,
+`src/views/beadPanelHtml.ts:114-121`)
 
 **Narration:**
 
-> Then the spec becomes a plan: (beat 0.3) an epic, broken into pieces, (beat 0.3) each with
+> Then the spec becomes a plan: (beat 0.3) an epic, broken into eight pieces, (beat 0.3) each with
 > criteria that remind our intrepid AI what the customer actually needs, (beat 0.3) including
-> the line you just added. (beat 0.4) Nothing exists until you say yes.
+> the line you just added. (beat 0.4) And it says what waits on what: (beat 0.3) three pieces
+> can start right away, (beat 0.3) the rest wait their turn. (beat 0.4) Nothing exists until you say yes.
 
-**Screen (4:02–4:14):** the BASIS strip lights the first **S** beside **I**, with no caption and no cut. The Dispatch panel: the
-epic *Hello, visitor*, its 7-state bar two Ready and two Blocked. Open piece 4's bead panel: its criteria, the `[review]` one first,
-and what it waits on. **built** (7-state bar, `src/views/dispatchPanelModel.ts`; the bead panel)
+**Screen (4:02–4:14):** the BASIS strip lights the first **S** beside **I**, with no caption and no cut. The Dispatch panel's
+**Dependencies** tab: the epic *Hello, visitor* drawn as its eight beads and their edges, three Ready and five Blocked, held for at
+least three seconds before anything else moves. Then piece 8's bead panel: its criteria, the `[review]` one first, and what it
+waits on. **built** (Dependencies view, `webview/dispatch/depGraph.tsx`; 7-state bar, `src/views/dispatchPanelModel.ts`; the
+bead panel)
 
 **Narration:**
 
 > Now it's written down where it outlives the session, (beat 0.3) where you and the agents read
-> the same page. (beat 0.3) People hate paperwork. (beat 0.3) AI doesn't mind at all.
+> the same page. (beat 0.3) Here is the whole plan, drawn as the work depends on itself. (beat 0.4)
+> People hate paperwork. (beat 0.3) AI doesn't mind at all.
 
-**Screen (4:14–4:24):** **Sling epic** (`Beadweaver: Start Epic…`, its preview, **Confirm**). No terminal opens. Pieces 1 and 3 move
-to Working on the bar and under Active Beads › Working; 2 and 4 stay Blocked. **built** (Sling epic, `src/dispatch/epicSling.ts`;
-hidden sessions; concurrency cap `beadweaver.lite.maxSessions`)
+**Screen (4:14–4:24):** **Sling epic** (`Beadweaver: Start Epic…`, its preview, **Confirm**), played at the speed it runs. No
+terminal opens. Pieces 1, 2 and 3 move to Working on the bar and under Active Beads › Working; the other five stay Blocked.
+**built** (Sling epic, `src/dispatch/epicSling.ts`; hidden sessions; concurrency cap `beadweaver.lite.maxSessions`)
 
 **Narration:**
 
-> One click launches the epic. (beat 0.3) Two pieces start; (beat 0.3) the others wait on them,
-> because we planned it that way.
+> One click launches the epic. (beat 0.3) Three pieces start; (beat 0.3) the other five wait on them,
+> because we planned it that way. (beat 0.4) The sessions start out of sight, (beat 0.3) so no
+> terminal pops open, (beat 0.3) and the page updates as each agent begins. (beat 0.4) The plan
+> decides the order; (beat 0.3) the cap on how many run at once decides the pace. (beat 0.4) Raise
+> the cap and more start together; (beat 0.3) lower it and they queue. (beat 0.4) Nobody has to
+> watch; (beat 0.3) the page says when anything needs you. (beat 0.4) That is the whole hand-off: (beat 0.3)
+> the plan goes in, (beat 0.3) and running agents come out.
 
 
 ---
@@ -251,22 +267,22 @@ hidden sessions; concurrency cap `beadweaver.lite.maxSessions`)
 
 **UserStory:** As an engineer, I want several agents working at once without them trampling each other or my rules.
 
-**Step (on "Running in parallel"):** See the Dispatch panel: pieces 1 and 3 Working, 2 and 4 Blocked
-**Step (on "its own branch"):** See the two pieces under Active Beads › Working
+**Step (on "Running in parallel"):** See the Dispatch panel: pieces 1, 2 and 3 Working, the other five Blocked
+**Step (on "its own branch"):** See the three pieces under Active Beads › Working
 **Step (on "The other boundary"):** Open the Gates page
 **Step (on "can build"):** See Ready to merge's Approval entry: an agent builds, a person merges
 **Step (on "set up your rules"):** See the Merge gate's effective policy and Edit this gate...
 **Step (on "rules live where"):** See the Locked chip: the team floor no layer goes below
 
 **Screen (4:24–4:43):** the BASIS strip with **B** lit; caption for two seconds, the second
-failure's slide line (the quarterback quote), then the two agents Sling epic started, already working: the Dispatch panel, pieces
-1 and 3 Working on the bar and under Active Beads › Working, 2 and 4 Blocked. **built**
+failure's slide line (the quarterback quote), then the three agents Sling epic started, already working: the Dispatch panel, pieces
+1, 2 and 3 Working on the bar and under Active Beads › Working, the other five Blocked. **built**
 (launcher; hidden sessions, bw-eptd.2; concurrency cap `beadweaver.lite.maxSessions`)
 
 **Narration:**
 
 > Running in parallel takes Boundaries. (beat 0.3) Each agent gets its own branch (beat 0.3)
-> and its own copy of the code, (beat 0.3) so two can work at once without trampling each other.
+> and its own copy of the code, (beat 0.3) so three can work at once without trampling each other.
 
 **Screen (4:43–5:09):** the Gates page (`Beadweaver: Show Gates`, `beadweaver.showGates`;
 `docs/design/gates.md:127-185`), decided in bw-qkbm in place of the refused `git push` in a

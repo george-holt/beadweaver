@@ -56,9 +56,9 @@ test('it opens at an empty prompt and prints nothing else until a stage is named
   }
 });
 
-test('the stages are one click each: the request; ask, answer, ask, tick, tick; the spec; the plan', () => {
-  assert.deepStrictEqual(Object.values(chat.STAGE), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.strictEqual(chat.LAST_STAGE, 8);
+test('the stages are one click each: the request; ask, answer, ask, tick, tick, tick; the spec; the plan', () => {
+  assert.deepStrictEqual(Object.values(chat.STAGE), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.strictEqual(chat.LAST_STAGE, 9);
 });
 
 test('stage 1 types the request in full; each question is asked, then its answers ticked one at a time; stage 7 writes docs/spec.md (AC2)', async () => {
@@ -80,6 +80,9 @@ test('stage 1 types the request in full; each question is asked, then its answer
     assert.doesNotMatch(s.screen(), /☑/, 'nothing ticked yet');
     s.say(STAGE.answerGreet);
     await s.seen('☑ Greet by name');
+    assert.doesNotMatch(s.screen(), /☑ Choose a language/, 'one tick at a time');
+    s.say(STAGE.answerLanguage);
+    await s.seen('☑ Choose a language');
     assert.doesNotMatch(s.screen(), /☑ Say goodbye/, 'one tick at a time');
     s.say(STAGE.answerGoodbye);
     await s.seen('Got it:');
@@ -96,7 +99,7 @@ test('stage 1 types the request in full; each question is asked, then its answer
   }
 });
 
-test("the plan is planned from the spec as it is: without the user's line it refuses; with it, four pieces and one question; only the first yes creates (AC2)", async () => {
+test("the plan is planned from the spec as it is: without the user's line it refuses; with it, eight pieces and one question; only the first yes creates (AC2)", async () => {
   const s = session();
   try {
     s.say(STAGE.writeSpec);
@@ -118,8 +121,8 @@ test("the plan is planned from the spec as it is: without the user's line it ref
     await t.seen('(yes / no)');
     const screen = t.screen();
     assert.ok(screen.includes(chat.PLAN_COMMAND), 'the command typed');
-    assert.ok(screen.includes('4. README shows all three'));
-    assert.ok(screen.includes('Blocks: 1 → 2; 2 → 4; 3 → 4'));
+    assert.ok(screen.includes('8. README shows every command'));
+    assert.ok(screen.includes('Blocks: 1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8'));
     assert.deepStrictEqual(t.created, [], 'asked, not yet answered: nothing created');
     t.answer('maybe');
     await t.seen('Nothing created.');

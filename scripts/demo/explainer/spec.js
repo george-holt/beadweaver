@@ -1,13 +1,13 @@
 'use strict';
 
 /*
- * The explainer film's spec-driven sequence (bw-yhez; docs/drafts/explainer-spec-driven.md, script.md section 3): the one
+ * The explainer film's spec-driven sequence (bw-yhez, bw-kcmp; docs/drafts/explainer-spec-driven.md, script.md section 3): the one
  * request, the agent's two clarifying questions, the spec it writes, the line the user adds, and the epic /plan-epic plans
- * from the spec -- four pieces, blocks 1 -> 2, 2 -> 4, 3 -> 4. Pure data and the one function that creates the epic (as
- * dale/seed.js importDale does for the old three-piece epic); spec-chat.js prints it, the take films it.
+ * from the spec -- eight pieces, three of them roots, a diamond and a chain after it. Pure data and the one function that
+ * creates the epic (as dale/seed.js importDale does for the old three-piece epic); spec-chat.js prints it, the take films it.
  *
- * Piece 3 (Say goodbye) is section 6's asking bead and piece 1 (Say hello) the bead section 7 merges; piece 4 (README) is
- * the [review] one, waiting on 2 and 3, so it never runs in the film.
+ * Piece 3 (Say goodbye) is section 6's asking bead and piece 1 (Parse arguments) the bead section 7 merges; piece 8 (README) is
+ * the [review] one, the end of the chain, so it never runs in the film.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,8 +30,8 @@ const QUESTIONS = [
     header: 'Features',
     question: 'Which features beyond hello world?',
     multi: true,
-    options: ['Greet by name', 'Say goodbye', 'Remember returning visitors'],
-    answers: ['Greet by name', 'Say goodbye'],
+    options: ['Greet by name', 'Choose a language', 'Say goodbye', 'Remember returning visitors'],
+    answers: ['Greet by name', 'Choose a language', 'Say goodbye'],
   },
 ];
 
@@ -39,7 +39,7 @@ const QUESTIONS = [
 const SPEC = [
   '# Hello, visitor',
   '',
-  'A command-line greeter: it says hello, greets a visitor by name, and sees them off.',
+  'A command-line greeter: it says hello, greets a visitor by name and in their language, and sees them off.',
   '',
   "## Who it's for",
   '',
@@ -49,7 +49,10 @@ const SPEC = [
   '',
   '- `python hello.py` prints "Hello, world!"',
   '- `python hello.py --name Ada` prints "Hello, Ada!"',
+  '- `python hello.py --name Ada --lang fr` prints "Bonjour, Ada!"',
   '- `python hello.py --bye Ada` prints "Goodbye, Ada!"',
+  '- `python -m pytest` passes',
+  '- `pip install .` installs a `hello` command',
   '',
   '## Out of scope',
   '',
@@ -58,53 +61,84 @@ const SPEC = [
 ].join('\n');
 
 /** The line the runner types at the end of "What done looks like": the user's own, which the agent's questions never asked for. */
-const README_LINE = '- a README that shows all three, for someone who has never run it, checked by a person';
+const README_LINE = '- a README that shows every command, for someone who has never run it, checked by a person';
 
 /** The line of SPEC after which README_LINE goes. */
-const LAST_DONE_LINE = '- `python hello.py --bye Ada` prints "Goodbye, Ada!"';
+const LAST_DONE_LINE = '- `pip install .` installs a `hello` command';
 
 const EPIC = {
   id: EPIC_ID,
   title: 'Hello, visitor',
   description:
-    'Customer value: someone at a terminal is greeted, by name if they give one, and seen off; a first-time user can learn all three from the README.\n\n' +
+    'Customer value: someone at a terminal is greeted, by name and in their language if they give them, and seen off; a first-time user can learn every command from the README.\n\n' +
     'Untracked paths: none.\n\n' +
-    'A command-line greeter, planned from docs/spec.md: hello, a name, a goodbye, and a README that shows all three.',
+    'A command-line greeter, planned from docs/spec.md: argument parsing, greetings in three languages, a name, a goodbye, tests, packaging and a README.',
 };
 
+/*
+ * Eight pieces: three roots (1 Parse arguments, 2 Greetings by language, 3 Say goodbye), a diamond (1 -> 4 and 1 -> 5, then
+ * 4 -> 6 and 5 -> 6) and the chain after it (6 -> 7 -> 8). Three pieces start on Sling epic, five wait (bw-kcmp).
+ */
 const CHILDREN = [
   {
     id: `${EPIC_ID}.1`,
-    title: 'Say hello',
-    description: 'hello.py prints "Hello, world!". Touches hello.py only.',
-    criteria: ['`python hello.py` prints "Hello, world!"'],
+    title: 'Parse arguments',
+    description: 'hello.py reads --name, --lang and --bye with argparse and prints "Hello, world!" with none. Touches hello.py only.',
+    criteria: ['`python hello.py` prints "Hello, world!"', '`--name`, `--lang` and `--bye` are accepted'],
   },
   {
     id: `${EPIC_ID}.2`,
-    title: 'Greet by name',
-    description: 'hello.py takes --name and greets that visitor. Touches hello.py.',
-    criteria: ['`python hello.py --name Ada` prints "Hello, Ada!"', 'with no --name it still prints "Hello, world!"'],
-    after: [`${EPIC_ID}.1`],
+    title: 'Greetings by language',
+    description: 'greetings.py maps en, fr and es to a greeting. Touches greetings.py only.',
+    criteria: ['`greeting("fr")` returns "Bonjour"', 'an unknown language falls back to "Hello"'],
   },
   {
     id: `${EPIC_ID}.3`,
     title: 'Say goodbye',
-    description: 'farewell.py has farewell(name) returning "Goodbye, <name>!", and hello.py takes --bye. Touches farewell.py and hello.py.',
-    criteria: ['`farewell(name)` returns "Goodbye, <name>!"', '`python hello.py --bye Ada` uses it'],
+    description: 'farewell.py has farewell(name) returning "Goodbye, <name>!". Touches farewell.py only.',
+    criteria: ['`farewell(name)` returns "Goodbye, <name>!"', 'an empty name returns "Goodbye!"'],
   },
   {
     id: `${EPIC_ID}.4`,
-    title: 'README shows all three',
-    description: 'README.md shows hello, a name and goodbye, for someone who has never run it. Touches README.md only.',
+    title: 'Greet by name',
+    description: 'hello.py greets the visitor given with --name. Touches hello.py.',
+    criteria: ['`python hello.py --name Ada` prints "Hello, Ada!"', 'with no --name it still prints "Hello, world!"'],
+    after: [`${EPIC_ID}.1`],
+  },
+  {
+    id: `${EPIC_ID}.5`,
+    title: 'Choose a language',
+    description: 'hello.py takes --lang and greets in that language, using greetings.py. Touches hello.py.',
+    criteria: ['`python hello.py --name Ada --lang fr` prints "Bonjour, Ada!"', 'an unknown --lang falls back to English'],
+    after: [`${EPIC_ID}.1`, `${EPIC_ID}.2`],
+  },
+  {
+    id: `${EPIC_ID}.6`,
+    title: 'Tests for every command',
+    description: 'test_hello.py runs each command, goodbye included, and checks its output. Touches test_hello.py only.',
+    criteria: ['`python -m pytest` passes', 'every flag has a test'],
+    after: [`${EPIC_ID}.3`, `${EPIC_ID}.4`, `${EPIC_ID}.5`],
+  },
+  {
+    id: `${EPIC_ID}.7`,
+    title: 'Package it',
+    description: 'pyproject.toml installs a hello command. Touches pyproject.toml only.',
+    criteria: ['`pip install .` installs a `hello` command', '`hello --name Ada` prints "Hello, Ada!"'],
+    after: [`${EPIC_ID}.6`],
+  },
+  {
+    id: `${EPIC_ID}.8`,
+    title: 'README shows every command',
+    description: 'README.md shows each command and how to install it, for someone who has never run it. Touches README.md only.',
     // The [review] criterion comes first, as the bead panel and the decision screen list it (the user's line is its source).
     criteria: ['[review] someone who has never run it can follow it', 'each command in it runs as shown'],
-    after: [`${EPIC_ID}.2`, `${EPIC_ID}.3`],
+    after: [`${EPIC_ID}.7`],
   },
 ];
 
 const acceptance = (c) => c.criteria.map((t, i) => `${i + 1}. ${t}`).join('\n');
 
-/** The edges /plan-epic prints on its `Blocks:` line, by piece number: `1 → 2; 2 → 4; 3 → 4`. */
+/** The edges /plan-epic prints on its `Blocks:` line, by piece number: `1 → 4; 1 → 5; 2 → 5; 3 → 6; ...`. */
 function blocksLine() {
   const n = (id) => Number(id.split('.').pop());
   return CHILDREN.flatMap((c) => (c.after ?? []).map((a) => [n(a), n(c.id)]))
@@ -137,7 +171,7 @@ function clearBeads(dir) {
   if (existing.length) bd(dir, 'delete', ...existing, '--cascade', '--force');
 }
 
-/** Creates the epic and its four open children in `dir`, in one `bd import` (as dale/seed.js importDale). Returns `{ epic, children }`. */
+/** Creates the epic and its eight open children in `dir`, in one `bd import` (as dale/seed.js importDale). Returns `{ epic, children }`. */
 function importEpic(dir) {
   const rows = [
     { id: EPIC.id, title: EPIC.title, description: EPIC.description, issue_type: 'epic', priority: 2, status: 'open', dependencies: [] },

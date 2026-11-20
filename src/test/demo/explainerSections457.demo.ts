@@ -11,7 +11,7 @@
  *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm on "One click launches the epic", once instead of
  *               slinging twice: no terminal opens, pieces 1 and 3 Working, 2 and 4 Blocked (the bar's Blocked segment lit
  *               on "the others wait").
- *   Boundaries  The two under Active Beads > Working lit on "its own branch" (the handover beat). Then the trust beat on
+ *   Boundaries  The three under Active Beads > Working lit on "its own branch" (the handover beat). Then the trust beat on
  *               the Gates page (bw-qkbm): Show Gates on "The other boundary",
  *               the Ready to merge stage lit on "can build", the Merge gate's "Edit this gate..." on "set up your
  *               rules", its Locked chip (the team policy sections457.js landTeamPolicy commits) on "rules live where";
@@ -69,6 +69,9 @@ const EPIC = process.env.BW_EXPLAINER_EPIC ?? '';
 const ASK = process.env.BW_EXPLAINER_ASK_BEAD ?? '';
 const MERGE = process.env.BW_EXPLAINER_MERGE_BEAD ?? '';
 const BLOCKED = process.env.BW_EXPLAINER_BLOCKED_BEAD ?? '';
+const THIRD = process.env.BW_EXPLAINER_THIRD_ROOT ?? '';
+/** Seconds the Sling beat's footage ran past its hold in takes 3 to 5 (bw-kcmp): 1.3 s, 1.5 s, 1.4 s on top of the narration's tail. */
+const SLING_OVERSHOOT_S = 1.5;
 const README = process.env.BW_EXPLAINER_README_BEAD ?? '';
 const ANSWER = process.env.BW_EXPLAINER_ANSWER ?? '';
 const ANSWER_KEY = process.env.BW_EXPLAINER_ANSWER_KEY ?? '';
@@ -117,10 +120,26 @@ const NEEDS_YOU = groupRe(GROUP.needsYou);
 const DONE = groupRe(GROUP.done);
 const OPEN_GROUPS = new RegExp(`^(${[GROUP.working, GROUP.needsYou, GROUP.done].join('|')}) \\(`);
 
-function expandGroups(): Promise<number> {
-  return inPage<number>(
-    `(() => { const p = ${activePane}; if (!p) return 0; let n = 0; for (const r of p.querySelectorAll('.monaco-list-row[aria-expanded="false"]')) { if (${OPEN_GROUPS.toString()}.test(r.innerText.replace(/\\n/g, ' '))) { r.click(); n++; } } return n; })()`,
-  );
+/**
+ * Opens every collapsed group header. The list draws only the rows in view, and with eight pieces Working pushes the other
+ * groups below the fold (bw-kcmp), so it is opened from the bottom, then the top.
+ */
+async function expandGroups(): Promise<number> {
+  const open = (): Promise<number> =>
+    inPage<number>(
+      `(() => { const p = ${activePane}; if (!p) return 0; let n = 0; for (const r of p.querySelectorAll('.monaco-list-row[aria-expanded="false"]')) { if (${OPEN_GROUPS.toString()}.test(r.innerText.replace(/\\n/g, ' '))) { r.click(); n++; } } return n; })()`,
+    );
+  const scroll = (deltaY: number): Promise<boolean> =>
+    inPage<boolean>(
+      `(() => { const p = ${activePane}; const l = p && p.querySelector('.monaco-list'); if (!l) return false; (l.querySelector('.monaco-scrollable-element') || l).dispatchEvent(new WheelEvent('wheel', { deltaY: ${deltaY}, deltaMode: 0, bubbles: true, cancelable: true })); return true; })()`,
+    );
+  let n = await open();
+  for (const deltaY of [100_000, -100_000]) {
+    await scroll(deltaY);
+    await sleep(150);
+    n += await open();
+  }
+  return n;
 }
 
 /**
@@ -166,8 +185,8 @@ const parsed = (v: unknown): Record<string, unknown> => (typeof v === 'string' ?
 suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask, the verify log, the decision screen, Merge, the close (bw-zdzd.5, bw-zdzd.9)', function () {
   this.timeout(15 * 60_000);
 
-  test('two beads Working, a question answered, a verify of 5 of 5, a non-zero Bill, the merge closed with its commit', async () => {
-    assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && README && ANSWER && ANSWER_KEY && HOLDS.sling && HOLDS.parallel && HOLDS.aware, 'run through scripts/demo/explainer/run.js --section 4,5,7');
+  test('three beads Working, a question answered, a verify of 5 of 5, a non-zero Bill, the merge closed with its commit', async () => {
+    assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && THIRD && README && ANSWER && ANSWER_KEY && HOLDS.sling && HOLDS.parallel && HOLDS.aware, 'run through scripts/demo/explainer/run.js --section 4,5,7');
     if (process.env.BW_EXPLAINER_FORCE_FAIL === '1') {
       // bw-ybjy: a take forced to fail at its first pane wait, to show its folder holds the failure and the pane it read.
       await activeBeadsRow('a row no pane has (forced failure)', /a row no pane has/, undefined, 4000);
@@ -209,14 +228,14 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       inDispatchPanel<string | null>(`(() => { const r = ${epicRow}; const b = r && r.querySelector('.state-bar'); return b && b.getAttribute('aria-label'); })()`);
     const count = (label: string | null, group: string): number => Number(new RegExp(`\\b(\\d+) ${group}\\b`).exec(label ?? '')?.[1] ?? 0);
 
-    // Where section 3's take left off: the Dispatch panel on its Graph tab, the epic's bar showing two Ready and two Blocked.
+    // Where section 3's take left off: the Dispatch panel on its Graph tab, the epic's bar showing three Ready and five Blocked.
     await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
     await vscode.commands.executeCommand('workbench.action.closePanel'); // setup: before the capture starts
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver'); // setup: before the capture starts
     await vscode.commands.executeCommand('beadweaver.openDispatch'); // setup: before the capture starts
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`);
-    await until("the epic's bar with two Ready", async () => /\b2 ready, 2 blocked\b/.test((await bar()) ?? ''), 60_000);
+    await until("the epic's bar with three Ready", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
     evidence.barBefore = await bar();
     evidence.sidebar = await layoutSidebar();
     await sleep(1500);
@@ -224,7 +243,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     const capture = maybeStartCapture(OUT);
 
     // --- Sling epic (the beat that closes script.md section 3), once, instead of slinging twice: its preview and Confirm.
-    // Two sessions start out of sight and both are Working; the other two pieces wait on them.
+    // Three sessions start out of sight and all are Working; the other five pieces wait on them.
     clicks.mark('sling');
     let b = beat('sling');
     const slingFailed = (err: Error): never => {
@@ -235,10 +254,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await clicks.landed({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Sling epic', () => vscode.commands.executeCommand('beadweaver.startEpic', EPIC), 60_000);
     await sleep(RECORD ? 1200 : 100); // the preview on screen, read, before Confirm
     await clicks.around({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Confirm', () => inWebview<boolean>(confirmPage, `(() => { document.getElementById('confirm').click(); return true; })()`));
-    await until('both ready pieces running', async () => (await hasLabel(DEMO, ASK, 'dispatch-running')) && (await hasLabel(DEMO, MERGE, 'dispatch-running')), 3 * 60_000).catch(slingFailed);
-    await until("the epic's bar with two Working and two Blocked", async () => {
+    await until('all three ready pieces running', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
+    await until("the epic's bar with three Working and five Blocked", async () => {
       const b = await bar();
-      return count(b, 'system working') === 2 && count(b, 'blocked') === 2;
+      return count(b, 'system working') === 3 && count(b, 'blocked') + count(b, 'queued') === 5; // Sling epic queues the five that wait
     }, 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });
@@ -250,26 +269,29 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     evidence.hiddenSessions = vscode.window.terminals.length;
     const slungPane = await activeBeadsRow('both beads under Active Beads › Working', new RegExp(`^${esc(MERGE)}\\b`));
     const working = groupRows(slungPane, WORKING);
-    assert.ok(new RegExp(WORKING.source + '2\\)', 'm').test(slungPane), `Active Beads › Working holds two beads:\n${slungPane}`);
-    assert.ok([ASK, MERGE].every((id) => working.some((r) => r.startsWith(`${id} `))), `${ASK} and ${MERGE} under Working:\n${slungPane}`);
+    // At least the three roots: Sling epic also queues the pieces that wait, and the tree lists those under Working as they are picked up (bw-kcmp).
+    assert.ok(new RegExp(WORKING.source + '\\d+\\)', 'm').test(slungPane), `Active Beads › Working is listed:\n${slungPane}`);
+    assert.ok([ASK, MERGE, THIRD].every((id) => working.some((r) => r.startsWith(`${id} `))), `${ASK}, ${MERGE} and ${THIRD} under Working:\n${slungPane}`);
     for (const waiting of [BLOCKED, README]) assert.ok(!(await hasLabel(DEMO, waiting, 'dispatch-running')), `${waiting} stays blocked behind the pieces it waits on`);
     evidence.activeBeadsSlung = slungPane;
-    // The other two pieces wait on them: the bar's Blocked segment lit on its words.
+    // The other five pieces wait on them: the bar's Blocked segment lit on its words.
     await b.cue('waits');
     const lightBlocked = (): Promise<string | null> => inDispatchPanel<string | null>(
-      `(() => { const r = ${epicRow}; const seg = r && [...r.querySelectorAll('.state-bar button.seg')].find((e) => /blocked/i.test(e.getAttribute('aria-label') || '')); return seg ? (${HIGHLIGHT}(seg), seg.textContent.trim()) : null; })()`,
+      `(() => { const r = ${epicRow}; const seg = r && [...r.querySelectorAll('.state-bar button.seg')].find((e) => /blocked|queued/i.test(e.getAttribute('aria-label') || '')); return seg ? (${HIGHLIGHT}(seg), seg.textContent.trim()) : null; })()`,
     );
     evidence.blockedSegment = await lightBlocked();
     assert.ok(evidence.blockedSegment !== null, "the epic's bar shows a Blocked segment to light");
-    await b.held(HOLDS.sling);
+    // The beat's footage runs about a second past its hold (the highlight clear and the next mark), and the film plays footage more
+    // than a second over its narration faster (pacing.js): end the hold early so Sling epic plays at the speed it ran (bw-kcmp AC4).
+    await b.held(HOLDS.sling - SLING_OVERSHOOT_S);
     await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);
 
-    // --- Boundaries' first beat, the handover (script.md section 5): the two agents Sling epic started, already working,
-    // each on its own branch -- the two beads under Active Beads › Working lit.
+    // --- Boundaries' first beat, the handover (script.md section 5): the three agents Sling epic started, already working,
+    // each on its own branch -- the three beads under Active Beads › Working lit.
     clicks.mark('parallel');
     b = beat('parallel');
     await b.cue('branch');
-    evidence.workingLit = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '2\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.workingLit = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '\\d+\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
     await b.held(HOLDS.parallel);
     // The tree reuses its rows: a sidebar highlight left on would drift onto another row.
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
@@ -316,7 +338,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     clicks.mark('aware');
     b = beat('aware');
     await b.cue('working');
-    evidence.awareWorking = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '2\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.awareWorking = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '\\d+\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
     await b.cue('blocked');
     evidence.awareBlocked = await lightBlocked();
     await b.cue('waiting');
@@ -342,6 +364,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     const waitingPane = await activeBeadsRow(`${ASK} under Needs You`, askRow, NEEDS_YOU, 60_000);
     assert.ok(groupRows(waitingPane, NEEDS_YOU).some((r) => r.startsWith(`${ASK} `)), `${ASK} under Needs You:\n${waitingPane}`);
     evidence.waitingOnYou = waitingPane;
+    // With eight pieces the list is longer than the pane (bw-kcmp): read again until the row itself is in view, so Talk's pointer can land on it.
+    await activeBeadsRow(`${ASK}'s row on screen`, askRow, undefined, 60_000);
     await b.cue('arrives');
     await clicks.around({ page: activeRow(askRow) }, `Talk ${ASK}`, () => vscode.commands.executeCommand('beadweaver.showSessionBead', ASK));
     const question = /Type a number \(1-2\)/;
@@ -385,6 +409,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     const mergeRow = new RegExp(`^${esc(MERGE)}\\b`);
     await b.cue('word');
     await activeBeadsRow(`${MERGE} under Needs You`, mergeRow, NEEDS_YOU, 60_000);
+    await activeBeadsRow(`${MERGE}'s row on screen`, mergeRow, undefined, 60_000); // the list is longer than the pane (bw-kcmp)
     await b.cue('rebuild');
     // View Verify Log is offered on a failed bead only (actionCatalogue.ts): the same command, given the log's path.
     await clicks.around({ page: activeRow(mergeRow) }, `View Verify Log ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.viewVerifyLog', { id: MERGE, verifyLog: logPath }));
@@ -409,6 +434,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     // --- Merge… on the README bead, its decision screen held on the Bill, Merge, and the bead under Done.
     clicks.mark('decide');
     b = beat('decide');
+    await activeBeadsRow(`${MERGE}'s row on screen for Merge…`, mergeRow, undefined, 60_000);
     await clicks.around({ page: activeRow(mergeRow) }, `Merge… ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.mergeReviewBead', MERGE));
     await until(`${MERGE}'s decision screen`, async () => (await inWebview<boolean>(decisionScreen, 'true')) === true, 60_000);
     const screen = await inWebview<string>(decisionScreen, `document.body.innerText`);
@@ -490,11 +516,11 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       );
     });
     evidence.cleanupWaitMs = Date.now() - cleanupStart;
-    // Piece 1 merged, so piece 2 (which waited on it) is no longer blocked -- the epic's start queue sends it off and it is held
-    // Working like piece 3; piece 4 still waits on both. The bar reads what is true, whichever way the queue has got to.
-    await until("the epic's bar with nothing needing the user and only piece 4 Blocked", async () => {
+    // Piece 1 merged, so piece 4 (which waited on it alone) is no longer blocked -- the epic's start queue sends it off and it is held
+    // Working like piece 3; pieces 5 to 8 still wait (5 on 2, 6 on 3, 7 on 6, 8 on 7). The bar reads what is true, whichever way the queue has got to.
+    await until("the epic's bar with nothing needing the user and only pieces 5 to 8 Blocked", async () => {
       const b = await bar();
-      return count(b, 'needs the user') === 0 && count(b, 'system working') >= 1 && count(b, 'blocked') + count(b, 'queued') === 1; // piece 4: queued by Sling epic behind 2 and 3
+      return count(b, 'needs the user') === 0 && count(b, 'system working') >= 1 && count(b, 'blocked') + count(b, 'queued') === 4; // pieces 5 to 8, behind 2 and 3
     }, 3 * 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });

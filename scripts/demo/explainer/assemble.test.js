@@ -17,9 +17,9 @@ const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explai
 const SCRIPT = fs.readFileSync(path.join(DEMO_DIR, 'script.md'), 'utf8');
 const SLIDES = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, 'slides', 'slides.json'), 'utf8')).slides;
 /** The script's twenty-two beats (draft 1.4, bw-yhez) with the voiced clips' durations (narration/manifest.json at the time of writing). */
-const DURATIONS = [21.52, 21.105, 16.36, 13.535, 21.33, 20.195, 12.855, 7.595, 7.302, 9.285, 4.82, 14.625, 9.395, 7.14, 10.15, 17.065, 10.82, 9.93, 15.19, 16.485, 13.202, 18.275];
+const DURATIONS = [21.52, 21.105, 16.36, 13.535, 21.33, 20.195, 12.855, 7.595, 7.302, 9.285, 4.82, 20.2, 13.265, 13.695, 10.105, 17.065, 10.82, 9.93, 15.19, 16.485, 13.202, 18.275];
 const beats = () => parseBeats(SCRIPT).beats.map((b, i) => ({ ...b, file: `${String(b.index).padStart(2, '0')}-${b.slug}.wav`, duration: DURATIONS[i] }));
-const MARKS_23 = { request: 0, questions: 12, spec: 24, review: 36, plan: 44, state: 60 };
+const MARKS_23 = { request: 0, questions: 12, spec: 24, review: 36, plan: 44, blocks: 54, state: 64 };
 const MARKS_457 = { sling: 0, parallel: 15, trust: 20, aware: 25, ask: 40, verify: 55, decide: 75, close: 95 };
 const TAKES = {
   [a.LONG_CONVERSATION]: { duration: 23.167, cursor: false },
@@ -164,10 +164,10 @@ test('the BASIS strip runs along the top of sections 3 to 8, its letter lit, the
     const want = state ? 'strip-3-2' : { 3: 'strip-3', 5: 'strip-0', 6: 'strip-1', 7: 'strip-4', 8: 'strip-all' }[s.section];
     assert.strictEqual(s.strip, want, `beat ${s.beat} in section ${s.section}`);
   }
-  // Beat 8 is a recall and its footage, 9-12 one segment each, 13 and 14 the State beats.
+  // Beat 8 is a recall and its footage, 9-11 one segment each, 12 two (the plan, then its Blocks lines, bw-kcmp), 13 and 14 the State beats.
   assert.deepStrictEqual(
     p.segments.filter((s) => s.beat >= 8 && s.beat <= 14).map((s) => s.strip),
-    ['strip-3', 'strip-3', 'strip-3', 'strip-3', 'strip-3', 'strip-3', 'strip-3-2', 'strip-3-2'],
+    ['strip-3', 'strip-3', 'strip-3', 'strip-3', 'strip-3', 'strip-3', 'strip-3', 'strip-3-2', 'strip-3-2'],
   );
   const filter = filterOf(ARGS(p));
   const i = p.segments.findIndex((s) => s.strip);
@@ -178,12 +178,14 @@ test('the BASIS strip runs along the top of sections 3 to 8, its letter lit, the
 
 test('the takes are filmed to the narration: each beat held for its clip and the tail, less a recall before it', () => {
   const holds = a.footageHolds(beats());
-  assert.deepStrictEqual(Object.keys(holds.sections23), ['request', 'questions', 'spec', 'review', 'plan', 'state'], 'filmed in the order the film shows them');
+  assert.deepStrictEqual(Object.keys(holds.sections23), ['request', 'questions', 'spec', 'review', 'plan', 'blocks', 'state'], 'filmed in the order the film shows them');
   assert.deepStrictEqual(Object.keys(holds.sections457), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide', 'close']);
   assert.ok(near(holds.sections23.request, 7.595 + a.TAIL - a.RECALL_SECONDS), `request ${holds.sections23.request}`);
-  assert.ok(near(holds.sections23.state, 9.395 + a.TAIL), `state ${holds.sections23.state}`);
-  assert.ok(near(holds.sections457.sling, 7.14 + a.TAIL), `sling ${holds.sections457.sling}`);
-  assert.ok(near(holds.sections457.parallel, 10.15 + a.TAIL - a.RECALL_SECONDS), `parallel ${holds.sections457.parallel}`);
+  // The plan beat shows two marks (bw-kcmp), each held for half of its clip and the tail.
+  assert.ok(near(holds.sections23.plan, (20.2 + a.TAIL) / 2) && near(holds.sections23.blocks, (20.2 + a.TAIL) / 2), `plan ${holds.sections23.plan}, blocks ${holds.sections23.blocks}`);
+  assert.ok(near(holds.sections23.state, 13.265 + a.TAIL), `state ${holds.sections23.state}`);
+  assert.ok(near(holds.sections457.sling, 13.695 + a.TAIL), `sling ${holds.sections457.sling}`);
+  assert.ok(near(holds.sections457.parallel, 10.105 + a.TAIL - a.RECALL_SECONDS), `parallel ${holds.sections457.parallel}`);
   assert.ok(near(holds.sections457.trust, 17.065 + a.TAIL), `trust ${holds.sections457.trust}`);
   assert.ok(near(holds.sections457.aware, 10.82 + a.TAIL - a.RECALL_SECONDS), `aware ${holds.sections457.aware}`);
   // Filmed to those holds, every beat's footage is as long as its narration needs: no beat holds a frozen frame.

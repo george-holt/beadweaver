@@ -1,23 +1,23 @@
 /*
  * The explainer film's Sling epic, Boundaries, Awareness, Steering and close (script.md sections 3's last beat, 5, 6, 7 and
  * 9; bw-zdzd.5, restructured by bw-zdzd.9, Sling epic since bw-yhez), one take in the explainer workspace (seed.js
- * seedExplainer: the spec-driven epic "Hello, visitor" and its four pieces, 1 and 3 Ready, 2 waiting on 1, 4 on 2 and 3,
- * and seeded cost data on 1 for its Bill):
+ * seedExplainer: the spec-driven epic "Hello, visitor" and its eight pieces (spec.js: roots 1, 2 and 3; 4 waits on 1, 5 on 1
+ * and 2, 6 on 3, 4 and 5, 7 on 6, 8 on 7; bw-kcmp), and seeded cost data on 1 for its Bill):
  *
- *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm, once, instead of slinging twice: no terminal opens,
- *               pieces 1 and 3 Working, 2 and 4 Blocked (the beat that closes script.md section 3)
- *   Boundaries  the two agents already working lit under Active Beads > Working; then the trust beat on the Gates
+ *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm, once, instead of slinging three times: no terminal opens,
+ *               pieces 1, 2 and 3 Working, the other five Blocked (the beat that closes script.md section 3)
+ *   Boundaries  the three agents already working lit under Active Beads > Working; then the trust beat on the Gates
  *               page (bw-qkbm): the Ready to merge stage with its Approval, the Merge gate's effective policy with its
  *               Locked chip and "Edit this gate..." (the team policy is committed to main by landTeamPolicy).
  *   Awareness   Working, blocked and waiting lit as they are named; piece 3 (Say goodbye) under Active Beads > Waiting on
  *               you as a Question; Talk brings its session forward and the answer is typed there; it carries on.
  *               (Since bw-eptd.7 a Lite session asks in its own terminal: the script's Ask form and Answer group are
  *               Gas City only, the human's call to film today's path, 2026-10-27.)
- *   Steering    piece 1 (Say hello) goes to Verifying, then Ready to merge; its verify log opened; Merge... opens its
+ *   Steering    piece 1 (Parse arguments) goes to Verifying, then Ready to merge; its verify log opened; Merge... opens its
  *               decision screen (Customer value, Checks 5 of 5, the Bill, its criteria, the three buttons); Merge;
  *               "queued for merge".
- *   close       the Dispatch panel once the merge lands: piece 1 Done, piece 3 Working, piece 2 (which waited on 1) Working
- *               too -- held there like 3 -- and piece 4 still waiting on both.
+ *   close       the Dispatch panel once the merge lands: piece 1 Done, pieces 2 and 3 Working, piece 4 (which waited on 1 alone)
+ *               Working too -- held there like 3 -- and pieces 5 to 8 still waiting.
  *
  * The take keeps draft 1.2's name and `--section 4,5,7`. Unlike Dale's section 3 no bead fails the gate and there is no
  * Show Session gag. As built today (the human's call, 2026-10-27): View Verify Log is offered only on a failed bead, so
@@ -40,10 +40,12 @@ const DEMO_CAPACITY = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'e
 const { tempWorkspace } = require('../../temp-workspace.js');
 
 /**
- * Piece 3 (Say goodbye) asks and stays Working to the end; piece 2 (Greet by name) waits on piece 1, which is merged, and
- * stays Working once it starts; piece 4 (the README, [review]) waits on both and never runs in the film.
+ * Piece 3 (Say goodbye) asks and stays Working to the end, and so does piece 2 (Greetings by language), the third root; piece 4
+ * (Greet by name) waits on piece 1 alone, which is merged, and stays Working once it starts; pieces 5 to 8 wait on pieces
+ * that never finish (5 on 2, 6 on 3, 7 on 6, 8 on 7), so the README ([review]) never runs in the film.
  */
-const BLOCKED_BEAD = `${EPIC_ID}.2`;
+const BLOCKED_BEAD = `${EPIC_ID}.4`;
+const THIRD_ROOT = `${EPIC_ID}.2`;
 /**
  * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling epic (its
  * preview opening) and its Confirm, Show Gates for the trust beat and Open Dispatch for the close (each typed into the
@@ -59,10 +61,10 @@ const SCRIPTED_CLICKS = 14;
 const CUES = {
   sling: {
     start: 'One click launches the epic', // Sling epic: its preview, Confirm
-    waits: 'the others wait', // the bar's Blocked segment
+    waits: 'the other five wait', // the bar's Blocked segment
   },
   parallel: {
-    branch: 'its own branch', // the two beads under Active Beads > Working
+    branch: 'its own branch', // the three beads under Active Beads > Working
   },
   trust: {
     start: 'The other boundary', // the Gates page opens
@@ -146,7 +148,7 @@ function sessionEnv({ record, holds }) {
     BW_FAKE_TERMINAL_ASK_INPUT: JSON.stringify(s3.question(ASK_BEAD)),
     BW_FAKE_TERMINAL_ASK_AFTER: String(askAfter),
     // Piece 2 starts when piece 1 merges and stays Working, like the asking piece, so the close is the same however long it takes.
-    BW_FAKE_LINGERS: `${ASK_BEAD}:${STAYS_WORKING},${MERGE_BEAD}:${mergeLingers},${BLOCKED_BEAD}:${STAYS_WORKING}`,
+    BW_FAKE_LINGERS: `${ASK_BEAD}:${STAYS_WORKING},${THIRD_ROOT}:${STAYS_WORKING},${MERGE_BEAD}:${mergeLingers},${BLOCKED_BEAD}:${STAYS_WORKING}`,
     // The merged bead's session idles at its prompt after its handoff, as a real one does, so Merge closes its terminal
     // and the queue can remove its worktree (an exited stand-in left a shell holding it, 2026-10-27).
     BW_FAKE_STAYS: MERGE_BEAD,
@@ -224,6 +226,7 @@ async function runSections457(argv) {
       BW_EXPLAINER_ASK_BEAD: ASK_BEAD,
       BW_EXPLAINER_MERGE_BEAD: MERGE_BEAD,
       BW_EXPLAINER_BLOCKED_BEAD: BLOCKED_BEAD,
+      BW_EXPLAINER_THIRD_ROOT: THIRD_ROOT,
       BW_EXPLAINER_README_BEAD: README_BEAD,
       BW_EXPLAINER_ANSWER: s3.ANSWER,
       BW_EXPLAINER_ANSWER_KEY: answerKey(),
@@ -250,4 +253,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { runSections457, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, MERGE_BEAD, README_BEAD };
+module.exports = { runSections457, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };

@@ -155,13 +155,13 @@ function writeGlobalState(profile, values) {
  * A runner must launch VS Code with --user-data-dir `profile` directly (as run-flagship-demo.js does): extest wipes its
  * own settings directory on start, which would drop the acknowledgement.
  */
-function writeDaleProfile(profile, { home, workspace }) {
+function writeDaleProfile(profile, { home, workspace, sessionCap = SESSION_CAP }) {
   fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
   fs.writeFileSync(
     path.join(profile, 'User', 'settings.json'),
     JSON.stringify(
       {
-        'beadweaver.lite.maxSessions': SESSION_CAP,
+        'beadweaver.lite.maxSessions': sessionCap,
         'terminal.integrated.defaultProfile.windows': 'PowerShell',
         'security.workspace.trust.enabled': false,
         'workbench.startupEditor': 'none',
@@ -176,7 +176,7 @@ function writeDaleProfile(profile, { home, workspace }) {
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
   fs.writeFileSync(
     path.join(home, 'projects', `${path.basename(workspace)}.json`),
-    JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap: SESSION_CAP }, null, 2),
+    JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap }, null, 2),
   );
 }
 

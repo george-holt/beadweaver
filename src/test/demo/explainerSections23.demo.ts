@@ -9,10 +9,11 @@
  *   spec       the agent writes docs/spec.md, which opens in the editor with its preview beside it; "Spec-driven
  *              development" as a lower third for four seconds
  *   review     the runner types the user's own README line at the end of "What done looks like" and saves; the preview shows it
- *   plan       `/plan-epic from docs/spec.md`: the plan prints, planned from the spec as saved; piece 4, the README one
- *              carrying the line just added, is highlighted; `yes` is typed and the epic and its four pieces exist
- *   state      the epic's 7-state bar on the Dispatch panel's Graph tab (two Ready and two Blocked, which `bd ready` and
- *              `bd blocked` agree with), then the README piece's bead panel with its criteria and what it waits on lit
+ *   plan       `/plan-epic from docs/spec.md`: the plan prints, planned from the spec as saved; piece 8, the README one
+ *              carrying the line just added, is highlighted
+ *   blocks     the camera on the printed Blocks lines, held; `yes` is typed and the epic and its eight pieces exist (bw-kcmp)
+ *   state      the Dispatch panel's Dependencies tab, fully drawn and held 3 s, its 7-state bar three Ready and five Blocked
+ *              (which `bd ready` and `bd blocked` agree with), then the README piece's bead panel with its criteria and what it waits on lit
  *
  * Driven by `npm run demo:explainer -- --section 2,3` (the take's name from draft 1.2's numbering) through the promo rig.
  * Modelled on daleSections02.demo.ts. Nothing is created until `yes`: the take asserts that before and after.
@@ -53,7 +54,7 @@ const spec = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', '
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { STAGE, PLAN_COMMAND } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'spec-chat.js')) as {
-  STAGE: Record<'request' | 'askPlatform' | 'answerPlatform' | 'askFeatures' | 'answerGreet' | 'answerGoodbye' | 'writeSpec' | 'plan', number>;
+  STAGE: Record<'request' | 'askPlatform' | 'answerPlatform' | 'askFeatures' | 'answerGreet' | 'answerLanguage' | 'answerGoodbye' | 'writeSpec' | 'plan', number>;
   PLAN_COMMAND: string;
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -71,7 +72,7 @@ const README_BEAD = process.env.BW_EXPLAINER_README_BEAD ?? '';
 const NODE = process.env.BW_EXPLAINER_NODE ?? '';
 const SPEC_CHAT = process.env.BW_EXPLAINER_SPEC_CHAT ?? '';
 const STAGE_FILE = process.env.BW_EXPLAINER_STAGE_FILE ?? '';
-const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'request' | 'questions' | 'spec' | 'review' | 'plan' | 'state', number>;
+const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'request' | 'questions' | 'spec' | 'review' | 'plan' | 'blocks' | 'state', number>;
 
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
 /**
@@ -79,9 +80,14 @@ const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
  * epic column and its per-epic bar went in bw-qsau; the panel has no `.epic-row` now.)
  */
 const epicRow = `document.querySelector('.ledger')`;
-/** The Graph tab, the one the take clicks to show the lanes; the panel opens on Now (bw-rdad). */
-const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a graph tab');
+/** The Dependencies tab, the one the take clicks to show the plan drawn as its beads and edges; the panel opens on Now (bw-rdad). */
+const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'dependencies')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a dependencies tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
+/** How long the drawn graph stays alone on screen before anything else moves (bw-kcmp: the viewer needs at least 3 s). */
+const GRAPH_HOLD_MS = 3000;
+/** The Dependencies view's drawn bead cards (each a button with its bead id) and its edge paths. */
+const DRAWN_BEADS = `document.querySelectorAll('.dep-canvas button[data-id]').length`;
+const DRAWN_EDGES = `document.querySelectorAll('.dep-edges path.dep-edge').length`;
 /** The Command Palette's input box, the field `>command` is typed into. */
 const QUICK_INPUT = `document.querySelector('.quick-input-widget .quick-input-box input')`;
 /** The session's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
@@ -117,12 +123,12 @@ const lowerThird = (text: string, seconds: number): Promise<boolean> =>
     return true;
   })()`);
 
-/** Rings the printed plan's piece 4 (its heading and criteria rows) in the session's terminal; how many rows it rang. */
-const highlightPiece4 = (): Promise<number> =>
+/** Rings the printed plan's last piece, the README (its heading and criteria rows) in the session's terminal; how many rows it rang. */
+const highlightReadmePiece = (): Promise<number> =>
   inPage<number>(`(() => {
     for (const o of document.querySelectorAll('[data-bw-highlight]')) { o.style.outline = ''; o.style.boxShadow = ''; o.style.background = ''; o.removeAttribute('data-bw-highlight'); }
     const rows = [...document.querySelectorAll('.xterm-rows')].flatMap((r) => [...r.children]);
-    const at = rows.findLastIndex((r) => /^\\s*4\\.\\s*README shows all three/.test(r.textContent));
+    const at = rows.findLastIndex((r) => /^\\s*8\\.\\s*README shows every command/.test(r.textContent));
     if (at < 0) return 0;
     const ring = rows.slice(at, at + 3);
     for (const r of ring) { r.style.boxShadow = 'inset 0 0 0 3px #e5c07b'; r.style.background = 'rgba(229, 192, 123, 0.2)'; r.setAttribute('data-bw-highlight', ''); }
@@ -132,8 +138,8 @@ const highlightPiece4 = (): Promise<number> =>
 suite('Explainer film, Intent and State: a request, questions, a spec, the user\'s line, the plan, the epic (bw-yhez, bw-zdzd.9)', function () {
   this.timeout(10 * 60_000);
 
-  test('nothing exists until yes; the plan carries the line the user added; then two Ready and two Blocked', async () => {
-    assert.ok(DEMO && OUT && EPIC && CHILDREN.length === 4 && README_BEAD && NODE && SPEC_CHAT && HOLDS.request, 'run through scripts/demo/explainer/run.js --section 2,3');
+  test('nothing exists until yes; the plan carries the line the user added; then three Ready and five Blocked, drawn and held', async () => {
+    assert.ok(DEMO && OUT && EPIC && CHILDREN.length === 8 && README_BEAD && NODE && SPEC_CHAT && HOLDS.request, 'run through scripts/demo/explainer/run.js --section 2,3');
     assert.ok(process.env.BW_EXPLAINER_CUES && STAGE_FILE, 'cues and the stage file (sections23.js)');
     const scenarioStart = new Date().toISOString();
     const clicks = new ClickLog();
@@ -217,8 +223,10 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await shown(features.question);
     await b.cue('greet');
     await clicks.around({ page: optionRow(features.answers[0]) }, `Tick ${features.answers[0]}`, () => stage(STAGE.answerGreet));
+    await b.cue('language');
+    await clicks.around({ page: optionRow(features.answers[1]) }, `Tick ${features.answers[1]}`, () => stage(STAGE.answerLanguage));
     await b.cue('bye');
-    await clicks.around({ page: optionRow(features.answers[1]) }, `Tick ${features.answers[1]}`, () => stage(STAGE.answerGoodbye));
+    await clicks.around({ page: optionRow(features.answers[2]) }, `Tick ${features.answers[2]}`, () => stage(STAGE.answerGoodbye));
     screen = await shown('Got it:');
     const left = features.options.find((o) => !features.answers.includes(o)) ?? '';
     assert.ok(new RegExp(`☐\\s+${left}`).test(screen), `${left} is left unticked:\n${screen}`);
@@ -274,7 +282,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     assert.deepStrictEqual(filmBeads(), [], 'a spec edit creates nothing');
     await b.held(HOLDS.review);
 
-    // --- The plan: back in the session (the editor groups closed, so it has the width); /plan-epic from the spec; piece 4,
+    // --- The plan: back in the session (the editor groups closed, so it has the width); /plan-epic from the spec; piece 8,
     // the line just added, highlighted; yes.
     clicks.mark('plan');
     b = beat('plan');
@@ -291,28 +299,45 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     evidence.reviewCriterion = review.trim();
     assert.deepStrictEqual(filmBeads(), [], 'asked, not yet answered: nothing created');
     await b.cue('line');
-    evidence.piece4Rows = await highlightPiece4();
-    assert.ok((evidence.piece4Rows as number) >= 2, 'piece 4 highlighted: its heading and criteria');
+    evidence.readmeRows = await highlightReadmePiece();
+    assert.ok((evidence.readmeRows as number) >= 2, 'the README piece highlighted: its heading and criteria');
+    await b.held(HOLDS.plan);
+
+    // --- The plan's Blocks lines (bw-kcmp): the plan stays printed and the camera goes to what waits on what, held before yes.
+    clicks.mark('blocks');
+    b = beat('blocks');
+    await inPage<boolean>(CLEAR_HIGHLIGHTS);
+    await b.cue('blocks');
+    const blocksRow = termRow(/^\s*Blocks:/);
+    assert.strictEqual(await inPage<boolean>(`!!(${blocksRow})`), true, 'the printed Blocks line is still on screen');
+    await clicks.around({ page: blocksRow }, 'Plan Blocks lines', () => inPage<boolean>(`(() => { const r = ${blocksRow}; r.style.boxShadow = 'inset 0 0 0 3px #e5c07b'; r.style.background = 'rgba(229, 192, 123, 0.2)'; r.setAttribute('data-bw-highlight', ''); return true; })()`));
     await b.cue('yes');
     await clicks.typed({ page: xterm }, 'yes', () => chat.sendText('yes'));
     await until(`${EPIC} and its children created`, () => [EPIC, ...CHILDREN].every((id) => beadIds().includes(id)), 60_000);
     await until('the read-back on screen', async () => (await terminalTexts()).some((t) => t.includes(`Created ${EPIC} (epic)`)), 30_000);
-    await b.held(HOLDS.plan);
+    await b.held(HOLDS.blocks);
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
 
-    // --- State: the epic's bar, two Ready and two Blocked; then the README piece's bead panel, its criteria and what it waits on.
+    // --- State: the Dependencies graph drawn and held, the epic's bar three Ready and five Blocked; then the README piece's bead panel, its criteria and what it waits on.
     clicks.mark('state');
     b = beat('state');
     await palette('Beadweaver: Open Dispatch');
-    // The panel opens on its Now tab; the epic column is on the Graph tab.
+    // The panel opens on its Now tab; the plan's graph is on the Dependencies tab.
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await sleep(RECORD ? 400 : 100);
     await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
-    // .2 waits on .1 and .4 on .2 and .3 (spec.js): two Ready and two Blocked, none left needing planning.
-    await until("the new epic's bar", async () => /\b2 ready, 2 blocked\b/.test((await bar()) ?? ''), 60_000).catch(async (err: Error) => {
+    // Eight beads, three Ready (1, 2, 3: the roots) and five Blocked (spec.js), none left needing planning.
+    await until("the new epic's bar", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000).catch(async (err: Error) => {
       const shownPanel = await inWebview<string>(DISPATCH, `document.querySelectorAll('.ledger').length + ' ledgers; bar ' + (document.querySelector('.ledger .state-bar')?.getAttribute('aria-label')) + '; ' + document.body.innerText.slice(0, 600)`).catch((e: Error) => `(${e.message})`);
       throw new Error(`${err.message}; the panel shows: ${shownPanel}`);
     });
+    // Fully drawn: every bead's card and an edge path for each of the eight blocks edges, not "Laying out the beads…".
+    await until('the Dependencies graph fully drawn', async () => {
+      const [cards, edges] = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
+      return cards === CHILDREN.length && edges >= 8;
+    }, 60_000);
+    const drawnAt = Date.now();
+    evidence.graphDrawn = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
     await b.cue('page');
     evidence.bar = await bar();
     await inDispatchPanel<boolean>(`(() => { const r = ${epicRow}; const seg = r && r.querySelector('.state-bar'); return seg ? ${HIGHLIGHT}(seg) : false; })()`);
@@ -321,8 +346,14 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     const blocked = bdIds('blocked');
     evidence.bdReady = ready;
     evidence.bdBlocked = blocked;
-    assert.deepStrictEqual(ready, [CHILDREN[0], CHILDREN[2]], `bd ready lists the two unblocked pieces: ${ready.join(', ')}`);
-    assert.deepStrictEqual(blocked, [CHILDREN[1], CHILDREN[3]], `bd blocked lists the two that wait: ${blocked.join(', ')}`);
+    assert.deepStrictEqual(ready, [CHILDREN[0], CHILDREN[1], CHILDREN[2]], `bd ready lists the three unblocked pieces: ${ready.join(', ')}`);
+    assert.deepStrictEqual(blocked, CHILDREN.slice(3), `bd blocked lists the five that wait: ${blocked.join(', ')}`);
+    // The graph is held, alone on screen, for at least GRAPH_HOLD_MS after it is drawn before the bead panel opens (bw-kcmp AC2).
+    await sleep(RECORD ? Math.max(0, GRAPH_HOLD_MS - (Date.now() - drawnAt)) : 0);
+    const stillDrawn = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
+    assert.deepStrictEqual(stillDrawn, evidence.graphDrawn, 'the graph is unchanged while it is held');
+    evidence.graphHeldMs = Date.now() - drawnAt;
+    assert.ok(!RECORD || (evidence.graphHeldMs as number) >= GRAPH_HOLD_MS, `the graph held at least ${GRAPH_HOLD_MS} ms: ${evidence.graphHeldMs}`);
     await b.cue('bead');
     await openBeadPanel(README_BEAD);
     await highlightField(README_BEAD, 'bf-acceptanceCriteria');
@@ -331,14 +362,14 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await b.cue('dependsOn');
     await highlightField(README_BEAD, 'bf-dependencies');
     evidence.dependsOn = await inWebview<string[]>(beadForm(README_BEAD), `[...document.querySelectorAll('#bf-dependencies [data-dep-id]')].map((i) => i.value)`);
-    for (const dep of [CHILDREN[1], CHILDREN[2]]) assert.ok((evidence.dependsOn as string[]).includes(dep), `${README_BEAD} shows it depends on ${dep}: ${JSON.stringify(evidence.dependsOn)}`);
+    for (const dep of [CHILDREN[6]]) assert.ok((evidence.dependsOn as string[]).includes(dep), `${README_BEAD} shows it depends on ${dep}: ${JSON.stringify(evidence.dependsOn)}`);
     await b.held(HOLDS.state);
 
     await finish(OUT, capture, DEMO, scenarioStart, [EPIC, ...CHILDREN]);
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
-      `Type ${spec.REQUEST}`, `Pick ${platform.answers[0]}`, `Tick ${features.answers[0]}`, `Tick ${features.answers[1]}`, 'Preview docs/spec.md',
-      `Type ${spec.README_LINE}`, 'Save docs/spec.md', `Type ${PLAN_COMMAND}`, 'Type yes',
+      `Type ${spec.REQUEST}`, `Pick ${platform.answers[0]}`, `Tick ${features.answers[0]}`, `Tick ${features.answers[1]}`, `Tick ${features.answers[2]}`, 'Preview docs/spec.md',
+      `Type ${spec.README_LINE}`, 'Save docs/spec.md', `Type ${PLAN_COMMAND}`, 'Plan Blocks lines', 'Type yes',
       'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', `${GRAPH_LABEL} tab`, `Open ${README_BEAD}`,
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);

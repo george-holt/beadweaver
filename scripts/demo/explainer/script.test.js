@@ -58,9 +58,9 @@ test('section 3 is Intent and State as spec-driven development: the request, two
   assert.match(section3, /I need to build a hello world app to illustrate the benefits of using Beadweaver\. We need to\n {2}start with "hello world"/, "the user's request, verbatim");
   assert.match(section3, /Command line or web page\?/);
   assert.match(section3, /Which features beyond hello world\?/);
-  assert.match(section3, /- a README that shows all three, for someone who has never run it, checked by a person/, "the line the runner types");
+  assert.match(section3, /- a README that shows every command, for someone who has never run it, checked by a person/, "the line the runner types");
   assert.match(section3, /\/plan-epic from docs\/spec\.md/);
-  assert.match(section3, /Blocks: 1 → 2; 2 → 4; 3 → 4/);
+  assert.match(section3, /Blocks: 1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8/);
   assert.match(section3, /\*\*Sling epic\*\*/);
   const narration = parsed().beats.filter((b) => b.slug === 'intent-and-state-spec-driven');
   assert.strictEqual(narration.length, 7, 'request, questions, spec, review, plan, written down, Sling epic');

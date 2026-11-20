@@ -26,14 +26,14 @@ test('each beat is held for its narration, as the film cuts it, the trust beat a
   assert.deepStrictEqual(Object.keys(holds), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide', 'close']);
 });
 
-test('the take is Sling epic over the four-piece epic: pieces 1 and 3 start, 2 and 4 wait; 3 asks, 1 is merged (bw-yhez AC4)', () => {
-  assert.deepStrictEqual([s.MERGE_BEAD, s.BLOCKED_BEAD, s.ASK_BEAD, s.README_BEAD], ['demo-hello.1', 'demo-hello.2', 'demo-hello.3', 'demo-hello.4']);
+test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start, the other five wait; 3 asks, 1 is merged, 4 starts after it (bw-yhez AC4, bw-kcmp)', () => {
+  assert.deepStrictEqual([s.MERGE_BEAD, s.THIRD_ROOT, s.ASK_BEAD, s.BLOCKED_BEAD, s.README_BEAD], ['demo-hello.1', 'demo-hello.2', 'demo-hello.3', 'demo-hello.4', 'demo-hello.8']);
   // Not "Start Next Eligible Bead" twice: one Sling epic, then its preview's Confirm.
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
   assert.ok(/executeCommand\('beadweaver\.startEpic', EPIC\)/.test(demo), 'Sling epic');
   assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
-  assert.match(demo, /2 ready, 2 blocked/, 'two Ready and two Blocked before; the same two Blocked after');
-  assert.match(demo, /count\(b, 'system working'\) === 2 && count\(b, 'blocked'\) === 2/, 'two Working and two Blocked after Sling epic');
+  assert.match(demo, /3 ready, 5 blocked/, 'three Ready and five Blocked before; the same five Blocked after');
+  assert.match(demo, /count\(b, 'system working'\) === 3 && count\(b, 'blocked'\) \+ count\(b, 'queued'\) === 5/, 'three Working and the five that wait (Blocked or queued) after Sling epic');
 });
 
 test('the asking bead raises its question after Sling epic and stays Working to the end; the merged bead hands off as it goes up', () => {
@@ -44,7 +44,8 @@ test('the asking bead raises its question after Sling epic and stays Working to 
   assert.ok(!('BW_FAKE_OUTPUT' in dry), 'no broken farewell: nothing in this take fails the gate');
   const lingers = (env) => Object.fromEntries(env.BW_FAKE_LINGERS.split(',').map((p) => p.split(':')).map(([id, n]) => [id, Number(n)]));
   assert.ok(lingers(dry)[s.ASK_BEAD] >= 3600, 'the asking bead is still Working at the close');
-  assert.ok(lingers(dry)[s.BLOCKED_BEAD] >= 3600, 'piece 2, started when piece 1 merges, stays Working too');
+  assert.ok(lingers(dry)[s.THIRD_ROOT] >= 3600, 'piece 2, the third root, stays Working too');
+  assert.ok(lingers(dry)[s.BLOCKED_BEAD] >= 3600, 'piece 4, started when piece 1 merges, stays Working too');
   assert.ok(lingers(dry)[s.MERGE_BEAD] > Number(dry.BW_FAKE_TERMINAL_ASK_AFTER), 'the merged bead is still Working when the question goes up');
   const rec = s.sessionEnv({ record: true, holds });
   const askAfter = Math.max(holds.sling + holds.parallel + holds.trust + holds.aware - s.ASK_EARLY, 60);

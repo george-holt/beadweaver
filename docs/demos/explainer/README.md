@@ -238,3 +238,27 @@ line, `/plan-epic from docs/spec.md`, the epic created on `yes`, and Sling epic.
 
 Film length 350.2 s (5:50) against take 7's 308 s (5:08) and the 6:30 target; `film-pacing.json` shows no short beat (0 of 22).
 The takes are gitignored (`docs/demos/explainer/take-1/`: `film.mp4`, `film-review.mp4`, `film-pacing.json`, `film-plan.json`).
+
+## A bigger plan, a held graph, a slower handoff (take-7 of 2026-11-20, bw-kcmp)
+
+The user's note on take 12: the spec to `/plan-epic` to graph transition moved too fast, the graph was too simple, and the viewer
+needed at least 3 s with it.
+
+- **The plan is eight pieces** (`spec.js`): three roots (1 Parse arguments, 2 Greetings by language, 3 Say goodbye), a diamond
+  (1 → 4 and 1 → 5, with 2 → 5, then 4 → 6 and 5 → 6, with 3 → 6) and a chain after it (6 → 7 → 8, the README as the `[review]`
+  piece). Three pieces start on Sling epic, so the explainer's session cap is 3 (`seed.js SESSION_CAP`; Dale's stays 2). The spec
+  gained `--lang`, tests and packaging lines, and the second question a third answer, Choose a language.
+- **The plan beat shows two marks** (`BEAT_SOURCES`: `plan`, then `blocks`). Both are held for an equal share of the one clip
+  (`footageHolds`, `cues.js footageCues`). `plan` prints the plan and rings the README piece; `blocks` puts the camera on the printed
+  Blocks lines (a logged pointer target, so the follow camera pushes in), holds them, and only then types `yes`.
+- **The Dependencies tab is drawn and held.** After `yes` the take opens Dispatch, clicks Dependencies and waits for all eight
+  cards and their edge paths, then holds it alone for `GRAPH_HOLD_MS` (3 s) before opening the README piece's panel
+  (`sections23.json`: `graphDrawn` `[8, 14]`, `graphHeldMs` 3930).
+- **Sling epic plays at the speed it ran.** Its narration is long enough to cover the three-session start (clip 31.2 s), and the
+  take ends its hold `SLING_OVERSHOOT_S` early so the footage is not played faster: take 7's beat 14 shows 32.0 s of 30.5 s of app.
+  The wait itself varies between takes (take 6: 42 s), so a slow take needs another run.
+- **The Active Beads list is longer than its pane** with eight pieces (queued pieces are listed under Working), so the take opens every
+  group from the bottom and the top and reads a row into view before it points at it.
+
+Take 7: 366.5 s (6:07); `film-pacing.json` shows no short beat (0 of 22). Beat 12 (plan and Blocks) shows 21.0 s, beat 13 (the graph)
+14.1 s, beat 14 (Sling epic) 32.0 s.

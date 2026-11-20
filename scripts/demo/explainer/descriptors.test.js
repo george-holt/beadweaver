@@ -71,7 +71,7 @@ test('script.md has a UserStory in every numbered section, and Steps in each sec
   assert.deepStrictEqual(sections.map((s) => s.section), [0, 1, 2, 3, 5, 6, 7, 8, 9]);
   for (const s of sections) assert.ok(s.userStory, `section ${s.section} has a UserStory`);
   for (const n of [3, 5, 6, 7, 9]) assert.ok(sections.find((s) => s.section === n).steps.length, `section ${n} has Steps`);
-  assert.strictEqual(sections.find((s) => s.section === 3).steps.length, 10, "section 3's ten Steps, request to Sling epic");
+  assert.strictEqual(sections.find((s) => s.section === 3).steps.length, 11, "section 3's eleven Steps, request to Sling epic (the plan's Blocks lines added, bw-kcmp)");
 });
 
 test('a ``` block\'s own "## " lines (the spec the film shows) are screen text: they end no section and open none (bw-yhez)', () => {

@@ -1,7 +1,7 @@
 'use strict';
 
 // The explainer film's spec-driven data (bw-yhez; script.md section 3): the request is the script's, verbatim; the spec
-// and the four-piece plan are what the draft (docs/drafts/explainer-spec-driven.md) prints; the plan's edges are the
+// and the eight-piece plan are what the draft (docs/drafts/explainer-spec-driven.md) prints; the plan's edges are the
 // children's edges; and the user's README line, added to the spec, is what piece 4 carries.
 
 const test = require('node:test');
@@ -19,10 +19,10 @@ test("the request is the script's, word for word (AC1)", () => {
   assert.strictEqual(squash(block), spec.REQUEST);
 });
 
-test('two clarifying questions, the second several-allowed, answered Command line; Greet by name and Say goodbye (AC1)', () => {
+test('two clarifying questions, the second several-allowed, answered Command line; Greet by name, Choose a language and Say goodbye (AC1)', () => {
   assert.deepStrictEqual(spec.QUESTIONS.map((q) => q.question), ['Command line or web page?', 'Which features beyond hello world?']);
   assert.deepStrictEqual(spec.QUESTIONS.map((q) => q.multi), [false, true]);
-  assert.deepStrictEqual(spec.QUESTIONS.map((q) => q.answers), [['Command line'], ['Greet by name', 'Say goodbye']]);
+  assert.deepStrictEqual(spec.QUESTIONS.map((q) => q.answers), [['Command line'], ['Greet by name', 'Choose a language', 'Say goodbye']]);
   assert.ok(spec.QUESTIONS[1].options.includes('Remember returning visitors') && !spec.QUESTIONS[1].answers.includes('Remember returning visitors'));
   for (const q of spec.QUESTIONS) for (const a of q.answers) assert.ok(q.options.includes(a), a);
 });
@@ -37,18 +37,26 @@ test("the spec is the script's, and does not ask for a README: that line is the 
   assert.throws(() => spec.specWithReadmeLine('# nothing'), /no last/);
 });
 
-test('four pieces: 1 Say hello; 2 Greet by name after 1; 3 Say goodbye; 4 README, [review], after 2 and 3 (AC2)', () => {
-  assert.deepStrictEqual(spec.CHILDREN.map((c) => c.title), ['Say hello', 'Greet by name', 'Say goodbye', 'README shows all three']);
+test('eight pieces: three roots, a diamond (1 -> 4, 1 -> 5, then 4 -> 6, 5 -> 6) joining two chains, then 6 -> 7 -> 8 README [review] (bw-kcmp AC1)', () => {
+  assert.deepStrictEqual(spec.CHILDREN.map((c) => c.title), [
+    'Parse arguments', 'Greetings by language', 'Say goodbye', 'Greet by name', 'Choose a language', 'Tests for every command', 'Package it', 'README shows every command',
+  ]);
   const after = Object.fromEntries(spec.CHILDREN.map((c) => [c.id, c.after ?? []]));
   assert.deepStrictEqual(after, {
     'demo-hello.1': [],
-    'demo-hello.2': ['demo-hello.1'],
+    'demo-hello.2': [],
     'demo-hello.3': [],
-    'demo-hello.4': ['demo-hello.2', 'demo-hello.3'],
+    'demo-hello.4': ['demo-hello.1'],
+    'demo-hello.5': ['demo-hello.1', 'demo-hello.2'],
+    'demo-hello.6': ['demo-hello.3', 'demo-hello.4', 'demo-hello.5'],
+    'demo-hello.7': ['demo-hello.6'],
+    'demo-hello.8': ['demo-hello.7'],
   });
-  assert.strictEqual(spec.blocksLine(), '1 → 2; 2 → 4; 3 → 4');
+  assert.strictEqual(spec.blocksLine(), '1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8');
+  const roots = spec.CHILDREN.filter((c) => !(c.after ?? []).length);
+  assert.strictEqual(roots.length, 3, 'three pieces start on Sling epic');
   const reviews = spec.CHILDREN.filter((c) => c.criteria.some((t) => t.startsWith('[review]')));
-  assert.deepStrictEqual(reviews.map((c) => c.id), ['demo-hello.4'], 'only the README piece is judged by a person');
+  assert.deepStrictEqual(reviews.map((c) => c.id), ['demo-hello.8'], 'only the README piece is judged by a person');
   assert.ok(spec.EPIC.description.startsWith('Customer value: '));
 });
 
@@ -56,8 +64,8 @@ test("the printed plan is the draft's: the epic and its Customer value, the piec
   const plan = spec.planText();
   assert.match(plan, /^Epic: Hello, visitor\n {2}Customer value: /);
   for (const c of spec.CHILDREN) assert.ok(plan.includes(`${spec.CHILDREN.indexOf(c) + 1}. ${c.title}\n`), c.title);
-  assert.ok(plan.includes('4. README shows all three\n   - [review] someone who has never run it can follow it\n   - each command in it runs as shown\n'));
-  assert.ok(plan.endsWith('Blocks: 1 → 2; 2 → 4; 3 → 4\n\nCreate the epic and these 4 beads? (yes / no)\n'));
+  assert.ok(plan.includes('8. README shows every command\n   - [review] someone who has never run it can follow it\n   - each command in it runs as shown\n'));
+  assert.ok(plan.endsWith('Blocks: 1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8\n\nCreate the epic and these 8 beads? (yes / no)\n'));
   // The script shows the same plan.
-  assert.ok(SCRIPT.includes('Blocks: 1 → 2; 2 → 4; 3 → 4') && SCRIPT.includes('Create the epic and these 4 beads? (yes / no)'));
+  assert.ok(SCRIPT.includes('Blocks: 1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8') && SCRIPT.includes('Create the epic and these 8 beads? (yes / no)'));
 });

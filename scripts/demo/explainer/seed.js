@@ -1,7 +1,7 @@
 'use strict';
 // The explainer film's demo workspace (bw-zdzd.2, bw-yhez): Dale's workspace (scripts/demo/dale/seed.js createDaleWorkspace,
 // its basic git repo, session cap and dispatch-policy profile) holding the epic the spec-driven sequence plans (spec.js:
-// "Hello, visitor", four pieces), plus the one thing Dale's cut lacked -- cost data on the bead the film merges, so its
+// "Hello, visitor", eight pieces), plus the one thing Dale's cut lacked -- cost data on the bead the film merges, so its
 // decision screen's Bill shows tokens and dollars rather than nothing.
 //   node scripts/demo/explainer/seed.js [path-to-bw-demo] [--profile <dir>] [--home <dir>]
 // Same arguments as Dale's seed: without a path, builds a fresh workspace and keeps it; with one, reseeds that bw-demo.
@@ -17,12 +17,14 @@ const dale = require('../dale/seed.js');
 const spec = require('./spec.js');
 const { seed, BD } = require('../../seed-bw-demo.js');
 
-/** The bead the film's decision screen merges: piece 1, Say hello (the one that hands off and passes; spec.js). */
+/** The explainer's agents at once: the plan has three roots, so Sling epic starts three pieces (bw-kcmp; Dale's own cap stays 2). */
+const SESSION_CAP = 3;
+/** The bead the film's decision screen merges: piece 1, Parse arguments (the one that hands off and passes; spec.js). */
 const MERGE_BEAD = `${spec.EPIC_ID}.1`;
 /** The bead that asks its question in section 6 and stays Working: piece 3, Say goodbye (its question is Dale's farewell one). */
 const ASK_BEAD = `${spec.EPIC_ID}.3`;
-/** The piece that waits on the asking bead, and on piece 2: piece 4, the [review] README. */
-const README_BEAD = `${spec.EPIC_ID}.4`;
+/** The [review] README, the end of the chain: piece 8. */
+const README_BEAD = `${spec.EPIC_ID}.8`;
 
 /**
  * What a short single-file docs bead costs a real dispatched Opus session, in DispatchUsage's shape
@@ -42,7 +44,7 @@ const SEEDED_USAGE = {
 const bd = (cwd, ...args) => execFileSync(BD, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 /**
- * The epic /plan-epic creates from docs/spec.md on the film's yes (spec.js: four pieces, blocks 1 -> 2, 2 -> 4, 3 -> 4) in `dir`,
+ * The epic /plan-epic creates from docs/spec.md on the film's yes (spec.js: eight pieces, three roots) in `dir`,
  * with {@link SEEDED_USAGE} as the merged bead's `dispatch_usage`; returns `{ epic, children, mergeBead }`.
  */
 function seedExplainer(dir) {
@@ -68,10 +70,10 @@ function createExplainerWorkspace() {
 module.exports = {
   seedExplainer,
   createExplainerWorkspace,
-  writeExplainerProfile: dale.writeDaleProfile,
+  writeExplainerProfile: (profile, opts) => dale.writeDaleProfile(profile, { sessionCap: SESSION_CAP, ...opts }),
   readGlobalState: dale.readGlobalState,
   POLICY_ACK_KEY: dale.POLICY_ACK_KEY,
-  SESSION_CAP: dale.SESSION_CAP,
+  SESSION_CAP,
   EPIC_ID: spec.EPIC_ID,
   MERGE_BEAD,
   ASK_BEAD,
@@ -96,10 +98,10 @@ if (require.main === module) {
     workspace = createExplainerWorkspace().path; // kept: the caller records in it
   }
   console.log(`Explainer workspace: ${workspace}${args[0] ? '' : ' (its Dolt server keeps running: bd dolt stop there stops it)'}`);
-  console.log(`  ${spec.EPIC_ID} (epic) and its four children, as the spec session's yes creates them; ${MERGE_BEAD} carries $${SEEDED_USAGE.total_cost_usd.toFixed(2)} of seeded usage for its Bill`);
+  console.log(`  ${spec.EPIC_ID} (epic) and its eight children, as the spec session's yes creates them; ${MERGE_BEAD} carries $${SEEDED_USAGE.total_cost_usd.toFixed(2)} of seeded usage for its Bill`);
   if (profile) {
     if (!home) throw new Error('--profile needs --home (the BEADWEAVER_HOME holding the session cap)');
-    dale.writeDaleProfile(profile, { home, workspace });
-    console.log(`Profile: ${profile} (maxSessions ${dale.SESSION_CAP}, dispatch policy acknowledged); BEADWEAVER_HOME: ${home}`);
+    dale.writeDaleProfile(profile, { home, workspace, sessionCap: SESSION_CAP });
+    console.log(`Profile: ${profile} (maxSessions ${SESSION_CAP}, dispatch policy acknowledged); BEADWEAVER_HOME: ${home}`);
   }
 }
