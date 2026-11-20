@@ -112,6 +112,13 @@ If not, the Bead is not ready to close. Concretely, before `bd close`:
 - independent follow-up work discovered along the way has its own Bead, not a mental note;
 - no durable implementation knowledge exists only in this conversation.
 
+**Routine rules for every bead (bw-cwtp.4).** These apply to every bead without being written into its acceptance criteria; a criterion is for what is specific to the bead, and a bead's handoff evidence reports these only where they failed or did not apply:
+
+- **No new failures compared with main.** The suites the bead's change can affect show no failure that `main` does not also have. A test already red on `main` is not the bead's to fix (the merge queue's main baseline, `src/dispatch/mainBaseline.ts`, parks a bead whose only failures are `main`'s own); show it by running the same command on `main`'s commit. Never "exits 0".
+- **The kit is reinstalled.** A bead that changes `kit/` reinstalls it, and `node scripts/kit/install.js . --check` exits 0 before handoff, so the installed copy hooks run from matches its source (the drift bw-setq describes below).
+- **The spec page is updated.** A bead that changes behaviour a `docs/design/` page describes updates that page in the same bead; local rationale goes in the page's own "Why".
+- **Criteria are plain claims.** Acceptance criteria, titles, descriptions and handoff evidence follow `docs/design/criteria-language.md` (one line per criterion: what is true, then " Checked by:"; a `[review]` criterion is a yes/no question with "Yes if" and "No if").
+
 A Bead is not complete merely because the implementation appears finished — the checks above are what "done" means here. A fully closed Bead does not normally need a separate handoff document: canonical project state (the close reason, the diff, the tests) should already be sufficient for a fresh session.
 
 **Genuinely interrupted or blocked work** is the escape hatch, not a way to avoid the above. If a Bead cannot be finished this session, release it — never clear the tag directly:

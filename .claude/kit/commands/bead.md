@@ -169,12 +169,38 @@ field is criterion 1.
    at Merge) or, if it needs the merged result, `[after-merge]` (judged in Review, after
    merge). A tagged criterion needs no confirmation to write: the person reviews it at the end.
 5. If the bead has no acceptance criteria, write them down and confirm them
-   with the user before implementing. Write a suite-level criterion as "no new
-   failures compared with main" (e.g. "`npm test` shows no new failures
-   compared with main"), not "`npm test` exits 0": a test already red on `main`
-   is not this bead's to fix, and the merge queue's main baseline
-   (`src/dispatch/mainBaseline.ts`) parks a bead whose only failures are
-   `main`'s own.
+   with the user before implementing, in the format below. Do not restate the
+   routine rules (no new failures compared with main, kit reinstalled, spec page
+   updated): they apply to every bead and live in the done section of
+   `.claude/kit/POLICY.md` ("Routine rules for every bead"). Where a suite is the
+   bead's own claim, write "no new failures compared with main", not "`npm test`
+   exits 0": a test already red on `main` is not this bead's to fix, and the
+   merge queue's main baseline (`src/dispatch/mainBaseline.ts`) parks a bead
+   whose only failures are `main`'s own.
+
+   **Criteria format (bw-cwtp, `docs/design/criteria-language.md`).** One line per
+   criterion, what is true first and how it is checked second:
+   `<what a user sees or does, in plain words>. Checked by: <test, command or evidence>.`
+   Never wrap it or put the check on a second line: the criterion number is the count
+   of non-blank lines, and handoff evidence is keyed on it. A `[review]` criterion asks
+   one yes/no question and says what yes and no look like:
+   `[review] <question>? Yes if <what yes looks like>. No if <what no looks like>. Evidence: <command> produces <artifact>.`
+   Titles say what a user can now do or see; descriptions open with the user's problem.
+   A handoff `ac_evidence` entry's `evidence` is one plain sentence with the verdict, and its
+   `points` are short sentences naming the command and exit code or `path:line`.
+
+   **On claim, rewrite criteria that fail the rubric before starting work.** Read each
+   criterion with only the bead's title beside it and ask the five rubric questions
+   (`docs/design/criteria-language.md` "The rubric"): can someone outside the code say what to
+   verify; does the claim name something a user sees or does; does a `[review]` criterion say what
+   yes and no look like; does it say how it is checked; do the criteria together keep the title's
+   promise. For each that fails, rewrite it in the format above, keeping what it promises, and
+   update the bead (`bd update <id> --acceptance "<criteria>"`, one criterion per line, same
+   order and count unless a criterion was missing). Show the user the before and after in your
+   first reply, then carry on: a rewrite that keeps the promise needs no confirmation, one that
+   changes what is promised does (stop and ask). In a dispatched session, where the criteria are
+   already fixed for the run, do not edit them: say in the handoff which criteria failed the
+   rubric and how they would read.
 6. Dispatching a subagent and waiting for its result, or replying to report
    progress, is not a release condition. If the Stop hook blocks a stop while
    the bead is still open, that is expected — reply to the user and the

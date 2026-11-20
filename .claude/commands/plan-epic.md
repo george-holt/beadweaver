@@ -127,20 +127,47 @@ own file footprint**, and acceptance criteria.
 (e.g. `["src/dispatch/foo.ts","src/dispatch/**"]`), so `footprintOf` (bw-mafk.2)
 reads a structured value instead of parsing prose.
 
+**Write each acceptance criterion as one line: what is true first, how it is
+checked second** (`docs/design/criteria-language.md`; decision "Acceptance criteria are
+written for the human reader first", bw-cwtp). The person approving at Merge reads the
+claim, so it comes first, in plain words about what a user sees or does (a screen, a
+button, a message, a command, a state a bead reaches). The check follows after
+" Checked by:":
+
+```
+<what a user sees or does, in plain words>. Checked by: <test, command or evidence>.
+```
+
+It stays **one line**, never wrapped and never a second line for the check: the criterion
+number is the count of non-blank lines (`criteriaOf`), and handoff evidence, review approvals
+and the decision page all key on it. Keep file paths and code names in the check, not the
+claim; a claim about an internal structure names the user-visible consequence next to it.
+Before showing the plan, read each criterion with only the title beside it and ask the five
+questions in the rubric (`docs/design/criteria-language.md` "The rubric"); rewrite any that
+fail.
+
 **Every acceptance criterion names the command, test or harness scenario that
 checks it** (e.g. `npm test -- --grep "..."`, a `bd` query and its expected
-output, a named harness scenario). A dispatched session works with no user at
+output, a named harness scenario), in its "Checked by:" part. A dispatched session works with no user at
 the keyboard and cannot click, so a criterion like "in a real window ..." or
 "a user clicks ..." is not checkable by it. Such wording is allowed **only**
 on a criterion that starts with `[review]` (a prefix, after the number). If a
 criterion cannot name its check, rewrite it until it can, or mark it `[review]`.
 
-**Write a suite-level criterion as "no new failures compared with main"**
-(e.g. "`npm test` shows no new failures compared with main"), never as
-"`npm test` exits 0". A test already red on `main` is not the bead's to fix: the
-merge queue's main baseline (`src/dispatch/mainBaseline.ts`, bw-eptd.9) parks a
-bead whose only failures are `main`'s own, so an "exit 0" criterion just blocks
-finished work on someone else's failure (bw-jbnb.6).
+**Do not write the routine rules into a criterion.** "No new failures compared with main",
+"the kit is reinstalled" and "the spec page is updated" apply to every bead and are stated once,
+in the done section of `.claude/kit/POLICY.md` ("Routine rules for every bead"). Write a
+criterion for what is specific to this bead. Where a bead's own claim is that a suite passes
+(its purpose, not the routine), write "no new failures compared with main", never
+"`npm test` exits 0": a test already red on `main` is not the bead's to fix, and the merge
+queue's main baseline (`src/dispatch/mainBaseline.ts`, bw-eptd.9) parks a bead whose only
+failures are `main`'s own (bw-jbnb.6).
+
+**Titles, descriptions and handoff evidence say it plainly too.** A title names what a user can
+now do or see, not the files or functions changed. A description opens with the problem for the
+user in a sentence or two, then the detail. A handoff `ac_evidence` entry's `evidence` is one
+plain sentence stating the verdict, and its `points` are short sentences, one fact each, each
+naming the command and exit code or the `path:line` it rests on.
 
 **`[review]` means a user JUDGES the result, not that a user drives the run.**
 A `[review]` criterion is one only a user can judge (watch a recording, approve
@@ -149,11 +176,27 @@ named command before merge**, and it is **judged at Merge**: the user's Merge
 is the approval. Producing the run, the screenshots and the recording is
 scripted work the bead's session does itself, by a **named command** (an npm
 script in the style of `npm run demo:ask` / `npm run demo:capture`, which
-drive a real VS Code instance and screenshot it). Write the criterion as
-"N. [review] `<command>` produces <artifact>; the user judges <what>". Never
+drive a real VS Code instance and screenshot it). Never
 word it so the session must sit at a window ("a user has viewed
 it in a real window") -- that reads as "the session cannot do this" and gets
 the bead released.
+
+**A `[review]` criterion asks one yes/no question and says what yes and no look like**, on
+one line:
+
+```
+N. [review] <one yes/no question>? Yes if <what yes looks like>. No if <what no looks like>. Evidence: <`command`> produces <artifact>.
+```
+
+The question is one the user can answer by looking at the evidence, not "does it look right".
+Yes and no name what the user sees in it. Worked example (bw-uvke.24 #3):
+
+- Before: `[review] The Review row is clear and the flow makes sense` (no question, no yes, no
+  no: the approver rebuilds the intent from the code).
+- After: `[review] Can the user tell from the Review row alone whether a bead is waiting on the user? Yes if the row says "Waiting on the user" with an action button for a bead that needs the user, and shows neither for one that does not. No if two beads in different states look the same, or the row needs the bead panel to be understood. Evidence: npm run demo:capture produces the screenshots.`
+
+Name the parties "the user", "agent" and "Beadweaver" in the question, never "you"
+(`docs/design/conventions.md` "Naming the parties").
 
 **Order of checks: automate first, then `[review]`, then `[after-merge]`.**
 Try to automate a check first (a named UI scenario via `createDemoRun`/extest, an

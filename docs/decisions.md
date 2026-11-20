@@ -1096,6 +1096,15 @@ users enough that list price should lead.
 **Applies to.** docs/design/conventions.md "Judgment keys", docs/design/dispatch-views.md §4.8, the judgment-key reader (bw-kkqa.5), the score (bw-1wr.14), the Edit Bead form (bw-1wr.16), /plan-epic's judgment questions. The API-rate cost is an internal size input only, never shown as money (the billed-unit rule above, bw-stxq).
 **Revisit if.** The human overrides the measured size default on most beads; the human override rate, or where merged beads sat in the ranking, shows the score ordering work against the human's judgment; or model prices change enough to shift the bands' shares (today 26/25/26/17/6%).
 
+## Acceptance criteria are written for the human reader first (2026-11-07, bw-cwtp)
+
+**Rule.** Each criterion is one line: a plain claim of what is true for the user, then " Checked by:" and the test or command; a [review] criterion is a yes/no question with "Yes if" and "No if".
+**Why.** The person approving at Merge could not tell what was promised; the rule "every criterion names its check" (bw-phxb.3) led agents to lead with the check and bury the claim.
+**Rejected.** A two-line claim/check format (criteriaOf counts lines, so it would shift handoff evidence numbering); free prose with no check named (a dispatched session cannot verify it).
+**Kind.** outside constraint
+**Applies to.** kit/commands/plan-epic.md, kit/commands/bead.md, kit/hooks/bd-create-guard.js, the Merge decision screen.
+**Revisit if.** Acceptance criteria get a structured field (claim and check stored separately) instead of one text blob.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

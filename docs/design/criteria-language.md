@@ -51,6 +51,16 @@ a criterion over several lines and do not use a blank line inside one. `criteria
 criterion counting as one (`src/test/suite/dispatch/verify.test.ts`, "bw-cwtp.1") and so is the measure
 (`scripts/metrics/criteria-language.test.js`).
 
+## Where agents are told this (bw-cwtp.4)
+
+The format is in the templates agents follow, not only on this page: `kit/commands/plan-epic.md` (Step 3: one-line
+claim then " Checked by:", the `[review]` question template with a worked before/after, plain titles, descriptions and
+`ac_evidence`) and `kit/commands/bead.md` (the same format, plus the rule that on claim a criterion failing the rubric is
+rewritten before work starts). The rules every bead meets (no new failures compared with main, kit reinstalled, spec page
+updated) are stated once in the done section of `kit/POLICY.md`, so criteria no longer restate them. The decision is in
+`docs/decisions.md` ("Acceptance criteria are written for the human reader first"). The create guard's enforcement of the
+`[review]` shape is bw-cwtp.5.
+
 ## The measure
 
 `node scripts/metrics/criteria-language.js [--last N] [--until YYYY-MM-DD] [--file issues.jsonl] [--json]`
