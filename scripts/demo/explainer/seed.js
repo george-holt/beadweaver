@@ -23,6 +23,10 @@ const SESSION_CAP = 3;
 const MERGE_BEAD = `${spec.EPIC_ID}.1`;
 /** The bead that asks its question in section 6 and stays Working: piece 3, Say goodbye (its question is Dale's farewell one). */
 const ASK_BEAD = `${spec.EPIC_ID}.3`;
+/** The bead already landed when the film opens, so the Now tab's Done column is not empty in Awareness (bw-jewa). */
+const LANDED_BEAD = 'demo-spec';
+/** The open bead, outside the epic, that the landed one unblocked: Done's "unblocked" line names it (bw-jewa). */
+const UNBLOCKED_BEAD = 'demo-outline';
 /** The [review] README, the end of the chain: piece 8. */
 const README_BEAD = `${spec.EPIC_ID}.8`;
 
@@ -44,6 +48,22 @@ const SEEDED_USAGE = {
 const bd = (cwd, ...args) => execFileSync(BD, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 /**
+ * Awareness (script.md section 6, 5:09) shows the Dispatch panel's Now tab, whose Done column lists beads that landed in
+ * the last 4 h with what each unblocked (src/dispatch/model/landed.ts). Nothing has merged by then (Merge is section 7), so
+ * the seed lands one: the spec bead, closed as the film opens, which one open bead outside the epic waited on, so Done
+ * reads "unblocked demo-outline". The epic keeps its three Ready and five Blocked; the workspace now has four Ready.
+ * It is not a child of the epic, so the epic's eight pieces and their counts are unchanged (bw-jewa).
+ */
+function seedLanded(dir) {
+  bd(dir, 'create', 'Write docs/spec.md', '--id', LANDED_BEAD, '--type', 'task', '--priority', '2', '--description', 'The spec the plan was drawn from; it landed before the plan.', '--acceptance', 'docs/spec.md lists what done looks like.');
+  // The three roots are Working by 5:09 and Done names only beads that are still open (landed.ts), so the spec's
+  // unblocked line is carried by one open bead of its own, outside the epic: it is the only thing the landing left ready.
+  bd(dir, 'create', 'Draft the README outline', '--id', UNBLOCKED_BEAD, '--type', 'task', '--priority', '3', '--description', 'Waited on the spec; ready now.', '--acceptance', 'The outline lists the README sections.');
+  bd(dir, 'dep', 'add', UNBLOCKED_BEAD, LANDED_BEAD);
+  bd(dir, 'close', LANDED_BEAD, '--reason', 'Landed: the spec the plan was drawn from.');
+}
+
+/**
  * The epic /plan-epic creates from docs/spec.md on the film's yes (spec.js: eight pieces, three roots) in `dir`,
  * with {@link SEEDED_USAGE} as the merged bead's `dispatch_usage`; returns `{ epic, children, mergeBead }`.
  */
@@ -52,6 +72,7 @@ function seedExplainer(dir) {
   const seeded = spec.importEpic(dir);
   // A JSON string, as a session end writes it (sessionEndChain.ts recordUsage); bd merges it into the bead's metadata.
   bd(dir, 'update', MERGE_BEAD, '--set-metadata', `dispatch_usage=${JSON.stringify(SEEDED_USAGE)}`);
+  seedLanded(dir);
   return { ...seeded, mergeBead: MERGE_BEAD };
 }
 
@@ -78,6 +99,8 @@ module.exports = {
   MERGE_BEAD,
   ASK_BEAD,
   README_BEAD,
+  LANDED_BEAD,
+  UNBLOCKED_BEAD,
   SEEDED_USAGE,
 };
 

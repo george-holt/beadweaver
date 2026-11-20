@@ -32,7 +32,7 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
   assert.ok(/executeCommand\('beadweaver\.startEpic', EPIC\)/.test(demo), 'Sling epic');
   assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
-  assert.match(demo, /3 ready, 5 blocked/, 'three Ready and five Blocked before; the same five Blocked after');
+  assert.match(demo, /4 ready, 5 blocked/, 'four Ready (the three roots and the one open bead the landed spec bead freed, bw-jewa) and five Blocked before; the same five Blocked after');
   assert.match(demo, /count\(b, 'system working'\) === 3 && count\(b, 'blocked'\) \+ count\(b, 'queued'\) === 5/, 'three Working and the five that wait (Blocked or queued) after Sling epic');
 });
 

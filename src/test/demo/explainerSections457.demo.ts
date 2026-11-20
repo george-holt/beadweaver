@@ -84,6 +84,8 @@ const QUICK_INPUT = `document.querySelector('.quick-input-widget .quick-input-bo
 /** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
 const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a graph tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
+/** The Now tab, Awareness's view: its Working, Done and Needs You columns (bw-jewa). */
+const NOW_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'now')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a now tab');
 // The ledger row's one 7-state bar counts every open bead: this workspace has the one epic. (The per-epic column went in bw-qsau.)
 const epicRow = `document.querySelector('.ledger')`;
 const decisionScreen = `document_.getElementById('btn-merge') && document_.body.innerText.includes(${JSON.stringify(MERGE)})`;
@@ -235,7 +237,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await vscode.commands.executeCommand('beadweaver.openDispatch'); // setup: before the capture starts
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`);
-    await until("the epic's bar with three Ready", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
+    // Four Ready: the epic's three roots plus the one open bead the landed spec bead freed (seed.js, bw-jewa).
+    await until("the ledger bar with four Ready", async () => /\b4 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
     evidence.barBefore = await bar();
     evidence.sidebar = await layoutSidebar();
     await sleep(1500);
@@ -333,16 +336,25 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await clicks.landed({ webview: DISPATCH, element: `document.querySelector('.tabs[role=tablist]')` }, 'Open Dispatch (back from Gates)', () => vscode.commands.executeCommand('beadweaver.openDispatch'));
     await until('the Dispatch panel after the Gates page', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
 
-    // --- Awareness: one place that says what every piece is doing -- Working, blocked, waiting for you -- each lit as
-    // it is named.
+    // --- Awareness: one place that says what every piece is doing -- Working, done, waiting for you -- each lit as it
+    // is named, on the Dispatch panel's Now tab (not the Graph; bw-jewa): its Working, Done and Needs You columns.
     clicks.mark('aware');
     b = beat('aware');
+    const nowTab = `[...document.querySelectorAll('button[role=tab]')].find((t) => t.textContent.trim() === ${JSON.stringify(NOW_LABEL)})`;
+    const nowColumn = (label: string): string => `document.querySelector('section.now-col[aria-label=${JSON.stringify(label)}]')`;
+    const lightColumn = (label: string): Promise<boolean> => inDispatchPanel<boolean>(`(() => { const c = ${nowColumn(label)}; return c ? (${HIGHLIGHT}(c), true) : false; })()`);
+    // Setup, before the beat's first word: the panel reopens on the tab it was left on (the Graph), so land on Now and wait for its columns.
+    await inDispatchPanel<boolean>(`(() => { const t = ${nowTab}; if (t) t.click(); return !!t; })()`);
+    await until('the Now tab with its three columns', async () => (await inWebview<boolean>(DISPATCH, `${nowColumn('Working')} !== null && ${nowColumn('Done')} !== null && ${nowColumn('Needs the user')} !== null`)) === true, 60_000);
+    const doneText = await inDispatchPanel<string>(`${nowColumn('Done')}.innerText`);
+    assert.match(doneText, /unblocked/, `Done holds a landed bead with its unblocked line:\n${doneText}`);
+    evidence.nowDone = doneText;
     await b.cue('working');
-    evidence.awareWorking = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '\\d+\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
-    await b.cue('blocked');
-    evidence.awareBlocked = await lightBlocked();
+    evidence.awareWorking = await lightColumn('Working');
+    await b.cue('done');
+    evidence.awareDone = await lightColumn('Done');
     await b.cue('waiting');
-    evidence.awareWaiting = await inPage<boolean>(`(() => { const g = ${activeRow(NEEDS_YOU)}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.awareWaiting = await lightColumn('Needs the user');
     await b.held(HOLDS.aware);
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
     await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);

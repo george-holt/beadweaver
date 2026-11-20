@@ -9,7 +9,7 @@
  *   Boundaries  the three agents already working lit under Active Beads > Working; then the trust beat on the Gates
  *               page (bw-qkbm): the Ready to merge stage with its Approval, the Merge gate's effective policy with its
  *               Locked chip and "Edit this gate..." (the team policy is committed to main by landTeamPolicy).
- *   Awareness   Working, blocked and waiting lit as they are named; piece 3 (Say goodbye) under Active Beads > Waiting on
+ *   Awareness   the Dispatch panel's Now tab: Working, Done and Needs You lit as they are named; piece 3 (Say goodbye) under Active Beads > Waiting on
  *               you as a Question; Talk brings its session forward and the answer is typed there; it carries on.
  *               (Since bw-eptd.7 a Lite session asks in its own terminal: the script's Ask form and Answer group are
  *               Gas City only, the human's call to film today's path, 2026-10-27.)
@@ -73,9 +73,9 @@ const CUES = {
     locked: 'rules live where', // the Locked chip: the team floor
   },
   aware: {
-    working: 'Working,', // Active Beads > Working
-    blocked: 'blocked,', // the bar's Blocked segment
-    waiting: 'waiting for you', // Active Beads > Waiting on you
+    working: 'Working,', // the Now tab's Working column
+    done: 'done,', // its Done column: the seed's landed bead with its unblocked line (bw-jewa)
+    waiting: 'waiting for you', // its Needs You column
   },
   ask: {
     arrives: 'they come to you', // Talk: the question in its terminal

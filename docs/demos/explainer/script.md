@@ -314,21 +314,22 @@ by itself across real merges before it can be filmed.* **built**
 
 **UserStory:** As an engineer, I want one place that tells me what every agent is doing, and to hear from an agent the moment it needs me.
 
-**Step (on "Working"):** See Active Beads › Working
-**Step (on "blocked"):** See the bar's Blocked segment
-**Step (on "waiting for you"):** See Active Beads › Waiting on you
+**Step (on "Working"):** See the Dispatch panel's Now tab, its Working column
+**Step (on "done"):** See Now's Done column: a landed bead with what it unblocked
+**Step (on "waiting for you"):** See Now's Needs You column
 **Step (on "they come to you"):** Open the question in its terminal
 **Step (on "answer a single question"):** Type the answer: the session carries on
 
 **Screen (5:09–5:25):** the BASIS strip with **A** lit; for two seconds, the last frame of
-the "Many, many AI chat sessions" zoom-out in section 1 (eight terminals, one waiting). Then the Dispatch panel and Active Beads,
-held. **built**
+the "Many, many AI chat sessions" zoom-out in section 1 (eight terminals, one waiting). Then the Dispatch panel on its **Now** tab
+(not the Graph), held: Working, Done and Needs You lit in turn as each is named. Done already holds a landed bead with its
+"unblocked" line (the seed's, since nothing has merged by 5:09). **built**
 
 **Narration:**
 
 > With the work out of sight, (beat 0.3) you need Awareness. (beat 0.4) Not eight terminals to
 > watch: (beat 0.3) one place that says what every piece is doing. (beat 0.3) Working, (beat 0.2)
-> blocked, (beat 0.2) or waiting for you.
+> done, (beat 0.2) or waiting for you.
 
 **Screen (5:25–5:40):** an entry appears under Active Beads › Needs you › Answer. Click it; the Ask
 form opens with the question and options; pick one; **Submit answer**; the session carries on.

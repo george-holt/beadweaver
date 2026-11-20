@@ -15,7 +15,7 @@ const { execFileSync } = require('node:child_process');
 
 const { BD } = require('../../seed-bw-demo.js');
 const { tempWorkspace } = require('../../temp-workspace.js');
-const { createExplainerWorkspace, writeExplainerProfile, readGlobalState, POLICY_ACK_KEY, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, SEEDED_USAGE } = require('./seed.js');
+const { createExplainerWorkspace, writeExplainerProfile, readGlobalState, POLICY_ACK_KEY, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, LANDED_BEAD, UNBLOCKED_BEAD, SEEDED_USAGE } = require('./seed.js');
 
 const bdJson = (cwd, ...args) => JSON.parse(execFileSync(BD, [...args, '--json'], { cwd, encoding: 'utf8' }));
 
@@ -53,7 +53,7 @@ test.after(() => {
 
 test('the explainer workspace has the spec-driven epic (bw-yhez, bw-kcmp): a Customer-value epic, eight open children, one [review] criterion, only .1, .2 and .3 ready, .4 to .8 blocked', () => {
   // Sling epic starts exactly the epic's three unblocked children (the roots); the other five wait (spec.js).
-  assert.deepStrictEqual(bdJson(ws.path, 'ready', '--limit', '0').map((b) => b.id).filter((id) => id !== EPIC_ID).sort(), [`${EPIC_ID}.1`, `${EPIC_ID}.2`, `${EPIC_ID}.3`]);
+  assert.deepStrictEqual(bdJson(ws.path, 'ready', '--limit', '0').map((b) => b.id).filter((id) => id !== EPIC_ID).sort(), [`${EPIC_ID}.1`, `${EPIC_ID}.2`, `${EPIC_ID}.3`, UNBLOCKED_BEAD].sort()); // the epic's three roots, and the open bead the landed spec bead freed (bw-jewa)
   assert.deepStrictEqual(bdJson(ws.path, 'blocked').map((b) => b.id).sort(), [4, 5, 6, 7, 8].map((n) => `${EPIC_ID}.${n}`));
 
   const all = bdJson(ws.path, 'list', '--all', '--limit', '0');
@@ -61,7 +61,7 @@ test('the explainer workspace has the spec-driven epic (bw-yhez, bw-kcmp): a Cus
   assert.deepStrictEqual(epics.map((e) => e.id), [EPIC_ID]);
   assert.match(bdJson(ws.path, 'show', EPIC_ID)[0].description, /^Customer value: /);
 
-  const children = all.filter((b) => b.id !== EPIC_ID).map((c) => bdJson(ws.path, 'show', c.id)[0]);
+  const children = all.filter((b) => b.id.startsWith(`${EPIC_ID}.`)).map((c) => bdJson(ws.path, 'show', c.id)[0]);
   assert.strictEqual(children.length, 8);
   for (const c of children) {
     assert.strictEqual(c.parent, EPIC_ID, `${c.id} is under the epic`);
@@ -72,6 +72,17 @@ test('the explainer workspace has the spec-driven epic (bw-yhez, bw-kcmp): a Cus
   assert.ok(children.find((c) => c.id === README_BEAD).acceptance_criteria.includes('[review]'), 'the README piece is the [review] one');
   assert.deepStrictEqual([MERGE_BEAD, ASK_BEAD], [`${EPIC_ID}.1`, `${EPIC_ID}.3`], 'section 7 merges piece 1; section 6 asks in piece 3');
   assert.strictEqual(README_BEAD, `${EPIC_ID}.8`);
+});
+
+// bw-jewa AC4: Awareness shows the Now tab at 5:09, before anything has merged (Merge is section 7), so Done needs a landed bead.
+test('Done is not empty before the first merge: a closed spec bead, outside the epic, whose landing unblocked the three roots (bw-jewa)', () => {
+  assert.ok(LANDED_BEAD && !LANDED_BEAD.startsWith(`${EPIC_ID}.`), 'a bead of its own, not a piece of the epic');
+  const landed = bdJson(ws.path, 'show', LANDED_BEAD)[0];
+  assert.strictEqual(landed.status, 'closed');
+  assert.ok(Date.now() - Date.parse(landed.closed_at) < 4 * 60 * 60 * 1000, `closed inside Now's 4 h Done window: ${landed.closed_at}`);
+  const dependents = bdJson(ws.path, 'dep', 'list', LANDED_BEAD, '--direction=up').map((d) => d.id).sort();
+  assert.deepStrictEqual(dependents, [UNBLOCKED_BEAD], 'its unblocked line names the one open bead it freed (the roots are Working by then)');
+  assert.strictEqual(bdJson(ws.path, 'show', UNBLOCKED_BEAD)[0].status, 'open');
 });
 
 test('the explainer profile caps sessions at 3 (one per root of the plan: Sling epic starts three) and records the dispatch policy as acknowledged', () => {
