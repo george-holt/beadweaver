@@ -7,6 +7,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseBeats } = require('../run-narrate');
+const { captionCues } = require('../dale/assemble');
+const { toSrt } = require('../recorder');
 
 const EXPLAINER_SCRIPT = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'script.md');
 
@@ -71,6 +73,24 @@ test("section 5's first narration is the draft's handover: the agents are alread
   assert.match(first.text, /^Running in parallel takes Boundaries\./);
   assert.match(first.text, /its own branch/);
   assert.doesNotMatch(first.text, /Now we run them|the third waits/);
+});
+
+// bw-sydz: IDE is voiced as eye-dee-ee by misaki markup in the script; the captions built from the same text show plain IDE.
+test('every spoken IDE/IDEs carries phoneme markup, and the captions show plain IDE/IDEs with none (bw-sydz)', (t) => {
+  const spoken = parsed().beats.filter((b) => /\bIDEs?\b/.test(b.text));
+  assert.ok(spoken.length >= 2, 'the opening and the five-things beats speak IDE');
+  for (const b of spoken) {
+    assert.doesNotMatch(b.text.replace(/\[IDEs?\]\(\/[^)]+\/\)/g, ''), /\bIDEs?\b/, `beat ${b.index}: no IDE left without markup`);
+  }
+  const clips = spoken.map((b) => ({ text: b.text, start: 0, duration: 20 }));
+  const srt = toSrt(captionCues(clips));
+  t.diagnostic(srt);
+  assert.match(srt, /\bIDEs?\b/, 'captions name the IDE');
+  assert.doesNotMatch(srt, /[\[\]()\/]|ˌ|ˈ/, 'no markup or phoneme text in any cue');
+  const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(EXPLAINER_SCRIPT), 'narration', 'manifest.json'), 'utf8'));
+  const phonemes = Object.values(manifest).map((m) => m.phonemes).join(' ');
+  assert.match(phonemes, /ˌIdˌiˈi/, 'the re-voiced clips use eye-dee-ee');
+  assert.doesNotMatch(phonemes, /ˈɪəɹə ɒv ˈIdz|ði ˈId haz|tədˈAz ˈIdz|ði ˈId dˈuː/, 'no IDE clip says eyed (ˈIdz)');
 });
 
 test('the explainer script\'s beat windows run in order and never overlap', () => {

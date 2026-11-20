@@ -24,9 +24,9 @@ starts after that hold (assemble.js `leadIn`, bw-uxha).
 
 **Narration:**
 
-> It has been said that the era of IDEs is over. (beat 0.7) We don't believe that's true.
-> The IDE has always been about giving engineers more capabilities without needing to
-> understand dozens or hundreds of small tools. (beat 0.5) Today's IDEs have a different
+> It has been said that the era of [IDEs](/ˌIdˌiˈiz/) is over. (beat 0.7) We don't believe that's true.
+> The [IDE](/ˌIdˌiˈi/) has always been about giving engineers more capabilities without needing to
+> understand dozens or hundreds of small tools. (beat 0.5) Today's [IDEs](/ˌIdˌiˈiz/) have a different
 > challenge - putting engineers back in control. (beat 0.7) This video is about fixing that relationship.
 
 
@@ -111,7 +111,7 @@ one letter at a time as each word is spoken, the word dropping in under its lett
 
 > Notice what the three have in common: (beat 0.3) the person is the one holding it all
 > together. (beat 0.7) Run several agents at once, (beat 0.3) and the job stops being building
-> (beat 0.3) and becomes supervision. (beat 0.4) What can the IDE do so that you don't have to be
+> (beat 0.3) and becomes supervision. (beat 0.4) What can the [IDE](/ˌIdˌiˈi/) do so that you don't have to be
 > the scheduler? (beat 0.4) We think it's five things.
 > (beat 0.3) Boundaries, (beat 0.3) Awareness, (beat 0.3) State, (beat
 > 0.3) Intent, (beat 0.3) and Steering.
