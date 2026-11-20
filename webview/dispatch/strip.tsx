@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { StripHostMessage } from '../../src/views/dispatchStripModel';
 import { StateBar } from './stateBar';
 import { CapacityMeters, CapacityWarningRow } from './capacityMeter';
+import { VIEW_ENTRIES } from '../../src/views/viewsTree';
 import './strip.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -33,6 +34,19 @@ function SearchBox() {
   );
 }
 
+/** The four open-panel buttons (bw-zatx): native <button>s, so keyboard-operable; the name is the hover text and aria-label. */
+function ViewButtons() {
+  return (
+    <div class="view-buttons" role="toolbar" aria-label="Beadweaver views">
+      {VIEW_ENTRIES.map((e) => (
+        <button type="button" class="view-button" data-command={e.command} title={e.label} aria-label={e.label} onClick={() => vscode.postMessage({ type: 'open', command: e.command })}>
+          <span class={`codicon codicon-${e.icon}`} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function App() {
   const [message, setMessage] = useState<StripHostMessage | undefined>();
 
@@ -46,6 +60,7 @@ function App() {
   if (!message) {
     return (
       <div class="strip-page">
+        <ViewButtons />
         <SearchBox />
         <p class="note">Reading beads…</p>
       </div>
@@ -54,16 +69,18 @@ function App() {
   if (message.type === 'message') {
     return (
       <div class="strip-page">
+        <ViewButtons />
         <SearchBox />
         <p class="note">{message.text}</p>
       </div>
     );
   }
   const { stateBar, text, capacityMeters, capacityWarning } = message.view;
-  // Beyond the search box, no buttons: a bead starts from its own context menu in Active Beads or All Issues (bw-zqwg), and the
-  // Dispatch panel opens from the view title bar and the palette (bw-qenv).
+  // Beyond the open-panel row and the search box, no buttons: a bead starts from its own context menu in Active Beads or
+  // All Issues (bw-zqwg).
   return (
     <div class="strip-page">
+      <ViewButtons />
       <SearchBox />
       <StateBar segments={stateBar} onPin={() => undefined} onHover={() => undefined} />
       <p class="text">{text}</p>

@@ -2,7 +2,9 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { VIEWS_VIEW_ID, VIEW_ENTRIES, ViewsStripProvider, viewsStripHtml } from '../../../views/viewsTree';
+import { DispatchStripProvider } from '../../../views/dispatchStrip';
+import { VIEW_ENTRIES } from '../../../views/viewsTree';
+import type { DispatchStore } from '../../../dispatch/store';
 
 interface Manifest {
   contributes: {
@@ -18,14 +20,14 @@ const contributed = manifest.contributes.commands.map((c) => c.command);
 /** Every panel command; `openBead` takes an id, so it has no entry point of its own. */
 const openCommands = contributed.filter((c) => c.startsWith('beadweaver.open') && c !== 'beadweaver.openBead');
 
-const stripHtml = () => viewsStripHtml(VIEW_ENTRIES, 'codicon.css', 'csp', 'abc123');
+const root = path.resolve(__dirname, '../../../../');
+const stripTsx = fs.readFileSync(path.join(root, 'webview', 'dispatch', 'strip.tsx'), 'utf8');
+const stripCss = fs.readFileSync(path.join(root, 'webview', 'dispatch', 'strip.css'), 'utf8');
 
-function stripButtons(): { command: string; title: string; ariaLabel: string; icon: string }[] {
-  const re = /<button type="button" data-command="([^"]+)" title="([^"]+)" aria-label="([^"]+)"><span class="codicon codicon-([^ "]+)"/g;
-  return [...stripHtml().matchAll(re)].map((m) => ({ command: m[1], title: m[2], ariaLabel: m[3], icon: m[4] }));
-}
+/** The open-panel row is rendered from VIEW_ENTRIES by strip.tsx, so the page source must do exactly that. */
+const rowSource = /function ViewButtons\(\)[\s\S]*?\n}\n/.exec(stripTsx)?.[0] ?? '';
 
-suite('Views strip entry points', () => {
+suite('Views row (Dispatch sidebar view) entry points', () => {
   test('there is at least one open command to check', () => {
     assert.ok(openCommands.length >= 4, openCommands.join(', '));
   });
@@ -41,44 +43,49 @@ suite('Views strip entry points', () => {
     assert.deepStrictEqual(stale, [], `VIEW_ENTRIES items with no contributed command: ${stale.join(', ')}`);
   });
 
-  test('every contributed open command has an icon button in the strip', () => {
-    const buttons = stripButtons();
-    const missing = openCommands.filter((c) => !buttons.some((b) => b.command === c));
-    assert.deepStrictEqual(missing, [], `no sidebar button for: ${missing.join(', ')}`);
+  test('the row is rendered from VIEW_ENTRIES: an icon button each, full name as hover text and accessible name', () => {
+    assert.ok(rowSource.includes('VIEW_ENTRIES.map'), 'one button per VIEW_ENTRIES item, so every contributed open command has one');
+    assert.match(rowSource, /<button type="button"[^>]*title=\{e\.label\}[^>]*aria-label=\{e\.label\}/s);
+    assert.match(rowSource, /codicon-\$\{e\.icon\}/);
+    assert.match(rowSource, /role="toolbar"/);
+    assert.match(rowSource, /postMessage\(\{ type: 'open', command: e\.command \}\)/);
   });
 
-  test('the strip is exactly VIEW_ENTRIES, in order: an icon, the full name as hover text and accessible name', () => {
-    assert.deepStrictEqual(
-      stripButtons(),
-      VIEW_ENTRIES.map((e) => ({ command: e.command, title: e.label, ariaLabel: e.label, icon: e.icon })),
-    );
+  test('the row is the first thing on every state of the Dispatch page', () => {
+    const pages = stripTsx.split('<div class="strip-page">').slice(1);
+    assert.strictEqual(pages.length, 3);
+    for (const p of pages) {
+      assert.ok(p.trimStart().startsWith('<ViewButtons />'), p.slice(0, 60));
+    }
   });
 
-  test('the strip is native buttons with no visible text, so it is keyboard-operable and theme-coloured', () => {
-    const html = stripHtml();
-    assert.strictEqual((html.match(/<button /g) ?? []).length, VIEW_ENTRIES.length);
-    assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(html.replace(/nonce-[0-9a-f]+/g, '')), 'colours come from --vscode-* variables');
-    assert.ok(/var\(--vscode-focusBorder\)/.test(html), 'a visible keyboard focus ring');
+  test('the row is native buttons with no visible text, theme-coloured, with a visible keyboard focus ring', () => {
+    assert.ok(!/<button[^>]*>\s*[A-Za-z]/.test(rowSource.replace(/=>/g, '')), 'no visible text');
+    const css = /\.view-button\s*\{[^}]*\}/.exec(stripCss)?.[0] ?? '';
+    assert.match(css, /var\(--vscode-button-secondaryBackground\)/);
+    assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(css), 'colours come from --vscode-* variables');
+    assert.match(stripCss, /button:focus-visible\s*\{[^}]*var\(--vscode-focusBorder\)/);
   });
 
-  test('the strip runs a VIEW_ENTRIES command and nothing else', async () => {
+  test('the Dispatch view runs a VIEW_ENTRIES command and nothing else', async () => {
     const run: string[] = [];
     const orig = vscode.commands.executeCommand;
     (vscode.commands as { executeCommand: unknown }).executeCommand = async (c: string) => void run.push(c);
     try {
-      const p = new ViewsStripProvider(vscode.Uri.file('/'));
+      const p = new DispatchStripProvider({ store: { onDidChange: () => ({ dispose: () => undefined }) } as unknown as DispatchStore, extensionUri: vscode.Uri.file('/') } as never);
       await p.handleMessage({ type: 'open', command: 'beadweaver.openDispatch' });
       await p.handleMessage({ type: 'open', command: 'workbench.action.quit' });
       await p.handleMessage({ type: 'other', command: 'beadweaver.openPlanner' });
+      p.dispose();
     } finally {
       (vscode.commands as { executeCommand: unknown }).executeCommand = orig;
     }
     assert.deepStrictEqual(run, ['beadweaver.openDispatch']);
   });
 
-  test('the Views strip is the first view of the Beadweaver container, and a webview', () => {
-    assert.strictEqual(manifest.contributes.views.beadweaver[0].id, VIEWS_VIEW_ID);
-    assert.strictEqual((manifest.contributes.views.beadweaver[0] as { type?: string }).type, 'webview');
+  test('there is no separate Views section: beadweaver.views is not contributed', () => {
+    assert.ok(!manifest.contributes.views.beadweaver.some((v) => v.id === 'beadweaver.views'));
+    assert.ok(manifest.contributes.views.beadweaver.some((v) => v.id === 'beadweaver.dispatchStrip'));
   });
 
   test('every Beadweaver view lists every open command in its overflow menu', () => {

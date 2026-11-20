@@ -6,6 +6,7 @@ import { modelReader, stateDigestFor, stateModelUpdate, stateUnchanged } from '.
 import { DispatchStore } from '../dispatch/store';
 import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
+import { VIEW_ENTRIES } from './viewsTree';
 import { messageFor } from './backendMessages';
 import { PostGate } from './postGate';
 import { AskSource } from './dispatchTrees';
@@ -121,6 +122,12 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
       this.ready = true;
       this.gate.reset();
       this.post();
+    } else if (type === 'open') {
+      // The open-panel row (bw-zatx): only a VIEW_ENTRIES command runs, whatever the page sends.
+      const command = (message as { command?: unknown }).command;
+      if (VIEW_ENTRIES.some((e) => e.command === command)) {
+        await vscode.commands.executeCommand(command as string);
+      }
     } else if (type === 'search') {
       // The search box (bw-fffn): the page sends the pasted text; the host decides what it finds and opens.
       const text = (message as { text?: unknown }).text;

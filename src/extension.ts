@@ -135,7 +135,6 @@ import { webviewErrors } from './views/webviewErrors';
 import { PlannerPanel } from './views/plannerPanel';
 import { PlanningPanel } from './views/planningPanel';
 import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPanelState } from './views/panelState';
-import { VIEWS_VIEW_ID, ViewsStripProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
@@ -2042,7 +2041,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const treeModelContent = () => stateDigestFor(treeModelReader(() => store.model, pendingActions));
   const activeBeadsObserved = new LatencyTreeProvider<Parameters<typeof activeBeadsProvider.getTreeItem>[0], vscode.TreeItem>(activeBeadsProvider, actionLatency, 'activeBeads', treeRowDigest(() => store.model, pendingActions), treeModelContent);
   const activeBeadsView = vscode.window.createTreeView<Parameters<typeof activeBeadsProvider.getTreeItem>[0]>(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsObserved });
-  const viewsView = vscode.window.registerWebviewViewProvider(VIEWS_VIEW_ID, new ViewsStripProvider(context.extensionUri));
   const epicsProvider = epicsTree(store, pendingActions, context.workspaceState, cityAsks);
   const epicsObserved = new LatencyTreeProvider<Parameters<typeof epicsProvider.getTreeItem>[0], vscode.TreeItem>(epicsProvider, actionLatency, 'epics', treeRowDigest(() => store.model, pendingActions), treeModelContent);
   const epicsView = vscode.window.createTreeView<Parameters<typeof epicsProvider.getTreeItem>[0]>(EPICS_VIEW_ID, { treeDataProvider: epicsObserved });
@@ -2261,7 +2259,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { dispose: () => watching.dispose() },
     store,
     epicsProvider,
-    viewsView,
     epicsView,
     activeBeadsView.onDidChangeSelection((e) => {
       const id = selectedId(e.selection[0]);

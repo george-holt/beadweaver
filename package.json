@@ -44,11 +44,6 @@
     "views": {
       "beadweaver": [
         {
-          "id": "beadweaver.views",
-          "name": "Views",
-          "type": "webview"
-        },
-        {
           "id": "beadweaver.dispatchStrip",
           "name": "Dispatch",
           "type": "webview"

@@ -37,7 +37,7 @@ suite('Beadweaver extension', () => {
 
   test('contributes the Views tree, the Dispatch strip, Active Beads and All Issues trees, and no Queue tab command', () => {
     const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
-    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.views', 'beadweaver.dispatchStrip', 'beadweaver.activeBeads', 'beadweaver.epics', 'beadweaver.backgroundRuns']);
+    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.dispatchStrip', 'beadweaver.activeBeads', 'beadweaver.epics', 'beadweaver.backgroundRuns']);
     assert.strictEqual(contributes.views.beadweaver.find((v: { id: string }) => v.id === 'beadweaver.activeBeads').name, 'Active Beads');
     assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
   });

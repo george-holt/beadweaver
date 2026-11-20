@@ -442,21 +442,23 @@ longer builds a separate review document, it opens/focuses this same panel.
 
 ## Views icon strip and entry points (bw-bjxn, bw-ztnw)
 
-Built: a *Views* section at the top of the Beadweaver container ([viewsTree.ts](../../src/views/viewsTree.ts)),
+Built: the top row of the *Dispatch* sidebar view (`beadweaver.dispatchStrip`, [strip.tsx](../../webview/dispatch/strip.tsx)),
 a horizontal strip of **icon buttons**, one per panel (Dispatch, Slot Planner, Planning, Issues List), each
 running its `beadweaver.open*` command; the full name is the hover text (`title`) and the accessible name
-(`aria-label`). It is a small webview view (`beadweaver.views`, `type: webview`) of native `<button>`s coloured
-only with `--vscode-button-secondary*` variables, so it follows the theme (light, dark, high contrast), takes
-keyboard focus (visible `--vscode-focusBorder` ring) and wraps if the sidebar is narrow. The page posts
-`{type:'open', command}` and the host runs it only if it is a `VIEW_ENTRIES` command. A first attempt used
-`viewsWelcome` link buttons, but those stack full-width and cannot be icons with hover text. `VIEW_ENTRIES` stays
-the single list the test checks. The same commands are in the overflow (`...`) menu of every
+(`aria-label`). They are native `<button>`s coloured
+only with `--vscode-button-secondary*` variables, so they follow the theme (light, dark, high contrast), take
+keyboard focus (visible `--vscode-focusBorder` ring) and wrap if the sidebar is narrow. The page posts
+`{type:'open', command}` and the host ([dispatchStrip.ts](../../src/views/dispatchStrip.ts)) runs it only if it is a
+`VIEW_ENTRIES` command. A first attempt used `viewsWelcome` link buttons, but those stack full-width and cannot be
+icons with hover text. `VIEW_ENTRIES` ([viewsTree.ts](../../src/views/viewsTree.ts)) stays the single list the test checks.
+**Why not its own section (bw-zatx):** the buttons were first a separate *Views* webview view, but VS Code holds a view
+body at least about 120px tall and an extension cannot size a view to its content, so one 40px row took 120px of sidebar. The same commands are in the overflow (`...`) menu of every
 Beadweaver view: one `view/title` entry each with `when: view =~ /^beadweaver\./`, group `views@N`
 (outside `navigation`), so a view added later inherits them.
 
 **Rule: every view needs a sidebar entry point.** A panel opened only from the palette or from one
 view's title bar is not discoverable. A new `beadweaver.open*` command (other than `openBead`, which
-takes an id) must be added to `VIEW_ENTRIES`, to the strip (which renders from it) and to the overflow menus.
+takes an id) must be added to `VIEW_ENTRIES`, to the Dispatch view's row (which renders from it) and to the overflow menus.
 [viewsTree.test.ts](../../src/test/suite/views/viewsTree.test.ts) reads package.json and fails when a
 contributed open command is missing from any of them. A retired view drops out with its command.
 

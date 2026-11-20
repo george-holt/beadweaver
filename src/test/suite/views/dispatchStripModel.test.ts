@@ -166,9 +166,10 @@ suite('the sidebar strip: no Open button (bw-qenv)', () => {
   const root = path.resolve(__dirname, '..', '..', '..', '..');
   const read = (...parts: string[]) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 
-  test('strip.tsx renders no buttons row and posts nothing but `ready`; its CSS keeps no .buttons or .secondary rule', () => {
+  test('strip.tsx renders no text-button row and posts only `ready`, `search` and the open-panel icons (bw-zatx); its CSS keeps no .buttons or .secondary rule', () => {
     const text = read('webview', 'dispatch', 'strip.tsx');
-    assert.doesNotMatch(text, /type: 'open'/);
+    // `open` is posted only by the icon row, with a VIEW_ENTRIES command, never with a bead id or a literal command.
+    assert.deepStrictEqual(text.match(/type: 'open'[^}]*/g), ["type: 'open', command: e.command "]);
     assert.doesNotMatch(text, /class="buttons"|class="secondary"/);
     assert.doesNotMatch(read('webview', 'dispatch', 'strip.css'), /^\.buttons|^button\.secondary/m);
   });

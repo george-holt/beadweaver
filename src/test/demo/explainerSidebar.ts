@@ -1,5 +1,5 @@
 /**
- * The Beadweaver sidebar as the explainer film's takes show it (George, 2026-10-29): Views, All Beads and Background Runs collapsed,
+ * The Beadweaver sidebar as the explainer film's takes show it (George, 2026-10-29): All Beads and Background Runs collapsed (the Views section is gone, bw-zatx; its buttons are the Dispatch view's top row),
  * so Active Beads has the room to show every row; and the Dispatch view sized to end just under its Week meter, with
  * its button row hidden, so it shows the epic bar and both capacity meters (set by BW_DEMO_CAPACITY,
  * src/dispatch/demoCapacity.ts) whole and nothing to click. The size is measured once both meters have drawn their
@@ -17,7 +17,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * The sections collapsed; every other Beadweaver section is left open. Background Runs (bw-knft, user 2026-11-19): open,
  * it crowded Active Beads and hid some of its rows. Film only; the product's sidebar defaults are unchanged.
  */
-const COLLAPSED = ['Views', 'All Beads', 'Background Runs'];
+const COLLAPSED = ['All Beads', 'Background Runs'];
 /** Pixels kept under the Dispatch view's last meter, so the section's edge does not graze it. */
 const MARGIN = 8;
 /**
@@ -27,7 +27,7 @@ const MARGIN = 8;
  * them. Returns whether a drawn row is hidden (true when none is drawn yet: an empty store shows none).
  */
 const HIDE_BUTTONS = `(() => {
-  const hide = () => { for (const e of document.querySelectorAll('.strip-page .buttons, .strip-page .sling-failed')) e.style.setProperty('display', 'none', 'important'); };
+  const hide = () => { for (const e of document.querySelectorAll('.strip-page .buttons, .strip-page .sling-failed, .strip-page .view-buttons')) e.style.setProperty('display', 'none', 'important'); };
   hide();
   // Sized to fit its meters (layoutSidebar), the view has nothing to scroll to: no scrollbar drawn beside them.
   for (const e of [document.documentElement, document.body]) e.style.setProperty('overflow', 'hidden', 'important');
@@ -87,7 +87,7 @@ export async function layoutSidebar(): Promise<{ collapsed: string[]; dispatchBo
   const overflow = (): Promise<number> =>
     inWebview<number>(
       strip,
-      `(() => { const page = document.querySelector('.strip-page'); const parts = [...page.children].filter((e) => !e.matches('.buttons, .sling-failed, .sr-only') && e.offsetParent); return Math.max(...parts.map((e) => e.getBoundingClientRect().bottom)) - window.innerHeight; })()`,
+      `(() => { const page = document.querySelector('.strip-page'); const parts = [...page.children].filter((e) => !e.matches('.buttons, .sling-failed, .view-buttons, .sr-only') && e.offsetParent); return Math.max(...parts.map((e) => e.getBoundingClientRect().bottom)) - window.innerHeight; })()`,
     );
   const pane = paneOf('Dispatch');
   const body = (): Promise<{ body: number; bottom: number; left: number; width: number } | null> =>
