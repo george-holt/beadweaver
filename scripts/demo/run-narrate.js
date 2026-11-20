@@ -296,11 +296,17 @@ function latestTake(demoDir) {
 /**
  * Where a run's clips go and what they are mixed onto: the given (or latest) take's narration/ and its
  * recording.mp4; or, for a demo with no take-N yet (the script voiced before any filming, bw-dbjw.7),
- * <demo>/narration/ and no video, so the run renders and reports but does not mix.
+ * <demo>/narration/ and no video, so the run renders and reports but does not mix. The same holds when
+ * no take-N has a recording.mp4 (bw-hdqt): those takes are not screen recordings to mix onto but
+ * something else, e.g. the explainer's assembled films (take-N/film.mp4), whose assembler reads its
+ * clips from <demo>/narration/ (explainer/align.js voicedBeats). An explicit --take stays strict.
  */
 function narrationTarget(demoDir, takeArg) {
-  const hasTake = fs.existsSync(demoDir) && fs.readdirSync(demoDir, { withFileTypes: true }).some((e) => e.isDirectory() && /^take-\d+$/.test(e.name));
-  if (takeArg == null && !hasTake) return { narrationDir: path.join(demoDir, 'narration'), videoPath: null };
+  const takes = fs.existsSync(demoDir)
+    ? fs.readdirSync(demoDir, { withFileTypes: true }).filter((e) => e.isDirectory() && /^take-\d+$/.test(e.name))
+    : [];
+  const anyRecording = takes.some((e) => fs.existsSync(path.join(demoDir, e.name, 'recording.mp4')));
+  if (takeArg == null && !anyRecording) return { narrationDir: path.join(demoDir, 'narration'), videoPath: null };
   const takeDir = path.join(demoDir, `take-${takeArg ?? latestTake(demoDir)}`);
   const videoPath = path.join(takeDir, 'recording.mp4');
   if (!fs.existsSync(videoPath)) throw new Error(`no recording.mp4 in ${takeDir}; this take has not been captured yet`);

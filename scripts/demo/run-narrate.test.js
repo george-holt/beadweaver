@@ -430,6 +430,28 @@ test('narrationTarget picks the latest take and its recording when one exists', 
   }
 });
 
+test('narrationTarget with take-N folders but no recording.mp4 in any (the explainer\'s films): clips go to <demo>/narration, nothing mixed (bw-hdqt)', () => {
+  const dir = tmpDemo();
+  try {
+    for (const n of [1, 12]) fs.mkdirSync(path.join(dir, `take-${n}`));
+    fs.writeFileSync(path.join(dir, 'take-12', 'film.mp4'), '');
+    assert.deepStrictEqual(narrate.narrationTarget(dir, null), { narrationDir: path.join(dir, 'narration'), videoPath: null });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('narrationTarget refuses a latest take not yet captured when earlier takes are recordings (bw-hdqt)', () => {
+  const dir = tmpDemo();
+  try {
+    for (const n of [1, 2]) fs.mkdirSync(path.join(dir, `take-${n}`));
+    fs.writeFileSync(path.join(dir, 'take-1', 'recording.mp4'), '');
+    assert.throws(() => narrate.narrationTarget(dir, null), /no recording\.mp4 in .*take-2/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('narrationTarget still refuses a take that has not been captured', () => {
   const dir = tmpDemo();
   try {

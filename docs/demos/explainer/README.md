@@ -18,8 +18,9 @@ npm run demo:narrate -- explainer
 author's own file and 50 MB. What the repo keeps is derived from it and records its sha256:
 [guide-words.json](guide-words.json) (faster-whisper's word timings, so a rerun on the same take
 skips transcription) and [voiceover.json](voiceover.json) (each beat's span in the take). Not
-`take-N/`: that is where a filmed take goes, and `npm run demo:narrate` requires a
-`recording.mp4` in any `take-N/` it finds.
+`take-N/`: that is where a filmed take goes. `npm run demo:narrate -- explainer` writes its clips to
+[narration/](narration/), never into a take, because no explainer take has a `recording.mp4`
+(bw-hdqt).
 
 ## How the pauses become marks (`scripts/demo/guide-read.js`)
 

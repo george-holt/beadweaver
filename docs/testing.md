@@ -1917,8 +1917,10 @@ beat's start). `recording.mp4` itself is never modified — takes are never over
 re-narrated take is always a second file next to the first. The runner's own voice is `af_heart` unless
 the script sets a `voice:` line near its top, or `--voice` overrides it for auditioning. A demo with no
 take yet (the script voiced before any filming, bw-dbjw.7) renders and reports into
-`docs/demos/<demo>/narration/` instead and mixes nothing; `--take <n>` still requires that take's
-`recording.mp4`.
+`docs/demos/<demo>/narration/` instead and mixes nothing, and so does a demo whose `take-N/` folders
+hold no `recording.mp4` at all: the explainer's takes are assembled films (`film.mp4`), and its assembler
+reads its clips from `<demo>/narration/` (bw-hdqt). If any take has a `recording.mp4`, the latest take
+must have one too; `--take <n>` always requires that take's `recording.mp4`.
 
 **Pauses.** A `(beat)` in a narration line (`*(beat)*` in markdown) is held silence, 1.5s
 (`BEAT_PAUSE_SECONDS`), not a spoken word; `(beat 0.4)` holds 0.4s (any positive number of seconds;
