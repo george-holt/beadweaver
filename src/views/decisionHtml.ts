@@ -119,6 +119,10 @@ const STYLE = `
   .ac-head { display: flex; gap: 8px; align-items: baseline; }
   .ac-n { color: var(--vscode-descriptionForeground); }
   .ac-text { flex: 1; font-weight: var(--fw-semibold); }
+  .ac-checked { margin: 2px 0 4px 28px; }
+  .ac-judge { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; margin: 4px 0; }
+  .ac-yesno { flex: 1; }
+  .ac-yesno p { margin: 2px 0; }
   .status.review { color: var(--vscode-charts-yellow); }
   .points { margin: 4px 0; padding-left: 20px; }
   .check code, .runs code { font-family: var(--vscode-editor-font-family); }
@@ -393,6 +397,34 @@ function mediaHtml(media: string[], mediaFor: DecisionData['mediaFor']): string 
     .join('');
 }
 
+/** A criterion line split the way criteria-language.md writes it (bw-cwtp.6): the claim (or [review] question), then
+ * " Checked by: ..." for a plain claim, or " Yes if ..." and " No if ..." for a [review] question. A line with none of
+ * these has only `claim`, so older criteria render as before. */
+export function splitCriterion(text: string, review: boolean): { claim: string; checkedBy?: string; yesIf?: string; noIf?: string } {
+  const body = review ? text.replace(/^\s*\[review\]\s*/i, '') : text;
+  const checked = /\s+Checked by:\s*/.exec(body);
+  if (checked) {
+    return { claim: body.slice(0, checked.index).trim(), checkedBy: body.slice(checked.index + checked[0].length).trim() };
+  }
+  if (review) {
+    const yes = /\s+Yes if\s+/.exec(body);
+    const no = /\s+No if\s+/.exec(body);
+    if (yes || no) {
+      const claimEnd = Math.min(...[yes, no].filter((m): m is RegExpExecArray => m !== null).map((m) => m.index));
+      const part = (m: RegExpExecArray | null, other: RegExpExecArray | null): string | undefined => {
+        if (!m) {
+          return undefined;
+        }
+        const start = m.index + m[0].length;
+        const end = other && other.index > m.index ? other.index : body.length;
+        return body.slice(start, end).trim();
+      };
+      return { claim: body.slice(0, claimEnd).trim(), yesIf: part(yes, no), noIf: part(no, yes) };
+    }
+  }
+  return { claim: text };
+}
+
 /** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
 function criteriaSection(rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
@@ -408,9 +440,16 @@ function criteriaSection(rows: CriterionRow[], kind: DecisionKind, paths: PathCh
         : r.evidence
           ? `<p class="evidence">${linked(r.evidence)}</p>`
           : '';
+      const parts = splitCriterion(r.text, r.review);
+      const judge =
+        parts.yesIf !== undefined || parts.noIf !== undefined
+          ? `<div class="ac-judge"><div class="ac-yesno">${parts.yesIf !== undefined ? `<p class="yes-if"><strong>Yes if</strong> ${esc(parts.yesIf)}</p>` : ''}${parts.noIf !== undefined ? `<p class="no-if"><strong>No if</strong> ${esc(parts.noIf)}</p>` : ''}</div>${checkbox}</div>`
+          : '';
+      const head = judge ? `${statusHtml(r)}` : `${statusHtml(r)}${checkbox}`;
+      const checkedBy = parts.checkedBy !== undefined ? `<p class="ac-checked muted"><small>Checked by: ${esc(parts.checkedBy)}</small></p>` : '';
       return `<div class="ac-card${r.review ? ' review-row' : ''}">
-<div class="ac-head"><span class="ac-n">#${esc(r.n)}${r.review ? ' [review]' : ''}</span><span class="ac-text">${esc(r.text)}</span>${statusHtml(r)}${checkbox}</div>
-${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs)}${mediaHtml(r.media, mediaFor)}
+<div class="ac-head"><span class="ac-n">#${esc(r.n)}${r.review ? ' [review]' : ''}</span><span class="ac-text">${esc(parts.claim)}</span>${head}</div>
+${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs)}${mediaHtml(r.media, mediaFor)}
 </div><!-- /ac-card -->`;
     })
     .join('\n');

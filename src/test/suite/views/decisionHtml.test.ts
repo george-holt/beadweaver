@@ -441,3 +441,31 @@ suite('decision screen shows the handoff summary and text (bw-ydyz)', () => {
     }
   });
 });
+
+suite('decision screen criterion layout (bw-cwtp.6)', () => {
+  const render = (criteria: string): string =>
+    renderDecisionPanel({ kind: 'ready', issue: issue('bw-c', { acceptanceCriteria: criteria }), demoMedia: [] }, undefined);
+
+  test('AC1: the claim is the prominent text and the Checked by part is smaller beneath it', () => {
+    const html = render('1. A user sees the claim first. Checked by: a decisionHtml unit test.');
+    assert.ok(html.includes('<span class="ac-text">A user sees the claim first.</span>'), 'claim alone in ac-text');
+    assert.ok(html.includes('<p class="ac-checked muted"><small>Checked by: a decisionHtml unit test.</small></p>'), 'check smaller beneath');
+    assert.ok(html.indexOf('ac-text">A user') < html.indexOf('ac-checked muted'), 'claim before check');
+  });
+
+  test('AC2: a [review] criterion shows its question, Yes if and No if beside the checkbox', () => {
+    const html = render('1. [review] Does the layout read well? Yes if the claim leads. No if the check leads.');
+    assert.ok(html.includes('<span class="ac-text">Does the layout read well?</span>'), 'question');
+    assert.ok(html.includes('<strong>Yes if</strong> the claim leads.'), 'yes if');
+    assert.ok(html.includes('<strong>No if</strong> the check leads.'), 'no if');
+    const judge = /<div class="ac-judge">[\s\S]*?<!-- \/ac-card -->/.exec(html)?.[0] ?? '';
+    assert.ok(judge.includes('Yes if') && judge.includes('class="unsat"'), 'yes/no and checkbox share one row');
+  });
+
+  test('AC3: a criterion with no Checked by renders as one text, as before', () => {
+    const html = render('1. it works\n2. [review] looks right');
+    assert.ok(html.includes('<span class="ac-text">it works</span>'));
+    assert.ok(html.includes('<span class="ac-text">[review] looks right</span>'));
+    assert.ok(!html.includes('<p class="ac-checked') && !html.includes('<div class="ac-judge"'), 'no markup for the new parts (the stylesheet names the classes)');
+  });
+});
