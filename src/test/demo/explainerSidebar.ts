@@ -1,5 +1,5 @@
 /**
- * The Beadweaver sidebar as the explainer film's takes show it (George, 2026-10-29): Views and All Issues collapsed,
+ * The Beadweaver sidebar as the explainer film's takes show it (George, 2026-10-29): Views, All Beads and Background Runs collapsed,
  * so Active Beads has the room to show every row; and the Dispatch view sized to end just under its Week meter, with
  * its button row hidden, so it shows the epic bar and both capacity meters (set by BW_DEMO_CAPACITY,
  * src/dispatch/demoCapacity.ts) whole and nothing to click. The size is measured once both meters have drawn their
@@ -13,8 +13,11 @@ import { inPage, inWebview, targets, until, type Target } from './promoUi';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The sections collapsed; every other Beadweaver section is left open. */
-const COLLAPSED = ['Views', 'All Beads'];
+/**
+ * The sections collapsed; every other Beadweaver section is left open. Background Runs (bw-knft, user 2026-11-19): open,
+ * it crowded Active Beads and hid some of its rows. Film only; the product's sidebar defaults are unchanged.
+ */
+const COLLAPSED = ['Views', 'All Beads', 'Background Runs'];
 /** Pixels kept under the Dispatch view's last meter, so the section's edge does not graze it. */
 const MARGIN = 8;
 /**
