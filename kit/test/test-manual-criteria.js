@@ -61,8 +61,9 @@ test('manualCriteria reads the tag at the start of a criterion, after a list mar
 // bw-xgfc AC1: a tagged criterion needs no confirmation; the person reviews it at the end.
 for (const tag of ['[review]', '[after-merge]']) {
   test(`bw-xgfc AC1: create and update with a ${tag} criterion are allowed with no prior confirmation`, () => {
-    assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. a\n2. ${tag} look at it"`, { session: 'sess-free' })));
-    assert.ok(!denied(runGuard(`bd update bw-free --acceptance "1. ${tag} look at it"`, { session: 'sess-free' })));
+    const crit = tag === '[review]' ? `${tag} Is it clear? Yes if it reads well. No if it does not.` : `${tag} look at it`;
+    assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. a\n2. ${crit}"`, { session: 'sess-free' })));
+    assert.ok(!denied(runGuard(`bd update bw-free --acceptance "1. ${crit}"`, { session: 'sess-free' })));
   });
 }
 
@@ -103,7 +104,69 @@ test('a normal criterion that names a command is allowed (AC2)', () => {
 });
 
 test('a tagged criterion is not re-judged by the wording heuristic', () => {
-  assert.ok(!denied(runGuard('bd update bw-tagd --acceptance "1. [review] a human judges the screenshot"')));
+  assert.ok(!denied(runGuard('bd update bw-tagd --acceptance "1. [review] Does a human judge the screenshot as clear? Yes if it is. No if not."')));
+});
+
+// bw-cwtp.5 AC1: a [review] criterion needs a question and a "Yes if".
+const BAD_REVIEW = {
+  'no question': '[review] The banner reads as a warning. Yes if it says what to do. No if it names a code.',
+  'no Yes if': '[review] Does the banner read as a warning? It should say what to do.',
+  'neither': '[review] Looks right',
+};
+for (const [name, text] of Object.entries(BAD_REVIEW)) {
+  test(`bw-cwtp.5 AC1: a [review] criterion with ${name} is refused, with the expected shape in the message`, () => {
+    for (const cmd of [`bd create --title=x ${ID} --acceptance "1. ${text}"`, `bd update bw-abcd --acceptance "${text}"`]) {
+      const o = runGuard(cmd);
+      assert.ok(denied(o), cmd);
+      assert.match(reason(o), /create-guard\/review-shape/);
+      assert.match(reason(o), /\[review\] <yes\/no question>\? Yes if <what yes looks like>\. No if <what no looks like>\./);
+    }
+  });
+}
+
+test('bw-cwtp.5 AC1: a well-formed [review] criterion is allowed and a non-review criterion needs no question', () => {
+  const ok = '[review] Does the banner read as a warning? Yes if it says what to do. No if it only names a code.';
+  assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. ${ok}"`)));
+  assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. [after-merge] the badge shows after merge"`)));
+});
+
+// bw-cwtp.5 AC2: hard-to-read claims warn, and the create goes ahead.
+const context = (o) => (o && o.hookSpecificOutput && o.hookSpecificOutput.additionalContext) || '';
+const LONG = 'A parked merge shows a banner that names the reason the merge was parked and tells the person what to do next so that they can fix it quickly without asking anyone for help.';
+test('bw-cwtp.5 AC2: a claim over about 25 words warns (create goes ahead); the Checked by part is not counted', () => {
+  const o = runGuard(`bd create --title=x ${ID} --acceptance "1. ${LONG} Checked by: a test."`);
+  assert.ok(!denied(o));
+  assert.match(context(o), /create-guard\/hard-to-read-claim/);
+  assert.match(context(o), /words/);
+  const short = runGuard(`bd create --title=x ${ID} --acceptance "1. A parked merge shows a banner. Checked by: ${LONG}"`);
+  assert.strictEqual(context(short), '');
+});
+
+test('bw-cwtp.5 AC2: a claim naming a file path or code identifier warns, on create and update; after Checked by it does not', () => {
+  for (const claim of ['The list is built by src/views/list.ts.', 'The list is built by `buildList`.', 'The row calls render_row on load.', 'The list uses buildList too.']) {
+    for (const cmd of [`bd create --title=x ${ID} --acceptance "1. ${claim} Checked by: a test."`, `bd update bw-abcd --acceptance "${claim}"`]) {
+      const o = runGuard(cmd);
+      assert.ok(!denied(o), cmd);
+      assert.match(context(o), /create-guard\/hard-to-read-claim/, cmd);
+    }
+  }
+  assert.strictEqual(context(runGuard(`bd create --title=x ${ID} --acceptance "1. The list shows every bead. Checked by: src/views/list.test.ts and \`buildList\`."`)), '');
+});
+
+test('bw-cwtp.5 AC2: a [review] criterion is not warned about wording, and a non-bw repo gets no warning', () => {
+  const rv = '[review] Does the banner in src/views/x.ts read as a warning to a person who has never seen it before today? Yes if it says what to do next. No if it only names an error code.';
+  assert.strictEqual(context(runGuard(`bd create --title=x ${ID} --acceptance "1. ${rv}"`)), '');
+  assert.strictEqual(context(runGuard(`bd create --title=x ${ID} --acceptance "1. ${LONG}"`, { cwd: PLAIN })), '');
+});
+
+// bw-cwtp.5 AC3: a "Checked by" criterion is one criterion for verify and handoff.
+test('bw-cwtp.5 AC3: a criterion with a Checked by part is one criterion in the kit and handoff criteriaOf', () => {
+  const claim = 'A parked merge shows a banner. Checked by: `npm test` exit 0; decisionHtml.test.ts.';
+  const { criteriaOf } = require(path.join(HOOKS_DIR, 'lib', 'manual-criteria'));
+  assert.deepStrictEqual(criteriaOf(claim), [claim]);
+  assert.deepStrictEqual(criteriaOf(`${claim}\n- Second. Checked by: x.`),[claim, 'Second. Checked by: x.']);
+  const handoff = require(path.resolve(__dirname, '..', '..', 'scripts', 'dispatch', 'handoff.js'));
+  assert.deepStrictEqual(handoff.criteriaOf(claim), [claim]);
 });
 
 test('--acceptance-file is read when it exists; a shell expansion and a non-bw repo are not judged', () => {

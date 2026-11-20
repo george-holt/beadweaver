@@ -58,8 +58,21 @@ claim then " Checked by:", the `[review]` question template with a worked before
 `ac_evidence`) and `kit/commands/bead.md` (the same format, plus the rule that on claim a criterion failing the rubric is
 rewritten before work starts). The rules every bead meets (no new failures compared with main, kit reinstalled, spec page
 updated) are stated once in the done section of `kit/POLICY.md`, so criteria no longer restate them. The decision is in
-`docs/decisions.md` ("Acceptance criteria are written for the human reader first"). The create guard's enforcement of the
-`[review]` shape is bw-cwtp.5.
+`docs/decisions.md` ("Acceptance criteria are written for the human reader first").
+
+## Where the create guard enforces it (bw-cwtp.5)
+
+`kit/hooks/bd-create-guard.js` reads the `--acceptance` of `bd create` and `bd update` (where the repo's kit config
+says `idFormat: bw`), with the rules in `kit/hooks/lib/manual-criteria.js`:
+
+- **Refused** (`create-guard/review-shape`): a `[review]` criterion with no `?` or no "Yes if". The message shows
+  `[review] <yes/no question>? Yes if <what yes looks like>. No if <what no looks like>.`
+- **Warned, create goes ahead** (`create-guard/hard-to-read-claim`, as hook `additionalContext`): a plain
+  criterion whose claim (the part before " Checked by:") is over 25 words, names a file path or names a code
+  identifier. The path and identifier patterns are the measure's (`scripts/metrics/criteria-language.js`). A
+  `[review]` or `[after-merge]` criterion is not warned about wording.
+- A criterion with a " Checked by:" part is still one criterion: `criteriaOf` splits on lines and inline numbering
+  only (tests in `kit/test/test-manual-criteria.js` and `scripts/dispatch/handoff.test.js`).
 
 ## The measure
 

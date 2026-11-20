@@ -45,6 +45,13 @@ test('criteriaOf splits non-blank lines and strips list markers', () => {
   assert.deepStrictEqual(criteriaOf(undefined), []);
 });
 
+test('bw-cwtp.5: a criterion with a " Checked by:" part is one criterion', () => {
+  const a = 'A parked merge shows a banner. Checked by: `npm test` exit 0; decisionHtml.test.ts.';
+  const b = '[review] Is it clear? Yes if it is. No if not.';
+  assert.deepStrictEqual(criteriaOf(a), [a]);
+  assert.deepStrictEqual(criteriaOf(`${a}\n${b}`), [a, b]);
+});
+
 test('a well-formed handoff is accepted', () => {
   assert.deepStrictEqual(validateHandoff(good(), AC), []);
 });

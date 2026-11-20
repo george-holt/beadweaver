@@ -53,4 +53,32 @@ function manualCriteria(text) {
   return { tagged, untagged };
 }
 
-module.exports = { criteriaOf, manualCriteria, MANUAL_PHRASES };
+/* bw-cwtp.5: the shape of a readable criterion (docs/design/criteria-language.md). */
+
+const REVIEW_SHAPE = '[review] <yes/no question>? Yes if <what yes looks like>. No if <what no looks like>.';
+
+/** The [review] criteria with no question mark or no "Yes if": refused at creation. */
+function badReviewCriteria(text) {
+  return criteriaOf(text).filter((c) => /^\[review\]/i.test(c) && !(c.includes('?') && /\byes if\b/i.test(c)));
+}
+
+const PATH_RE = /(?:[\w.-]+\/)+[\w.-]+|\b[\w-]+\.(?:ts|tsx|js|mjs|json|jsonl|md|html|css|yml|yaml|sh)\b/;
+const IDENT_RE = /\b[a-z][a-z0-9]*[A-Z]\w*\b|\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|`[A-Za-z_][\w.]*(?:\(\))?`/;
+const MAX_CLAIM_WORDS = 25;
+
+/** The claim of a criterion: the part before " Checked by:" (the whole criterion when it has none). */
+const claimOf = (c) => c.split(/\s+Checked by:/i)[0];
+
+/** Why a plain criterion's claim is hard to read ([] when fine). A [review] criterion is a question, not judged here. */
+function claimWarnings(c) {
+  if (/^\[(review|after-merge)\]/i.test(c)) return [];
+  const claim = claimOf(c);
+  const why = [];
+  const words = claim.split(/\s+/).filter(Boolean).length;
+  if (words > MAX_CLAIM_WORDS) why.push(`it is ${words} words (aim for about ${MAX_CLAIM_WORDS})`);
+  if (PATH_RE.test(claim)) why.push('it names a file path');
+  if (IDENT_RE.test(claim.replace(new RegExp(PATH_RE.source, 'g'), ' '))) why.push('it names a code identifier');
+  return why;
+}
+
+module.exports = { criteriaOf, manualCriteria, MANUAL_PHRASES, REVIEW_SHAPE, badReviewCriteria, claimWarnings, claimOf };

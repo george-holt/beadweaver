@@ -30,7 +30,7 @@ const { isValidId, bdSegments, directoryFlag, createOf, acceptanceOf, uncontroll
 const { parseCommand } = require('./lib/shell');
 const { navTargetDir, nearestExistingDir } = require('./lib/store-guard');
 const { withRule } = require('./lib/rule-id');
-const { manualCriteria } = require('./lib/manual-criteria');
+const { manualCriteria, criteriaOf, badReviewCriteria, claimWarnings, claimOf, REVIEW_SHAPE } = require('./lib/manual-criteria');
 
 const GUARD = 'create-guard';
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
@@ -140,8 +140,40 @@ function manualViolation(invocations) {
       };
     }
     // bw-xgfc: a tagged criterion ([review] / [after-merge]) is allowed as is; it is reviewed at the end.
+    // bw-cwtp.5: but a [review] criterion must be a yes/no question with a "Yes if".
+    const bad = badReviewCriteria(text);
+    if (bad.length > 0) {
+      return {
+        rule: 'review-shape',
+        message:
+          `Denied, nothing ran: the criterion "${bad[0]}" is a [review] criterion with no question or no "Yes if". ` +
+          `A [review] criterion is judged by the user at Merge, so it asks one yes/no question and says what yes looks like. Expected shape: ${REVIEW_SHAPE}`,
+      };
+    }
   }
   return null;
+}
+
+/* bw-cwtp.5: hard-to-read claims (long, or naming a file path or code identifier) are allowed with a warning. */
+function claimWarningText(invocations) {
+  const lines = [];
+  for (const { tokens, dir } of invocations) {
+    if (readKitConfig(dir).idFormat !== 'bw') continue;
+    const a = acceptanceOf(tokens);
+    const text = a && acceptanceText(a, dir);
+    if (!text) continue;
+    for (const c of criteriaOf(text)) {
+      const why = claimWarnings(c);
+      if (why.length > 0) lines.push(`- "${claimOf(c)}": ${why.join('; ')}`);
+    }
+  }
+  if (lines.length === 0) return null;
+  return withRule(
+    'The create went ahead, but these criteria are hard for the person deciding to merge to read. State what a user sees or does in plain words, ' +
+      'and put the file, test or command after " Checked by:" (docs/design/criteria-language.md):\n' + lines.join('\n'),
+    GUARD,
+    'hard-to-read-claim',
+  );
 }
 
 function main() {
@@ -159,14 +191,20 @@ function main() {
     }
   }
   if (!v) v = manualViolation(invocations);
-  if (!v) return;
+  if (!v) {
+    const warning = claimWarningText(invocations);
+    if (warning) {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: warning } }));
+    }
+    return;
+  }
 
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason: withRule(
-        ['missing-acceptance', 'untagged-manual-criterion'].includes(v.rule) ? v.message : `${v.message} Generate an id with: node .claude/kit/hooks/bd-id.js`,
+        ['missing-acceptance', 'untagged-manual-criterion', 'review-shape'].includes(v.rule) ? v.message : `${v.message} Generate an id with: node .claude/kit/hooks/bd-id.js`,
         GUARD,
         v.rule,
       ),
