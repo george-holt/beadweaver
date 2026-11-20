@@ -632,6 +632,14 @@ suite('criteriaOf (bw-xmqt): inline numbering is several criteria', () => {
     assert.deepStrictEqual(criteriaOf('keep version 1.2 working'), ['keep version 1.2 working']);
     assert.deepStrictEqual(criteriaOf('a single unnumbered paragraph'), ['a single unnumbered paragraph']);
   });
+
+  test('bw-cwtp.1: a rewritten criterion (plain claim, " Checked by: <test>", or a [review] yes/no question) stays one line and one criterion', () => {
+    const claim = 'A parked merge shows a banner naming the reason. Checked by: decisionHtml.test.ts "parked banner".';
+    const review = '[review] Does the banner read as a warning? Yes if it says what happened and what to do. No if it only names an error code.';
+    assert.deepStrictEqual(criteriaOf(claim), [claim]);
+    assert.deepStrictEqual(criteriaOf(review), [review]);
+    assert.deepStrictEqual(criteriaOf(`${claim}\n${review}`), [claim, review]);
+  });
 });
 
 suite('decisionOf (bw-bmtp.2): one decision for every your-move bead', () => {
