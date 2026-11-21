@@ -156,7 +156,7 @@ export function registerMetricsStatus(deps: MetricsStatusDeps): vscode.Disposabl
       timer = setTimeout(render, Math.min(remaining, MAX_TIMER_MS));
       return;
     }
-    if (!text || !file) {
+    if (!text || !file || !vscode.workspace.getConfiguration('beadweaver.statusBar').get<boolean>('showMetricsItem', true)) {
       item.hide();
       return;
     }
@@ -168,9 +168,15 @@ export function registerMetricsStatus(deps: MetricsStatusDeps): vscode.Disposabl
   };
 
   const sub = deps.onDidChange(render);
+  const configSub = vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration('beadweaver.statusBar')) {
+      render();
+    }
+  });
   render();
   return new vscode.Disposable(() => {
     sub.dispose();
+    configSub.dispose();
     if (timer) {
       clearTimeout(timer);
     }

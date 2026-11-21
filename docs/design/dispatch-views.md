@@ -2235,7 +2235,10 @@ completely: `beadweaver.statusBar.showToolVersion` (the tool-version text, its t
 warning colour) and `beadweaver.statusBar.showMainBehind` (the local-main-behind text, its tooltip line and its
 warning colour). A change re-renders the item without a reload. The main-behind bar text is always
 `$(warning) N behind main`; the tooltip carries the rest: the commit count, that Update main is blocked and by
-how many changed files, and the first three paths then `and N more`. The click is unchanged. The metrics item's
+how many changed files, and the first three paths then `and N more`. The click is unchanged. **Built (bw-jaqb):**
+two more settings, default `true`, hide a whole item: `beadweaver.statusBar.showDispatchItem` (this item) and
+`beadweaver.statusBar.showMetricsItem` (the metrics item). A change applies without a reload; the Needs You badge,
+notifications and every command are unchanged while an item is hidden. The metrics item's
 snooze is in [delivery-metrics.md](delivery-metrics.md#status-bar-bw-mqwq).
 
 **Built (bw-hjrn.16): the meters moved from the status bar to the sidebar strip.** The status bar's

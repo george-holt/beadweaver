@@ -358,6 +358,11 @@ did before) or *Snooze metric alerts for Nh*. Snooze hides the item for `beadwea
 window reload keeps it. The same action is the palette command *Beadweaver: Snooze metric alerts*
 (`beadweaver.metrics.snooze`).
 
+**Hiding the item (bw-jaqb).** `beadweaver.statusBar.showMetricsItem` (default `true`) hides the whole item
+when `false`, and a change applies without a reload (the module re-renders on a `beadweaver.statusBar`
+configuration change). The snooze timer and both commands keep working while it is hidden. The dispatch item has
+the matching `beadweaver.statusBar.showDispatchItem` ([dispatch-views.md](dispatch-views.md)).
+
 `extension.ts` polls `readBreaches()` (off `BEADWEAVER_HOME`, same convention as
 `scripts/metrics/alerts.js`) every 5 minutes, the same cadence and pattern the tool-version gap
 uses — this module never schedules its own poll or file watch, so a test drives it by calling its

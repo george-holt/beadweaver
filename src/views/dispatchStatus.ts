@@ -71,7 +71,12 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     item.tooltip = `${s.tooltip}${toolTip}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}${pending > 0 ? ` ${pushPendingTooltip(pending)}` : ''}`;
     item.backgroundColor =
       s.warning || (gap?.guardrailCount ?? 0) > 0 || stuck || pending > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
-    item.show();
+    // bw-jaqb: showDispatchItem hides the whole item; the badge and notifications below are unchanged.
+    if (settings.get<boolean>('showDispatchItem', true)) {
+      item.show();
+    } else {
+      item.hide();
+    }
     // The Active Beads pane's badge (bw-hbeg AC8): the same number.
     deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} the user` } : undefined);
     raise(model);
