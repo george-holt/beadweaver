@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "width": 3840,
+  "height": 2088,
+  "clicks": [
+    {
+      "t": 0.024,
+      "rect": {
+        "x": 697,
+        "y": 203,
+        "width": 3108,
+        "height": 1812
+      },
+      "label": "Type I need to build a hello world app to illustrate the benefits of using Beadweaver. We need to start with \"hello world\", but we also need some additional features so that we can show dependencies and how work is broken down.",
+      "typed": "I need to build a hello world app to illustrate the benefits of using Beadweaver. We need to start with \"hello world\", but we also need some additional features so that we can show dependencies and how work is broken down."
+    },
+    {
+      "t": 10.978,
+      "rect": {
+        "x": 697,
+        "y": 610,
+        "width": 3108,
+        "height": 37
+      },
+      "label": "Pick Command line"
+    },
+    {
+      "t": 15,
+      "rect": {
+        "x": 697,
+        "y": 795,
+        "width": 3108,
+        "height": 37
+      },
+      "label": "Tick Greet by name"
+    },
+    {
+      "t": 15.672,
+      "rect": {
+        "x": 697,
+        "y": 832,
+        "width": 3108,
+        "height": 37
+      },
+      "label": "Tick Choose a language"
+    },
+    {
+      "t": 16.164,
+      "rect": {
+        "x": 697,
+        "y": 869,
+        "width": 3108,
+        "height": 37
+      },
+      "label": "Tick Say goodbye"
+    },
+    {
+      "t": 19.652,
+      "rect": {
+        "x": 3605,
+        "y": 87,
+        "width": 47,
+        "height": 47
+      },
+      "label": "Preview docs/spec.md"
+    },
+    {
+      "t": 28.968,
+      "rect": {
+        "x": 1713,
+        "y": 194,
+        "width": 1058,
+        "height": 1821
+      },
+      "label": "Type - a README that shows every command, for someone who has never run it, checked by a person",
+      "typed": "- a README that shows every command, for someone who has never run it, checked by a person"
+    },
+    {
+      "t": 33.028,
+      "rect": {
+        "x": 1713,
+        "y": 194,
+        "width": 1058,
+        "height": 1821
+      },
+      "label": "Type Ctrl+S",
+      "typed": "Ctrl+S"
+    },
+    {
+      "t": 35.815,
+      "rect": {
+        "x": 697,
+        "y": 166,
+        "width": 3108,
+        "height": 1849
+      },
+      "label": "Type /plan-epic from docs/spec.md",
+      "typed": "/plan-epic from docs/spec.md"
+    },
+    {
+      "t": 48.132,
+      "rect": {
+        "x": 697,
+        "y": 166,
+        "width": 3108,
+        "height": 1849
+      },
+      "label": "Type yes",
+      "typed": "yes"
+    },
+    {
+      "t": 54.385,
+      "rect": {
+        "x": 689,
+        "y": 313,
+        "width": 1944,
+        "height": 2322
+      },
+      "label": "Open demo-hello.8"
+    },
+    {
+      "t": 71.165,
+      "rect": {
+        "x": 1289,
+        "y": 30,
+        "width": 1266,
+        "height": 54
+      },
+      "label": "Type >Beadweaver: Open Dispatch",
+      "typed": ">Beadweaver: Open Dispatch"
+    },
+    {
+      "t": 72.179,
+      "rect": {
+        "x": 1287,
+        "y": 99,
+        "width": 1270,
+        "height": 48
+      },
+      "label": "Beadweaver: Open Dispatch"
+    },
+    {
+      "t": 73.242,
+      "rect": {
+        "x": 953,
+        "y": 347,
+        "width": 231,
+        "height": 60
+      },
+      "label": "Dependencies tab"
+    }
+  ]
+}

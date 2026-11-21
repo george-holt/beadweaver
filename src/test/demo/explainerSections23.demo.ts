@@ -122,16 +122,41 @@ const lowerThird = (text: string, seconds: number): Promise<boolean> =>
     return true;
   })()`);
 
-/** Rings the printed plan's last piece, the README (its heading and criteria rows) in the session's terminal; how many rows it rang. */
-const highlightReadmePiece = (): Promise<number> =>
-  inPage<number>(`(() => {
-    for (const o of document.querySelectorAll('[data-bw-highlight]')) { o.style.outline = ''; o.style.boxShadow = ''; o.style.background = ''; o.removeAttribute('data-bw-highlight'); }
-    const rows = [...document.querySelectorAll('.xterm-rows')].flatMap((r) => [...r.children]);
-    const at = rows.findLastIndex((r) => /^\\s*8\\.\\s*README shows every command/.test(r.textContent));
-    if (at < 0) return 0;
-    const ring = rows.slice(at, at + 3);
-    for (const r of ring) { r.style.boxShadow = 'inset 0 0 0 3px #e5c07b'; r.style.background = 'rgba(229, 192, 123, 0.2)'; r.setAttribute('data-bw-highlight', ''); }
-    return ring.length;
+/**
+ * Spotlights the printed plan's last piece, the README (its heading and criteria rows), in the session's terminal: every other
+ * terminal row is dimmed to 40% opacity, the piece's rows stay at full brightness, with no outline and no tint. The terminal
+ * reuses its row elements and scrolls when the read-back prints, so the piece is found by its text again every 100 ms (the
+ * timer runs until CLEAR_HIGHLIGHTS-style cleanup in `clearReadmeSpotlight`). Returns the text of the bright rows.
+ */
+const spotlightReadmePiece = (): Promise<string[]> =>
+  inPage<string[]>(`(() => {
+    const apply = () => {
+      const rows = [...document.querySelectorAll('.xterm-rows')].flatMap((r) => [...r.children]);
+      const at = rows.findLastIndex((r) => /^\\s*8\\.\\s*README shows every command/.test(r.textContent));
+      let end = at < 0 ? -1 : at + 1;
+      while (at >= 0 && end < rows.length && /^\\s+-\\s|^\\s{3,}\\S/.test(rows[end].textContent)) end++;
+      const bright = [];
+      rows.forEach((r, i) => {
+        const on = at >= 0 && i >= at && i < end;
+        r.style.opacity = at < 0 || on ? '' : '0.4';
+        if (on) bright.push(r.textContent.replace(/\\u00a0/g, ' '));
+      });
+      return bright;
+    };
+    if (window.__bwSpotlight) clearInterval(window.__bwSpotlight);
+    window.__bwSpotlight = setInterval(apply, 100);
+    return apply();
+  })()`);
+/** The bright rows as they are now, after the timer has had its turn. */
+const spotlightRows = (): Promise<string[]> =>
+  inPage<string[]>(`[...document.querySelectorAll('.xterm-rows')].flatMap((r) => [...r.children]).filter((r) => r.style.opacity !== '0.4').map((r) => r.textContent.replace(/\\u00a0/g, ' ')).filter((t) => /README shows every command|\\[review\\]|install comes first|--help/.test(t))`);
+/** Stops the spotlight and brings every terminal row back to full brightness. */
+const clearReadmeSpotlight = (): Promise<boolean> =>
+  inPage<boolean>(`(() => {
+    if (window.__bwSpotlight) clearInterval(window.__bwSpotlight);
+    window.__bwSpotlight = undefined;
+    for (const r of document.querySelectorAll('.xterm-rows > *')) r.style.opacity = '';
+    return true;
   })()`);
 
 suite('Explainer film, Intent and State: a request, questions, a spec, the user\'s line, the plan, the epic (bw-yhez, bw-zdzd.9)', function () {
@@ -301,13 +326,20 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     evidence.reviewCriterion = review.trim();
     assert.deepStrictEqual(filmBeads(), [], 'asked, not yet answered: nothing created');
     await b.cue('line');
-    evidence.readmeRows = await highlightReadmePiece();
-    assert.ok((evidence.readmeRows as number) >= 2, 'the README piece highlighted: its heading and criteria');
+    const bright = await spotlightReadmePiece();
+    evidence.readmeBright = bright;
+    assert.ok(bright.some((t) => t.includes('README shows every command')) && bright.some((t) => t.includes('[review]')), `the README piece is the bright rows: ${JSON.stringify(bright)}`);
     await b.cue('yes');
     await clicks.typed({ page: xterm }, 'yes', () => chat.sendText('yes'));
     await until(`${EPIC} and its children created`, () => [EPIC, ...CHILDREN].every((id) => beadIds().includes(id)), 60_000);
     await until('the read-back on screen', async () => (await terminalTexts()).some((t) => t.includes(`Created ${EPIC} (epic)`)), 30_000);
+    // After the read-back has scrolled the terminal, the same lines are still the bright ones.
+    await sleep(300);
+    const after = await spotlightRows();
+    evidence.readmeBrightAfterYes = after;
+    assert.ok(after.some((t) => t.includes('README shows every command')) && after.some((t) => t.includes('[review]')), `after yes the README piece is still bright: ${JSON.stringify(after)}`);
     await b.held(HOLDS.plan);
+    await clearReadmeSpotlight();
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
 
     // --- State: the README piece's bead panel -- what the building agent is told -- its criteria, then what it waits on.

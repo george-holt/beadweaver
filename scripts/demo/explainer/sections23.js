@@ -126,6 +126,22 @@ function checkClicks(out, expected = SCRIPTED_CLICKS) {
 }
 
 /**
+ * Checks `<out>/sections23.json` recorded the README piece as the bright rows, both on "including the line you just added"
+ * and after "yes" scrolled the terminal (bw-gpsr): its heading and its [review] criterion. Returns the evidence.
+ */
+function checkSpotlight(out) {
+  const evidence = JSON.parse(fs.readFileSync(path.join(out, 'sections23.json'), 'utf8'));
+  for (const key of ['readmeBright', 'readmeBrightAfterYes']) {
+    const rows = evidence[key];
+    if (!Array.isArray(rows)) throw new Error(`sections23.json has no ${key}`);
+    for (const need of ['README shows every command', '[review]']) {
+      if (!rows.some((t) => String(t).includes(need))) throw new Error(`sections23.json ${key} has no bright row with "${need}": ${JSON.stringify(rows)}`);
+    }
+  }
+  return evidence;
+}
+
+/**
  * Dale's workspace (its basic repo) with an empty store and no docs/spec.md: the scripted session writes the spec on
  * camera, and its `yes` creates this film's epic and its pieces.
  */
@@ -184,10 +200,11 @@ async function runSections23(argv) {
     fs.rmSync(stageDir, { recursive: true, force: true });
   }
   const clicks = checkClicks(out);
+  checkSpotlight(out);
   console.log(`sections 2,3: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
 module.exports = {
-  runSections23, beatHolds, beatCues, checkClicks, seedSections23, takeSettings, SCRIPTED_CLICKS, CUES, CHILDREN, README_BEAD,
+  runSections23, beatHolds, beatCues, checkClicks, checkSpotlight, seedSections23, takeSettings, SCRIPTED_CLICKS, CUES, CHILDREN, README_BEAD,
   LOWER_THIRD_SECONDS, LOWER_THIRD_TEXT,
 };

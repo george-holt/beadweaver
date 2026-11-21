@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "beats": [
+    {
+      "name": "request",
+      "t": 0.019
+    },
+    {
+      "name": "questions",
+      "t": 9.424
+    },
+    {
+      "name": "spec",
+      "t": 18.83
+    },
+    {
+      "name": "review",
+      "t": 28.935
+    },
+    {
+      "name": "plan",
+      "t": 34.877
+    },
+    {
+      "name": "state",
+      "t": 54.379
+    },
+    {
+      "name": "graph-open",
+      "t": 71.165
+    },
+    {
+      "name": "graph",
+      "t": 75.167
+    }
+  ]
+}

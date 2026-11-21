@@ -56,6 +56,22 @@ test('clicks.json is checked against clicks.js and against the number of scripte
   }
 });
 
+test('the README piece is the bright rows, on the line and after yes; a take that lost them is refused (bw-gpsr AC1)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-explainer-spot-'));
+  try {
+    const rows = ['8. README shows every command', '   - [review] someone who has never run it can follow it', '   - install comes first, in one command'];
+    const write = (doc) => fs.writeFileSync(path.join(dir, 'sections23.json'), JSON.stringify(doc));
+    write({ readmeBright: rows, readmeBrightAfterYes: rows });
+    assert.deepStrictEqual(s.checkSpotlight(dir).readmeBright, rows);
+    write({ readmeBright: rows, readmeBrightAfterYes: ['   - install comes first, in one command'] });
+    assert.throws(() => s.checkSpotlight(dir), /readmeBrightAfterYes has no bright row with "README shows every command"/);
+    write({ readmeBright: rows });
+    assert.throws(() => s.checkSpotlight(dir), /no readmeBrightAfterYes/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('every phrase the take acts on is spoken in its beat, in the order the take acts (bw-zdzd.9)', () => {
   const { cueAt } = require('./cues');
   const cues = s.beatCues();
