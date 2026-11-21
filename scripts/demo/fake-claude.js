@@ -120,7 +120,7 @@ async function run(args, p) {
   if (p.stays) {
     // Idle at the prompt until the cockpit closes the terminal on landing the bead: a stand-in that exits leaves a bare
     // shell in the worktree, which on Windows keeps the queue from removing it (bw-zdzd.5).
-    console.log(`[scripted session] ${p.argv[0]}: handed off; waiting at the prompt`);
+    require('./fake-session').sayer(process.env)(`[scripted session] ${p.argv[0]}: handed off; waiting at the prompt`);
     setInterval(() => {}, 60_000);
   }
 }

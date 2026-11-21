@@ -28,7 +28,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const { criteriaOf } = require('../dispatch/handoff');
-const { repoRoot, show, ensureWorktree, writeHandoff } = require('./fake-session');
+const { repoRoot, show, ensureWorktree, writeHandoff, isQuiet, handoffText } = require('./fake-session');
 
 function git(cwd, ...args) {
   const { spawnSync } = require('node:child_process');
@@ -82,8 +82,9 @@ function main(argv) {
   // /exit at the handoff (the session stays alive until the bead lands), so the show-session demo keeps it up longer.
   const si = argv.indexOf('--stay');
   const staySeconds = si >= 0 ? Number(argv.splice(si, 2)[1]) : 60;
+  const quiet = isQuiet(process.env);
   const say = (s) => {
-    console.log(`[scripted session] ${s}`);
+    if (!quiet) console.log(`[scripted session] ${s}`);
     if (logFile) fs.appendFileSync(logFile, `[scripted session] ${s}\n`);
   };
 
@@ -150,7 +151,7 @@ function main(argv) {
     {
       outcome: 'done',
       summary: `Scripted session committed ${rel.replace(/\\/g, '/')}; ran a routine command with no ask and had a risky one (${risky}) refused.`,
-      handoff: 'Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.',
+      handoff: handoffText(process.env),
       tests_touched: [],
       // Handoff contract 4 (bw-phxb.9): a met entry for a criterion naming a command in backticks must carry check {command, exit}.
       ac_evidence: criteriaOf(bead.acceptance_criteria).map((criterion, i) => {

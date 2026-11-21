@@ -73,6 +73,14 @@ test('the asking bead raises its question after Sling epic and stays Working to 
   assert.strictEqual(dry.BW_FAKE_STAYS, s.MERGE_BEAD, 'the merged bead idles at its prompt after its handoff, so Merge can close its terminal');
 });
 
+test('the take runs its sessions quiet and supplies the Handoff sentence, so nothing on screen says the session is scripted (bw-decx)', () => {
+  for (const record of [true, false]) {
+    const env = s.sessionEnv({ record, holds: s.beatHolds() });
+    assert.strictEqual(env.BW_FAKE_QUIET, '1');
+    assert.ok(env.BW_FAKE_HANDOFF && !/scripted|no real work/i.test(env.BW_FAKE_HANDOFF), env.BW_FAKE_HANDOFF);
+  }
+});
+
 test('clicks.json is checked against clicks.js and against the number of scripted clicks', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-explainer457-clicks-'));
   try {

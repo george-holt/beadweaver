@@ -123,6 +123,18 @@ function askHandoff(id, bead, decisionOnly) {
   };
 }
 
+/**
+ * BW_FAKE_QUIET (the explainer film's harness, bw-decx): the session prints no `[scripted session]` line, so its terminal
+ * shows only what a real one would -- the question and the typed answer. Unset, every other demo prints as before.
+ */
+const isQuiet = (env) => Boolean(env.BW_FAKE_QUIET) && env.BW_FAKE_QUIET !== '0';
+
+/** A `console.log` that prints nothing under BW_FAKE_QUIET. */
+const sayer = (env) => (isQuiet(env) ? () => {} : (s) => console.log(s));
+
+/** The done handoff's Handoff paragraph: BW_FAKE_HANDOFF when the harness supplies one (as BW_FAKE_COMMIT_MESSAGE does the commit message), else the scripted default. */
+const handoffText = (env) => env.BW_FAKE_HANDOFF || 'Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.';
+
 const SHARED_FILE = 'shared_feature.py';
 
 /**
@@ -187,8 +199,9 @@ function main(argv) {
   const at = argv.indexOf('--ask');
   const ask = at >= 0 && argv[at + 1] ? argv[at + 1].split(',') : [];
 
-  console.log(`[scripted session] ${id}: standing in for claude "/bw-dispatch ${id}"`);
-  console.log(sessionFacts(argv, process.pid));
+  const say = sayer(process.env);
+  say(`[scripted session] ${id}: standing in for claude "/bw-dispatch ${id}"`);
+  say(sessionFacts(argv, process.pid));
   const root = repoRoot(process.cwd());
   process.chdir(root);
   const bead = show(id);
@@ -200,22 +213,22 @@ function main(argv) {
   if (linger > 0 && spend > 0) {
     const sessionAt = argv.indexOf('--session-id');
     const file = spendTranscriptPath(process.env, wt, sessionAt >= 0 ? argv[sessionAt + 1] : undefined);
-    console.log(`[scripted session] ${id}: working for ${linger}s, spending $${spend} every 2s into ${file}`);
+    say(`[scripted session] ${id}: working for ${linger}s, spending $${spend} every 2s into ${file}`);
     lingerSpending(file, linger, spend);
   } else if (linger > 0) {
-    console.log(`[scripted session] ${id}: working for ${linger}s`);
+    say(`[scripted session] ${id}: working for ${linger}s`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, linger * 1000);
   }
 
   if (argv.includes('--no-handoff')) {
     // A session that dies or gives up: the worktree exists, nothing was committed, no handoff was written (reliability demo).
-    console.log(`[scripted session] ${id}: ended without writing a handoff`);
+    say(`[scripted session] ${id}: ended without writing a handoff`);
     return;
   }
 
   if (ask.includes(id) && !answered) {
     writeHandoff(id, askHandoff(id, bead, argv.includes('--decision-only')), wt);
-    console.log(`[scripted session] ${id}: asked a question (needs-input)`);
+    say(`[scripted session] ${id}: asked a question (needs-input)`);
     return;
   }
 
@@ -240,11 +253,11 @@ function main(argv) {
   writeHandoff(id, {
     outcome: 'done',
     summary: `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,
-    handoff: 'Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.',
+    handoff: handoffText(process.env),
     tests_touched: [],
     ac_evidence: doneEvidence(id, bead, rel, process.env),
   }, wt); // handoff.js inspects the branch of its cwd: the bead's worktree, not the main checkout
-  console.log(`[scripted session] ${id}: done`);
+  say(`[scripted session] ${id}: done`);
 }
 
 if (require.main === module) {
@@ -256,4 +269,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { lingerSeconds, sessionFacts, sessionOutput, spendTranscriptPath, costStateRow, askHandoff, doneEvidence, evidenceFiles, main, repoRoot, show, ensureWorktree, writeHandoff };
+module.exports = { isQuiet, sayer, handoffText, lingerSeconds, sessionFacts, sessionOutput, spendTranscriptPath, costStateRow, askHandoff, doneEvidence, evidenceFiles, main, repoRoot, show, ensureWorktree, writeHandoff };

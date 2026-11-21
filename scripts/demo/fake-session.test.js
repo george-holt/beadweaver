@@ -23,6 +23,35 @@ test('BW_FAKE_EVIDENCE gives a bead real-looking evidence: its text and media pe
   assert.deepStrictEqual(doneEvidence('demo-hello.2', bead, 'r.md', {})[0].evidence, 'scripted demo session (no real evidence)', 'without the knob, as before');
 });
 
+test('BW_FAKE_QUIET: the session prints nothing before the question, and BW_FAKE_HANDOFF is the handoff sentence (bw-decx)', () => {
+  const { isQuiet, sayer, handoffText } = require('./fake-session');
+  assert.ok(isQuiet({ BW_FAKE_QUIET: '1' }));
+  assert.ok(!isQuiet({}) && !isQuiet({ BW_FAKE_QUIET: '0' }), 'off by default');
+  const printed = [];
+  const original = console.log;
+  console.log = (...a) => printed.push(a.join(' '));
+  try {
+    sayer({ BW_FAKE_QUIET: '1' })('[scripted session] demo-hello.3: standing in for claude');
+    assert.deepStrictEqual(printed, [], 'quiet: nothing');
+    sayer({})('[scripted session] demo-hello.3: standing in for claude');
+    assert.strictEqual(printed.length, 1, 'default: as before');
+  } finally {
+    console.log = original;
+  }
+  assert.strictEqual(handoffText({ BW_FAKE_HANDOFF: 'Parses the flags.' }), 'Parses the flags.');
+  assert.match(handoffText({}), /^Scripted session: no real work/, 'default unchanged');
+});
+
+test('a quiet session run end to end prints no [scripted session] line (bw-decx)', () => {
+  const { spawnSync } = require('node:child_process');
+  // No bead id: main throws its usage error before printing anything, in both modes; with an id it would reach bd. So the
+  // check is on the first lines main prints, which are before any bd call: run with a missing bead and read stdout.
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'fake-session.js'), 'bw-nonexistent-zzzz'], { encoding: 'utf8', env: { ...process.env, BW_FAKE_QUIET: '1' } });
+  assert.ok(!/\[scripted session\] bw-nonexistent-zzzz: standing in/.test(r.stdout), r.stdout);
+  const loud = spawnSync(process.execPath, [path.join(__dirname, 'fake-session.js'), 'bw-nonexistent-zzzz'], { encoding: 'utf8', env: { ...process.env, BW_FAKE_QUIET: '' } });
+  assert.match(loud.stdout, /\[scripted session\] bw-nonexistent-zzzz: standing in/);
+});
+
 test('the spend transcript lives where the extension reads it: <CLAUDE_CONFIG_DIR>/projects/<worktree slug>/<session>.jsonl (bw-jbnb.12)', () => {
   const p = spendTranscriptPath({ CLAUDE_CONFIG_DIR: String.raw`C:\scratch\claude` }, 'C:/w/.beads/worktrees/demo-a', 'sid-1');
   assert.strictEqual(p, path.join(String.raw`C:\scratch\claude`, 'projects', 'C--w--beads-worktrees-demo-a', 'sid-1.jsonl'));

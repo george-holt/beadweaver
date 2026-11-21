@@ -154,8 +154,15 @@ function sessionEnv({ record, holds }) {
     BW_FAKE_STAYS: MERGE_BEAD,
     // Steering's evidence, embedded in the decision screen beside each criterion (George, 2026-11-20: not a raw log).
     BW_FAKE_EVIDENCE: JSON.stringify({ [MERGE_BEAD]: MERGE_EVIDENCE }),
+    // The terminal shows only the question and the typed answer, and the decision screen's Handoff reads like a session's
+    // own write-up, not "Scripted session: no real work" (bw-decx).
+    BW_FAKE_QUIET: '1',
+    BW_FAKE_HANDOFF: MERGE_HANDOFF,
   };
 }
+
+/** The merged piece's Handoff paragraph on the decision screen: what a session would say it built. */
+const MERGE_HANDOFF = 'Parses --name, --lang and --bye in hello.py: the greeting runs in English, French or Spanish, and --bye sees the person off. Both criteria are checked by running the app and by its six tests.';
 
 /** The merged piece's evidence (Parse arguments, spec.js piece 1): a screenshot per criterion and the test run's summary. */
 const EVIDENCE_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage');
