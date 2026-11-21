@@ -47,6 +47,8 @@ const TITLE_SLIDE_ID = 'title-card';
 const TITLE_FADE = 1;
 /** Seconds a cut's crossfade takes: the last frame before it dissolving over the start of what follows. */
 const CROSSFADE = 0.7;
+/** Seconds the strip's lit word takes to move: the new strip fading in over the old one (bw-fymg). */
+const STRIP_FADE = 0.5;
 /** Seconds a caption (a figure, a quote) takes to fade in over its picture. */
 const CAPTION_FADE = 0.5;
 /** How opaque the PILOT slide is over the Dispatch panel, and how long it takes to light up. */
@@ -645,6 +647,11 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
   });
   // Every cut a short crossfade (George, 2026-11-21), but into the reroll (a hard cut on "hope"), into a segment that
   // already fades, and where footage carries straight on.
+  // The strip's lit word moves by a crossfade, not a cut: a segment whose strip differs from the one before names it.
+  segments.forEach((s, i) => {
+    const prev = segments[i - 1];
+    if (prev?.strip && s.strip && prev.strip !== s.strip) s.stripFrom = prev.strip;
+  });
   segments.forEach((s, i) => {
     const prev = segments[i - 1];
     if (!prev || s.slide === 'failure-dice-roll-reroll' || s.crossFrom || s.fadeIn) return;
@@ -803,7 +810,15 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     if (!s.strip) return;
     // The picture shrinks to the height left under the strip, centred across, and the strip sits along the top.
     args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', s.duration.toFixed(3), '-i', fileOf(s.strip));
-    chains.push(`[${n++}:v]fps=${OUTPUT.fps},setsar=1,format=yuv420p[strip${i}]`);
+    if (s.stripFrom) {
+      // The lit word moves: the new strip brightens over the old one across STRIP_FADE seconds.
+      args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', s.duration.toFixed(3), '-i', fileOf(s.stripFrom));
+      chains.push(
+        `[${n++}:v]fps=${OUTPUT.fps},setsar=1,format=rgba,fade=t=in:st=0:d=${STRIP_FADE}:alpha=1[stripnew${i}]`,
+        `[${n++}:v]fps=${OUTPUT.fps},setsar=1,format=yuv420p[stripold${i}]`,
+        `[stripold${i}][stripnew${i}]overlay=0:0:shortest=1,format=yuv420p[strip${i}]`,
+      );
+    } else chains.push(`[${n++}:v]fps=${OUTPUT.fps},setsar=1,format=yuv420p[strip${i}]`);
     chains.push(
       `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b[r${i}]`,
       `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
@@ -1024,4 +1039,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

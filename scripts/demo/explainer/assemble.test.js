@@ -204,6 +204,21 @@ test('the strip of the five words runs along the top of sections 3 to 7, the cur
   assert.strictEqual(filter.match(/\]overlay=0:0:shortest=1,format=yuv420p\[s\d+\]/g).length, p.segments.filter((s) => s.strip).length);
 });
 
+test('the lit word moves by a half-second crossfade of the strips at every section change and when State lights (bw-fymg)', () => {
+  const p = plan();
+  const changes = p.segments.map((s, i) => [s, i]).filter(([s, i]) => s.strip && i > 0 && p.segments[i - 1].strip && p.segments[i - 1].strip !== s.strip);
+  assert.ok(changes.length >= 4, 'Intent to State, then sections 3 to 5 to 6 to 7 change the strip');
+  assert.ok(changes.some(([s]) => s.strip === 'strip-0-1'), 'State lighting beside Intent is one of them');
+  for (const [s, i] of changes) assert.strictEqual(s.stripFrom, p.segments[i - 1].strip, `segment ${i} names the strip it fades from`);
+  assert.strictEqual(p.segments.filter((s) => s.stripFrom).length, changes.length, 'and no other segment does');
+  const filter = filterOf(ARGS(p));
+  for (const [, i] of changes) {
+    assert.ok(filter.includes(`fade=t=in:st=0:d=${a.STRIP_FADE}:alpha=1[stripnew${i}]`), `segment ${i}: the new strip fades in`);
+    assert.ok(filter.includes(`[stripold${i}][stripnew${i}]overlay=0:0:shortest=1,format=yuv420p[strip${i}]`), `segment ${i}: over the old one`);
+  }
+  assert.strictEqual(a.STRIP_FADE, 0.5);
+});
+
 test('the takes are filmed to the narration: each beat held for its clip and the tail', () => {
   const holds = a.footageHolds(beats());
   assert.deepStrictEqual(Object.keys(holds.sections23), ['request', 'questions', 'spec', 'review', 'plan', 'state', 'graph'], 'filmed in the order the film shows them');
