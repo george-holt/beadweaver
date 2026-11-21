@@ -741,7 +741,9 @@ the look and the `contextProps` are the Graph card's for the same bead; keyed by
 else bead id). Two entries have no graph equivalent and a defined look:
 
 - **A pending ask** is its bead's card worded *Asking*, kind `decision` (the amber "Agent is asking" meta line),
-  with the question as its excerpt.
+  with the question as its excerpt. A bead in **Ready to merge** (`awaiting-merge`) shares kind `decision` but is
+  not a question: `metaLineOf` takes the card's `state` and shows the green "✓ Verify passed" line (with its age
+  when known) for it, never "Agent is asking".
 - **A landed bead** (and a cleanup-pending one the model no longer holds as an item) is `doneLaneCard`
   (the same builder the Graph's Show-done cards use): the Done word, the bead id and title, and as its line
   its age, `New ·` first when it landed since the last look, then `unblocked <ids>`.

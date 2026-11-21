@@ -202,8 +202,8 @@ export function Card({
   const label = pending ? `Starting, ${c.id}, ${c.title}` : failure ? `Not started: ${failure}, ${c.id}, ${c.title}` : title;
   const stateLabel = pending ? (pending.phase ?? 'Starting…') : failure ? 'Not started' : running ? 'Running' : c.word;
   const ctx = contextProps(c.id, c.done ? undefined : (c.state as string), c.session, c.terminal === true, c.manualClaim === true, false, c.held === true, c.ended === true, c.stalled === true, c.neverStarted === true);
-  const meta = pending || failure ? undefined : metaLineOf({ kind: c.kind, waitingOn: c.waitingOn, unblocks: c.unblocks });
   const elapsed = c.elapsedMs !== undefined && ELAPSED_KINDS.has(c.kind) && !pending ? formatDuration(c.elapsedMs) : undefined;
+  const meta = pending || failure ? undefined : metaLineOf({ kind: c.kind, waitingOn: c.waitingOn, unblocks: c.unblocks, state: c.state as string, ...(elapsed !== undefined ? { ago: `${elapsed} ago` } : {}) });
   // The newest three log lines, oldest first and dimmest (`lines` is newest first).
   const log = running && activity ? activity.lines.slice(0, 3).reverse() : [];
   // The ⋯ button and the live buttons are the card button's siblings (bw-hnwp: no nested interactive elements), placed over it.

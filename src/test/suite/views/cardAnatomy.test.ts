@@ -56,6 +56,15 @@ suite('cardAnatomy (bw-zwhb): the six card kinds, progress modes, meta line and 
     assert.strictEqual(metaLineOf({ kind: 'running', waitingOn: [], unblocks: [] }), undefined);
   });
 
+  test('metaLineOf: a Ready to merge card reads "Verify passed", with its age when known, never "Agent is asking"', () => {
+    assert.deepStrictEqual(metaLineOf({ kind: 'decision', state: 'awaiting-merge', waitingOn: [], unblocks: [] }), { text: '✓ Verify passed', tone: 'green' });
+    assert.deepStrictEqual(metaLineOf({ kind: 'decision', state: 'awaiting-merge', waitingOn: [], unblocks: [], ago: '3m ago' }), { text: '✓ Verify passed · 3m ago', tone: 'green' });
+  });
+
+  test('metaLineOf: a card waiting on a question keeps "Agent is asking"', () => {
+    assert.deepStrictEqual(metaLineOf({ kind: 'decision', state: 'needs-input', waitingOn: [], unblocks: [], options: 2 }), { text: 'Agent is asking · 2 options', tone: 'amber' });
+  });
+
   test('the header bar: one entry per kind present, done to blocked, zero kinds omitted', () => {
     const counts = kindCounts(['blocked', 'done', 'ready', 'running', 'done', 'decision']);
     assert.deepStrictEqual(counts.map((c) => c.kind), ['done', 'running', 'decision', 'ready', 'blocked']);

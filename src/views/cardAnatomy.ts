@@ -100,6 +100,10 @@ export interface MetaFacts {
   options?: number;
   /** A done card: the verify result and how long ago, e.g. "2h ago". */
   verified?: { passed: boolean; ago?: string };
+  /** The bead's dispatch state. `awaiting-merge` shares kind `decision` with a question, so the kind alone cannot tell them apart. */
+  state?: string;
+  /** How long ago, e.g. "2h ago", for a Ready to merge card's "Verify passed" line, when known. */
+  ago?: string;
 }
 
 /** The card's one optional meta line, only when it is informative; `tone` colours it (green passed, amber asking). */
@@ -109,6 +113,10 @@ export function metaLineOf(f: MetaFacts): { text: string; tone?: 'green' | 'ambe
   }
   if (f.kind === 'done' && f.verified?.passed) {
     return { text: `✓ Verify passed${f.verified.ago ? ` · ${f.verified.ago}` : ''}`, tone: 'green' };
+  }
+  if (f.kind === 'decision' && f.state === 'awaiting-merge') {
+    // Ready to merge is a verified, finished bead, not a question (dispatch-views.md): it gets the green line.
+    return { text: `✓ Verify passed${f.ago ? ` · ${f.ago}` : ''}`, tone: 'green' };
   }
   if (f.kind === 'decision') {
     return { text: f.options !== undefined && f.options > 0 ? `Agent is asking · ${f.options} option${f.options === 1 ? '' : 's'}` : 'Agent is asking', tone: 'amber' };
