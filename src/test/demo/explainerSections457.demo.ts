@@ -8,14 +8,14 @@
  * Each step waits for the phrase it illustrates (bw-zdzd.9; beatCues.ts, sections457.js CUES), the quoted words below;
  * a session's own pace (its question, its verify, the merge queue) is only started in time.
  *
- *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm on "One click launches the epic", once instead of
- *               slinging twice: no terminal opens, pieces 1 and 3 Working, 2 and 4 Blocked (the bar's Blocked segment lit
- *               on "the others wait").
- *   Boundaries  The three under Active Beads > Working lit on "its own branch" (the handover beat). Then the trust beat on
- *               the Gates page (bw-qkbm): Show Gates on "The other boundary",
- *               the Ready to merge stage lit on "can build", the Merge gate's "Edit this gate..." on "set up your
- *               rules", its Locked chip (the team policy sections457.js landTeamPolicy commits) on "rules live where";
- *               the take asserts each is on the page.
+ *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm on "launch the whole epic", once instead of
+ *               slinging twice: no terminal opens, pieces 1, 2 and 3 Working, the other five Blocked (the bar's Blocked
+ *               segment lit on "the other five wait").
+ *   Boundaries  The three under Active Beads > Working lit on "its own branch" (the handover beat; the film cuts to the
+ *               gates diagram soon after). Then the trust beat, whose footage the film shows from "You can set up your
+ *               rules" (the diagram carries "can build, but can't merge"): Show Gates there, the Merge gate's "Edit this
+ *               gate..." lit with it, its Locked chip (the team policy sections457.js landTeamPolicy commits) on "the
+ *               rules live where"; the take asserts each is on the page.
  *   Awareness   Active Beads > Working lit on "Working,", the bar's Blocked segment on "blocked,", Needs You on
  *               "waiting for you". Then the farewell bead under Needs You as a Question: its stand-in asks in its
  *               own terminal (fake-claude.js BW_FAKE_TERMINAL_ASK, scripts/demo/terminal-ask.js); Talk on "they come to
@@ -43,6 +43,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
 import { ClickLog } from './clickLog';
+import { cardText, DRAWN_BEADS, FIT_GRAPH } from './depGraphStage';
 import { layoutSidebar } from './explainerSidebar';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { ACTIVE_BEADS_GROUP_LABEL } from '../../views/dispatchTrees';
@@ -86,6 +87,12 @@ const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? as
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
 /** The Now tab, Awareness's view: its Working, Done and Needs You columns (bw-jewa). */
 const NOW_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'now')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a now tab');
+/** The Dispatch panel's Now tab button, and one of the Now board's columns by its label (Dispatch panel expressions). */
+const NOW_TAB = `[...document.querySelectorAll('button[role=tab]')].find((t) => t.textContent.trim() === ${JSON.stringify(NOW_LABEL)})`;
+const NOW_COLUMN = (label: string): string => `document.querySelector('section.now-col[aria-label=${JSON.stringify(label)}]')`;
+/** The Dependencies tab, where the launch shows the plan's cards turning to running as each agent begins. */
+const DEP_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'dependencies')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a dependencies tab');
+const DEP_TAB = `[...document.querySelectorAll('button[role=tab]')].find((t) => t.textContent.trim() === ${JSON.stringify(DEP_LABEL)})`;
 // The ledger row's one 7-state bar counts every open bead: this workspace has the one epic. (The per-epic column went in bw-qsau.)
 const epicRow = `document.querySelector('.ledger')`;
 const decisionScreen = `document_.getElementById('btn-merge') && document_.body.innerText.includes(${JSON.stringify(MERGE)})`;
@@ -255,8 +262,37 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await b.cue('start');
     const confirmPage = `document_.getElementById('confirm')`;
     await clicks.landed({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Sling epic', () => vscode.commands.executeCommand('beadweaver.startEpic', EPIC), 60_000);
-    await sleep(RECORD ? 1200 : 100); // the preview on screen, read, before Confirm
+    // The preview stays up while the narration names the plan -- three start, five wait -- and is confirmed once it has.
+    await b.cue('confirm');
     await clicks.around({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Confirm', () => inWebview<boolean>(confirmPage, `(() => { document.getElementById('confirm').click(); return true; })()`));
+    // The page changing as the agents start (George, 2026-11-20): the Dispatch panel brought forward on the Dependencies
+    // graph -- the plan the viewer just saw drawn -- its cards turning from Ready to running one by one. The Now board waits
+    // for Awareness.
+    await b.cue('updates');
+    await clicks.landed({ webview: DISPATCH, element: `document.querySelector('.tabs[role=tablist]')` }, 'Open Dispatch (after the launch)', () => vscode.commands.executeCommand('beadweaver.openDispatch'));
+    await until('the Dispatch panel after the launch', async () => (await inWebview<boolean>(DISPATCH, `!!(${DEP_TAB})`)) === true, 60_000);
+    await clicks.around({ webview: DISPATCH, element: DEP_TAB }, `${DEP_LABEL} tab`, () => inDispatchPanel<boolean>(`(() => { ${DEP_TAB}.click(); return true; })()`));
+    // This epic's cards drawn (the workspace also holds the seed's other beads, so not a count).
+    await until('the Dependencies graph drawn', async () => (await Promise.all([ASK, MERGE, THIRD, BLOCKED, README].map((id) => inDispatchPanel<string | null>(cardText(id))))).every((t) => t !== null), 60_000).catch(async (err: Error) => {
+      throw new Error(`${err.message}; ${await inDispatchPanel<number>(DRAWN_BEADS)} cards drawn: ${await inDispatchPanel<string>(`[...document.querySelectorAll('.dep-canvas button[data-id]')].map((b) => b.getAttribute('data-id')).join(', ')`)}`);
+    });
+    evidence.launchGraphScale = await inDispatchPanel<number>(FIT_GRAPH);
+    const cardsBefore = await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id))));
+    // At least one agent begins on screen: its card's state word changes.
+    await until('a root piece\'s card changing as its agent begins', async () => {
+      const now = await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id))));
+      return now.some((t, i) => t !== null && t !== cardsBefore[i]);
+    }, 3 * 60_000).catch(slingFailed);
+    evidence.launchCards = { before: cardsBefore, after: await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id)))) };
+    // The beat's footage runs about a second past its hold (the next mark), and the film plays footage more than a second
+    // over its narration faster (pacing.js): end the hold early so Sling epic plays at the speed it ran (bw-kcmp AC4).
+    await b.held(HOLDS.sling - SLING_OVERSHOOT_S);
+
+    // --- Boundaries' first beat, the handover (script.md section 5): the three agents Sling epic started, already working,
+    // each on its own branch -- the three beads under Active Beads › Working lit. The wait for all three to be running
+    // falls before its cue, so the film cuts it (assemble.js waitCuts).
+    clicks.mark('parallel');
+    b = beat('parallel');
     await until('all three ready pieces running', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
     await until("the epic's bar with three Working and five Blocked", async () => {
       const b = await bar();
@@ -277,35 +313,19 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.ok([ASK, MERGE, THIRD].every((id) => working.some((r) => r.startsWith(`${id} `))), `${ASK}, ${MERGE} and ${THIRD} under Working:\n${slungPane}`);
     for (const waiting of [BLOCKED, README]) assert.ok(!(await hasLabel(DEMO, waiting, 'dispatch-running')), `${waiting} stays blocked behind the pieces it waits on`);
     evidence.activeBeadsSlung = slungPane;
-    // The other five pieces wait on them: the bar's Blocked segment lit on its words.
-    await b.cue('waits');
-    const lightBlocked = (): Promise<string | null> => inDispatchPanel<string | null>(
-      `(() => { const r = ${epicRow}; const seg = r && [...r.querySelectorAll('.state-bar button.seg')].find((e) => /blocked|queued/i.test(e.getAttribute('aria-label') || '')); return seg ? (${HIGHLIGHT}(seg), seg.textContent.trim()) : null; })()`,
-    );
-    evidence.blockedSegment = await lightBlocked();
-    assert.ok(evidence.blockedSegment !== null, "the epic's bar shows a Blocked segment to light");
-    // The beat's footage runs about a second past its hold (the highlight clear and the next mark), and the film plays footage more
-    // than a second over its narration faster (pacing.js): end the hold early so Sling epic plays at the speed it ran (bw-kcmp AC4).
-    await b.held(HOLDS.sling - SLING_OVERSHOOT_S);
-    await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);
-
-    // --- Boundaries' first beat, the handover (script.md section 5): the three agents Sling epic started, already working,
-    // each on its own branch -- the three beads under Active Beads › Working lit.
-    clicks.mark('parallel');
-    b = beat('parallel');
     await b.cue('branch');
     evidence.workingLit = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '\\d+\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
     await b.held(HOLDS.parallel);
     // The tree reuses its rows: a sidebar highlight left on would drift onto another row.
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
 
-    // --- Boundaries' second beat, trust (bw-qkbm): the Gates page. An agent can build but cannot merge (the Ready to
-    // merge stage, its Approval); the human sets the rules (the Merge gate's effective policy, "Edit this gate...");
-    // they live where agents cannot edit them (the team's Locked chip, the floor no layer can go below).
+    // --- Boundaries' second beat, trust (bw-qkbm): the film shows the gates diagram for "an agent can build, but can't
+    // merge"; this footage starts on the rules. The user sets the rules (the Merge gate's effective policy, "Edit this
+    // gate..."); they live where agents cannot edit them (the team's Locked chip, the floor no layer can go below).
     clicks.mark('trust');
     b = beat('trust');
     const gatesPage = `document_.querySelector('select') && document_.querySelector('[data-stage="ready"]')`;
-    await b.cue('start');
+    await b.cue('rules');
     await palette('Beadweaver: Show Gates');
     await until('the Gates page', async () => (await inWebview<boolean>(gatesPage, 'true')) === true, 60_000);
     const lightGates = (element: string): Promise<boolean> => inWebview<boolean>(gatesPage, `(() => { const e = ${element}; return e ? ${HIGHLIGHT}(e) : false; })()`);
@@ -323,9 +343,6 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.strictEqual(await inWebview<boolean>(gatesPage, `!!${policy}.querySelector('.chip.lock')`), true, 'the Locked chip is drawn');
     evidence.gatesStage = stageText;
     evidence.gatesPolicy = policyText;
-    await b.cue('build');
-    assert.ok(await lightGates(stage), 'the Ready to merge stage to light');
-    await b.cue('rules');
     assert.ok(await lightGates(`${policy}.querySelector('[data-edit-gate]')`), 'Edit this gate… to light');
     await b.cue('locked');
     assert.ok(await lightGates(`${policy}.querySelector('.chip.lock')`), 'the Locked chip to light');
@@ -338,14 +355,16 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
 
     // --- Awareness: one place that says what every piece is doing -- Working, done, waiting for you -- each lit as it
     // is named, on the Dispatch panel's Now tab (not the Graph; bw-jewa): its Working, Done and Needs You columns.
-    clicks.mark('aware');
-    b = beat('aware');
-    const nowTab = `[...document.querySelectorAll('button[role=tab]')].find((t) => t.textContent.trim() === ${JSON.stringify(NOW_LABEL)})`;
-    const nowColumn = (label: string): string => `document.querySelector('section.now-col[aria-label=${JSON.stringify(label)}]')`;
+    const nowTab = NOW_TAB;
+    const nowColumn = NOW_COLUMN;
     const lightColumn = (label: string): Promise<boolean> => inDispatchPanel<boolean>(`(() => { const c = ${nowColumn(label)}; return c ? (${HIGHLIGHT}(c), true) : false; })()`);
-    // Setup, before the beat's first word: the panel reopens on the tab it was left on (the Graph), so land on Now and wait for its columns.
+    // Setup, before the beat's mark (unshown): the panel reopens on the tab it was left on (Dependencies, from the launch),
+    // so land on Now and wait for its columns; the beat opens on the Now board, the first time the film shows it.
     await inDispatchPanel<boolean>(`(() => { const t = ${nowTab}; if (t) t.click(); return !!t; })()`);
     await until('the Now tab with its three columns', async () => (await inWebview<boolean>(DISPATCH, `${nowColumn('Working')} !== null && ${nowColumn('Done')} !== null && ${nowColumn('Needs the user')} !== null`)) === true, 60_000);
+    await sleep(RECORD ? 500 : 50);
+    clicks.mark('aware');
+    b = beat('aware');
     const doneText = await inDispatchPanel<string>(`${nowColumn('Done')}.innerText`);
     assert.match(doneText, /unblocked/, `Done holds a landed bead with its unblocked line:\n${doneText}`);
     evidence.nowDone = doneText;
@@ -416,39 +435,37 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       `${MERGE}'s verify checks read 5 of 5: ${JSON.stringify(checks)}`,
     );
     evidence.verifyChecks = checks.map((c) => `${c.name} ${c.ok ? 'ok' : 'FAILED'}`);
-    const logPath = typeof verify.logPath === 'string' ? verify.logPath : '';
-    assert.ok(logPath && fs.existsSync(logPath), `${MERGE}'s verify recorded its log: ${JSON.stringify(verify.logPath)}`);
     const mergeRow = new RegExp(`^${esc(MERGE)}\\b`);
     await b.cue('word');
     await activeBeadsRow(`${MERGE} under Needs You`, mergeRow, NEEDS_YOU, 60_000);
     await activeBeadsRow(`${MERGE}'s row on screen`, mergeRow, undefined, 60_000); // the list is longer than the pane (bw-kcmp)
+    // Not the raw verify log (George, 2026-11-20): the decision screen, which shows what verify found as a person reads it --
+    // the Checks (rebuilt and retested on the latest code, 5 of 5), then each criterion with its evidence embedded.
     await b.cue('rebuild');
-    // View Verify Log is offered on a failed bead only (actionCatalogue.ts): the same command, given the log's path.
-    await clicks.around({ page: activeRow(mergeRow) }, `View Verify Log ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.viewVerifyLog', { id: MERGE, verifyLog: logPath }));
-    await until('the verify log open', () => /verify-logs/.test(vscode.window.activeTextEditor?.document.uri.fsPath.replace(/\\/g, '/') ?? ''), 30_000);
-    const verifyLog = vscode.window.activeTextEditor?.document.getText() ?? '';
-    assert.match(verifyLog, /\[exit 0, /, `the verify log shows the rerun passing:\n${verifyLog}`);
-    evidence.verifyLog = verifyLog;
-    // The bead's own record of the verify: its handoff's evidence per criterion, then the checks that ran.
-    await b.cue('evidence');
-    const mergePanel = `document_.getElementById('bead-form') && document_.getElementById('bead-form').getAttribute('data-bead-id') === ${JSON.stringify(MERGE)}`;
-    await clicks.landed({ webview: mergePanel, element: `document.getElementById('bead-form')` }, `Open ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.openBead', MERGE), 60_000);
-    const after = (tag: string, text: string): string => `[...document.querySelectorAll(${JSON.stringify(tag)})].find((h) => h.textContent.trim() === ${JSON.stringify(text)})?.nextElementSibling`;
-    await until(`${MERGE}'s bead panel with its evidence`, async () => (await inWebview<boolean>(mergePanel, `!!${after('h3', 'Acceptance criteria evidence')}`)) === true, 60_000);
-    evidence.criteriaEvidence = await inWebview<string>(mergePanel, `(() => { const t = ${after('h3', 'Acceptance criteria evidence')}; ${HIGHLIGHT}(t); return t.innerText; })()`);
-    assert.ok(!/not met/.test(String(evidence.criteriaEvidence)), `every criterion has its evidence:\n${evidence.criteriaEvidence}`);
-    await b.cue('testing');
-    evidence.verifyRecord = await inWebview<string>(mergePanel, `(() => { const v = ${after('h2', 'Verify')}; ${HIGHLIGHT}(v); return v.innerText; })()`);
-    // The panel names checks as shown to a person ("evidence", "integrity"), not by their metadata names.
-    assert.match(String(evidence.verifyRecord), /\bintegrity\b.*\(5 of 5\)/s, `the Verify record names the integrity check:\n${evidence.verifyRecord}`);
-    await b.held(HOLDS.verify);
-
-    // --- Merge… on the README bead, its decision screen held on the Bill, Merge, and the bead under Done.
-    clicks.mark('decide');
-    b = beat('decide');
-    await activeBeadsRow(`${MERGE}'s row on screen for Merge…`, mergeRow, undefined, 60_000);
     await clicks.around({ page: activeRow(mergeRow) }, `Merge… ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.mergeReviewBead', MERGE));
     await until(`${MERGE}'s decision screen`, async () => (await inWebview<boolean>(decisionScreen, 'true')) === true, 60_000);
+    const heading = (text: string): string => `[...document.querySelectorAll('h2')].find((h) => h.textContent.trim().startsWith(${JSON.stringify(text)}))`;
+    // A section is its <h2> and the elements after it up to the next <h2> (decisionHtml.ts section()).
+    const sectionText = (text: string): string =>
+      `(() => { const out = []; for (let e = ${heading(text)}?.nextElementSibling; e && e.tagName !== 'H2'; e = e.nextElementSibling) out.push(e.innerText); return out.join('\\n'); })()`;
+    const scrollTo = (element: string): Promise<boolean> => inWebview<boolean>(decisionScreen, `(() => { const e = ${element}; if (!e) return false; e.scrollIntoView({ block: 'start', behavior: 'smooth' }); return true; })()`);
+    assert.ok(await scrollTo(heading('Checks')), 'the decision screen\'s Checks');
+    evidence.checksSection = await inWebview<string>(decisionScreen, sectionText('Checks'));
+    assert.match(String(evidence.checksSection), /\(5 of 5\)/, `the Checks read 5 of 5:\n${evidence.checksSection}`);
+    assert.match(String(evidence.checksSection), /\bintegrity\b/, `the Checks name the test-integrity check:\n${evidence.checksSection}`);
+    await b.cue('evidence');
+    assert.ok(await scrollTo(heading('Acceptance criteria')), 'the criteria and their evidence');
+    // Each criterion's screenshot embedded beside it, loaded (bw-msxj.14), and its evidence line the test run's summary.
+    await until('the criteria\'s screenshots loaded', async () => (await inWebview<number>(decisionScreen, `[...document.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth > 0 && /hello-run|pytest-run/.test(i.alt)).length`)) === 2, 30_000);
+    evidence.criteriaEvidence = await inWebview<string>(decisionScreen, sectionText('Acceptance criteria'));
+    assert.match(String(evidence.criteriaEvidence), /6 passed/, `the test run's summary under its criterion:\n${evidence.criteriaEvidence}`);
+    await b.cue('testing');
+    await b.held(HOLDS.verify);
+
+    // --- The decision screen from its top: what was assembled, the Bill, Merge; the bead queued for merge.
+    clicks.mark('decide');
+    b = beat('decide');
+    await inWebview<boolean>(decisionScreen, `(() => { window.scrollTo({ top: 0 }); return true; })()`);
     const screen = await inWebview<string>(decisionScreen, `document.body.innerText`);
     // Its own heading, the epic description's "Customer value:" paragraph under it.
     assert.match(screen, /Customer value\s+someone at a terminal is greeted/, `the decision screen shows the epic's Customer value:\n${screen}`);
@@ -500,57 +517,15 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       throw new Error(`${err.message}; notices: ${JSON.stringify(notices)}`);
     });
     await b.held(HOLDS.decide);
-
-    // --- The close: the Dispatch panel once the merge the human chose has landed -- the README bead Done with its
-    // merged_commit, the farewell bead still Working, .2 Blocked behind it.
-    clicks.mark('close');
-    b = beat('close');
-    await palette('Beadweaver: Open Dispatch');
-    await until('the Dispatch panel after the merge', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
-    await inDispatchPanel<boolean>(`(() => { const r = ${epicRow}; if (r) r.scrollIntoView({ block: 'center' }); return true; })()`);
-    await until(`${MERGE} closed`, async () => (await show(DEMO, MERGE)).status === 'closed', 8 * 60_000);
-    const merged = await metadataOf(MERGE);
-    assert.match(String(merged.merged_commit ?? ''), /^[0-9a-f]{40}$/, `${MERGE} is closed with a merged_commit: ${JSON.stringify(merged)}`);
-    evidence.mergedCommit = merged.merged_commit;
-    // The queue removes the bead's worktree right after closing its session; on Windows the session's terminal can still
-    // hold it, and the bead waits under Tidy up for the reconciler's retry (mergeQueue.ts finish, reconcile.ts R3), so
-    // the close waits that out rather than show the merged bead needing you.
-    const cleanupStart = Date.now();
-    evidence.cleanupPendingAfterMerge = await hasLabel(DEMO, MERGE, 'dispatch-cleanup-pending');
-    await until(`${MERGE}'s worktree cleaned up`, async () => !(await hasLabel(DEMO, MERGE, 'dispatch-cleanup-pending')), 3 * 60_000).catch(async (err: Error) => {
-      const shown = JSON.parse(await bd(DEMO, 'show', MERGE, '--json').catch(() => '[]')) as Array<{ labels?: string[]; notes?: string; metadata?: Record<string, unknown> }>;
-      const s = Array.isArray(shown) ? shown[0] : shown;
-      const rows = JSON.parse(await bd(DEMO, 'comments', MERGE, '--json').catch(() => '[]')) as Array<{ text?: string }>;
-      const worktree = String(s?.metadata?.git_worktree_path ?? '');
-      throw new Error(
-        `${err.message}; terminals ${JSON.stringify(vscode.window.terminals.map((t) => t.name))}; worktree ${worktree} exists ${worktree !== '' && fs.existsSync(worktree)}; ` +
-          `labels ${JSON.stringify(s?.labels)}; notes ${JSON.stringify(s?.notes)}; last events ${JSON.stringify(rows.map((r) => r.text).filter((t) => t?.startsWith('bw-event')).slice(-8))}`,
-      );
-    });
-    evidence.cleanupWaitMs = Date.now() - cleanupStart;
-    // Piece 1 merged, so piece 4 (which waited on it alone) is no longer blocked -- the epic's start queue sends it off and it is held
-    // Working like piece 3; pieces 5 to 8 still wait (5 on 2, 6 on 3, 7 on 6, 8 on 7). The bar reads what is true, whichever way the queue has got to.
-    await until("the epic's bar with nothing needing the user and only pieces 5 to 8 Blocked", async () => {
-      const b = await bar();
-      return count(b, 'needs the user') === 0 && count(b, 'system working') >= 1 && count(b, 'blocked') + count(b, 'queued') === 4; // pieces 5 to 8, behind 2 and 3
-    }, 3 * 60_000).catch(async (err: Error) => {
-      throw new Error(`${err.message}; the bar reads: ${await bar()}`);
-    });
-    evidence.barClose = await bar();
-    const closePane = await activeBeadsRow(`${MERGE} under Done at the close`, new RegExp(`^${esc(MERGE)}\\b`), DONE, 60_000);
-    assert.ok(groupRows(closePane, WORKING).some((r) => r.startsWith(`${ASK} `)), `${ASK} still Working:\n${closePane}`);
-    assert.ok(groupRows(closePane, DONE).some((r) => r.startsWith(`${MERGE} `)), `${MERGE} Done:\n${closePane}`);
-    evidence.activeBeadsClose = closePane;
-    await inPage<boolean>(`(() => { const r = ${activeRow(new RegExp(`^${esc(MERGE)}\\b`))}; return r ? ${HIGHLIGHT}(r) : false; })()`);
-    await b.held(HOLDS.close);
+    // The close is a blank slide and the title card (assemble.js): the take ends on the decision, the merge queued.
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, [ASK, BLOCKED, MERGE]);
     evidence.events = events;
     evidence.lateCues = late;
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
-      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Sling epic', 'Confirm', `Talk ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
-      `View Verify Log ${MERGE}`, `Open ${MERGE}`, `Merge… ${MERGE}`, 'Merge', 'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch',
+      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Sling epic', 'Confirm', 'Open Dispatch (after the launch)', `${DEP_LABEL} tab`, `Talk ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
+      `Merge… ${MERGE}`, 'Merge',
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     fs.writeFileSync(path.join(OUT, 'sections457.json'), `${JSON.stringify({ ...evidence, notices, warnings }, null, 2)}\n`);

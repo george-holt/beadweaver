@@ -37,6 +37,29 @@ test("the spec is the script's, and does not ask for a README: that line is the 
   assert.throws(() => spec.specWithReadmeLine('# nothing'), /no last/);
 });
 
+test('the agent fills in the gaps the request never mentioned: a Standards section it added, between "done" and out of scope', () => {
+  const at = (h) => spec.SPEC.indexOf(h);
+  assert.ok(at('## What done looks like') < at('## Standards the agent added') && at('## Standards the agent added') < at('## Out of scope'), spec.SPEC);
+  const standards = spec.SPEC.slice(at('## Standards the agent added'), at('## Out of scope'));
+  for (const gap of [/100 ms/, /--help/, /NO_COLOR/, /a test/i, /Windows, macOS and Linux/]) assert.match(standards, gap);
+  for (const gap of ['100 ms', 'NO_COLOR', 'macOS']) assert.ok(!spec.REQUEST.includes(gap), `the request never asked for ${gap}`);
+});
+
+test('the README piece the film opens carries what its building agent needs: description, design, notes and four criteria', () => {
+  const readme = spec.CHILDREN.find((c) => c.id === 'demo-hello.8');
+  assert.strictEqual(readme.criteria.length, 4);
+  assert.ok(readme.criteria[0].startsWith('[review]'), 'the person\'s check first');
+  assert.ok(readme.description.includes(spec.README_LINE.replace(/^- /, '')), "it quotes the user's line it came from");
+  assert.ok(readme.design && readme.notes, 'design and notes filled in');
+  // importEpic writes them to the bead, so the bead panel shows them.
+  const rows = [];
+  const fakeImport = spec.epicRows();
+  for (const r of fakeImport) rows.push(r);
+  const row = rows.find((r) => r.id === 'demo-hello.8');
+  assert.deepStrictEqual([row.design, row.notes], [readme.design, readme.notes]);
+  assert.strictEqual(row.acceptance_criteria.split('\n').length, 4);
+});
+
 test('eight pieces: three roots, a diamond (1 -> 4, 1 -> 5, then 4 -> 6, 5 -> 6) joining two chains, then 6 -> 7 -> 8 README [review] (bw-kcmp AC1)', () => {
   assert.deepStrictEqual(spec.CHILDREN.map((c) => c.title), [
     'Parse arguments', 'Greetings by language', 'Say goodbye', 'Greet by name', 'Choose a language', 'Tests for every command', 'Package it', 'README shows every command',
@@ -65,6 +88,7 @@ test("the printed plan is the draft's: the epic and its Customer value, the piec
   assert.match(plan, /^Epic: Hello, visitor\n {2}Customer value: /);
   for (const c of spec.CHILDREN) assert.ok(plan.includes(`${spec.CHILDREN.indexOf(c) + 1}. ${c.title}\n`), c.title);
   assert.ok(plan.includes('8. README shows every command\n   - [review] someone who has never run it can follow it\n   - each command in it runs as shown\n'));
+  for (const c of spec.CHILDREN.at(-1).criteria.slice(1)) assert.ok(plan.includes(`   - ${c}\n`) && squash(SCRIPT).includes(`"${c}"`), `the plan prints, and the script names, "${c}"`);
   assert.ok(plan.endsWith('Blocks: 1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8\n\nCreate the epic and these 8 beads? (yes / no)\n'));
   // The script shows the same plan.
   assert.ok(SCRIPT.includes('Blocks: 1 → 4; 1 → 5; 2 → 5; 3 → 6; 4 → 6; 5 → 6; 6 → 7; 7 → 8') && SCRIPT.includes('Create the epic and these 8 beads? (yes / no)'));

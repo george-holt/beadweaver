@@ -10,10 +10,10 @@
  *              development" as a lower third for four seconds
  *   review     the runner types the user's own README line at the end of "What done looks like" and saves; the preview shows it
  *   plan       `/plan-epic from docs/spec.md`: the plan prints, planned from the spec as saved; piece 8, the README one
- *              carrying the line just added, is highlighted
- *   blocks     the camera on the printed Blocks lines, held; `yes` is typed and the epic and its eight pieces exist (bw-kcmp)
- *   state      the Dispatch panel's Dependencies tab, fully drawn and held 3 s, its 7-state bar three Ready and five Blocked
- *              (which `bd ready` and `bd blocked` agree with), then the README piece's bead panel with its criteria and what it waits on lit
+ *              carrying the line just added, is highlighted; `yes` is typed and the epic and its eight pieces exist
+ *   state      the README piece's bead panel, filled in (description, four criteria, design, notes), nothing highlighted
+ *   graph      the Dispatch panel's Dependencies tab, fully drawn and held whole, its 7-state bar three Ready and five
+ *              Blocked (which `bd ready` and `bd blocked` agree with), no card lit
  *
  * Driven by `npm run demo:explainer -- --section 2,3` (the take's name from draft 1.2's numbering) through the promo rig.
  * Modelled on daleSections02.demo.ts. Nothing is created until `yes`: the take asserts that before and after.
@@ -28,8 +28,9 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
+import { beatClock, CLEAR_HIGHLIGHTS } from './beatCues';
 import { ClickLog } from './clickLog';
+import { DRAWN_BEADS, DRAWN_EDGES, FIT_GRAPH } from './depGraphStage';
 import { layoutSidebar } from './explainerSidebar';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
@@ -72,7 +73,7 @@ const README_BEAD = process.env.BW_EXPLAINER_README_BEAD ?? '';
 const NODE = process.env.BW_EXPLAINER_NODE ?? '';
 const SPEC_CHAT = process.env.BW_EXPLAINER_SPEC_CHAT ?? '';
 const STAGE_FILE = process.env.BW_EXPLAINER_STAGE_FILE ?? '';
-const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'request' | 'questions' | 'spec' | 'review' | 'plan' | 'blocks' | 'state', number>;
+const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'request' | 'questions' | 'spec' | 'review' | 'plan' | 'state' | 'graph', number>;
 
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
 /**
@@ -83,11 +84,11 @@ const epicRow = `document.querySelector('.ledger')`;
 /** The Dependencies tab, the one the take clicks to show the plan drawn as its beads and edges; the panel opens on Now (bw-rdad). */
 const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'dependencies')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a dependencies tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
-/** How long the drawn graph stays alone on screen before anything else moves (bw-kcmp: the viewer needs at least 3 s). */
-const GRAPH_HOLD_MS = 3000;
-/** The Dependencies view's drawn bead cards (each a button with its bead id) and its edge paths. */
-const DRAWN_BEADS = `document.querySelectorAll('.dep-canvas button[data-id]').length`;
-const DRAWN_EDGES = `document.querySelectorAll('.dep-edges path.dep-edge').length`;
+/**
+ * The active editor group's "Open Preview to the Side" title button (markdown), the target the preview is opened from;
+ * the group's tab if VS Code draws the button another way.
+ */
+const PREVIEW_BUTTON = `(document.querySelector('.editor-group-container.active .editor-actions [aria-label^="Open Preview to the Side"]') || document.querySelector('.editor-group-container.active .tab.active'))`;
 /** The Command Palette's input box, the field `>command` is typed into. */
 const QUICK_INPUT = `document.querySelector('.quick-input-widget .quick-input-box input')`;
 /** The session's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
@@ -104,8 +105,6 @@ const { beat, late } = beatClock(RECORD);
 /** A bead panel's form, by the bead it shows. */
 const beadForm = (id: string): string =>
   `document_.getElementById('bead-form') && document_.getElementById('bead-form').getAttribute('data-bead-id') === ${JSON.stringify(id)}`;
-const highlightField = (id: string, field: string): Promise<boolean> =>
-  inWebview<boolean>(beadForm(id), `${HIGHLIGHT}(document.getElementById(${JSON.stringify(field)}))`);
 
 const bdIds = (...args: string[]): string[] =>
   (JSON.parse(execFileSync(BD, [...args, '--json'], { cwd: DEMO, encoding: 'utf8' })) as Array<{ id: string }> | null ?? []).map((b) => b.id).sort();
@@ -244,7 +243,9 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await until('docs/spec.md written', () => fs.existsSync(specFile), 30_000);
     assert.strictEqual(fs.readFileSync(specFile, 'utf8'), spec.SPEC, 'the spec the agent wrote is the script\'s');
     const editor = await vscode.window.showTextDocument(vscode.Uri.file(specFile), { viewColumn: vscode.ViewColumn.Two, preserveFocus: false, preview: false });
-    await clicks.landed({ page: `document.querySelector('.tab.active')` }, 'Preview docs/spec.md', () => vscode.commands.executeCommand('markdown.showPreviewToSide'));
+    // The editor's own "Open Preview to the Side" button, not the spec's tab, which already has the focus.
+    await until('the spec editor\'s preview button', async () => (await inPage<boolean>(`!!${PREVIEW_BUTTON}`)) === true, 30_000);
+    await clicks.around({ page: PREVIEW_BUTTON }, 'Preview docs/spec.md', () => vscode.commands.executeCommand('markdown.showPreviewToSide'));
     await until("the spec's preview", async () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((t) => /Preview/.test(t.label) && /spec\.md/.test(t.label)), 30_000);
     await b.cue('lower');
     await lowerThird(LOWER_THIRD_TEXT, LOWER_THIRD_SECONDS);
@@ -274,7 +275,8 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     });
     assert.strictEqual(doc.getText(), spec.specWithReadmeLine(), "the spec now has the user's line, and nothing else changed");
     await b.cue('save');
-    await clicks.around({ page: `document.querySelector('.tab.active')` }, 'Save docs/spec.md', async () => {
+    // Saved from the keyboard, where the user is typing: no click on a tab that already has the focus.
+    await clicks.typed({ page: `document.querySelector('.editor-group-container.active .monaco-editor')` }, 'Ctrl+S', async () => {
       await doc.save();
     });
     assert.strictEqual(fs.readFileSync(specFile, 'utf8'), spec.specWithReadmeLine(), 'saved to disk');
@@ -283,7 +285,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await b.held(HOLDS.review);
 
     // --- The plan: back in the session (the editor groups closed, so it has the width); /plan-epic from the spec; piece 8,
-    // the line just added, highlighted; yes.
+    // the line just added, highlighted; then yes on "Nothing starts until you say yes".
     clicks.mark('plan');
     b = beat('plan');
     await b.cue('plan');
@@ -301,26 +303,34 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await b.cue('line');
     evidence.readmeRows = await highlightReadmePiece();
     assert.ok((evidence.readmeRows as number) >= 2, 'the README piece highlighted: its heading and criteria');
-    await b.held(HOLDS.plan);
-
-    // --- The plan's Blocks lines (bw-kcmp): the plan stays printed and the camera goes to what waits on what, held before yes.
-    clicks.mark('blocks');
-    b = beat('blocks');
-    await inPage<boolean>(CLEAR_HIGHLIGHTS);
-    await b.cue('blocks');
-    const blocksRow = termRow(/^\s*Blocks:/);
-    assert.strictEqual(await inPage<boolean>(`!!(${blocksRow})`), true, 'the printed Blocks line is still on screen');
-    await clicks.around({ page: blocksRow }, 'Plan Blocks lines', () => inPage<boolean>(`(() => { const r = ${blocksRow}; r.style.boxShadow = 'inset 0 0 0 3px #e5c07b'; r.style.background = 'rgba(229, 192, 123, 0.2)'; r.setAttribute('data-bw-highlight', ''); return true; })()`));
     await b.cue('yes');
     await clicks.typed({ page: xterm }, 'yes', () => chat.sendText('yes'));
     await until(`${EPIC} and its children created`, () => [EPIC, ...CHILDREN].every((id) => beadIds().includes(id)), 60_000);
     await until('the read-back on screen', async () => (await terminalTexts()).some((t) => t.includes(`Created ${EPIC} (epic)`)), 30_000);
-    await b.held(HOLDS.blocks);
+    await b.held(HOLDS.plan);
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
 
-    // --- State: the Dependencies graph drawn and held, the epic's bar three Ready and five Blocked; then the README piece's bead panel, its criteria and what it waits on.
+    // --- State: the README piece's bead panel -- what the building agent is told -- its criteria, then what it waits on.
     clicks.mark('state');
     b = beat('state');
+    await b.cue('bead');
+    await openBeadPanel(README_BEAD);
+    // No highlighting (George, 2026-11-20): the film's framing shows the fields, filled in (spec.js: description, four
+    // criteria, design, notes).
+    evidence.criteria = await inWebview<string>(beadForm(README_BEAD), `document.getElementById('bf-acceptanceCriteria').value`);
+    assert.match(String(evidence.criteria), /^1\. \[review\]/, `${README_BEAD} lists the [review] criterion first`);
+    assert.strictEqual(String(evidence.criteria).split('\n').length, 4, `${README_BEAD} shows its four criteria`);
+    evidence.filledIn = await inWebview<Record<string, string>>(beadForm(README_BEAD), `Object.fromEntries(['bf-description', 'bf-design', 'bf-notes'].map((id) => [id, document.getElementById(id)?.value ?? '']))`);
+    for (const [field, value] of Object.entries(evidence.filledIn as Record<string, string>)) assert.ok(value.trim(), `${README_BEAD}'s ${field} is filled in`);
+    await b.cue('dependsOn');
+    evidence.dependsOn = await inWebview<string[]>(beadForm(README_BEAD), `[...document.querySelectorAll('#bf-dependencies [data-dep-id]')].map((i) => i.value)`);
+    for (const dep of [CHILDREN[6]]) assert.ok((evidence.dependsOn as string[]).includes(dep), `${README_BEAD} shows it depends on ${dep}: ${JSON.stringify(evidence.dependsOn)}`);
+    await b.held(HOLDS.state);
+
+    // --- The plan drawn: the Dispatch panel's Dependencies tab, the epic's eight beads and their edges, held whole. The
+    // panel is opened and the graph drawn first, under a mark the film never shows (graph-open: it ends the State beat's
+    // footage), so the beat opens on the whole epic rather than a panel still laying itself out.
+    clicks.mark('graph-open');
     await palette('Beadweaver: Open Dispatch');
     // The panel opens on its Now tab; the plan's graph is on the Dependencies tab.
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
@@ -336,11 +346,10 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
       const [cards, edges] = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
       return cards === CHILDREN.length && edges >= 8;
     }, 60_000);
-    const drawnAt = Date.now();
     evidence.graphDrawn = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
-    await b.cue('page');
+    evidence.graphScale = await inDispatchPanel<number>(FIT_GRAPH);
+    assert.ok((evidence.graphScale as number) > 0.3, `the whole epic fits the panel at a readable scale: ${evidence.graphScale}`);
     evidence.bar = await bar();
-    await inDispatchPanel<boolean>(`(() => { const r = ${epicRow}; const seg = r && r.querySelector('.state-bar'); return seg ? ${HIGHLIGHT}(seg) : false; })()`);
     // The epic itself is open with no blockers, so bd ready lists it too; the pieces of work are its children.
     const ready = bdIds('ready', '--exclude-type', 'epic', '--limit', '0');
     const blocked = bdIds('blocked');
@@ -348,29 +357,23 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     evidence.bdBlocked = blocked;
     assert.deepStrictEqual(ready, [CHILDREN[0], CHILDREN[1], CHILDREN[2]], `bd ready lists the three unblocked pieces: ${ready.join(', ')}`);
     assert.deepStrictEqual(blocked, CHILDREN.slice(3), `bd blocked lists the five that wait: ${blocked.join(', ')}`);
-    // The graph is held, alone on screen, for at least GRAPH_HOLD_MS after it is drawn before the bead panel opens (bw-kcmp AC2).
-    await sleep(RECORD ? Math.max(0, GRAPH_HOLD_MS - (Date.now() - drawnAt)) : 0);
+    await sleep(RECORD ? 600 : 50); // the fitted graph settled before the beat opens on it
+    clicks.mark('graph');
+    b = beat('graph');
+    await b.cue('page');
+    // No cards lit (George, 2026-11-20): the graph is held whole, its Ready and Blocked shown by the cards' own states.
+    await b.cue('ready');
+    await b.cue('blocked');
     const stillDrawn = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
-    assert.deepStrictEqual(stillDrawn, evidence.graphDrawn, 'the graph is unchanged while it is held');
-    evidence.graphHeldMs = Date.now() - drawnAt;
-    assert.ok(!RECORD || (evidence.graphHeldMs as number) >= GRAPH_HOLD_MS, `the graph held at least ${GRAPH_HOLD_MS} ms: ${evidence.graphHeldMs}`);
-    await b.cue('bead');
-    await openBeadPanel(README_BEAD);
-    await highlightField(README_BEAD, 'bf-acceptanceCriteria');
-    evidence.criteria = await inWebview<string>(beadForm(README_BEAD), `document.getElementById('bf-acceptanceCriteria').value`);
-    assert.match(String(evidence.criteria), /^1\. \[review\]/, `${README_BEAD} lists the [review] criterion first`);
-    await b.cue('dependsOn');
-    await highlightField(README_BEAD, 'bf-dependencies');
-    evidence.dependsOn = await inWebview<string[]>(beadForm(README_BEAD), `[...document.querySelectorAll('#bf-dependencies [data-dep-id]')].map((i) => i.value)`);
-    for (const dep of [CHILDREN[6]]) assert.ok((evidence.dependsOn as string[]).includes(dep), `${README_BEAD} shows it depends on ${dep}: ${JSON.stringify(evidence.dependsOn)}`);
-    await b.held(HOLDS.state);
+    assert.deepStrictEqual(stillDrawn, evidence.graphDrawn, 'the graph unchanged while its cards are lit');
+    await b.held(HOLDS.graph);
 
     await finish(OUT, capture, DEMO, scenarioStart, [EPIC, ...CHILDREN]);
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
       `Type ${spec.REQUEST}`, `Pick ${platform.answers[0]}`, `Tick ${features.answers[0]}`, `Tick ${features.answers[1]}`, `Tick ${features.answers[2]}`, 'Preview docs/spec.md',
-      `Type ${spec.README_LINE}`, 'Save docs/spec.md', `Type ${PLAN_COMMAND}`, 'Plan Blocks lines', 'Type yes',
-      'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', `${GRAPH_LABEL} tab`, `Open ${README_BEAD}`,
+      `Type ${spec.README_LINE}`, 'Type Ctrl+S', `Type ${PLAN_COMMAND}`, 'Type yes', `Open ${README_BEAD}`,
+      'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', `${GRAPH_LABEL} tab`,
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     evidence.lateCues = late;

@@ -14,9 +14,9 @@
  * narration rather than the script's windows (George, 2026-10-28, after cutting the script to draft 1.2).
  *
  * Where each slide goes is the script's: a slide's section (slides.json) must be the section of the beat it is shown
- * in, and every slide is shown once, in slides.json's order. PILOT is drawn over the Dispatch panel (the script's "over
- * the Dispatch panel"), the title card both first and after the close (draft 1.2 opens on it), the terminals' zoom
- * out (ZOOM) in its poster slide's place.
+ * in, and every slide is shown once, in slides.json's order (its variants and repeats aside). The title card is shown
+ * both first and after the close, the terminals' zoom out (ZOOM) in its poster slide's place, and the long
+ * conversation's figures as captions over its footage.
  * Each fix opens on a two-second recall of the failure it answers (the script's "caption for two seconds, the first
  * failure's slide line"): that failure's slide again, outside the shown-once order. Pure: planFilm, filmArgs.
  */
@@ -38,12 +38,17 @@ const SLIDES_DIR = path.join(DEMO_DIR, 'slides');
 
 /** The scripted long chat (the "make the tests pass" film, scripts/demo/make-tests-pass/run.js, bw-vqgf; no model runs), kept in the repo beside the slides; played whole in section 1. */
 const LONG_CONVERSATION = 'long-conversation';
-/** Seconds a `fill` beat's last frame stays up after its narration and tail, for the audience to take in the last text (George, 2026-11-16: 2-3s). */
-const LINGER = 2.5;
 const FOOTAGE_DIR = path.join(DEMO_DIR, 'footage');
 /** Seconds a fix's recall of its failure is shown before its footage (the script's "caption for two seconds"). */
 const RECALL_SECONDS = 2;
 const TITLE_SECONDS = 6;
+/** The closing title card's slide, and the seconds it takes to fade in from the blank slide before it. */
+const TITLE_SLIDE_ID = 'title-card';
+const TITLE_FADE = 1;
+/** Seconds a cut's crossfade takes: the last frame before it dissolving over the start of what follows. */
+const CROSSFADE = 0.7;
+/** Seconds a caption (a figure, a quote) takes to fade in over its picture. */
+const CAPTION_FADE = 0.5;
 /** How opaque the PILOT slide is over the Dispatch panel, and how long it takes to light up. */
 const PILOT_OPACITY = 0.82;
 const PILOT_FADE = 0.6;
@@ -188,94 +193,185 @@ function canvasOf(width, height) {
   return { width: w, height: h, top: Math.round((h - height) / 2), left: Math.round((w - width) / 2) };
 }
 
-/** The BASIS strip with the I and the first S lit (B, A, S, I, S counted from 0): the spec-driven section's State beats. */
-const STRIP_IS = [3, 2];
+/**
+ * The long conversation's chat as a share of the screen's width, its left edge on the screen's: its widest line (the
+ * 4,812-file diff) ends about 35% across in footage/long-conversation.mp4, with a margin.
+ */
+const CHAT_WIDTH = 0.37;
+/**
+ * Its framing (handFraming, `at` seconds into the recording): in to the chat's width, the frame following the newest line
+ * down (the text's lowest row, measured per half second: 0.38 by 5 s, 0.52 by 6 s, 0.57 by 7.5 s, 0.70 by 12 s); then
+ * from 12.3 s to 17.3 s out to twice the width, centred low on the punchline, held to the end.
+ */
+const CHAT_IN = 1 / CHAT_WIDTH;
+const CHAT_FRAMES = [
+  { z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.3 },
+  { at: 6, glide: 1, z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.36 },
+  { at: 7.5, glide: 1, z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.38 },
+  { at: 12.1, glide: 0.8, z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.52 },
+  { at: 17.3, glide: 5, z: 1 / (2 * CHAT_WIDTH), x: CHAT_WIDTH, y: 0.6 },
+];
 
 /**
- * The script's twenty-two narration beats (draft 1.4: sections 2-9 around BASIS, George 2026-10-29; sections 3 and 4 one
- * spec-driven sequence, bw-yhez), in film order, each
- * as the parts shown under it: a take from a beat mark (clickLog.ts mark) or a fixed span, a slide, a take with a slide
- * over it, a recall (a failure's slide, or the terminals' last framing, for RECALL_SECONDS) or a slide shown `again`. A
- * beat's last part takes up whatever its clip needs beyond the parts before it; `until` ends a part where its phrase is
- * spoken. The two screen takes are filmed in draft 1.3's order: sections23 (Intent, State) and sections457
- * (Boundaries, Awareness, Steering, the close), keeping draft 1.2's names.
+ * The clicks a take's drawn pointer visits. Intent's request and its questions show none (George, 2026-11-21: the clicks
+ * were distracting): the request typed, the pick and the ticks are left out, so the pointer first appears at the spec's
+ * Preview button. The take still logs them (clicks.json, pointer-targets.js).
+ */
+const NO_POINTER = { sections23: /^(Type I need to build|Pick |Tick )/ };
+const pointerClicks = (take, clicks) => clicks.filter((c) => !NO_POINTER[take]?.test(c.label));
+
+/**
+ * Where the dice roll pushes in to, and holds the reroll: her head and shoulders (hair top about row 65 of the slide's
+ * 1080, shoulders about 420) -- George, 2026-11-21: a little less than her head alone. The portrait picture leaves a thin
+ * band of the slide's background either side. Shares of the slide.
+ */
+const MONA_FRAME = { z: 3, x: 452 / 1920, y: 250 / 1080 };
+/** The canvas a picture slide is drawn on for a push-in: twice the film's frame, so the zoom stays sharp. */
+const PICTURE_CANVAS = { width: 3840, height: 2160, top: 0, left: 0 };
+/** The slides' background (slides.js BACKGROUND), the 4K canvas's fill. */
+const SLIDE_BACKGROUND = '0x15171b';
+const REPO = ROOT;
+/** Seconds the quote takes to fade out as the push-in starts. */
+const PICTURE_TEXT_FADE = 2;
+
+/** The strip with Intent and State lit (the five words counted from 0 in film order): section 3's State beats. */
+const STRIP_STATE = [0, 1];
+
+/**
+ * The script's twenty narration beats, in film order, each as the parts shown under it: a take from a beat mark
+ * (clickLog.ts mark) or played whole, a slide, a recall (a failure's slide, or the terminals' last framing, for
+ * RECALL_SECONDS) or a slide shown `again`. A beat's last part takes up whatever its clip needs beyond the parts before
+ * it; `until` ends a part where its phrase starts a spoken part. The two screen takes keep their names: sections23
+ * (Intent, State) and sections457 (Sling epic, Boundaries, Awareness, Steering, the close).
  */
 const BEAT_SOURCES = [
   [{ slide: 'opening-title' }],
-  // The long conversation (George, 2026-10-28, 2026-11-16): the study's slide fills only what the scripted chat leaves of the
-  // beat (`fill`, at least a second), so the typing starts as soon as it can and the recording, played whole at 0.13 of
-  // its own volume (its keyboard), ends LINGER seconds after the narration and its tail: the last text is read.
-  [{ slide: 'failure-long-conversation', fill: true }, { take: LONG_CONVERSATION, whole: true, volume: 0.13 }],
-  // "Many, many AI chat sessions", shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four" and
-  // "Eight" (zoomChain); moved here from the cold open (George, 2026-10-28), and before the quotes slide (2026-11-18, bw-yrpj).
+  // The long conversation: the scripted chat plays whole from the first word at 0.13 of its own volume (its keyboard), so
+  // its punchline is never trimmed. The narration outlasts the recording, so its last frame (the punchline) is held to the
+  // narration's end (`toClipEnd`). The camera opens zoomed to the chat's width, following it down as it grows; from 12.3 s
+  // (0:34 in the film) it zooms out over five seconds to twice that width, the chat in the left half, and holds there:
+  // the study's figures fade in on the right half as the narration says them, and stay (George, 2026-11-21).
+  [{ take: LONG_CONVERSATION, whole: true, volume: 0.13, toClipEnd: true, captions: ['figure-slower', 'figure-faster'], frames: CHAT_FRAMES }],
+  // Too many chat windows, shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four"
+  // and "Eight" (zoomChain); then a blank slide, each quote fading in as it is spoken.
   [{ zoom: 'terminals-zoom' }],
-  [{ slide: 'failure-many-windows' }],
+  [{ slide: 'failure-many-windows', captions: ['failure-many-windows-1', 'failure-many-windows-2'] }],
   // The dice roll beside the not-quite Mona Lisa; a second after "roll again and hope" lands, the reroll (her face
   // sideways), held without narration (George, 2026-10-28).
-  [{ slide: 'failure-dice-roll', afterClip: 1 }, { slide: 'failure-dice-roll-reroll', variant: true, seconds: 3 }],
-  // BASIS (section 2): it opens on section 1's three failures together -- their own narration was cut (George,
-  // 2026-10-29), so the slide is carried into this beat -- held while their common thread is drawn, then the word built
-  // as each pillar is named, a letter and its word on each, then the loop the five make.
+  // From "What comes back" the camera pushes in slowly on her face, the quote fading out, until her face fills most of the
+  // frame at the switch; the reroll at that same zoom on her sideways face (George, 2026-11-21). Face centres are shares
+  // of the 1920x1080 slide.
+  // A hard cut to the reroll right on "hope", both framed alike so her head's outline lines up across it; the reroll
+  // held to the clip and four seconds.
   [
-    { slide: 'failures-together', carried: true, until: 'Boundaries,' },
-    { slide: 'basis-1', variant: true, until: 'Awareness,' },
-    { slide: 'basis-2', variant: true, until: 'State,' },
-    { slide: 'basis-3', variant: true, until: 'Intent,' },
-    { slide: 'basis-4', variant: true, until: 'and Steering.' },
-    { slide: 'basis', seen: true }, // the word whole: every letter and word was shown, one by one, on the variants before it
+    { slide: 'failure-dice-roll', cutOn: 'hope', picture: { on: 'What comes back', ...MONA_FRAME, text: 'failure-dice-roll-text' } },
+    { slide: 'failure-dice-roll-reroll', variant: true, afterClip: 4, picture: MONA_FRAME },
   ],
-  [{ slide: 'basis-loop' }],
-  // Intent and State, one spec-driven sequence (bw-yhez, draft 1.4): the long conversation recalled, then the request typed
-  // into the session; the two questions; the spec it writes; the user's own line; /plan-epic from the spec; then State --
-  // the epic's bar and a waiting piece's bead panel, the strip lighting the first S beside the I with no caption and no
-  // cut (IS) -- and Sling epic, filmed in the other take (sections457) where the agents then run.
-  [{ recall: 'failure-long-conversation' }, { take: 'sections23', mark: 'request' }],
-  [{ take: 'sections23', mark: 'questions' }],
-  [{ take: 'sections23', mark: 'spec' }],
-  [{ take: 'sections23', mark: 'review' }],
-  // The plan beat shows two marks (bw-kcmp): the plan printed, then the camera on its Blocks lines, held before `yes`.
-  [{ take: 'sections23', mark: 'plan' }, { take: 'sections23', mark: 'blocks' }],
-  [{ take: 'sections23', mark: 'state', strip: STRIP_IS }],
-  [{ take: 'sections457', mark: 'sling', strip: STRIP_IS }],
-  // Boundaries: the two agents Sling epic started, already working (the handover; the Sling is the beat before), then the trust beat over the
-  // Dispatch panel (the refused push is still the script's open call). The first time beads run, the film pushes in on them:
-  // the Dispatch panel's critical-path graph, its cards in In flight with the blocked ones behind, drawn from the take at its
-  // recorded resolution so they read. 2.5x keeps the columns in frame (3.5x cut Ready off); from the beat's start (take-5,
-  // 2026-10-29: cx, cy, the columns' centre in the film's frame; four pieces rather than three since bw-yhez, to be
-  // checked on a take).
-  [{ recall: 'failure-many-windows' }, { take: 'sections457', mark: 'parallel', pushIn: { z: 2.5, cx: 1206, cy: 534, from: 0 } }],
-  [{ take: 'sections457', mark: 'trust' }],
-  // Awareness: the eight terminals' last framing recalled, then Working, blocked and waiting lit; the ask.
-  [{ recall: 'terminals-zoom', zoomed: true }, { take: 'sections457', mark: 'aware' }],
-  [{ take: 'sections457', mark: 'ask' }],
-  // Steering: the dice roll recalled, the verify log, then the decision screen and Merge.
-  [{ recall: 'failure-dice-roll' }, { take: 'sections457', mark: 'verify' }],
+  // Section 2: the three failures together while their common thread is drawn, then the five words, one more as each is
+  // named, all five the slide itself.
+  [
+    // From "The Microsoft researchers" the three failures crossfade over five seconds into the five things' empty stage
+    // (George, 2026-11-21: the five things came in late), which holds until the first word is named.
+    { slide: 'failures-together', variant: true, until: 'The Microsoft researchers' },
+    { slide: 'five-0', variant: true, crossFrom: { slide: 'failures-together', seconds: 5 }, until: 'Intent,' },
+    { slide: 'five-1', variant: true, until: 'State,' },
+    { slide: 'five-2', variant: true, until: 'Boundaries,' },
+    { slide: 'five-3', variant: true, until: 'Awareness,' },
+    { slide: 'five-4', variant: true, until: 'and Steering.' },
+    { slide: 'five-things', seen: true }, // every word was shown, one by one, on the variants before it
+  ],
+  // Intent and State: straight into the IDE (no failure recalled), the request typed into the session, then its two
+  // questions (two marks sharing the beat); the spec it writes; the user's own line; /plan-epic from the spec and yes;
+  // then State -- the README piece's bead panel, then the plan drawn on the Dependencies tab, the strip lighting State
+  // beside Intent -- and Sling epic, filmed in the other take (sections457) where the agents then run.
+  //
+  // Each screen take is framed by hand (`frames`, handFraming): a region of the screen per step, measured from take-1's
+  // recordings (2026-11-21), so the viewer reads what the narration names. The follow camera only frames the decision
+  // screen, whose page scrolls under the pointer.
+  [
+    { take: 'sections23', mark: 'request', frames: [{ z: 1.6, x: 0.4, y: 0.3 }] }, // the request as it is typed (wrapped at 100 columns), framed as its questions
+    { take: 'sections23', mark: 'questions', frames: [{ z: 1.6, x: 0.4, y: 0.3 }] }, // the request above, the question dialog under it
+  ],
+  // The whole screen while "Spec-driven development" is up; then down the spec's preview as the narration names its
+  // parts: what we're building and who it's for, then what "done" means.
+  [{ take: 'sections23', mark: 'spec', frames: [{ z: 1, x: 0.5, y: 0.5 }, { on: 'The agent writes down', z: 1.6, x: 0.69, y: 0.31 }, { on: 'and what', z: 1.6, x: 0.69, y: 0.5 }] }],
+  // The user's line typed into the spec, and the preview beside it picking it up on save.
+  [{ take: 'sections23', mark: 'review', frames: [{ z: 1.6, x: 0.62, y: 0.55 }] }],
+  // The user asking for the plan (/plan-epic typed at the prompt), the plan as it prints, the README piece the user's
+  // line became, then the yes and the epic created.
+  [{
+    take: 'sections23',
+    mark: 'plan',
+    frames: [
+      { z: 1.6, x: 0.4, y: 0.55 },
+      { on: 'an epic, broken into eight pieces', z: 1.25, x: 0.56, y: 0.5 },
+      { on: 'the line you just added', z: 1.6, x: 0.45, y: 0.75 },
+      { on: 'Nothing starts until you say yes', z: 1.4, x: 0.5, y: 0.8 },
+    ],
+  }],
+  [{ take: 'sections23', mark: 'state', strip: STRIP_STATE, frames: [{ z: 1.5, x: 0.42, y: 0.56 }] }], // the bead panel: description, criteria, design
+  // The whole epic's graph, held at one framing (a push-in on the panel and another on the graph read as two jolts).
+  [{ take: 'sections23', mark: 'graph', strip: STRIP_STATE, frames: [{ z: 1.25, x: 0.57, y: 0.5 }] }],
+  // The launch preview from its title down to Confirm; then the Dispatch panel's Now board as the agents start.
+  [{ take: 'sections457', mark: 'sling', strip: STRIP_STATE, frames: [{ z: 1.6, x: 0.42, y: 0.3 }, { on: 'the page updates as each agent begins', z: 1.2, x: 0.58, y: 0.45 }] }],
+  // Boundaries: the agents Sling epic started, already working (framed by the follow camera from the take's own pointer:
+  // a hand-set push-in aimed for one layout framed empty space in the next), until "and its own copy of the code" brings
+  // up the gates diagram ("Each agent gets its own branch" comes too soon after the recall to show them running at all).
+  // It stays for the trust lines, the Merge gate lit on "but it can't merge", then the Gates page.
+  [
+    { take: 'sections457', mark: 'parallel', until: 'and its own copy', frames: [{ z: 1.4, x: 0.36, y: 0.5 }] }, // Working lit in the sidebar, the running pieces beside it
+    { slide: 'gates-flow' },
+  ],
+  [
+    { slide: 'gates-flow', again: true, until: "but it can't merge" },
+    { slide: 'gates-flow-merge', variant: true, until: 'You can set up your rules' },
+    { take: 'sections457', mark: 'trust', frames: [{ z: 1.5, x: 0.4, y: 0.45 }] }, // the Merge gate's policy and its lock
+  ],
+  // Awareness: Working, done and waiting lit on the Now board; the question in its card, then the answer typed in the
+  // agent's terminal below.
+  [{ take: 'sections457', mark: 'aware', frames: [{ z: 1.2, x: 0.58, y: 0.42 }] }],
+  [{ take: 'sections457', mark: 'ask', frames: [{ z: 1.4, x: 0.42, y: 0.36 }, { on: 'You can answer', z: 1.4, x: 0.42, y: 0.68 }] }],
+  // Steering: the piece under Ready to merge, its verify, its criteria; then the decision screen (followed by the
+  // camera) and Merge.
+  [{ take: 'sections457', mark: 'verify', frames: [{ z: 1.4, x: 0.42, y: 0.36 }, { on: 'Beadweaver rebuilds', z: 1.6, x: 0.42, y: 0.3 }, { on: 'tick its own boxes', z: 1.4, x: 0.45, y: 0.65 }] }],
   [{ take: 'sections457', mark: 'decide' }],
-  [{ slide: 'the-loop' }],
-  // The close: the Dispatch panel once the merge has landed.
-  [{ take: 'sections457', mark: 'close' }],
+  // The close: no more UI -- a blank slide under the narration, the title card fading in on its last line and held after.
+  [{ slide: 'title-blank', variant: true, until: "We'd like you" }, { slide: TITLE_SLIDE_ID, again: true, fadeIn: TITLE_FADE }],
 ];
-const TITLE_SLIDE = 'title-card';
+const TITLE_SLIDE = TITLE_SLIDE_ID;
 const SECTION_OF = {
   'cold-open': 0,
   'how-ai-work-goes': 1,
-  'a-sane-basis-for': 2,
+  'five-things-the-ide': 2,
   'intent-and-state-spec-driven': 3,
   'boundaries-parallel-without-trampling': 5,
   'awareness-they-come-to': 6,
   'steering-evidence-then-judgement': 7,
-  'the-loop': 8,
   close: 9,
 };
 /**
- * The BASIS strip each section from 3 to 8 shows along the top of the frame (draft 1.3): its letter lit, B A S I S
- * counted from 0, or all five for the loop. Its footage is scaled down beneath it (STRIP_HEIGHT, slides.js). Section 4 is
- * gone (bw-yhez): State is part of section 3, whose last beats (a part's `strip`) light the first S beside the I.
+ * The strip each section from 3 to 9 shows along the top of the frame: its word lit (the five counted from 0 in film
+ * order: Intent, State, Boundaries, Awareness, Steering), or all five for the close. Its footage is scaled down beneath
+ * it (STRIP_HEIGHT, slides.js). Section 3's State beats (a part's `strip`) light State beside Intent.
  */
-const STRIP_OF = { 3: 3, 5: 0, 6: 1, 7: 4, 8: 'all' };
+const STRIP_OF = { 3: 0, 5: 2, 6: 3, 7: 4 }; // the close (9) is a blank slide and the title card: no strip
 
 /** Seconds a part takes before its beat's last part: a fixed take span or a recall. */
 const fixedSeconds = (p) => (p.recall ? RECALL_SECONDS : p.take && !p.mark ? p.to - p.from : 0);
+
+/**
+ * Seconds of beat `b` shown before its first marked take: the recalls and fixed spans before it, or, where a part ends
+ * `until` a phrase, the time that phrase is spoken. A take's footage for the mark starts there, so it is filmed and cued
+ * from there.
+ */
+function beforeMark(parts, b) {
+  let t = 0;
+  for (const p of parts) {
+    if (p.mark) break;
+    t = p.until ? phraseAt(b.text, b.duration, p.until) : t + fixedSeconds(p);
+  }
+  return t;
+}
 
 /**
  * How long each take holds each beat mark, in seconds, per take: the beat's clip plus TAIL, less the parts shown before
@@ -289,7 +385,7 @@ function footageHolds(beats) {
     const parts = BEAT_SOURCES[i];
     const marked = parts.filter((p) => p.mark);
     if (!marked.length) return;
-    const before = parts.slice(0, parts.indexOf(marked[0])).reduce((s, p) => s + fixedSeconds(p), 0);
+    const before = beforeMark(parts, b);
     for (const part of marked) (holds[part.take] ??= {})[part.mark] = Math.round(((b.duration + TAIL - before) / marked.length) * 1000) / 1000;
   });
   return holds;
@@ -314,6 +410,71 @@ function scriptedMarks(beats) {
   return { marks, spans, length };
 }
 
+/**
+ * The waits to cut from a take, per mark, in seconds from the mark: `late` is the take's lateCues (beatCues.ts: a cue
+ * reached `seconds` after its words were spoken, because the app was still finishing the step before), `spoken` each
+ * cue's spoken time from its mark. Each late cue cuts the footage between its words and the app catching up, less the
+ * wait already cut before it in the mark, so the step lands on its words and a cue late only by an earlier wait is not
+ * cut twice. `{ mark: [[from, to], ...] }`.
+ */
+function waitCuts(late, spoken) {
+  const cuts = {};
+  const cut = {};
+  for (const { mark, cue, seconds } of late) {
+    const at = spoken[mark]?.[cue];
+    if (at === undefined) continue;
+    const done = cut[mark] ?? 0;
+    if (seconds <= done) continue;
+    (cuts[mark] ??= []).push([Math.round((at + done) * 1000) / 1000, Math.round((at + seconds) * 1000) / 1000]);
+    cut[mark] = seconds;
+  }
+  return cuts;
+}
+
+/** Seconds a hand framing takes to glide to its next region. */
+const GLIDE = 0.8;
+
+/**
+ * A camera path (camera.js keyframes, in the segment's footage time) from a part's hand framing: `frames` is
+ * `[{ on?, z, x, y }]`, each a region of the screen -- `x`, `y` its centre as a share of the recorded screen, `z` how far
+ * in -- the first from the segment's start, each later one reached `on` the words that start it (gliding GLIDE seconds
+ * before them). `elapsed` is how far into beat `b` the segment starts; `speed` a wait played faster.
+ */
+function handFraming(frames, { b, elapsed, canvas, height, speed }) {
+  const { wordTimes, cueAt } = require('./cues');
+  const times = wordTimes(b.text, b.duration);
+  const k = speed > 1 ? speed : 1;
+  const region = (f) => ({ z: f.z, cx: f.x * canvas.width, cy: canvas.top + f.y * height });
+  const path = [{ t: -1, ...region(frames[0]) }];
+  for (const f of frames.slice(1)) {
+    // Reached on its words (`on`), or `at` seconds into the segment; `glide` seconds getting there (GLIDE by default).
+    const glide = f.glide ?? GLIDE;
+    const at = Math.max(glide, (f.at !== undefined ? f.at : cueAt(times, f.on) - elapsed) * k);
+    path.push({ ...path.at(-1), t: at - glide }, { t: at, ...region(f) });
+  }
+  path.push({ ...path.at(-1), t: 1e6 });
+  return path.map(({ t, z, cx, cy }) => ({ t, z, cx, cy }));
+}
+
+/**
+ * A beat's parts with each wait-cut mark split into pieces (takes[take].cuts, waitCuts): a fixed span for each stretch
+ * before a cut, then the mark itself from after the last cut (`after`), so the last piece keeps a mark's pacing.
+ */
+function withCuts(parts, takes, markOf) {
+  return parts.flatMap((p) => {
+    const cuts = p.mark ? takes[p.take]?.cuts?.[p.mark] : undefined;
+    if (!cuts?.length) return [p];
+    const m = markOf(p.take, p.mark);
+    const pieces = [];
+    let after = 0;
+    for (const [from, to] of [...cuts].sort((x, y) => x[0] - y[0])) {
+      if (from > after) pieces.push({ ...p, mark: undefined, from: m + after, to: m + from });
+      after = Math.max(after, to);
+    }
+    return [...pieces, { ...p, after }];
+  });
+}
+
 /** The silent hold before the opening beat's narration: the first slide's viewer minimum (pacing.js), so its words are read first. */
 function leadIn(parts, slideOf) {
   const first = parts[0];
@@ -330,14 +491,17 @@ function leadIn(parts, slideOf) {
  * start, duration }` in film order (from/to in the take, start/duration in the film; a segment with both a take and a
  * slide has the slide `over` the take), one clip per beat starting with its first segment, and the title card after.
  */
-function planFilm({ beats, takes, slides }) {
+function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
   if (beats.length !== BEAT_SOURCES.length) throw new Error(`expected ${BEAT_SOURCES.length} narration beats in the script, got ${beats.length}`);
   const { marks: scripted, spans } = scriptedMarks(beats);
   const markOf = (take, mark) => takes[take].marks?.[mark] ?? scripted[take][mark];
   const slideOf = Object.fromEntries(slides.map((s) => [s.id, s]));
+  const known = (id) => {
+    if (!slideOf[id]) throw new Error(`no slide ${id} in slides.json (npm run demo:explainer-slides)`);
+    return id;
+  };
   const placed = (id, section) => {
-    const s = slideOf[id];
-    if (!s) throw new Error(`no slide ${id} in slides.json (npm run demo:explainer-slides)`);
+    const s = slideOf[known(id)];
     if (s.section !== section) throw new Error(`slide ${id} is directed in section ${s.section} but shown in section ${section}`);
     return id;
   };
@@ -347,7 +511,7 @@ function planFilm({ beats, takes, slides }) {
   beats.forEach((b, i) => {
     const section = SECTION_OF[b.slug];
     if (section === undefined) throw new Error(`beat ${b.index}: no section for ${b.slug}`);
-    const parts = BEAT_SOURCES[i];
+    const parts = withCuts(sources[i], takes, markOf);
     const need = b.duration + TAIL;
     let elapsed = 0;
     // The opening title card is held silent for its viewer minimum before the first narration word (bw-uxha): a rule of
@@ -366,11 +530,17 @@ function planFilm({ beats, takes, slides }) {
         let { from, to } = p;
         if (p.whole) [from, to] = [0, source.duration];
         if (p.mark) {
-          from = markOf(p.take, p.mark);
+          from = markOf(p.take, p.mark) + (p.after ?? 0);
           // A mark runs to the next one filmed after it, which need not be the next one shown. The take's last stops
           // where its hold does: past it the window closes and the capture shows the desktop.
           const later = Object.keys(takes[p.take].marks ?? scripted[p.take]).map((m) => markOf(p.take, m)).filter((t) => t > from);
           to = later.length ? Math.min(...later) : Math.min(source.duration, from + (spans[p.take][p.mark] ?? Infinity));
+          // A cut that ends near the next mark leaves almost nothing: run on into the footage after it rather than freeze,
+          // but never past that footage into the scene after it (the beat then holds its last frame).
+          if (p.after !== undefined && to - from < need - elapsed) {
+            const sorted = later.sort((x, y) => x - y);
+            to = Math.min(source.duration, from + (need - elapsed), sorted[1] ?? Infinity);
+          }
         }
         if (!(to > from)) throw new Error(`${p.take}: beat ${p.mark ?? b.index} has no footage (${from}s to ${to}s)`);
         viewer = viewerMinimum(takeCounts(source.targets, from, to));
@@ -390,22 +560,41 @@ function planFilm({ beats, takes, slides }) {
         // Otherwise the follow camera, where the take logged its pointer (bw-edyw): the stretch of its path this segment shows.
         else if (source.camera) seg.camera = slicePath(source.camera, from, to);
       }
-      // A slide shown `again` is outside the shown-once order, like a variant; one `carried` into the next section's beat
-      // (section 1's three failures, opening BASIS) is its showing there.
-      if (p.slide) Object.assign(seg, { slide: p.again || p.carried ? p.slide : placed(p.slide, section) }, p.take ? { over: true } : {}, p.variant || p.again ? { variant: true } : {});
-      // What a slide shows needs its words read and its lines found; a recall is a glance at what the viewer has seen.
-      // A variant, a slide carried on or shown again is the same text the viewer has already read.
-      if (p.slide && !p.take) viewer = p.recall || p.variant || p.again || p.carried || p.seen ? viewerMinimum({ words: 0, elements: 1 }) : viewerMinimum(slideCounts(slideOf[p.slide]));
-      if (p.zoom) viewer = viewerMinimum({ words: 0, elements: 1 });
-      if (p.until) footage = phraseAt(b.text, b.duration, p.until) - elapsed;
-      if (p.fill) {
-        // Whatever the beat needs, and LINGER more so the last text is read, that the whole takes after this part do not
-        // cover; never less than a second. The narration reads the slide aloud, so it has no reading time of its own.
-        const later = parts.slice(k + 1).reduce((sum, q) => sum + (q.take && q.whole ? takes[q.take].duration : 0), 0);
-        footage = Math.max(1, need + LINGER - elapsed - later);
-        viewer = 0;
+      // Captions laid over the picture (footage or a slide), each fading in where its words are spoken (slides.json's
+      // `on`) and staying to the part's end.
+      if (p.captions) {
+        const { wordTimes, cueAt } = require('./cues');
+        const times = wordTimes(b.text, b.duration);
+        seg.captions = p.captions.map((id) => {
+          const c = slideOf[id];
+          if (!c?.on) throw new Error(`no caption ${id} with the words it lands on in slides.json (npm run demo:explainer-slides)`);
+          return { slide: id, at: Math.max(0, cueAt(times, c.on) - elapsed) };
+        });
       }
-      if (p.afterClip !== undefined) footage = b.duration + p.afterClip;
+      // A slide shown `again` is outside the shown-once order, like a variant.
+      if (p.slide) Object.assign(seg, { slide: p.again ? p.slide : p.variant ? known(p.slide) : placed(p.slide, section) }, p.take ? { over: true } : {}, p.variant || p.again ? { variant: true } : {});
+      if (p.fadeIn) seg.fadeIn = p.fadeIn;
+      if (p.crossFrom) seg.crossFrom = { slide: known(p.crossFrom.slide), seconds: p.crossFrom.seconds };
+      // What a slide shows needs its words read and its lines found; a recall is a glance at what the viewer has seen.
+      // A variant or a slide shown again is the same text the viewer has already read; a slide the narration has `read`
+      // aloud needs no reading time of its own.
+      if (p.slide && !p.take) viewer = p.read ? 0 : p.recall || p.variant || p.again || p.seen ? viewerMinimum({ words: 0, elements: 1 }) : viewerMinimum(slideCounts(slideOf[p.slide]));
+      if (p.zoom) viewer = viewerMinimum({ words: 0, elements: 1 });
+      if (p.until) {
+        footage = phraseAt(b.text, b.duration, p.until) - elapsed;
+        // A take cut short by the next part: it stops where that part comes up, not at its next mark.
+        if (p.take) {
+          seg.to = seg.from + footage;
+          if (seg.camera) seg.camera = slicePath(takes[p.take].camera, seg.from, seg.to);
+        }
+      }
+      // `afterClip`: until that many seconds after the clip ends, wherever in the beat the part starts.
+      if (p.afterClip !== undefined) footage = b.duration + p.afterClip - elapsed;
+      // `cutOn`: a hard cut right on that word, as the clip's transcription times it (b.words) where there is one.
+      if (p.cutOn) {
+        const { wordTimes, cueAt } = require('./cues');
+        footage = cueAt(wordTimes(b.text, b.duration, b.words), p.cutOn) - elapsed;
+      }
       if (p.seconds !== undefined) footage = p.seconds;
       if (p.zoom) Object.assign(seg, { slide: placed(p.zoom, section), zoom: zoomSteps(b.text, b.duration) });
       if (p.recall) {
@@ -420,18 +609,53 @@ function planFilm({ beats, takes, slides }) {
         seg.strip = stripId(lit);
         if (!slideOf[seg.strip]) throw new Error(`no slide ${seg.strip} in slides.json (npm run demo:explainer-slides)`);
       }
-      const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : footage;
+      // A hand framing (`frames`) replaces the follow camera for this part: each region held, gliding to the next on its words.
+      if (p.frames && p.take) {
+        const source = takes[p.take];
+        seg.camera = handFraming(p.frames, { b, elapsed, canvas: canvasOf(source.width ?? 3840, source.height ?? 2100), height: source.height ?? 2100, speed: seg.speed });
+      }
+      const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : p.toClipEnd ? Math.max(footage, need - elapsed) : footage;
+      // A piece left with less than a frame (a wait cut whose next part's phrase is already spoken) is no piece: opened
+      // with `-t 0`, ffmpeg would play the rest of the take there (take-2, 2026-11-21).
+      if (p.take && !last && own < 1 / OUTPUT.fps) return;
       const silent = k === 0 ? lead : 0;
       const duration = own + silent;
+      // A picture slide pushed in on (`picture`): drawn from its picture on a 4K canvas, the camera in the canvas's pixels.
+      // With `on`, the whole slide until those words, then a slow push to the region by the part's end, its text slide
+      // fading out from there; without, held at the region.
+      if (p.picture) {
+        const image = slideOf[p.slide]?.image;
+        if (!image) throw new Error(`slide ${p.slide} has no picture in slides.json to push in on (npm run demo:explainer-slides)`);
+        const k = PICTURE_CANVAS.width / OUTPUT.width;
+        const goal = { z: p.picture.z, cx: p.picture.x * PICTURE_CANVAS.width, cy: p.picture.y * PICTURE_CANVAS.height };
+        let camera = [{ t: -1, ...goal }];
+        let fadeAt;
+        if (p.picture.on) {
+          const { wordTimes, cueAt } = require('./cues');
+          fadeAt = Math.max(0, cueAt(wordTimes(b.text, b.duration), p.picture.on) - elapsed);
+          const whole = { z: 1, cx: PICTURE_CANVAS.width / 2, cy: PICTURE_CANVAS.height / 2 };
+          camera = [{ t: -1, ...whole }, { t: fadeAt, ...whole }, { t: duration, ...goal }];
+        }
+        seg.picture = { file: image.file, box: { x: image.x * k, y: image.y * k, h: image.h * k }, camera, ...(p.picture.text ? { text: known(p.picture.text), fadeAt } : {}) };
+      }
       segments.push({ ...seg, ...(silent ? { lead: silent } : {}), hold: retimed ? retimed.hold : p.take ? duration - footage - silent : 0, viewer, start, duration });
       start += duration;
       elapsed += duration;
     });
   });
+  // Every cut a short crossfade (George, 2026-11-21), but into the reroll (a hard cut on "hope"), into a segment that
+  // already fades, and where footage carries straight on.
+  segments.forEach((s, i) => {
+    const prev = segments[i - 1];
+    if (!prev || s.slide === 'failure-dice-roll-reroll' || s.crossFrom || s.fadeIn) return;
+    if (s.take && s.take === prev.take && Math.abs(s.from - prev.to) < 1e-3) return;
+    s.crossfade = CROSSFADE;
+  });
   const title = { slide: placed(TITLE_SLIDE, segments.at(-1).section), start, duration: TITLE_SECONDS };
   // Recalls and variants show a slide again or another way: the order checked is each directed slide's first showing.
   const shown = [...segments.filter((s) => s.slide && !s.recall && !s.variant).map((s) => s.slide), title.slide];
-  const directed = slides.filter((s) => !s.variantOf && s.kind !== 'strip').map((s) => s.id);
+  // A caption slide (the long conversation's figures) is laid over footage, never shown on its own.
+  const directed = slides.filter((s) => !s.variantOf && s.kind !== 'strip' && s.kind !== 'caption').map((s) => s.id);
   if (shown.join() !== directed.join()) throw new Error(`the film shows slides [${shown.join(', ')}]; slides.json directs [${directed.join(', ')}]`);
   return { segments, clips, title, duration: start + TITLE_SECONDS };
 }
@@ -455,6 +679,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
   const takes = [...new Set(plan.segments.filter((s) => s.take).map((s) => s.take))];
   const uses = {};
   const inputAt = {};
+  const soundAt = {}; // segment index -> { input, offset }: a framed segment's own input, for its sound
   for (const take of takes) {
     const input = inputs[take];
     if (!input) throw new Error(`no input for take ${take}`);
@@ -487,8 +712,52 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       chains.push(zoomChain({ input: `${n++}:v`, views: t.views, steps: s.zoom, duration: s.duration, out: o }));
       return;
     }
+    // Each caption (a transparent still) fades in over the picture where its words are spoken and stays, the later ones
+    // over the earlier.
+    const captioned = (cut) => {
+      chains.push(`${cut}[cap${i}_base]`);
+      let under = `cap${i}_base`;
+      s.captions.forEach((c, k) => {
+        const next = k + 1 < s.captions.length ? `cap${i}_${k}` : o;
+        chains.push(`${still(c.slide, s.duration)},format=rgba,fade=t=in:st=${c.at.toFixed(3)}:d=${CAPTION_FADE}:alpha=1[capimg${i}_${k}]`);
+        chains.push(`[${under}][capimg${i}_${k}]overlay=0:0,format=yuv420p[${next}]`);
+        under = next;
+      });
+    };
+    if (!s.take && s.picture) {
+      // The slide's picture on the slides' background at twice the film's size, the camera playing over it; then its
+      // text slide (transparent) over that, fading out as the push starts.
+      const { width, height } = PICTURE_CANVAS;
+      const { box } = s.picture;
+      args.push('-f', 'lavfi', '-t', s.duration.toFixed(3), '-i', `color=c=${SLIDE_BACKGROUND}:s=${width}x${height}:r=${OUTPUT.fps}`);
+      const bg = n++;
+      args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', s.duration.toFixed(3), '-i', path.join(REPO, s.picture.file));
+      const pic = n++;
+      const cut = `[${pic}:v]scale=-2:${Math.round(box.h)},setsar=1[pic${i}];[${bg}:v][pic${i}]overlay=${Math.round(box.x)}:${Math.round(box.y)}:shortest=1,` +
+        `${cameraFilter(s.picture.camera, { canvas: PICTURE_CANVAS, duration: s.duration })},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS`;
+      if (!s.picture.text) {
+        chains.push(`${cut}[${o}]`);
+        return;
+      }
+      chains.push(`${cut}[pict${i}]`);
+      chains.push(`${still(s.picture.text, s.duration)},format=rgba,fade=t=out:st=${s.picture.fadeAt.toFixed(3)}:d=${PICTURE_TEXT_FADE}:alpha=1[pictext${i}]`);
+      chains.push(`[pict${i}][pictext${i}]overlay=0:0,format=yuv420p[${o}]`);
+      return;
+    }
+    if (!s.take && s.crossFrom) {
+      // A slide crossfading in over the one before it (`crossFrom`), across its first `seconds`.
+      const trim = `trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS`;
+      chains.push(`${still(s.crossFrom.slide, s.duration)},format=yuv420p,${trim}[xout${i}]`);
+      chains.push(`${still(s.slide, s.duration)},format=rgba,${trim},fade=t=in:st=0:d=${s.crossFrom.seconds}:alpha=1[xin${i}]`);
+      chains.push(`[xout${i}][xin${i}]overlay=0:0,format=yuv420p[${o}]`);
+      return;
+    }
     if (!s.take) {
-      chains.push(`${still(s.slide, s.duration)},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS[${o}]`);
+      // A slide that fades in (the closing title card) comes up from black over its first `fadeIn` seconds.
+      const fade = s.fadeIn ? `,fade=t=in:st=0:d=${s.fadeIn}` : '';
+      const cut = `${still(s.slide, s.duration)},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS${fade}`;
+      if (s.captions?.length) captioned(cut);
+      else chains.push(`${cut}[${o}]`);
       return;
     }
     const hold = s.hold > 0 ? `,tpad=stop_mode=clone:stop_duration=${s.hold.toFixed(3)}` : '';
@@ -505,6 +774,8 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       // segments each reading a whole 4K take stalled ffmpeg's graph (a render sat idle for 40 minutes).
       const stretch = s.camera && !s.pushIn ? ['-ss', String(s.from), '-t', (s.to - s.from).toFixed(3)] : [];
       args.push(...stretch, '-i', input.file);
+      // Its own sound, if it plays with any, comes from this input (opened from s.from when a stretch).
+      soundAt[i] = { input: n, offset: stretch.length ? s.from : 0 };
       let raw = `[${n++}:v]fps=${OUTPUT.fps},setsar=1`;
       if (input.overlay) {
         args.push(...stretch, '-c:v', 'libvpx-vp9', '-i', input.overlay);
@@ -514,6 +785,10 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       const window = stretch.length ? '' : `,trim=start=${s.from}:end=${s.to}`;
       cut = `${raw}${window},setpts=PTS-STARTPTS${hold},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
         `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width }) : cameraFilter(s.camera, { canvas, duration: played })},format=yuv420p${faster}`;
+    }
+    if (s.captions?.length) {
+      captioned(cut);
+      return;
     }
     if (!s.over) {
       chains.push(`${cut}[${o}]`);
@@ -534,8 +809,28 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
     );
   });
+  // Crossfades: the segment before a cut lends its last frame, held and dissolving out over the first CROSSFADE seconds
+  // of the segment after. Nothing is lengthened, so the picture stays in step with the narration.
+  const label = plan.segments.map((_, i) => `s${i}`);
+  plan.segments.forEach((s, i) => {
+    if (!s.crossfade) return;
+    const prev = plan.segments[i - 1];
+    // Held two frames past the fade, so its last frame -- which overlay repeats for the rest of the shot -- is fully
+    // transparent (trimmed to the fade, it stayed ~5% opaque: a ghost of the shot before).
+    const frames = Math.ceil(s.crossfade * OUTPUT.fps) + 2;
+    const held = (frames / OUTPUT.fps).toFixed(3);
+    chains.push(`[${label[i - 1]}]split=2[k${i - 1}][tail${i}]`);
+    label[i - 1] = `k${i - 1}`;
+    chains.push(
+      `[tail${i}]trim=start=${Math.max(0, prev.duration - 2 / OUTPUT.fps).toFixed(3)},setpts=PTS-STARTPTS,trim=end_frame=1,format=rgba,` +
+        `loop=loop=${frames}:size=1:start=0,setpts=N/${OUTPUT.fps}/TB,trim=duration=${held},fade=t=out:st=0:d=${s.crossfade}:alpha=1[xf${i}]`,
+    );
+    // The dissolve ends fully transparent, so overlay's default (its last frame repeated) shows nothing after it.
+    chains.push(`[${label[i]}][xf${i}]overlay=0:0,format=yuv420p[c${i}]`);
+    label[i] = `c${i}`;
+  });
   chains.push(`${still(plan.title.slide, plan.title.duration)},format=yuv420p,trim=duration=${plan.title.duration.toFixed(3)},setpts=PTS-STARTPTS[title]`);
-  const joined = [...plan.segments.map((_, i) => `[s${i}]`), '[title]'].join('');
+  const joined = [...label.map((l) => `[${l}]`), '[title]'].join('');
   chains.push(`${joined}concat=n=${plan.segments.length + 1}:v=1:a=0[cat]`);
   const { fontSize, marginV, outline } = CAPTION_STYLE;
   chains.push(`[cat]subtitles=filename=${filterPath(srt)}:force_style='FontName=Segoe UI,FontSize=${fontSize},Outline=${outline},Shadow=0,MarginV=${marginV}'[v]`);
@@ -546,8 +841,9 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
   // Footage played with its own sound (a segment with a volume): that stretch of its audio, scaled, under the narration.
   const sounds = plan.segments.map((s, i) => [s, i]).filter(([s]) => s.volume !== undefined);
   for (const [s, i] of sounds) {
+    const { input, offset } = soundAt[i] ?? { input: inputAt[s.take], offset: 0 };
     chains.push(
-      `[${inputAt[s.take]}:a]atrim=start=${s.from}:end=${s.to},asetpts=PTS-STARTPTS,volume=${s.volume},aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(s.start * 1000)}:all=1[fx${i}]`,
+      `[${input}:a]atrim=start=${s.from - offset}:end=${s.to - offset},asetpts=PTS-STARTPTS,volume=${s.volume},aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(s.start * 1000)}:all=1[fx${i}]`,
     );
   }
   const mixed = [...plan.clips.map((_, i) => `[a${i}]`), ...sounds.map(([, i]) => `[fx${i}]`)];
@@ -581,7 +877,11 @@ async function assemble(takeDir, { log = console.log } = {}) {
   const work = path.join(takeDir, 'film-work');
   fs.mkdirSync(work, { recursive: true });
 
-  const { narrationDir, beats } = voicedBeats();
+  const voiced = voicedBeats();
+  const { narrationDir } = voiced;
+  // Each clip's words as transcribed (narration/words.json), so a hard cut lands on its word (`cutOn`).
+  const { clipWords } = require('./cues');
+  const beats = voiced.beats.map((b) => ({ ...b, words: clipWords(narrationDir, b.file) }));
   const slides = readSlides();
   const takes = {};
   const inputs = {};
@@ -606,11 +906,22 @@ async function assemble(takeDir, { log = console.log } = {}) {
     const clicksFile = path.join(dir, 'clicks.json');
     takes[take] = { duration: duration || video.duration, cursor: fs.existsSync(clicksFile), marks: readMarks(dir) };
     inputs[take] = { file, width: video.width, height: video.height };
+    // The waits the app made the narration sit through, cut from the footage (waitCuts): the take's lateCues against
+    // each cue's spoken time in its mark.
+    const evidenceFile = path.join(dir, `${take}.json`);
+    if (fs.existsSync(evidenceFile)) {
+      const { lateCues = [] } = JSON.parse(fs.readFileSync(evidenceFile, 'utf8'));
+      const { cueAt, takeCues } = require('./cues');
+      const times = takeCues(take);
+      const spoken = Object.fromEntries(Object.entries(require(`./${take}`).CUES).map(([mark, phrases]) => [mark, Object.fromEntries(Object.entries(phrases).map(([cue, phrase]) => [cue, cueAt(times[mark], phrase)]))]));
+      takes[take].cuts = waitCuts(lateCues, spoken);
+      for (const [mark, cuts] of Object.entries(takes[take].cuts)) log(`film: ${take} ${mark}: cut the app's wait at ${cuts.map(([f, t]) => `${f.toFixed(1)}-${t.toFixed(1)}s`).join(', ')}`);
+    }
     if (takes[take].cursor) {
       const doc = JSON.parse(fs.readFileSync(clicksFile, 'utf8'));
       const size = fit(video.width, video.height);
       const k = size.width / doc.width;
-      const scaled = { ...doc, ...size, clicks: doc.clicks.map((c) => ({ ...c, rect: { x: c.rect.x * k, y: c.rect.y * k, width: c.rect.width * k, height: c.rect.height * k } })) };
+      const scaled = { ...doc, ...size, clicks: pointerClicks(take, doc.clicks).map((c) => ({ ...c, rect: { x: c.rect.x * k, y: c.rect.y * k, width: c.rect.width * k, height: c.rect.height * k } })) };
       inputs[take].overlay = path.join(work, `${take}-cursor.webm`);
       log(`film: drawing ${take}'s cursor (${doc.clicks.length} clicks)`);
       await renderOverlay({ clicks: scaled, fps: OUTPUT.fps, duration: takes[take].duration, out: inputs[take].overlay, ffmpeg });
@@ -713,4 +1024,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { LINGER, BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, STRIP_IS, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

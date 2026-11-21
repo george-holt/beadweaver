@@ -3,9 +3,10 @@
 
 /*
  * The explainer film's slides (bw-zdzd.3): one PNG per **slide** direction in docs/demos/explainer/script.md, at the
- * film's 1920x1080 -- section 0's freeze on the four terminals, section 1's three failure slides and the three
- * together, section 4's PILOT practices, section 6's narrowing loop and section 7's
- * title card. The script is the source of truth for wording: every figure, quote, source line and label that the
+ * film's 1920x1080 -- the title card, section 1's three failure slides (the first with its figures as captions over
+ * its footage), section 2's three failures together and the five things built a word at a time, section 5's gates
+ * flow diagram, and the close's title card; plus the strips of the five words laid over sections 3 to 9. The script is
+ * the source of truth for wording: every figure, quote, source line and label that the
  * script spells out is read from it here (planSlides), so a reworded script changes the slide rather than drifting
  * from it, and a new slide direction with no slide planned for it is an error, not a gap.
  *
@@ -14,13 +15,12 @@
  * Writes <out>/<nn>-<id>.png and <out>/slides.json (the plan the film's assembly, bw-zdzd.7, reads), <out> defaulting
  * to docs/demos/explainer/slides/. Text is drawn the way Dale's slide and title card are (scripts/demo/dale/
  * assemble.js, scripts/demo/shared/terminal-chaos.js): ffmpeg drawtext in Segoe UI, each line from its own text file
- * so nothing needs filter escaping, plus `expansion=none` so a figure's "%" is not read as a drawtext function. The
- * loop's spiral is drawn as a raw canvas first, like Dale's toast (scripts/demo/dale/section1.js toastCanvas).
+ * so nothing needs filter escaping, plus `expansion=none` so a figure's "%" is not read as a drawtext function. A
+ * caption is drawn on a transparent frame, for the assembly to lay over footage. The gates diagram is the committed
+ * svg, fitted into a page at the film's size and screenshotted by a headless browser.
  *
- * Section 0 is a still from the shared terminal-chaos take (bw-jfdv, docs/demos/bw-jfdv/recording.mp4 unless
- * --chaos names another take folder), read only: the film plays two seconds of that take and holds this frame.
- * Section 4's PILOT slide is drawn opaque here; the script lights it up "over the Dispatch panel", which is the
- * assembly's blend, not a property of the still.
+ * The terminals' poster is a still from the shared terminal-chaos take (bw-jfdv, docs/demos/bw-jfdv/recording.mp4
+ * unless --chaos names another take folder), read only.
  */
 
 const fs = require('node:fs');
@@ -90,8 +90,13 @@ function need(match, what) {
   return match;
 }
 
-/** A failure slide's figure: the quoted slide text in its direction. */
-const figureOf = (d) => need(/"([^"]+)"/.exec(d.text), `a quoted figure in "${d.text}"`)[1];
+/**
+ * A failure slide's figure: the last quoted text before its **slide** mark (a direction can name other things in quotes
+ * first, as the long conversation names its "make the tests pass" footage).
+ */
+const figureOf = (d) => need([...d.text.slice(0, d.text.indexOf('**slide**')).matchAll(/"([^"]+)"/g)].at(-1), `a quoted figure in "${d.text}"`)[1];
+/** The figures captioned over a direction's footage: each `"caption" on "the words it lands on"`, in order. */
+const captionsOf = (d) => [...d.text.matchAll(/"([^"]+)" on "([^"]+)"/g)].map((m) => ({ text: m[1], on: m[2] }));
 /** A direction's source line: the last sentence before its **slide** mark. */
 const sourceOf = (d) => need(/(?:"\s*|\.\s+)([^."]+?)\.\s*\*\*slide\*\*/.exec(d.text), `a source line in "${d.text}"`)[1];
 /**
@@ -100,7 +105,7 @@ const sourceOf = (d) => need(/(?:"\s*|\.\s+)([^."]+?)\.\s*\*\*slide\*\*/.exec(d.
  * sessions. One terminal. ..." (the zoom-out's narration; see failureNames).
  */
 function failureName(d) {
-  const named = /(?:\*\*)?The (?:first|second|third) is (the [^.]+)\.(?:\*\*)?/.exec(d.narration);
+  const named = /(?:\*\*)?The (?:first|second|third) is ([^.]+)\.(?:\*\*)?/.exec(d.narration);
   const name = (named ?? need(/^([^.–—-]+?)\s*(?:[.–—]|\s-\s)/.exec(d.narration), `a failure's name in "${d.narration}"`))[1].trim();
   return name[0].toUpperCase() + name.slice(1);
 }
@@ -164,15 +169,39 @@ function failureSlide(d, { image } = {}) {
   };
 }
 
-function quotesSlide(d) {
+/**
+ * The long conversation's figures, laid over its footage on a transparent frame: stacked in the empty right side of the
+ * console (its text runs down the left), the source under them. The whole panel is the slide; each figure is a variant
+ * the assembly fades in on its words (`on`), the source with the first.
+ */
+const FIGURES_X = '1420-text_w/2';
+function figureTexts(d) {
+  const [slower, faster] = need(captionsOf(d).length === 2 && captionsOf(d), `two "figure" on "words" captions in "${d.text}"`);
+  return [
+    { ...t(slower.text, 'bold', 72, COLORS.primary, FIGURES_X, 330), on: slower.on },
+    { ...t(faster.text, 'bold', 72, COLORS.primary, FIGURES_X, 440), on: faster.on },
+    t(sourceOf(d), 'regular', 30, COLORS.muted, FIGURES_X, 570),
+  ];
+}
+const plain = ({ on, ...x }) => x;
+const figuresPanel = (d) => ({ kind: 'caption', texts: figureTexts(d).map(plain) });
+function figureCaption(d, at) {
+  const [slower, faster, source] = figureTexts(d);
+  const shown = at === 0 ? [slower, source] : [faster];
+  return { kind: 'caption', on: shown[0].on, texts: shown.map(plain) };
+}
+
+/** Where the second failure's quotes sit: centred as a block in the space above the source line, 150px apart. */
+function quoteTexts(d) {
   const quotes = quotesOf(d);
   if (quotes.length < 2 || quotes.length > 3) throw new Error(`script.md: expected the second failure's two or three quotes, found ${quotes.length}`);
-  // Centred as a block in the space above the source line, 150px apart.
   const top = Math.round((SOURCE_Y - (quotes.length - 1) * 150) / 2) - 40;
-  return {
-    kind: 'text',
-    texts: [...quotes.map((q, i) => t(curly(q), 'italic', 50, COLORS.primary, center, top + i * 150)), t(sourceOf(d), 'regular', 30, COLORS.muted, center, SOURCE_Y)],
-  };
+  return quotes.map((q, i) => ({ ...t(curly(q), 'italic', 50, COLORS.primary, center, top + i * 150), on: q.quote.split(' ').slice(0, 3).join(' ') }));
+}
+/** The second failure opens blank; each quote is a variant the assembly fades in on its words, the source with the first. */
+function quoteCaption(d, i) {
+  const q = quoteTexts(d)[i];
+  return { kind: 'caption', on: q.on, texts: [plain(q), ...(i === 0 ? [t(sourceOf(d), 'regular', 30, COLORS.muted, center, SOURCE_Y)] : [])] };
 }
 
 /**
@@ -190,171 +219,70 @@ function togetherSlide(failures, names = failures) {
   };
 }
 
+/** The five things, in the order the film visits them (and section 2's narration names them). */
+const FIVE = ['Intent', 'State', 'Boundaries', 'Awareness', 'Steering'];
+
 /**
- * The five BASIS words in the order section 2's narration spells them ("We call them BASIS: Boundaries, Awareness,
- * State, Intent, and Steering."), refused unless their initials spell BASIS. Without the "BASIS:" label (the script
- * now reads "We think it's five things. Boundaries, ..."), the narration's last sentence is the list.
+ * The five words as section 2's narration names them ("Our answer is five things. Intent, State, Boundaries, Awareness,
+ * and Steering."), refused unless they are the five, in the film's order.
  */
-function basisWords(narration) {
-  const list = need(/BASIS: ([^.]+)\./.exec(narration) ?? /(?:^|\.\s+)([^.]+)\.\s*$/.exec(narration), `the BASIS words in "${narration}"`)[1];
+function fiveWords(narration) {
+  const list = need(/five things\.\s+([^.]+)\./.exec(narration), `the five things in "${narration}"`)[1];
   const words = list.split(/,\s*(?:and\s+)?/).map((w) => w.trim());
-  if (words.map((w) => w[0]).join('') !== 'BASIS') throw new Error(`script.md: the BASIS words spell ${words.map((w) => w[0]).join('')}: ${list}`);
+  if (words.join() !== FIVE.join()) throw new Error(`script.md: the five things are named ${words.join(', ')}, not ${FIVE.join(', ')}`);
   return words;
 }
 
 /**
- * Section 2's BASIS build-up (draft 1.3): each letter and its word, `lit` of the five shown so far, in five columns as
- * the PILOT slide drew its practices. The film shows one variant per word as it is spoken (assemble.js).
+ * Section 2's build-up: the first `lit` of the five words, in five columns. The film shows one variant per word as it is
+ * spoken (assemble.js).
  */
-function basisSlide(words, lit = words.length) {
+function fiveSlide(words, lit = words.length) {
   const col = OUTPUT.width / 5;
   return {
     kind: 'text',
     words,
-    texts: words.slice(0, lit).flatMap((w, i) => {
-      const cx = Math.round(col * i + col / 2);
-      return [t(w[0], 'bold', 220, COLORS.accent, `${cx}-text_w/2`, 220), t(w, 'regular', 44, COLORS.primary, `${cx}-text_w/2`, 520)];
-    }),
+    texts: words.slice(0, lit).map((w, i) => t(w, 'bold', 54, COLORS.accent, `${Math.round(col * i + col / 2)}-text_w/2`, 360)),
   };
 }
 
-/** Section 2's BASIS slide: George's five-questions board (footage/basis-loop.html), drawn by a headless browser. */
-const BASIS_LOOP_HTML = path.join(ROOT, 'docs', 'demos', 'explainer', 'footage', 'basis-loop.html');
-
-/**
- * The BASIS board (George, 2026-10-29: his board 12 in BASIS order, unnumbered, no arrows, titled BASIS): a page, not
- * drawn here, so its type and boxes are his design's. Refused unless its pillars are the narration's, in its order.
- */
-function basisLoopSlide(words, html = fs.readFileSync(BASIS_LOOP_HTML, 'utf8')) {
-  const boxes = [...html.matchAll(/<div class="box[^"]*"[^>]*><span><b>([^<]+)<\/b>/g)].map((m) => m[1]);
-  if (boxes.join() !== words.join()) throw new Error(`footage/basis-loop.html has the pillars ${boxes.join(', ')}; the narration names ${words.join(', ')}`);
-  return { kind: 'html', from: BASIS_LOOP_HTML, words, texts: [] };
-}
-
-/** The BASIS strip along the top of the frame from section 3 on (draft 1.3), its height in pixels. */
+/** The strip along the top of the frame from section 3 on, its height in pixels. */
 const STRIP_HEIGHT = 72;
 
 /**
- * The strip with letter `lit` of B, A, S, I, S lit (an index, a list of indices, or 'all'), its word beside the letters
- * (a list's words joined by " + "); drawn at the film's width, STRIP_HEIGHT high, laid over the top of the frame by the
- * assembly.
+ * The strip of the five words, `lit` of them in the accent colour (an index, a list of indices, or 'all'), the rest
+ * dimmed; drawn at the film's width, STRIP_HEIGHT high, laid over the top of the frame by the assembly.
  */
 function stripSlide(words, lit) {
   const lits = Array.isArray(lit) ? lit : [lit];
   const on = (i) => lit === 'all' || lits.includes(i);
-  const x0 = OUTPUT.width / 2 - 2 * 64;
-  return {
-    kind: 'strip',
-    texts: [
-      ...words.map((w, i) => t(w[0], 'bold', 40, on(i) ? COLORS.accent : COLORS.outline, `${Math.round(x0 + i * 64)}-text_w/2`, 12)),
-      ...(lit === 'all' ? [] : [t(lits.map((i) => words[i]).join(' + '), 'semibold', 28, COLORS.primary, Math.round(x0 + 4 * 64 + 56), 20)]),
-    ],
-  };
+  const slot = 260;
+  const x0 = OUTPUT.width / 2 - 2 * slot;
+  return { kind: 'strip', texts: words.map((w, i) => t(w, 'semibold', 30, on(i) ? COLORS.accent : COLORS.outline, `${Math.round(x0 + i * slot)}-text_w/2`, 17)) };
 }
 
-/**
- * The strips the film lays over sections 3 to 8: one per letter, all five lit, and Intent beside State (bw-yhez: the spec-driven
- * section is both, so its State beats light the first S beside the I).
- */
-const STRIPS = [0, 1, 2, 3, 4, [3, 2], 'all'];
+/** The strips the film lays over sections 3 to 9: one per word, Intent beside State (section 3's State beats), and all five. */
+const STRIPS = [0, 1, 2, 3, 4, [0, 1], 'all'];
 const stripId = (lit) => `strip-${Array.isArray(lit) ? lit.join('-') : lit}`;
 
-/** The loop's spiral: centre, outer radius and turns, shared by the canvas and the labels placed around it. */
-const SPIRAL = { cx: OUTPUT.width / 2, cy: 450, r0: 320, turns: 2.5 };
-const radiusAt = (theta) => SPIRAL.r0 * (1 - theta / (2 * Math.PI * SPIRAL.turns));
-/** A point on the spiral; theta 0 is the top, increasing clockwise (build at the right, use it at the bottom). */
-function spiralPoint(theta) {
-  const r = radiusAt(theta);
-  return { x: SPIRAL.cx + r * Math.cos(theta - Math.PI / 2), y: SPIRAL.cy + r * Math.sin(theta - Math.PI / 2) };
-}
-
-function loopSlide(d) {
-  const steps = need(/diagram: (.+?), narrowing/.exec(d.text), `the loop's steps in "${d.text}"`)[1].split(' \u2192 ').filter((s) => !s.startsWith('('));
-  // The tag under "use it" ("the part after merge: next") left the script in draft 1.2; drawn only when it is there.
-  const tag = /tag: "([^"]+)"/.exec(d.text)?.[1];
-  if (steps.length !== 4) throw new Error(`script.md: expected the loop's four steps, found ${steps.join(' | ')}`);
-  const [plan, build, use, add] = steps;
-  const { cx, cy, r0 } = SPIRAL;
-  return {
-    kind: 'canvas',
-    texts: [
-      t(plan, 'semibold', 40, COLORS.primary, center, cy - r0 - 72),
-      t(build, 'semibold', 40, COLORS.primary, Math.round(cx + radiusAt(Math.PI / 2) + 44), `${cy}-text_h/2`),
-      t(use, 'semibold', 40, COLORS.primary, center, Math.round(cy + radiusAt(Math.PI) + 26)),
-      ...(tag ? [t(tag, 'italic', 28, COLORS.muted, center, Math.round(cy + radiusAt(Math.PI) + 82))] : []),
-      t(add, 'semibold', 40, COLORS.primary, `${Math.round(cx - radiusAt((3 * Math.PI) / 2) - 44)}-text_w`, `${cy}-text_h/2`),
-    ],
-  };
-}
-
-const rgb = (n) => [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+/** Section 5's gates flow diagram, committed beside the slides (from the gates design v2 source). */
+const GATES_SVG = path.join(ROOT, 'docs', 'demos', 'explainer', 'slides', 'gates-flow.svg');
+/** The Merge gate's dot in the diagram's own coordinates (gates-flow.svg: the user's gate on the bead branch). */
+const MERGE_GATE = { cx: 500, cy: 110 };
 
 /**
- * The loop's spiral as raw RGB24 at the film's size: an inward spiral from the top that narrows to a point, its stroke
- * thinning as it goes, with an arrowhead every quarter turn of the first two turns showing the direction of travel.
+ * The diagram as a page the browser screenshots: the film's frame on the slides' background, the svg fitted above the
+ * captions and centred, and with `lit: 'merge'` a ring round the Merge gate.
  */
-function loopCanvas() {
-  const { width, height } = OUTPUT;
-  const cover = new Float32Array(width * height);
-  const stamp = (x, y, r) => {
-    for (let py = Math.floor(y - r - 1); py <= Math.ceil(y + r + 1); py++) {
-      for (let px = Math.floor(x - r - 1); px <= Math.ceil(x + r + 1); px++) {
-        const c = Math.max(0, Math.min(1, r + 0.5 - Math.hypot(px + 0.5 - x, py + 0.5 - y)));
-        const o = py * width + px;
-        if (c > cover[o]) cover[o] = c;
-      }
-    }
-  };
-  const triangle = (a, b, c) => {
-    const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-    const xs = [a.x, b.x, c.x];
-    const ys = [a.y, b.y, c.y];
-    for (let py = Math.floor(Math.min(...ys)); py <= Math.ceil(Math.max(...ys)); py++) {
-      for (let px = Math.floor(Math.min(...xs)); px <= Math.ceil(Math.max(...xs)); px++) {
-        let n = 0;
-        for (let s = 0; s < 16; s++) {
-          const p = { x: px + ((s % 4) + 0.5) / 4, y: py + (Math.floor(s / 4) + 0.5) / 4 };
-          const d1 = side(a, b, p);
-          const d2 = side(b, c, p);
-          const d3 = side(c, a, p);
-          if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) n++;
-        }
-        const o = py * width + px;
-        if (n / 16 > cover[o]) cover[o] = n / 16;
-      }
-    }
-  };
-  // Stops short of the centre: the last few degrees curl too tightly to read as a line; the dot is the point.
-  const end = 2 * Math.PI * SPIRAL.turns * 0.94;
-  const samples = 8000;
-  for (let i = 0; i <= samples; i++) {
-    const theta = (end * i) / samples;
-    const p = spiralPoint(theta);
-    stamp(p.x, p.y, 5.5 - 3.5 * (theta / end));
-  }
-  for (let q = 1; q < 8; q += 2) {
-    const theta = (q * Math.PI) / 4;
-    const p = spiralPoint(theta);
-    const ahead = spiralPoint(theta + 0.01);
-    const len = Math.hypot(ahead.x - p.x, ahead.y - p.y);
-    const u = { x: (ahead.x - p.x) / len, y: (ahead.y - p.y) / len };
-    const n = { x: -u.y, y: u.x };
-    const s = 30 * (1 - theta / end);
-    triangle(
-      { x: p.x + u.x * s * 0.7, y: p.y + u.y * s * 0.7 },
-      { x: p.x - u.x * s * 0.5 + n.x * s * 0.55, y: p.y - u.y * s * 0.5 + n.y * s * 0.55 },
-      { x: p.x - u.x * s * 0.5 - n.x * s * 0.55, y: p.y - u.y * s * 0.5 - n.y * s * 0.55 },
-    );
-  }
-  const centre = spiralPoint(end);
-  stamp(centre.x, centre.y, 10);
-  const bg = rgb(BACKGROUND);
-  const fg = rgb(Number(COLORS.accent));
-  const data = Buffer.alloc(width * height * 3);
-  for (let o = 0; o < cover.length; o++) {
-    for (let c = 0; c < 3; c++) data[o * 3 + c] = Math.round(bg[c] + (fg[c] - bg[c]) * cover[o]);
-  }
-  return data;
+function svgPage(svg, { lit } = {}) {
+  const inner = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<metadata>[\s\S]*?<\/metadata>/, '');
+  const [vw, vh] = [760, 340];
+  const scale = Math.min((OUTPUT.width - 160) / vw, (CAPTION_TOP - 80) / vh);
+  const [w, h] = [Math.round(vw * scale), Math.round(vh * scale)];
+  const [x, y] = [Math.round((OUTPUT.width - w) / 2), Math.round((CAPTION_TOP - h) / 2)];
+  const ring = lit === 'merge' ? `<circle data-lit="merge" cx="${MERGE_GATE.cx}" cy="${MERGE_GATE.cy}" r="19" fill="none" stroke="#e5c07b" stroke-width="4"/>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OUTPUT.width}" height="${OUTPUT.height}"><rect width="100%" height="100%" fill="${hex(BACKGROUND).replace('0x', '#')}"/>` +
+    `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${vw} ${vh}">${inner}${ring}</svg></svg>`;
 }
 
 function titleSlide(script) {
@@ -381,28 +309,51 @@ const SLIDES = [
   // Section 0 opens on the title card (the close's). The terminals' zoom out opens the second failure, before its quotes
   // slide (George, 2026-11-18): the assembly builds it from the terminals take itself (assemble.js zoomChain); this still is its poster.
   { id: 'opening-title', section: 0, build: (ctx) => titleSlide(ctx.script) },
-  { id: 'failure-long-conversation', section: 1, build: (ctx, d) => failureSlide(d) },
-  { id: 'terminals-zoom', section: 1, build: (ctx) => ({ kind: 'frame', from: path.join(ctx.chaos, 'recording.mp4'), at: FREEZE_AT }) },
-  { id: 'failure-many-windows', section: 1, build: (ctx, d) => quotesSlide(d) },
-  { id: 'failure-dice-roll', section: 1, build: (ctx, d) => failureSlide(d, { image: DICE_IMAGE }), variants: [DICE_REROLL] },
-  { id: 'failures-together', section: 1, build: (ctx) => togetherSlide(failures(ctx), failureNames(ctx)) },
-  // Draft 1.3's BASIS (section 2): the word built letter by letter as each pillar is named -- a variant per word so far,
-  // the whole word the slide itself -- then the loop the pillars make.
+  // The long conversation's footage plays with its figures fading in over the console's empty right side as they are
+  // spoken (the panel itself, a caption, is the still of the whole).
   {
-    id: 'basis',
-    section: 2,
-    build: (ctx, d) => basisSlide(basisWords(d.narration)),
-    variants: [1, 2, 3, 4].map((lit) => ({ id: `basis-${lit}`, build: (ctx, d) => basisSlide(basisWords(d.narration), lit) })),
+    id: 'failure-long-conversation',
+    section: 1,
+    build: (ctx, d) => figuresPanel(d),
+    variants: [{ id: 'figure-slower', at: 0 }, { id: 'figure-faster', at: 1 }].map((v) => ({ id: v.id, build: (ctx, d) => figureCaption(d, v.at) })),
   },
-  { id: 'basis-loop', section: 2, build: (ctx) => basisLoopSlide(basisWords(ctx.directions[SLIDES.findIndex((s) => s.id === 'basis')].narration)) },
-  { id: 'the-loop', section: 8, build: (ctx, d) => loopSlide(d) },
-  { id: 'title-card', section: 9, build: (ctx) => titleSlide(ctx.script) },
+  { id: 'terminals-zoom', section: 1, build: (ctx) => ({ kind: 'frame', from: path.join(ctx.chaos, 'recording.mp4'), at: FREEZE_AT }) },
+  // Blank, then each quote fading in as it is spoken.
+  {
+    id: 'failure-many-windows',
+    section: 1,
+    build: () => ({ kind: 'text', texts: [] }),
+    variants: [0, 1].map((i) => ({ id: `failure-many-windows-${i + 1}`, build: (ctx, d) => quoteCaption(d, i) })),
+  },
+  // The dice roll; its reroll; and its figure and source alone, transparent, faded out as the film pushes in on her face.
+  {
+    id: 'failure-dice-roll',
+    section: 1,
+    build: (ctx, d) => failureSlide(d, { image: DICE_IMAGE }),
+    variants: [DICE_REROLL, { id: 'failure-dice-roll-text', build: (ctx, d) => ({ kind: 'caption', image: undefined, texts: failureSlide(d, { image: DICE_IMAGE }).texts }) }],
+  },
+  // Section 2 opens on the three failures together, then builds the five words one at a time as each is named -- a
+  // variant per word so far, all five the slide itself.
+  {
+    id: 'five-things',
+    section: 2,
+    build: (ctx, d) => fiveSlide(fiveWords(d.narration)),
+    variants: [
+      { id: 'failures-together', build: (ctx) => ({ ...togetherSlide(failures(ctx), failureNames(ctx)), words: undefined }) },
+      // five-0: the empty stage the three failures crossfade into before the answer is spoken.
+      ...[0, 1, 2, 3, 4].map((lit) => ({ id: `five-${lit}`, build: (ctx, d) => fiveSlide(fiveWords(d.narration), lit) })),
+    ],
+  },
+  // Section 5's gates flow diagram, shown from "its own branch"; the variant rings the Merge gate.
+  { id: 'gates-flow', section: 5, build: () => ({ kind: 'svg', from: GATES_SVG }), variants: [{ id: 'gates-flow-merge', build: () => ({ kind: 'svg', from: GATES_SVG, lit: 'merge' }) }] },
+  // The close plays over a blank slide, the title card fading in on its last line.
+  { id: 'title-card', section: 9, build: (ctx) => titleSlide(ctx.script), variants: [{ id: 'title-blank', build: () => ({ kind: 'text', texts: [] }) }] },
 ];
 
 /**
  * The film's slides from the script's text: one per slide direction, each `{ id, section, file, direction, kind,
- * ... }` -- `kind` 'text' (texts and boxes drawn on the film's background), 'canvas' (texts drawn over loopCanvas) or
- * 'frame' (a still from the chaos take). Refuses a script whose slide directions no longer match SLIDES.
+ * ... }` -- `kind` 'text' (texts and boxes drawn on the film's background), 'caption' (the same on a transparent frame),
+ * 'svg' (the gates diagram), 'strip' or 'frame' (a still from the chaos take). Refuses a script whose slide directions no longer match SLIDES.
  */
 function planSlides(script, { chaos = CHAOS_DIR } = {}) {
   const directions = slideDirections(script);
@@ -432,8 +383,8 @@ function planSlides(script, { chaos = CHAOS_DIR } = {}) {
     }));
     return [slide, ...variants];
   });
-  // The BASIS strips belong to no direction: the assembly lays them over sections 3 to 8 (assemble.js STRIP_OF).
-  const words = basisWords(directions[SLIDES.findIndex((s) => s.id === 'basis')].narration);
+  // The strips belong to no direction: the assembly lays them over sections 3 to 9 (assemble.js STRIP_OF).
+  const words = fiveWords(directions[SLIDES.findIndex((s) => s.id === 'five-things')].narration);
   const strips = STRIPS.map((lit) => ({ id: stripId(lit), section: null, file: `${stripId(lit)}.png`, direction: null, texts: [], boxes: [], strip: true, ...stripSlide(words, lit) }));
   return [...slides, ...strips];
 }
@@ -448,9 +399,10 @@ const filterPath = (p) => `'${p.replace(/\\/g, '/').replace(/:/g, '\\:')}'`;
 
 function drawFilters(slide, textFiles, fonts) {
   return [
-    ...slide.boxes.map((b) => `drawbox=x=${b.x}:y=${b.y}:w=${b.w}:h=${b.h}:color=${b.color}:t=${b.t}`),
+    ...slide.boxes.map((b) => `drawbox=x=${b.x}:y=${b.y}:w=${b.w}:h=${b.h}:color=${b.color}:t=${b.t}${b.replace ? ':replace=1' : ''}`),
     ...slide.texts.map((x, i) => `drawtext=fontfile=${filterPath(fonts[x.font])}:textfile=${filterPath(textFiles[i])}:expansion=none:fontsize=${x.size}:fontcolor=${x.color}:x=${x.x}:y=${x.y}`),
-  ].join(',');
+    // A blank slide draws nothing: the filter after it still needs something before it.
+  ].join(',') || 'null';
 }
 
 /**
@@ -474,10 +426,10 @@ function stripArgs({ slide, textFiles, fonts, output }) {
   return ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${COLORS.panel}:s=${OUTPUT.width}x${STRIP_HEIGHT}`, '-vf', `${drawFilters(slide, textFiles, fonts)},format=rgb24`, '-frames:v', '1', output];
 }
 
-/** ffmpeg's arguments for a 'canvas' slide: loopCanvas on stdin as raw RGB24, its texts drawn over it. */
-function canvasArgs({ slide, textFiles, fonts, output }) {
+/** ffmpeg's arguments for a 'caption': its band and text on a transparent frame, kept transparent in the PNG. */
+function captionArgs({ slide, textFiles, fonts, output }) {
   const { width, height } = OUTPUT;
-  return ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${width}x${height}`, '-i', '-', '-vf', `${drawFilters(slide, textFiles, fonts)},format=rgb24`, '-frames:v', '1', output];
+  return ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black@0.0:s=${width}x${height},format=rgba`, '-vf', `${drawFilters(slide, textFiles, fonts)},format=rgba`, '-frames:v', '1', output];
 }
 
 /**
@@ -498,15 +450,19 @@ function frameArgs({ slide, output }) {
 function findBrowser() {
   const candidates = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'];
   const hit = candidates.find((c) => fs.existsSync(c));
-  if (!hit) throw new Error(`the BASIS slide is a page drawn by Edge or Chrome; found neither at ${candidates.join(', ')}`);
+  if (!hit) throw new Error(`the gates diagram is drawn by Edge or Chrome; found neither at ${candidates.join(', ')}`);
   return hit;
 }
 
-/** The browser's arguments for an 'html' slide: its page screenshotted headless at the film's size. */
-function htmlArgs({ slide, output }) {
+/**
+ * The browser's arguments for a page screenshotted headless at the film's size. `profile` is a throwaway profile folder:
+ * without one, a browser the user already has open takes the request over and the headless run exits having written
+ * nothing.
+ */
+function htmlArgs({ slide, output, profile }) {
   const { width, height } = OUTPUT;
   const url = `file:///${slide.from.replace(/\\/g, '/')}`;
-  return ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=${width},${height}`, '--virtual-time-budget=5000', `--screenshot=${output}`, url];
+  return ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', ...(profile ? [`--user-data-dir=${profile}`] : []), `--window-size=${width},${height}`, '--virtual-time-budget=5000', `--screenshot=${output}`, url];
 }
 
 function slideFonts() {
@@ -514,6 +470,20 @@ function slideFonts() {
   const missing = Object.values(fonts).filter((f) => !fs.existsSync(f));
   if (missing.length) throw new Error(`the slides are drawn with Segoe UI (Windows); missing ${missing.join(', ')}`);
   return fonts;
+}
+
+/**
+ * slides.json's entries for `plan`: each slide's id, section, file, kind, direction, what it is a variant of, the words a
+ * caption lands on, its text, and a picture slide's picture (repo-relative) and box, for the film to push in on.
+ */
+function manifestOf(plan) {
+  return plan.map(({ id, section, file, kind, direction, variantOf, on, image }) => ({
+    id, section, file, kind, direction,
+    ...(variantOf ? { variantOf } : {}),
+    ...(on ? { on } : {}),
+    ...(image ? { image: { file: path.relative(ROOT, image.file).replace(/\\/g, '/'), x: image.x, y: image.y, h: image.h } } : {}),
+    text: slideText(plan.find((s) => s.id === id)),
+  }));
 }
 
 /** Draws every slide of `plan` into `out`, plus slides.json; returns the files written. */
@@ -535,13 +505,20 @@ function render(plan, out) {
       if (slide.kind === 'frame') {
         if (!fs.existsSync(slide.from)) throw new Error(`no terminal-chaos take at ${slide.from} (npm run demo:terminal-chaos -- --record, or --chaos <dir>)`);
         execFileSync(ffmpeg, frameArgs({ slide, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-      } else if (slide.kind === 'html') {
-        execFileSync(findBrowser(), htmlArgs({ slide, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      } else if (slide.kind === 'svg') {
+        // The diagram as a page at the film's size, written beside the text files, screenshotted by the browser.
+        const page = path.join(tmp, `${slide.id}.svg`);
+        fs.writeFileSync(page, svgPage(fs.readFileSync(slide.from, 'utf8'), { lit: slide.lit }));
+        fs.rmSync(output, { force: true });
+        execFileSync(findBrowser(), htmlArgs({ slide: { from: page }, output, profile: path.join(tmp, 'browser-profile') }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        // msedge.exe hands the page to a child process and returns before the screenshot is written: wait for it.
+        const deadline = Date.now() + 30_000;
+        while (!fs.existsSync(output) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
         if (!fs.existsSync(output)) throw new Error(`the browser wrote no screenshot of ${slide.from}`);
       } else if (slide.kind === 'strip') {
         execFileSync(ffmpeg, stripArgs({ slide, textFiles, fonts, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-      } else if (slide.kind === 'canvas') {
-        execFileSync(ffmpeg, canvasArgs({ slide, textFiles, fonts, output }), { input: loopCanvas(), windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+      } else if (slide.kind === 'caption') {
+        execFileSync(ffmpeg, captionArgs({ slide, textFiles, fonts, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       } else {
         execFileSync(ffmpeg, textArgs({ slide, textFiles, fonts, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       }
@@ -549,8 +526,7 @@ function render(plan, out) {
   } finally {
     removeTempWorkspace(tmp);
   }
-  const manifest = plan.map(({ id, section, file, kind, direction, variantOf }) => ({ id, section, file, kind, direction, ...(variantOf ? { variantOf } : {}), text: slideText(plan.find((s) => s.id === id)) }));
-  fs.writeFileSync(path.join(out, 'slides.json'), `${JSON.stringify({ size: OUTPUT, slides: manifest }, null, 2)}\n`);
+  fs.writeFileSync(path.join(out, 'slides.json'), `${JSON.stringify({ size: OUTPUT, slides: manifestOf(plan) }, null, 2)}\n`);
   return [...plan.map((s) => path.join(out, s.file)), path.join(out, 'slides.json')];
 }
 
@@ -579,4 +555,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { SCRIPT, OUTPUT, FREEZE_AT, CAPTION_TOP, STRIP_HEIGHT, STRIPS, stripId, stripArgs, BASIS_LOOP_HTML, basisLoopSlide, htmlArgs, textBottom, aboveCaptions, SLIDES, slideDirections, planSlides, slideText, textArgs, canvasArgs, frameArgs, loopCanvas, wrap, parseArgs, render, main };
+module.exports = { manifestOf, SCRIPT, OUTPUT, FREEZE_AT, CAPTION_TOP, STRIP_HEIGHT, STRIPS, FIVE, stripId, stripArgs, GATES_SVG, svgPage, htmlArgs, textBottom, aboveCaptions, SLIDES, slideDirections, planSlides, slideText, textArgs, captionArgs, frameArgs, wrap, parseArgs, render, main };

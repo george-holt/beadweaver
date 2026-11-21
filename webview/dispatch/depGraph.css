@@ -20,10 +20,18 @@
   position: relative;
 }
 
+/* Each bead's card above the lines (.dep-edges), so a line never crosses its text. */
+.dep-canvas .card {
+  z-index: 2;
+}
+
+/* Above the epics' group panels (opaque, and drawn after this svg), below the cards: without it a group panel hides every
+   line inside its epic (bw-bfyd). */
 .dep-edges {
   position: absolute;
   top: 0;
   left: 0;
+  z-index: 1;
   overflow: visible;
   pointer-events: none;
 }
@@ -220,6 +228,7 @@
 
 .dep-bead {
   position: absolute;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 4px;

@@ -10,7 +10,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const c = require('./cues');
-const { footageHolds, RECALL_SECONDS } = require('./assemble');
+const { footageHolds, phraseAt } = require('./assemble');
 const { parseBeats } = require('../run-narrate');
 
 const SCRIPT = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'script.md'), 'utf8');
@@ -44,25 +44,30 @@ test('cueAt finds a phrase anywhere in the beat, ignoring case and punctuation, 
   assert.throws(() => c.cueAt(times, 'each with a reason'), /never says "each with a reason"/);
 });
 
-test('footageCues: per take and mark, the times into the footage, less a recall shown before it', () => {
+test('footageCues: per take and mark, the times into the footage, less what is shown before it', () => {
   const bs = beats();
   const cues = c.footageCues(bs);
   const holds = footageHolds(bs);
   assert.deepStrictEqual(Object.keys(cues).sort(), Object.keys(holds).sort());
   for (const take of Object.keys(holds)) assert.deepStrictEqual(Object.keys(cues[take]), Object.keys(holds[take]), take);
-  // Boundaries' trust beat starts on its footage; Intent's first beat (the request) opens on a two-second recall of the first failure.
-  const trust = bs.filter((b) => b.slug === 'boundaries-parallel-without-trampling')[1];
-  assert.deepStrictEqual(cues.sections457.trust, c.wordTimes(trust.text, trust.duration));
+  // Awareness's ask beat and Intent's first beat (the request) both start on their footage: no recall before them.
+  const ask = bs.filter((b) => b.slug === 'awareness-they-come-to')[1];
+  assert.deepStrictEqual(cues.sections457.ask, c.wordTimes(ask.text, ask.duration));
   const request = bs.find((b) => b.slug === 'intent-and-state-spec-driven');
-  const unshifted = c.wordTimes(request.text, request.duration);
-  assert.deepStrictEqual(cues.sections23.request.map((x) => x.t), unshifted.map((x) => Math.max(0, Math.round((x.t - RECALL_SECONDS) * 1000) / 1000)));
+  assert.deepStrictEqual(cues.sections23.request, c.wordTimes(request.text, request.duration));
+  const shift = (times, by) => times.map((x) => Math.max(0, Math.round((x.t - by) * 1000) / 1000));
+  // Boundaries' trust beat opens on the gates diagram: its footage, and so its cues, start on "You can set up your rules".
+  const trust = bs.filter((b) => b.slug === 'boundaries-parallel-without-trampling')[1];
+  const rules = phraseAt(trust.text, trust.duration, 'You can set up your rules');
+  assert.deepStrictEqual(cues.sections457.trust.map((x) => x.t), shift(c.wordTimes(trust.text, trust.duration), rules));
+  assert.strictEqual(c.cueAt(cues.sections457.trust, 'You can set up your rules'), Math.max(0, Math.round((c.cueAt(c.wordTimes(trust.text, trust.duration), 'You can set up your rules') - rules) * 1000) / 1000));
 });
 
 test('footageCues uses the word timings it is given for a beat', () => {
   const bs = beats();
-  const trust = bs.filter((b) => b.slug === 'boundaries-parallel-without-trampling')[1];
-  const cues = c.footageCues(bs, (b) => (b === trust ? [{ w: 'other', s: 0.5, e: 0.8 }] : undefined));
-  assert.strictEqual(cues.sections457.trust.find((x) => x.w === 'other').t, 0.5);
+  const ask = bs.filter((b) => b.slug === 'awareness-they-come-to')[1];
+  const cues = c.footageCues(bs, (b) => (b === ask ? [{ w: 'agents', s: 0.5, e: 0.8 }] : undefined));
+  assert.strictEqual(cues.sections457.ask.find((x) => x.w === 'agents').t, 0.5);
 });
 
 test('clipWords reads a clip whose words.json entry matches its bytes without transcribing, and transcribes a changed one into the cache', () => {

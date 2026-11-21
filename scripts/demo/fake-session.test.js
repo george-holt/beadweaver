@@ -3,7 +3,25 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
-const { spendTranscriptPath, costStateRow, askHandoff } = require('./fake-session');
+const { spendTranscriptPath, costStateRow, askHandoff, doneEvidence, evidenceFiles } = require('./fake-session');
+
+test('BW_FAKE_EVIDENCE gives a bead real-looking evidence: its text and media per criterion, and the files it commits (explainer film)', () => {
+  const bead = { acceptance_criteria: '1. `python hello.py` prints "Hello, world!"\n2. the flags are accepted' };
+  const env = {
+    BW_FAKE_EVIDENCE: JSON.stringify({
+      'demo-hello.1': {
+        files: [{ rel: 'docs/demos/demo-hello.1/hello.png', from: 'C:/x/hello.png' }],
+        criteria: { 1: { evidence: 'ran it: Hello, world!', media: ['docs/demos/demo-hello.1/hello.png'] } },
+      },
+    }),
+  };
+  const given = doneEvidence('demo-hello.1', bead, 'scripted/demo-hello.1.md', env);
+  assert.deepStrictEqual(given[0], { criterion: 1, met: true, evidence: 'ran it: Hello, world!', check: { command: 'python hello.py', exit: 0 }, media: ['docs/demos/demo-hello.1/hello.png'] });
+  assert.deepStrictEqual(given[1], { criterion: 2, met: true, evidence: 'scripted demo session (no real evidence)' }, 'a criterion it names nothing for is as before');
+  assert.deepStrictEqual(evidenceFiles('demo-hello.1', env), [{ rel: 'docs/demos/demo-hello.1/hello.png', from: 'C:/x/hello.png' }]);
+  assert.deepStrictEqual(evidenceFiles('demo-hello.2', env), [], 'another bead commits none');
+  assert.deepStrictEqual(doneEvidence('demo-hello.2', bead, 'r.md', {})[0].evidence, 'scripted demo session (no real evidence)', 'without the knob, as before');
+});
 
 test('the spend transcript lives where the extension reads it: <CLAUDE_CONFIG_DIR>/projects/<worktree slug>/<session>.jsonl (bw-jbnb.12)', () => {
   const p = spendTranscriptPath({ CLAUDE_CONFIG_DIR: String.raw`C:\scratch\claude` }, 'C:/w/.beads/worktrees/demo-a', 'sid-1');

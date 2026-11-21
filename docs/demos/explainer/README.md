@@ -78,7 +78,20 @@ is transcribed again on the next run. The scenarios wait for each phrase
 listed in the take's `sections23.json` / `sections457.json` under `lateCues`.
 
 What cues cannot do is speed up a session: its question, its verify and the merge queue keep their
-own pace and are only started in time. So after a script edit, rerun
+own pace and are only started in time. The edit makes up for it instead (`waitCuts` in assemble.js,
+2026-11-21): each step a take reached late (its `lateCues`) has the wait between its words and the
+app catching up cut from the footage, so the step lands on its words without filming again. On
+take-1 that cut 18 s of Sling epic starting and the minute before the agent's question went up.
+
+**Framing by hand (2026-11-21).** Each screen-take scene carries `frames` in assemble.js's
+`BEAT_SOURCES`: a region of the recorded screen (`x`, `y` its centre as a share of the screen, `z` how
+far in), each later one reached `on` the words that name it. They follow the narration in reading
+order: the request, the questions, down the spec's preview, the user's line, `/plan-epic` typed, the
+plan, the README piece, the yes, the launch preview from its title to Confirm. The user's rule: frame
+the element the narration is describing, and push in only as far as keeps the scene readable. The
+follow camera (clicks.json) frames only the decision screen, whose page scrolls under the pointer. The
+regions are measured from take-1's recordings; a take filmed at another window size needs them
+measured again. So after a script edit, rerun
 `node --test scripts/demo/explainer/sections23.test.js scripts/demo/explainer/sections457.test.js`.
 Those tests fail if a phrase a take acts on is no longer spoken, or is now spoken out of order.
 

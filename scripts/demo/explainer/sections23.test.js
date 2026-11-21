@@ -19,12 +19,22 @@ test('--section 2,3 picks the sections 2-3 take and leaves the rest of the argum
   assert.throws(() => run.parseSections(['--record']), /usage/);
 });
 
-test('each beat is held for its narration, as the film cuts it: the clip and its tail, less the recall before it (bw-zdzd.7)', () => {
+test("the spec is drawn larger than the editor's default, in the editor and its preview; the session's terminal keeps its size", () => {
+  for (const record of [true, false]) {
+    const settings = s.takeSettings({ record });
+    assert.ok(settings['editor.fontSize'] >= 20 && settings['markdown.preview.fontSize'] >= 20, JSON.stringify(settings));
+    assert.ok(!('terminal.integrated.fontSize' in settings), 'the session\'s text is the right size already');
+    assert.strictEqual(settings['terminal.integrated.gpuAcceleration'], 'off');
+  }
+  assert.strictEqual(s.takeSettings({ record: false })['window.zoomLevel'], -2, 'a dry run zoomed out, as before');
+});
+
+test('each beat is held for its narration, as the film cuts it: the clip and its tail (bw-zdzd.7)', () => {
   const { footageHolds } = require('./assemble');
   const { voicedBeats } = require('./align');
   const holds = s.beatHolds();
   assert.deepStrictEqual(holds, footageHolds(voicedBeats().beats).sections23);
-  assert.deepStrictEqual(Object.keys(holds), ['request', 'questions', 'spec', 'review', 'plan', 'blocks', 'state'], 'the spec-driven sequence (bw-yhez), the plan beat split in two (bw-kcmp)');
+  assert.deepStrictEqual(Object.keys(holds), ['request', 'questions', 'spec', 'review', 'plan', 'state', 'graph'], 'the spec-driven sequence: State is the bead panel, then the plan drawn');
   for (const [mark, seconds] of Object.entries(holds)) assert.ok(seconds > 0, `${mark} ${seconds}`);
 });
 
@@ -33,12 +43,12 @@ test('clicks.json is checked against clicks.js and against the number of scripte
   try {
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
-    // The request, four answers, the preview, the user's line and its save, /plan-epic, the Blocks lines, yes, Open Dispatch
-    // (typed, then picked), its Dependencies tab and the bead panel (bw-ccnp, bw-kcmp).
+    // The request, four answers, the preview, the user's line and its save, /plan-epic, yes, the bead panel, Open Dispatch
+    // (typed, then picked) and its Dependencies tab (bw-ccnp).
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 15);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 14);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 15/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 14/);
     write([click(2), click(1)]);
     assert.throws(() => s.checkClicks(dir), /time order/);
   } finally {
@@ -69,13 +79,25 @@ test('the take empties the store and has no spec: the session writes the spec an
   assert.strictEqual(s.README_BEAD, 'demo-hello.8');
 });
 
-test('the plan beat is split: the printed plan, then its Blocks lines held before yes, both spoken in that one beat (bw-kcmp AC3)', () => {
+test('the plan beat: /plan-epic, the README piece highlighted, then yes, all in the one beat; no hold on the Blocks lines', () => {
+  assert.deepStrictEqual(Object.keys(s.CUES.plan), ['plan', 'line', 'yes']);
+  assert.ok(!('blocks' in s.CUES), 'the Dependencies graph shows what waits on what');
+});
+
+test('State is the bead panel on "This is State"; then the plan drawn, its three Ready lit, then its five Blocked', () => {
   const { cueAt } = require('./cues');
   const cues = s.beatCues();
-  assert.deepStrictEqual(Object.keys(s.CUES.plan), ['plan', 'line']);
-  assert.deepStrictEqual(Object.keys(s.CUES.blocks), ['blocks', 'yes'], 'yes is typed after the Blocks lines, not before');
-  // The second mark's cues are timed from where its footage starts, so it never asks for a word the plan mark already passed.
-  assert.ok(cueAt(cues.blocks, s.CUES.blocks.blocks) >= 0 && cueAt(cues.blocks, s.CUES.blocks.yes) > cueAt(cues.blocks, s.CUES.blocks.blocks));
-  const holds = s.beatHolds();
-  assert.ok(holds.blocks >= 3, `the Blocks lines are on screen at least 3 s: ${holds.blocks}`);
+  assert.deepStrictEqual(Object.keys(s.CUES.state), ['bead', 'dependsOn']);
+  assert.match(s.CUES.state.bead, /^This is State$/);
+  assert.deepStrictEqual(Object.keys(s.CUES.graph), ['page', 'ready', 'blocked']);
+  assert.ok(cueAt(cues.graph, s.CUES.graph.ready) < cueAt(cues.graph, s.CUES.graph.blocked), 'Ready, then Blocked, as the narration names them');
+});
+
+test('the request and the questions share the Intent beat: the questions open on "help find gaps", answered from "A little time spent here"', () => {
+  const { cueAt } = require('./cues');
+  const cues = s.beatCues();
+  assert.strictEqual(s.CUES.questions.askPlatform, 'help find gaps');
+  assert.strictEqual(s.CUES.questions.askFeatures, 'A little time spent here');
+  // The questions' cues are timed from where their footage starts, half way through the beat: never before it.
+  for (const p of Object.values(s.CUES.questions)) assert.ok(cueAt(cues.questions, p) >= 0, p);
 });

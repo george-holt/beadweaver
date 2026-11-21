@@ -23,7 +23,8 @@ test('each beat is held for its narration, as the film cuts it, the trust beat a
   const { voicedBeats } = require('./align');
   const holds = s.beatHolds();
   assert.deepStrictEqual(holds, footageHolds(voicedBeats().beats).sections457);
-  assert.deepStrictEqual(Object.keys(holds), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide', 'close']);
+  // The close is a blank slide and the title card: the take ends on the decision.
+  assert.deepStrictEqual(Object.keys(holds), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide']);
 });
 
 test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start, the other five wait; 3 asks, 1 is merged, 4 starts after it (bw-yhez AC4, bw-kcmp)', () => {
@@ -34,6 +35,21 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
   assert.match(demo, /4 ready, 5 blocked/, 'four Ready (the three roots and the one open bead the landed spec bead freed, bw-jewa) and five Blocked before; the same five Blocked after');
   assert.match(demo, /count\(b, 'system working'\) === 3 && count\(b, 'blocked'\) \+ count\(b, 'queued'\) === 5/, 'three Working and the five that wait (Blocked or queued) after Sling epic');
+});
+
+test('the merged bead hands off with evidence the decision screen embeds: a screenshot per criterion, committed on its branch', () => {
+  for (const record of [true, false]) {
+    const env = s.sessionEnv({ record, holds: s.beatHolds() });
+    const given = JSON.parse(env.BW_FAKE_EVIDENCE)[s.MERGE_BEAD];
+    assert.deepStrictEqual(Object.keys(given.criteria), ['1', '2'], 'both of its criteria');
+    for (const c of Object.values(given.criteria)) {
+      assert.ok(c.evidence && c.media.length === 1, JSON.stringify(c));
+      const file = given.files.find((f) => f.rel === c.media[0]);
+      assert.ok(file && fs.existsSync(file.from), `${c.media[0]} committed from a file in the repo`);
+      assert.match(c.media[0], new RegExp(`^docs/demos/${s.MERGE_BEAD.replace('.', '\\.')}/[\\w-]+\\.png$`), 'a .png under the bead\'s own demo folder');
+    }
+    assert.match(given.criteria[2].evidence, /\d+ passed/, 'the test run\'s summary');
+  }
 });
 
 test('the asking bead raises its question after Sling epic and stays Working to the end; the merged bead hands off as it goes up', () => {
@@ -63,9 +79,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 14);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 12);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 14/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 12/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -80,6 +96,19 @@ test('every phrase the take acts on is spoken in its beat, in the order the take
     for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `${mark}: "${Object.values(phrases)[i]}" comes after "${Object.values(phrases)[i - 1]}"`);
   }
   assert.deepStrictEqual(Object.keys(s.CUES), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide']);
+});
+
+test('the trust beat opens on the gates diagram, so the take opens the Gates page on "You can set up your rules": the policy, then the lock', () => {
+  assert.deepStrictEqual(Object.keys(s.CUES.trust), ['rules', 'locked'], 'the diagram carries "can build, but can\'t merge"');
+  assert.strictEqual(s.CUES.trust.rules, 'You can set up your rules');
+  assert.strictEqual(s.CUES.sling.start, 'launch the whole epic');
+  // The preview stays up while the narration names the plan; Confirm is clicked once it has; then the page changes.
+  assert.deepStrictEqual(Object.keys(s.CUES.sling), ['start', 'confirm', 'updates']);
+  assert.strictEqual(s.CUES.sling.confirm, 'because we planned it that way');
+  assert.ok(!/sleep\(RECORD \? 1200/.test(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8')), 'no fixed 1.2 s glance at the preview: Confirm waits for its words');
+  const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
+  assert.ok(!/b\.cue\('build'\)|b\.cue\('start'\);\s*await palette\('Beadweaver: Show Gates'\)/.test(demo), 'no Ready to merge step, and the page is not opened before the rules cue');
+  assert.match(demo, /b\.cue\('rules'\);\s*await palette\('Beadweaver: Show Gates'\)/, 'the Gates page opens on the rules cue');
 });
 
 test('the trust beat films the Gates page: a team policy with a lock is committed to main for its Locked chip (bw-qkbm)', () => {

@@ -24,12 +24,13 @@ test('the explainer script names the Dale narrator\'s British voice', () => {
   assert.strictEqual(parsed().voice, 'bm_george');
 });
 
-test('the explainer script has beats in every section, 0-9, in order (draft 1.3, around BASIS)', () => {
+test('the explainer script has beats in every section, in order: no 4 (State is part of 3) and no 8 (the loop is cut)', () => {
   const sections = [...new Set(parsed().beats.map((b) => b.slug))];
   assert.deepStrictEqual(sections, [
-    'cold-open', 'how-ai-work-goes', 'a-sane-basis-for', 'intent-and-state-spec-driven',
-    'boundaries-parallel-without-trampling', 'awareness-they-come-to', 'steering-evidence-then-judgement', 'the-loop', 'close',
+    'cold-open', 'how-ai-work-goes', 'five-things-the-ide', 'intent-and-state-spec-driven',
+    'boundaries-parallel-without-trampling', 'awareness-they-come-to', 'steering-evidence-then-judgement', 'close',
   ]);
+  assert.doesNotMatch(source(), /^## 8\./m, 'no loop section');
 });
 
 test('the explainer script drops no Narration block: every Narration: header and every quoted line becomes a beat', () => {

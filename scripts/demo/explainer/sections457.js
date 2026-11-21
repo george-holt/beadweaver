@@ -4,8 +4,9 @@
  * seedExplainer: the spec-driven epic "Hello, visitor" and its eight pieces (spec.js: roots 1, 2 and 3; 4 waits on 1, 5 on 1
  * and 2, 6 on 3, 4 and 5, 7 on 6, 8 on 7; bw-kcmp), and seeded cost data on 1 for its Bill):
  *
- *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm, once, instead of slinging three times: no terminal opens,
- *               pieces 1, 2 and 3 Working, the other five Blocked (the beat that closes script.md section 3)
+ *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm, once, instead of slinging three times: no terminal opens;
+ *               the Dispatch panel on the Dependencies graph as pieces 1, 2 and 3 start, the other five waiting (the beat
+ *               that closes script.md section 3)
  *   Boundaries  the three agents already working lit under Active Beads > Working; then the trust beat on the Gates
  *               page (bw-qkbm): the Ready to merge stage with its Approval, the Merge gate's effective policy with its
  *               Locked chip and "Edit this gate..." (the team policy is committed to main by landTeamPolicy).
@@ -13,16 +14,13 @@
  *               you as a Question; Talk brings its session forward and the answer is typed there; it carries on.
  *               (Since bw-eptd.7 a Lite session asks in its own terminal: the script's Ask form and Answer group are
  *               Gas City only, the human's call to film today's path, 2026-10-27.)
- *   Steering    piece 1 (Parse arguments) goes to Verifying, then Ready to merge; its verify log opened; Merge... opens its
- *               decision screen (Customer value, Checks 5 of 5, the Bill, its criteria, the three buttons); Merge;
- *               "queued for merge".
- *   close       the Dispatch panel once the merge lands: piece 1 Done, pieces 2 and 3 Working, piece 4 (which waited on 1 alone)
- *               Working too -- held there like 3 -- and pieces 5 to 8 still waiting.
+ *   Steering    piece 1 (Parse arguments) goes to Verifying, then Ready to merge; Merge... opens its decision screen on
+ *               "Beadweaver rebuilds": its Checks (5 of 5, the test run), then its criteria, each with its evidence and a
+ *               screenshot embedded (BW_FAKE_EVIDENCE); then from the top: Customer value, the Bill, the three buttons;
+ *               Merge; "queued for merge". The close is a blank slide and the title card: the take ends there.
  *
  * The take keeps draft 1.2's name and `--section 4,5,7`. Unlike Dale's section 3 no bead fails the gate and there is no
- * Show Session gag. As built today (the human's call, 2026-10-27): View Verify Log is offered only on a failed bead, so
- * the take opens the passing bead's recorded log through the same command, a stand-in for a row pick (bw-ruag offers it
- * on Ready to merge); and the state bar has no Done segment, so a merged bead is shown under Active Beads > Done.
+ * Show Session gag.
  * [--out <dir>] [--record] [--keep], as every promo shot takes them; reached through run.js
  * (`npm run demo:explainer -- --section 4,5,7`).
  */
@@ -48,29 +46,31 @@ const BLOCKED_BEAD = `${EPIC_ID}.4`;
 const THIRD_ROOT = `${EPIC_ID}.2`;
 /**
  * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling epic (its
- * preview opening) and its Confirm, Show Gates for the trust beat and Open Dispatch for the close (each typed into the
- * palette, then its row picked: 4), Dispatch reopened after the Gates page, Talk on the asking bead's row, the answer typed
- * into its terminal, the panel closed, piece 1's row for its verify log, its panel opened, its row for Merge..., and Merge.
+ * preview opening) and its Confirm, the Dispatch panel brought forward and its Dependencies tab after the launch, Show
+ * Gates for the trust beat (typed into the palette, then its row picked: 2), Dispatch reopened after the Gates page, Talk
+ * on the asking bead's row, the answer typed into its terminal, the panel closed, piece 1's row for Merge... (its decision
+ * screen is what Steering shows of the verify), and Merge. The close films nothing.
  */
-const SCRIPTED_CLICKS = 14;
+const SCRIPTED_CLICKS = 12;
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts, as sections23.js CUES: the take waits for each
  * before its step. Draft 1.3's words. Steps that wait on a session (its question, its verify, the merge queue) cannot
  * be cued, only started in time: the ask goes up just before its beat (sessionEnv), the merge lands by the close.
  */
 const CUES = {
+  // The preview stays up while the narration names the plan (three start, five wait); Confirm once it has.
   sling: {
-    start: 'One click launches the epic', // Sling epic: its preview, Confirm
-    waits: 'the other five wait', // the bar's Blocked segment
+    start: 'launch the whole epic', // Sling epic: its preview
+    confirm: 'because we planned it that way', // Confirm
+    updates: 'the page updates as each agent begins', // the Dispatch panel's Dependencies graph, its cards changing as agents start
   },
   parallel: {
     branch: 'its own branch', // the three beads under Active Beads > Working
   },
+  // The trust beat opens on the gates diagram (assemble.js): the take's footage, and these cues, start on the rules.
   trust: {
-    start: 'The other boundary', // the Gates page opens
-    build: 'can build', // the Ready to merge stage with its Approval entry
-    rules: 'set up your rules', // the Merge gate's effective policy and "Edit this gate..."
-    locked: 'rules live where', // the Locked chip: the team floor
+    rules: 'You can set up your rules', // the Gates page opens: the Merge gate's effective policy and "Edit this gate..."
+    locked: 'the rules live where', // the Locked chip: the team floor
   },
   aware: {
     working: 'Working,', // the Now tab's Working column
@@ -83,9 +83,9 @@ const CUES = {
   },
   verify: {
     word: 'nobody takes its word', // the bead under Ready to merge
-    rebuild: 'Beadweaver rebuilds', // its verify log
-    evidence: 'evidence for every criterion', // the log's acceptance check
-    testing: 'tick its own boxes', // its test-integrity check
+    rebuild: 'Beadweaver rebuilds', // Merge...: the decision screen's Checks, 5 of 5
+    evidence: 'evidence for every criterion', // its criteria, each with its evidence embedded
+    testing: 'tick its own boxes', // held on them
   },
   decide: {
     data: 'Then it tells you', // the decision screen from its top: Customer value, Checks
@@ -117,9 +117,9 @@ const MIN_ASK_AFTER = 60;
 const STAYS_WORKING = 3600;
 
 /**
- * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail less any recall before
- * it (assemble.js footageHolds, bw-zdzd.7) -- Sling epic, the two agents working, the trust beat, Awareness, the ask, the
- * verify log, the decision and the close.
+ * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail (assemble.js
+ * footageHolds, bw-zdzd.7) -- Sling epic, the agents working, the trust beat, Awareness, the ask, the verify (the
+ * decision screen's Checks and evidence) and the decision.
  */
 function beatHolds() {
   const { footageHolds } = require('./assemble');
@@ -152,8 +152,21 @@ function sessionEnv({ record, holds }) {
     // The merged bead's session idles at its prompt after its handoff, as a real one does, so Merge closes its terminal
     // and the queue can remove its worktree (an exited stand-in left a shell holding it, 2026-10-27).
     BW_FAKE_STAYS: MERGE_BEAD,
+    // Steering's evidence, embedded in the decision screen beside each criterion (George, 2026-11-20: not a raw log).
+    BW_FAKE_EVIDENCE: JSON.stringify({ [MERGE_BEAD]: MERGE_EVIDENCE }),
   };
 }
+
+/** The merged piece's evidence (Parse arguments, spec.js piece 1): a screenshot per criterion and the test run's summary. */
+const EVIDENCE_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage');
+const shot = (name) => ({ rel: `docs/demos/${MERGE_BEAD}/${name}.png`, from: path.join(EVIDENCE_DIR, `evidence-${name}.png`) });
+const MERGE_EVIDENCE = {
+  files: [shot('hello-run'), shot('pytest-run')],
+  criteria: {
+    1: { evidence: 'Ran `python hello.py` in a fresh copy: it printed Hello, world! (and greeted Ada, in French, and saw her off).', media: [shot('hello-run').rel] },
+    2: { evidence: 'python -m pytest -q: 6 passed in 0.04s; test_args.py covers --name, --lang and --bye.', media: [shot('pytest-run').rel] },
+  },
+};
 
 /** The number typed into the farewell bead's terminal: s3.ANSWER's place among the question's options. */
 function answerKey() {

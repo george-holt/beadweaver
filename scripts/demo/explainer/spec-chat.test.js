@@ -56,6 +56,23 @@ test('it opens at an empty prompt and prints nothing else until a stage is named
   }
 });
 
+test('the request is typed wrapped at a word, each line inside the film\'s frame, the rest indented under the prompt', async () => {
+  const s = session();
+  try {
+    await s.seen('❯ ');
+    s.say(STAGE.request);
+    await s.seen('two questions');
+    const typed = s.screen().slice(s.screen().indexOf('❯ '), s.screen().indexOf('\n\n●'));
+    const lines = typed.split('\n');
+    assert.ok(lines.length >= 3, `wrapped onto several lines:\n${typed}`);
+    for (const l of lines) assert.ok(l.length <= chat.REQUEST_WIDTH, `"${l}" is ${l.length} wide, past ${chat.REQUEST_WIDTH}`);
+    for (const l of lines.slice(1)) assert.match(l, /^ {2}\S/, 'indented under the prompt');
+    assert.strictEqual(lines.map((l) => l.replace(/^❯ /, '').trim()).join(' '), spec.REQUEST, 'the whole request, word for word');
+  } finally {
+    await s.stop();
+  }
+});
+
 test('the stages are one click each: the request; ask, answer, ask, tick, tick, tick; the spec; the plan', () => {
   assert.deepStrictEqual(Object.values(chat.STAGE), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.strictEqual(chat.LAST_STAGE, 9);
@@ -66,7 +83,7 @@ test('stage 1 types the request in full; each question is asked, then its answer
   try {
     s.say(STAGE.request);
     await s.seen('two questions');
-    assert.ok(s.screen().includes(spec.REQUEST), 'the whole request on screen');
+    assert.ok(s.screen().replace(/\s+/g, ' ').includes(spec.REQUEST), 'the whole request on screen (wrapped)');
 
     s.say(STAGE.askPlatform);
     await s.seen('Command line or web page?');

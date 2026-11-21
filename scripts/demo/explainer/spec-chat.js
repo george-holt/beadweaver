@@ -34,6 +34,23 @@ const LAST_STAGE = 9;
 const STAGE = { request: 1, askPlatform: 2, answerPlatform: 3, askFeatures: 4, answerGreet: 5, answerLanguage: 6, answerGoodbye: 7, writeSpec: 8, plan: 9 };
 
 const crlf = (text) => text.replace(/\r?\n/g, '\r\n');
+/**
+ * The widest line the request is typed in, the prompt included: at the film's framings of the session (assemble.js
+ * BEAT_SOURCES, the questions at 1.6x) the terminal shows about 128 columns, so a request run across the whole 4K
+ * terminal was cut off at the frame's edge.
+ */
+const REQUEST_WIDTH = 100;
+
+/** `text` as typed after the prompt: wrapped at a word to REQUEST_WIDTH, each later line indented under the prompt. */
+function wrapRequest(text) {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last && PROMPT.length + `${last} ${word}`.length > REQUEST_WIDTH) lines.push(word);
+    else lines[lines.length - 1] = last ? `${last} ${word}` : word;
+  }
+  return lines.join('\n  ');
+}
 
 /**
  * Plays the session in `dir`, writing to `output`, until `input` closes. `stageFile` names the file read for the stage
@@ -45,7 +62,7 @@ function run(dir, { input = process.stdin, output = process.stdout, stageFile, t
   const sleep = (ms) => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
   const typeOut = async (text) => {
     for (const ch of text) {
-      output.write(ch);
+      output.write(ch === '\n' ? '\r\n' : ch);
       await sleep(typeMs);
     }
   };
@@ -65,7 +82,7 @@ function run(dir, { input = process.stdin, output = process.stdout, stageFile, t
   // The stages the take names one at a time, each on the narration's words, with the pointer on what it clicks.
   const stages = {
     async 1() {
-      await typeOut(spec.REQUEST);
+      await typeOut(wrapRequest(spec.REQUEST));
       await sleep(pauseMs);
       write('\n\n● Before I build anything, two questions.\n');
     },
@@ -151,7 +168,7 @@ function run(dir, { input = process.stdin, output = process.stdout, stageFile, t
   });
 }
 
-module.exports = { run, PROMPT, PLAN_COMMAND, SPEC_FILE, LAST_STAGE, STAGE };
+module.exports = { run, PROMPT, PLAN_COMMAND, SPEC_FILE, LAST_STAGE, STAGE, REQUEST_WIDTH, wrapRequest };
 
 if (require.main === module) {
   const [dir, flag, stageFile] = process.argv.slice(2);

@@ -5,14 +5,15 @@
  *
  *   request    a scripted Claude Code-style session (spec-chat.js, in the style of scripts/demo/dale/plan-chat.js): the
  *              user's request typed and sent
- *   questions  its two clarifying questions, each answered with one click
+ *   questions  its two clarifying questions, each answered with one click (the request and the questions share a beat)
  *   spec       the agent writes docs/spec.md; it opens in the editor with its preview beside it, "Spec-driven development"
  *              as a lower third
  *   review     the runner types the user's README line into the spec in the editor and saves; the preview updates
- *   plan       `/plan-epic from docs/spec.md`: the plan prints, piece 8 (the line just added) highlighted
- *   blocks     the camera on the printed Blocks lines, held; then `yes` typed and the epic and its eight pieces created (bw-kcmp)
- *   state      the Dispatch panel's Dependencies tab, drawn and held 3 s, its 7-state bar three Ready and five Blocked, then the
- *              README piece's bead panel
+ *   plan       `/plan-epic from docs/spec.md`: the plan prints, piece 8 (the line just added) highlighted; then `yes` typed
+ *              and the epic and its eight pieces created
+ *   state      the README piece's bead panel, filled in: description, four criteria, design, notes, what it waits on
+ *   graph      the Dispatch panel's Dependencies tab, drawn before the beat opens (an unshown graph-open mark), held
+ *              whole with no card lit
  *
  * The take keeps draft 1.2's name, sections23, and its `--section 2,3`. [--out <dir>] [--record] [--keep], as every promo
  * shot takes them; reached through run.js (`npm run demo:explainer -- --section 2,3`). Sling epic is the next take's
@@ -42,11 +43,11 @@ const CHILDREN = spec.CHILDREN.map((c) => c.id);
 const README_BEAD = `${EPIC_ID}.8`;
 /**
  * The pointer entries explainerSections23.demo.ts logs, in order (bw-ccnp: every visible action has a target; the list is
- * pointer-targets.js's): the request typed; the three answers clicked; the spec's preview opened; the user's line typed and
- * saved; `/plan-epic` and `yes` typed; Open Dispatch (typed into the palette, then its row picked), its Dispatch tab for
- * the new epic's bar, and the README piece's bead panel opening. (The Blocks lines' pointer target is one of the 15 too, bw-kcmp.)
+ * pointer-targets.js's): the request typed; the four answers clicked; the spec's preview opened; the user's line typed and
+ * saved; `/plan-epic` and `yes` typed; the README piece's bead panel opening; Open Dispatch (typed into the palette, then
+ * its row picked) and its Dependencies tab.
  */
-const SCRIPTED_CLICKS = 15;
+const SCRIPTED_CLICKS = 14;
 
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts: the take waits for each before its step, so the screen
@@ -54,15 +55,16 @@ const SCRIPTED_CLICKS = 15;
  */
 const CUES = {
   request: {
-    type: 'Intent comes first', // the request typed and sent
+    type: 'Your ideas come first', // the request typed and sent
   },
+  // The questions share the request's beat: their footage, and these cues, start half way through it.
   questions: {
-    askPlatform: "What's in", // the first question
-    platform: "what's out", // Command line clicked
-    askFeatures: 'what does it run on', // the second question
-    greet: 'A minute of questions', // Greet by name ticked
-    language: 'now saves an hour', // Choose a language ticked
-    bye: 'of rewrites later', // Say goodbye ticked
+    askPlatform: 'help find gaps', // the first question
+    platform: 'when you start with a clear goal', // Command line clicked
+    askFeatures: 'A little time spent here', // the second question
+    greet: 'saves a lot', // Greet by name ticked
+    language: 'of time', // Choose a language ticked
+    bye: 'on rewrites later', // Say goodbye ticked
   },
   spec: {
     write: 'This is spec-driven development', // the agent writes docs/spec.md; it opens with its preview
@@ -70,21 +72,21 @@ const CUES = {
   },
   review: {
     type: 'And you review it', // the user's line typed into the spec
-    save: 'so you just fix it', // saved: the preview updates
+    save: 'so you can just edit it', // saved: the preview updates
   },
   plan: {
-    plan: 'Then the spec becomes a plan', // /plan-epic typed, the plan prints
+    plan: 'turns the spec into a plan', // /plan-epic typed, the plan prints
     line: 'the line you just added', // the README piece highlighted
-  },
-  // The plan beat's second mark (bw-kcmp): the camera on the printed Blocks lines, held before `yes`.
-  blocks: {
-    blocks: 'what waits on what', // the camera on the Blocks lines
-    yes: 'Nothing exists until you say yes', // `yes`: the epic and its pieces created
+    yes: 'Nothing starts until you say yes', // `yes`: the epic and its pieces created
   },
   state: {
-    page: 'read the same page', // the Dispatch panel's Dependencies tab, drawn and held; its bar, three Ready and five Blocked
-    bead: 'People hate paperwork', // the README piece's bead panel: its criteria
-    dependsOn: "AI doesn't mind", // what it waits on
+    bead: 'This is State', // the README piece's bead panel: its criteria
+    dependsOn: 'only what it needs to know', // what it waits on
+  },
+  graph: {
+    page: 'The plan also defines', // the Dispatch panel's Dependencies tab, drawn
+    ready: 'can start right away', // its three Ready pieces (no card lit: the graph is held whole)
+    blocked: 'wait on a dependency', // its five Blocked pieces
   },
 };
 
@@ -97,8 +99,8 @@ const LOWER_THIRD_TEXT = 'Spec-driven development';
 const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
 
 /**
- * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail less the recall before
- * it (assemble.js footageHolds, bw-zdzd.7) -- request, questions, spec, review, plan, blocks, state.
+ * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail (assemble.js
+ * footageHolds, bw-zdzd.7) -- request, questions, spec, review, plan, state, graph.
  */
 function beatHolds() {
   const { footageHolds } = require('./assemble');
@@ -133,6 +135,21 @@ function seedSections23(demo) {
   return { epic: EPIC_ID, children: CHILDREN };
 }
 
+/** The take's VS Code settings: `record` false is a dry run, zoomed out. */
+function takeSettings({ record }) {
+  return {
+    // The recording setup the explainer shares with Dale: two agents (dale/seed.js SESSION_CAP). Nothing launches here.
+    'beadweaver.lite.maxSessions': SESSION_CAP,
+    // The DOM renderer, so the scenario can read the session off the screen (.xterm-rows).
+    'terminal.integrated.gpuAcceleration': 'off',
+    // The spec drawn large enough to read at film size, in the editor and its preview (George, 2026-11-20: the session's
+    // text was the right size, the spec's too small). The terminal keeps its own size.
+    'editor.fontSize': 22,
+    'markdown.preview.fontSize': 22,
+    ...(record ? {} : DRY_RUN_ZOOM),
+  };
+}
+
 async function runSections23(argv) {
   const { runPromoScenario, parseShotArgs, scratchOutDir } = require('../promo/harness');
   const args = parseShotArgs(argv);
@@ -156,13 +173,7 @@ async function runSections23(argv) {
         BW_EXPLAINER_SPEC_CHAT: path.join(__dirname, 'spec-chat.js'),
         BW_EXPLAINER_STAGE_FILE: path.join(stageDir, 'stage'),
       },
-      settings: {
-        // The recording setup the explainer shares with Dale: two agents (dale/seed.js SESSION_CAP). Nothing launches here.
-        'beadweaver.lite.maxSessions': SESSION_CAP,
-        // The DOM renderer, so the scenario can read the session off the screen (.xterm-rows).
-        'terminal.integrated.gpuAcceleration': 'off',
-        ...(args.record ? {} : DRY_RUN_ZOOM),
-      },
+      settings: takeSettings(args),
       out,
       record: args.record,
       keep: args.keep,
@@ -177,6 +188,6 @@ async function runSections23(argv) {
 }
 
 module.exports = {
-  runSections23, beatHolds, beatCues, checkClicks, seedSections23, SCRIPTED_CLICKS, CUES, CHILDREN, README_BEAD,
+  runSections23, beatHolds, beatCues, checkClicks, seedSections23, takeSettings, SCRIPTED_CLICKS, CUES, CHILDREN, README_BEAD,
   LOWER_THIRD_SECONDS, LOWER_THIRD_TEXT,
 };

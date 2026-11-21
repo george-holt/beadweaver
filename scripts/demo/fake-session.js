@@ -151,6 +151,36 @@ function sessionOutput(id, bead, env) {
   };
 }
 
+/**
+ * BW_FAKE_EVIDENCE (JSON, { "<id>": { files: [{ rel, from }], criteria: { "<n>": { evidence, media } } } }; the
+ * explainer film's Steering, George 2026-11-20): the evidence a bead is given -- per criterion its text and media (paths
+ * the decision screen shows inline, bw-msxj.14), and the files to commit at those paths.
+ */
+const givenEvidence = (id, env) => (env.BW_FAKE_EVIDENCE ? JSON.parse(env.BW_FAKE_EVIDENCE)[id] : undefined) ?? {};
+const evidenceFiles = (id, env) => givenEvidence(id, env).files ?? [];
+
+/** A done handoff's ac_evidence for `bead`: one met entry per criterion, `rel` the file it committed. */
+function doneEvidence(id, bead, rel, env) {
+  const given = givenEvidence(id, env).criteria ?? {};
+  return criteriaOf(bead.acceptance_criteria).map((criterion, i) => {
+    const entry = { criterion: i + 1, met: true, evidence: given[i + 1]?.evidence ?? 'scripted demo session (no real evidence)' };
+    // A criterion naming a backticked command must carry check {command, exit} (handoff contract 4, bw-phxb.9); this one is scripted, not run.
+    const named = /`([^`]+)`/.exec(criterion);
+    if (named) {
+      entry.check = { command: named[1], exit: 0 };
+    }
+    if (given[i + 1]?.media) {
+      entry.media = given[i + 1].media;
+    }
+    // an [after-merge] criterion is a human step once merged: the entry names the step and what to see (contract 7, bw-jjmt)
+    if (afterMergeCriteriaOf(bead.acceptance_criteria).includes(i + 1)) {
+      return { ...entry, after_merge: `Open ${rel.replace(/\\/g, '/')} on main and check it is there` };
+    }
+    // a [review] criterion is judged by a human at Merge: point at the committed file to judge (bw-puwb.4)
+    return reviewCriteriaOf(bead.acceptance_criteria).includes(i + 1) ? { ...entry, review: `${rel.replace(/\\/g, '/')}: read it and judge whether it satisfies the criterion` } : entry;
+  });
+}
+
 function main(argv) {
   const id = argv[0];
   if (!id) throw new Error('usage: fake-session.js <bead-id> [--ask <id>[,<id>...]]');
@@ -198,25 +228,21 @@ function main(argv) {
   if (spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: wt }).status !== 0) {
     git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', process.env.BW_FAKE_COMMIT_MESSAGE || `Scripted session output for ${id}`);
   }
+  // Evidence files the bead is given (BW_FAKE_EVIDENCE: the explainer film's screenshots), committed with its output.
+  for (const f of evidenceFiles(id, process.env)) {
+    fs.mkdirSync(path.dirname(path.join(wt, f.rel)), { recursive: true });
+    fs.copyFileSync(f.from, path.join(wt, f.rel));
+    git(wt, 'add', f.rel);
+  }
+  if (evidenceFiles(id, process.env).length && spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: wt }).status !== 0) {
+    git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', `Evidence for ${id}`);
+  }
   writeHandoff(id, {
     outcome: 'done',
     summary: `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,
     handoff: 'Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.',
     tests_touched: [],
-    ac_evidence: criteriaOf(bead.acceptance_criteria).map((criterion, i) => {
-      const entry = { criterion: i + 1, met: true, evidence: 'scripted demo session (no real evidence)' };
-      // A criterion naming a backticked command must carry check {command, exit} (handoff contract 4, bw-phxb.9); this one is scripted, not run.
-      const named = /`([^`]+)`/.exec(criterion);
-      if (named) {
-        entry.check = { command: named[1], exit: 0 };
-      }
-      // an [after-merge] criterion is a human step once merged: the entry names the step and what to see (contract 7, bw-jjmt)
-      if (afterMergeCriteriaOf(bead.acceptance_criteria).includes(i + 1)) {
-        return { ...entry, after_merge: `Open ${rel.replace(/\\/g, '/')} on main and check it is there` };
-      }
-      // a [review] criterion is judged by a human at Merge: point at the committed file to judge (bw-puwb.4)
-      return reviewCriteriaOf(bead.acceptance_criteria).includes(i + 1) ? { ...entry, review: `${rel.replace(/\\/g, '/')}: read it and judge whether it satisfies the criterion` } : entry;
-    }),
+    ac_evidence: doneEvidence(id, bead, rel, process.env),
   }, wt); // handoff.js inspects the branch of its cwd: the bead's worktree, not the main checkout
   console.log(`[scripted session] ${id}: done`);
 }
@@ -230,4 +256,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { lingerSeconds, sessionFacts, sessionOutput, spendTranscriptPath, costStateRow, askHandoff, main, repoRoot, show, ensureWorktree, writeHandoff };
+module.exports = { lingerSeconds, sessionFacts, sessionOutput, spendTranscriptPath, costStateRow, askHandoff, doneEvidence, evidenceFiles, main, repoRoot, show, ensureWorktree, writeHandoff };

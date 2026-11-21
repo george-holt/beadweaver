@@ -54,6 +54,15 @@ const SPEC = [
   '- `python -m pytest` passes',
   '- `pip install .` installs a `hello` command',
   '',
+  // The gaps the request never mentioned, filled in by the agent: the undifferentiated heavy lifting every CLI needs.
+  '## Standards the agent added',
+  '',
+  '- Starts and answers in under 100 ms',
+  '- `--help` lists every option; a mistyped option says what went wrong and exits with code 2',
+  '- Plain text when `NO_COLOR` is set or the output is not a terminal, so screen readers and pipes get clean output',
+  '- Every command has a test, run on every change',
+  '- Runs on Python 3.9 and later, on Windows, macOS and Linux',
+  '',
   '## Out of scope',
   '',
   '- Remembering returning visitors',
@@ -129,9 +138,21 @@ const CHILDREN = [
   {
     id: `${EPIC_ID}.8`,
     title: 'README shows every command',
-    description: 'README.md shows each command and how to install it, for someone who has never run it. Touches README.md only.',
+    // The bead the film opens on "This is State": what its building agent is told, and nothing from the chat.
+    description:
+      'README.md shows each command and how to install it, for someone who has never run it. Touches README.md only.\n\n' +
+      'From the spec, the user\'s own line: "a README that shows every command, for someone who has never run it, checked by a person".',
     // The [review] criterion comes first, as the bead panel and the decision screen list it (the user's line is its source).
-    criteria: ['[review] someone who has never run it can follow it', 'each command in it runs as shown'],
+    criteria: [
+      '[review] someone who has never run it can follow it',
+      'each command in it runs as shown',
+      'install comes first, in one command',
+      'it shows --help and what a mistyped option prints',
+    ],
+    design:
+      'One page, top to bottom: install, then each command with the line to type and what it prints, then --help. ' +
+      'The commands are copied from test_hello.py, so the README cannot drift from what runs.',
+    notes: 'Last in the chain: it documents what pieces 1 to 7 build. A person checks it because only a reader can say it is clear.',
     after: [`${EPIC_ID}.7`],
   },
 ];
@@ -171,15 +192,17 @@ function clearBeads(dir) {
   if (existing.length) bd(dir, 'delete', ...existing, '--cascade', '--force');
 }
 
-/** Creates the epic and its eight open children in `dir`, in one `bd import` (as dale/seed.js importDale). Returns `{ epic, children }`. */
-function importEpic(dir) {
-  const rows = [
+/** The epic and its eight open children as `bd import` rows: a piece's design and notes go in when it has them. */
+function epicRows() {
+  return [
     { id: EPIC.id, title: EPIC.title, description: EPIC.description, issue_type: 'epic', priority: 2, status: 'open', dependencies: [] },
     ...CHILDREN.map((c) => ({
       id: c.id,
       title: c.title,
       description: c.description,
       acceptance_criteria: acceptance(c),
+      ...(c.design ? { design: c.design } : {}),
+      ...(c.notes ? { notes: c.notes } : {}),
       issue_type: 'task',
       priority: 2,
       status: 'open',
@@ -189,6 +212,11 @@ function importEpic(dir) {
       ],
     })),
   ];
+}
+
+/** Creates the epic and its eight open children in `dir`, in one `bd import` (as dale/seed.js importDale). Returns `{ epic, children }`. */
+function importEpic(dir) {
+  const rows = epicRows();
   const file = path.join(tempWorkspace('bw-spec-seed-'), 'spec.jsonl');
   fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
   try {
@@ -207,5 +235,5 @@ function specWithReadmeLine(spec = SPEC) {
 
 module.exports = {
   EPIC_ID, EPIC, CHILDREN, REQUEST, QUESTIONS, SPEC, README_LINE, LAST_DONE_LINE,
-  acceptance, blocksLine, planText, clearBeads, importEpic, specWithReadmeLine,
+  acceptance, blocksLine, planText, clearBeads, epicRows, importEpic, specWithReadmeLine,
 };

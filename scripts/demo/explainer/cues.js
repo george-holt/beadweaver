@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { speechParts, captionText } = require('../run-narrate');
 const { normWord, alignWords } = require('../guide-read');
-const { BEAT_SOURCES, fixedSeconds, TAIL } = require('./assemble');
+const { BEAT_SOURCES, beforeMark, TAIL } = require('./assemble');
 
 const ms = (t) => Math.round(t * 1000) / 1000;
 
@@ -87,8 +87,8 @@ function footageCues(beats, wordsOf = () => undefined) {
     const parts = BEAT_SOURCES[i];
     const marked = parts.filter((p) => p.mark);
     if (!marked.length) return;
-    const before = parts.slice(0, parts.indexOf(marked[0])).reduce((s, p) => s + fixedSeconds(p), 0);
-    // A beat that shows two marks (the plan, then its Blocks lines, bw-kcmp) holds each for an equal share (footageHolds), so a
+    const before = beforeMark(parts, b);
+    // A beat that shows two marks (the request, then its questions) holds each for an equal share (footageHolds), so a
     // later mark's footage starts that many seconds after the first's: its cues are timed from there.
     const share = (b.duration + TAIL - before) / marked.length;
     const times = wordTimes(b.text, b.duration, wordsOf(b));

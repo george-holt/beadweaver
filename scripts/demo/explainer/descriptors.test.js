@@ -67,11 +67,13 @@ test('the descriptor paragraphs change nothing the narration or the slides read 
 
 test('script.md has a UserStory in every numbered section, and Steps in each section the screen takes film', () => {
   const sections = parseDescriptors(fs.readFileSync(SCRIPT, 'utf8'));
-  // Section 4 (State) joined section 3 in the spec-driven redraft (bw-yhez).
-  assert.deepStrictEqual(sections.map((s) => s.section), [0, 1, 2, 3, 5, 6, 7, 8, 9]);
+  // Section 4 (State) joined section 3 in the spec-driven redraft (bw-yhez); section 8 (the loop) is cut.
+  assert.deepStrictEqual(sections.map((s) => s.section), [0, 1, 2, 3, 5, 6, 7, 9]);
   for (const s of sections) assert.ok(s.userStory, `section ${s.section} has a UserStory`);
-  for (const n of [3, 5, 6, 7, 9]) assert.ok(sections.find((s) => s.section === n).steps.length, `section ${n} has Steps`);
-  assert.strictEqual(sections.find((s) => s.section === 3).steps.length, 11, "section 3's eleven Steps, request to Sling epic (the plan's Blocks lines added, bw-kcmp)");
+  // The close (9) is a blank slide and the title card: no screen take, so no Steps.
+  for (const n of [3, 5, 6, 7]) assert.ok(sections.find((s) => s.section === n).steps.length, `section ${n} has Steps`);
+  assert.deepStrictEqual(sections.find((s) => s.section === 9).steps, [], 'the close films nothing');
+  assert.strictEqual(sections.find((s) => s.section === 3).steps.length, 13, "section 3's thirteen Steps, request to Sling epic (the questions opening and answered; the graph, then Ready and Blocked lit)");
 });
 
 test('a ``` block\'s own "## " lines (the spec the film shows) are screen text: they end no section and open none (bw-yhez)', () => {
@@ -116,7 +118,7 @@ test('reviewFromPlan times the script\'s descriptors on a film plan, each beat i
   let t = 0;
   const clips = beats.map((b) => { const c = { beat: b.index, file: `${b.index}.wav`, start: t, duration: 20, text: b.text }; t += 21; return c; });
   const timeline = reviewFromPlan({ script, plan: { clips, duration: t } });
-  assert.deepStrictEqual(timeline.sections.map((s) => s.section), [0, 1, 2, 3, 5, 6, 7, 8, 9]);
+  assert.deepStrictEqual(timeline.sections.map((s) => s.section), [0, 1, 2, 3, 5, 6, 7, 9]);
   assert.strictEqual(timeline.sections.reduce((n, s) => n + s.steps.length, 0), parseDescriptors(script).reduce((n, s) => n + s.steps.length, 0));
 });
 

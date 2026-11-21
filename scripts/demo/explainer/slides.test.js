@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, htmlArgs, basisLoopSlide, BASIS_LOOP_HTML, loopCanvas, OUTPUT, CAPTION_TOP, textBottom } = require('./slides');
+const { SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, captionArgs, svgPage, htmlArgs, GATES_SVG, OUTPUT, CAPTION_TOP, textBottom } = require('./slides');
 
 const script = () => fs.readFileSync(SCRIPT, 'utf8');
 const bySection = (n) => planSlides(script()).filter((s) => s.section === n);
@@ -20,8 +20,8 @@ test('one slide per **slide** direction in the script, in the script\'s order', 
   const plan = planSlides(script()).filter((s) => !s.variantOf && s.kind !== 'strip');
   assert.strictEqual(plan.length, markers);
   assert.deepStrictEqual(plan.map((s) => s.section), directions.map((d) => d.section));
-  assert.deepStrictEqual(plan.map((s) => s.section), [0, 1, 1, 1, 1, 1, 2, 2, 8, 9]);
-  assert.deepStrictEqual(plan.slice(1, 6).map((s) => s.id), ['failure-long-conversation', 'terminals-zoom', 'failure-many-windows', 'failure-dice-roll', 'failures-together'], 'the terminals zoom-out plays before the quotes slide (George, 2026-11-18)');
+  assert.deepStrictEqual(plan.map((s) => s.section), [0, 1, 1, 1, 1, 2, 5, 9]);
+  assert.deepStrictEqual(plan.map((s) => s.id), ['opening-title', 'failure-long-conversation', 'terminals-zoom', 'failure-many-windows', 'failure-dice-roll', 'five-things', 'gates-flow', 'title-card']);
   assert.strictEqual(new Set(plan.map((s) => s.file)).size, plan.length, 'each slide has its own file');
 });
 
@@ -40,24 +40,67 @@ test('section 0 is the title card alone; the terminals\' poster is a still of th
   assert.match(freeze.from.replace(/\\/g, '/'), /docs\/demos\/bw-jfdv\/recording\.mp4$/);
 });
 
-test('the first failure slide: its figure and source exactly as the script gives them', () => {
-  const slide = byId('failure-long-conversation');
-  const text = slideText(slide);
-  assert.ok(text.replace(/\n/g, ' ').includes('Worked 19% slower, but believed they were 20% faster.'), text);
-  for (const x of slide.texts.filter((x) => x.size === 84)) assert.ok(x.text.length <= 36, `"${x.text}" fits the frame's width`);
-  assert.ok(text.includes('METR randomized trial, 2025'), text);
+const FONTS = { regular: 'r', bold: 'b', italic: 'i', semibold: 's' };
+const transparent = (c) => {
+  assert.strictEqual(c.kind, 'caption', `${c.id} is laid over the picture`);
+  const vf = captionArgs({ slide: c, textFiles: c.texts.map((_, i) => `C:/tmp/${i}.txt`), fonts: FONTS, output: 'x.png' }).join(' ');
+  assert.match(vf, /color=c=black@0(\.0)?:s=1920x1080/, 'drawn on a transparent frame');
+  assert.match(vf, /format=rgba/, 'and kept transparent');
+  assert.doesNotMatch(vf, /drawbox/, 'no band: the text sits on the picture\'s own dark space');
+};
+
+test('the long conversation\'s figures: the whole panel is a caption, its figures and source on the console\'s empty right side', () => {
+  const panel = byId('failure-long-conversation');
+  transparent(panel);
+  assert.deepStrictEqual(panel.texts.map((x) => x.text), ['19% slower', 'believed 20% faster', 'METR randomized trial, 2025']);
+  // The console's text runs down the left, out to about 860px when pushed in on the punchline: every line clear of it.
+  for (const x of panel.texts) assert.match(x.x, /^1420-text_w\/2$/, `"${x.text}" centred in the right column`);
 });
 
-test('the second failure slide: the ParallelPilot quotes the narration speaks, and their source', () => {
-  const text = slideText(byId('failure-many-windows'));
-  for (const quote of [
-    'like a quarterback across three sessions',
-    'couldn\'t even remember what I had told',
-  ]) assert.ok(text.includes(quote), `missing ${quote} in ${text}`);
-  assert.ok(!text.includes('pollute'), 'draft 1.2 cut the third quote, so the slide does too');
-  assert.ok(text.includes('ParallelPilot, Microsoft Research and Columbia, 2026'), text);
-  assert.ok(text.includes('told” the AI'), 'the script\'s run-on words after the second quote stay with it');
-  assert.ok(!text.includes('awareness debt'), 'the narration after the last quote is not part of it');
+test('the long conversation\'s figures fade in one at a time as spoken, the source with the first', () => {
+  const captions = planSlides(script()).filter((s) => s.variantOf === 'failure-long-conversation');
+  assert.deepStrictEqual(captions.map((s) => s.id), ['figure-slower', 'figure-faster']);
+  assert.deepStrictEqual(captions.map((s) => s.texts.map((x) => x.text)), [['19% slower', 'METR randomized trial, 2025'], ['believed 20% faster']]);
+  assert.deepStrictEqual(captions.map((s) => s.on), ['nineteen percent', 'twenty percent'], 'each lands on its spoken figure');
+  captions.forEach(transparent);
+  const panel = byId('failure-long-conversation');
+  for (const c of captions) for (const x of c.texts) assert.deepStrictEqual(x, panel.texts.find((p) => p.text === x.text), 'each where the panel has it');
+});
+
+test('the second failure: a blank slide, each ParallelPilot quote fading in on its words, the source with the first', () => {
+  const blank = byId('failure-many-windows');
+  assert.strictEqual(blank.kind, 'text');
+  assert.deepStrictEqual(blank.texts, [], 'blank until the first quote is spoken');
+  const quotes = planSlides(script()).filter((s) => s.variantOf === 'failure-many-windows');
+  assert.deepStrictEqual(quotes.map((s) => s.id), ['failure-many-windows-1', 'failure-many-windows-2']);
+  quotes.forEach(transparent);
+  const [first, second] = quotes.map(slideText);
+  assert.ok(first.includes('like a quarterback across three sessions') && first.includes('ParallelPilot, Microsoft Research and Columbia, 2026'), first);
+  assert.ok(!first.includes('couldn\'t even remember'));
+  assert.ok(second.includes('couldn\'t even remember what I had told') && second.includes('told” the AI'), second);
+  assert.ok(!second.includes('ParallelPilot') && !second.includes('pollute') && !second.includes('awareness debt'), second);
+  assert.deepStrictEqual(quotes.map((s) => s.on), ['like a quarterback', "couldn't even remember"], 'each lands on its spoken quote');
+});
+
+test('slides.json records a picture slide\'s picture and its box, repo-relative, so the film can push in on it', () => {
+  const { manifestOf } = require('./slides');
+  const shown = manifestOf(planSlides(script()));
+  for (const id of ['failure-dice-roll', 'failure-dice-roll-reroll']) {
+    const s = shown.find((x) => x.id === id);
+    assert.match(s.image.file, /^docs\/demos\/explainer\/footage\/not-quite-mona-lisa(-sideways)?\.png$/, JSON.stringify(s.image));
+    assert.deepStrictEqual([s.image.x, s.image.y], [200, 40]);
+    assert.ok(s.image.h > 0);
+  }
+  assert.ok(!('image' in shown.find((x) => x.id === 'five-things')), 'a slide without a picture has none');
+  const text = shown.find((x) => x.id === 'failure-dice-roll-text');
+  assert.ok(text && text.kind === 'caption' && !('image' in text), 'the dice roll\'s figure and source alone, transparent, to fade out over the push');
+  assert.strictEqual(text.text, shown.find((x) => x.id === 'failure-dice-roll').text);
+});
+
+test('the close: a blank slide before the title card fades in', () => {
+  const blank = byId('title-blank');
+  assert.strictEqual(blank.variantOf, 'title-card');
+  assert.deepStrictEqual(blank.texts, []);
 });
 
 test('the third failure slide: its figure and source exactly as the script gives them, beside George\'s not-quite Mona Lisa', () => {
@@ -87,81 +130,79 @@ test('the reroll: the dice roll\'s slide again, the sideways Mona Lisa in the sa
   assert.notStrictEqual(reroll.file, dice.file);
 });
 
-test('the three failures together: each failure\'s name with its slide\'s line', () => {
-  const text = slideText(byId('failures-together'));
-  for (const line of ['The long conversation', 'Many, many AI chat sessions', 'The dice roll', 'Worked 19% slower, but believed they were 20% faster.', '66%: almost right, but not quite.']) {
+const FIVE = ['Intent', 'State', 'Boundaries', 'Awareness', 'Steering'];
+
+test('the three failures together: each failure\'s name with its slide\'s line, shown as section 2 opens', () => {
+  const together = byId('failures-together');
+  assert.strictEqual(together.variantOf, 'five-things', 'no direction of its own: it opens the five things');
+  const text = slideText(together);
+  for (const line of ['The long conversation', 'Too many chat windows', 'The dice roll', 'Worked 19% slower, but believed they were 20% faster.', '66%: almost right, but not quite.']) {
     assert.ok(text.includes(line), `missing ${line} in ${text}`);
   }
-  assert.ok(!text.includes('Babysitting'), 'the old opener is gone');
 });
 
 test('the second failure\'s name is read from script.md (the zoom-out\'s opening words), not hardcoded', () => {
-  const renamed = script().replace('Many, many AI chat sessions.', 'A great many AI chat sessions.');
-  assert.ok(slideText(planSlides(renamed).find((s) => s.id === 'failures-together')).includes('A great many AI chat sessions'));
-  assert.ok(!slideText(planSlides(renamed).find((s) => s.id === 'failures-together')).includes('Many, many AI chat sessions'));
+  const renamed = script().replace('The second is too many chat windows.', 'The second is a wall of chat windows.');
+  const text = slideText(planSlides(renamed).find((s) => s.id === 'failures-together'));
+  assert.ok(text.includes('A wall of chat windows'), text);
+  assert.ok(!text.includes('Too many chat windows'));
 });
 
-test('BASIS builds a letter and its word at a time, in the order the narration names them (draft 1.3)', () => {
-  const words = ['Boundaries', 'Awareness', 'State', 'Intent', 'Steering'];
-  assert.deepStrictEqual(byId('basis').words, words);
-  assert.strictEqual(slideText(byId('basis')), words.flatMap((w) => [w[0], w]).join('\n'));
+test('the five things build a word at a time, in the order the narration names them; no acronym', () => {
+  assert.deepStrictEqual(byId('five-things').words, FIVE);
+  assert.strictEqual(slideText(byId('five-things')), FIVE.join('\n'));
   for (const lit of [1, 2, 3, 4]) {
-    const v = byId(`basis-${lit}`);
-    assert.strictEqual(v.variantOf, 'basis');
-    assert.strictEqual(slideText(v), words.slice(0, lit).flatMap((w) => [w[0], w]).join('\n'), `basis-${lit}`);
+    const v = byId(`five-${lit}`);
+    assert.strictEqual(v.variantOf, 'five-things');
+    assert.strictEqual(slideText(v), FIVE.slice(0, lit).join('\n'), `five-${lit}`);
   }
-  const misspelt = script().replace(' Intent, (beat 0.3) and Steering', ' Purpose, (beat 0.3) and Steering');
-  assert.throws(() => planSlides(misspelt), /spell BASPS/);
+  const plan = planSlides(script());
+  assert.ok(!plan.some((s) => /basis|loop/.test(s.id)), `no BASIS or loop slide: ${plan.map((s) => s.id).join(', ')}`);
+  assert.ok(!plan.some((s) => s.texts.some((x) => x.text === 'BASIS' || x.text.length === 1)), 'no acronym and no lone letters');
+  const missing = script().replace(' Boundaries, (beat 0.3) Awareness,', ' Awareness,');
+  assert.throws(() => planSlides(missing), /five things/);
 });
 
-test("the BASIS board: George's five-questions board, its pillars the narration's, in BASIS order (bw-zdzd.9)", () => {
-  const slide = byId('basis-loop');
-  assert.strictEqual(slide.kind, 'html');
-  assert.strictEqual(slide.from, BASIS_LOOP_HTML);
-  assert.deepStrictEqual(slide.words, ['Boundaries', 'Awareness', 'State', 'Intent', 'Steering']);
-  const html = fs.readFileSync(BASIS_LOOP_HTML, 'utf8');
-  assert.match(html, /<div class="title">BASIS<\/div>/, 'titled BASIS');
-  assert.doesNotMatch(html, /<svg|marker/, 'no arrows');
-  const reordered = html.replace('<b>Boundaries</b>', '<b>X</b>').replace('<b>Awareness</b>', '<b>Boundaries</b>').replace('<b>X</b>', '<b>Awareness</b>');
-  assert.throws(() => basisLoopSlide(slide.words, reordered), /Awareness, Boundaries/);
-  const args = htmlArgs({ slide, output: 'C:/out/x.png' });
-  assert.ok(args.includes('--headless=new') && args.includes('--window-size=1920,1080') && args.includes('--screenshot=C:/out/x.png'), args.join(' '));
-  assert.ok(args.at(-1).startsWith('file:///') && args.at(-1).endsWith('footage/basis-loop.html'), args.at(-1));
+test('the gates flow diagram: the committed svg fitted above the captions, and a variant with the Merge gate lit', () => {
+  const slide = byId('gates-flow');
+  assert.strictEqual(slide.section, 5);
+  assert.strictEqual(slide.kind, 'svg');
+  assert.strictEqual(slide.from, GATES_SVG);
+  assert.ok(fs.existsSync(GATES_SVG), 'the svg is in the repo');
+  const merge = byId('gates-flow-merge');
+  assert.strictEqual(merge.variantOf, 'gates-flow');
+  const svg = fs.readFileSync(GATES_SVG, 'utf8');
+  // Nothing here is released or operated: the bands after Review are Merge and Validate (the user, 2026-11-21).
+  const bands = [...svg.matchAll(/class="bandtx"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.deepStrictEqual(bands, ['PLAN', 'BUILD', 'TEST', 'REVIEW', 'MERGE', 'VALIDATE', 'DONE']);
+  const page = svgPage(svg);
+  assert.match(page, /width="1920" height="1080"/, 'drawn at the film\'s size');
+  assert.match(page, /fill="#15171b"/, 'on the slides\' background');
+  const fitted = /<svg x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" viewBox="0 0 760 340"/.exec(page);
+  assert.ok(fitted, page.slice(0, 400));
+  assert.ok(Number(fitted[2]) + Number(fitted[4]) <= CAPTION_TOP, 'the diagram stays above the captions');
+  assert.doesNotMatch(page, /data-lit="merge"/, 'nothing lit on the plain diagram');
+  assert.match(svgPage(svg, { lit: 'merge' }), /<circle data-lit="merge" cx="500" cy="110"/, 'the variant rings the Merge gate');
+  const args = htmlArgs({ slide: { from: 'C:/tmp/gates.svg' }, output: 'C:/out/x.png', profile: 'C:/tmp/profile' });
+  assert.ok(args.includes('--window-size=1920,1080') && args.at(-1) === 'file:///C:/tmp/gates.svg', args.join(' '));
+  assert.ok(args.includes('--user-data-dir=C:/tmp/profile'), 'its own profile, so an open browser does not take the request over');
 });
 
-test('the BASIS strips: one per letter with its word, and all five lit, at the top of the frame and in no section', () => {
+test('the strips: the five words in film order, the current one lit, at the top of the frame and in no section', () => {
   const strips = planSlides(script()).filter((s) => s.kind === 'strip');
-  assert.deepStrictEqual(strips.map((s) => s.id), ['strip-0', 'strip-1', 'strip-2', 'strip-3', 'strip-4', 'strip-3-2', 'strip-all']);
+  assert.deepStrictEqual(strips.map((s) => s.id), ['strip-0', 'strip-1', 'strip-2', 'strip-3', 'strip-4', 'strip-0-1', 'strip-all']);
   assert.ok(strips.every((s) => s.section === null));
-  assert.ok(slideText(strips[3]).endsWith('Intent'), 'strip-3 is Intent');
-  assert.ok(!slideText(strips[6]).includes('Steering'), 'all five lit, no word');
+  for (const s of strips) assert.deepStrictEqual(s.texts.map((x) => x.text), FIVE, `${s.id} shows the five words, no letters`);
+  const colours = (id) => strips.find((s) => s.id === id).texts.map((x) => x.color);
+  const [on, off] = [colours('strip-all')[0], colours('strip-0')[1]];
+  assert.notStrictEqual(on, off);
+  assert.deepStrictEqual(colours('strip-2'), [off, off, on, off, off], 'Boundaries lit');
+  assert.deepStrictEqual(colours('strip-0-1'), [on, on, off, off, off], 'Intent and State lit');
+  assert.deepStrictEqual(colours('strip-all'), [on, on, on, on, on]);
 });
 
-test('the Intent + State strip (bw-yhez): the I and the first S both lit, the words beside the letters', () => {
-  const strip = planSlides(script()).find((s) => s.id === 'strip-3-2');
-  assert.ok(slideText(strip).endsWith('Intent + State'), slideText(strip));
-  const lit = strip.texts.filter((x) => x.text.length === 1).map((x) => x.color);
-  assert.strictEqual(lit.length, 5);
-  assert.strictEqual(lit[2], lit[3], 'the first S and the I are in the same colour');
-  assert.deepStrictEqual([0, 1, 4].map((i) => lit[i] === lit[0]), [true, true, true], 'B, A and the last S are in another');
-  assert.notStrictEqual(lit[0], lit[2], 'and that colour is not the lit one');
-});
-
-test('no slide for sections 3 to 7: their footage carries them, under the strip', () => {
-  for (const n of [3, 4, 5, 6, 7]) assert.deepStrictEqual(bySection(n), [], `section ${n}`);
-});
-
-test('the loop: plan, build, use it, add criteria; the tag under use it only when the script still has one', () => {
-  const [slide] = bySection(8);
-  const text = slideText(slide);
-  for (const label of ['plan with criteria', 'build', 'use it', 'add criteria']) {
-    assert.ok(text.includes(label), `missing ${label}`);
-  }
-  assert.ok(!text.includes('the part after merge'), 'draft 1.2 has no tag');
-  const tagged = script().replace(/narrowing to a point like a\s+cone\./,'narrowing to a point like a cone. Under "use it", a small tag: "the part after merge: next".');
-  assert.ok(slideText(planSlides(tagged).find((s) => s.section === 8)).includes('the part after merge: next'));
-  const canvas = loopCanvas();
-  assert.strictEqual(canvas.length, OUTPUT.width * OUTPUT.height * 3);
+test('no slide for sections 3, 4, 6, 7 and 8: their footage carries them, under the strip', () => {
+  for (const n of [3, 4, 6, 7, 8]) assert.deepStrictEqual(bySection(n), [], `section ${n}`);
 });
 
 test('the title card: Beadweaver and the script\'s one line', () => {
@@ -175,18 +216,6 @@ test('nothing on a slide reaches into the band where the film burns in its capti
     for (const x of slide.texts) assert.ok(textBottom(x) <= CAPTION_TOP, `${slide.id}: "${x.text}" reaches ${textBottom(x)}px, the captions start at ${CAPTION_TOP}px`);
     for (const b of slide.boxes) assert.ok(b.y + b.h <= CAPTION_TOP, `${slide.id}: a box reaches ${b.y + b.h}px`);
   }
-  const loopBottom = (() => {
-    const canvas = loopCanvas();
-    const bg = canvas.subarray(0, 3);
-    for (let y = OUTPUT.height - 1; y >= 0; y--) {
-      for (let x = 0; x < OUTPUT.width; x++) {
-        const o = (y * OUTPUT.width + x) * 3;
-        if (canvas[o] !== bg[0] || canvas[o + 1] !== bg[1] || canvas[o + 2] !== bg[2]) return y;
-      }
-    }
-    return 0;
-  })();
-  assert.ok(loopBottom < CAPTION_TOP, `the loop's spiral reaches ${loopBottom}px`);
   const freeze = byId('terminals-zoom');
   const vf = frameArgs({ slide: freeze, output: 'x.png' }).find((a) => a.startsWith('scale='));
   assert.ok(vf.startsWith(`scale=${OUTPUT.width}:${CAPTION_TOP}:force_original_aspect_ratio=decrease`), `the freeze is fitted above the captions: ${vf}`);
