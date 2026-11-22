@@ -30,9 +30,18 @@ function windowSize(width) {
 /** The harness's `shape` for a take (promo/harness.js): the window's height as a share of its width. */
 const WINDOW_SHAPE = { heightPerWidth: TAKE_PICTURE.height / TAKE_PICTURE.width };
 
-/** The settings every explainer screen take records with: no activity bar down the left edge (the sidebar is closed by the scenario). */
+/**
+ * The settings every explainer screen take records with: no activity bar down the left edge (the sidebar is closed by the
+ * scenario), and (bw-mxgh) no window title bar, which reads "[Extension Development Host] bw-demo", and no status bar, which
+ * carries a "metric alerts" badge: neither is something a non-developer viewer can follow.
+ */
 const FRAME_SETTINGS = {
   'workbench.activityBar.location': 'hidden',
+  'window.titleBarStyle': 'custom',
+  'window.customTitleBarVisibility': 'never',
+  'window.commandCenter': false,
+  'workbench.layoutControl.enabled': false,
+  'workbench.statusBar.visible': false,
 };
 
 module.exports = { FRAME, STRIP_HEIGHT, CAPTION_BAND_SHARE, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };

@@ -416,6 +416,18 @@ for yourself", and the title card fades in on "We'd like you to try it for yours
 - **Vocabulary:** the narration says "spec", "plan", "epic", "criteria", "branch" and "merge". It
   does not say "bead", "Sling", "BASIS", worktree, handoff, rebase or merge queue. This is a
   deliberate test of whether the film works for a non-developer viewer.
+- **Labels readable on screen that the narration does not speak (bw-mxgh).** The same test, applied to
+  the picture. The takes record with the window title bar and the status bar hidden
+  (`FRAME_SETTINGS`, scripts/demo/explainer/frame.js), so "[Extension Development Host] bw-demo" and
+  the "metric alerts" badge are off frame. Every other label, with its decision:
+  - **System working** (Dispatch bar): *renamed* in the product to "Working" (bw-sdhr, not this bead).
+  - **Queued**: *accepted*; the narration says "lower it and they queue".
+  - **Bead ids such as demo-hello.3**: *accepted*; each sits beside its title.
+  - **Gates page, Permission rules row "git push, git merge and bd close are denied"**
+    (src/gates/lifecycleModel.ts:243): *reworded* in the product (bw-hvfu, not this bead).
+  - **Window title, status-bar badge**: *framed out* (settings above).
+  - Any other label: none found by reading the take scripts; the film itself is not re-recorded
+    here (bw-kjyw records take 3 and the `[review]` question is judged on that film).
 - **Footage:** sections 3, 5, 6 and 7 reuse Dale's takes where the beat is the same (the planning
   chat, Sling, the question in its terminal, verify log, decision screen); section 2 is slides, and
   section 9 ends on one. Slides particular to this film: the build-up of the five (section 2), the

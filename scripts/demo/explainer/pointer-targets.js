@@ -63,4 +63,13 @@ function assertNoSidebarClicks(clicks) {
   if (bad.length) throw new Error(`the take's pointer log names the sidebar, which is closed: ${bad.map((c) => c.label).join(', ')}`);
 }
 
-module.exports = { SCENARIOS, HARNESS_ONLY, visibleActions, unloggedActions, sidebarTargets, closesSidebar, assertNoSidebarClicks };
+/** Chrome the film must not show (bw-mxgh): the dev host's window title and the status bar's metric badge. */
+const HIDDEN_CHROME = /\[Extension Development Host\]|metric alerts/i;
+
+/** Throws when a take's pointer log (clicks.json's clicks) names the window title or the status-bar badge. */
+function assertNoHiddenChrome(clicks) {
+  const bad = clicks.filter((c) => HIDDEN_CHROME.test(String(c.label)));
+  if (bad.length) throw new Error(`the take's pointer log names hidden chrome (window title or status bar): ${bad.map((c) => c.label).join(', ')}`);
+}
+
+module.exports = { SCENARIOS, HARNESS_ONLY, visibleActions, unloggedActions, sidebarTargets, closesSidebar, assertNoSidebarClicks, HIDDEN_CHROME, assertNoHiddenChrome };

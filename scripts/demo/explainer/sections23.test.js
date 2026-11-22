@@ -29,6 +29,15 @@ test("the spec is drawn larger than the editor's default, in the editor and its 
   assert.strictEqual(s.takeSettings({ record: false })['window.zoomLevel'], -2, 'a dry run zoomed out, as before');
 });
 
+test('the take records with the window title bar and the status bar hidden (bw-mxgh)', () => {
+  for (const record of [true, false]) {
+    const settings = s.takeSettings({ record });
+    assert.strictEqual(settings['window.customTitleBarVisibility'], 'never');
+    assert.strictEqual(settings['workbench.statusBar.visible'], false);
+    assert.strictEqual(settings['window.commandCenter'], false);
+  }
+});
+
 test('the take records no activity bar beside the closed sidebar, and a window shaped to the picture above the caption band (bw-vjme)', () => {
   const { WINDOW_SHAPE, windowSize } = require('./frame');
   for (const record of [true, false]) assert.strictEqual(s.takeSettings({ record })['workbench.activityBar.location'], 'hidden');

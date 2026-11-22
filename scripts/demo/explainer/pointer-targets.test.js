@@ -26,6 +26,18 @@ test("a take's pointer log naming the sidebar is refused (bw-vjme)", () => {
   assert.throws(() => assertNoSidebarClicks([{ label: 'Click Active Beads row' }]), /sidebar, which is closed/);
 });
 
+test("no pointer-target label in the takes names the window title or the status-bar badge (bw-mxgh)", () => {
+  const { HIDDEN_CHROME, assertNoHiddenChrome } = require('./pointer-targets.js');
+  for (const file of SCENARIOS) {
+    const labels = [...fs.readFileSync(path.join(repoRoot, file), 'utf8').matchAll(/clicks\.\w+\([^\n]*?'([^']+)'/g)].map((m) => m[1]);
+    assert.ok(labels.length > 0, `${file} has pointer labels to search`);
+    for (const l of labels) assert.ok(!HIDDEN_CHROME.test(l), `${file}: ${l}`);
+  }
+  assertNoHiddenChrome([{ label: 'Talk bw-x.3' }]);
+  assert.throws(() => assertNoHiddenChrome([{ label: '7 metric alerts (2d old)' }]), /hidden chrome/);
+  assert.throws(() => assertNoHiddenChrome([{ label: '[Extension Development Host] bw-demo' }]), /hidden chrome/);
+});
+
 test('a take step that runs a command with no pointer target is listed', () => {
   const src = [
     "await vscode.commands.executeCommand('x.setup'); // setup: before the capture",
