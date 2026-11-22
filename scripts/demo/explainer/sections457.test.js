@@ -58,7 +58,8 @@ test('the asking bead raises its question after Sling epic and stays Working to 
   const dry = s.sessionEnv({ record: false, holds });
   assert.strictEqual(dry.BW_FAKE_TERMINAL_ASK, s.ASK_BEAD);
   assert.match(dry.BW_FAKE_TERMINAL_ASK_INPUT, /farewell\(\)/);
-  assert.ok(!('BW_FAKE_OUTPUT' in dry), 'no broken farewell: nothing in this take fails the gate');
+  // No broken farewell: nothing in this take fails the gate. The only scripted output is piece 1's working hello app (bw-harn).
+  assert.deepStrictEqual(Object.keys(JSON.parse(dry.BW_FAKE_OUTPUT)), [s.MERGE_BEAD]);
   const lingers = (env) => Object.fromEntries(env.BW_FAKE_LINGERS.split(',').map((p) => p.split(':')).map(([id, n]) => [id, Number(n)]));
   assert.ok(lingers(dry)[s.ASK_BEAD] >= 3600, 'the asking bead is still Working at the close');
   assert.ok(lingers(dry)[s.THIRD_ROOT] >= 3600, 'piece 2, the third root, stays Working too');
@@ -79,6 +80,36 @@ test('the take runs its sessions quiet and supplies the Handoff sentence, so not
     const env = s.sessionEnv({ record, holds: s.beatHolds() });
     assert.strictEqual(env.BW_FAKE_QUIET, '1');
     assert.ok(env.BW_FAKE_HANDOFF && !/scripted|no real work/i.test(env.BW_FAKE_HANDOFF), env.BW_FAKE_HANDOFF);
+  }
+});
+
+test('the verify gate runs pytest, relative to the bead\'s worktree (bw-harn AC1, AC3)', () => {
+  assert.deepStrictEqual(s.gateCommands(), ['python -m pytest -q']);
+  for (const c of s.gateCommands()) assert.ok(!/Z:|\.beads[\\/]worktrees|[A-Za-z]:[\\/]/.test(c), `no absolute path in ${c}`);
+  const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
+  assert.match(demo, /python -m pytest -q/, 'the scenario checks the Checks row names the pytest command');
+  assert.ok(demo.includes('Z:\\/|\\.beads\\/worktrees'), 'the scenario asserts the Checks command has no path into the checkout');
+  assert.ok(demo.includes('checksRow.passing >= 1'), 'the scenario asserts passing is at least 1');
+});
+
+test('piece 1 commits a working hello.py and its six tests, and the Handoff names them (bw-harn AC1, AC2)', () => {
+  const { execFileSync } = require('node:child_process');
+  const env = s.sessionEnv({ record: false, holds: s.beatHolds() });
+  const out = JSON.parse(env.BW_FAKE_OUTPUT)[s.MERGE_BEAD];
+  const files = Object.fromEntries([{ file: out.file, content: out.content }, ...out.also].map((f) => [f.file, f.content]));
+  assert.deepStrictEqual(Object.keys(files).sort(), ['hello.py', 'test_args.py']);
+  assert.match(env.BW_FAKE_HANDOFF, /hello\.py/);
+  for (const flag of ['--name', '--lang', '--bye']) assert.ok(env.BW_FAKE_HANDOFF.includes(flag), flag);
+  assert.match(env.BW_FAKE_HANDOFF, /tests/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-explainer457-hello-'));
+  try {
+    for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), c);
+    assert.strictEqual((files['test_args.py'].match(/^def test_/gm) ?? []).length, 6, 'six tests');
+    assert.strictEqual(execFileSync('python', ['hello.py'], { cwd: dir, encoding: 'utf8' }).trim(), 'Hello, world!');
+    assert.strictEqual(execFileSync('python', ['hello.py', '--name', 'Ada', '--lang', 'fr'], { cwd: dir, encoding: 'utf8' }).trim(), 'Bonjour, Ada!');
+    assert.match(execFileSync('python', ['-m', 'pytest', '-q'], { cwd: dir, encoding: 'utf8' }), /6 passed/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

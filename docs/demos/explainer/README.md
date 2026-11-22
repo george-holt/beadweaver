@@ -11,6 +11,14 @@ npm run demo:guide-read -- explainer --wav D:\OneDrive\Documents\VoiceOver\Expla
 npm run demo:narrate -- explainer
 ```
 
+## Python for the take (bw-harn)
+
+The sections 4,5,7 take (`--section 4,5,7`) commits a working `hello.py` and `test_args.py` for piece 1 (Parse
+arguments; `scripts/demo/explainer/hello-app.js`) and verify runs `python -m pytest -q` in the bead's worktree, so the
+decision screen's Checks shows six passing and a real duration. The take therefore needs **`python` on PATH with
+`pytest` installed** (`python -m pip install pytest`; checked 2026-11-22 with Python and pytest on Windows). Without
+it the Checks fail and the take's assertion on the pytest row stops it.
+
 ## Where the recording lives
 
 `D:\OneDrive\Documents\VoiceOver\Explainer.wav` (550.1s, 52,807,526 bytes; the Audacity project

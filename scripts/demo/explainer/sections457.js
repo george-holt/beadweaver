@@ -32,6 +32,7 @@ const { seedExplainer, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, LANDED_BEAD, 
 const { DALE_STORE } = require('../dale/seed.js');
 const s3 = require('../dale/section3.js');
 const { validateClicks } = require('../shared/cursor/clicks.js');
+const { HELLO_PY, TEST_ARGS_PY, GATE_COMMAND } = require('./hello-app.js');
 
 /** The capacity meters' set readings for the film (George, 2026-10-29): Window 34%, Week 48%. */
 const DEMO_CAPACITY = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage', 'capacity.json');
@@ -158,11 +159,16 @@ function sessionEnv({ record, holds }) {
     // own write-up, not "Scripted session: no real work" (bw-decx).
     BW_FAKE_QUIET: '1',
     BW_FAKE_HANDOFF: MERGE_HANDOFF,
+    // Piece 1 commits a working hello.py and its six tests (hello-app.js), so verify's pytest run has something to count.
+    BW_FAKE_OUTPUT: JSON.stringify({ [MERGE_BEAD]: { file: 'hello.py', content: HELLO_PY, also: [{ file: 'test_args.py', content: TEST_ARGS_PY }] } }),
   };
 }
 
 /** The merged piece's Handoff paragraph on the decision screen: what a session would say it built. */
-const MERGE_HANDOFF = 'Parses --name, --lang and --bye in hello.py: the greeting runs in English, French or Spanish, and --bye sees the person off. Both criteria are checked by running the app and by its six tests.';
+const MERGE_HANDOFF = 'Built hello.py, which parses --name, --lang and --bye: the greeting runs in English, French or Spanish, and --bye sees the person off. Its six tests are in test_args.py; both criteria are checked by running the app and by those tests.';
+
+/** The verify gate: pytest in the bead's worktree (hello-app.js), instead of the Dale film's `node ... check` with its absolute path. */
+const gateCommands = () => [GATE_COMMAND];
 
 /** The merged piece's evidence (Parse arguments, spec.js piece 1): a screenshot per criterion and the test run's summary. */
 const EVIDENCE_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage');
@@ -222,7 +228,7 @@ function seedSections457(demo) {
   landTeamPolicy(demo);
   const home = tempWorkspace('bw-explainer-home-', { keep: 'sections 4,5,7 BEADWEAVER_HOME' });
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-  fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: [s3.checkCommand()], sessionCap: SESSION_CAP }, null, 2));
+  fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: gateCommands(), sessionCap: SESSION_CAP }, null, 2));
   // The Claude Code config dir the cockpit reads session files from and the asking session writes its own into: never
   // the person's ~/.claude.
   const claudeConfig = tempWorkspace('bw-explainer-claude-', { keep: 'sections 4,5,7 CLAUDE_CONFIG_DIR' });
@@ -274,4 +280,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { runSections457, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };
+module.exports = { runSections457, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };

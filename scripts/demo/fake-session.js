@@ -147,7 +147,8 @@ function sessionOutput(id, bead, env) {
   // BW_FAKE_OUTPUT (JSON, { "<id>": { file, content } }; the Dale cut's section 3, bw-dbjw.6): the bead commits exactly this file.
   const given = env.BW_FAKE_OUTPUT ? JSON.parse(env.BW_FAKE_OUTPUT)[id] : undefined;
   if (given) {
-    return { rel: given.file, content: given.content };
+    // `also`: more files the same commit carries ({ file, content }; the explainer's hello app, bw-harn)
+    return { rel: given.file, content: given.content, also: given.also ?? [] };
   }
   const shared = (env.BW_FAKE_SHARED_EDIT || '').split(',').map((s) => s.trim()).filter(Boolean).includes(id);
   if (shared) {
@@ -232,10 +233,12 @@ function main(argv) {
     return;
   }
 
-  const { rel, content } = sessionOutput(id, bead, process.env);
-  fs.mkdirSync(path.dirname(path.join(wt, rel)), { recursive: true });
-  fs.writeFileSync(path.join(wt, rel), content);
-  git(wt, 'add', rel);
+  const { rel, content, also = [] } = sessionOutput(id, bead, process.env);
+  for (const f of [{ file: rel, content }, ...also]) {
+    fs.mkdirSync(path.dirname(path.join(wt, f.file)), { recursive: true });
+    fs.writeFileSync(path.join(wt, f.file), f.content);
+    git(wt, 'add', f.file);
+  }
   // Nothing staged: the file already says this (a resume that only finished a paused rebase, keeping this bead's own
   // side, bw-eptd.8). The branch already carries the work, so there is nothing to commit, only the handoff to write.
   if (spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: wt }).status !== 0) {

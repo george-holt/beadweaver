@@ -461,6 +461,19 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     evidence.checksSection = await inWebview<string>(decisionScreen, sectionText('Checks'));
     assert.match(String(evidence.checksSection), /\(5 of 5\)/, `the Checks read 5 of 5:\n${evidence.checksSection}`);
     assert.match(String(evidence.checksSection), /\bintegrity\b/, `the Checks name the test-integrity check:\n${evidence.checksSection}`);
+    // The Checks' run of the gate (bw-harn): the pytest command, relative, with a real count and duration (decisionHtml.ts runsTable).
+    const checksRow = await inWebview<{ command: string; exit: string; passing: number; failing: number; duration: string } | null>(
+      decisionScreen,
+      `(() => { const row = [...document.querySelectorAll('table.runs tr')].map((r) => [...r.querySelectorAll('td')].map((c) => c.innerText.trim())).find((c) => c.length === 5 && /pytest/.test(c[0]));
+        return row ? { command: row[0], exit: row[1], passing: Number(row[2]), failing: Number(row[3]), duration: row[4] } : null; })()`,
+    );
+    assert.ok(checksRow, `the Checks show the pytest run:\n${evidence.checksSection}`);
+    assert.strictEqual(checksRow.command, 'python -m pytest -q', 'the Checks command is pytest');
+    assert.ok(checksRow.passing >= 1, `the Checks show at least one passing test: ${JSON.stringify(checksRow)}`);
+    assert.strictEqual(checksRow.failing, 0, `no failing tests: ${JSON.stringify(checksRow)}`);
+    assert.ok(/[1-9]/.test(checksRow.duration), `a non-zero duration: ${JSON.stringify(checksRow)}`);
+    assert.ok(!/Z:\/|\.beads\/worktrees/i.test(checksRow.command.replace(/\\/g, '/')), `no path into the Beadweaver checkout in the command: ${checksRow.command}`);
+    evidence.checksRow = checksRow;
     await b.cue('evidence');
     assert.ok(await scrollTo(heading('Acceptance criteria')), 'the criteria and their evidence');
     // Each criterion's screenshot embedded beside it, loaded (bw-msxj.14), and its evidence line the test run's summary.
