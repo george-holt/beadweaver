@@ -534,6 +534,14 @@ test("the ffmpeg command delays each clip to its beat's start and trims the mix 
   assert.strictEqual(args[args.lastIndexOf('-t') + 1], String(p.duration), "the output's length, after each still's own -t");
 });
 
+test('the audio chain ends in loudnorm at YouTube loudness: -14 LUFS, true peak under -1 dBTP with room for the AAC encode (bw-gnaj)', () => {
+  const filter = filterOf(ARGS(plan()));
+  const m = filter.match(/amix=[^\[]*\[mix\];\[mix\]loudnorm=I=-14:TP=(-[\d.]+):LRA=\d+,aresample=48000\[a\]/);
+  assert.ok(m, filter.slice(-300));
+  assert.ok(Number(m[1]) <= -1, 'target peak at or below -1 dBTP');
+  assert.ok(filter.trimEnd().endsWith('[a]'), 'loudnorm is the last filter before the output');
+});
+
 test('captions are burned in only: no subtitle stream in film.mp4, and the band they take is kept clear on every slide', () => {
   const args = ARGS(plan());
   assert.ok(args.includes('-sn'), 'no subtitle stream');

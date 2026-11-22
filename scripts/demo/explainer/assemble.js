@@ -862,7 +862,11 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     );
   }
   const mixed = [...plan.clips.map((_, i) => `[a${i}]`), ...sounds.map(([, i]) => `[fx${i}]`)];
-  chains.push(`${mixed.join('')}amix=inputs=${mixed.length}:dropout_transition=0:normalize=0[a]`);
+  // The mix ends in loudnorm at YouTube's level (it lowers louder uploads to about -14 LUFS and never raises quieter
+  // ones; take 2 measured -25 LUFS). The peak target is -1.5, not -1: the AAC encode after it can overshoot by a few
+  // tenths, and loudness.js holds the film to -1 dBTP. loudnorm resamples to 192 kHz inside, so back to 48 kHz.
+  chains.push(`${mixed.join('')}amix=inputs=${mixed.length}:dropout_transition=0:normalize=0[mix]`);
+  chains.push('[mix]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]');
   args.push(
     '-filter_complex', chains.join(';'),
     '-map', '[v]', '-map', '[a]', '-sn',
