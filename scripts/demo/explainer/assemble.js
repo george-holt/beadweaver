@@ -285,6 +285,11 @@ const PICTURE_TEXT_FADE = 2;
 /** The strip with Intent and State lit (the five words counted from 0 in film order): section 3's State beats. */
 const STRIP_STATE = [0, 1];
 
+/** The Now board framed on the piece's card, while it is Verifying and Ready to merge (the Steering beat's first two parts). */
+const VERIFY_BOARD = { z: 1.4, x: 0.42, y: 0.36 };
+/** The verify timelapse's length in seconds: the take's wait sped up to fit, a shorter one held on its last frame to the minimum. */
+const TIMELAPSE = { min: 6, max: 8 };
+
 /**
  * The script's twenty narration beats, in film order, each as the parts shown under it: a take from a beat mark
  * (clickLog.ts mark) or played whole, a slide, a recall (a failure's slide, or the terminals' last framing, for
@@ -393,10 +398,16 @@ const BEAT_PARTS = [
   // agent's terminal below.
   [{ take: 'sections457', mark: 'aware', frames: [{ z: 1.2, x: 0.58, y: 0.42 }] }],
   [{ take: 'sections457', mark: 'ask', frames: [{ z: 1.4, x: 0.42, y: 0.36 }, { on: 'You can answer', z: 1.4, x: 0.42, y: 0.68 }] }],
-  // Steering: the piece under Ready to merge, its verify, its criteria; then the decision screen (followed by the
-  // camera) and Merge.
-  [{ take: 'sections457', mark: 'verify', frames: [{ z: 1.4, x: 0.42, y: 0.36 }, { on: 'Beadweaver rebuilds', z: 1.6, x: 0.42, y: 0.3 }, { on: 'tick its own boxes', z: 1.4, x: 0.45, y: 0.65 }] }],
-  [{ take: 'sections457', mark: 'decide' }],
+  // Steering: the piece under Ready to merge; on "Beadweaver rebuilds" the verify run, the board's wait while the piece is
+  // Verifying, replayed as a timelapse of 6 to 8 seconds (`timelapse`, bw-uzuy); then its decision screen, from where the
+  // take opened it (`afterCue`), its Checks, criteria and evidence. A small copy of the gates diagram sits in the corner
+  // from here to the Merge click (`marker`): Verify lit through the timelapse, the Merge gate on the decision screen.
+  [
+    { take: 'sections457', mark: 'verify', marker: 'verify', until: 'Beadweaver rebuilds', frames: [VERIFY_BOARD] },
+    { take: 'sections457', mark: 'verify', marker: 'verify', timelapse: true, frames: [VERIFY_BOARD] },
+    { take: 'sections457', mark: 'verify', marker: 'merge', afterCue: { cue: 'rebuild', phrase: 'Beadweaver rebuilds' }, frames: [{ z: 1.6, x: 0.42, y: 0.3 }, { on: 'tick its own boxes', z: 1.4, x: 0.45, y: 0.65 }] },
+  ],
+  [{ take: 'sections457', mark: 'decide', marker: 'merge' }],
   // The close: no more UI -- a blank slide under the narration, the title card fading in on its last line and held after.
   // The three failures return one per phrase, the words answering them light beside them, and all five stay to the end
   // of the narration (bw-jptz); the title card follows.
@@ -456,6 +467,12 @@ function beforeMark(parts, b) {
 }
 
 /**
+ * A beat's marks, one part each: a mark shown in several parts (the verify beat's board, timelapse and decision screen) is
+ * one stretch of the take, held once.
+ */
+const markedParts = (parts) => [...new Map(parts.filter((p) => p.mark).map((p) => [`${p.take}/${p.mark}`, p])).values()];
+
+/**
  * How long each take holds each beat mark, in seconds, per take: the beat's clip plus TAIL, less the parts shown before
  * the footage (a recall), shared equally where a beat shows two marks. sections23.js and sections457.js film to these,
  * so each beat's footage is as long as its narration needs. A mark shown twice is held for its later showing.
@@ -465,7 +482,7 @@ function footageHolds(beats) {
   const holds = {};
   beats.forEach((b, i) => {
     const parts = BEAT_SOURCES[i];
-    const marked = parts.filter((p) => p.mark);
+    const marked = markedParts(parts);
     if (!marked.length) return;
     const before = beforeMark(parts, b);
     for (const part of marked) (holds[part.take] ??= {})[part.mark] = Math.round(((b.duration + TAIL - before) / marked.length) * 1000) / 1000;
@@ -545,12 +562,14 @@ function handFraming(frames, { b, elapsed, canvas, height, speed }) {
 function withCuts(parts, takes, markOf) {
   return parts.flatMap((p) => {
     const cuts = p.mark ? takes[p.take]?.cuts?.[p.mark] : undefined;
-    if (!cuts?.length) return [p];
+    // The verify timelapse plays the wait itself, and the decision screen after it starts where the take opened it.
+    if (!cuts?.length || p.timelapse || p.afterCue) return [p];
     const m = markOf(p.take, p.mark);
     const pieces = [];
     let after = 0;
     for (const [from, to] of [...cuts].sort((x, y) => x[0] - y[0])) {
-      if (from > after) pieces.push({ ...p, mark: undefined, from: m + after, to: m + from });
+      // Only the last piece ends `until` its phrase.
+      if (from > after) pieces.push({ ...p, until: undefined, mark: undefined, from: m + after, to: m + from });
       after = Math.max(after, to);
     }
     return [...pieces, { ...p, after }];
@@ -613,6 +632,9 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
         if (p.whole) [from, to] = [0, source.duration];
         if (p.mark) {
           from = markOf(p.take, p.mark) + (p.after ?? 0);
+          // The decision screen after the timelapse starts where the take opened it: the cue's time in the take (`cueAt`, the
+          // spoken time plus how late the app was), else where its words are spoken.
+          if (p.afterCue) from += source.cueAt?.[p.mark]?.[p.afterCue.cue] ?? phraseAt(b.text, b.duration, p.afterCue.phrase);
           // A mark runs to the next one filmed after it, which need not be the next one shown. The take's last stops
           // where its hold does: past it the window closes and the capture shows the desktop.
           const later = Object.keys(takes[p.take].marks ?? scripted[p.take]).map((m) => markOf(p.take, m)).filter((t) => t > from);
@@ -623,10 +645,27 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
             const sorted = later.sort((x, y) => x - y);
             to = Math.min(source.duration, from + (need - elapsed), sorted[1] ?? Infinity);
           }
+          // The verify timelapse (bw-uzuy): the wait the app made the narration sit through (the cuts of this mark, from the
+          // first to the last), else the mark's first TIMELAPSE.max seconds -- never past the next mark's footage.
+          if (p.timelapse) {
+            const m = markOf(p.take, p.mark);
+            const cuts = takes[p.take].cuts?.[p.mark];
+            from = m + (cuts?.length ? Math.min(...cuts.map((c) => c[0])) : 0);
+            const next = Object.keys(takes[p.take].marks ?? scripted[p.take]).map((k) => markOf(p.take, k)).filter((t) => t > from);
+            to = Math.min(m + (cuts?.length ? Math.max(...cuts.map((c) => c[1])) : TIMELAPSE.max), source.duration, ...next);
+          }
         }
         if (!(to > from)) throw new Error(`${p.take}: beat ${p.mark ?? b.index} has no footage (${from}s to ${to}s)`);
         viewer = viewerMinimum(takeCounts(source.targets, from, to));
         footage = to - from;
+        // The timelapse fits TIMELAPSE.min to .max seconds: a longer wait played faster, a shorter one held on its last frame.
+        if (p.timelapse) {
+          const shown = Math.min(TIMELAPSE.max, Math.max(TIMELAPSE.min, footage));
+          const round = (x) => Math.round(x * 1000) / 1000;
+          retimed = { duration: shown, speed: footage > shown ? round(footage / shown) : 1, source: footage, hold: Math.max(0, round(shown - footage)) };
+          if (retimed.speed !== 1) seg.speed = retimed.speed;
+          seg.timelapse = true;
+        }
         // Pacing by the viewer (bw-jtrb): a marked take's last stretch is held, played faster or trimmed to fit
         // max(the narration's need, the viewer's minimum) -- retime's rule, README "Pacing by the viewer".
         if (last && p.mark && !p.pushIn) {
@@ -655,6 +694,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       }
       // A slide shown `again` is outside the shown-once order, like a variant.
       if (p.slide) Object.assign(seg, { slide: p.again ? p.slide : p.variant ? known(p.slide) : placed(p.slide, section) }, p.take ? { over: true } : {}, p.variant || p.again ? { variant: true } : {});
+      // The corner marker of the gates diagram (slides.js gates-marker-*), its lit dot where the piece is on its way to main.
+      if (p.marker) seg.marker = known(`gates-marker-${p.marker}`);
       if (p.fadeIn) seg.fadeIn = p.fadeIn;
       if (p.crossFrom) seg.crossFrom = { slide: known(p.crossFrom.slide), seconds: p.crossFrom.seconds };
       // What a slide shows needs its words read and its lines found; a recall is a glance at what the viewer has seen.
@@ -740,6 +781,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
   segments.forEach((s, i) => {
     const prev = segments[i - 1];
     if (prev?.strip && s.strip && prev.strip !== s.strip) s.stripFrom = prev.strip;
+    // The marker fades in where it first appears; a change of lit dot is the cut's crossfade.
+    if (s.marker && !prev?.marker) s.markerFade = true;
   });
   segments.forEach((s, i) => {
     const prev = segments[i - 1];
@@ -897,9 +940,19 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     chains.push(`${still(s.slide, s.duration)},format=rgba,colorchannelmixer=aa=${PILOT_OPACITY},fade=t=in:st=0:d=${PILOT_FADE}:alpha=1[over${i}]`);
     chains.push(`[base${i}][over${i}]overlay=0:0:shortest=1,format=yuv420p[${o}]`);
   };
+  // The corner marker (bw-uzuy): its transparent still over the finished segment, fading in where it first appears.
+  const marked = (s, i) => {
+    if (!s.marker) return;
+    const fade = s.markerFade ? `,fade=t=in:st=0:d=${CAPTION_FADE}:alpha=1` : '';
+    chains.push(`${still(s.marker, s.duration)},format=rgba${fade}[mk${i}]`);
+    chains.push(`[s${i}][mk${i}]overlay=0:0:shortest=1,format=yuv420p[sm${i}]`);
+  };
   plan.segments.forEach((s, i) => {
     segment(s, i);
-    if (!s.strip) return;
+    if (!s.strip) {
+      marked(s, i);
+      return;
+    }
     // The picture shrinks to the height left under the strip, centred across, and the strip sits along the top.
     args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', s.duration.toFixed(3), '-i', fileOf(s.strip));
     if (s.stripFrom) {
@@ -919,10 +972,11 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
         `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
       );
     }
+    marked(s, i);
   });
   // Crossfades: the segment before a cut lends its last frame, held and dissolving out over the first CROSSFADE seconds
   // of the segment after. Nothing is lengthened, so the picture stays in step with the narration.
-  const label = plan.segments.map((_, i) => `s${i}`);
+  const label = plan.segments.map((s, i) => (s.marker ? `sm${i}` : `s${i}`));
   plan.segments.forEach((s, i) => {
     if (!s.crossfade) return;
     const prev = plan.segments[i - 1];
@@ -1032,6 +1086,9 @@ async function assemble(takeDir, { log = console.log } = {}) {
       const times = takeCues(take);
       const spoken = Object.fromEntries(Object.entries(require(`./${take}`).CUES).map(([mark, phrases]) => [mark, Object.fromEntries(Object.entries(phrases).map(([cue, phrase]) => [cue, cueAt(times[mark], phrase)]))]));
       takes[take].cuts = waitCuts(lateCues, spoken);
+      // When each cue happened in the take, from its mark: its spoken time plus how late the app was (planFilm's `afterCue`).
+      const lateBy = (mark, cue) => lateCues.find((l) => l.mark === mark && l.cue === cue)?.seconds ?? 0;
+      takes[take].cueAt = Object.fromEntries(Object.entries(spoken).map(([mark, cues]) => [mark, Object.fromEntries(Object.entries(cues).map(([cue, at]) => [cue, at + lateBy(mark, cue)]))]));
       for (const [mark, cuts] of Object.entries(takes[take].cuts)) log(`film: ${take} ${mark}: cut the app's wait at ${cuts.map(([f, t]) => `${f.toFixed(1)}-${t.toFixed(1)}s`).join(', ')}`);
     }
     if (takes[take].cursor) {
@@ -1143,4 +1200,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, captionArgs, svgPage, htmlArgs, GATES_SVG, OUTPUT, CAPTION_TOP, textBottom } = require('./slides');
+const { SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, captionArgs, svgPage, htmlArgs, GATES_SVG, OUTPUT, CAPTION_TOP, STRIP_HEIGHT, textBottom } = require('./slides');
 
 const script = () => fs.readFileSync(SCRIPT, 'utf8');
 const bySection = (n) => planSlides(script()).filter((s) => s.section === n);
@@ -203,6 +203,35 @@ test('the gates flow diagram: the committed svg fitted above the captions, and a
   const args = htmlArgs({ slide: { from: 'C:/tmp/gates.svg' }, output: 'C:/out/x.png', profile: 'C:/tmp/profile' });
   assert.ok(args.includes('--window-size=1920,1080') && args.at(-1) === 'file:///C:/tmp/gates.svg', args.join(' '));
   assert.ok(args.includes('--user-data-dir=C:/tmp/profile'), 'its own profile, so an open browser does not take the request over');
+});
+
+test('the gates marker (bw-uzuy): a small copy of the gates diagram in the top right corner, one slide per lit dot', () => {
+  const svg = fs.readFileSync(GATES_SVG, 'utf8');
+  const verify = byId('gates-marker-verify');
+  const merge = byId('gates-marker-merge');
+  for (const [slide, lit] of [[verify, 'verify'], [merge, 'merge']]) {
+    assert.strictEqual(slide.variantOf, 'gates-flow', `${lit}: a variant, so the film's shown-once order is unchanged`);
+    assert.strictEqual(slide.kind, 'svg');
+    assert.strictEqual(slide.from, GATES_SVG, `${lit}: the same diagram as the Boundaries slide`);
+    assert.strictEqual(slide.corner, true);
+    assert.strictEqual(slide.lit, lit);
+  }
+  const page = svgPage(svg, { lit: 'verify', corner: true });
+  assert.match(page, /width="1920" height="1080"/, 'drawn at the film\'s size, so it overlays the frame 1:1');
+  assert.doesNotMatch(page, /<rect width="100%" height="100%"/, 'no background over the picture: only the marker\'s own panel');
+  const box = /<svg x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" viewBox="[^"]*"/.exec(page);
+  assert.ok(box, page.slice(0, 600));
+  const [x, y, w, h] = box.slice(1).map(Number);
+  assert.ok(x + w <= OUTPUT.width && x + w >= OUTPUT.width - 60, `against the right edge: ${x}+${w}`);
+  assert.ok(y >= STRIP_HEIGHT, `under the strip: ${y}`);
+  assert.ok(y + h <= CAPTION_TOP, 'above the captions');
+  assert.ok(w <= OUTPUT.width * 0.35 && w >= OUTPUT.width * 0.25, `small but readable: ${w}px wide`);
+  assert.match(page, /<circle data-lit="verify" cx="430" cy="110"/, 'the Verify dot lit');
+  assert.doesNotMatch(page, /data-lit="merge"/, 'and only that one');
+  assert.match(svgPage(svg, { lit: 'merge', corner: true }), /<circle data-lit="merge" cx="500" cy="110"/, 'the Merge gate lit on the other');
+  const args = htmlArgs({ slide: { from: 'C:/tmp/m.svg', corner: true }, output: 'C:/out/m.png', profile: 'C:/tmp/p' });
+  assert.ok(args.includes('--default-background-color=00000000'), 'a transparent screenshot, to lay over the footage');
+  assert.ok(!htmlArgs({ slide: { from: 'C:/tmp/g.svg' }, output: 'C:/out/g.png' }).some((a) => /default-background/.test(a)), 'the full-frame slides keep their own background');
 });
 
 test('the strips: the five words in film order, the current one lit, at the top of the frame and in no section', () => {

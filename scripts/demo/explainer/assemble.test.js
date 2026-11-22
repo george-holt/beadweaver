@@ -475,7 +475,60 @@ test("the takes' beats are cut where the take logged each beat, else at the hold
   // The parallel beat's footage stops where the gates diagram comes up, on "and its own copy".
   const branch = a.phraseAt(beatOf(14).text, 10.105, 'and its own copy');
   const decide = a.footageHolds(beats()).sections457.decide;
-  assert.deepStrictEqual(cut.map(([b, f, t]) => [b, f, Math.round(t * 1000) / 1000]), [[13, 0, 15], [14, 15, Math.round((15 + branch) * 1000) / 1000], [15, 20, 25], [16, 25, 40], [17, 40, 55], [18, 55, 75], [19, 75, Math.round((75 + decide) * 1000) / 1000]]);
+  // The verify beat (bw-uzuy): the board up to "Beadweaver rebuilds", the timelapse of the wait (no cuts logged: the mark's first
+  // 8 seconds), then the decision screen from where its words are spoken (no cue time logged) to the next mark.
+  const rebuilds = Math.round((55 + a.phraseAt(beatOf(18).text, 15.49, 'Beadweaver rebuilds')) * 1000) / 1000;
+  // The decision screen's footage runs to the next mark at most: the beat trims what its narration does not need.
+  const screen = cut.find(([b, f]) => b === 18 && f > 55 && Math.abs(f - rebuilds) < 1e-3);
+  assert.ok(screen && screen[2] > rebuilds && screen[2] <= 75, `the decision screen from ${rebuilds}: ${JSON.stringify(screen)}`);
+  assert.deepStrictEqual(cut.filter((c) => c !== screen).map(([b, f, t]) => [b, Math.round(f * 1000) / 1000, Math.round(t * 1000) / 1000]), [[13, 0, 15], [14, 15, Math.round((15 + branch) * 1000) / 1000], [15, 20, 25], [16, 25, 40], [17, 40, 55], [18, 55, rebuilds], [18, 55, 63], [19, 75, Math.round((75 + decide) * 1000) / 1000]]);
+});
+
+test('Steering (bw-uzuy): the verify run timelapsed to 6 to 8 seconds under "Beadweaver rebuilds", then the decision screen', () => {
+  const b18 = beatOf(18);
+  const rebuilds = a.phraseAt(b18.text, b18.duration, 'Beadweaver rebuilds');
+  // The take logged the wait the narration sat through (3 to 12 s after the mark), and opened the decision screen at 13 s.
+  const take = (cuts, extra = {}) => ({ ...TAKES, sections457: { ...TAKES.sections457, cuts: { verify: cuts }, cueAt: { verify: { rebuild: 13 } }, ...extra } });
+  const steer = (p) => p.segments.filter((s) => s.beat === 18);
+  const p = plan(take([[3, 12]]));
+  const parts = steer(p);
+  assert.deepStrictEqual(parts.map((s) => (s.timelapse ? 'timelapse' : s.take ? 'take' : s.slide)), ['take', 'take', 'timelapse', 'take'], 'the board before and after the wait, the timelapse, the decision screen');
+  const lapse = parts.find((s) => s.timelapse);
+  // The wait itself: footage from 3 to 12 s after the mark, 9 s, shown as 8.
+  assert.deepStrictEqual([lapse.from, lapse.to], [MARKS_457.verify + 3, MARKS_457.verify + 12]);
+  assert.ok(lapse.duration >= 6 && lapse.duration <= 8, `${lapse.duration}s`);
+  assert.ok(lapse.speed > 1 && near(lapse.speed * lapse.duration, 9), `sped up ${lapse.speed}x to fit`);
+  assert.ok(near(lapse.start - parts[0].start, rebuilds), 'it starts on "Beadweaver rebuilds"');
+  const decision = parts.at(-1);
+  assert.strictEqual(decision.from, MARKS_457.verify + 13, "the decision screen from where the take opened it (its cue's time)");
+  assert.ok(near(decision.start, lapse.start + lapse.duration), 'right after the timelapse');
+  // A long wait is played faster to the same 8 s; a short one is held to 6.
+  const long = steer(plan(take([[3, 103]], { duration: 300, marks: { ...MARKS_457, decide: 170 }, cueAt: { verify: { rebuild: 104 } } }))).find((s) => s.timelapse);
+  assert.ok(near(long.duration, 8) && near(long.speed, 12.5), `${long.duration}s at ${long.speed}x`);
+  const short = steer(plan(take([[3, 6]]))).find((s) => s.timelapse);
+  assert.ok(near(short.duration, 6) && !short.speed && near(short.hold, 3), `${short.duration}s, held ${short.hold}s`);
+  assert.deepStrictEqual(Object.keys(a.footageHolds(beats()).sections457), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide'], 'the three parts share the one mark');
+  assert.ok(near(a.footageHolds(beats()).sections457.verify, b18.duration + a.TAIL), 'the take is still held for the whole beat');
+});
+
+test('Steering (bw-uzuy): the gates marker in the corner from the verify beat to the Merge click, the lit dot following the piece', () => {
+  const p = plan();
+  const lit = (n) => p.segments.filter((s) => s.beat === n).map((s) => s.marker);
+  assert.deepStrictEqual(lit(18), ['gates-marker-verify', 'gates-marker-verify', 'gates-marker-merge'], 'Verify through the timelapse, the Merge gate on the decision screen');
+  assert.deepStrictEqual(lit(19), ['gates-marker-merge'], 'the Merge gate through "You\'re steering"');
+  const marked = p.segments.filter((s) => s.marker).map((s) => s.beat);
+  assert.deepStrictEqual([...new Set(marked)], [18, 19], 'no other beat carries it');
+  assert.deepStrictEqual(p.segments.filter((s) => s.markerFade).map((s) => s.beat), [18], 'it fades in once, on the first marked segment');
+  const args = ARGS(p);
+  const filter = filterOf(args);
+  const file = (id) => SLIDES.find((s) => s.id === id).file;
+  assert.ok(args.some((x) => x.endsWith(file('gates-marker-verify'))) && args.some((x) => x.endsWith(file('gates-marker-merge'))), 'both marker stills are inputs');
+  const i = p.segments.findIndex((s) => s.marker);
+  assert.match(filter, new RegExp(`\\[s${i}\\]\\[mk${i}\\]overlay=0:0:shortest=1,format=yuv420p\\[sm${i}\\]`), 'laid over its segment');
+  assert.match(filter, new RegExp(`format=rgba,fade=t=in:st=0:d=${a.CAPTION_FADE}:alpha=1\\[mk${i}\\]`), 'faded in');
+  assert.match(filter, new RegExp(`\\[sm${i}\\]`), 'the marked segment is what joins the film');
+  assert.strictEqual((filter.match(/\[mk\d+\]/g) ?? []).length, 2 * p.segments.filter((s) => s.marker).length, 'one still laid over each marked segment');
+  assert.strictEqual((filter.match(new RegExp(`format=rgba,fade=t=in:st=0:d=${a.CAPTION_FADE}:alpha=1\\[mk`, 'g')) ?? []).length, 1, 'only the first fades in');
 });
 
 test("a take's last beat stops at its hold, never on the window closing after it", () => {

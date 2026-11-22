@@ -270,11 +270,43 @@ const GATES_SVG = path.join(ROOT, 'docs', 'demos', 'explainer', 'slides', 'gates
 /** The Merge gate's dot in the diagram's own coordinates (gates-flow.svg: the user's gate on the bead branch). */
 const MERGE_GATE = { cx: 500, cy: 110 };
 
+/** The dots the corner marker can light, in the diagram's own coordinates: Verify (tests rerun) and the Merge gate. */
+const MARKER_DOTS = { verify: { cx: 430, cy: 110, r: 18 }, merge: { cx: MERGE_GATE.cx, cy: MERGE_GATE.cy, r: 19 } };
+/**
+ * The marker's picture of the diagram (bw-uzuy): the branch and main lines with their gates and names, cropped of the
+ * phase bands and the grey descriptions, so its names are readable at the size of a corner (about 14 px at 1080p).
+ */
+const MARKER = { viewBox: [0, 46, 760, 232], width: 640, margin: 24, gap: 16, pad: 12, hidden: [90, 170, 650, 715] };
+
+/**
+ * The corner marker as a transparent page, laid over the footage: the diagram on a dark panel in the top right, under the
+ * strip, with a ring round the `lit` dot.
+ */
+function markerPage(svg, { lit }) {
+  const dot = MARKER_DOTS[lit];
+  if (!dot) throw new Error(`the marker lights "${lit}"; it knows ${Object.keys(MARKER_DOTS).join(', ')}`);
+  const inner = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<metadata>[\s\S]*?<\/metadata>/, '');
+  const [, vy, vw, vh] = MARKER.viewBox;
+  const w = MARKER.width;
+  const h = Math.round((w * vh) / vw);
+  const x = OUTPUT.width - MARKER.margin - w;
+  const y = STRIP_HEIGHT + MARKER.gap;
+  const ring = `<circle data-lit="${lit}" cx="${dot.cx}" cy="${dot.cy}" r="${dot.r}" fill="none" stroke="#e5c07b" stroke-width="4"/>`;
+  // Names only, bigger, and the lit dot's in the ring's colour; the names that would collide at this size (the gates on
+  // main before the branch and after the merge queue) are left to the full diagram.
+  const bigger = `<style>.name{font-size:15px}.desc,.bandtx,.band1,.band2{display:none}${MARKER.hidden.map((x) => `.name[x="${x}"]`).join(',')}{display:none}.name[x="${dot.cx}"]{fill:#e5c07b}</style>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OUTPUT.width}" height="${OUTPUT.height}">` +
+    `<rect x="${x - MARKER.pad}" y="${y - MARKER.pad}" width="${w + 2 * MARKER.pad}" height="${h + 2 * MARKER.pad}" rx="10" fill="${hex(BACKGROUND).replace('0x', '#')}" fill-opacity="0.94" stroke="#3a3f47"/>` +
+    `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${MARKER.viewBox.join(' ')}">${inner}${bigger}${ring}</svg></svg>`;
+}
+
 /**
  * The diagram as a page the browser screenshots: the film's frame on the slides' background, the svg fitted above the
- * captions and centred, and with `lit: 'merge'` a ring round the Merge gate.
+ * captions and centred, and with `lit: 'merge'` a ring round the Merge gate. With `corner`, the marker instead
+ * (markerPage): transparent, small, in the top right, `lit` 'verify' or 'merge'.
  */
-function svgPage(svg, { lit } = {}) {
+function svgPage(svg, { lit, corner } = {}) {
+  if (corner) return markerPage(svg, { lit });
   const inner = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<metadata>[\s\S]*?<\/metadata>/, '');
   const [vw, vh] = [760, 340];
   const scale = Math.min((OUTPUT.width - 160) / vw, (CAPTION_TOP - 80) / vh);
@@ -367,7 +399,17 @@ const SLIDES = [
     ],
   },
   // Section 5's gates flow diagram, shown from "its own branch"; the variant rings the Merge gate.
-  { id: 'gates-flow', section: 5, build: () => ({ kind: 'svg', from: GATES_SVG }), variants: [{ id: 'gates-flow-merge', build: () => ({ kind: 'svg', from: GATES_SVG, lit: 'merge' }) }] },
+  // Its variants for the Steering beats are the small corner markers (bw-uzuy), a transparent copy with the Verify dot or the
+  // Merge gate lit, laid over the verify timelapse and the decision screen (assemble.js `marker`).
+  {
+    id: 'gates-flow',
+    section: 5,
+    build: () => ({ kind: 'svg', from: GATES_SVG }),
+    variants: [
+      { id: 'gates-flow-merge', build: () => ({ kind: 'svg', from: GATES_SVG, lit: 'merge' }) },
+      ...['verify', 'merge'].map((lit) => ({ id: `gates-marker-${lit}`, build: () => ({ kind: 'svg', from: GATES_SVG, lit, corner: true }) })),
+    ],
+  },
   // The close plays over a blank slide, the three failures and the words that answer them fading in on it as they are
   // spoken, the title card fading in on its last line.
   {
@@ -494,7 +536,8 @@ function findBrowser() {
 function htmlArgs({ slide, output, profile }) {
   const { width, height } = OUTPUT;
   const url = `file:///${slide.from.replace(/\\/g, '/')}`;
-  return ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', ...(profile ? [`--user-data-dir=${profile}`] : []), `--window-size=${width},${height}`, '--virtual-time-budget=5000', `--screenshot=${output}`, url];
+  // A corner marker is laid over footage, so its screenshot keeps the page's transparency.
+  return ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', ...(slide.corner ? ['--default-background-color=00000000'] : []), ...(profile ? [`--user-data-dir=${profile}`] : []), `--window-size=${width},${height}`, '--virtual-time-budget=5000', `--screenshot=${output}`, url];
 }
 
 function slideFonts() {
@@ -540,9 +583,9 @@ function render(plan, out) {
       } else if (slide.kind === 'svg') {
         // The diagram as a page at the film's size, written beside the text files, screenshotted by the browser.
         const page = path.join(tmp, `${slide.id}.svg`);
-        fs.writeFileSync(page, svgPage(fs.readFileSync(slide.from, 'utf8'), { lit: slide.lit }));
+        fs.writeFileSync(page, svgPage(fs.readFileSync(slide.from, 'utf8'), { lit: slide.lit, corner: slide.corner }));
         fs.rmSync(output, { force: true });
-        execFileSync(findBrowser(), htmlArgs({ slide: { from: page }, output, profile: path.join(tmp, 'browser-profile') }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        execFileSync(findBrowser(), htmlArgs({ slide: { from: page, corner: slide.corner }, output, profile: path.join(tmp, 'browser-profile') }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
         // msedge.exe hands the page to a child process and returns before the screenshot is written: wait for it.
         const deadline = Date.now() + 30_000;
         while (!fs.existsSync(output) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);

@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { speechParts, captionText } = require('../run-narrate');
 const { normWord, alignWords } = require('../guide-read');
-const { BEAT_SOURCES, beforeMark, TAIL } = require('./assemble');
+const { BEAT_SOURCES, beforeMark, markedParts, TAIL } = require('./assemble');
 
 const ms = (t) => Math.round(t * 1000) / 1000;
 
@@ -85,7 +85,7 @@ function footageCues(beats, wordsOf = () => undefined) {
   const cues = {};
   beats.forEach((b, i) => {
     const parts = BEAT_SOURCES[i];
-    const marked = parts.filter((p) => p.mark);
+    const marked = markedParts(parts);
     if (!marked.length) return;
     const before = beforeMark(parts, b);
     // A beat that shows two marks (the request, then its questions) holds each for an equal share (footageHolds), so a

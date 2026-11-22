@@ -336,9 +336,13 @@ agent's own terminal; the answer is typed there; the session carries on. **built
 **Step (on "You're steering"):** Click Merge: queued for merge
 
 **Screen (5:25–5:44):** the strip with **Steering** lit, straight into the first piece going to Verifying, then Ready to
-merge. Not the raw verify log: the decision screen's **Checks** (rebuilt and retested in a fresh copy on top of the latest
+merge. As the narration turns to the rebuild and retest, the verify run plays as a **timelapse**: the Now board's wait while the piece is Verifying,
+sped up to fit 6 to 8 seconds (not the raw verify log, which is not filmed); then the decision screen's **Checks**
+(rebuilt and retested in a fresh copy on top of the latest
 code, "5 of 5", the test run's summary), then the piece's criteria, each with its evidence embedded (a screenshot of
-`python hello.py` greeting, the test-pass summary), and the test-integrity check passed. **built**
+`python hello.py` greeting, the test-pass summary), and the test-integrity check passed. From this beat through the Merge
+click a small copy of the Boundaries diagram (the gates flow) sits in the top right corner with the current dot lit: **Verify**
+during the timelapse, the **Merge gate** on the decision screen, through "You're steering." **built**
 (`src/views/decisionHtml.ts` Checks and per-criterion media, bw-msxj.14; verify.ts; verifyWorkspace.ts)
 
 **Narration:**
