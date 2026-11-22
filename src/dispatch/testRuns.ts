@@ -1,16 +1,17 @@
 /**
  * A bead's own entries from the shared test-run log (`scripts/test-log.js`'s `runs.jsonl`,
- * bw-auda.5), as observed test-pass entries for the progress timeline (bw-ajwn.4). Reads the file
- * fresh on every call -- no watcher, no cache -- since the timeline is assembled on demand, the
- * same way `src/dispatch/model/timeline.ts` reads the bead's events.
+ * bw-auda.5), as observed test-pass entries for the progress timeline (bw-ajwn.4). Read in the
+ * background and incrementally (bw-szyr.4): the extension host's one thread never waits on the file.
  */
 
-import * as fs from 'fs';
+import { promises as fsp } from 'fs';
+import * as path from 'path';
 import type { TestProgress } from './model/dispatch';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testLog = require('../../scripts/test-log.js') as {
   sharedLogFile(cwd?: string): string;
+  isRotatedLogName(name: string): boolean;
   appendRun(entry: Record<string, unknown>, opts?: { cwd?: string; logFile?: string }): unknown;
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -138,35 +139,115 @@ function scopeOf(r: Record<string, unknown>): TestRunScope | undefined {
   return typeof r.scope === 'object' && r.scope !== null ? (r.scope as TestRunScope) : undefined;
 }
 
+/** How much of a log is read, decoded and filtered per step; between steps the event loop is free (bw-szyr.4). */
+const CHUNK_BYTES = 1 << 20;
+
+/** What has been read of one log file for one bead: its runs so far, and the byte offset they are complete up to. */
+interface FileScan {
+  offset: number;
+  ino?: number;
+  runs: TestRun[];
+  /** Serializes scans of the same file and bead, so two renders at once do not both append the same lines. */
+  pending: Promise<unknown>;
+}
+const scans = new Map<string, FileScan>();
+
+/** Reads `file` from the scan's offset to its current end, in chunks, keeping only this bead's lines. */
+async function scanFile(file: string, beadId: string, scan: FileScan): Promise<void> {
+  let handle: fsp.FileHandle;
+  try {
+    handle = await fsp.open(file, 'r');
+  } catch {
+    scan.offset = 0;
+    scan.runs = [];
+    return;
+  }
+  try {
+    const { size, ino } = await handle.stat();
+    if (size < scan.offset || (scan.ino !== undefined && scan.ino !== ino)) {
+      // The file was replaced (rotated, or cleared): what was read of it no longer describes it.
+      scan.offset = 0;
+      scan.runs = [];
+    }
+    scan.ino = ino;
+    // A bead's lines carry `"bead":"<id>"`; every other line is skipped on a substring test, never parsed.
+    const needle = `"bead":${JSON.stringify(beadId)}`;
+    let chunkBytes = CHUNK_BYTES;
+    while (scan.offset < size) {
+      const buf = Buffer.allocUnsafe(Math.min(chunkBytes, size - scan.offset));
+      const { bytesRead } = await handle.read(buf, 0, buf.length, scan.offset);
+      const cut = buf.lastIndexOf(0x0a, bytesRead - 1);
+      if (cut < 0) {
+        // No whole line in the window: widen it, or stop at a final line still being written.
+        if (scan.offset + bytesRead >= size) {
+          return;
+        }
+        chunkBytes *= 2;
+        continue;
+      }
+      chunkBytes = CHUNK_BYTES;
+      const text = buf.toString('utf8', 0, cut);
+      scan.offset += cut + 1;
+      if (!text.includes(needle)) {
+        continue;
+      }
+      for (const line of text.split('\n')) {
+        if (!line.includes(needle)) {
+          continue;
+        }
+        let raw: unknown;
+        try {
+          raw = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        const run = toTestRun(raw, beadId);
+        if (run) {
+          scan.runs.push(run);
+        }
+      }
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+/** The shared log's dated, rotated files (`scripts/test-log.js` rotateLogIfLarge), oldest first, then the live log. */
+async function logFilesOf(file: string): Promise<string[]> {
+  const dir = path.dirname(file);
+  let names: string[] = [];
+  try {
+    names = await fsp.readdir(dir);
+  } catch {
+    // no log directory yet: nothing has run
+  }
+  const rotated = names.filter((n) => testLog.isRotatedLogName(n)).sort();
+  return [...rotated.map((n) => path.join(dir, n)), file];
+}
+
 /**
- * This bead's own entries from the shared log, oldest first. A malformed line (bad JSON, or missing
- * or mistyped fields) is skipped rather than thrown on -- the log is appended to by many runners
- * across many machines, and one bad line must not blank out the whole timeline. A missing log file
+ * This bead's own entries from the shared log and its rotated, dated files, oldest first, read in the background
+ * (bw-szyr.4): the log is read in 1 MB steps with the event loop free between them, only lines naming this bead are
+ * parsed, and what was read is kept per file and bead, so the next call reads only what was appended since. A
+ * malformed line (bad JSON, or missing or mistyped fields) is skipped rather than thrown on -- the log is appended to
+ * by many runners across many machines, and one bad line must not blank out the whole timeline. A missing log
  * (nothing has run yet against this checkout) yields `[]`.
  */
-export function testRunsFor(beadId: string, opts: { cwd?: string; logFile?: string } = {}): TestRun[] {
-  const file = opts.logFile ?? testLog.sharedLogFile(opts.cwd);
-  let text: string;
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return [];
-  }
+export async function testRunsFor(beadId: string, opts: { cwd?: string; logFile?: string } = {}): Promise<TestRun[]> {
+  const live = opts.logFile ?? testLog.sharedLogFile(opts.cwd);
   const runs: TestRun[] = [];
-  for (const line of text.split('\n')) {
-    if (line.trim() === '') {
-      continue;
+  for (const file of await logFilesOf(live)) {
+    const key = `${file}\0${beadId}`;
+    let scan = scans.get(key);
+    if (!scan) {
+      scan = { offset: 0, runs: [], pending: Promise.resolve() };
+      scans.set(key, scan);
     }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const run = toTestRun(raw, beadId);
-    if (run) {
-      runs.push(run);
-    }
+    const mine = scan;
+    const next = mine.pending.then(() => scanFile(file, beadId, mine));
+    mine.pending = next.catch(() => undefined);
+    await next.catch(() => undefined);
+    runs.push(...mine.runs);
   }
   return runs;
 }

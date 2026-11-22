@@ -76,6 +76,7 @@ import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { lastAssistantText, transcriptPath } from './views/sessionOutput';
 import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { readCostTimeline } from './dispatch/costTimeline';
+import { fromTail } from './dispatch/fileTail';
 import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
 import { META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider } from './views/backgroundRunsTree';
@@ -506,7 +507,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // `issueActionsBackend` and `refresh` are declared further down this function but assigned well before
   // any of these closures can actually be called (a user action, after activation finishes) -- fine in JS.
   // The Timeline's test-run rows (bw-ajwn.9): the shared runs.jsonl beside the open folder's repo (scripts/test-log.js sharedLogFile).
-  const beadTestRuns = (id: string) => {
+  const beadTestRuns = async (id: string) => {
     const folder = beadsFolder();
     return folder ? testRunsFor(id, { cwd: folder.uri.fsPath }) : [];
   };
@@ -1215,7 +1216,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         return undefined;
       }
       try {
-        return lastAssistantText(fs.readFileSync(transcriptPath(claudeConfigDir(), worktree, session), 'utf8'));
+        // The tail only (bw-szyr.4): the last reply is in the last rows, and a transcript can be 100 MB.
+        return fromTail(transcriptPath(claudeConfigDir(), worktree, session), lastAssistantText);
       } catch {
         return undefined;
       }

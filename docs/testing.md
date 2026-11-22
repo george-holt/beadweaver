@@ -1028,6 +1028,11 @@ mocha's global `Base.consoleLog` for the run (to prefix elapsed seconds) and res
 
 ### The shared run log (bw-auda.5)
 
+**Rotation (bw-szyr.4).** `runs.jsonl` is moved to `runs-YYYY-MM-DD[-N].jsonl` beside it once it reaches 8 MB
+(`BW_RUN_LOG_MAX_BYTES`; `rotateLogIfLarge` in `scripts/test-log.js`), so the live log stays under 10 MB. The bead
+Timeline's reader (`src/dispatch/testRuns.ts`) reads the dated files and the live log in the background, 1 MB at a time,
+and remembers how far it got per file and bead. Other readers of `runs.jsonl` (the pass cache, metrics) see the live file only.
+
 Every tier appends one JSON line to `test-results/runs.jsonl` (gitignored) at the **main checkout's** `test-results/` directory -- not the
 invoking bead worktree's own (also gitignored) `test-results/` -- resolved from any worktree with `git rev-parse --path-format=absolute
 --git-common-dir` ([scripts/test-log.js](../scripts/test-log.js)'s `sharedLogFile()`), so a run from any bead worktree lands beside a run

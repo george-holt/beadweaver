@@ -51,6 +51,38 @@ function sharedLogFile(cwd = process.cwd()) {
 
 const commonDirs = new Map();
 
+/** bw-szyr.4: the live log is rotated once it reaches this size, so a reader never meets a 50 MB file. `BW_RUN_LOG_MAX_BYTES` overrides it. */
+const DEFAULT_MAX_LOG_BYTES = 8 * 1024 * 1024;
+
+/** A rotated log's file name: `runs-YYYY-MM-DD.jsonl`, or `runs-YYYY-MM-DD-N.jsonl` for a second rotation the same day. */
+const ROTATED_LOG_NAME = /^runs-\d{4}-\d{2}-\d{2}(?:-\d+)?\.jsonl$/;
+
+/** Whether a file name in the log's directory is one of its rotated, dated files (src/dispatch/testRuns.ts reads them too). */
+function isRotatedLogName(name) {
+  return ROTATED_LOG_NAME.test(name);
+}
+
+/**
+ * bw-szyr.4: moves the log at `file` to a dated file beside it once it is `maxBytes` or more, so the next append
+ * starts a fresh small `runs.jsonl` and the older runs stay readable in `runs-YYYY-MM-DD[-N].jsonl`. Returns the
+ * dated file's path, or undefined when nothing was rotated (small, missing, or another runner rotated it first).
+ */
+function rotateLogIfLarge(file, maxBytes = Number(process.env.BW_RUN_LOG_MAX_BYTES) || DEFAULT_MAX_LOG_BYTES) {
+  try {
+    if (fs.statSync(file).size < maxBytes) return undefined;
+    const dir = path.dirname(file);
+    const day = new Date().toISOString().slice(0, 10);
+    for (let n = 0; ; n++) {
+      const target = path.join(dir, n === 0 ? `runs-${day}.jsonl` : `runs-${day}-${n}.jsonl`);
+      if (fs.existsSync(target)) continue;
+      fs.renameSync(file, target);
+      return target;
+    }
+  } catch {
+    return undefined; // missing, or lost the race to another runner: either way the append below goes on
+  }
+}
+
 /**
  * What a run's result depends on (bw-ctas), as 16 hex chars: the working tree (`treeId`: HEAD, the
  * uncommitted diff and every untracked, non-ignored file), package-lock.json's content, the node version,
@@ -117,7 +149,7 @@ function runTag(env = process.env) {
  * Returns the line; with BW_RUN_RESULT_FILE set it is also written there (overwriting), so a runner
  * whose tests ran in a child process (node --test, mocha) can settle its exit status from it.
  */
-function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: handle, probes } = {}) {
+function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: handle, probes, maxLogBytes } = {}) {
   let entries = quarantine;
   if (!entries) {
     try {
@@ -180,6 +212,7 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
   if (process.env.BW_TEST_LOG_DISABLE) return line;
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    rotateLogIfLarge(file, maxLogBytes);
     fs.appendFileSync(file, `${JSON.stringify(line)}\n`);
   } catch (e) {
     // A logging failure (disk full, permissions) must never be mistaken for the test run's own
@@ -277,4 +310,4 @@ function trackMochaRun(runner, root, opts = {}) {
   return { counts, failingTests, failures, perFile: () => tally.list() };
 }
 
-module.exports = { appendRun, beginRun, inputsHash, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun, failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES };
+module.exports = { appendRun, rotateLogIfLarge, isRotatedLogName, DEFAULT_MAX_LOG_BYTES, beginRun, inputsHash, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun, failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES };

@@ -625,3 +625,57 @@ test('a run from a linked worktree lands in the same shared log as the main chec
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// bw-szyr.4 AC2: the live log stays small; older runs move to dated files the timeline still reads.
+const quick = { tier: 'unit', command: 'npm test', passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: 1 };
+
+test('rotation (bw-szyr.4): a log at the size limit moves to a dated file and the next run starts a fresh runs.jsonl', () => {
+  const { isRotatedLogName } = require('./test-log.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-testlog-rot-'));
+  const logFile = path.join(dir, 'runs.jsonl');
+  try {
+    fs.writeFileSync(logFile, `${'x'.repeat(2000)}\n`);
+    appendRun(quick, { cwd: dir, logFile, maxLogBytes: 1000 });
+    const names = fs.readdirSync(dir).sort();
+    const dated = names.filter(isRotatedLogName);
+    assert.strictEqual(dated.length, 1, names.join(','));
+    assert.match(dated[0], /^runs-\d{4}-\d{2}-\d{2}\.jsonl$/);
+    assert.strictEqual(fs.readFileSync(path.join(dir, dated[0]), 'utf8'), `${'x'.repeat(2000)}\n`);
+    const live = fs.readFileSync(logFile, 'utf8').trim().split('\n');
+    assert.strictEqual(live.length, 1);
+    assert.strictEqual(JSON.parse(live[0]).command, 'npm test');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rotation (bw-szyr.4): repeated rotations the same day each get their own file; no run is lost', () => {
+  const { isRotatedLogName } = require('./test-log.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-testlog-rot-'));
+  const logFile = path.join(dir, 'runs.jsonl');
+  try {
+    for (let i = 0; i < 6; i++) appendRun({ ...quick, durationMs: i }, { cwd: dir, logFile, maxLogBytes: 1500 });
+    const files = fs.readdirSync(dir).filter((n) => n === 'runs.jsonl' || isRotatedLogName(n));
+    assert.ok(files.length >= 3, files.join(','));
+    const all = files.flatMap((n) => fs.readFileSync(path.join(dir, n), 'utf8').trim().split('\n')).map((l) => JSON.parse(l).durationMs).sort();
+    assert.deepStrictEqual(all, [0, 1, 2, 3, 4, 5]);
+    assert.ok(fs.statSync(logFile).size < 1500 + 4096, 'the live log stays near the limit');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rotation (bw-szyr.4): a small log is left alone, and the default limit is under 10 MB', () => {
+  const { rotateLogIfLarge, DEFAULT_MAX_LOG_BYTES } = require('./test-log.js');
+  assert.ok(DEFAULT_MAX_LOG_BYTES < 10 * 1024 * 1024);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-testlog-rot-'));
+  const logFile = path.join(dir, 'runs.jsonl');
+  try {
+    fs.writeFileSync(logFile, 'small\n');
+    assert.strictEqual(rotateLogIfLarge(logFile), undefined);
+    assert.strictEqual(rotateLogIfLarge(path.join(dir, 'missing.jsonl')), undefined);
+    assert.deepStrictEqual(fs.readdirSync(dir), ['runs.jsonl']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

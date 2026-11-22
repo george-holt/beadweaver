@@ -243,7 +243,7 @@ suite('bw-ajwn.9: a bead from scope to Red/Green to merged, and where the time w
     await shot('The end of the run: verify and the merge queue', '05-timeline-end', "The rest of the same Timeline: the handoff, verify's checks and the merge queue's steps, through to the close.", { rows: [] });
 
     const comments = JSON.parse(await bd('comments', BEAD, '--json')) as { text: string }[];
-    timeline = timelineOf(eventsFromComments(comments), testRunsFor(BEAD, { cwd: DEMO })).entries;
+    timeline = timelineOf(eventsFromComments(comments), await testRunsFor(BEAD, { cwd: DEMO })).entries;
     assert.ok(timeline.some((e) => e.kind === 'test-run'), "the Timeline joined the session's test runs");
     assert.ok(timeline.some((e) => e.kind === 'phase' && e.ac === 1 && e.behavior === 2), 'the Timeline carries the numbered phases');
     assert.ok(await inPage<boolean>('true'), 'the workbench is still up');

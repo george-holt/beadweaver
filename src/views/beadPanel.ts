@@ -27,7 +27,7 @@ export interface BeadPanelActionsDeps {
   /** The Why section's reads and verbs (bw-uzkw.4); absent, it shows the bead's own fields only. */
   why?: WhyDeps;
   /** The bead's own runs from the shared test-run log (bw-ajwn.4's `testRunsFor`), for the Timeline; absent, it shows phases and steps only. */
-  testRuns?(id: string): TestRunRecord[];
+  testRuns?(id: string): TestRunRecord[] | Promise<TestRunRecord[]>;
   /** "Gates for this bead..." (bw-uvke.6): asks what to change and writes `gate_override`; resolves with a refusal to show, or undefined. */
   editBeadGates?(id: string): Promise<string | undefined>;
 }
@@ -60,7 +60,7 @@ export class BeadPanel {
   private readonly listener: vscode.Disposable;
   private readonly actions: IssueActions;
   private readonly why: WhyHost;
-  private readonly testRunsOf: (id: string) => TestRunRecord[];
+  private readonly testRunsOf: (id: string) => TestRunRecord[] | Promise<TestRunRecord[]>;
   private readonly beadGates: ((id: string) => Promise<string | undefined>) | undefined;
   private renderSeq = 0;
   private hasRenderedOnce = false;
@@ -173,10 +173,17 @@ export class BeadPanel {
         if (!backend) {
           throw new Error('No folder is open');
         }
-        const [issue, comments, dependents, known] = await Promise.all([backend.show(id), backend.comments(id).catch(() => []), backend.dependents(id).catch(() => []), knownLabels()]);
+        // The test-run log is read in the background (bw-szyr.4); a failed read leaves the Timeline without test runs, as a missing log does.
+        const [issue, comments, dependents, known, testRuns] = await Promise.all([
+          backend.show(id),
+          backend.comments(id).catch(() => []),
+          backend.dependents(id).catch(() => []),
+          knownLabels(),
+          Promise.resolve(this.testRunsOf(id)).catch((): TestRunRecord[] => []),
+        ]);
         // The parent's judgments, shown as inherited when this bead has none (bw-1wr.16); a failed read shows none.
         const epic = issue.parent ? await backend.show(issue.parent).catch(() => undefined) : undefined;
-        state = { kind: 'bead', issue, comments, dependents, testRuns: this.testRunsOf(id), knownLabels: known, epic, ...this.why.state(issue) };
+        state = { kind: 'bead', issue, comments, dependents, testRuns, knownLabels: known, epic, ...this.why.state(issue) };
         fields = fieldsOf(issue);
       } catch (err) {
         // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
