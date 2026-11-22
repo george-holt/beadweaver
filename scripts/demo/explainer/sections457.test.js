@@ -39,8 +39,8 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   assert.ok(/executeCommand\('beadweaver\.startEpic', EPIC\)/.test(demo), 'Sling epic');
   assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
   assert.match(demo, /3 ready, 5 blocked/, 'three Ready (the roots; nothing outside the epic is open, bw-rzbq) and five Blocked before; the same five Blocked after');
-  assert.match(demo, /\/\\b3 system working\\b\/i/, 'the bar reads 3 System working once the pieces have started');
-  assert.match(demo, /count\(b, 'system working'\) === 3 && count\(b, 'blocked'\) \+ count\(b, 'queued'\) === 5/, 'three Working and the five that wait (Blocked or queued) after Sling epic');
+  assert.match(demo, /\/\\b3 working\\b\/i/, 'the bar reads 3 Working once the pieces have started');
+  assert.match(demo, /count\(b, 'working'\) === 3 && count\(b, 'blocked'\) \+ count\(b, 'queued'\) === 5/, 'three Working and the five that wait (Blocked or queued) after Sling epic');
 });
 
 test('the merged bead hands off with evidence the decision screen embeds: a screenshot per criterion, committed on its branch', () => {

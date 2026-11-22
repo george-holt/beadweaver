@@ -191,10 +191,10 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     await sleep(RECORD ? 2500 : 300);
     await palette('Beadweaver: Start Next Eligible Bead');
     await until('both beads slung', async () => (await slung(ASK)) && (await slung(MERGE)), 60_000).catch(slingFailed);
-    // Two sessions on the bar (System working, or Needs you once the farewell bead's question is up) and the third Blocked.
+    // Two sessions on the bar (Working, or Needs you once the farewell bead's question is up) and the third Blocked.
     await until("the epic's bar with two sessions and one blocked", async () => {
       const b = await bar();
-      return count(b, 'system working') + count(b, 'needs the user') === 2 && count(b, 'blocked') === 1;
+      return count(b, 'working') + count(b, 'needs the user') === 2 && count(b, 'blocked') === 1;
     }, 60_000);
     evidence.barSlung = await bar();
     assert.strictEqual(vscode.window.terminals.length, 0, 'no terminal opens: sessions run hidden');

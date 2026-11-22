@@ -270,7 +270,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     assert.strictEqual(motion.length, 1, `${BREATHING_CARD} carries the .edge-accent working strip`);
     // Spotlight (not select): selecting or focusing a fixture bead with a faked session round-trips through
     // the extension host, which reads session fields a real sling populates that this demo's faked session
-    // file does not -- spotlighting the System working chip highlights it without touching either.
+    // file does not -- spotlighting the Working chip highlights it without touching either.
     await (await chip('system')).click();
     await sleep(SETTLE);
     // The graph box can be taller than the window, so demo-play1 can be scrolled out of sight; bring it
@@ -301,7 +301,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
       {
         key: 'panel',
         title: 'Open the Dispatch panel: the 7-state bar',
-        body: 'The ledger replaces the old bar and strips: one proportional **7-state bar**, its seven segments in order (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), a Sessions count, and Sling…. This is the whole dependency graph for `bw-demo`, with the Ready / In flight / Next / Later columns from the README.',
+        body: 'The ledger replaces the old bar and strips: one proportional **7-state bar**, its seven segments in order (Needs you, Working, Queued, Yours, Ready, Blocked, Needs planning), a Sessions count, and Sling…. This is the whole dependency graph for `bw-demo`, with the Ready / In flight / Next / Later columns from the README.',
         run: beatPanelAndChips,
       },
       {
@@ -364,7 +364,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
           await setReducedMotion(false);
         }
       }
-      await clearSpotlight(); // beatBreathe spotlights System working; leave it clean for the next beat/pass
+      await clearSpotlight(); // beatBreathe spotlights Working; leave it clean for the next beat/pass
     }
   });
 

@@ -185,7 +185,7 @@ suite('buildDispatchView: slot strip, held strip, state bar', () => {
     const m = model();
     const { stateBar } = buildDispatchView(m, undefined);
     assert.deepStrictEqual(stateBar.map((c) => c.group), ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan']);
-    assert.deepStrictEqual(stateBar.map((c) => c.label), ['Needs the user', 'System working', 'Queued', 'The user’s', 'Ready', 'Blocked', 'Needs planning']);
+    assert.deepStrictEqual(stateBar.map((c) => c.label), ['Needs the user', 'Working', 'Queued', 'The user’s', 'Ready', 'Blocked', 'Needs planning']);
     for (const c of stateBar) {
       assert.strictEqual(c.count, m.items.filter((i) => i.group === c.group).length, c.group);
     }
@@ -212,7 +212,7 @@ suite('buildDispatchView: slot strip, held strip, state bar', () => {
 });
 
 suite('stateBarLabelsFit: the bar segment label (count + word; icon, colour and position always show) moves to mouseover when there is no room', () => {
-  const WIDE = [{ label: 'Needs the user', count: 3 }, { label: 'System working', count: 12 }, { label: 'Ready', count: 40 }];
+  const WIDE = [{ label: 'Needs the user', count: 3 }, { label: 'Working', count: 12 }, { label: 'Ready', count: 40 }];
 
   test('a wide bar fits every visible segment\'s label', () => {
     assert.strictEqual(stateBarLabelsFit(2000, WIDE), true);
@@ -224,7 +224,7 @@ suite('stateBarLabelsFit: the bar segment label (count + word; icon, colour and 
 
   test('a zero-count segment needs no label width, so it never forces the hover fallback by itself', () => {
     const oneSegment = [{ label: 'Needs the user', count: 1 }];
-    const withZeros = [{ label: 'Needs the user', count: 1 }, { label: 'System working', count: 0 }, { label: 'Ready', count: 0 }];
+    const withZeros = [{ label: 'Needs the user', count: 1 }, { label: 'Working', count: 0 }, { label: 'Ready', count: 0 }];
     assert.strictEqual(stateBarLabelsFit(200, oneSegment), stateBarLabelsFit(200, withZeros));
   });
 

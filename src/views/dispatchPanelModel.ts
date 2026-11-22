@@ -368,7 +368,7 @@ export interface StateBarSegment {
  * levels as the legend chips bw-reme.3 replaced, now drawn as one proportional bar instead of seven standalone chips. */
 const STATE_BAR_GROUPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }> = [
   { group: 'you', label: 'Needs the user', attention: 'act' },
-  { group: 'system', label: 'System working', attention: 'glance' },
+  { group: 'system', label: 'Working', attention: 'glance' },
   { group: 'queue', label: 'Queued', attention: 'glance' },
   { group: 'yours', label: 'The user’s', attention: 'glance' },
   { group: 'ready', label: 'Ready', attention: 'ignore' },

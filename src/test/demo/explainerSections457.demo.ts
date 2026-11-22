@@ -260,12 +260,12 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await until('all three ready pieces running', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
     await until("the epic's bar with three Working and five Blocked", async () => {
       const b = await bar();
-      return count(b, 'system working') === 3 && count(b, 'blocked') + count(b, 'queued') === 5; // Sling epic queues the five that wait
+      return count(b, 'working') === 3 && count(b, 'blocked') + count(b, 'queued') === 5; // Sling epic queues the five that wait
     }, 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });
     evidence.barSlung = await bar();
-    assert.match(evidence.barSlung as string, /\b3 system working\b/i, 'on "Three pieces start" the bar reads 3 System working');
+    assert.match(evidence.barSlung as string, /\b3 working\b/i, 'on "Three pieces start" the bar reads 3 Working');
     // Each session runs in a terminal of its own, created hidden (bw-eptd.2): none is shown and the panel stays closed.
     const shown = vscode.window.terminals.filter((t) => (t.creationOptions as vscode.TerminalOptions).hideFromUser !== true).map((t) => t.name);
     assert.deepStrictEqual(shown, [], 'no terminal opens: sessions run hidden');
