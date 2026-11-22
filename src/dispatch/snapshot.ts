@@ -239,6 +239,15 @@ export class SnapshotSource implements vscode.Disposable {
     this.changed.dispose();
   }
 
+  private closedMemo: { closed: readonly Issue[]; parts: Array<[string, string]> } | undefined;
+  /** Each closed bead's id and JSON, made once per closed array (the same array while the export file is the same). */
+  private closedParts(closed: Issue[]): Array<[string, string]> {
+    if (this.closedMemo?.closed !== closed) {
+      this.closedMemo = { closed, parts: closed.map((i): [string, string] => [i.id, JSON.stringify(i)]) };
+    }
+    return this.closedMemo.parts;
+  }
+
   private async readOnce(): Promise<void> {
     const confirming = this.confirmingNext;
     this.confirmingNext = false;
@@ -253,7 +262,10 @@ export class SnapshotSource implements vscode.Disposable {
       next = { ok: true, issues, closed };
       // Over open and closed together, by id: the file path splits them and `bd list --all` does not, and the same
       // beads read through either must not look like a change (a flip between the two re-ran every refresh).
-      nextHash = 'ok:' + digest(JSON.stringify([...issues, ...closed].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))));
+      // The closed array is the same object while the export file is (SnapshotFileReader), so its digest is made once, not per read (bw-szyr.3).
+      // Still one hash over both by id (see above): only the closed beads' JSON is kept between reads.
+      const parts = [...issues.map((i): [string, string] => [i.id, JSON.stringify(i)]), ...this.closedParts(closed)].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      nextHash = 'ok:' + digest('[' + parts.map((p) => p[1]).join(',') + ']');
     } catch (err) {
       next = { ok: false, error: err };
       nextHash = 'error:' + (err instanceof BackendError ? err.kind + ':' : '') + (err instanceof Error ? err.message : String(err));

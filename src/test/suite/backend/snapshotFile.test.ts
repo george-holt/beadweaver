@@ -86,6 +86,23 @@ suite('SnapshotFileReader', () => {
     assert.strictEqual(closed[0].closedAt, '2026-10-19T20:55:36Z');
   });
 
+  test('closed beads are re-read only when the export changes (bw-szyr.3): refreshes over an unchanged file reuse the same closed list', async () => {
+    write(row('a', { comment_count: 2 }), row('b', { status: 'closed' }), row('c', { status: 'closed' }));
+    const reader = new SnapshotFileReader(file, fallback);
+    const first = await reader.listAndClosed();
+    for (let i = 0; i < 20; i++) {
+      const again = await reader.listAndClosed();
+      assert.strictEqual(again.closed, first.closed, 'the same closed array, not a rebuilt one');
+    }
+    assert.strictEqual(reader.closedReads, 1, 'twenty-one refreshes, one build of the closed beads');
+    assert.strictEqual(first.issues[0].commentCount, 2, 'the open bead carries its comment count');
+    write(row('a'), row('b', { status: 'closed' }), row('c', { status: 'closed' }), row('d', { status: 'closed' }));
+    touch(5000);
+    const after = await reader.listAndClosed();
+    assert.strictEqual(reader.closedReads, 2, 'a changed export is read again');
+    assert.deepStrictEqual(after.closed.map((i) => i.id), ['b', 'c', 'd']);
+  });
+
   test('listAndClosed() falls back to one bd list --all, which already carries the closed beads, when the snapshot cannot be used', async () => {
     const reader = new SnapshotFileReader(file, fallback);
     const { issues, closed } = await reader.listAndClosed();

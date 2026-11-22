@@ -572,8 +572,9 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
     release();
     await Promise.all([a, b]);
     assert.deepStrictEqual(reads, ['bw-run'], 'two refreshes, one bd comments');
+    source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'], commentCount: 1 })];
     await store.refresh();
-    assert.strictEqual(reads.length, 2, 'a later refresh reads again');
+    assert.strictEqual(reads.length, 2, 'a later refresh reads again once the comment count moved (bw-szyr.3)');
   });
 
   test('a failed comments read for one bead leaves its own events out, without breaking the refresh for the rest', async () => {
@@ -609,7 +610,8 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
     await store.refresh();
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')!.currentPhase?.label, 'scope');
     assert.strictEqual(pending().length, 1, 'one event refresh scheduled, nothing else having changed');
-    phase = 'red'; // the session reports a phase: a bead comment, which changes nothing the snapshot watches
+    phase = 'red'; // the session reports a phase: a bead comment, which moves the bead's comment count (bw-szyr.3)
+    source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'], commentCount: 1 })];
     pending()[0].fn();
     await new Promise((r) => setTimeout(r, 10));
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')!.currentPhase?.label, 'red');
@@ -644,7 +646,7 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
       clock.t = NOW + s * 1000;
       await store.refresh();
     }
-    assert.ok(reads <= 6, `24 ticks over 120 s read bd comments ${reads} times`);
+    assert.ok(reads <= 2, `24 ticks over 120 s read bd comments ${reads} times`);
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-stale')!.currentPhase?.label, 'scope', 'the cached phase still shows');
   });
 
@@ -664,18 +666,98 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-stale')!.currentPhase?.label, 'red');
   });
 
-  test('bw-rxfv: a bead with a live session keeps its comments read on every tick', async () => {
+  test('bw-szyr.3: a bead with a live session is read when its comment count moves, not on every tick', async () => {
     const source = new FakeSource();
-    source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const running = (commentCount: number) => bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'], commentCount });
+    source.issues = [running(0)];
     const sessions = new FakeSessions();
     sessions.live = ['bw-run'];
     let reads = 0;
     const { store, clock } = withClock(source, async () => (reads++, []), sessions);
     for (let s = 0; s < 60; s += 5) {
       clock.t = NOW + s * 1000;
+      if (s === 30) {
+        source.issues = [running(1)]; // a phase report landed
+      }
       await store.refresh();
     }
-    assert.strictEqual(reads, 12);
+    assert.strictEqual(reads, 2, 'one read to start, one when the count moved; the other ten ticks cost nothing');
+  });
+
+  const running12 = (count: (i: number) => number) =>
+    Array.from({ length: 12 }, (_, i) => bead(`bw-r${i}`, { status: 'in_progress', labels: ['dispatch-running'], commentCount: count(i) }));
+
+  test('bd spawn budget (bw-szyr.3): 12 running beads and nothing changing read comments at most 12 times a minute over five minutes', async () => {
+    const source = new FakeSource();
+    source.issues = running12(() => 3);
+    const sessions = new FakeSessions();
+    sessions.live = source.issues.map((i) => i.id);
+    let spawns = 0;
+    const { store, clock } = withClock(source, async () => (spawns++, []), sessions);
+    for (let s = 0; s < 300; s += 5) {
+      clock.t = NOW + s * 1000;
+      await store.refresh();
+    }
+    assert.ok(spawns <= 12 * 5, `${spawns} bd comments spawns in five minutes (today: 12 beads x 60 ticks = 720)`);
+  });
+
+  test('bd spawn budget (bw-szyr.3): one bead\'s new comment costs one read for that bead alone, on the next tick', async () => {
+    const source = new FakeSource();
+    source.issues = running12(() => 3);
+    const read: string[] = [];
+    const { store, clock } = withClock(source, async (id) => (read.push(id), []));
+    await store.refresh();
+    read.length = 0;
+    source.issues = running12((i) => (i === 4 ? 4 : 3));
+    clock.t = NOW + 5000;
+    await store.refresh();
+    assert.deepStrictEqual(read, ['bw-r4']);
+  });
+
+  /** A store on fake time: its scheduled callbacks run only when `advance` reaches them, and `claude` is the sessions it sees. */
+  const onFakeTime = () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-ask', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 'sess-1' }, commentCount: 0 })];
+    const claude = new FakeClaude();
+    claude.list = [{ pid: 1, sessionId: 'sess-1', cwd: 'Z:/nowhere', status: 'busy' }];
+    const clock = { t: NOW };
+    const timers: { at: number; fn: () => void; disposed: boolean }[] = [];
+    const schedule = (fn: () => void, ms: number) => {
+      const t = { at: clock.t + ms, fn, disposed: false };
+      timers.push(t);
+      return { dispose: () => void (t.disposed = true) };
+    };
+    const store = new DispatchStore(source, new FakeSessions(), () => PREFS, () => clock.t, claude, undefined, schedule, undefined, undefined, undefined, undefined, undefined, undefined, undefined, async () => []);
+    const advance = async (ms: number) => {
+      clock.t += ms;
+      for (const t of timers.filter((x) => !x.disposed && x.at <= clock.t)) {
+        t.disposed = true;
+        t.fn();
+      }
+      await new Promise((r) => setTimeout(r, 10));
+    };
+    const asking = () => store.model?.needsYou.some((n) => n.id === 'bw-ask' && n.kind === 'session-waiting') ?? false;
+    return { store, claude, advance, asking };
+  };
+
+  test('needs-you latency (bw-szyr.3): a session that stops on a question is in Needs You as soon as Claude reports it', async () => {
+    const { store, claude, asking } = onFakeTime();
+    await store.refresh();
+    assert.strictEqual(asking(), false);
+    claude.list = [{ pid: 1, sessionId: 'sess-1', cwd: 'Z:/nowhere', status: 'waiting' }];
+    claude.fire();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual(asking(), true, 'no timer needed: the session change itself re-derives');
+  });
+
+  test('needs-you latency (bw-szyr.3): a question whose session change was missed is still in Needs You within 5 s, on the event timer alone', async () => {
+    const { store, claude, advance, asking } = onFakeTime();
+    await store.refresh();
+    claude.list = [{ pid: 1, sessionId: 'sess-1', cwd: 'Z:/nowhere', status: 'waiting' }]; // no change event
+    await advance(4900);
+    assert.strictEqual(asking(), false, 'nothing re-derived yet');
+    await advance(200);
+    assert.strictEqual(asking(), true, 'the 5 s timer re-derived without any comments read being due');
   });
 
   test('no comments reader at all: no item ever carries a currentPhase, same as before this bead', async () => {

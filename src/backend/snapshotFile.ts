@@ -31,6 +31,7 @@ interface ExportRow {
   updated_at?: string;
   estimated_minutes?: number | null;
   closed_at?: string;
+  comment_count?: number;
   metadata?: Record<string, unknown>;
   labels?: string[];
   dependencies?: { depends_on_id: string; type: string }[];
@@ -84,8 +85,19 @@ export class SnapshotFileReader implements ListReadyReader {
       return { issues: await this.fallback.list(), closed: [] };
     }
     this.lastSource = 'snapshot';
-    return { issues: rows.filter((r) => r.status !== 'closed').map(toIssue), closed: rows.filter((r) => r.status === 'closed').map(toIssue) };
+    // The closed beads are most of the file (10.6 MB in this repo): while the export is the same file they are the same
+    // array, so nothing downstream re-maps or re-hashes them on an ordinary refresh (bw-szyr.3).
+    if (this.mapped?.rows !== rows) {
+      this.closedReads++;
+      this.mapped = { rows, issues: rows.filter((r) => r.status !== 'closed').map(toIssue), closed: rows.filter((r) => r.status === 'closed').map(toIssue) };
+    }
+    return { issues: this.mapped.issues, closed: this.mapped.closed };
   }
+
+  /** How many times the closed beads were rebuilt from the export: once per file version, not once per refresh (bw-szyr.3). */
+  closedReads = 0;
+  private mapped: { rows: ExportRow[]; issues: Issue[]; closed: Issue[] } | undefined;
+  private parsed: { mtimeMs: number; size: number; rows: ExportRow[] } | undefined;
 
   async ready(): Promise<Issue[]> {
     const rows = this.load();
@@ -127,8 +139,11 @@ export class SnapshotFileReader implements ListReadyReader {
   /** The rows, or why the file cannot be used. */
   private load(): ExportRow[] | Exclude<SnapshotSourceKind, 'snapshot'> {
     let mtimeMs: number;
+    let size: number;
     try {
-      mtimeMs = fs.statSync(this.file).mtimeMs;
+      const st = fs.statSync(this.file);
+      mtimeMs = st.mtimeMs;
+      size = st.size;
     } catch {
       return 'fallback:missing';
     }
@@ -137,6 +152,10 @@ export class SnapshotFileReader implements ListReadyReader {
     }
     if (this.options.reconcileEveryMs !== undefined && Date.now() - this.lastSpawnedAt >= this.options.reconcileEveryMs) {
       return 'fallback:reconcile';
+    }
+    // The same file (same mtime and size) parses to the same rows: reading it again would only repeat 10 MB of JSON.parse (bw-szyr.3).
+    if (this.parsed?.mtimeMs === mtimeMs && this.parsed.size === size) {
+      return this.parsed.rows;
     }
     try {
       const rows: ExportRow[] = [];
@@ -153,6 +172,7 @@ export class SnapshotFileReader implements ListReadyReader {
         }
         rows.push(row as unknown as ExportRow);
       }
+      this.parsed = { mtimeMs, size, rows };
       return rows;
     } catch {
       return 'fallback:unreadable';
@@ -178,6 +198,7 @@ function toIssue(raw: ExportRow): Issue {
     updatedAt: raw.updated_at,
     estimatedMinutes: estimateOf(raw.estimated_minutes),
     closedAt: raw.closed_at,
+    ...(typeof raw.comment_count === 'number' ? { commentCount: raw.comment_count } : {}),
     metadata: raw.metadata,
     labels: raw.labels,
     dependencies,

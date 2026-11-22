@@ -48,6 +48,8 @@ export interface Issue {
   estimatedMinutes?: number;
   /** When `status` became `closed` (`bd reopen` clears it); unset on an open bead. */
   closedAt?: string;
+  /** How many comments bd holds for the bead (`comment_count` in `list`, `show` and the export): the cheap signal that new ones are worth reading (bw-szyr.3). Unset when the reader does not carry it. */
+  commentCount?: number;
   /** bd metadata key/values (e.g. claude_session_id, stamped when a Claude session claims the bead). */
   metadata?: Record<string, unknown>;
   labels?: string[];

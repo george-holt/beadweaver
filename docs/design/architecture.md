@@ -330,6 +330,15 @@ answered from the snapshot, so the views still reach the bead store only through
   Hashing the two lists separately made every switch between paths (a stale export, the first read)
   fire `onDidChange` and a store refresh. Overlapping store refreshes share one `bd comments` read per
   id ([store.ts](../../src/dispatch/store.ts) `commentsOnce`).
+- **Comments are read on a signal, not a poll, and closed beads once per export** (bw-szyr.3): every
+  bead row carries `comment_count` (`Issue.commentCount`), and the store runs `bd comments <id>` for a
+  running, retrying, verifying or merging bead only when that count moved, plus one fallback read a
+  minute (`EVENT_FALLBACK_MS`) for the high-frequency events that live in local files and change no
+  count. The 5 s timer still re-derives, so a question reaches Needs You within 5 s and ages tick, but
+  it spawns nothing. `bd serve` has no comments read route (bd 1.3.1: `GET /issues/<id>/comments` is
+  404, the capability list has `issues.addComment` only), so the count is the signal and the CLI the
+  reader. `SnapshotFileReader` keeps the parsed export while its mtime and size are unchanged, and
+  hands out the same closed-bead array, whose JSON the snapshot hash then keeps (`closedParts`).
 - **Not on the snapshot:** launch, takeover and verify read and write through a fresh `BdBackend`,
   because they act on the result. `bd list` hides closed beads, so `show` of a bead the snapshot
   lacks falls back to `bd show`.

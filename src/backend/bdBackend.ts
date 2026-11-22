@@ -965,6 +965,7 @@ interface RawIssue {
   created_at?: string;
   updated_at?: string;
   estimated_minutes?: number | null;
+  comment_count?: number;
   closed_at?: string;
   metadata?: Record<string, unknown>;
   labels?: string[];
@@ -1001,6 +1002,7 @@ function toIssue(raw: RawIssue): Issue {
     updatedAt: raw.updated_at,
     estimatedMinutes: estimateOf(raw.estimated_minutes),
     closedAt: raw.closed_at,
+    ...(typeof raw.comment_count === 'number' ? { commentCount: raw.comment_count } : {}),
     metadata: raw.metadata,
     labels: raw.labels,
     dependencies: (Array.isArray(raw.dependencies) ? raw.dependencies : []).map((d) => ({ dependsOnId: d.depends_on_id ?? d.id ?? '', type: d.type ?? d.dependency_type ?? '' })),
