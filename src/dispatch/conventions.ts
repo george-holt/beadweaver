@@ -584,6 +584,8 @@ export const META_DISPATCH_WAIT_REASON = 'dispatch_wait_reason';
 
 /** Waiting for a session slot (the cap). */
 export const WAIT_REASON_SESSIONS = 'sessions';
+/** Waiting for headroom (bw-szyr.2): admission said the cockpit is busy or a verify/rerun is running. Derived, never stored. */
+export const WAIT_REASON_HEADROOM = 'headroom';
 /** Slung while blocking deps were open (bw-fuzw): the wait queue starts it once they close. */
 export const WAIT_REASON_BLOCKED = 'blocked';
 /** Prefix of the `dispatch_wait_reason` value for a full resource pool (bw-hjrn.4): `pool:<name>`. */

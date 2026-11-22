@@ -116,6 +116,27 @@ webview, so its paint span ends `unfinished`. Read a real one by tracing a windo
 refreshing the cockpit (a real Dispatch webview acking is covered by `dispatchPaint.test.ts`) and opening the file in Perfetto: each panel's `paint <panel>` bar sits after its
 `refresh` and `build <panel>`.
 
+## Admission: starts, verify runs and reruns share one budget *(built, bw-szyr.2)*
+
+`src/dispatch/admission.ts` answers "may one more piece of heavy work start now". Three kinds of work draw from
+it: a **session start** (the wait queue, `waitQueue.ts`), a **verify run** and a **merge rerun** (the merge
+queue's re-verify, `mergeQueue.ts` `reverify`). It admits from measured headroom and from what is already in
+flight, with no fixed rhythm ([decision](../decisions.md#accuracy-over-precision-the-cockpit-may-lag-but-never-lies-and-never-blocks-2026-11-22-bw-szyr)).
+
+| Threshold | Value | Read from |
+|---|---|---|
+| Event-loop lag | p99 over **200 ms** denies | `EventLoopRecorder.recentLagMs()`, a short window of the host's own event-loop delay (the same monitor that writes `metrics/event-loop/`) |
+| `bd` latency | median of the last **5** calls over **2 000 ms** denies; fewer than 5 recorded gives no verdict | `metrics/bdLatency.ts`, fed by `execBd` for every spawn |
+| Recheck | every **2 s** while something waits | the wait queue's timer; a merge re-verify polls the same interval |
+| Reading cache | **1 s** | one reading serves every asker in a tick |
+| Merge wait cap | **10 min** | a re-verify that waited this long goes ahead, so a host that never recovers cannot stall every merge |
+
+In flight: a start is denied while a verify or rerun runs or another start is in progress; a verify or rerun is denied
+while a start is in progress. The wait queue starts **at most one bead per pass** and only when admitted; the next
+start comes from the recheck, which asks again. A denied pass writes nothing to the store: the queued row reads
+`headroom` from `Admission.isWaiting()` on the snapshot (`waitReason.ts`) and says "headroom (the cockpit is busy)".
+No reading (the test host, no samples yet) admits.
+
 ## Why
 
 - **Wall clock, not CPU.** The question is where a refresh waits, and waiting on a child process is

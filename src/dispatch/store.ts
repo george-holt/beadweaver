@@ -162,6 +162,8 @@ export class DispatchStore {
     private readonly testProgress: () => ReadonlyMap<string, TestProgress> = () => new Map(),
     /** Whether a recorded session wrote a transcript (bw-jrmm, sessionStarted.ts): feeds the snapshot's `neverStarted`. Default: assume so. */
     private readonly hasTranscript: TranscriptCheck = () => true,
+    /** `Admission.isWaiting` (bw-szyr.2), read fresh each refresh: queued beads wait for headroom. Absent: no. */
+    private readonly headroomWait: () => boolean = () => false,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh('issues changed'));
     sessions.onDidChange(() => void this.refresh('sessions changed'));
@@ -232,6 +234,7 @@ export class DispatchStore {
         runaway: this.runaway(),
         reconcileOffers: this.reconcileOffers(),
         verifyInFlight: this.verifyInFlight(),
+        headroomWait: this.headroomWait(),
         capacity: this.capacity(),
         capacityUnavailable: this.capacityUnavailable(),
         unreachableBackends,

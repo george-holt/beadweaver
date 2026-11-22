@@ -21,6 +21,8 @@ import { hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { createEventLoopRecorder, EventLoopRecorder } from './metrics/eventLoop';
+import { Admission } from './dispatch/admission';
+import { recentBdLatencies } from './metrics/bdLatency';
 import { FormLatency } from './metrics/formLatency';
 import { CatalogueLatency, setCatalogueLatency, timedCommand } from './metrics/catalogueLatency';
 import { ACTION_CATALOGUE } from './views/actionCatalogue';
@@ -1151,6 +1153,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   // The reconciler is built after the store (it needs the store's change events); the store reads its offers through this.
   let mergeController: MergeQueueController | undefined;
+  // bw-szyr.2: one budget for session starts, verify runs and merge reruns, against the host's own measured headroom.
+  const admission = new Admission({ lagMs: () => eventLoop?.recentLagMs(), bdLatenciesMs: recentBdLatencies });
   const store = new DispatchStore(
     source,
     terminals,
@@ -1175,7 +1179,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return folder ? liveTestProgress({ cwd: folder.uri.fsPath }) : new Map();
     },
     transcriptOnDisk(),
+    () => admission.isWaiting(),
   );
+  // bw-szyr.2: the queued rows say "waiting for headroom" the moment admission starts or stops holding starts back.
+  context.subscriptions.push(admission.onWaitingChange(() => void store.refresh('headroom changed')));
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on
   // every tree and webview; resolved against the model's own state on every refresh (AC4) -- never a timer.
@@ -1436,6 +1443,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     pools: { sizes: () => prefs().pools ?? {} },
     // bw-eptd.2: a session kept alive after its handoff (idle, or waiting on the human) still holds its slot.
     liveSessions: () => new Set(terminals.terminalSessions()),
+    admission,
     report: (m) => output.info(m),
     // bw-yjdk.8: prefer a queued bead sharing no hot file with running work (advisory; off restores oldest-first).
     overlap: {
@@ -1672,6 +1680,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
   const reportedQueueErrors = new Set<string>();
   const mergeQueue = new MergeQueue({
+    admission,
     landsOn: () => recordedTarget(beadsFolder()?.uri.fsPath ?? '.'), // bw-rjqy: the merge messages name a non-default target
     backend: {
       list: () => requireRealBackend().list(),

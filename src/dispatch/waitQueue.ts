@@ -18,6 +18,7 @@ import { globsOverlap } from './footprint';
 import { ANY_OVERLAP, Hotspots } from './hotspots';
 import { StartQueuedResult } from './launcher';
 import { CapacityAsk, decideGate, GateInput } from './capacityGate';
+import { ADMISSION, AdmissionPort } from './admission';
 
 export interface WaitQueueLauncher {
   startQueued(id: string): Promise<StartQueuedResult>;
@@ -43,6 +44,13 @@ export interface WaitQueueDeps {
   pools?: WaitQueuePools;
   /** Prefer a queued bead that shares no hot file with dispatched, unmerged work (bw-yjdk.8). Absent: oldest first. */
   overlap?: WaitQueueOverlap;
+  /**
+   * The shared admission budget (bw-szyr.2): at most one bead starts per pass, and only when admission says yes (the
+   * cockpit has headroom and no verify or rerun is in flight). Absent: as many as the free slots allow, back to back.
+   */
+  admission?: AdmissionPort;
+  /** Schedules the next look while beads wait for headroom (tests drive it). Default: an unref'd `setTimeout`. */
+  setTimer?: (fn: () => void, ms: number) => unknown;
 }
 
 /** `beadweaver.pools` and the wait-reason write the wait queue needs to decide 'pool full' from the snapshot. */
@@ -85,7 +93,9 @@ export type WaitQueueOutcome =
   | { kind: 'error'; id: string; message: string }
   /** The capacity gate kept it queued (bw-yjdk.4): `reason` is the `window:`/`week:` wait reason it now carries. */
   | { kind: 'held'; id: string; reason: string }
-  | { kind: 'asked'; id: string; question: string };
+  | { kind: 'asked'; id: string; question: string }
+  /** Admission said not now (bw-szyr.2): `id` is the bead that would have started next; nothing behind it was tried. */
+  | { kind: 'headroom'; id: string; reason: string };
 
 /** The `dispatch_sling` time, if present and decodable; else the empty string, which sorts first (oldest-looking) rather than crashing. */
 function slungAt(i: Issue): string {
@@ -117,14 +127,26 @@ export class WaitQueue {
   private readonly reported = new Map<string, string>();
   /** Digest of the inputs of the last pass that did nothing but leave beads waiting (bw-nyne); an equal digest skips the pass. */
   private lastDigest: string | undefined;
+  /** bw-szyr.2: the newest snapshot a pass saw, the ids this queue started since it was taken, and the pending recheck. */
+  private latest: readonly Issue[] = [];
+  private readonly startedSince = new Set<string>();
+  private recheck: unknown;
+  /** The headroom line last reported, so a long denial says it once (bw-szyr.2). */
+  private headroomReported: string | undefined;
 
   constructor(private readonly deps: WaitQueueDeps) {}
 
   /**
-   * Start as many `dispatch-queued` beads, oldest first, as the free slots allow. A call while a pass runs
-   * queues one trailing pass over the newest snapshot.
+   * Start as many `dispatch-queued` beads, oldest first, as the free slots allow (with admission: at most one, and only
+   * with headroom; the recheck timer brings the next pass). A call while a pass runs queues one trailing pass over the
+   * newest snapshot.
    */
-  process(issues: readonly Issue[]): Promise<WaitQueueOutcome[]> {
+  process(issues: readonly Issue[], fromTimer = false): Promise<WaitQueueOutcome[]> {
+    if (!fromTimer) {
+      // A fresh snapshot supersedes what this queue started since the last one.
+      this.startedSince.clear();
+    }
+    this.latest = issues;
     if (this.running) {
       this.trailing = issues;
       return this.running;
@@ -240,6 +262,7 @@ export class WaitQueue {
     const keys = new Map<string, string>();
     let holdReason: string | undefined;
     let asked = false;
+    let denied: { kind: 'headroom'; id: string; reason: string } | undefined;
     // bw-fuzw: slung behind open blockers. Not started, not reported (it would repeat on every snapshot), and it
     // takes no slot, so an unblocked bead behind it starts instead. Inherited blockers count too (bw-ukrn).
     // bw-yjdk.8: dispatched, unmerged work a queued bead is compared against; grows as this pass starts beads.
@@ -301,6 +324,14 @@ export class WaitQueue {
         }
         spend = decision.spend;
       }
+      // bw-szyr.2: one budget for starts, verify runs and reruns. Denied: nothing starts this pass, and the bead that
+      // would have gone next says why (the rows read it from the admission flag, nothing is written to the store).
+      const admitted = this.deps.admission?.tryBegin('start');
+      if (admitted && !admitted.ok) {
+        denied = { kind: 'headroom', id: issue.id, reason: admitted.message };
+        outcomes.push(denied);
+        break;
+      }
       let outcome: WaitQueueOutcome;
       try {
         const r = await this.deps.launcher.startQueued(issue.id);
@@ -310,8 +341,11 @@ export class WaitQueue {
         }
       } catch (e) {
         outcome = { kind: 'error', id: issue.id, message: e instanceof Error ? e.message : String(e) };
+      } finally {
+        admitted?.release();
       }
       if (outcome.kind === 'started') {
+        this.startedSince.add(issue.id);
         this.skips.delete(issue.id);
         dispatched.push(issue);
         startedAsRunning.push({ ...issue, labels: [LABEL_RUNNING] });
@@ -322,9 +356,22 @@ export class WaitQueue {
         }
       }
       outcomes.push(outcome);
+      if (this.deps.admission && outcome.kind === 'started') {
+        break; // one start per pass: the next waits for the recheck, which asks admission again
+      }
     }
     if (gate && !asked) {
       gate.clearAsk();
+    }
+    if (this.deps.admission) {
+      this.deps.admission.setWaiting(denied !== undefined);
+      if (denied === undefined) {
+        this.headroomReported = undefined;
+      }
+      // Beads still waiting with a free slot (denied, or one start taken): look again soon, whatever the store does.
+      if (denied !== undefined || (startedThisPass > 0 && remaining.length > 0 && running < max)) {
+        this.scheduleRecheck();
+      }
     }
     // Only a pass that left beads waiting (or had none) is repeatable from its inputs; a start, a hold, an ask or an
     // error depends on more than the digest covers (the launcher's fresh read, the clock, the capacity reading).
@@ -332,7 +379,14 @@ export class WaitQueue {
       this.lastDigest = digest;
     }
     for (const o of outcomes) {
-      if (o.kind === 'still-queued') {
+      if (o.kind === 'headroom') {
+        // Said once per reason: a long denial rechecked every couple of seconds is not a line per recheck.
+        const key = o.reason;
+        if (this.headroomReported === key) {
+          continue;
+        }
+        this.headroomReported = key;
+      } else if (o.kind === 'still-queued') {
         // bw-bqjf / bw-ayyu: the same still-queued line is not repeated on every pass.
         const key = keys.get(o.id) ?? o.reason;
         if (this.reported.get(o.id) === key) {
@@ -345,6 +399,28 @@ export class WaitQueue {
       this.deps.report?.(describe(o));
     }
     return outcomes;
+  }
+
+  /** One pending look at the newest snapshot (bw-szyr.2); never more than one, so a long queue schedules one timer, not hundreds. */
+  private scheduleRecheck(): void {
+    if (this.recheck !== undefined) {
+      return;
+    }
+    const fire = (): void => {
+      this.recheck = undefined;
+      // What this queue started since the snapshot was taken reads as running, so the same bead is not tried twice.
+      const adjusted = this.latest.map((i) => (this.startedSince.has(i.id) ? { ...i, labels: [LABEL_RUNNING] } : i));
+      void this.process(adjusted, true).catch(() => undefined);
+    };
+    this.recheck = this.deps.setTimer
+      ? this.deps.setTimer(fire, ADMISSION.recheckMs)
+      : (() => {
+          const t = setTimeout(fire, ADMISSION.recheckMs);
+          t.unref?.();
+          return t;
+        })();
+    // A timer seam that returns nothing still counts as scheduled until it fires.
+    this.recheck ??= true;
   }
 }
 
@@ -362,5 +438,7 @@ function describe(o: WaitQueueOutcome): string {
       return `${o.id}: held for capacity (${o.reason}); starts by itself after the reset.`;
     case 'asked':
       return `Wait queue asks: ${o.question}`;
+    case 'headroom':
+      return `${o.id}: still queued, waiting for headroom: ${o.reason}.`;
   }
 }

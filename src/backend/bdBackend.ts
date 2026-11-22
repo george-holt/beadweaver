@@ -7,6 +7,7 @@ import * as path from 'path';
 import { isJournalKey, reader, writer } from './journal';
 import { appendLocalEvent, isLocalEvent, readLocalEvents } from './localEvents';
 import { findMainRef } from './mainBranch';
+import { recordBdLatency } from '../metrics/bdLatency';
 import { classifyBdFailure } from './storageProfile';
 import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField, estimateOf } from './types';
 
@@ -939,8 +940,15 @@ export class BdBackend implements IssueBackend {
 }
 
 /** Real runner: spawns bd (via the shell on Windows, where bd is a .cmd shim). Rejects with the execFile error (code, stderr). */
-export const execBd: BdRunner = (args, cwd, stdin, env) =>
-  traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32' }, () => spawnBd(args, cwd, stdin, env));
+export const execBd: BdRunner = async (args, cwd, stdin, env) => {
+  const began = Date.now();
+  try {
+    return await traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32' }, () => spawnBd(args, cwd, stdin, env));
+  } finally {
+    // bw-szyr.2: admission reads the latest bd latencies (failed calls count: a failing slow store is a busy one).
+    recordBdLatency(Date.now() - began);
+  }
+};
 
 const spawnBd: BdRunner = (args, cwd, stdin, env) =>
   new Promise((resolve, reject) => {

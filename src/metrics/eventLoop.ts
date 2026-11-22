@@ -51,6 +51,8 @@ export interface EventLoopOptions {
   enabled: boolean;
   home: string;
   histogram?: DelayHistogram;
+  /** A second histogram for `recentLagMs` (bw-szyr.2); with an injected `histogram` and none here, `recentLagMs` is undefined. */
+  recentHistogram?: DelayHistogram;
   wall?: () => Date;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -65,10 +67,16 @@ export function eventLoopDir(home: string): string {
   return path.join(home, 'metrics', 'event-loop');
 }
 
-const toMs = (ns: number): number => Math.round((ns / 1e6) * 100) / 100;
+/** `recentLagMs` takes a new reading only over at least this many observations (10 ms resolution: about a second of loop time). */
+const MIN_RECENT = 50;
+
+const toMs =(ns: number): number => Math.round((ns / 1e6) * 100) / 100;
 
 export class EventLoopRecorder {
   private readonly histogram: DelayHistogram | undefined;
+  /** The short-window histogram `recentLagMs` reads (bw-szyr.2). */
+  private readonly recent: DelayHistogram | undefined;
+  private lastRecent: number | undefined;
   private readonly wall: () => Date;
   private readonly build: BuildIdentity | undefined;
   private timer: unknown;
@@ -78,6 +86,7 @@ export class EventLoopRecorder {
 
   constructor(private readonly opts: EventLoopOptions) {
     this.histogram = opts.enabled ? (opts.histogram ?? monitorEventLoopDelay({ resolution: 10 })) : undefined;
+    this.recent = opts.enabled ? (opts.recentHistogram ?? (opts.histogram ? undefined : monitorEventLoopDelay({ resolution: 10 }))) : undefined;
     this.wall = opts.wall ?? (() => new Date());
     this.build = opts.build ?? buildIdentity();
   }
@@ -89,6 +98,7 @@ export class EventLoopRecorder {
     }
     this.started = true;
     this.histogram.enable();
+    this.recent?.enable();
     const tick = (): void => {
       this.sample();
       this.timer = set(tick);
@@ -131,6 +141,23 @@ export class EventLoopRecorder {
     return sample;
   }
 
+  /**
+   * The event-loop delay p99 (ms) since the last call, for admission (bw-szyr.2): a short window of its own, so the
+   * five-minute samples above are untouched. Fewer than `MIN_RECENT` observations since the last call (it was asked
+   * moments ago) repeats the last answer; none ever, or a disabled recorder, is undefined (admission then admits).
+   */
+  recentLagMs(): number | undefined {
+    const h = this.recent;
+    if (!h || !this.started) {
+      return undefined;
+    }
+    if (h.count >= MIN_RECENT) {
+      this.lastRecent = toMs(h.percentile(99));
+      h.reset();
+    }
+    return this.lastRecent;
+  }
+
   /** Takes the final sample and stops the monitor. Resolves once the write is done (or failed). */
   async stop(): Promise<void> {
     if (this.histogram && this.started) {
@@ -138,6 +165,7 @@ export class EventLoopRecorder {
       this.started = false;
       (this.opts.clearTimer ?? ((t) => clearTimeout(t as NodeJS.Timeout)))(this.timer);
       this.histogram.disable();
+      this.recent?.disable();
     }
     await this.flush();
   }

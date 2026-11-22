@@ -42,6 +42,7 @@ import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutco
 import type { CatchUp, LandedPass } from './landedRef';
 import type { QueueRerun } from '../settings/projectSettings';
 import { humanAfterDecisionOf } from '../gates/mergeDecision';
+import type { AdmissionPort } from './admission';
 import { afterMergeCriteriaOf, checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
@@ -306,6 +307,11 @@ export interface MergeQueueDeps {
    * Absent: each gate command queues for its own slot, as before.
    */
   acquireSlot?(): Promise<HeldSlot>;
+  /**
+   * The shared admission budget (bw-szyr.2): every re-verify the queue runs waits here first, so it never begins while
+   * a session start is in progress or the cockpit is lagging, and the wait queue starts nothing while it runs. Absent: no gate.
+   */
+  admission?: Pick<AdmissionPort, 'acquire'>;
 }
 
 /** What `recordSkippedRun` is told (bw-unfy.1): the bead whose rerun was skipped, the commands it would have run, and why. */
@@ -1020,19 +1026,27 @@ export class MergeQueue {
     if (plan.mode === 'never') {
       ws.declareUntested?.(LANDED_UNTESTED);
     }
-    const check = async () =>
-      withOverride(
-        await checkBead(issue, ws, {
-          commands: this.deps.commands,
-          commandPaths: this.deps.commandPaths,
-          events: this.deps.events,
-          skipRerun: overridden.includes('rerun'),
-          ...(reuse ? { reuseVerifiedTree: reuse } : {}),
-          ...(plan.mode === 'never' ? { skipRerunBecause: LANDED_UNTESTED } : {}),
-          ...(plan.note ? { rerunNote: plan.note } : {}),
-        }),
-        overridden,
-      );
+    // bw-szyr.2: the check (a full compile and test run) draws from the same budget as session starts; it waits for
+    // headroom rather than failing, and always gives the budget back.
+    const check = async () => {
+      const release = await this.deps.admission?.acquire('rerun');
+      try {
+        return withOverride(
+          await checkBead(issue, ws, {
+            commands: this.deps.commands,
+            commandPaths: this.deps.commandPaths,
+            events: this.deps.events,
+            skipRerun: overridden.includes('rerun'),
+            ...(reuse ? { reuseVerifiedTree: reuse } : {}),
+            ...(plan.mode === 'never' ? { skipRerunBecause: LANDED_UNTESTED } : {}),
+            ...(plan.note ? { rerunNote: plan.note } : {}),
+          }),
+          overridden,
+        );
+      } finally {
+        release?.();
+      }
+    };
     let result = await check();
     // bw-yjdk.3: a rerun the verify timeout killed says nothing about the bead; run it once more before anyone is blamed.
     if (!result.passed && isTimedOutRerun(result.checks.filter((c) => !c.ok))) {

@@ -1113,6 +1113,15 @@ users enough that list price should lead.
 **Applies to.** kit/commands/plan-epic.md, kit/commands/bead.md, kit/hooks/bd-create-guard.js, the Merge decision screen.
 **Revisit if.** Acceptance criteria get a structured field (claim and check stored separately) instead of one text blob.
 
+## Accuracy over precision: the cockpit may lag but never lies and never blocks (2026-11-22, bw-szyr)
+
+**Rule.** Anything waiting on the user shows within seconds; everything else may lag up to a minute and updates on events, not per-bead polls. Enqueue is one write. Starts are adaptive only, against measured headroom, with no fixed rhythm. Session starts, verify runs and merge reruns draw from one shared budget (`src/dispatch/admission.ts`).
+**Why.** Slinging 11 beads (bw-jmuy, 2026-11-21) froze the cockpit for 264 s, 101 s and 112 s in a row, because starts, verify runs and reruns each ran on their own timing and coincided. An agent would otherwise add a poll to make a display more current, or let the merge queue run independently of starts.
+**Rejected.** A fixed delay between starts (it wastes an idle machine and still collides with a rerun); a per-bead poll to keep rows current; letting the merge queue time its own reruns.
+**Kind.** outside constraint
+**Applies to.** src/dispatch/admission.ts, src/dispatch/waitQueue.ts, src/dispatch/mergeQueue.ts, src/dispatch/store.ts, docs/design/runtime-performance.md.
+**Revisit if.** Headroom measured on a real machine shows the thresholds (docs/design/runtime-performance.md "Admission") gate too often on a healthy host or too little on a lagging one.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

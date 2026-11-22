@@ -269,6 +269,8 @@ export interface DispatchSnapshot {
    * lands and it moves on -- the spurious notification this fixes. Absent means none in flight.
    */
   verifyInFlight?: ReadonlySet<string>;
+  /** Admission is holding session starts back (bw-szyr.2): a queued bead with a free slot reads "waiting for headroom". Absent: no. */
+  headroomWait?: boolean;
   /**
    * The session activity tail (bw-jzjz.1), keyed by bead id, from `SessionActivityWatcher.snapshot()`:
    * the latest tool call and last-output time read from a live dispatched bead's own transcript.
@@ -1269,7 +1271,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 
   const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
   const poolHolders = poolOccupancy(issues).holders; // bw-ayyu: who holds each plan pool, from the snapshot
-  const waitCtx = waitReasonContext(issues, snapshot.liveSessions, prefs.cap, prefs.pools ?? {});
+  const waitCtx = waitReasonContext(issues, snapshot.liveSessions, prefs.cap, prefs.pools ?? {}, snapshot.headroomWait === true);
   // bw-1wr.14 (WSJF): epics with a child running or ready to merge, and the merged beads the measured size default reads.
   const inflightEpics = new Set<string>();
   for (const i of open) {
@@ -1704,6 +1706,9 @@ export function waitingFor(
     return Number.isNaN(at.getTime())
       ? label
       : `${label}, resets ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  }
+  if (reason === 'headroom') {
+    return 'headroom (the cockpit is busy)';
   }
   if (reason === undefined || reason === 'sessions' || reason === 'blocked') {
     return `a session slot${slots ? ` (${slots.inUse} of ${slots.max} in use)` : ''}`;

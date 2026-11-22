@@ -8,7 +8,7 @@ import type { Issue } from '../backend/types';
 import { fullPool, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import { slotsUsed } from './slots';
-import { budgetFromWaitReason, META_DISPATCH_WAIT_REASON, poolFromWaitReason, waitReasonPool, WAIT_REASON_BLOCKED, WAIT_REASON_SESSIONS } from './conventions';
+import { budgetFromWaitReason, META_DISPATCH_WAIT_REASON, poolFromWaitReason, waitReasonPool, WAIT_REASON_BLOCKED, WAIT_REASON_HEADROOM, WAIT_REASON_SESSIONS } from './conventions';
 
 /** What the derivation reads, computed once per snapshot. */
 export interface WaitReasonContext {
@@ -19,10 +19,12 @@ export interface WaitReasonContext {
   slotsUsed: number;
   poolSizes: Readonly<Record<string, number>>;
   occupancy: ReturnType<typeof poolOccupancy>;
+  /** Admission is holding starts back (bw-szyr.2, `Admission.isWaiting`): queued beads with a free slot wait for headroom. */
+  headroomWait: boolean;
 }
 
-export function waitReasonContext(issues: readonly Issue[], live: ReadonlySet<string>, max: number, poolSizes: Readonly<Record<string, number>> = {}): WaitReasonContext {
-  return { issues, max, slotsUsed: slotsUsed(issues, live), poolSizes, occupancy: poolOccupancy(issues) };
+export function waitReasonContext(issues: readonly Issue[], live: ReadonlySet<string>, max: number, poolSizes: Readonly<Record<string, number>> = {}, headroomWait = false): WaitReasonContext {
+  return { issues, max, slotsUsed: slotsUsed(issues, live), poolSizes, occupancy: poolOccupancy(issues), headroomWait };
 }
 
 /**
@@ -46,6 +48,10 @@ export function deriveWaitReason(issue: Issue, ctx: WaitReasonContext): string |
   }
   if (ctx.slotsUsed >= ctx.max) {
     return WAIT_REASON_SESSIONS;
+  }
+  // A free slot and a pool with room, yet nothing starts: admission is waiting for headroom (a stored overlap reason still wins below).
+  if (ctx.headroomWait && (stored === undefined || stored === WAIT_REASON_SESSIONS || stored === WAIT_REASON_BLOCKED)) {
+    return WAIT_REASON_HEADROOM;
   }
   // A stored `blocked`/`sessions` the snapshot no longer backs reads the same as no reason (waitingFor): "a session slot".
   const storedPool = poolFromWaitReason(stored);
