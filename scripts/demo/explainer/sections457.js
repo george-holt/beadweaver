@@ -28,7 +28,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const { seedExplainer, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, SESSION_CAP } = require('./seed.js');
+const { seedExplainer, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, LANDED_BEAD, SESSION_CAP } = require('./seed.js');
 const { DALE_STORE } = require('../dale/seed.js');
 const s3 = require('../dale/section3.js');
 const { validateClicks } = require('../shared/cursor/clicks.js');
@@ -74,7 +74,7 @@ const CUES = {
   },
   aware: {
     working: 'Working,', // the Now tab's Working column
-    done: 'done,', // its Done column: the seed's landed bead with its unblocked line (bw-jewa)
+    done: 'done,', // its Done column: the seed's landed bead, alone (bw-jewa, bw-rzbq)
     waiting: 'waiting for you', // its Needs You column
   },
   ask: {
@@ -247,6 +247,7 @@ async function runSections457(argv) {
       BW_EXPLAINER_MERGE_BEAD: MERGE_BEAD,
       BW_EXPLAINER_BLOCKED_BEAD: BLOCKED_BEAD,
       BW_EXPLAINER_THIRD_ROOT: THIRD_ROOT,
+      BW_EXPLAINER_LANDED_BEAD: LANDED_BEAD,
       BW_EXPLAINER_README_BEAD: README_BEAD,
       BW_EXPLAINER_ANSWER: s3.ANSWER,
       BW_EXPLAINER_ANSWER_KEY: answerKey(),

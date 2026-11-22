@@ -71,6 +71,7 @@ const ASK = process.env.BW_EXPLAINER_ASK_BEAD ?? '';
 const MERGE = process.env.BW_EXPLAINER_MERGE_BEAD ?? '';
 const BLOCKED = process.env.BW_EXPLAINER_BLOCKED_BEAD ?? '';
 const THIRD = process.env.BW_EXPLAINER_THIRD_ROOT ?? '';
+const LANDED = process.env.BW_EXPLAINER_LANDED_BEAD ?? '';
 /** Seconds the Sling beat's footage ran past its hold in takes 3 to 5 (bw-kcmp): 1.3 s, 1.5 s, 1.4 s on top of the narration's tail. */
 const SLING_OVERSHOOT_S = 1.5;
 const README = process.env.BW_EXPLAINER_README_BEAD ?? '';
@@ -244,9 +245,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await vscode.commands.executeCommand('beadweaver.openDispatch'); // setup: before the capture starts
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`);
-    // Four Ready: the epic's three roots plus the one open bead the landed spec bead freed (seed.js, bw-jewa).
-    await until("the ledger bar with four Ready", async () => /\b4 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
+    // Three Ready: the epic's three roots, and no bead outside the epic is open (seed.js, bw-rzbq).
+    await until("the ledger bar with three Ready", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
     evidence.barBefore = await bar();
+    assert.match(evidence.barBefore as string, /\b3 ready, 5 blocked\b/, 'before launch the bar reads 3 Ready and 5 Blocked');
     evidence.sidebar = await layoutSidebar();
     await sleep(1500);
 
@@ -276,6 +278,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await until('the Dependencies graph drawn', async () => (await Promise.all([ASK, MERGE, THIRD, BLOCKED, README].map((id) => inDispatchPanel<string | null>(cardText(id))))).every((t) => t !== null), 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; ${await inDispatchPanel<number>(DRAWN_BEADS)} cards drawn: ${await inDispatchPanel<string>(`[...document.querySelectorAll('.dep-canvas button[data-id]')].map((b) => b.getAttribute('data-id')).join(', ')`)}`);
     });
+    // The eight pieces and nothing else: no "Other" group for a bead outside the epic (bw-rzbq).
+    evidence.launchGraphBeads = await inDispatchPanel<string>(`[...document.querySelectorAll('.dep-canvas button[data-id]')].map((b) => b.getAttribute('data-id')).sort().join(',')`);
+    assert.strictEqual(evidence.launchGraphBeads, [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${EPIC}.${n}`).sort().join(','), 'the Dependencies graph holds the eight pieces');
+    assert.strictEqual(await inDispatchPanel<boolean>(`![...document.querySelectorAll('body *')].some((e) => e.children.length === 0 && (e.textContent ?? '').trim() === 'Other')`), true, 'no "Other" group on the graph');
     evidence.launchGraphScale = await inDispatchPanel<number>(FIT_GRAPH);
     const cardsBefore = await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id))));
     // At least one agent begins on screen: its card's state word changes.
@@ -301,6 +307,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });
     evidence.barSlung = await bar();
+    assert.match(evidence.barSlung as string, /\b3 system working\b/i, 'on "Three pieces start" the bar reads 3 System working');
     // Each session runs in a terminal of its own, created hidden (bw-eptd.2): none is shown and the panel stays closed.
     const shown = vscode.window.terminals.filter((t) => (t.creationOptions as vscode.TerminalOptions).hideFromUser !== true).map((t) => t.name);
     assert.deepStrictEqual(shown, [], 'no terminal opens: sessions run hidden');
@@ -366,7 +373,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     clicks.mark('aware');
     b = beat('aware');
     const doneText = await inDispatchPanel<string>(`${nowColumn('Done')}.innerText`);
-    assert.match(doneText, /unblocked/, `Done holds a landed bead with its unblocked line:\n${doneText}`);
+    assert.match(doneText, new RegExp(`\\b${LANDED}\\b`), `Done holds the landed spec bead:\n${doneText}`);
+    assert.doesNotMatch(doneText, /unblocked|demo-outline/, `Done shows the landed bead alone:\n${doneText}`);
     evidence.nowDone = doneText;
     await b.cue('working');
     evidence.awareWorking = await lightColumn('Working');
