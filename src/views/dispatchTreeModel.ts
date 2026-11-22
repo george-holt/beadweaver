@@ -32,6 +32,7 @@ import {
 } from '../dispatch/model/dispatch';
 import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
 import { budgetFromWaitReason } from '../dispatch/conventions';
+import { foldQueue, foldRowId, foldRowLabel, QueueFoldRow } from './queueFold';
 import { PendingActionEntry, pendingLabel } from '../dispatch/pendingActions';
 import { DEFAULT_LANDED_WINDOW_MS, LandedBead } from '../dispatch/model/landed';
 
@@ -86,7 +87,12 @@ export interface BeadNode extends Partial<Icon> {
   whyBar?: WhyBar;
   /** Set on a row built under a "Waiting on" / "Unblocks" header (`dependencyNodes`), so its tree id differs from the same bead's own row. */
   inDependencyGroup?: true;
+  /** Set on a Working fold row (bw-szyr.5), which stands for many queued beads rather than one: the epic they share (undefined: none). */
+  fold?: { epicId: string | undefined };
 }
+
+/** A fold row's contextValue: no bead verb applies to it, so package.json's `viewItem` clauses leave it alone. */
+export const FOLD_ROW_CONTEXT = 'queue.fold';
 
 /**
  * The Active Beads tree's id for a bead row (bw-xcza): the bead id plus where the row sits, never its state. A tree
@@ -260,13 +266,32 @@ export function workingNode(model: DispatchModel, pending?: PendingView, activeB
   const step = (i: DispatchItem): number => WORKING_ORDER.indexOf(i.state === 'parked' ? 'parked' : activeNodeOf(i) ?? 'parked');
   const inWorking = (i: DispatchItem): boolean => (activeBeads ? activeBeadsGroupOf(i) : visibleGroupOf(i)) === 'working';
   const items = model.items.filter(inWorking).sort((a, b) => step(a) - step(b));
+  // bw-szyr.5: the conveyor. Queued beads fold per epic at the top, the next starters follow (next starter lowest),
+  // then the rest in lifecycle order. `foldQueue` is the one function the Dispatch panel's queue list reads too.
+  const queued = items.filter((i) => i.state === 'queued');
+  const { folds, shown } = foldQueue(queued);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const ahead = [...folds.map((f) => foldNode(f)), ...shown.map((q) => activeBeadNode(byId.get(q.id)!, pending))];
   return {
     kind: 'activeBeadsGroup',
     id: 'active.working',
     group: 'working',
     label: `${VISIBLE_GROUP_LABEL.working} (${items.length})`,
     icon: VISIBLE_GROUP_ICON.working,
-    children: items.map((i) => activeBeadNode(i, pending)),
+    children: [...ahead, ...items.filter((i) => i.state !== 'queued').map((i) => activeBeadNode(i, pending))],
+  };
+}
+
+/** `QueueFoldRow` as a plain leaf row (bw-szyr.5): "bw-jmuy: 9 more queued"; clicking it opens the epic's queue in the Dispatch panel. */
+function foldNode(f: QueueFoldRow): BeadNode {
+  return {
+    id: foldRowId(f.epicId),
+    label: foldRowLabel(f),
+    description: '',
+    tooltip: `${foldRowLabel(f)}\nClick to open the queue in the Dispatch panel.`,
+    contextValue: FOLD_ROW_CONTEXT,
+    icon: 'layers',
+    fold: { epicId: f.epicId },
   };
 }
 

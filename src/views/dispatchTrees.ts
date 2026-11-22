@@ -365,6 +365,9 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     item.iconPath = new vscode.ThemeIcon(node.icon ?? 'circle-outline', node.color ? new vscode.ThemeColor(node.color) : undefined);
     if ('ask' in node) {
       item.command = { command: 'beadweaver.answerAsk', title: 'Answer', arguments: [node.ask.beadId, node.ask.toolUseId] };
+    } else if (node.fold) {
+      // bw-szyr.5: a fold row opens its epic's queue in the Dispatch panel.
+      item.command = { command: SHOW_QUEUE_COMMAND, title: 'Show queue', arguments: [node.fold.epicId ?? null] };
     } else if (node.contextValue.startsWith('needsyou.session-waiting')) {
       // bw-jpbr: a session waiting at its prompt (or stopped, which wears the same verbs) has one useful action.
       item.command = { command: 'beadweaver.showSessionBead', title: 'Show Session', arguments: [node.id] };
@@ -390,7 +393,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     const rows = activeBeadsNeedsYouRows(model, this.asks?.pending(), this.pending, this.friction?.(), this.capacityAsk?.(), this.launchRows?.());
     const needsYou: NeedsYouGroupNode = { kind: 'needsYouGroup', id: 'active.needsYou', label: `${ACTIVE_BEADS_GROUP_LABEL.needsYou} (${rows.length})`, children: rows };
     const working = workingNode(model, this.pending, true);
-    const groups: ActiveBeadsGroup[] = [{ ...working, label: `${ACTIVE_BEADS_GROUP_LABEL.working} (${working.children.length})` }, needsYou, doneNode(model, this.pending)];
+    // bw-szyr.5: Working's count is every bead in it, folded ones included, not the number of rows.
+    const groups: ActiveBeadsGroup[] = [working, needsYou, doneNode(model, this.pending)];
     this.groups = groups;
     return groups;
   }
@@ -403,6 +407,15 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       return undefined;
     }
     return this.groups.find((g) => (g.children as readonly BeadNode[]).includes(node));
+  }
+
+  /** The lowest row of Working (bw-szyr.5): where the conveyor is "now". The last node handed to the tree, so `reveal` finds it. */
+  lowestWorking(): BeadNode | undefined {
+    if (this.groups.length === 0) {
+      this.getChildren();
+    }
+    const working = this.groups.find((g) => g.id === 'active.working');
+    return working ? (working.children as readonly BeadNode[])[working.children.length - 1] : undefined;
   }
 
   /** The node for `id` in the current list, if this tree shows it (the first match, in group order). */
@@ -419,6 +432,59 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   dispose(): void {
     this.subscription.dispose();
     this.changed.dispose();
+  }
+}
+
+/** A fold row's command (bw-szyr.5): opens the Dispatch panel on that epic's queue; the argument is the epic id, or null for "No epic". */
+export const SHOW_QUEUE_COMMAND = 'beadweaver.showQueue';
+
+/** Brings Active Beads back to the bottom of Working (bw-szyr.5). */
+export const JUMP_TO_NOW_COMMAND = 'beadweaver.jumpToNow';
+
+/** The slice of a `vscode.TreeView` the conveyor's reveal needs, so a test can pass a spy. */
+export interface RevealableView {
+  readonly visible: boolean;
+  reveal(element: BeadNode, options?: { select?: boolean; focus?: boolean; expand?: boolean | number }): Thenable<void>;
+}
+
+/**
+ * The Active Beads pane opens scrolled to the bottom of Working with nothing selected (bw-szyr.5): `onShown` reveals the
+ * lowest Working row, once, the first time the view is visible with such a row; a later refresh never calls `reveal`
+ * again, so the user's scroll position is never taken back. `jumpToNow` is the explicit way back.
+ */
+export class WorkingReveal {
+  private done = false;
+
+  constructor(
+    private readonly view: RevealableView,
+    private readonly provider: Pick<ActiveBeadsTreeProvider, 'lowestWorking'>,
+  ) {}
+
+  /** Call on each model change and each visibility change; acts only the first time there is something to reveal. */
+  async onShown(): Promise<void> {
+    if (this.done || !this.view.visible) {
+      return;
+    }
+    const lowest = this.provider.lowestWorking();
+    if (lowest) {
+      this.done = true;
+      await this.reveal(lowest);
+    }
+  }
+
+  async jumpToNow(): Promise<void> {
+    const lowest = this.provider.lowestWorking();
+    if (lowest) {
+      await this.reveal(lowest);
+    }
+  }
+
+  private async reveal(node: BeadNode): Promise<void> {
+    try {
+      await this.view.reveal(node, { select: false, focus: false });
+    } catch {
+      // The tree changed under the reveal; the user's place is theirs, so there is nothing to retry.
+    }
   }
 }
 

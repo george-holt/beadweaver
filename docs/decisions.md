@@ -890,9 +890,17 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** kit (process component).
 **Revisit if.** The user wants the same protection in projects that don't run the Beadweaver kit, or wants this extracted into a standalone reusable hook package.
 
-## Attention hierarchy: two bead trees, Active Beads and All Issues (2026-10-17, bw-fvas; amended 2026-10-19, bw-nzzt.1; amended 2026-10-22, bw-kbyk; amended 2026-10-24, bw-nzzt.6; amended 2026-10-30, bw-hbeg)
+## Attention hierarchy: two bead trees, Active Beads and All Issues (2026-10-17, bw-fvas; amended 2026-10-19, bw-nzzt.1; amended 2026-10-22, bw-kbyk; amended 2026-10-24, bw-nzzt.6; amended 2026-10-30, bw-hbeg; amended 2026-11-21, bw-szyr.5)
 
 *Flagged for human review (the bw-hbeg amendment).*
+
+**Amended (2026-11-21, bw-szyr.5; user decision, text landed as written in epic bw-szyr).** Working reads top to
+bottom as a conveyor belt (lifecycle order, bw-eptd.7 stands): with a long queue, one plain leaf row per epic at the
+top ("bw-jmuy: 9 more queued"), then the next few to start with the next starter lowest, directly above the first
+running row; the pane opens scrolled to the bottom of Working (once, never on a refresh); the full ordered queue,
+with wait reasons, lives in the Dispatch panel, grouped by epic. Three flat groups and no sub-groups (bw-hbeg) stand.
+**Why.** With hundreds of queued beads the running sessions sat under hundreds of rows and the header read "Working
+(503)"; the user's own sessions are the end of the belt, so that is where the pane opens.
 
 **Rule.** *(bw-hbeg, superseding the seven nodes, the first-move sub-groups and Landed's name below.)* Active
 Beads is three flat groups — **Working (n)**, **Needs You (n)**, **Done (…)** — always shown (an empty one "(0)",

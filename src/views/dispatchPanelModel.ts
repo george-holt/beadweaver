@@ -27,6 +27,7 @@ import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
 import { ResolvedBead, findBeadMentions, resolveBead } from './beadMentions';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
 import { LanesView, buildLanesView } from './dispatchGraphModel';
+import { QueueList, queueList } from './queueFold';
 import { MatrixView, buildMatrixView } from './matrixModel';
 import { FocusView, buildFocusView } from './focusModel';
 import { MinimapView, buildMinimapView } from './minimapModel';
@@ -448,6 +449,8 @@ export interface DispatchView {
    * you, Working and Done (bw-eptd.7, the same three groups as the sidebar's Active Beads pane); the Up
    * next strip reuses `planner` above. */
   nowView: NowView;
+  /** Every queued bead, grouped by epic with its wait reason (bw-szyr.5): the queue list a sidebar fold row opens; `queueFold.ts` is the fold the sidebar reads too. */
+  queue: QueueList;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
   selected?: BeadColumn;
@@ -473,6 +476,8 @@ export type HostMessage =
   | { type: 'peek'; id: string }
   | ({ type: 'spotlight' } & SpotlightRequest)
   | { type: 'reveal'; id: string }
+  // bw-szyr.5: a sidebar fold row opened this epic's queue (undefined: the queued beads with no epic, or every group).
+  | { type: 'showQueue'; epicId?: string }
   // bw-1wr.12: the tab the page had before a reload, sent once before the first model.
   | { type: 'restoreView'; tab: DispatchTab }
   | SlingProgressMessage
@@ -808,6 +813,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       valve: held.map((h): ValveEntry => ({ id: h.id, title: h.title, state: h.state, frees: items.get(h.id)!.opens.length })).sort((a, b) => b.frees - a.frees),
     },
     nowView,
+    queue: queueList(model.items, new Map(model.epics.map((e) => [e.id, e.title]))),
     ids: model.items.map((i) => i.id),
     selected: selectedId === undefined ? undefined : column(items.get(selectedId), items, rankOf, model),
   };

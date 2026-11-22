@@ -125,6 +125,11 @@ export class DispatchPanel {
     this.nudge({ type: 'reveal', id });
   }
 
+  /** Open the queue list on the Now tab (bw-szyr.5): `epicId` narrows it to that epic's group; none shows every group. Starts scrolled to the bottom. */
+  showQueue(epicId?: string): void {
+    this.nudge({ type: 'showQueue', ...(epicId !== undefined ? { epicId } : {}) });
+  }
+
   /** Switch the page's centre view (and to the Dispatch tab); `showGraph` is the graph's own older case. */
   showCentre(centre: Centre): void {
     this.nudge({ type: 'showCentre', centre });

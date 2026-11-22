@@ -446,6 +446,15 @@
         "title": "Beadweaver: Show Dispatch Graph (internal)"
       },
       {
+        "command": "beadweaver.showQueue",
+        "title": "Beadweaver: Show Queue (internal)"
+      },
+      {
+        "command": "beadweaver.jumpToNow",
+        "title": "Beadweaver: Jump to Now",
+        "icon": "$(arrow-down)"
+      },
+      {
         "command": "beadweaver.projectSettings",
         "title": "Beadweaver: Open Project Settings"
       },
@@ -935,9 +944,18 @@
         {
           "command": "beadweaver.showDispatchGraph",
           "when": "false"
+        },
+        {
+          "command": "beadweaver.showQueue",
+          "when": "false"
         }
       ],
       "view/title": [
+        {
+          "command": "beadweaver.jumpToNow",
+          "when": "view == beadweaver.activeBeads",
+          "group": "navigation@5"
+        },
         {
           "command": "beadweaver.showBead",
           "when": "view =~ /^beadweaver\\./",

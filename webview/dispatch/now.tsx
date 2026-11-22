@@ -6,6 +6,8 @@ import { Card } from './graph';
 import type { NowLandedBead, NowNeighbour, NowNeighbourhood, NowView } from '../../src/views/nowModel';
 import { isPending } from '../../src/views/pendingSling';
 import type { FailureMap, PendingMap } from '../../src/views/pendingSling';
+import type { QueueList } from '../../src/views/queueFold';
+import { QueueRequest, QueueSection } from './queue';
 import './now.css';
 
 /** What a card needs to select its bead and, once selected, show its one hop (bw-vkgh.3). */
@@ -108,7 +110,7 @@ function NeedsYouColumn({ rows, ...actions }: { rows: readonly (NeedsYouChild | 
 }
 
 /** Working (bw-eptd.7): the system's move, each row naming its own state. */
-function WorkingColumn({ group, ...actions }: { group: ActiveBeadsGroupNode } & RowActions) {
+function WorkingColumn({ group, onShowQueue, ...actions }: { group: ActiveBeadsGroupNode; onShowQueue: (epicId: string | undefined) => void } & RowActions) {
   return (
     <section class="now-col now-inflight" aria-label="Working">
       <h3>Working</h3>
@@ -116,9 +118,18 @@ function WorkingColumn({ group, ...actions }: { group: ActiveBeadsGroupNode } & 
         <p class="now-empty">Nothing is being worked on right now.</p>
       ) : (
         <ul>
-          {group.children.map((c) => (
-            <Row key={c.id} cardKey={c.id} {...actions} />
-          ))}
+          {group.children.map((c) =>
+            // bw-szyr.5: a fold row stands for many queued beads, one plain row per epic; it opens that epic's queue list.
+            c.fold ? (
+              <li key={c.id}>
+                <button class="now-fold secondary" title={c.tooltip} onClick={() => onShowQueue(c.fold!.epicId)}>
+                  {c.label}
+                </button>
+              </li>
+            ) : (
+              <Row key={c.id} cardKey={c.id} {...actions} />
+            ),
+          )}
         </ul>
       )}
     </section>
@@ -214,6 +225,10 @@ export function NowTab({
   onOpenPlanner,
   pending,
   failures,
+  queue,
+  queueRequest,
+  onShowQueue,
+  onCloseQueue,
 }: {
   nowView: NowView;
   upNext: readonly Candidate[];
@@ -224,13 +239,19 @@ export function NowTab({
   onOpenPlanner: () => void;
   pending: PendingMap;
   failures: FailureMap;
+  /** The panel's queue list (bw-szyr.5) and the request to show it (set by a sidebar fold row or a Working fold row here). */
+  queue: QueueList;
+  queueRequest: QueueRequest | undefined;
+  onShowQueue: (epicId: string | undefined) => void;
+  onCloseQueue: () => void;
 }) {
   const shared: RowActions = { onSelect, onPeek, onShowInGraph, hop: nowView.selected, cards: nowView.cards, now: Date.now() };
   return (
     <div class="now-page">
+      {queueRequest && <QueueSection queue={queue} request={queueRequest} onSelect={onSelect} onClose={onCloseQueue} />}
       <div class="now-cols">
         <NeedsYouColumn rows={nowView.needsYou} {...shared} />
-        <WorkingColumn group={nowView.working} {...shared} />
+        <WorkingColumn group={nowView.working} onShowQueue={onShowQueue} {...shared} />
         <DoneColumn landed={nowView.done} cleanups={nowView.cleanups} {...shared} />
       </div>
       <UpNextStrip candidates={upNext} onSling={onSling} onOpenPlanner={onOpenPlanner} pending={pending} failures={failures} />

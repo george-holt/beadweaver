@@ -143,7 +143,7 @@ import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthC
 import { configuredRepositoryPath, initializeBeadsStealth, isStealth, originUrlOf, outsideStoreDir, repoMode, beadsTracked, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
-import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
+import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
@@ -2062,6 +2062,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const treeModelContent = () => stateDigestFor(treeModelReader(() => store.model, pendingActions));
   const activeBeadsObserved = new LatencyTreeProvider<Parameters<typeof activeBeadsProvider.getTreeItem>[0], vscode.TreeItem>(activeBeadsProvider, actionLatency, 'activeBeads', treeRowDigest(() => store.model, pendingActions), treeModelContent);
   const activeBeadsView = vscode.window.createTreeView<Parameters<typeof activeBeadsProvider.getTreeItem>[0]>(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsObserved });
+  // bw-szyr.5: the pane opens at the bottom of Working, once (a refresh never moves it); Jump to now brings it back.
+  const workingReveal = new WorkingReveal(activeBeadsView, activeBeadsProvider);
+  context.subscriptions.push(activeBeadsView.onDidChangeVisibility(() => void workingReveal.onShown()), store.onDidChange(() => void workingReveal.onShown()));
   const epicsProvider = epicsTree(store, pendingActions, context.workspaceState, cityAsks);
   const epicsObserved = new LatencyTreeProvider<Parameters<typeof epicsProvider.getTreeItem>[0], vscode.TreeItem>(epicsProvider, actionLatency, 'epics', treeRowDigest(() => store.model, pendingActions), treeModelContent);
   const epicsView = vscode.window.createTreeView<Parameters<typeof epicsProvider.getTreeItem>[0]>(EPICS_VIEW_ID, { treeDataProvider: epicsObserved });
@@ -2466,6 +2469,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     registerTimed('beadweaver.openIssuesList', openIssuesList),
     registerTimed('beadweaver.browseLabels', browseLabels),
     registerTimed('beadweaver.openDispatch', openDispatch),
+    // A Working fold row (bw-szyr.5): the epic id, or null for the queued beads with no epic; never in the command palette.
+    registerTimed(SHOW_QUEUE_COMMAND, (epicId?: string | null) => openDispatch().showQueue(typeof epicId === 'string' ? epicId : undefined)),
+    registerTimed(JUMP_TO_NOW_COMMAND, () => workingReveal.jumpToNow()),
     registerTimed('beadweaver.openPlanning', openPlanning),
     registerTimed('beadweaver.openPlanner', openPlanner),
     // The Planning panel's "clicking an epic opens Dispatch on the graph" (bw-1wr.2); never in the command palette.

@@ -649,6 +649,28 @@ whether empty or not, so expansion and selection survive 0 → n → 0.
 | **Needs You** (a `session-stopped` session also records a `needs-input` wait on its went-quiet event, so metrics count it as waiting on the human, bw-tmyy) | awaiting-merge, needs-input, session-waiting, session-stopped, pending asks, failed (+ blocked), over-spend, billing-mismatch (a running session billed differently from what the plan probe says now, bw-stxq.1), merged-unverified, session-lost, ended-no-handoff, session-dead, runner-offline, the guard-friction row; gate-label and label-conflict beads; cleanup-pending the reconciler cannot retry |
 | **Done** | closed within the landed window; cleanup-pending the reconciler will retry itself (warning icon, Retry cleanup) |
 
+**Built (bw-szyr.5): Working reads as a conveyor belt.** Working's rows read top to bottom, lower meaning further along,
+so with hundreds queued the running sessions are not buried. [`queueFold.ts`](../../src/views/queueFold.ts)'s
+`foldQueue` is the one function both surfaces read. *Start order* is the wait queue's own: the longest-queued bead first
+(`queuedAgeMs`, from `dispatch_sling`), ties by id. With more than `QUEUE_NEXT_SHOWN` (3) queued, the rest fold into
+**one plain leaf row per epic** at the top — "bw-jmuy: 9 more queued", "No epic: 9 more queued" for beads with no epic,
+the epic starting soonest lowest — then the next three starters as ordinary rows with **the next starter lowest**, directly
+above the first running row, then running, verifying, merging and parked as before (bw-eptd.7). No row gains an expand
+arrow and there are no sub-groups (`BeadNode.fold` marks a fold row; its `contextValue` is `queue.fold`, so no bead verb
+applies). The group header still counts every bead, folded ones included ("Working (503)"). The Now tab's Working column
+reads the same `workingNode`, so it folds the same way and draws the fold row as a plain button.
+- **Opens at the bottom.** `WorkingReveal` ([dispatchTrees.ts](../../src/views/dispatchTrees.ts)) reveals the lowest
+  Working row with `select: false, focus: false`, **once**, the first time the pane is visible with such a row; a later
+  refresh never reveals again, so the user's scroll position is never taken back. The `Beadweaver: Jump to Now` button
+  (`beadweaver.jumpToNow`, the pane's title bar) reveals it again on request.
+- **The queue list.** Clicking a fold row runs `beadweaver.showQueue` (internal; the epic id, or null for "No epic"),
+  which opens the Dispatch panel's Now tab on `DispatchView.queue` (`queueList`): every queued bead grouped by epic, each
+  row with its start position (`#1` starts first), title and wait reason (`waitingFor`: "a session slot", "bw-x to land",
+  ...), laid out like the belt — the group holding the next starter, and that starter, lowest — in a box that opens
+  scrolled to the bottom (`webview/dispatch/queue.tsx`). A row's `folded` flag is read from the same `foldQueue` call, so
+  the sidebar and the panel cannot disagree. Tests: `src/test/suite/views/queueFold.test.ts` ("Working fold", "reveal
+  bottom", "panel queue", "queue fold parity").
+
 **Built (bw-dxyw): a stopped session.** A live in-session bead whose Claude session file reads `idle` for the whole grace period (`IDLE_GRACE_MS`, 30 s, so the gap between two turns does not flicker) and whose `handoff_at` is not newer than `dispatch_started_at` (every start, relaunch and send-back restamps it) is Needs You as `session-stopped`, row label "Session stopped, waiting for you", Show Session first (it shares the `session-waiting` row verbs). A dispatched session gets one prompt, so nothing continues it but the human: a definite signal, not a heuristic (`ClaudeSessionReader` stamps `idleSince`, `attributeSessions` returns `stopped`, `DispatchSnapshot.stoppedSessions`, `DispatchItem.sessionStopped`). A *busy* but quiet session is still the stalled heuristic below. Detection and display only: no stop guard, hook or label write. *Not yet wired:* the `beadweaver.notifications.notifyOn` enum and the Show Session menu entry in package.json name `session-waiting` only; `session-stopped` is on by default in code and borrows `session-waiting`'s menu.
 
 The heuristics left Needs You because none is a definite user-only signal — the session may still be working, a slot

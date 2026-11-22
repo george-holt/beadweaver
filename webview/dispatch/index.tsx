@@ -12,6 +12,7 @@ import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
 import { FocusPane } from './focus';
 import { NowTab } from './now';
+import type { QueueRequest } from './queue';
 import { installZoom, keepZoom } from '../../src/views/zoom';
 import {
   adoptPending,
@@ -111,6 +112,7 @@ function App() {
   const [hover, setHover] = useState<Group | undefined>();
   const [epicSpot, setEpicSpot] = useState<string | undefined>();
   const [peekRequest, setPeekRequest] = useState<PeekRequest | undefined>();
+  const [queueRequest, setQueueRequest] = useState<QueueRequest | undefined>();
   // Show Bead… (bw-twjg): the request and the last one the graph acted on, kept here so re-opening the graph does not replay it.
   const [revealRequest, setRevealRequest] = useState<PeekRequest | undefined>();
   const [revealHandled, setRevealHandled] = useState(0);
@@ -151,6 +153,12 @@ function App() {
       // context menu's Peek and Spotlight (bw-vczt.7), and Show Bead… (bw-twjg), which all act on the graph.
       if (m.type === 'showCentre') {
         setTab(m.centre);
+        return;
+      }
+      // bw-szyr.5: a sidebar fold row opens an epic's queue list on the Now tab.
+      if (m.type === 'showQueue') {
+        setTab('now');
+        setQueueRequest((r) => ({ epicId: m.epicId, n: (r?.n ?? 0) + 1 }));
         return;
       }
       if (m.type === 'showGraph' || m.type === 'peek' || m.type === 'spotlight' || m.type === 'reveal') {
@@ -285,6 +293,10 @@ function App() {
       <div class="page-scroll">
       {tab === 'now' ? (
         <NowTab
+          queue={view.queue}
+          queueRequest={queueRequest}
+          onShowQueue={(epicId) => setQueueRequest((r) => ({ epicId, n: (r?.n ?? 0) + 1 }))}
+          onCloseQueue={() => setQueueRequest(undefined)}
           nowView={view.nowView}
           upNext={view.planner.candidates}
           onSelect={select}

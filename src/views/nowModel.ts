@@ -110,7 +110,10 @@ export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefi
     cards[nowKey(n)] = 'ask' in n ? { ...beadCard(n), kind: 'decision', word: 'Asking', ...(n.description ? { excerpt: n.description } : {}) } : beadCard(n);
   }
   for (const n of [...working.children, ...cleanups]) {
-    cards[n.id] = beadCard(n);
+    // A fold row (bw-szyr.5) stands for many queued beads, not one: the page draws it as its own plain row, so it has no card.
+    if (!n.fold) {
+      cards[n.id] = beadCard(n);
+    }
   }
   for (const l of done) {
     cards[l.id] = doneLaneCard(l.id, l.title, isSelected(l.id), `${l.isNew ? 'New · ' : ''}${l.age}${l.unblocked.length > 0 ? ` · unblocked ${l.unblocked.join(', ')}` : ''}`);
