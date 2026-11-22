@@ -93,6 +93,7 @@ async function measure(where: ClickTarget): Promise<Measured> {
 export class ClickLog {
   private readonly clicks: Array<{ at: number; rect: Rect; label?: string; typed?: string }> = [];
   private readonly marks: Array<{ at: number; name: string }> = [];
+  private readonly paints: Array<{ at: number; label: string }> = [];
   private size: { width: number; height: number } | undefined;
 
   constructor(private readonly origin: Point = { x: 0, y: 0 }) {}
@@ -100,6 +101,26 @@ export class ClickLog {
   /** Notes that the beat `name` starts now: write() puts it in beats.json, where the film cuts the take (scripts/demo/dale/assemble.js). */
   mark(name: string): void {
     this.marks.push({ at: Date.now(), name });
+  }
+
+  /**
+   * Notes that the page `label` has content now (a paint mark): waits until `filled` -- an expression over the workbench
+   * page, or a function -- holds, then logs the time. write() puts it in clicks.json's `paints`, where the film's wait
+   * cuts (scripts/demo/explainer/assemble.js paintCuts) hold the previous frame until it.
+   */
+  async paint(label: string, filled: () => Promise<boolean> | boolean, ms = 60_000): Promise<void> {
+    for (const deadline = Date.now() + ms; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (await filled()) {
+        this.paints.push({ at: Date.now(), label });
+        return;
+      }
+    }
+    throw new Error(`clickLog: "${label}" had no content within ${ms} ms`);
+  }
+
+  /** Logs `label` now without waiting: the last moment of a page the film should show (assemble.js endCaps). */
+  paintNow(label: string): void {
+    this.paints.push({ at: Date.now(), label });
   }
 
   /** Measures `where`, then runs `click`, logging the click at the moment `click` starts. Returns what `click` returns. */
@@ -179,7 +200,8 @@ export class ClickLog {
       clicks: this.clicks.map((c) => ({ t: Math.max(0, (c.at - start) / 1000), rect: c.rect, ...(c.label ? { label: c.label } : {}), ...(c.typed !== undefined ? { typed: c.typed } : {}) })),
     });
     const file = path.join(outDir, 'clicks.json');
-    fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+    const paints = this.paints.map((p) => ({ label: p.label, t: Math.max(0, (p.at - start) / 1000) }));
+    fs.writeFileSync(file, `${JSON.stringify(paints.length ? { ...doc, paints } : doc, null, 2)}\n`);
     if (this.marks.length) {
       const beats = this.marks.map((m) => ({ name: m.name, t: Math.max(0, (m.at - start) / 1000) }));
       fs.writeFileSync(path.join(outDir, 'beats.json'), `${JSON.stringify({ version: 1, beats }, null, 2)}\n`);

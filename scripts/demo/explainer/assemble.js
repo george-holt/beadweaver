@@ -530,6 +530,50 @@ function waitCuts(late, spoken) {
   return cuts;
 }
 
+/**
+ * The paint marks the film waits for (bw-hqzk): per beat mark, the label of the paint mark (clickLog.ts `paint`, in
+ * clicks.json's `paints`) logged once the page the beat opens on has its content. Footage before it shows the page still
+ * empty, so the beat starts at it, the previous beat's last frame held until then.
+ */
+const PAINT_MARKS = { state: 'State: bead panel', sling: 'Sling epic: Start preview' };
+
+/** The beat marks whose footage ends where a page stops being the one the beat shows, by paint label: the Dispatch panel flashes after the Merge press. */
+const END_PAINTS = { decide: 'Decision screen: Merge pressed' };
+/** Seconds past an end paint the footage plays on: the press itself, landing on the page. */
+const END_GRACE = 0.8;
+
+/**
+ * The cuts that skip a beat's footage until its page has painted: `paints` is clicks.json's `[{ label, t }]`, `marks`
+ * the take's beat marks (seconds into the take). `{ mark: [[0, seconds from the mark to its paint]] }`, in waitCuts' form,
+ * for each mark of `wanted` whose paint came after it.
+ */
+function paintCuts(paints, marks, wanted = PAINT_MARKS) {
+  const cuts = {};
+  for (const [mark, label] of Object.entries(wanted)) {
+    const paint = paints.find((p) => p.label === label);
+    if (!paint || marks[mark] === undefined || !(paint.t > marks[mark])) continue;
+    cuts[mark] = [[0, Math.round((paint.t - marks[mark]) * 1000) / 1000]];
+  }
+  return cuts;
+}
+
+/** Where each of `wanted`'s marks' footage ends in the take (END_PAINTS): its end paint's time plus END_GRACE. `{ mark: seconds }`. */
+function endCaps(paints, wanted = END_PAINTS) {
+  const caps = {};
+  for (const [mark, label] of Object.entries(wanted)) {
+    const paint = paints.find((p) => p.label === label);
+    if (paint) caps[mark] = Math.round((paint.t + END_GRACE) * 1000) / 1000;
+  }
+  return caps;
+}
+
+/** Two sets of cuts (waitCuts' form) as one: each mark keeps the cuts of both. */
+function mergeCuts(a, b) {
+  const out = { ...a };
+  for (const [mark, cuts] of Object.entries(b)) out[mark] = [...(out[mark] ?? []), ...cuts];
+  return out;
+}
+
 /** Seconds a hand framing takes to glide to its next region. */
 const GLIDE = 0.8;
 
@@ -654,6 +698,9 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
             const next = Object.keys(takes[p.take].marks ?? scripted[p.take]).map((k) => markOf(p.take, k)).filter((t) => t > from);
             to = Math.min(m + (cuts?.length ? Math.max(...cuts.map((c) => c[1])) : TIMELAPSE.max), source.duration, ...next);
           }
+          // A page that gives way to another right after the beat's last step (END_PAINTS) is not played past it.
+          const cap = source.ends?.[p.mark];
+          if (cap !== undefined && cap > from && cap < to) to = cap;
         }
         if (!(to > from)) throw new Error(`${p.take}: beat ${p.mark ?? b.index} has no footage (${from}s to ${to}s)`);
         viewer = viewerMinimum(takeCounts(source.targets, from, to));
@@ -1092,6 +1139,13 @@ async function assemble(takeDir, { log = console.log } = {}) {
       for (const [mark, cuts] of Object.entries(takes[take].cuts)) log(`film: ${take} ${mark}: cut the app's wait at ${cuts.map(([f, t]) => `${f.toFixed(1)}-${t.toFixed(1)}s`).join(', ')}`);
     }
     if (takes[take].cursor) {
+      // The pages the take opened, as the take saw them painted (paintCuts, endCaps): the beats start on them filled.
+      const { paints = [] } = JSON.parse(fs.readFileSync(clicksFile, 'utf8'));
+      takes[take].cuts = mergeCuts(takes[take].cuts ?? {}, paintCuts(paints, takes[take].marks ?? {}));
+      takes[take].ends = endCaps(paints);
+      for (const [mark, [[, to]]] of Object.entries(paintCuts(paints, takes[take].marks ?? {}))) log(`film: ${take} ${mark}: opens ${to.toFixed(1)}s in, once its page has painted`);
+    }
+    if (takes[take].cursor) {
       const doc = JSON.parse(fs.readFileSync(clicksFile, 'utf8'));
       const size = fitPicture(video.width, video.height);
       const k = size.width / doc.width;
@@ -1200,4 +1254,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

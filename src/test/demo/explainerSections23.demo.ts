@@ -352,6 +352,11 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     b = beat('state');
     await b.cue('bead');
     await openBeadPanel(README_BEAD);
+    // The panel's form exists a moment before its fields hold the bead: the film's beat opens once they do (bw-hqzk).
+    await clicks.paint(
+      'State: bead panel',
+      async () => (await inWebview<boolean>(beadForm(README_BEAD), `!!document.getElementById('bf-description')?.value.trim() && !!document.getElementById('bf-acceptanceCriteria')?.value.trim()`)) === true,
+    );
     // No highlighting (George, 2026-11-20): the film's framing shows the fields, filled in (spec.js: description, four
     // criteria, design, notes).
     evidence.criteria = await inWebview<string>(beadForm(README_BEAD), `document.getElementById('bf-acceptanceCriteria').value`);

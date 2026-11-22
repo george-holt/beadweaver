@@ -777,6 +777,39 @@ test('a take with wait cuts plays its mark in pieces, the waits left out, so eac
   assert.deepStrictEqual(plan().segments.filter((s) => s.beat === 13).length, 1, 'no cuts, one piece');
 });
 
+// --- Paint marks: no beat opens on an empty page (bw-hqzk) --------------------------------------------------------
+
+/** The beat (1-based) whose parts show `mark` of `take`. */
+const beatShowing = (take, mark) => a.BEAT_SOURCES.findIndex((parts) => parts.some((q) => q.take === take && q.mark === mark)) + 1;
+
+test('paintCuts holds a beat until its page has painted: the footage from the mark to the paint is cut', () => {
+  const paints = [{ label: a.PAINT_MARKS.state, t: 55.7 }, { label: a.PAINT_MARKS.sling, t: 1.5 }];
+  assert.deepStrictEqual(a.paintCuts(paints, { state: 54, sling: 0 }), { state: [[0, 1.7]], sling: [[0, 1.5]] });
+  assert.deepStrictEqual(a.paintCuts([], { state: 54, sling: 0 }), {}, 'no paint logged, nothing cut');
+  assert.deepStrictEqual(a.paintCuts(paints, { state: 56, sling: 0 }).state, undefined, 'a paint before its mark cuts nothing');
+  assert.deepStrictEqual(a.mergeCuts({ sling: [[3, 21]], ask: [[1, 2]] }, { sling: [[0, 1.5]] }), { sling: [[3, 21], [0, 1.5]], ask: [[1, 2]] });
+  assert.deepStrictEqual(a.endCaps([{ label: a.END_PAINTS.decide, t: 120 }]), { decide: Math.round((120 + a.END_GRACE) * 1000) / 1000 });
+});
+
+test('State, Sling epic and the decision screen: the segments start at or after the paint mark, and end before the Dispatch flash', () => {
+  const marks = { ...MARKS_23 };
+  const m457 = { ...MARKS_457, close: 120 };
+  const paints23 = [{ label: a.PAINT_MARKS.state, t: marks.state + 1.7 }];
+  const paints457 = [{ label: a.PAINT_MARKS.sling, t: m457.sling + 1.5 }, { label: a.END_PAINTS.decide, t: m457.decide + 12 }];
+  const cuts23 = a.paintCuts(paints23, marks);
+  const cuts457 = a.paintCuts(paints457, m457);
+  const p = plan({
+    ...TAKES,
+    sections23: { ...TAKES.sections23, marks, cuts: cuts23 },
+    sections457: { ...TAKES.sections457, marks: m457, cuts: cuts457, ends: a.endCaps(paints457) },
+  });
+  const first = (n) => p.segments.find((s) => s.beat === n && s.take);
+  assert.ok(first(beatShowing('sections23', 'state')).from >= marks.state + 1.7, 'the bead panel is filled when the cut lands');
+  assert.ok(first(beatShowing('sections457', 'sling')).from >= m457.sling + 1.5, 'the Start preview is filled when the cut lands');
+  const decide = p.segments.filter((s) => s.beat === beatShowing('sections457', 'decide') && s.take);
+  assert.ok(decide.every((s) => s.to <= m457.decide + 12 + a.END_GRACE + 1e-6), 'the decision beat stops before the Dispatch panel flashes');
+});
+
 // --- The follow camera (bw-edyw) ---------------------------------------------------------------------------------
 
 const cam = require('./camera');

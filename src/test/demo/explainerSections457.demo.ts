@@ -220,6 +220,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await b.cue('start');
     const confirmPage = `document_.getElementById('confirm')`;
     await clicks.landed({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Sling epic', () => vscode.commands.executeCommand('beadweaver.startEpic', EPIC), 60_000);
+    // The preview's page is up with its text and Confirm: the film's beat opens on it, not on the page before (bw-hqzk).
+    await clicks.paint('Sling epic: Start preview', () => inWebview<boolean>(confirmPage, `!!document.getElementById('confirm') && document.body.innerText.trim().length > 40`));
     // The preview stays up while the narration names the plan -- three start, five wait -- and is confirmed once it has.
     await b.cue('confirm');
     await clicks.around({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Confirm', () => inWebview<boolean>(confirmPage, `(() => { document.getElementById('confirm').click(); return true; })()`));
@@ -463,6 +465,9 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await b.cue('steer');
     await light(`document.getElementById('btn-merge')`);
     const press =() => inWebview<boolean>(decisionScreen, `(() => { document.getElementById('btn-merge').click(); return true; })()`);
+    // The last moment the beat shows the decision screen: past the Merge press the panel gives way to the Dispatch panel for
+    // under a second, which the film must not play (bw-hqzk, assemble.js endCaps).
+    clicks.paintNow('Decision screen: Merge pressed');
     await clicks.around({ webview: decisionScreen, element: `document.getElementById('btn-merge')` }, 'Merge', press);
     // The panel replaces its page on every store change, so a click can land on a page being swapped out: press again,
     // unlogged, until the bead is queued, and count the presses as evidence.
