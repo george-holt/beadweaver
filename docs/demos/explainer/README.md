@@ -122,6 +122,13 @@ The app is no longer what sets a beat's length; the viewer's time to take the sc
 - Something the viewer has already read (a recall, a variant, a slide carried on or shown again, the BASIS word
   whole) counts as one element and no words.
 
+**The tail depends on the cut (bw-acee).** `TAIL` below is `tailAfter(beats, i)` in `assemble.js`: `HARD_TAIL` 0.3 s
+when the next beat is in the same section (a hard cut, no crossfade between the beats), `BREATH_TAIL` 1.5 s at a
+section boundary (crossfaded), so the silences are not one metronome length; the Mona Lisa reroll keeps its own
+`REROLL_HOLD` of 5 s. `node scripts/demo/explainer/gaps.js <take>/film.mp4` lists every silence with its kind of cut
+(from the take's `film-plan.json`) and exits 1 when one breaks its bound: inside a section under 0.8 s, at a boundary
+1.2 s or more, the reroll about 5 s. The Dale film keeps its single `TAIL`.
+
 **The rule.** A beat's last segment lasts `target = max(narration's clip + TAIL, viewer minimum)`; a take's
 footage of `f` seconds is fitted to it:
 

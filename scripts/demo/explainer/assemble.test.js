@@ -39,6 +39,8 @@ const SCREEN = { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 384
 const ARGS = (p, inputs = SCREEN) =>
   a.filmArgs({ plan: p, inputs: { [a.LONG_CONVERSATION]: LONG, ...inputs }, slidesDir: 'slides', slideFiles: Object.fromEntries(SLIDES.map((s) => [s.id, s.file])), narrationDir: 'narration', srt: 'take/film-work/captions.srt', out: 'take/film.mp4' });
 const near = (x, y) => Math.abs(x - y) < 1e-6;
+/** The tail after beat `n` (1-based): the breath at a section boundary, the short tail inside a section (bw-acee). */
+const tail = (n) => a.tailAfter(beats(), n - 1);
 
 test('the plan runs sections 0 to 9 (no 4: State is part of 3; no 8: the loop is cut) in order, back to back, then the title card', () => {
   const p = plan();
@@ -63,7 +65,7 @@ test("each narration clip starts at its beat's start and ends inside its beat", 
     const begin = parts[0].start;
     const end = parts.at(-1).start + parts.at(-1).duration;
     assert.ok(near(c.start, begin + (parts[0].lead ?? 0)), `clip ${c.file}`);
-    assert.ok(c.start + c.duration + a.TAIL <= end + 1e-9, `${c.file} ends inside its beat`);
+    assert.ok(c.start + c.duration + tail(c.beat) <= end + 1e-9, `${c.file} ends inside its beat`);
   });
 });
 
@@ -76,9 +78,9 @@ test("the opening title card is silent for its viewer minimum before section 0's
   assert.strictEqual(p.segments[0].slide, 'opening-title');
   assert.ok(first.start + 1e-9 >= minimum, `narration starts at ${first.start}s, before the title's viewer minimum ${minimum}s`);
   assert.ok(near(p.segments[0].lead, minimum), 'the hold is the plan\'s lead-in rule');
-  assert.ok(near(p.segments[0].duration, minimum + first.duration + a.TAIL), 'the card lasts the hold, the clip and the tail');
+  assert.ok(near(p.segments[0].duration, minimum + first.duration + tail(1)), 'the card lasts the hold, the clip and the tail');
   // The rest of the film shifts by the hold: the next beat starts where this one's narration and tail end.
-  assert.ok(near(p.clips[1].start, first.start + first.duration + a.TAIL));
+  assert.ok(near(p.clips[1].start, first.start + first.duration + tail(1)));
   assert.ok(pacingReport(p).every((r) => !r.short), 'no beat goes short');
 });
 
@@ -190,7 +192,7 @@ test('section 2: the three failures until the first word is named, then the five
   assert.match(filter, new RegExp(`fade=t=in:st=0:d=5:alpha=1\\[xin${i}\\]`), 'the empty stage fading in over the failures');
   const on = ['Intent,', 'State,', 'Boundaries,', 'Awareness,', 'and Steering.'];
   on.forEach((phrase, k) => assert.ok(near(parts[k + 2].start - parts[0].start, a.phraseAt(b.text, b.duration, phrase)), `${parts[k + 2].slide} on "${phrase}"`));
-  assert.ok(near(parts.at(-1).start + parts.at(-1).duration - parts[0].start, b.duration + a.TAIL), 'all five to the end of the beat');
+  assert.ok(near(parts.at(-1).start + parts.at(-1).duration - parts[0].start, b.duration + tail(b.index)), 'all five to the end of the beat');
 });
 
 test('each of the five goes straight into the IDE: no failure recalled before it', () => {
@@ -249,17 +251,17 @@ test('the takes are filmed to the narration: each beat held for its clip and the
   // The close is a blank slide and the title card: nothing of the take after Steering.
   assert.deepStrictEqual(Object.keys(holds.sections457), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide']);
   // The Intent beat shows two marks (the request, then the questions), each held for half of the beat.
-  const intent = Math.round(((17.985 + a.TAIL) / 2) * 1000) / 1000;
+  const intent = Math.round(((17.985 + tail(7)) / 2) * 1000) / 1000;
   assert.ok(near(holds.sections23.request, intent) && near(holds.sections23.questions, intent), `request ${holds.sections23.request}, questions ${holds.sections23.questions}`);
-  assert.ok(near(holds.sections23.plan, 15.86 + a.TAIL), `plan ${holds.sections23.plan}`);
-  assert.ok(near(holds.sections23.state, 15.715 + a.TAIL), `state ${holds.sections23.state}`);
-  assert.ok(near(holds.sections23.graph, 11.985 + a.TAIL), `graph ${holds.sections23.graph}`);
-  assert.ok(near(holds.sections457.sling, 21.09 + a.TAIL), `sling ${holds.sections457.sling}`);
-  assert.ok(near(holds.sections457.parallel, 10.105 + a.TAIL), `parallel ${holds.sections457.parallel}`);
+  assert.ok(near(holds.sections23.plan, 15.86 + tail(10)), `plan ${holds.sections23.plan}`);
+  assert.ok(near(holds.sections23.state, 15.715 + tail(11)), `state ${holds.sections23.state}`);
+  assert.ok(near(holds.sections23.graph, 11.985 + tail(12)), `graph ${holds.sections23.graph}`);
+  assert.ok(near(holds.sections457.sling, 21.09 + tail(13)), `sling ${holds.sections457.sling}`);
+  assert.ok(near(holds.sections457.parallel, 10.105 + tail(14)), `parallel ${holds.sections457.parallel}`);
   // The trust beat's footage starts after the diagram, on "You can set up your rules": only that much is filmed.
   const rules = a.phraseAt(beatOf(15).text, 18.095, 'You can set up your rules');
-  assert.ok(near(holds.sections457.trust, 18.095 + a.TAIL - rules), `trust ${holds.sections457.trust}`);
-  assert.ok(near(holds.sections457.aware, 10.655 + a.TAIL), `aware ${holds.sections457.aware}`);
+  assert.ok(near(holds.sections457.trust, 18.095 + tail(15) - rules), `trust ${holds.sections457.trust}`);
+  assert.ok(near(holds.sections457.aware, 10.655 + tail(16)), `aware ${holds.sections457.aware}`);
   // Filmed to those holds, every beat's footage is as long as its narration needs: no beat holds a frozen frame.
   const filmed = plan({ ...TAKES, sections23: { duration: 1e9, cursor: true }, sections457: { duration: 1e9, cursor: true } });
   for (const s of filmed.segments.filter((x) => x.take && x.take !== a.LONG_CONVERSATION)) assert.ok(s.hold < 1e-6, `beat ${s.beat} holds ${s.hold}s`);
@@ -272,7 +274,7 @@ test('the cold open is the title card; the terminals zoom out on "Four" and "Eig
   const [zoom] = p.segments.filter((s) => s.beat === 3);
   assert.deepStrictEqual([zoom.slide, zoom.section], ['terminals-zoom', 1]);
   assert.strictEqual(p.segments.find((s) => s.beat === 4).slide, 'failure-many-windows', 'the quotes follow the zoom-out');
-  assert.ok(near(zoom.duration, DURATIONS[2] + a.TAIL), 'as long as its clip and the tail');
+  assert.ok(near(zoom.duration, DURATIONS[2] + tail(3)), 'as long as its clip and the tail');
   // "One terminal. Adorable. (beat) Four: ... (beat) Eight. ...": Four after the first part and its pause, Eight later.
   assert.ok(zoom.zoom.four > 1.5 && zoom.zoom.four < zoom.zoom.eight && zoom.zoom.eight < zoom.duration, JSON.stringify(zoom.zoom));
   assert.throws(() => a.zoomSteps('One terminal. (beat) Many.', 5), /Four.*Eight/);
@@ -307,7 +309,7 @@ test('the long conversation: the recording plays whole from the first word, its 
   assert.deepStrictEqual([video.take, video.from, video.to, video.volume], [a.LONG_CONVERSATION, 0, 23.167, 0.13], 'whole, at 0.13 volume (George: 0.25 was still too loud)');
   assert.ok(near(video.start, p.clips.find((c) => c.beat === 2).start), 'from the first word');
   // The narration outlasts the recording, so its last frame (the punchline) is held until the narration and its tail end.
-  assert.ok(near(video.duration, DURATIONS[1] + a.TAIL) && near(video.hold, DURATIONS[1] + a.TAIL - 23.167), `${video.duration}s, held ${video.hold}s`);
+  assert.ok(near(video.duration, DURATIONS[1] + tail(2)) && near(video.hold, DURATIONS[1] + tail(2) - 23.167), `${video.duration}s, held ${video.hold}s`);
   const { wordTimes, cueAt } = require('./cues');
   const times = wordTimes(beatOf(2).text, DURATIONS[1]);
   assert.deepStrictEqual(video.captions.map((c) => c.slide), ['figure-slower', 'figure-faster']);
@@ -369,7 +371,7 @@ test('a wait cut that leaves nothing before the next part drops that piece: no t
   const args = ARGS(p);
   assert.ok(!args.some((x, i) => x === '-t' && Number(args[i + 1]) < 1 / 30), 'no input opened for less than a frame');
   const b14 = p.segments.filter((s) => s.beat === 14);
-  assert.ok(near(b14.reduce((n, s) => n + s.duration, 0), DURATIONS[13] + a.TAIL), 'the beat keeps its length');
+  assert.ok(near(b14.reduce((n, s) => n + s.duration, 0), DURATIONS[13] + tail(14)), 'the beat keeps its length');
 });
 
 test('no pointer over Intent\'s request and questions: the drawn pointer skips the typing, the pick and the ticks (George, 2026-11-21)', () => {
@@ -385,10 +387,12 @@ test('no pointer over Intent\'s request and questions: the drawn pointer skips t
 });
 
 test('every cut is a 0.7 s crossfade from the last frame before it, except into the reroll, into a fade and within continuous footage (George, 2026-11-21)', () => {
+  // bw-acee: also not between beats of one section, where the cut is hard.
   const p = plan();
   const segs = p.segments;
   const continuous = (a, b) => a.take && a.take === b.take && Math.abs(b.from - a.to) < 1e-3;
-  const want = segs.map((s, i) => i > 0 && s.slide !== 'failure-dice-roll-reroll' && !s.crossFrom && !s.fadeIn && !continuous(segs[i - 1], s));
+  const sameSection = (a, b) => a.beat !== b.beat && a.section === b.section;
+  const want = segs.map((s, i) => i > 0 && s.slide !== 'failure-dice-roll-reroll' && !s.crossFrom && !s.fadeIn && !continuous(segs[i - 1], s) && !sameSection(segs[i - 1], s));
   assert.deepStrictEqual(segs.map((s) => Boolean(s.crossfade)), want, JSON.stringify(segs.map((s) => [s.beat, s.slide ?? s.take, s.crossfade])));
   assert.ok(want.filter(Boolean).length >= 12, 'most cuts');
   const reroll = segs.find((s) => s.slide === 'failure-dice-roll-reroll');
@@ -405,6 +409,20 @@ test('every cut is a 0.7 s crossfade from the last frame before it, except into 
     assert.ok(held >= 0.7 + 2 / 30 - 1e-9, `the held frame lasts past its fade: ${chain}`);
     assert.ok(chain.indexOf('trim=duration') < chain.indexOf('fade=t=out'), 'trimmed, then faded, so it ends transparent');
   }
+});
+
+test('the tail after a beat depends on the cut: short inside a section, a breath at a section boundary (bw-acee)', () => {
+  const bs = beats();
+  assert.ok(a.HARD_TAIL <= 0.3 + 1e-9 && a.BREATH_TAIL >= 1.2 && a.BREATH_TAIL <= 1.5 + 1e-9);
+  const kinds = bs.map((b, i) => (i === bs.length - 1 || a.SECTION_OF[bs[i + 1].slug] !== a.SECTION_OF[b.slug] ? 'boundary' : 'inside'));
+  assert.ok(kinds.includes('boundary') && kinds.includes('inside'), 'the script has both kinds of cut');
+  kinds.forEach((k, i) => assert.strictEqual(a.tailAfter(bs, i), k === 'boundary' ? a.BREATH_TAIL : a.HARD_TAIL, `beat ${i + 1} (${k})`));
+  // The gap before the next clip is the tail: each clip starts where the last beat ended.
+  const p = plan();
+  p.clips.slice(0, -1).forEach((c, i) => {
+    const gap = p.clips[i + 1].start - (c.start + c.duration);
+    assert.ok(near(gap, a.tailAfter(bs, i)) || (i === 4 && gap > 4), `beat ${i + 1}: gap ${gap} for a ${kinds[i]} cut ${JSON.stringify(p.segments.filter((s) => s.beat === i + 1).map((s) => [s.slide ?? s.take, s.mark, s.start, s.duration, s.viewer, s.hold]))}`);
+  });
 });
 
 test('a long recording still plays whole', () => {
@@ -426,14 +444,16 @@ test("the recording's own sound is mixed at 0.13 volume over its stretch of the 
 });
 
 test('the dice roll: the narration over the first Mona Lisa, a second for "roll again and hope" to land, then the reroll for three', () => {
+  // bw-acee: held for five now (REROLL_HOLD), the name kept.
   const p = plan();
   const [first, reroll] = p.segments.filter((s) => s.beat === 5);
   assert.strictEqual(first.slide, 'failure-dice-roll');
-  // A hard cut right on "hope" (George, 2026-11-21), the reroll held to where it ended before: the clip and four seconds.
+  // A hard cut right on "hope" (George, 2026-11-21), the reroll held for the film's one deliberate silence: the clip and five seconds (bw-acee).
   const { wordTimes, cueAt } = require('./cues');
   assert.ok(near(first.duration, cueAt(wordTimes(beatOf(5).text, DURATIONS[4]), 'hope')), `cut on "hope": ${first.duration}`);
   assert.deepStrictEqual([reroll.slide, reroll.variant], ['failure-dice-roll-reroll', true]);
-  assert.ok(near(first.duration + reroll.duration, DURATIONS[4] + 4), 'the reroll to the clip and four seconds');
+  assert.ok(near(first.duration + reroll.duration, DURATIONS[4] + 5), 'the reroll to the clip and five seconds');
+  assert.strictEqual(a.REROLL_HOLD, 5);
   assert.ok(!reroll.crossFrom && !reroll.fadeIn, 'a hard cut, no crossfade');
   assert.ok(beats()[4].text.trimEnd().endsWith('and hope.'), 'the last line before the reroll');
   assert.ok(near(p.segments.find((s) => s.beat === 6).start, reroll.start + reroll.duration), 'then the five things, on the three together');
@@ -497,18 +517,21 @@ test('Steering (bw-uzuy): the verify run timelapsed to 6 to 8 seconds under "Bea
   // The wait itself: footage from 3 to 12 s after the mark, 9 s, shown as 8.
   assert.deepStrictEqual([lapse.from, lapse.to], [MARKS_457.verify + 3, MARKS_457.verify + 12]);
   assert.ok(lapse.duration >= 6 && lapse.duration <= 8, `${lapse.duration}s`);
-  assert.ok(lapse.speed > 1 && near(lapse.speed * lapse.duration, 9), `sped up ${lapse.speed}x to fit`);
+  assert.ok(lapse.speed > 1 && Math.abs(lapse.speed * lapse.duration - 9) < 0.01, `sped up ${lapse.speed}x to fit`);
   assert.ok(near(lapse.start - parts[0].start, rebuilds), 'it starts on "Beadweaver rebuilds"');
   const decision = parts.at(-1);
   assert.strictEqual(decision.from, MARKS_457.verify + 13, "the decision screen from where the take opened it (its cue's time)");
   assert.ok(near(decision.start, lapse.start + lapse.duration), 'right after the timelapse');
   // A long wait is played faster to the same 8 s; a short one is held to 6.
   const long = steer(plan(take([[3, 103]], { duration: 300, marks: { ...MARKS_457, decide: 170 }, cueAt: { verify: { rebuild: 104 } } }))).find((s) => s.timelapse);
-  assert.ok(near(long.duration, 8) && near(long.speed, 12.5), `${long.duration}s at ${long.speed}x`);
+  // It gives up what the decision screen's glance needs, so the beat ends on its short tail (bw-acee).
+  assert.ok(long.duration >= 6 && long.duration <= 8 && Math.abs(long.speed * long.duration - 100) < 0.01, `${long.duration}s at ${long.speed}x`);
+  const rest = steer(plan(take([[3, 103]], { duration: 300, marks: { ...MARKS_457, decide: 170 }, cueAt: { verify: { rebuild: 104 } } })));
+  assert.ok(near(rest.at(-1).start + rest.at(-1).duration - rest[0].start, b18.duration + tail(18)), 'the beat ends on its tail');
   const short = steer(plan(take([[3, 6]]))).find((s) => s.timelapse);
   assert.ok(near(short.duration, 6) && !short.speed && near(short.hold, 3), `${short.duration}s, held ${short.hold}s`);
   assert.deepStrictEqual(Object.keys(a.footageHolds(beats()).sections457), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide'], 'the three parts share the one mark');
-  assert.ok(near(a.footageHolds(beats()).sections457.verify, b18.duration + a.TAIL), 'the take is still held for the whole beat');
+  assert.ok(near(a.footageHolds(beats()).sections457.verify, b18.duration + tail(b18.index)), 'the take is still held for the whole beat');
 });
 
 test('Steering (bw-uzuy): the gates marker in the corner from the verify beat to the Merge click, the lit dot following the piece', () => {
@@ -541,9 +564,9 @@ test('a beat whose clip outlasts its footage holds the last frame; a slide lasts
   const p = plan();
   const trust = p.segments.find((s) => s.beat === 15 && s.take); // 5s of take after the diagram, for the rest of an 18.095s clip
   const rules = a.phraseAt(beatOf(15).text, 18.095, 'You can set up your rules');
-  assert.ok(near(trust.hold, 18.095 + a.TAIL - rules - 5), `hold ${trust.hold}`);
+  assert.ok(near(trust.hold, 18.095 + tail(15) - rules - 5), `hold ${trust.hold}`);
   const five = p.segments.find((s) => s.slide === 'five-things');
-  assert.ok(near(five.start + five.duration - p.segments.find((s) => s.beat === 6).start, 24.335 + a.TAIL));
+  assert.ok(near(five.start + five.duration - p.segments.find((s) => s.beat === 6).start, 24.335 + tail(6)));
   assert.strictEqual(p.segments.find((s) => s.beat === 18 && s.take).hold, 0, 'footage longer than its clip is shown as is, or faster');
 });
 
@@ -570,7 +593,7 @@ test('a beat with two marks: the request, then the questions, each half of the b
   const intent = p.segments.filter((s) => s.beat === 7);
   assert.deepStrictEqual(intent.map((s) => s.from), [0, holds.request]);
   assert.ok(Math.abs(intent[0].duration - holds.request) < 1e-3, `the request for its share: ${intent[0].duration}`);
-  assert.ok(Math.abs(intent.at(-1).start + intent.at(-1).duration - intent[0].start - (17.985 + a.TAIL)) < 0.005, 'the beat lasts its clip and the tail (to the shares\' millisecond rounding)');
+  assert.ok(Math.abs(intent.at(-1).start + intent.at(-1).duration - intent[0].start - (17.985 + tail(7))) < 0.005, 'the beat lasts its clip and the tail (to the shares\' millisecond rounding)');
 });
 
 test('the ffmpeg command overlays the cursor only on the takes that have a clicks.json', () => {
@@ -773,7 +796,7 @@ test('a take with wait cuts plays its mark in pieces, the waits left out, so eac
   assert.strictEqual(sling[1].from, 21, 'then from where the app caught up');
   assert.ok(sling.every((s) => s.strip === 'strip-0-1'), 'every piece under its strip');
   const total = sling.reduce((n, s) => n + s.duration, 0);
-  assert.ok(Math.abs(total - (21.09 + a.TAIL)) < 1e-6 || total > 21.09 + a.TAIL, `the beat still lasts its clip: ${total}`);
+  assert.ok(Math.abs(total - (21.09 + tail(13))) < 1e-6 || total > 21.09 + tail(13), `the beat still lasts its clip: ${total}`);
   assert.deepStrictEqual(plan().segments.filter((s) => s.beat === 13).length, 1, 'no cuts, one piece');
 });
 

@@ -24,7 +24,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { OUTPUT, TAIL, captionCues, readMarks } = require('../dale/assemble');
+const { OUTPUT, captionCues, readMarks } = require('../dale/assemble');
 const { voicedBeats } = require('./align');
 const { speechParts } = require('../run-narrate');
 const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
@@ -48,6 +48,8 @@ const TITLE_SLIDE_ID = 'title-card';
 const TITLE_FADE = 1;
 /** Seconds a cut's crossfade takes: the last frame before it dissolving over the start of what follows. */
 const CROSSFADE = 0.7;
+/** Seconds the Mona Lisa reroll is held after its clip ends: the film's one deliberate silence (bw-acee). */
+const REROLL_HOLD = 5;
 /** Seconds the strip's lit word takes to move: the new strip fading in over the old one (bw-fymg). */
 const STRIP_FADE = 0.5;
 /** Seconds a caption (a figure, a quote) takes to fade in over its picture. */
@@ -318,7 +320,7 @@ const BEAT_PARTS = [
   // held to the clip and four seconds.
   [
     { slide: 'failure-dice-roll', cutOn: 'hope', picture: { on: 'What comes back', ...MONA_FRAME, text: 'failure-dice-roll-text' } },
-    { slide: 'failure-dice-roll-reroll', variant: true, afterClip: 4, picture: MONA_FRAME },
+    { slide: 'failure-dice-roll-reroll', variant: true, afterClip: REROLL_HOLD, picture: MONA_FRAME },
   ],
   // Section 2: the three failures together while their common thread is drawn, then the five words, one more as each is
   // named, all five the slide itself.
@@ -449,6 +451,21 @@ const SECTION_OF = {
  */
 const STRIP_OF = { 3: 0, 5: 2, 6: 3, 7: 4 }; // the close (9) is a blank slide and the title card: no strip
 
+/**
+ * Seconds a beat lasts after its narration clip ends, by the kind of cut it ends on (bw-acee): inside a section the cut is
+ * hard and lands almost as the sentence ends (HARD_TAIL); at a section boundary, where the top strip changes, the film
+ * takes a breath (BREATH_TAIL) and crossfades. One fixed tail made every gap the same length, a metronome. The Dale
+ * film's TAIL (scripts/demo/dale/assemble.js) is left alone: it paces that film too.
+ */
+const HARD_TAIL = 0.3;
+const BREATH_TAIL = 1.5;
+/** The tail after beat `i` (0-based) of `beats`: BREATH_TAIL when the next beat is in another section, or none follows. */
+function tailAfter(beats, i) {
+  const next = beats[i + 1];
+  if (!next) return BREATH_TAIL;
+  return SECTION_OF[next.slug] !== SECTION_OF[beats[i].slug] ? BREATH_TAIL : HARD_TAIL;
+}
+
 /** Seconds a part takes before its beat's last part: a fixed take span or a recall. */
 const fixedSeconds = (p) => (p.recall ? RECALL_SECONDS : p.take && !p.mark ? p.to - p.from : 0);
 
@@ -485,7 +502,7 @@ function footageHolds(beats) {
     const marked = markedParts(parts);
     if (!marked.length) return;
     const before = beforeMark(parts, b);
-    for (const part of marked) (holds[part.take] ??= {})[part.mark] = Math.round(((b.duration + TAIL - before) / marked.length) * 1000) / 1000;
+    for (const part of marked) (holds[part.take] ??= {})[part.mark] = Math.round(((b.duration + tailAfter(beats, i) - before) / marked.length) * 1000) / 1000;
   });
   return holds;
 }
@@ -657,7 +674,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
     const section = SECTION_OF[b.slug];
     if (section === undefined) throw new Error(`beat ${b.index}: no section for ${b.slug}`);
     const parts = withCuts(sources[i], takes, markOf);
-    const need = b.duration + TAIL;
+    const need = b.duration + tailAfter(beats, i);
     let elapsed = 0;
     // The opening title card is held silent for its viewer minimum before the first narration word (bw-uxha): a rule of
     // the plan, not silence in the narration clip. Every later beat shifts by it, since each starts where the last ended.
@@ -707,7 +724,10 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
         footage = to - from;
         // The timelapse fits TIMELAPSE.min to .max seconds: a longer wait played faster, a shorter one held on its last frame.
         if (p.timelapse) {
-          const shown = Math.min(TIMELAPSE.max, Math.max(TIMELAPSE.min, footage));
+          // It leaves the screen after it a glance's worth of the beat (the decision screen's viewer minimum), so the beat
+          // ends on its short tail rather than overrunning it (bw-acee): shorter than TIMELAPSE.max, never than .min.
+          const room = need - elapsed - viewerMinimum({ words: 0, elements: 1 });
+          const shown = Math.min(TIMELAPSE.max, Math.max(TIMELAPSE.min, Math.min(footage, room)));
           const round = (x) => Math.round(x * 1000) / 1000;
           retimed = { duration: shown, speed: footage > shown ? round(footage / shown) : 1, source: footage, hold: Math.max(0, round(shown - footage)) };
           if (retimed.speed !== 1) seg.speed = retimed.speed;
@@ -835,6 +855,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
     const prev = segments[i - 1];
     if (!prev || s.slide === 'failure-dice-roll-reroll' || s.crossFrom || s.fadeIn) return;
     if (s.take && s.take === prev.take && Math.abs(s.from - prev.to) < 1e-3) return;
+    // Between beats of one section the cut is hard (bw-acee); the dissolve is for a section boundary.
+    if (s.beat !== prev.beat && s.section === prev.section) return;
     s.crossfade = CROSSFADE;
   });
   const title = { slide: placed(TITLE_SLIDE, segments.at(-1).section), start, duration: TITLE_SECONDS };
@@ -1254,4 +1276,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
