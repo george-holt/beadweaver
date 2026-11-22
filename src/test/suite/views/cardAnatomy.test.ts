@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { KIND_ORDER, KIND_SHAPE, cardKindOf, doneText, kindCounts, metaLineOf, phaseName, progressOf, progressText } from '../../../views/cardAnatomy';
+import { KIND_ORDER, KIND_SHAPE, cardKindOf, doneText, kindCounts, liveNameOf, metaLineOf, phaseName, progressOf, progressText } from '../../../views/cardAnatomy';
 
 const root = path.resolve(__dirname, '../../../..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -40,6 +40,15 @@ suite('cardAnatomy (bw-zwhb): the six card kinds, progress modes, meta line and 
     assert.deepStrictEqual(progressOf({ label: 'rebase' }), { mode: 'unknown' });
     assert.deepStrictEqual(progressOf(undefined), { mode: 'unknown' });
     assert.strictEqual(progressText({ mode: 'unknown' }), 'steps unknown');
+  });
+
+  test('bw-jjgt: a running card\'s live line names its own state: a phase only while in session, the card word otherwise', () => {
+    assert.strictEqual(liveNameOf({ state: 'in-session', phase: { label: 'red', ac: 1, behavior: 1 }, word: 'Red 1.1 · 4m' }), 'Red 1.1');
+    assert.strictEqual(liveNameOf({ state: 'in-session', word: 'Working 4m' }), 'Working');
+    assert.strictEqual(liveNameOf({ state: 'merging', word: 'Merging' }), 'Merging');
+    // A phase left over from the session ("handoff") must not outlive the state it was reported in.
+    assert.strictEqual(liveNameOf({ state: 'merging', phase: { label: 'handoff' }, word: 'Merging: push · 3s' }), 'Merging: push · 3s');
+    assert.strictEqual(liveNameOf({ state: 'verifying', word: 'Verifying · rerun' }), 'Verifying · rerun');
   });
 
   test('the phase name is sentence-cased and keeps the reported ac.behavior', () => {

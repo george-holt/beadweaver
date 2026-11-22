@@ -13,7 +13,7 @@ import { DepBeadEdges } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import { MoreActions, openNativeMenu } from '../shared/MoreActions';
-import { type CardKind, type CardProgress, ELAPSED_KINDS, KIND_SHAPE, metaLineOf, phaseName, progressOf, progressText } from '../../src/views/cardAnatomy';
+import { type CardKind, type CardProgress, ELAPSED_KINDS, KIND_SHAPE, liveNameOf, metaLineOf, progressOf, progressText } from '../../src/views/cardAnatomy';
 import { CollapseAllToggle, type EpicBox, EpicBoxView, type Fold, type Move } from './epicBox';
 import { type Neighbours, dropNeighbours, moveNeighbours } from '../../src/dispatch/model/epicReorder';
 import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
@@ -177,7 +177,8 @@ export function Card({
   const activity = pending || failure ? undefined : c.activity;
   const stamp = activity ? ageStamp(now, activity.lastOutputAt) : undefined;
   const running = c.kind === 'running' && !pending && !failure;
-  const progress = progressOf(c.phase);
+  // A reported phase describes a live session only (bw-jjgt): a verifying or merging card has no step N of 8.
+  const progress = progressOf(c.state === 'in-session' || c.state === 'retrying' ? c.phase : undefined);
 
   const cls = [
     'card',
@@ -244,7 +245,7 @@ export function Card({
       {running ? (
         <span class="live-section">
           <span class="live-phase">
-            <b class="phase-name">{c.phase ? phaseName(c.phase) : 'Working'}</b>
+            <b class="phase-name">{liveNameOf(c)}</b>
             <span class="phase-step">{progressText(progress)}</span>
           </span>
           <ProgressBar progress={progress} />

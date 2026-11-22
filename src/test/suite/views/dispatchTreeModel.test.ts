@@ -7,7 +7,8 @@ import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STA
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
 import { allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
 import { activeBeadsNeedsYouCount, activeBeadsNeedsYouRows, CAPACITY_ASK_ROW_ID } from '../../../views/needsYouModel';
-import { cardLook } from '../../../views/dispatchGraphModel';
+import { liveNameOf } from '../../../views/cardAnatomy';
+import { cardLook, laneCardOf } from '../../../views/dispatchGraphModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -294,6 +295,25 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
     // bw-pbhb: a `blocked` reason with nothing left open is a wait for a slot (Sling epic's one write gives every child `blocked`).
     const unblocked = deriveDispatch({ issues: [...syntheticIssues(), queued('bw-w4', 'blocked')], liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     assert.ok(queueRow(unblocked, 'queued', 'bw-w4').description.startsWith('a session slot'));
+  });
+
+  test('bw-jjgt: a bead moving from in-session to merging reads the same on the graph card and the Active Beads row', () => {
+    const id = 'bw-mj';
+    const phase = [phaseEvent(new Date(NOW - 5 * 60_000).toISOString(), 'handoff')];
+    const events = new Map([[id, phase]]);
+    const card = (labels: string[]) => {
+      const issues = [...syntheticIssues(), bead(id, { status: 'in_progress', labels })];
+      const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
+      return { m, c: laneCardOf(m.items.find((x) => x.id === id)!, { onPath: false, onDownstream: false, selected: false }) };
+    };
+    const merging = card(['dispatch-merging']);
+    const row = queueRow(merging.m, 'merging', id);
+    assert.strictEqual(merging.c.state, 'merging');
+    assert.strictEqual(merging.c.icon, 'git-merge');
+    assert.strictEqual(merging.c.icon, row.icon);
+    assert.strictEqual(merging.c.word, row.description);
+    // The card's live line is its own state's word, not the session's last phase or "Working".
+    assert.strictEqual(liveNameOf(merging.c), 'Merging');
   });
 
   test('a merging bead with a plain observed step shows it and the elapsed time: "Merging: re-verify · 1m"', () => {

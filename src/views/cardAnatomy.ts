@@ -83,6 +83,18 @@ export function progressText(p: CardProgress): string {
   return p.mode === 'known' ? `step ${p.step} of ${p.total}` : 'steps unknown';
 }
 
+/**
+ * The bold name on a running card's live line (bw-jjgt). Every `running`-kind state draws that line, but a
+ * reported phase only describes a live session (`in-session`/`retrying`, as `currentPhaseWord` has it): a bead
+ * that has moved on to verifying or merging reads its own state's word, the one the Active Beads row shows.
+ */
+export function liveNameOf(c: { state: string; phase?: { label: string; ac?: number; behavior?: number }; word: string }): string {
+  if (c.state === 'in-session' || c.state === 'retrying') {
+    return c.phase ? phaseName(c.phase) : c.state === 'in-session' ? 'Working' : c.word;
+  }
+  return c.word;
+}
+
 /** A phase's name for the live section: "read-source" -> "Read-source"; the reported `ac.behavior` rides along when present. */
 export function phaseName(phase: { label: string; ac?: number; behavior?: number }): string {
   const base = phase.label.split(':')[0].trim();
