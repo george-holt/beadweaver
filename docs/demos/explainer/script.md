@@ -269,9 +269,9 @@ Blocked. On "and its own copy of the code" the gates flow diagram comes up (belo
 > Running in parallel takes Boundaries. (beat 0.3) Each agent gets its own branch (beat 0.3)
 > and its own copy of the code, (beat 0.3) so three can work at once without trampling each other.
 
-**Screen (4:37–5:01):** the gates flow diagram (`slides/gates-flow.svg`, "How a bead reaches main"), still up from "and its own
-copy": a bead leaves main on its own branch, the agent commits, Beadweaver verifies, and the user passes the Merge gate
-before the work rejoins main. Filled dots are gates the user approves; dashed dots are checks Beadweaver runs by itself. On
+**Screen (4:37–5:01):** the gates flow diagram (`slides/gates-flow.svg`, "How a bead reaches the target branch"), still up from "and its own
+copy": a bead leaves main on its own branch, the agent commits, Beadweaver checks the handoff and verifies, and the user
+passes the Merge gate before the merge queue squashes the work into one new commit on the target branch. Filled dots are gates the user approves; dashed dots are checks Beadweaver runs by itself. On
 "The other boundary is trust" the diagram is shown again; on "but it can't merge its work" the Merge gate lights
 alone. **slide**
 

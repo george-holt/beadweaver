@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, captionArgs, svgPage, htmlArgs, GATES_SVG, OUTPUT, CAPTION_TOP, STRIP_HEIGHT, textBottom } = require('./slides');
+const { MERGE_GATE, MARKER_DOTS, MARKER, SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, captionArgs, svgPage, htmlArgs, GATES_SVG, OUTPUT, CAPTION_TOP, STRIP_HEIGHT, textBottom } = require('./slides');
 
 const script = () => fs.readFileSync(SCRIPT, 'utf8');
 const bySection = (n) => planSlides(script()).filter((s) => s.section === n);
@@ -189,20 +189,72 @@ test('the gates flow diagram: the committed svg fitted above the captions, and a
   const merge = byId('gates-flow-merge');
   assert.strictEqual(merge.variantOf, 'gates-flow');
   const svg = fs.readFileSync(GATES_SVG, 'utf8');
-  // Nothing here is released or operated: the bands after Review are Merge and Validate (the user, 2026-11-21).
+  // Nothing here is released or operated: the bands after Review are Merge and Post-merge (the user, 2026-11-21).
   const bands = [...svg.matchAll(/class="bandtx"[^>]*>([^<]+)</g)].map((m) => m[1]);
-  assert.deepStrictEqual(bands, ['PLAN', 'BUILD', 'TEST', 'REVIEW', 'MERGE', 'VALIDATE', 'DONE']);
+  assert.deepStrictEqual(bands, ['PLAN', 'BUILD', 'TEST', 'REVIEW', 'MERGE', 'POST-MERGE', 'DONE']);
+  assert.match(svg, /viewBox="0 0 900 340"/);
   const page = svgPage(svg);
   assert.match(page, /width="1920" height="1080"/, 'drawn at the film\'s size');
   assert.match(page, /fill="#15171b"/, 'on the slides\' background');
-  const fitted = /<svg x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" viewBox="0 0 760 340"/.exec(page);
+  const fitted = /<svg x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" viewBox="0 0 900 340"/.exec(page);
   assert.ok(fitted, page.slice(0, 400));
   assert.ok(Number(fitted[2]) + Number(fitted[4]) <= CAPTION_TOP, 'the diagram stays above the captions');
   assert.doesNotMatch(page, /data-lit="merge"/, 'nothing lit on the plain diagram');
-  assert.match(svgPage(svg, { lit: 'merge' }), /<circle data-lit="merge" cx="500" cy="110"/, 'the variant rings the Merge gate');
+  assert.match(svgPage(svg, { lit: 'merge' }), /<circle data-lit="merge" cx="590" cy="110"/, 'the variant rings the Merge gate');
   const args = htmlArgs({ slide: { from: 'C:/tmp/gates.svg' }, output: 'C:/out/x.png', profile: 'C:/tmp/profile' });
   assert.ok(args.includes('--window-size=1920,1080') && args.at(-1) === 'file:///C:/tmp/gates.svg', args.join(' '));
   assert.ok(args.includes('--user-data-dir=C:/tmp/profile'), 'its own profile, so an open browser does not take the request over');
+});
+
+/** The svg's visible text, as [text, x] pairs, and its dots as [cx, cy] pairs. */
+const labelsOf = (svg) => [...svg.matchAll(/<text class="(?:name|desc|bandtx|ref[^"]*)"([^>]*)>([^<]+)</g)].map((m) => ({ text: m[2], x: Number(/x="([\d.]+)"/.exec(m[1])[1]) }));
+const dotsOf = (svg) => [...svg.matchAll(/<circle class="(user|auto|commit)" cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => ({ kind: m[1], cx: Number(m[2]), cy: Number(m[3]) }));
+const nameAt = (svg, x) => [...svg.matchAll(/<text class="name" x="([\d.]+)"[^>]*>([^<]+)</g)].filter((m) => Number(m[1]) === x).map((m) => m[2]);
+
+test('the gates diagram says what the product does (bw-urga): gate names and descriptions, no claims it does not make', () => {
+  const svg = fs.readFileSync(GATES_SVG, 'utf8');
+  const text = labelsOf(svg).map((l) => l.text);
+  for (const want of ['bead ready, room to run', 'Handoff check', 'build and tests rerun', 'Merge queue', 'squashes onto target', 'checks run on target', 'target branch', 'Merge gate', 'user chooses', 'user approves', 'agent commits', 'bead closes']) {
+    assert.ok(text.includes(want), `"${want}" is on the diagram: ${text.join(' | ')}`);
+  }
+  // The Handoff check sits on the bead branch between Session and Verify.
+  const x = (name) => labelsOf(svg).find((l) => l.text === name).x;
+  assert.ok(x('Session') < x('Handoff check') && x('Handoff check') < x('Verify'), 'Handoff check between Session and Verify');
+  assert.strictEqual(dotsOf(svg).find((d) => d.cx === x('Handoff check')).cy, 110, 'on the branch line');
+  // The branch does not rejoin main: its path ends at the merge queue; the merge queue squashes one commit onto main.
+  const branch = /<path class="branch" d="([^"]+)"/.exec(svg)[1];
+  assert.doesNotMatch(branch, /V220$/, 'the branch path does not come back down to main');
+  const mergeQueueX = x('Merge queue');
+  assert.strictEqual(dotsOf(svg).filter((d) => d.kind === 'commit' && d.cy === 220).length, 1, 'main gains one squashed commit');
+  assert.ok(dotsOf(svg).some((d) => d.kind === 'auto' && d.cx === mergeQueueX && d.cy === 220), 'the merge queue is a check on main');
+  // The Merge gate keeps its lock: the film's project locks it (sections457.js).
+  assert.match(svg, /<path class="lockarc"/);
+  assert.match(svg, /<g transform="translate\(584 103\)">/, 'the lock sits on the Merge gate dot (590,110)');
+  // Title and desc say the same as the drawing.
+  const prose = `${/<title[^>]*>([^<]+)/.exec(svg)[1]} ${/<desc[^>]*>([^<]+)/.exec(svg)[1]}`;
+  assert.match(prose, /squash/);
+  assert.match(prose, /Handoff check/);
+  assert.match(prose, /ready and there is room to run/);
+  for (const banned of [/rejoin/i, /branch is made/i, /main watched/i, /RELEASE/, /OPERATE/, /VALIDATE/]) {
+    assert.doesNotMatch(svg.replace(/<style>[\s\S]*?<\/style>/, ''), banned, `nothing says ${banned}`);
+  }
+});
+
+test('everything that reads the diagram\'s coordinates still points at the right dots (bw-urga)', () => {
+  const svg = fs.readFileSync(GATES_SVG, 'utf8');
+  const dots = dotsOf(svg);
+  const onDot = (c) => dots.some((d) => d.cx === c.cx && d.cy === c.cy);
+  assert.ok(onDot(MERGE_GATE) && nameAt(svg, MERGE_GATE.cx).includes('Merge gate'), 'MERGE_GATE sits on the Merge gate dot');
+  assert.ok(onDot(MARKER_DOTS.merge) && nameAt(svg, MARKER_DOTS.merge.cx).includes('Merge gate'), 'the marker\'s merge dot is the Merge gate');
+  assert.ok(onDot(MARKER_DOTS.verify) && nameAt(svg, MARKER_DOTS.verify.cx).includes('Verify'), 'the marker\'s verify dot is Verify');
+  assert.strictEqual(MARKER.viewBox[2], 900, 'the marker crops the whole width of the diagram');
+  for (const hx of MARKER.hidden) assert.ok(nameAt(svg, hx).length > 0, `hidden name at x=${hx} exists`);
+  assert.ok(!MARKER.hidden.includes(MERGE_GATE.cx) && !MARKER.hidden.includes(MARKER_DOTS.verify.cx), 'the lit names stay shown');
+  // The names that stay shown in the marker are 20px wide-ish: none closer than a name's width on the same row.
+  const shown = [...svg.matchAll(/<text class="name" x="([\d.]+)" y="(\d+)"[^>]*>([^<]+)</g)].filter((m) => !MARKER.hidden.includes(Number(m[1])));
+  for (const a of shown) for (const b of shown) {
+    if (a !== b && a[2] === b[2]) assert.ok(Math.abs(a[1] - b[1]) >= (a[3].length + b[3].length) * 5.3 + 6, `marker names "${a[3]}" and "${b[3]}" do not collide`);
+  }
 });
 
 test('the gates marker (bw-uzuy): a small copy of the gates diagram in the top right corner, one slide per lit dot', () => {
@@ -226,9 +278,9 @@ test('the gates marker (bw-uzuy): a small copy of the gates diagram in the top r
   assert.ok(y >= STRIP_HEIGHT, `under the strip: ${y}`);
   assert.ok(y + h <= CAPTION_TOP, 'above the captions');
   assert.ok(w <= OUTPUT.width * 0.35 && w >= OUTPUT.width * 0.25, `small but readable: ${w}px wide`);
-  assert.match(page, /<circle data-lit="verify" cx="430" cy="110"/, 'the Verify dot lit');
+  assert.match(page, /<circle data-lit="verify" cx="490" cy="110"/, 'the Verify dot lit');
   assert.doesNotMatch(page, /data-lit="merge"/, 'and only that one');
-  assert.match(svgPage(svg, { lit: 'merge', corner: true }), /<circle data-lit="merge" cx="500" cy="110"/, 'the Merge gate lit on the other');
+  assert.match(svgPage(svg, { lit: 'merge', corner: true }), /<circle data-lit="merge" cx="590" cy="110"/, 'the Merge gate lit on the other');
   const args = htmlArgs({ slide: { from: 'C:/tmp/m.svg', corner: true }, output: 'C:/out/m.png', profile: 'C:/tmp/p' });
   assert.ok(args.includes('--default-background-color=00000000'), 'a transparent screenshot, to lay over the footage');
   assert.ok(!htmlArgs({ slide: { from: 'C:/tmp/g.svg' }, output: 'C:/out/g.png' }).some((a) => /default-background/.test(a)), 'the full-frame slides keep their own background');

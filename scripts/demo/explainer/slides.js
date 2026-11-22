@@ -268,15 +268,17 @@ const stripId = (lit) => `strip-${Array.isArray(lit) ? lit.join('-') : lit}`;
 /** Section 5's gates flow diagram, committed beside the slides (from the gates design v2 source). */
 const GATES_SVG = path.join(ROOT, 'docs', 'demos', 'explainer', 'slides', 'gates-flow.svg');
 /** The Merge gate's dot in the diagram's own coordinates (gates-flow.svg: the user's gate on the bead branch). */
-const MERGE_GATE = { cx: 500, cy: 110 };
+const MERGE_GATE = { cx: 590, cy: 110 };
+/** The diagram's size: its viewBox (gates-flow.svg), which svgPage fits above the captions. */
+const DIAGRAM = { width: 900, height: 340 };
 
-/** The dots the corner marker can light, in the diagram's own coordinates: Verify (tests rerun) and the Merge gate. */
-const MARKER_DOTS = { verify: { cx: 430, cy: 110, r: 18 }, merge: { cx: MERGE_GATE.cx, cy: MERGE_GATE.cy, r: 19 } };
+/** The dots the corner marker can light, in the diagram's own coordinates: Verify (build and tests rerun) and the Merge gate. */
+const MARKER_DOTS = { verify: { cx: 490, cy: 110, r: 18 }, merge: { cx: MERGE_GATE.cx, cy: MERGE_GATE.cy, r: 19 } };
 /**
  * The marker's picture of the diagram (bw-uzuy): the branch and main lines with their gates and names, cropped of the
  * phase bands and the grey descriptions, so its names are readable at the size of a corner (about 14 px at 1080p).
  */
-const MARKER = { viewBox: [0, 46, 760, 232], width: 640, margin: 24, gap: 16, pad: 12, hidden: [90, 170, 650, 715] };
+const MARKER = { viewBox: [0, 46, DIAGRAM.width, 232], width: 640, margin: 24, gap: 16, pad: 12, hidden: [80, 190, 290, 780, 865] };
 
 /**
  * The corner marker as a transparent page, laid over the footage: the diagram on a dark panel in the top right, under the
@@ -294,7 +296,7 @@ function markerPage(svg, { lit }) {
   const ring = `<circle data-lit="${lit}" cx="${dot.cx}" cy="${dot.cy}" r="${dot.r}" fill="none" stroke="#e5c07b" stroke-width="4"/>`;
   // Names only, bigger, and the lit dot's in the ring's colour; the names that would collide at this size (the gates on
   // main before the branch and after the merge queue) are left to the full diagram.
-  const bigger = `<style>.name{font-size:15px}.desc,.bandtx,.band1,.band2{display:none}${MARKER.hidden.map((x) => `.name[x="${x}"]`).join(',')}{display:none}.name[x="${dot.cx}"]{fill:#e5c07b}</style>`;
+  const bigger = `<style>.name{font-size:20px}.desc,.bandtx,.band1,.band2{display:none}${MARKER.hidden.map((x) => `.name[x="${x}"]`).join(',')}{display:none}.name[x="${dot.cx}"]{fill:#e5c07b}</style>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OUTPUT.width}" height="${OUTPUT.height}">` +
     `<rect x="${x - MARKER.pad}" y="${y - MARKER.pad}" width="${w + 2 * MARKER.pad}" height="${h + 2 * MARKER.pad}" rx="10" fill="${hex(BACKGROUND).replace('0x', '#')}" fill-opacity="0.94" stroke="#3a3f47"/>` +
     `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${MARKER.viewBox.join(' ')}">${inner}${bigger}${ring}</svg></svg>`;
@@ -308,7 +310,7 @@ function markerPage(svg, { lit }) {
 function svgPage(svg, { lit, corner } = {}) {
   if (corner) return markerPage(svg, { lit });
   const inner = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<metadata>[\s\S]*?<\/metadata>/, '');
-  const [vw, vh] = [760, 340];
+  const { width: vw, height: vh } = DIAGRAM;
   const scale = Math.min((OUTPUT.width - 160) / vw, (CAPTION_TOP - 80) / vh);
   const [w, h] = [Math.round(vw * scale), Math.round(vh * scale)];
   const [x, y] = [Math.round((OUTPUT.width - w) / 2), Math.round((CAPTION_TOP - h) / 2)];
@@ -630,4 +632,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { manifestOf, SCRIPT, OUTPUT, FREEZE_AT, CAPTION_TOP, STRIP_HEIGHT, STRIPS, FIVE, stripId, stripArgs, GATES_SVG, svgPage, htmlArgs, textBottom, aboveCaptions, SLIDES, slideDirections, planSlides, slideText, textArgs, captionArgs, frameArgs, wrap, parseArgs, render, main };
+module.exports = { manifestOf, SCRIPT, OUTPUT, FREEZE_AT, CAPTION_TOP, STRIP_HEIGHT, STRIPS, FIVE, stripId, stripArgs, GATES_SVG, MERGE_GATE, MARKER_DOTS, MARKER, svgPage, htmlArgs, textBottom, aboveCaptions, SLIDES, slideDirections, planSlides, slideText, textArgs, captionArgs, frameArgs, wrap, parseArgs, render, main };

@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" role="img" aria-labelledby="t d" xmlns:c2pa="http://c2pa.org/manifest">
-  <title id="t">How a bead reaches main</title>
-  <desc id="d">A bead leaves main at the Launch gate on its own branch. The agent commits during the session, Beadweaver verifies the work, and the user passes the Merge gate. The merge queue rejoins main, then the After merge and Close gates run on main. Filled dots are gates the user approves; dashed dots are checks Beadweaver runs by itself.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" role="img" aria-labelledby="t d">
+  <title id="t">How a bead reaches the target branch</title>
+  <desc id="d">A bead leaves the target branch at the Launch gate, which checks that the bead is ready and there is room to run it, and gets its own branch. The agent commits during the session, an automatic Handoff check looks at its evidence, and Beadweaver reruns the build and tests at Verify. The user passes the Merge gate, and the merge queue squashes the branch into one new commit on the target branch. Checks then run on the target branch, and the bead closes. Filled dots are gates the user approves; dashed dots are checks Beadweaver runs by itself.</desc>
   <style>
     .main   { stroke: var(--vscode-foreground, #CCCCCC); stroke-width: 3; fill: none; }
     .branch { stroke: var(--vscode-charts-orange, #D18616); stroke-width: 3; fill: none; }
+    .squash { stroke: var(--vscode-charts-orange, #D18616); stroke-width: 2.5; fill: none; stroke-dasharray: 5 4; }
     .commit { fill: var(--vscode-charts-orange, #D18616); }
     .user   { fill: var(--vscode-charts-blue, #3794FF); stroke: var(--vscode-editor-background, #1F1F1F); stroke-width: 3; }
     .auto   { fill: var(--vscode-editor-background, #1F1F1F); stroke: var(--vscode-foreground, #CCCCCC); stroke-width: 2.5; stroke-dasharray: 4 3; }
@@ -19,52 +20,57 @@
     .bandtx { font: 700 10px var(--vscode-font-family, 'Segoe UI', sans-serif); letter-spacing: .07em; fill: var(--vscode-descriptionForeground, #9D9D9D); text-anchor: middle; }
   </style>
 
-  <!-- lines -->
-  <line class="main" x1="30" y1="220" x2="740" y2="220"/>
-  <path class="branch" d="M171.5 220 V140 Q171.5 110.5 201 110.5 H540 Q568.5 110.5 568.5 140 V220"/>
-  <text class="ref refmain" x="30" y="206">main</text>
-  <text class="ref refbr" x="236" y="132">bead branch</text>
+  <!-- lines: the bead branch ends at the merge queue, which squashes it into one new commit on the target branch -->
+  <line class="main" x1="30" y1="220" x2="890" y2="220"/>
+  <path class="branch" d="M190.5 220 V140 Q190.5 110.5 220 110.5 H630"/>
+  <path class="squash" d="M630 110.5 Q665 110.5 665 150 V208"/>
+  <text class="ref refmain" x="30" y="206">target branch</text>
+  <text class="ref refbr" x="205" y="132">bead branch</text>
 
   <!-- gates on main, before the branch -->
-  <circle class="user" cx="90"  cy="220" r="11"/>
-  <circle class="auto" cx="170" cy="220" r="10"/>
+  <circle class="user" cx="80"  cy="220" r="11"/>
+  <circle class="auto" cx="190" cy="220" r="10"/>
 
   <!-- agent commits -->
-  <circle class="commit" cx="270" cy="110" r="5"/>
-  <circle class="commit" cx="315" cy="110" r="5"/>
-  <circle class="commit" cx="360" cy="110" r="5"/>
+  <circle class="commit" cx="255" cy="110" r="5"/>
+  <circle class="commit" cx="290" cy="110" r="5"/>
+  <circle class="commit" cx="325" cy="110" r="5"/>
 
   <!-- gates on the branch -->
-  <circle class="auto" cx="430" cy="110" r="10"/>
-  <circle class="user" cx="500" cy="110" r="11"/>
-  <g transform="translate(494 103)">
+  <circle class="auto" cx="375" cy="110" r="10"/>
+  <circle class="auto" cx="490" cy="110" r="10"/>
+  <circle class="user" cx="590" cy="110" r="11"/>
+  <g transform="translate(584 103)">
     <rect class="lock" x="1.5" y="5.5" width="9" height="7" rx="1.2"/>
     <path class="lockarc" d="M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5"/>
   </g>
 
-  <!-- gates on main, after the merge -->
-  <circle class="auto" cx="570" cy="220" r="10"/>
-  <circle class="auto" cx="650" cy="220" r="10"/>
-  <circle class="auto" cx="715" cy="220" r="10"/>
+  <!-- on main, after the merge: the merge queue, the one squashed commit it adds, then the checks on main -->
+  <circle class="auto" cx="665" cy="220" r="10"/>
+  <circle class="commit" cx="710" cy="220" r="6"/>
+  <text class="ref refbr" x="696" y="200">1 squashed commit</text>
+  <circle class="auto" cx="780" cy="220" r="10"/>
+  <circle class="auto" cx="865" cy="220" r="10"/>
 
   <!-- labels: main, below -->
-  <text class="name" x="90"  y="252">Plan gate</text>    <text class="desc" x="90"  y="267">user approves</text>
-  <text class="name" x="170" y="252">Launch gate</text>  <text class="desc" x="170" y="267">branch is made</text>
-  <text class="name" x="570" y="252">Merge queue</text>  <text class="desc" x="570" y="267">rejoins main</text>
-  <text class="name" x="650" y="252">After merge</text>  <text class="desc" x="650" y="267">main watched</text>
-  <text class="name" x="715" y="252">Close</text>        <text class="desc" x="715" y="267">bead closes</text>
+  <text class="name" x="80"  y="252">Plan gate</text>    <text class="desc" x="80"  y="267">user approves</text>
+  <text class="name" x="190" y="252">Launch gate</text>  <text class="desc" x="190" y="267">bead ready, room to run</text>
+  <text class="name" x="665" y="252">Merge queue</text>  <text class="desc" x="665" y="267">squashes onto target</text>
+  <text class="name" x="780" y="252">After merge</text>  <text class="desc" x="780" y="267">checks run on target</text>
+  <text class="name" x="865" y="252">Close</text>        <text class="desc" x="865" y="267">bead closes</text>
 
   <!-- labels: branch, above -->
-  <text class="name" x="315" y="66">Session</text>      <text class="desc" x="315" y="81">agent commits</text>
-  <text class="name" x="430" y="66">Verify</text>       <text class="desc" x="430" y="81">tests rerun</text>
-  <text class="name" x="500" y="66">Merge gate</text>   <text class="desc" x="500" y="81">user chooses</text>
+  <text class="name" x="290" y="66">Session</text>        <text class="desc" x="290" y="81">agent commits</text>
+  <text class="name" x="375" y="66">Handoff check</text>  <text class="desc" x="375" y="81">evidence checked</text>
+  <text class="name" x="490" y="66">Verify</text>         <text class="desc" x="490" y="81">build and tests rerun</text>
+  <text class="name" x="590" y="66">Merge gate</text>     <text class="desc" x="590" y="81">user chooses</text>
 
   <!-- SDLC phase bands -->
-  <rect class="band1" x="30"  y="300" width="100" height="26"/><text class="bandtx" x="80"    y="317">PLAN</text>
-  <rect class="band2" x="130" y="300" width="265" height="26"/><text class="bandtx" x="262.5" y="317">BUILD</text>
-  <rect class="band1" x="395" y="300" width="70"  height="26"/><text class="bandtx" x="430"   y="317">TEST</text>
-  <rect class="band2" x="465" y="300" width="70"  height="26"/><text class="bandtx" x="500"   y="317">REVIEW</text>
-  <rect class="band1" x="535" y="300" width="75"  height="26"/><text class="bandtx" x="572.5" y="317">MERGE</text>
-  <rect class="band2" x="610" y="300" width="70"  height="26"/><text class="bandtx" x="645"   y="317">VALIDATE</text>
-  <rect class="band1" x="680" y="300" width="60"  height="26"/><text class="bandtx" x="710"   y="317">DONE</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpkNDA5MWNiZi0zZjliLTQxMzUtODc0Ni02NWEyZjUwMGNiNzUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaL5ZchNiUDsSqi2A17uCDfIAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0ZGE5ZTIyYy1jOGUyLTQ4ODAtYTVhYi05OWE2NzczODE0ZWNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo9NgKsdThDJK7ooklP4V7KgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggiamc1rT48nnkWx1aooS2d1ryCYPOBjpIUkXodu/2S/ukZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaBS8qAZZ/PdqtaJLDShHan4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYII7MLwcyXsLbhUmRrPi4+J9ZIXsy34qspK5pwH7FwbibZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRNnZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmQ0MDkxY2JmLTNmOWItNDEzNS04NzQ2LTY1YTJmNTAwY2I3NS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjQ1N2NjZDIxLTExMzAtNGE3OS1hYjA5LTFhMzVlNDdkYTgwYXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCJqZzWtPjyeeRbHVqihLZ3WvIJg84GOkhSReh27/ZL+6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggjANzLe4xdeDGHSxesJoLSBdTEn7vEOp0ka9RltW2UwSiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggBkbHWLiTSZsY/OeKC7dGFh57NS3JzFef30BPo2fRlnt0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQA5emZf0bwisRzYhN+wmsi6TBfi2ZFk9AaSfgPOiMWwUbbltgjthHJS7FkTkGD7xsVoQT6x31pOETvk7Lr2EiA8=</c2pa:manifest></metadata></svg>
+  <rect class="band1" x="30"  y="300" width="110" height="26"/><text class="bandtx" x="85"    y="317">PLAN</text>
+  <rect class="band2" x="140" y="300" width="305" height="26"/><text class="bandtx" x="292.5" y="317">BUILD</text>
+  <rect class="band1" x="445" y="300" width="90"  height="26"/><text class="bandtx" x="490"   y="317">TEST</text>
+  <rect class="band2" x="535" y="300" width="110" height="26"/><text class="bandtx" x="590"   y="317">REVIEW</text>
+  <rect class="band1" x="645" y="300" width="80"  height="26"/><text class="bandtx" x="685"   y="317">MERGE</text>
+  <rect class="band2" x="725" y="300" width="100" height="26"/><text class="bandtx" x="775"   y="317">POST-MERGE</text>
+  <rect class="band1" x="825" y="300" width="65"  height="26"/><text class="bandtx" x="857.5" y="317">DONE</text>
+</svg>
