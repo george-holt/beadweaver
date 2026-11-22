@@ -240,7 +240,7 @@ const auto = (stage: string, checkpoint: string, label: string, detail: string):
  * in gates.md "Today", in the table's order; a test compares the counts. Worded for a reader, not copied.
  */
 export const BUILT_IN_CHECKS: readonly BuiltInCheck[] = [
-  auto('session', 'C3', 'Permission rules', 'git push, git merge and bd close are denied; edits stay in the bead’s worktree; anything else asks the user'),
+  auto('session', 'C3', 'Permission rules', 'Agents can’t merge their own work into main or mark it Done; only the user’s Merge does that. Edits stay in the bead’s own copy of the code; anything else asks the user'),
   auto('session', 'C3', 'Guards on every session', 'Hooks block force-pushes, history rewrites, process kills and unsafe closes'),
   auto('session', 'C3', 'Stop guard', 'The session can’t end while it still owns an open bead'),
   auto('session', 'C3', 'Decision-log format', 'A new decision entry must carry Rule, Why, Rejected, Kind, Applies to and Revisit if'),

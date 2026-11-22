@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { buildLifecycle, CHECKPOINTS, DEFAULT_LIFECYCLE_SETTINGS, gateMode, LIFECYCLE_GATE_IDS } from '../../gates/lifecycleModel';
+import { buildLifecycle, BUILT_IN_CHECKS, CHECKPOINTS, DEFAULT_LIFECYCLE_SETTINGS, gateMode, LIFECYCLE_GATE_IDS } from '../../gates/lifecycleModel';
 import { renderGatesPage } from '../../views/gatesHtml';
 import { EVENT_MERGED, EVENT_MERGE_GATE } from '../../dispatch/validations';
 
@@ -18,6 +18,12 @@ suite('gates: lifecycle model', () => {
     const close = l.gates.find((g) => g.id === 'close')!;
     assert.deepStrictEqual(close.entries.map((e) => [e.label, e.mode]), [['Bead close', 'automatic'], ['Epic close', 'human-before']]);
     assert.deepStrictEqual(buildLifecycle(DEFAULT_LIFECYCLE_SETTINGS), l);
+  });
+
+  test('AC1: the Permission rules row says in plain words that only the user\'s Merge puts work on main', () => {
+    const row = BUILT_IN_CHECKS.find((e) => e.label === 'Permission rules')!;
+    assert.strictEqual(row.detail, 'Agents can’t merge their own work into main or mark it Done; only the user’s Merge does that. Edits stay in the bead’s own copy of the code; anything else asks the user');
+    assert.ok(!/bd close/.test(row.detail));
   });
 
   test('validations table entries list under Merge (bead.merge-gate) and After merge (bead.merged)', () => {
