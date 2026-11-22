@@ -10,6 +10,70 @@ import type { Issue } from '../backend/types';
 import { META_FOOTPRINT } from './conventions';
 import { parseFootprint } from './footprint';
 
+/** The git reads `BranchFilesCache` needs; extension.ts supplies them (each is one process spawn). */
+export interface BranchGit {
+  /** Every `bead/<id>` branch tip, as bead id -> sha, in one command. */
+  tips(): Promise<ReadonlyMap<string, string>>;
+  /** The files `bead/<id>` changed against main. */
+  diff(id: string): Promise<string[]>;
+}
+
+/**
+ * A bead branch's changed files, cached by the branch tip (bw-szyr.1): a wait-queue pass over hundreds of queued beads
+ * and a dozen running ones spawns git for a branch only when its tip moved since the last diff, plus one command per
+ * pass for the tips. `beginPass` forgets the tips read for the previous pass; the files stay cached.
+ */
+export class BranchFilesCache {
+  private readonly files = new Map<string, { tip: string; files: string[] }>();
+  private tips: Promise<ReadonlyMap<string, string>> | undefined;
+
+  constructor(private readonly git: BranchGit) {}
+
+  /** Branches resolved in the current pass: asked again in it, they are answered without another read. */
+  private readonly resolved = new Set<string>();
+
+  beginPass(): void {
+    this.tips = undefined;
+    this.resolved.clear();
+  }
+
+  async branchFiles(id: string): Promise<string[]> {
+    const files = await this.resolve(id);
+    this.resolved.add(id);
+    return files;
+  }
+
+  private async resolve(id: string): Promise<string[]> {
+    const cached = this.files.get(id);
+    if (cached !== undefined && this.resolved.has(id)) {
+      return cached.files;
+    }
+    // The first diff of a branch needs no tip read: it is read on the next pass, when there is something to compare.
+    if (cached === undefined) {
+      const files = await this.git.diff(id);
+      this.files.set(id, { tip: '', files });
+      return files;
+    }
+    this.tips ??= this.git.tips();
+    const tip = (await this.tips).get(id);
+    if (tip === undefined) {
+      this.files.delete(id);
+      return [];
+    }
+    if (cached.tip === '') {
+      // Adopt the tip: the footprint is advisory, and a branch that moved in the gap is re-diffed on its next move.
+      cached.tip = tip;
+      return cached.files;
+    }
+    if (cached.tip !== tip) {
+      const files = await this.git.diff(id);
+      this.files.set(id, { tip, files });
+      return files;
+    }
+    return cached.files;
+  }
+}
+
 /** The bead's footprint as path globs; `[]` when nothing is declared or measured. */
 export function footprintOf(
   issue: Pick<Issue, 'description' | 'metadata'>,

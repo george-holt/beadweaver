@@ -13,7 +13,7 @@ import { Issue } from '../backend/types';
 import { checkEligibility, fullPool, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import { slotsUsed, usesSlot } from './slots';
-import { decodeSling, isHeld, poolFromWaitReason, waitReasonPool, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, OVERLAP_MAX_SKIPS, waitReasonBudget, waitReasonOverlap } from './conventions';
+import { decodeSling, isHeld, waitReasonPool, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, OVERLAP_MAX_SKIPS, waitReasonBudget, waitReasonOverlap } from './conventions';
 import { globsOverlap } from './footprint';
 import { ANY_OVERLAP, Hotspots } from './hotspots';
 import { StartQueuedResult } from './launcher';
@@ -48,11 +48,12 @@ export interface WaitQueueDeps {
 /** `beadweaver.pools` and the wait-reason write the wait queue needs to decide 'pool full' from the snapshot. */
 export interface WaitQueuePools {
   sizes(): Readonly<Record<string, number>>;
-  setReason(id: string, reason: string): Promise<void>;
 }
 
 /** What the wait queue needs to prefer non-overlapping beads; extension.ts supplies the setting, branch files and events. */
 export interface WaitQueueOverlap {
+  /** Called once at the start of a pass that has to pick, so per-pass reads (branch tips) happen once (bw-szyr.1). */
+  beginPass?(): void;
   /** `beadweaver.dispatch.preferNonOverlapping`, read fresh each pass. */
   enabled(): boolean;
   /** The bead's footprint (`footprintOf` with its branch's changed files, once it has a branch). */
@@ -215,12 +216,14 @@ export class WaitQueue {
     }
     const pools = this.deps.pools;
     const poolSizes = pools?.sizes() ?? {};
+    // Open blockers per queued bead, computed once per pass (each lookup walks the snapshot).
+    const blockersOf = new Map(queued.map((q) => [q.id, effectiveBlockers(q, issues)]));
     const digest = JSON.stringify({
       max,
       running,
       poolSizes,
       poolUse: poolOccupancy(issues),
-      queued: queued.map((q) => [q.id, [...(q.labels ?? [])].sort(), q.metadata?.[META_DISPATCH_WAIT_REASON], q.metadata?.[META_SLING], q.acceptanceCriteria, q.status, effectiveBlockers(q, issues)]),
+      queued: queued.map((q) => [q.id, [...(q.labels ?? [])].sort(), q.metadata?.[META_DISPATCH_WAIT_REASON], q.metadata?.[META_SLING], q.acceptanceCriteria, q.status, blockersOf.get(q.id)]),
     });
     if (digest === this.lastDigest) {
       return [];
@@ -229,7 +232,8 @@ export class WaitQueue {
     const outcomes: WaitQueueOutcome[] = [];
     const gate = this.deps.gate;
     // Beads this pass could start: unblocked, so the ask's "next N" counts what would really run.
-    const waiting = queued.filter((i) => effectiveBlockers(i, issues).length === 0).length;
+    const remaining = queued.filter((i) => blockersOf.get(i.id)!.length === 0);
+    const waiting = remaining.length;
     let startedThisPass = 0;
     const startedAsRunning: Issue[] = [];
     // bw-ayyu: the bead's own wait reason behind each still-queued outcome, the key its line is reported once per change of.
@@ -238,9 +242,11 @@ export class WaitQueue {
     let asked = false;
     // bw-fuzw: slung behind open blockers. Not started, not reported (it would repeat on every snapshot), and it
     // takes no slot, so an unblocked bead behind it starts instead. Inherited blockers count too (bw-ukrn).
-    const remaining = queued.filter((i) => effectiveBlockers(i, issues).length === 0);
     // bw-yjdk.8: dispatched, unmerged work a queued bead is compared against; grows as this pass starts beads.
     const dispatched = issues.filter((i) => i.status !== 'closed' && !(i.labels ?? []).includes(LABEL_QUEUED) && (usesSlot(i, live) || (i.labels ?? []).includes(LABEL_NEEDS_MERGE)));
+    if (running < max && remaining.length > 0) {
+      this.deps.overlap?.beginPass?.();
+    }
     while (remaining.length > 0) {
       if (running >= max) {
         break;
@@ -260,12 +266,8 @@ export class WaitQueue {
       if (pools) {
         const full = fullPool(issue.labels ?? [], { sizes: poolSizes, ...poolOccupancy([...issues, ...startedAsRunning]) });
         if (full) {
-          const reason = waitReasonPool(full.pool!);
-          const stored = issue.metadata?.[META_DISPATCH_WAIT_REASON];
-          if (poolFromWaitReason(typeof stored === 'string' ? stored : undefined) !== full.pool) {
-            await pools.setReason(issue.id, reason);
-          }
-          keys.set(issue.id, reason);
+          // bw-szyr.1: nothing is written; the row and panel derive 'pool:<name>' from the snapshot (waitReason.ts).
+          keys.set(issue.id, waitReasonPool(full.pool!));
           outcomes.push({ kind: 'still-queued', id: issue.id, reason: full.message });
           continue;
         }

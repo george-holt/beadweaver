@@ -9,6 +9,7 @@
 import { BackendChoice, beadBackend } from '../../backend/backendSelection';
 import { Issue } from '../../backend/types';
 import { usesSlot } from '../slots';
+import { deriveWaitReason, waitReasonContext } from '../waitReason';
 import { CapacityReading, CapacityUnavailable } from '../capacity';
 import { BillingMismatch, billingMismatch as billingMismatchOf } from '../billingMode';
 import type { CapacityReserve } from '../capacityOutlook';
@@ -43,7 +44,6 @@ import {
   META_DISPATCH_SESSION,
   META_BILLING_MODE,
   META_DISPATCH_STARTED_AT,
-  META_DISPATCH_WAIT_REASON,
   poolFromWaitReason,
   poolHolderFromWaitReason,
   readJudgment,
@@ -1269,6 +1269,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 
   const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
   const poolHolders = poolOccupancy(issues).holders; // bw-ayyu: who holds each plan pool, from the snapshot
+  const waitCtx = waitReasonContext(issues, snapshot.liveSessions, prefs.cap, prefs.pools ?? {});
   // bw-1wr.14 (WSJF): epics with a child running or ready to merge, and the merged beads the measured size default reads.
   const inflightEpics = new Set<string>();
   for (const i of open) {
@@ -1332,7 +1333,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       (state === 'session-lost' || (state === 'retrying' && !snapshot.liveSessions.has(i.id)) || (state === 'in-session' && stalled && !snapshot.liveSessions.has(i.id))) &&
       (snapshot.reconcileOffers?.has(i.id) ?? false);
     const billingMismatch = state === 'in-session' ? billingMismatchOf(i.metadata?.[META_BILLING_MODE], snapshot.capacity) : undefined;
-    const waitReason = state === 'queued' ? waitReasonOf(i.metadata) : undefined;
+    // bw-szyr.1: derived from the snapshot (blockers, full pool, full cap), not read back from the store.
+    const waitReason = state === 'queued' ? deriveWaitReason(i, waitCtx) : undefined;
     const waitPool = poolFromWaitReason(waitReason);
     const heldBy = waitPool === undefined ? undefined : poolHolders[waitPool]?.find((h) => h.id !== i.id);
     const poolHolder = heldBy === undefined ? undefined : { id: heldBy.id, state: heldState.get(heldBy.id) ?? ('in-session' as DispatchState) };
@@ -1656,11 +1658,6 @@ function handedOffSinceStart(metadata: Record<string, unknown> | undefined): boo
   const handoff = Date.parse(String(metadata?.[META_HANDOFF_AT] ?? ''));
   const started = Date.parse(String(metadata?.[META_DISPATCH_STARTED_AT] ?? ''));
   return !Number.isNaN(handoff) && (Number.isNaN(started) || handoff > started);
-}
-
-/** `dispatch_wait_reason` (bw-hjrn.3), read for display; undefined when absent or blank. */
-function waitReasonOf(metadata: Record<string, unknown> | undefined): string | undefined {
-  return asText(metadata?.[META_DISPATCH_WAIT_REASON]);
 }
 
 /**

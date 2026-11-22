@@ -621,7 +621,12 @@ user sees which bead to unstick. **The holder is derived, never stored (bw-ayyu)
 `dispatch_wait_reason` holds only the waiting bead's own fact (`pool:plan-jbnb-1`, `sessions`,
 `blocked`, `window:...`); the model finds the holder and its state in the snapshot it already has
 (`poolOccupancy`, `DispatchItem.poolHolder`), so a holder's transition costs no store write and the row
-is never stale. The wait queue writes the reason only when the bead's own reason changes, and reports
+is never stale. **The bead's own reason is derived too (bw-szyr.1, `src/dispatch/waitReason.ts`):** the row
+and the bead panel show `blocked`, `pool:<name>` or `sessions` from the snapshot (open blockers, a full
+pool, a full cap), and the wait queue writes a reason to the store only for what the snapshot cannot
+derive: a capacity hold (`window:`/`week:`) or an overlap skip, on a pass that starts a bead. Enqueueing
+hundreds of beads is one write, and passes while nothing starts write nothing; a dispatched bead's branch
+file list is cached by branch tip (`BranchFilesCache`). The wait queue reports
 a still-queued line once per change of that reason, not once per pass. A value stored in the old
 format (`pool:plan-jbnb-1 held by bw-x (failed)`) still reads (`poolFromWaitReason`,
 `poolHolderFromWaitReason`, used only when the snapshot names no holder); it is never written.

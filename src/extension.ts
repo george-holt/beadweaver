@@ -16,7 +16,7 @@ import { findPluginCommandProblems, nodeCommandFs } from './dispatch/commandShad
 import { DISPATCH_COMMAND, DISPATCH_STEALTH_COMMAND, isDispatchLabel } from './dispatch/conventions';
 import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
 import { EventLog, StoredEvent } from './dispatch/events';
-import { footprintOf } from './dispatch/footprintSource';
+import { BranchFilesCache, footprintOf } from './dispatch/footprintSource';
 import { hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
@@ -44,7 +44,7 @@ import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
 import { beadRunsOf, capacityCostOf } from './dispatch/capacityCost';
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
-import { META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
+import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdCompactionPorts, compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
@@ -1403,26 +1403,45 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // The wait queue (waitQueue.ts, bw-hjrn.3): starts the oldest dispatch-queued bead once a session slot frees.
   // Resolved per call like the merge queue's git, since the workspace folder can change after activation.
   // The bead branch's changed files against main (empty before the branch exists), for the footprint's measured source.
-  const beadBranchFiles = (id: string): Promise<string[]> =>
-    new Promise((resolve) =>
-      cp.execFile('git', ['diff', '--name-only', `${resolveMainRef(beadsFolder()?.uri.fsPath ?? '.')}...bead/${id}`], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) =>
-        resolve(err ? [] : stdout.split('\n').map((l) => l.trim()).filter(Boolean)),
+  // Cached by branch tip (bw-szyr.1): a pass spawns git for a branch only when its tip moved.
+  const branchFilesCache = new BranchFilesCache({
+    diff: (id) =>
+      new Promise((resolve) =>
+        cp.execFile('git', ['diff', '--name-only', `${resolveMainRef(beadsFolder()?.uri.fsPath ?? '.')}...bead/${id}`], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) =>
+          resolve(err ? [] : stdout.split('\n').map((l) => l.trim()).filter(Boolean)),
+        ),
       ),
-    );
+    tips: () =>
+      new Promise((resolve) =>
+        cp.execFile('git', ['for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads/bead/'], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) => {
+          const tips = new Map<string, string>();
+          for (const line of err ? [] : stdout.split('\n')) {
+            const m = /^(\S+) bead\/(\S+)$/.exec(line.trim());
+            if (m) {
+              tips.set(m[2], m[1]);
+            }
+          }
+          resolve(tips);
+        }),
+      ),
+  });
+  // A queued bead has no branch yet, so it costs no git; only a bead that was started has files to measure.
+  const beadBranchFiles = (issue: Issue): Promise<string[]> => ((issue.labels ?? []).includes(LABEL_QUEUED) ? Promise.resolve([]) : branchFilesCache.branchFiles(issue.id));
   // Conflict events across recently touched beads, cached briefly so one pass does not re-read every bead's comments.
   const conflictEvents = (): Promise<StoredEvent[]> => mergeController!.conflictEvents();
   const waitQueue = new WaitQueue({
     launcher: { startQueued: (id) => requireLauncher().startQueued(id) },
     maxSessions: () => prefs().cap,
     // bw-nyne: a full pool is decided from the snapshot; the launcher re-reads bd only for a bead that can start.
-    pools: { sizes: () => prefs().pools ?? {}, setReason: (id, reason) => requireRealBackend().setMetadata(id, META_DISPATCH_WAIT_REASON, reason) },
+    pools: { sizes: () => prefs().pools ?? {} },
     // bw-eptd.2: a session kept alive after its handoff (idle, or waiting on the human) still holds its slot.
     liveSessions: () => new Set(terminals.terminalSessions()),
     report: (m) => output.info(m),
     // bw-yjdk.8: prefer a queued bead sharing no hot file with running work (advisory; off restores oldest-first).
     overlap: {
       enabled: () => vscode.workspace.getConfiguration('beadweaver').get<boolean>('dispatch.preferNonOverlapping', true),
-      footprint: async (issue) => footprintOf(issue, await beadBranchFiles(issue.id)),
+      beginPass: () => branchFilesCache.beginPass(),
+      footprint: async (issue) => footprintOf(issue, await beadBranchFiles(issue)),
       hot: async () => hotspots(await conflictEvents(), Date.now()),
       setReason: (id, reason) => requireRealBackend().setMetadata(id, META_DISPATCH_WAIT_REASON, reason),
     },

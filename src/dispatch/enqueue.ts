@@ -24,8 +24,8 @@ export const ENQUEUE_REPAIR_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The one change applied to every child. The wait reason is `blocked` for all (one write cannot differ per bead): it
- * reads as a session slot once a bead has no open blocker (`waitingFor`), and the wait queue rewrites it when it
- * finds a pool, the cap or the capacity gate holding the bead.
+ * reads as a session slot once a bead has no open blocker (`waitingFor`). What a queued bead shows is derived from the
+ * snapshot (waitReason.ts, bw-szyr.1); the wait queue writes a reason only for a capacity hold or an overlap skip.
  */
 export function enqueueChanges(set: readonly string[], at: string): IssueChanges {
   return transitionChanges({
