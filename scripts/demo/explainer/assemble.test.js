@@ -154,6 +154,25 @@ test('the close: a blank slide under the close, the title card fading in on its 
   assert.strictEqual(p.title.slide, 'title-card', 'and held after the narration');
 });
 
+test('the close: the failures return on "fast to start", "slow to finish", "hard to improve", the answers light on the two phrases, all five stay (bw-jptz)', () => {
+  const { wordTimes, cueAt } = require('./cues');
+  const p = plan();
+  const b = beatOf(20);
+  const [blank, card] = p.segments.filter((s) => s.beat === 20);
+  const times = wordTimes(b.text, b.duration);
+  const want = [['close-failure-1', 'fast to start'], ['close-failure-2', 'slow to finish'], ['close-failure-3', 'hard to improve'], ['close-answers-focused', 'keeping your agents focused'], ['close-answers-control', 'keeping you in control']];
+  assert.deepStrictEqual(blank.captions.map((c) => c.slide), want.map(([id]) => id));
+  want.forEach(([id, phrase], k) => assert.ok(near(blank.captions[k].at, cueAt(times, phrase)), `${id} on "${phrase}"`));
+  assert.ok(blank.captions.every((c, k) => k === 0 || c.at > blank.captions[k - 1].at), 'in the narration\'s order');
+  // They stay to the end of the part, which ends where the title card fades in on "We'd like you".
+  assert.ok(blank.captions.at(-1).at < blank.duration, 'the last lands before the blank part ends');
+  assert.ok(near(card.start - blank.start, a.phraseAt(b.text, b.duration, "We'd like you")));
+  const filter = filterOf(ARGS(p));
+  const i = p.segments.indexOf(blank);
+  want.forEach((_, k) => assert.ok(filter.includes(`[capimg${i}_${k}]`), `caption ${k} is overlaid`));
+  assert.ok(filter.includes(`[cap${i}_3][capimg${i}_4]overlay=0:0,format=yuv420p[s${i}]`), 'each over the earlier: all five stay');
+});
+
 test('section 2: the three failures until the first word is named, then the five words one at a time as each is named', () => {
   const p = plan();
   const b = beatOf(6);

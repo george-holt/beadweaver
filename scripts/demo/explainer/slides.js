@@ -304,6 +304,28 @@ const failureNames = (ctx) => FAILURES.map((id) => directionOf(ctx, id === 'fail
 const DICE_IMAGE = path.join(ROOT, 'docs', 'demos', 'explainer', 'footage', 'not-quite-mona-lisa.png');
 const DICE_REROLL = { id: 'failure-dice-roll-reroll', image: path.join(ROOT, 'docs', 'demos', 'explainer', 'footage', 'not-quite-mona-lisa-sideways.png') };
 
+/**
+ * The close answers the three failures (bw-jptz), on transparent frames laid over the blank slide as the narration says
+ * them: each failure's name, left, on its phrase ("fast to start", "slow to finish", "hard to improve"); the words that
+ * answer it, right, beside it -- Intent, Boundaries and Awareness together on "keeping your agents focused", Steering on
+ * "keeping you in control". The mapping is script.md's "How the five answer the three failures".
+ */
+const CLOSE_FAILURE_ON = ['fast to start', 'slow to finish', 'hard to improve'];
+const CLOSE_ANSWERS = [
+  { id: 'close-answers-focused', on: 'keeping your agents focused', rows: [[0, ['Intent']], [1, ['Boundaries', 'Awareness']]] },
+  { id: 'close-answers-control', on: 'keeping you in control', rows: [[2, ['Steering']]] },
+];
+const CLOSE_NAME_X = '560-text_w/2';
+const CLOSE_ANSWER_X = '1440-text_w/2';
+const CLOSE_ROW_CENTRE = (row) => 308 + row * 200;
+const CLOSE_LINE = 70;
+const closeFailureCaption = (ctx, i) => ({ kind: 'caption', on: CLOSE_FAILURE_ON[i], texts: [t(failureName(failureNames(ctx)[i]), 'bold', 56, COLORS.primary, CLOSE_NAME_X, CLOSE_ROW_CENTRE(i) - 38)] });
+const closeAnswerCaption = (a) => ({
+  kind: 'caption',
+  on: a.on,
+  texts: a.rows.flatMap(([row, words]) => words.map((w, k) => t(w, 'bold', 56, COLORS.accent, CLOSE_ANSWER_X, Math.round(CLOSE_ROW_CENTRE(row) - 38 - ((words.length - 1) * CLOSE_LINE) / 2 + k * CLOSE_LINE)))),
+});
+
 /** The slides slides.js draws, in film order, one per slide direction: its id, its section and how it is built. */
 const SLIDES = [
   // Section 0 opens on the title card (the close's). The terminals' zoom out opens the second failure, before its quotes
@@ -346,8 +368,18 @@ const SLIDES = [
   },
   // Section 5's gates flow diagram, shown from "its own branch"; the variant rings the Merge gate.
   { id: 'gates-flow', section: 5, build: () => ({ kind: 'svg', from: GATES_SVG }), variants: [{ id: 'gates-flow-merge', build: () => ({ kind: 'svg', from: GATES_SVG, lit: 'merge' }) }] },
-  // The close plays over a blank slide, the title card fading in on its last line.
-  { id: 'title-card', section: 9, build: (ctx) => titleSlide(ctx.script), variants: [{ id: 'title-blank', build: () => ({ kind: 'text', texts: [] }) }] },
+  // The close plays over a blank slide, the three failures and the words that answer them fading in on it as they are
+  // spoken, the title card fading in on its last line.
+  {
+    id: 'title-card',
+    section: 9,
+    build: (ctx) => titleSlide(ctx.script),
+    variants: [
+      { id: 'title-blank', build: () => ({ kind: 'text', texts: [] }) },
+      ...CLOSE_FAILURE_ON.map((_, i) => ({ id: `close-failure-${i + 1}`, build: (ctx) => closeFailureCaption(ctx, i) })),
+      ...CLOSE_ANSWERS.map((a) => ({ id: a.id, build: () => closeAnswerCaption(a) })),
+    ],
+  },
 ];
 
 /**

@@ -103,6 +103,23 @@ test('the close: a blank slide before the title card fades in', () => {
   assert.deepStrictEqual(blank.texts, []);
 });
 
+test('the close answers the failures: their names on their phrases, the answering words beside them (bw-jptz)', () => {
+  const caps = planSlides(script()).filter((s) => s.variantOf === 'title-card' && s.id !== 'title-blank');
+  assert.deepStrictEqual(caps.map((s) => s.id), ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers-focused', 'close-answers-control']);
+  assert.deepStrictEqual(caps.map((s) => s.on), ['fast to start', 'slow to finish', 'hard to improve', 'keeping your agents focused', 'keeping you in control']);
+  caps.forEach(transparent);
+  const [f1, f2, f3, focused, control] = caps.map((s) => s.texts);
+  assert.deepStrictEqual([f1, f2, f3].map((x) => x.map((y) => y.text)), [['The long conversation'], ['Too many chat windows'], ['The dice roll']]);
+  assert.deepStrictEqual(focused.map((x) => x.text), ['Intent', 'Boundaries', 'Awareness']);
+  assert.deepStrictEqual(control.map((x) => x.text), ['Steering']);
+  // Beside: each answer's lines are centred on the row of the failure it answers.
+  const mid = (x) => Number(x.y) + 38;
+  assert.strictEqual(mid(focused[0]), mid(f1[0]), 'Intent beside the long conversation');
+  assert.strictEqual((mid(focused[1]) + mid(focused[2])) / 2, mid(f2[0]), 'Boundaries and Awareness beside the chat windows');
+  assert.strictEqual(mid(control[0]), mid(f3[0]), 'Steering beside the dice roll');
+  assert.ok(mid(f1[0]) < mid(f2[0]) && mid(f2[0]) < mid(f3[0]), 'the failures in the film\'s order, top down');
+});
+
 test('the third failure slide: its figure and source exactly as the script gives them, beside George\'s not-quite Mona Lisa', () => {
   const slide = byId('failure-dice-roll');
   const text = slideText(slide);

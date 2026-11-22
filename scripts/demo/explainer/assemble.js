@@ -338,7 +338,17 @@ const BEAT_SOURCES = [
   [{ take: 'sections457', mark: 'verify', frames: [{ z: 1.4, x: 0.42, y: 0.36 }, { on: 'Beadweaver rebuilds', z: 1.6, x: 0.42, y: 0.3 }, { on: 'tick its own boxes', z: 1.4, x: 0.45, y: 0.65 }] }],
   [{ take: 'sections457', mark: 'decide' }],
   // The close: no more UI -- a blank slide under the narration, the title card fading in on its last line and held after.
-  [{ slide: 'title-blank', variant: true, until: "We'd like you" }, { slide: TITLE_SLIDE_ID, again: true, fadeIn: TITLE_FADE }],
+  // The three failures return one per phrase, the words answering them light beside them, and all five stay to the end
+  // of the narration (bw-jptz); the title card follows.
+  [
+    {
+      slide: 'title-blank',
+      variant: true,
+      until: "We'd like you",
+      captions: ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers-focused', 'close-answers-control'],
+    },
+    { slide: TITLE_SLIDE_ID, again: true, fadeIn: TITLE_FADE },
+  ],
 ];
 const TITLE_SLIDE = TITLE_SLIDE_ID;
 const SECTION_OF = {
