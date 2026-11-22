@@ -35,6 +35,9 @@
  * is opened through the same command with its path, logged as a click on its Ready to merge row (bw-ruag offers the
  * verb there); the state bar has no Done segment, so the merged bead is shown under Active Beads > Done. Row clicks
  * stand in for a tree row's menu pick, as in daleSection3.demo.ts. Each beat is held for its window when recording.
+ *
+ * The sidebar is closed for the whole take (bw-vjme): wherever this header says Active Beads, the take lights the Dependencies
+ * graph's running cards (Boundaries) or clicks the bead's card on the Now board (Talk, Merge…) instead.
  */
 
 import * as assert from 'assert';
@@ -44,11 +47,9 @@ import * as vscode from 'vscode';
 import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
 import { ClickLog } from './clickLog';
 import { cardText, DRAWN_BEADS, FIT_GRAPH } from './depGraphStage';
-import { layoutSidebar } from './explainerSidebar';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
-import { ACTIVE_BEADS_GROUP_LABEL } from '../../views/dispatchTrees';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
-import { inDispatchPanel, inPage, inWebview, sidebarPaneText, terminalPanelVisible, until } from './promoUi';
+import { inDispatchPanel, inPage, inWebview, terminalPanelVisible, until } from './promoUi';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'capture-and-export.js')) as {
@@ -110,80 +111,31 @@ const printed = (): string => {
     return '';
   }
 };
-const esc = (id: string): string => id.replace(/\./g, '\\.');
 
 /** Each step waits for the phrase it illustrates (beatCues.ts; sections457.js CUES and beatCues, bw-zdzd.9). */
 const { beat, late } = beatClock(RECORD);
 
-const activePane = `[...document.querySelectorAll('.pane')].find((x) => { const h = x.querySelector('.pane-header'); return h && h.textContent.includes('Active Beads'); })`;
-/** The Active Beads pane's row whose text matches `re` (a workbench-page expression), for the click log. */
-const activeRow = (re: RegExp): string =>
-  `[...(${activePane}?.querySelectorAll('.monaco-list-row') ?? [])].find((r) => ${re.toString()}.test(r.innerText.replace(/\\n/g, ' ')))`;
-
-/** The Active Beads groups a beat opens: a group starts collapsed, and a tree keeps only rendered rows in the DOM. */
-// bw-hbeg's flat groups, named by the source's own constant (bw-jtmm: a renamed group fails scripts/check-demo-labels.js, not a take).
-const GROUP = ACTIVE_BEADS_GROUP_LABEL;
-/** A group header row: its label, then the " (count" the tree appends. `suffix` narrows the count, e.g. `2\\)`. */
-const groupRe = (label: string, suffix = ''): RegExp => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(${suffix}`);
-const WORKING = groupRe(GROUP.working);
-const NEEDS_YOU = groupRe(GROUP.needsYou);
-const DONE = groupRe(GROUP.done);
-const OPEN_GROUPS = new RegExp(`^(${[GROUP.working, GROUP.needsYou, GROUP.done].join('|')}) \\(`);
-
 /**
- * Opens every collapsed group header. The list draws only the rows in view, and with eight pieces Working pushes the other
- * groups below the fold (bw-kcmp), so it is opened from the bottom, then the top.
+ * A bead's card on the Dispatch panel's Now board, in its column (a Dispatch panel expression). The sidebar is closed for the
+ * whole take (bw-vjme), so every row the take once read and clicked in Active Beads is this card instead.
  */
-async function expandGroups(): Promise<number> {
-  const open = (): Promise<number> =>
-    inPage<number>(
-      `(() => { const p = ${activePane}; if (!p) return 0; let n = 0; for (const r of p.querySelectorAll('.monaco-list-row[aria-expanded="false"]')) { if (${OPEN_GROUPS.toString()}.test(r.innerText.replace(/\\n/g, ' '))) { r.click(); n++; } } return n; })()`,
-    );
-  const scroll = (deltaY: number): Promise<boolean> =>
-    inPage<boolean>(
-      `(() => { const p = ${activePane}; const l = p && p.querySelector('.monaco-list'); if (!l) return false; (l.querySelector('.monaco-scrollable-element') || l).dispatchEvent(new WheelEvent('wheel', { deltaY: ${deltaY}, deltaMode: 0, bubbles: true, cancelable: true })); return true; })()`,
-    );
-  let n = await open();
-  for (const deltaY of [100_000, -100_000]) {
-    await scroll(deltaY);
-    await sleep(150);
-    n += await open();
-  }
-  return n;
-}
+const nowCard = (id: string, column: string): string => `document.querySelector('section.now-col[aria-label=${JSON.stringify(column)}] button.card[data-id=${JSON.stringify(id)}]')`;
 
-/**
- * Scrolls the Active Beads pane until a row matches `re` (under the group whose header matches `group`, when given),
- * leaving it on screen; returns the pane's text. The tree refreshes after the store, so a bead bd already calls closed
- * can still be drawn under Working for a moment.
- */
-async function activeBeadsRow(what: string, re: RegExp, group?: RegExp, ms = 3 * 60_000): Promise<string> {
-  let pane = '';
+/** Lands on the Now tab and waits for `id`'s card in `column`; returns the card's text. */
+async function boardCard(what: string, id: string, column: string, ms = 3 * 60_000): Promise<string> {
+  let text = '';
   await until(
     what,
     async () => {
-      await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
-      await expandGroups();
-      await sleep(200);
-      pane = await sidebarPaneText('Active Beads', group ? undefined : re);
-      return (group ? groupRows(pane, group) : pane.split('\n')).some((l) => re.test(l));
+      await inDispatchPanel<boolean>(`(() => { const t = ${NOW_TAB}; if (t && t.getAttribute('aria-selected') !== 'true') t.click(); return !!t; })()`);
+      text = await inDispatchPanel<string>(`(() => { const c = ${nowCard(id, column)}; return c ? c.innerText : ''; })()`);
+      return text !== '';
     },
     ms,
   ).catch((err: Error) => {
-    throw new Error(`${err.message}; the pane read:\n${pane}\nsession log:\n${printed()}`);
+    throw new Error(`${err.message}; session log:\n${printed()}`);
   });
-  return pane;
-}
-
-/** The pane's rows from the group header matching `header` up to the next group header. */
-function groupRows(pane: string, header: RegExp): string[] {
-  const lines = pane.split('\n');
-  const at = lines.findIndex((l) => header.test(l));
-  if (at < 0) {
-    return [];
-  }
-  const end = lines.findIndex((l, i) => i > at && OPEN_GROUPS.test(l));
-  return lines.slice(at + 1, end < 0 ? undefined : end);
+  return text;
 }
 
 async function metadataOf(id: string): Promise<Record<string, unknown>> {
@@ -199,7 +151,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && THIRD && README && ANSWER && ANSWER_KEY && HOLDS.sling && HOLDS.parallel && HOLDS.aware, 'run through scripts/demo/explainer/run.js --section 4,5,7');
     if (process.env.BW_EXPLAINER_FORCE_FAIL === '1') {
       // bw-ybjy: a take forced to fail at its first pane wait, to show its folder holds the failure and the pane it read.
-      await activeBeadsRow('a row no pane has (forced failure)', /a row no pane has/, undefined, 4000);
+      await boardCard('a card no board has (forced failure)', 'bw-nonexistent', 'Working', 4000);
     }
     const scenarioStart = new Date().toISOString();
     const clicks = new ClickLog();
@@ -249,7 +201,11 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await until("the ledger bar with three Ready", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
     evidence.barBefore = await bar();
     assert.match(evidence.barBefore as string, /\b3 ready, 5 blocked\b/, 'before launch the bar reads 3 Ready and 5 Blocked');
-    evidence.sidebar = await layoutSidebar();
+    // The sidebar closed for the whole take (bw-vjme): the camera never shows a fragment of it.
+    await vscode.commands.executeCommand('workbench.action.closeSidebar'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar'); // setup: before the capture starts
+    evidence.sidebar = await inPage<boolean>(`(() => { const s = document.querySelector('.part.sidebar'); return !s || s.offsetWidth === 0; })()`);
+    assert.strictEqual(evidence.sidebar, true, 'the sidebar is closed before the capture starts');
     await sleep(1500);
 
     const capture = maybeStartCapture(OUT);
@@ -313,18 +269,14 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.deepStrictEqual(shown, [], 'no terminal opens: sessions run hidden');
     assert.strictEqual(await terminalPanelVisible(), false, 'the terminal panel stays closed');
     evidence.hiddenSessions = vscode.window.terminals.length;
-    const slungPane = await activeBeadsRow('both beads under Active Beads › Working', new RegExp(`^${esc(MERGE)}\\b`));
-    const working = groupRows(slungPane, WORKING);
-    // At least the three roots: Sling epic also queues the pieces that wait, and the tree lists those under Working as they are picked up (bw-kcmp).
-    assert.ok(new RegExp(WORKING.source + '\\d+\\)', 'm').test(slungPane), `Active Beads › Working is listed:\n${slungPane}`);
-    assert.ok([ASK, MERGE, THIRD].every((id) => working.some((r) => r.startsWith(`${id} `))), `${ASK}, ${MERGE} and ${THIRD} under Working:\n${slungPane}`);
+    // The sidebar is closed (bw-vjme): the three roots are shown on the Dependencies graph the panel is on, their cards lit.
+    const rootCard = (id: string): string => `document.querySelector('.dep-canvas button[data-id=${JSON.stringify(id)}]')`;
+    for (const root of [ASK, MERGE, THIRD]) assert.ok(await inDispatchPanel<boolean>(`!!${rootCard(root)}`), `${root}'s card on the Dependencies graph`);
     for (const waiting of [BLOCKED, README]) assert.ok(!(await hasLabel(DEMO, waiting, 'dispatch-running')), `${waiting} stays blocked behind the pieces it waits on`);
-    evidence.activeBeadsSlung = slungPane;
     await b.cue('branch');
-    evidence.workingLit = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '\\d+\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.workingLit = await inDispatchPanel<boolean>(`[${[ASK, MERGE, THIRD].map(rootCard).join(', ')}].every((c) => c && ${HIGHLIGHT}(c))`);
     await b.held(HOLDS.parallel);
-    // The tree reuses its rows: a sidebar highlight left on would drift onto another row.
-    await inPage<boolean>(CLEAR_HIGHLIGHTS);
+    await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);
 
     // --- Boundaries' second beat, trust (bw-qkbm): the film shows the gates diagram for "an agent can build, but can't
     // merge"; this footage starts on the rules. The user sets the rules (the Merge gate's effective policy, "Edit this
@@ -399,14 +351,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       const meta: Record<string, unknown> = await metadataOf(ASK).catch(() => ({}));
       throw new Error(`${err.message}; labels ${JSON.stringify(s?.labels)}; config dir ${dir}: session files ${JSON.stringify(sessionFiles)}, projects ${JSON.stringify(files(path.join(dir, 'projects')))}; dispatch_session ${String(meta.dispatch_session)}, worktree ${String(meta.git_worktree_path)}, waiting_reason ${String(meta.waiting_reason)}; session log:\n${printed()}`);
     });
-    const askRow = new RegExp(`^${esc(ASK)}\\b`);
-    const waitingPane = await activeBeadsRow(`${ASK} under Needs You`, askRow, NEEDS_YOU, 60_000);
-    assert.ok(groupRows(waitingPane, NEEDS_YOU).some((r) => r.startsWith(`${ASK} `)), `${ASK} under Needs You:\n${waitingPane}`);
-    evidence.waitingOnYou = waitingPane;
-    // With eight pieces the list is longer than the pane (bw-kcmp): read again until the row itself is in view, so Talk's pointer can land on it.
-    await activeBeadsRow(`${ASK}'s row on screen`, askRow, undefined, 60_000);
+    // The sidebar is closed (bw-vjme): the farewell bead's card on the Now board's Needs the user column, where Talk's pointer lands.
+    evidence.waitingOnYou = await boardCard(`${ASK} in Needs the user`, ASK, 'Needs the user', 60_000);
     await b.cue('arrives');
-    await clicks.around({ page: activeRow(askRow) }, `Talk ${ASK}`, () => vscode.commands.executeCommand('beadweaver.showSessionBead', ASK));
+    await clicks.around({ webview: DISPATCH, element: nowCard(ASK, 'Needs the user') }, `Talk ${ASK}`, () => vscode.commands.executeCommand('beadweaver.showSessionBead', ASK));
     const question = /Type a number \(1-2\)/;
     let sessionScreen = '';
     await until(`${ASK}'s session and its question on screen`, async () => {
@@ -443,14 +391,13 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       `${MERGE}'s verify checks read 5 of 5: ${JSON.stringify(checks)}`,
     );
     evidence.verifyChecks = checks.map((c) => `${c.name} ${c.ok ? 'ok' : 'FAILED'}`);
-    const mergeRow = new RegExp(`^${esc(MERGE)}\\b`);
     await b.cue('word');
-    await activeBeadsRow(`${MERGE} under Needs You`, mergeRow, NEEDS_YOU, 60_000);
-    await activeBeadsRow(`${MERGE}'s row on screen`, mergeRow, undefined, 60_000); // the list is longer than the pane (bw-kcmp)
+    // The sidebar is closed (bw-vjme): the piece's card on the Now board's Needs the user column, where Merge…'s pointer lands.
+    evidence.readyToMerge = await boardCard(`${MERGE} in Needs the user`, MERGE, 'Needs the user', 60_000);
     // Not the raw verify log (George, 2026-11-20): the decision screen, which shows what verify found as a person reads it --
     // the Checks (rebuilt and retested on the latest code, 5 of 5), then each criterion with its evidence embedded.
     await b.cue('rebuild');
-    await clicks.around({ page: activeRow(mergeRow) }, `Merge… ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.mergeReviewBead', MERGE));
+    await clicks.around({ webview: DISPATCH, element: nowCard(MERGE, 'Needs the user') }, `Merge… ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.mergeReviewBead', MERGE));
     await until(`${MERGE}'s decision screen`, async () => (await inWebview<boolean>(decisionScreen, 'true')) === true, 60_000);
     const heading = (text: string): string => `[...document.querySelectorAll('h2')].find((h) => h.textContent.trim().startsWith(${JSON.stringify(text)}))`;
     // A section is its <h2> and the elements after it up to the next <h2> (decisionHtml.ts section()).

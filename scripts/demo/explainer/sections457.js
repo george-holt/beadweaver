@@ -33,6 +33,7 @@ const { DALE_STORE } = require('../dale/seed.js');
 const s3 = require('../dale/section3.js');
 const { validateClicks } = require('../shared/cursor/clicks.js');
 const { HELLO_PY, TEST_ARGS_PY, GATE_COMMAND } = require('./hello-app.js');
+const { FRAME_SETTINGS, WINDOW_SHAPE } = require('./frame.js');
 
 /** The capacity meters' set readings for the film (George, 2026-10-29): Window 34%, Week 48%. */
 const DEMO_CAPACITY = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage', 'capacity.json');
@@ -189,6 +190,7 @@ function answerKey() {
 /** Checks `<out>/clicks.json` is valid (clicks.js) and holds one entry per scripted click (`expected`); returns it. */
 function checkClicks(out, expected = SCRIPTED_CLICKS) {
   const doc = validateClicks(JSON.parse(fs.readFileSync(path.join(out, 'clicks.json'), 'utf8')));
+  require('./pointer-targets').assertNoSidebarClicks(doc.clicks);
   if (doc.clicks.length !== expected) {
     throw new Error(`clicks.json has ${doc.clicks.length} clicks, the scenario scripts ${expected}: ${doc.clicks.map((c) => c.label).join(', ')}`);
   }
@@ -235,6 +237,23 @@ function seedSections457(demo) {
   return { ...seeded, home, claudeConfig };
 }
 
+/**
+ * The take's VS Code settings: `record` false is a dry run, zoomed out. `sessionCommandSettings` is the harness's (the
+ * session command stand-in); without it (a test) the take's settings are the others alone.
+ */
+function takeSettings({ record }, sessionCommandSettings) {
+  return {
+    'beadweaver.lite.maxSessions': SESSION_CAP,
+    // fake-claude.js as the session command, as dale/sections.js runSection3 does: its live ask reaches the broker.
+    ...(sessionCommandSettings ? sessionCommandSettings(path.join(__dirname, '..', 'fake-claude.js'), ['--session-id', '{session}', '"/bw-dispatch {id}"']) : {}),
+    // The DOM renderer, so the scenario can read the asking session's question off the screen (.xterm-rows).
+    'terminal.integrated.gpuAcceleration': 'off',
+    // No activity bar beside the closed sidebar (frame.js, bw-vjme).
+    ...FRAME_SETTINGS,
+    ...(record ? {} : DRY_RUN_ZOOM),
+  };
+}
+
 async function runSections457(argv) {
   const { runPromoScenario, parseShotArgs, scratchOutDir, sessionCommandSettings } = require('../promo/harness');
   const args = parseShotArgs(argv);
@@ -262,14 +281,8 @@ async function runSections457(argv) {
       BW_EXPLAINER_CUE_PHRASES: JSON.stringify(CUES),
       ...sessionEnv({ record: args.record, holds }),
     }),
-    settings: {
-      'beadweaver.lite.maxSessions': SESSION_CAP,
-      // fake-claude.js as the session command, as dale/sections.js runSection3 does: its live ask reaches the broker.
-      ...sessionCommandSettings(path.join(__dirname, '..', 'fake-claude.js'), ['--session-id', '{session}', '"/bw-dispatch {id}"']),
-      // The DOM renderer, so the scenario can read the asking session's question off the screen (.xterm-rows).
-      'terminal.integrated.gpuAcceleration': 'off',
-      ...(args.record ? {} : DRY_RUN_ZOOM),
-    },
+    settings: takeSettings(args, sessionCommandSettings),
+    shape: WINDOW_SHAPE,
     out,
     record: args.record,
     keep: args.keep,
@@ -280,4 +293,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { runSections457, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };
+module.exports = { runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };

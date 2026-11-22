@@ -29,6 +29,27 @@ test("the spec is drawn larger than the editor's default, in the editor and its 
   assert.strictEqual(s.takeSettings({ record: false })['window.zoomLevel'], -2, 'a dry run zoomed out, as before');
 });
 
+test('the take records no activity bar beside the closed sidebar, and a window shaped to the picture above the caption band (bw-vjme)', () => {
+  const { WINDOW_SHAPE, windowSize } = require('./frame');
+  for (const record of [true, false]) assert.strictEqual(s.takeSettings({ record })['workbench.activityBar.location'], 'hidden');
+  assert.strictEqual(WINDOW_SHAPE.heightPerWidth * 3840, windowSize(3840).height, 'the window is 3840x1776 at 4K, the picture under the strip');
+  assert.strictEqual(assertNoSidebar(s), undefined);
+});
+
+/** The take's scenario closes the sidebar before its capture and its checkClicks refuses a sidebar target (pointer-targets.js). */
+function assertNoSidebar(take) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bw-clicks-'));
+  try {
+    const doc = { width: 3840, height: 1776, clicks: [{ t: 1, label: 'Click Active Beads row', rect: { x: 1, y: 1, width: 1, height: 1 } }] };
+    fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify(doc));
+    assert.throws(() => take.checkClicks(dir, 1), /sidebar|clicks|invalid/i);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 test('each beat is held for its narration, as the film cuts it: the clip and its tail (bw-zdzd.7)', () => {
   const { footageHolds } = require('./assemble');
   const { voicedBeats } = require('./align');

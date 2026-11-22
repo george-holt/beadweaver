@@ -25,8 +25,9 @@ const MARKS_23 = { request: 0, questions: 10, spec: 24, review: 36, plan: 44, st
 const MARKS_457 = { sling: 0, parallel: 15, trust: 20, aware: 25, ask: 40, verify: 55, decide: 75 };
 const TAKES = {
   [a.LONG_CONVERSATION]: { duration: 23.167, cursor: false },
-  sections23: { duration: 80, width: 3840, height: 2100, cursor: true, marks: MARKS_23 },
-  sections457: { duration: 200, width: 3840, height: 2100, cursor: true, marks: MARKS_457 },
+  // The takes record a window shaped to the picture under the strip (frame.js windowSize, bw-vjme): 3840x1776 at 4K.
+  sections23: { duration: 80, width: 3840, height: 1776, cursor: true, marks: MARKS_23 },
+  sections457: { duration: 200, width: 3840, height: 1776, cursor: true, marks: MARKS_457 },
 };
 /** A 3x3 grid of 1280x696 cells in a 3840x2088 take, column by column, as panes.json logs it. */
 const CELLS = [0, 1, 2].flatMap((c) => [0, 1, 2].map((r) => ({ x: c * 1280, y: r * 696, w: 1280, h: 696 })));
@@ -34,7 +35,7 @@ const TERMINALS = { file: 'terminals.mp4', width: 3840, height: 2088, views: a.z
 const plan = (takes = TAKES) => a.planFilm({ beats: beats(), takes, slides: SLIDES });
 const filterOf = (args) => args[args.indexOf('-filter_complex') + 1];
 const LONG = { file: 'long-conversation.mp4', width: 3840, height: 2088 };
-const SCREEN = { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 2100 }, sections457: { file: 's457.mp4', width: 3840, height: 2100 } };
+const SCREEN = { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 1776 }, sections457: { file: 's457.mp4', width: 3840, height: 1776 } };
 const ARGS = (p, inputs = SCREEN) =>
   a.filmArgs({ plan: p, inputs: { [a.LONG_CONVERSATION]: LONG, ...inputs }, slidesDir: 'slides', slideFiles: Object.fromEntries(SLIDES.map((s) => [s.id, s.file])), narrationDir: 'narration', srt: 'take/film-work/captions.srt', out: 'take/film.mp4' });
 const near = (x, y) => Math.abs(x - y) < 1e-6;
@@ -217,9 +218,13 @@ test('the strip of the five words runs along the top of sections 3 to 7, the cur
     ['strip-0', 'strip-0', 'strip-0', 'strip-0', 'strip-0', 'strip-0-1', 'strip-0-1', 'strip-0-1'],
   );
   const filter = filterOf(ARGS(p));
-  const i = p.segments.findIndex((s) => s.strip);
-  assert.ok(filter.includes(`[q${i}]scale=-2:${1080 - STRIP_HEIGHT},setsar=1,pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:`), 'beneath the strip');
-  assert.ok(filter.includes(`[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`), 'the strip over it');
+  // A slide is scaled down beneath the strip; a take's picture is drawn under it directly (bw-vjme: nothing scaled after).
+  const slide = p.segments.findIndex((s) => s.strip && !s.take);
+  assert.ok(filter.includes(`[q${slide}]scale=-2:${1080 - STRIP_HEIGHT},setsar=1,pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:`), 'a slide beneath the strip');
+  assert.ok(filter.includes(`[r${slide}][strip${slide}]overlay=0:0:shortest=1,format=yuv420p[s${slide}]`), 'the strip over it');
+  const take = p.segments.findIndex((s) => s.strip && s.take);
+  assert.ok(filter.includes(`[q${take}][strip${take}]overlay=0:0:shortest=1,format=yuv420p[s${take}]`), 'the strip over a take drawn under it');
+  assert.ok(!filter.includes(`[q${take}]scale=`), 'the take is not scaled again beneath the strip');
   assert.strictEqual(filter.match(/\]overlay=0:0:shortest=1,format=yuv420p\[s\d+\]/g).length, p.segments.filter((s) => s.strip).length);
 });
 
@@ -321,7 +326,9 @@ test('the long conversation opens zoomed to the chat\'s width, following it down
   const width = (k) => 1 / k.z; // the share of the screen's width in view
   // The chat's widest line ends about 35% across (footage/long-conversation.mp4): in, it fills the frame.
   assert.ok(Math.abs(width(key(0)) - a.CHAT_WIDTH) < 1e-9, `zoomed to the chat's width: ${key(0).z}`);
-  assert.ok(Math.abs(key(0).cx - (3840 * a.CHAT_WIDTH) / 2) < 1, 'its left edge on the screen\'s');
+  // On the picture's own canvas (no strip: 2:1, the take centred on it), its left edge on the screen's.
+  const canvas = a.canvasOf(3840, 2100, 1920 / 960);
+  assert.ok(Math.abs(key(0).cx - (canvas.left + (3840 * a.CHAT_WIDTH) / 2)) < 1, 'its left edge on the screen\'s');
   assert.ok(key(8).cy > key(0).cy, 'following the conversation down as it grows');
   assert.strictEqual(key(12.3).z, key(11).z, 'still in at 12.3 s (0:34)');
   assert.ok(Math.abs(width(key(17.3)) - 2 * a.CHAT_WIDTH) < 1e-9, `twice the chat's width by 17.3 s (0:39): ${key(17.3).z}`);
@@ -340,16 +347,15 @@ test('hand framing at a time: a region reached `at` seconds into the segment, gl
   assert.ok(after && after.z === 1, 'arrived at 10 s');
 });
 
-test('the first graph is held at one framing (no push-in after push-in), and the request pulled out so its line is not cut', () => {
+test('the request is pulled out so its line is not cut, framed as the questions are', () => {
   const p = plan();
-  for (const s of p.segments.filter((x) => x.beat === 12)) {
-    assert.strictEqual(new Set(s.camera.map((k) => `${k.z},${k.cx},${k.cy}`)).size, 1, `graph segment at ${s.start}s moves: ${JSON.stringify(s.camera)}`);
-  }
-  // The request wraps at 100 columns (spec-chat.js), ending about 61% across the screen: framed as the questions are,
-  // its whole line is in view and nothing moves between the two.
+  // The request wraps at 100 columns (spec-chat.js), ending about 61% across the screen when the sidebar was open, so about
+  // (0.61 - the sidebar's share) / (1 - it) across now: framed as the questions are, its whole line is in view and nothing
+  // moves between the two.
   const [request, questions] = p.segments.filter((s) => s.beat === 7);
   const right = (k) => (k.cx + 3840 / k.z / 2) / 3840;
-  assert.ok(request.camera.every((k) => right(k) >= 0.65), `the request's wrapped line in view: ${JSON.stringify(request.camera)}`);
+  const ends = (0.61 - a.SIDEBAR_SHARE) / (1 - a.SIDEBAR_SHARE);
+  assert.ok(request.camera.every((k) => right(k) >= ends), `the request's wrapped line in view: ${JSON.stringify(request.camera)}`);
   assert.deepStrictEqual(request.camera.map((k) => [k.z, k.cx, k.cy]), questions.camera.map((k) => [k.z, k.cx, k.cy]), 'the questions framed as the request');
 });
 
@@ -569,6 +575,81 @@ test('captions are burned in only: no subtitle stream in film.mp4, and the band 
   assert.ok(a.captionTop() >= CAPTION_TOP, `captions start at ${a.captionTop()}px; slides.js keeps its slides above ${CAPTION_TOP}px`);
 });
 
+test('the picture area and the caption band: a band of about 11 percent below the UI, which no take is drawn into (bw-vjme)', () => {
+  const { FRAME, CAPTION_BAND, PICTURE_HEIGHT, windowSize } = require('./frame');
+  assert.ok(Math.abs(CAPTION_BAND / FRAME.height - 0.11) < 0.005, `the band is ${CAPTION_BAND} of ${FRAME.height}px`);
+  assert.strictEqual(PICTURE_HEIGHT + CAPTION_BAND, FRAME.height);
+  // A caption (two lines at most) starts at or below the band's top edge, and a slide stays above that.
+  assert.ok(a.captionTop() >= PICTURE_HEIGHT, `captions start at ${a.captionTop()}px, the band at ${PICTURE_HEIGHT}px`);
+  assert.ok(CAPTION_TOP <= PICTURE_HEIGHT, 'slides.js keeps its slides above the band');
+  // The picture under the strip ends where the band begins.
+  const under = a.viewOf(true);
+  const whole = a.viewOf(false);
+  assert.deepStrictEqual([under.top, under.height, under.top + under.height], [STRIP_HEIGHT, 1080 - CAPTION_BAND - STRIP_HEIGHT, PICTURE_HEIGHT]);
+  assert.deepStrictEqual([whole.top, whole.top + whole.height], [0, PICTURE_HEIGHT]);
+  // The window the takes record is the picture's shape, so nothing is scaled afterwards: 3840x1776 at 4K, half size in the film.
+  assert.deepStrictEqual(windowSize(3840), { width: 3840, height: 2 * under.height });
+  assert.deepStrictEqual(a.fitPicture(3840, 1776), { width: 1920, height: 888 });
+  const filter = filterOf(ARGS(plan()));
+  // Every screen take under the strip is drawn at the picture's own size and placed under the strip, the band left below it.
+  assert.ok(filter.includes(`s=1920x${under.height}`) && filter.includes(`pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b`), 'a take drawn at 1920x888 under the strip');
+  assert.ok(filter.includes(`s=1920x${whole.height}`) && filter.includes('pad=1920:1080:(ow-iw)/2:0:color=0x15171b'), "the long conversation drawn at the picture's height");
+  assert.ok(!/s=1920x1080:fps/.test(filter.split(';').filter((c) => c.includes('zoompan=') && !c.includes('exp(')).join(';')), 'no take camera fills the whole frame');
+});
+
+test('on "This is State" the bead panel is framed on its Description and Acceptance criteria, Type to Size off frame (bw-vjme)', () => {
+  const { stateAt } = require('./camera');
+  const take = { width: 3840, height: 1776 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  // As the take measures them: the form's Type and Priority row and the judgment row (Value, Flywheel, Size) above, then
+  // Description and Acceptance criteria, then Design and Notes below, shares of the window.
+  const regions = { state: { left: 0.04, top: 0.32, right: 0.46, bottom: 0.62 } };
+  const aboveState = 0.3; // the Size dropdown's bottom edge, the last of the judgment row
+  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, regions } });
+  const seg = p.segments.find((s) => s.take === 'sections23' && s.beat === 11);
+  assert.ok(seg.strip === 'strip-0-1', 'the State beat');
+  for (const t of [0, seg.duration / 2, seg.duration]) {
+    const k = stateAt(seg.camera, t * (seg.speed > 1 ? seg.speed : 1));
+    const [w, h] = [canvas.width / k.z, canvas.height / k.z];
+    const view = { left: (k.cx - w / 2) / take.width, right: (k.cx + w / 2) / take.width, top: (k.cy - h / 2) / take.height, bottom: (k.cy + h / 2) / take.height };
+    assert.ok(view.left <= regions.state.left + 1e-6 && view.right >= regions.state.right - 1e-6, `Description and criteria across the picture: ${JSON.stringify(view)}`);
+    assert.ok(view.top <= regions.state.top + 1e-6 && view.bottom >= regions.state.bottom - 1e-6, `and down it: ${JSON.stringify(view)}`);
+    assert.ok(view.top >= aboveState - 0.05, `the dropdowns above are off frame: view starts at ${view.top}`);
+    assert.ok(k.z > 1.5, `they fill the picture: ${k.z}x`);
+  }
+});
+
+test('the graph beat: the three root cards framed to be read on "which work can start right away", the whole plan on "wait on a dependency" (bw-vjme)', () => {
+  const { stateAt } = require('./camera');
+  const { wordTimes, cueAt } = require('./cues');
+  const take = { width: 3840, height: 1776 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  const regions = {
+    roots: { left: 0.05, top: 0.35, right: 0.3, bottom: 0.65 },
+    plan: { left: 0.05, top: 0.15, right: 0.95, bottom: 0.85 },
+  };
+  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, regions } });
+  const seg = p.segments.find((s) => s.take === 'sections23' && s.beat === 12);
+  const b = beatOf(12);
+  const times = wordTimes(b.text, b.duration);
+  const elapsed = seg.start - p.segments.find((s) => s.beat === 12).start;
+  const viewAt = (phrase) => {
+    const k = stateAt(seg.camera, (cueAt(times, phrase) - elapsed) * (seg.speed > 1 ? seg.speed : 1));
+    const [w, h] = [canvas.width / k.z, canvas.height / k.z];
+    return { k, left: (k.cx - w / 2) / take.width, right: (k.cx + w / 2) / take.width, top: (k.cy - h / 2) / take.height, bottom: (k.cy + h / 2) / take.height };
+  };
+  const holds = (v, r) => v.left <= r.left + 1e-6 && v.right >= r.right - 1e-6 && v.top <= r.top + 1e-6 && v.bottom >= r.bottom - 1e-6;
+  const ready = viewAt('which work can start right away');
+  assert.ok(holds(ready, regions.roots), `the three roots in view: ${JSON.stringify(ready)}`);
+  // Readable: the card text is about 20 physical px in the take, 10 px in the film at the whole screen; in on the roots it is
+  // at least 12 px.
+  assert.ok(ready.k.z >= 1.5, `in on them: ${ready.k.z}x`);
+  const back = viewAt('wait on a dependency');
+  assert.ok(holds(back, regions.plan), `the whole plan in view: ${JSON.stringify(back)}`);
+  assert.ok(back.k.z < ready.k.z, 'the camera has pulled back');
+  assert.ok(viewAt('The plan also defines').k.z < ready.k.z, 'the plan whole before the roots');
+});
+
 test('the plan refuses marks that leave a beat with no footage, a missing beat and a slide out of its section', () => {
   assert.throws(() => plan({ ...TAKES, sections457: { ...TAKES.sections457, marks: { ...MARKS_457, decide: 250 } } }), /sections457.*decide/);
   assert.throws(() => a.planFilm({ beats: beats().slice(0, 19), takes: TAKES, slides: SLIDES }), /20 narration beats/);
@@ -589,11 +670,11 @@ test('a hand framing replaces the follow camera: a region of the screen held, th
   const beat = { sections23: [{ ...a.BEAT_SOURCES[7][0], frames: [{ z: 2, x: 0.25, y: 0.3 }, { on: 'before anyone writes code', z: 1.6, x: 0.7, y: 0.5 }] }] };
   const p = a.planFilm({ beats: beats(), takes: TAKES, slides: SLIDES, sources: a.BEAT_SOURCES.map((parts, i) => (i === 7 ? beat.sections23 : parts)) });
   const seg = p.segments.find((s) => s.beat === 8);
-  const canvas = a.canvasOf(3840, 2100);
+  const canvas = a.canvasOf(3840, 1776, 1920 / 888);
   // The camera runs on footage time: a wait played faster (seg.speed) reaches a film moment that much later in its footage.
   const at = (t) => stateAt(seg.camera, t * (seg.speed > 1 ? seg.speed : 1));
   // x, y are the region's centre as a share of the screen; z how far in.
-  assert.ok(near(at(0).z, 2) && near(at(0).cx, 0.25 * canvas.width) && near(at(0).cy, canvas.top + 0.3 * 2100), JSON.stringify(at(0)));
+  assert.ok(near(at(0).z, 2) && near(at(0).cx, 0.25 * canvas.width) && near(at(0).cy, canvas.top + 0.3 * 1776), JSON.stringify(at(0)));
   const { wordTimes, cueAt } = require('./cues');
   const on = cueAt(wordTimes(b.text, b.duration), 'before anyone writes code');
   assert.ok(on > 2, `a phrase well into the beat: ${on}`);
@@ -657,7 +738,7 @@ const CLICKED = [
   { t: 50, rect: { x: 1000, y: 800, width: 300, height: 80 } },
   { t: 68, rect: { x: 1800, y: 900, width: 300, height: 80 } },
 ];
-const CANVAS_4K = a.canvasOf(3840, 2100);
+const CANVAS_4K = a.canvasOf(3840, 1776, 1920 / 888);
 const FOLLOWED = {
   ...TAKES,
   sections23: { ...TAKES.sections23, camera: cam.followPath({ clicks: CLICKED, canvas: CANVAS_4K }), targets: CLICKED },
@@ -676,11 +757,11 @@ test('a take that logged its pointer gets a follow camera on each of its segment
 test('the pointer is composited with the take before the camera crops it, so it zooms with the interface', () => {
   const p = plan(FOLLOWED);
   const i = p.segments.findIndex((s) => s.take === 'sections23');
-  const args = ARGS(p, { ...SCREEN, sections23: { file: 's23.mp4', overlay: 'cursor.webm', width: 3840, height: 2100 } });
+  const args = ARGS(p, { ...SCREEN, sections23: { file: 's23.mp4', overlay: 'cursor.webm', width: 3840, height: 1776 } });
   const chain = filterOf(args).split(';').find((c) => c.includes(`[raw${i}][cur${i}]overlay`));
   assert.ok(chain, 'the follow-camera segment composites the cursor at the recorded size');
   assert.ok(chain.indexOf('overlay=') < chain.indexOf('zoompan='), chain);
-  assert.ok(chain.indexOf('pad=3840:2160') < chain.indexOf('zoompan='), 'on the 16:9 canvas first');
+  assert.ok(chain.indexOf('pad=3840:1776') < chain.indexOf('zoompan='), "on the picture's own canvas first");
   assert.ok(!filterOf(args).includes(`[sections23_${i}]`), 'not cut from the fitted, cropless copy');
 });
 
@@ -689,19 +770,21 @@ test('assembling a recorded take: at three logged target times the film is cropp
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-follow-'));
   try {
     const rec = path.join(dir, 'rec.mp4');
-    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=3840x2100:rate=30:duration=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', rec]);
+    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=3840x1776:rate=30:duration=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', rec]);
     const clicks = [
       { t: 3, rect: { x: 300, y: 200, width: 240, height: 70 } },
       { t: 5, rect: { x: 2400, y: 1500, width: 300, height: 80 } },
       { t: 7, rect: { x: 1200, y: 900, width: 300, height: 80 } },
     ];
-    const canvas = a.canvasOf(3840, 2100);
+    const canvas = a.canvasOf(3840, 1776, 1920 / 888);
     const camera = cam.followPath({ clicks, canvas });
-    const segment = { take: 't', from: 0, to: 9, start: 0, duration: 9, camera: cam.slicePath(camera, 0, 9) };
+    const segment = { take: 't', from: 0, to: 9, start: 0, duration: 9, strip: 'strip-0', camera: cam.slicePath(camera, 0, 9) };
     const film = path.join(dir, 'film.mp4');
-    const chain = `[0:v]fps=30,setsar=1,pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,trim=start=0:end=9,setpts=PTS-STARTPTS,${cam.cameraFilter(segment.camera, { canvas, duration: 9 })},format=yuv420p[v]`;
+    // As filmArgs draws it: the camera to the picture's view, then into the frame under the strip and above the caption band.
+    const view = a.viewOf(true);
+    const chain = `[0:v]fps=30,setsar=1,pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,trim=start=0:end=9,setpts=PTS-STARTPTS,${cam.cameraFilter(segment.camera, { canvas, duration: 9, size: view })},format=yuv420p,${a.intoFrame(view)}[v]`;
     execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', rec, '-filter_complex', chain, '-map', '[v]', '-t', '9', '-c:v', 'libx264', '-preset', 'ultrafast', film]);
-    const verify = (file) => a.verifyFollowCamera({ ffmpeg, plan: { segments: [segment] }, takes: { t: { targets: clicks } }, inputs: { t: { file: rec, width: 3840, height: 2100 } }, film: file });
+    const verify = (file) => a.verifyFollowCamera({ ffmpeg, plan: { segments: [segment] }, takes: { t: { targets: clicks } }, inputs: { t: { file: rec, width: 3840, height: 1776 } }, film: file });
     const checked = verify(film);
     assert.strictEqual(checked.length, 3);
     assert.ok(checked.every((c) => c.z > 1.3), JSON.stringify(checked));

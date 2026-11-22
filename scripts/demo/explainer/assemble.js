@@ -24,10 +24,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { OUTPUT, TAIL, fit, captionCues, readMarks } = require('../dale/assemble');
+const { OUTPUT, TAIL, captionCues, readMarks } = require('../dale/assemble');
 const { voicedBeats } = require('./align');
 const { speechParts } = require('../run-narrate');
 const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
+const { FRAME, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
 const { viewerMinimum, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
@@ -56,9 +57,10 @@ const PILOT_OPACITY = 0.82;
 const PILOT_FADE = 0.6;
 /**
  * The burned-in captions' style. libass lays an .srt out on a 288-line canvas scaled to the frame, so a cue of up to two
- * lines (CAPTION_LINE) sits within captionTop() of the bottom; slides.js keeps its slides above that (CAPTION_TOP).
+ * lines (CAPTION_LINE) sits within captionTop() of the bottom: inside the band frame.js reserves below the picture
+ * (CAPTION_BAND, bw-vjme), so no caption overlaps UI. slides.js keeps its slides above CAPTION_TOP, itself above the band.
  */
-const CAPTION_STYLE = { fontSize: 15, marginV: 22, outline: 1 };
+const CAPTION_STYLE = { fontSize: 10, marginV: 4, outline: 1 };
 const CAPTION_CANVAS = 288;
 function captionTop() {
   const { fontSize, marginV, outline } = CAPTION_STYLE;
@@ -178,9 +180,10 @@ function zoomChain({ input, views, steps, duration, out }) {
  * take on its 16:9 canvas), so the text it enlarges is the recording's own pixels, not the fitted frame's. An ffmpeg
  * filter, to the film's frame size.
  */
-function pushIn({ z, cx, cy, at, duration, scale = 1 }) {
+function pushIn({ z, cx, cy, at, duration, scale = 1, size = OUTPUT }) {
   const { ease } = ZOOM;
-  const { width: W, height: H, fps } = OUTPUT;
+  const { width: W, height: H } = size;
+  const { fps } = OUTPUT;
   const t = `(in/${fps})`;
   const step = (reg, from) => `(st(${reg},clip((${t}-(${from.toFixed(3)}))/${ease},0,1))*ld(${reg})*(3-2*ld(${reg})))`;
   const k = `(${step(9, at)}-${step(8, duration - ease)})`;
@@ -188,11 +191,54 @@ function pushIn({ z, cx, cy, at, duration, scale = 1 }) {
   return `zoompan=z='1+${z - 1}*${k}':x='max(0,min(iw-iw/zoom,${toward(W / 2, cx)}-iw/zoom/2))':y='max(0,min(ih-ih/zoom,${toward(H / 2, cy)}-ih/zoom/2))':d=1:s=${W}x${H}:fps=${fps},setsar=1`;
 }
 
-/** A take's 16:9 canvas at its recorded size: `{ width, height, top }`, the take centred with `top` rows above it. */
-function canvasOf(width, height) {
-  const h = Math.max(height, Math.round((width * 9) / 16 / 2) * 2);
-  const w = Math.max(width, Math.round((h * 16) / 9 / 2) * 2);
+/**
+ * A take's canvas at its recorded size: `{ width, height, top, left }`, the take centred with `top` rows above it and
+ * `left` columns beside it, padded to `ratio` (16:9 unless a picture's view asks otherwise, viewOf). A take recorded in the
+ * shape of its view (frame.js windowSize) is its own canvas.
+ */
+function canvasOf(width, height, ratio = 16 / 9) {
+  const h = Math.max(height, Math.round(width / ratio / 2) * 2);
+  const w = Math.max(width, Math.round((h * ratio) / 2) * 2);
   return { width: w, height: h, top: Math.round((h - height) / 2), left: Math.round((w - width) / 2) };
+}
+
+/**
+ * What a take fills of the film's frame (bw-vjme): `{ width, height, top }` in film pixels -- under the strip when it has
+ * one, and always above the caption band. Takes are drawn into this view directly (camera) or fitted to it (fitPicture), never
+ * scaled after.
+ */
+function viewOf(strip) {
+  const top = strip ? STRIP_HEIGHT : 0;
+  return { width: FRAME.width, height: strip ? TAKE_PICTURE.height : PICTURE_HEIGHT, top };
+}
+
+/** `fit` (the biggest size inside the picture above the caption band) for a recording of `width` x `height`. */
+function fitPicture(width, height) {
+  const f = Math.min(FRAME.width / width, PICTURE_HEIGHT / height);
+  const even = (n) => 2 * Math.round((n * f) / 2);
+  return { width: even(width), height: even(height) };
+}
+
+/** ffmpeg's `pad` of a view-sized picture into the full frame: the strip's rows above, the caption band below. */
+const intoFrame = (view) => `pad=${FRAME.width}:${FRAME.height}:(ow-iw)/2:${view.top}:color=${SLIDE_BACKGROUND}`;
+
+/**
+ * A hand framing (handFraming) of a region of the screen measured by the take (explainerRegions.ts: shares of the window,
+ * `{ left, top, right, bottom }`): centred on it and as far in as keeps it inside the view with `margin` (a share of the
+ * view) to spare on each side, never past `max`. `canvas` is canvasOf's, `take` the recording's size. `{ z, x, y }`, x and y
+ * shares of the recorded screen as a hand framing's are.
+ */
+function regionFrame(region, { canvas, take, margin = 0.06, max = 3, anchor }) {
+  const w = (region.right - region.left) * take.width;
+  const h = (region.bottom - region.top) * take.height;
+  // The view shows canvas.width / z of the take across and canvas.height / z down.
+  const z = Math.max(1, Math.min(max, canvas.width / (w * (1 + 2 * margin)), canvas.height / (h * (1 + 2 * margin))));
+  const seen = canvas.height / z / take.height; // the share of the screen's height in view
+  const y = anchor === 'top' && seen > region.bottom - region.top
+    // The view starts just above the region and runs down past it, so whatever sits above (a form's dropdowns) is off frame.
+    ? region.top - (margin / 2) * seen + seen / 2
+    : (region.top + region.bottom) / 2;
+  return { z, x: (region.left + region.right) / 2, y };
 }
 
 /**
@@ -246,7 +292,7 @@ const STRIP_STATE = [0, 1];
  * it; `until` ends a part where its phrase starts a spoken part. The two screen takes keep their names: sections23
  * (Intent, State) and sections457 (Sling epic, Boundaries, Awareness, Steering, the close).
  */
-const BEAT_SOURCES = [
+const BEAT_PARTS = [
   [{ slide: 'opening-title' }],
   // The long conversation: the scripted chat plays whole from the first word at 0.13 of its own volume (its keyboard), so
   // its punchline is never trimmed. The narration outlasts the recording, so its last frame (the punchline) is held to the
@@ -311,9 +357,23 @@ const BEAT_SOURCES = [
       { on: 'Nothing starts until you say yes', z: 1.4, x: 0.5, y: 0.8 },
     ],
   }],
-  [{ take: 'sections23', mark: 'state', strip: STRIP_STATE, frames: [{ z: 1.5, x: 0.42, y: 0.56 }] }], // the bead panel: description, criteria, design
-  // The whole epic's graph, held at one framing (a push-in on the panel and another on the graph read as two jolts).
-  [{ take: 'sections23', mark: 'graph', strip: STRIP_STATE, frames: [{ z: 1.25, x: 0.57, y: 0.5 }] }],
+  // The bead panel framed on its Description and Acceptance criteria alone, as the take measured them (`region` 'state',
+  // regionFrame): Type, Priority, Value, Flywheel and Size sit above them, off frame (bw-vjme). The z, x, y are for a take
+  // that measured none.
+  [{ take: 'sections23', mark: 'state', strip: STRIP_STATE, frames: [{ region: 'state', anchor: 'top', z: 2, x: 0.3, y: 0.35 }] }],
+  // The whole epic's graph while "The plan also defines" is said; the three root cards, framed to be read, from "which work
+  // can start right away"; the camera pulling back to the whole plan on "wait on a dependency" (bw-vjme: held at one framing
+  // before, the cards' text about 9 px). Regions as the take measured them ('roots', 'plan').
+  [{
+    take: 'sections23',
+    mark: 'graph',
+    strip: STRIP_STATE,
+    frames: [
+      { region: 'plan', z: 1.25, x: 0.57, y: 0.5 },
+      { on: 'which work can start right away', region: 'roots', z: 2, x: 0.35, y: 0.4 },
+      { on: 'wait on a dependency', region: 'plan', z: 1.25, x: 0.57, y: 0.5 },
+    ],
+  }],
   // The launch preview from its title down to Confirm; then the Dispatch panel's Now board as the agents start.
   [{ take: 'sections457', mark: 'sling', strip: STRIP_STATE, frames: [{ z: 1.6, x: 0.42, y: 0.3 }, { on: 'the page updates as each agent begins', z: 1.2, x: 0.58, y: 0.45 }] }],
   // Boundaries: the agents Sling epic started, already working (framed by the follow camera from the take's own pointer:
@@ -321,7 +381,7 @@ const BEAT_SOURCES = [
   // up the gates diagram ("Each agent gets its own branch" comes too soon after the recall to show them running at all).
   // It stays for the trust lines, the Merge gate lit on "but it can't merge", then the Gates page.
   [
-    { take: 'sections457', mark: 'parallel', until: 'and its own copy', frames: [{ z: 1.4, x: 0.36, y: 0.5 }] }, // Working lit in the sidebar, the running pieces beside it
+    { take: 'sections457', mark: 'parallel', until: 'and its own copy', frames: [{ z: 1.4, x: 0.56, y: 0.5 }] }, // the three running root cards lit on the Dependencies graph (x as before the sidebar closed)
     { slide: 'gates-flow' },
   ],
   [
@@ -350,6 +410,16 @@ const BEAT_SOURCES = [
     { slide: TITLE_SLIDE_ID, again: true, fadeIn: TITLE_FADE },
   ],
 ];
+/**
+ * Where the sidebar's right edge was in a recording, as a share of the window's width: the takes recorded before bw-vjme
+ * had it open (and the activity bar beside it), so their hand framings' `x` counted from there. The takes now record with both
+ * closed and the editor area from the window's left edge; each hand-set x is moved by that share. A `region` frame is measured
+ * from the take itself and needs none. This is an estimate: a re-recorded take's frames are checked in the film.
+ */
+const SIDEBAR_SHARE = 0.12;
+const withoutSidebar = (f) => (f.region || f.x === undefined ? f : { ...f, x: Math.max(0, Math.min(1, (f.x - SIDEBAR_SHARE) / (1 - SIDEBAR_SHARE))) });
+/** The beats' parts with each screen take's hand framings (not the long conversation's) moved for the closed sidebar. */
+const BEAT_SOURCES = BEAT_PARTS.map((parts) => parts.map((p) => (p.take && p.frames && p.take !== LONG_CONVERSATION ? { ...p, frames: p.frames.map(withoutSidebar) } : p)));
 const TITLE_SLIDE = TITLE_SLIDE_ID;
 const SECTION_OF = {
   'cold-open': 0,
@@ -456,7 +526,7 @@ function handFraming(frames, { b, elapsed, canvas, height, speed }) {
   const { wordTimes, cueAt } = require('./cues');
   const times = wordTimes(b.text, b.duration);
   const k = speed > 1 ? speed : 1;
-  const region = (f) => ({ z: f.z, cx: f.x * canvas.width, cy: canvas.top + f.y * height });
+  const region = (f) => ({ z: f.z, cx: (canvas.left ?? 0) + f.x * (canvas.width - 2 * (canvas.left ?? 0)), cy: canvas.top + f.y * height });
   const path = [{ t: -1, ...region(frames[0]) }];
   for (const f of frames.slice(1)) {
     // Reached on its words (`on`), or `at` seconds into the segment; `glide` seconds getting there (GLIDE by default).
@@ -624,7 +694,16 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       // A hand framing (`frames`) replaces the follow camera for this part: each region held, gliding to the next on its words.
       if (p.frames && p.take) {
         const source = takes[p.take];
-        seg.camera = handFraming(p.frames, { b, elapsed, canvas: canvasOf(source.width ?? 3840, source.height ?? 2100), height: source.height ?? 2100, speed: seg.speed });
+        const take = { width: source.width ?? 3840, height: source.height ?? (lit !== undefined ? 1776 : 2100) };
+        const view = viewOf(lit !== undefined);
+        const canvas = canvasOf(take.width, take.height, view.width / view.height);
+        // A frame naming a `region` is on that stretch of the screen as the take measured it (regionFrame); a take that
+        // measured none (an older one) keeps the frame's own z, x and y.
+        const frames = p.frames.map((f) => {
+          const r = f.region ? source.regions?.[f.region] : undefined;
+          return r ? { ...f, ...regionFrame(r, { canvas, take, ...(f.margin !== undefined ? { margin: f.margin } : {}), ...(f.max !== undefined ? { max: f.max } : {}), ...(f.anchor ? { anchor: f.anchor } : {}) }) } : f;
+        });
+        seg.camera = handFraming(frames, { b, elapsed, canvas, height: take.height, speed: seg.speed });
       }
       const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : p.toClipEnd ? Math.max(footage, need - elapsed) : footage;
       // A piece left with less than a frame (a wait cut whose next part's phrase is already spoken) is no piece: opened
@@ -700,7 +779,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
   for (const take of takes) {
     const input = inputs[take];
     if (!input) throw new Error(`no input for take ${take}`);
-    const size = fit(input.width, input.height);
+    const size = fitPicture(input.width, input.height);
     // A push-in or a follow-camera segment is cut from the take at full size (below), not from this fitted copy.
     const segs = plan.segments.map((s, i) => [s, i]).filter(([s]) => s.take === take && !s.pushIn && !s.camera);
     uses[take] = segs.map(([, i]) => `${take}_${i}`);
@@ -713,7 +792,8 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       chains.push(`${chain}[${take}_fit]`);
       chain = `[${take}_fit][${n++}:v]overlay=0:0:format=auto:eof_action=pass`;
     }
-    chains.push(`${chain},pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p,split=${segs.length}${uses[take].map((l) => `[${l}]`).join('')}`);
+    // Fitted into the picture above the caption band; each use below is placed in the frame (strip above, band below).
+    chains.push(`${chain},pad=${OUTPUT.width}:${PICTURE_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=${SLIDE_BACKGROUND},format=yuv420p,split=${segs.length}${uses[take].map((l) => `[${l}]`).join('')}`);
   }
   const still = (id, duration) => {
     args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', duration.toFixed(3), '-i', fileOf(id));
@@ -781,12 +861,14 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     // A wait played faster (pacing.js retime): the frames' timestamps compressed after the cut.
     const faster = s.speed > 1 ? `,setpts=PTS/${s.speed}` : '';
     const played = s.speed > 1 ? s.to - s.from : s.duration; // seconds of footage the camera is drawn over
-    let cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}${faster}`;
+    // The picture's place in the frame (bw-vjme): under the strip when there is one, above the caption band always.
+    const view = viewOf(Boolean(s.strip));
+    let cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}${faster}${s.strip ? `,scale=-2:${view.height},setsar=1` : ''},${intoFrame(view)}`;
     if (s.pushIn || s.camera) {
       // The take again at its recorded size, its cursor scaled up to match, on its 16:9 canvas, then pushed in (by hand,
       // pushIn) or followed (camera). The cursor is composited here, before the crop, so it zooms with the interface.
       const input = inputs[s.take];
-      const canvas = canvasOf(input.width, input.height);
+      const canvas = canvasOf(input.width, input.height, view.width / view.height);
       // A follow-camera segment opens only its own stretch of the take and of the cursor (-ss/-t on the input): many
       // segments each reading a whole 4K take stalled ffmpeg's graph (a render sat idle for 40 minutes).
       const stretch = s.camera && !s.pushIn ? ['-ss', String(s.from), '-t', (s.to - s.from).toFixed(3)] : [];
@@ -801,7 +883,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       }
       const window = stretch.length ? '' : `,trim=start=${s.from}:end=${s.to}`;
       cut = `${raw}${window},setpts=PTS-STARTPTS${hold},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
-        `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width }) : cameraFilter(s.camera, { canvas, duration: played })},format=yuv420p${faster}`;
+        `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width, size: view }) : cameraFilter(s.camera, { canvas, duration: played, size: view })},format=yuv420p,${intoFrame(view)}${faster}`;
     }
     if (s.captions?.length) {
       captioned(cut);
@@ -829,10 +911,14 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
         `[stripold${i}][stripnew${i}]overlay=0:0:shortest=1,format=yuv420p[strip${i}]`,
       );
     } else chains.push(`[${n++}:v]fps=${OUTPUT.fps},setsar=1,format=yuv420p[strip${i}]`);
-    chains.push(
-      `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b[r${i}]`,
-      `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
-    );
+    // A take's picture is already drawn under the strip and above the caption band (intoFrame); a slide is scaled down beneath it.
+    if (s.take) chains.push(`[q${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`);
+    else {
+      chains.push(
+        `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b[r${i}]`,
+        `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
+      );
+    }
   });
   // Crossfades: the segment before a cut lends its last frame, held and dissolving out over the first CROSSFADE seconds
   // of the segment after. Nothing is lengthened, so the picture stays in step with the narration.
@@ -925,7 +1011,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
   // Section 1's long conversation: the scripted chat (make-tests-pass), played whole with its own sound.
   const longFile = path.join(FOOTAGE_DIR, `${LONG_CONVERSATION}.mp4`);
   const long = probeMedia(ffprobe, longFile);
-  takes[LONG_CONVERSATION] = { duration: long.duration || long.video.duration, cursor: false };
+  takes[LONG_CONVERSATION] = { duration: long.duration || long.video.duration, cursor: false, width: long.video.width, height: long.video.height };
   inputs[LONG_CONVERSATION] = { file: longFile, width: long.video.width, height: long.video.height };
   for (const take of ['sections23', 'sections457']) {
     const dir = path.join(takeDir, take);
@@ -933,13 +1019,15 @@ async function assemble(takeDir, { log = console.log } = {}) {
     if (!fs.existsSync(file)) throw new Error(`no ${take} take at ${file} (npm run demo:explainer -- --record)`);
     const { video, duration } = probeMedia(ffprobe, file);
     const clicksFile = path.join(dir, 'clicks.json');
-    takes[take] = { duration: duration || video.duration, cursor: fs.existsSync(clicksFile), marks: readMarks(dir) };
+    takes[take] = { duration: duration || video.duration, cursor: fs.existsSync(clicksFile), marks: readMarks(dir), width: video.width, height: video.height };
     inputs[take] = { file, width: video.width, height: video.height };
     // The waits the app made the narration sit through, cut from the footage (waitCuts): the take's lateCues against
     // each cue's spoken time in its mark.
     const evidenceFile = path.join(dir, `${take}.json`);
     if (fs.existsSync(evidenceFile)) {
-      const { lateCues = [] } = JSON.parse(fs.readFileSync(evidenceFile, 'utf8'));
+      const { lateCues = [], regions } = JSON.parse(fs.readFileSync(evidenceFile, 'utf8'));
+      // Where the take measured the screen's regions the film frames (explainerRegions.ts, regionFrame).
+      if (regions) takes[take].regions = regions;
       const { cueAt, takeCues } = require('./cues');
       const times = takeCues(take);
       const spoken = Object.fromEntries(Object.entries(require(`./${take}`).CUES).map(([mark, phrases]) => [mark, Object.fromEntries(Object.entries(phrases).map(([cue, phrase]) => [cue, cueAt(times[mark], phrase)]))]));
@@ -948,7 +1036,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
     }
     if (takes[take].cursor) {
       const doc = JSON.parse(fs.readFileSync(clicksFile, 'utf8'));
-      const size = fit(video.width, video.height);
+      const size = fitPicture(video.width, video.height);
       const k = size.width / doc.width;
       const scaled = { ...doc, ...size, clicks: pointerClicks(take, doc.clicks).map((c) => ({ ...c, rect: { x: c.rect.x * k, y: c.rect.y * k, width: c.rect.width * k, height: c.rect.height * k } })) };
       inputs[take].overlay = path.join(work, `${take}-cursor.webm`);
@@ -958,7 +1046,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
       const r = video.width / doc.width;
       const targets = doc.clicks.map((c) => ({ t: c.t, label: c.label, typed: c.typed, rect: { x: c.rect.x * r, y: c.rect.y * r, width: c.rect.width * r, height: c.rect.height * r } }));
       takes[take].targets = targets;
-      takes[take].camera = followPath({ clicks: targets, canvas: canvasOf(video.width, video.height) });
+      takes[take].camera = followPath({ clicks: targets, canvas: canvasOf(video.width, video.height, FRAME.width / TAKE_PICTURE.height) });
     }
   }
   const plan = planFilm({ beats, takes, slides });
@@ -1003,8 +1091,9 @@ function referenceFilter(canvas, state, strip) {
     const [w, h] = [canvas.width / state.z, canvas.height / state.z];
     return `,crop=${w.toFixed(2)}:${h.toFixed(2)}:${(state.cx - w / 2).toFixed(2)}:${(state.cy - h / 2).toFixed(2)}`;
   })() : '';
-  const under = strip ? `,scale=-2:${OUTPUT.height - STRIP_HEIGHT},pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b` : '';
-  return `pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black${crop},scale=${OUTPUT.width}:${OUTPUT.height}${under},scale=96:54,format=gray`;
+  // The picture as the film draws it: scaled to its view, then placed under the strip and above the caption band.
+  const view = viewOf(Boolean(strip));
+  return `pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black${crop},scale=${view.width}:${view.height},${intoFrame(view)},scale=96:54,format=gray`;
 }
 
 /**
@@ -1018,7 +1107,8 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
     for (const c of source.targets ?? []) {
       const hit = targetInFilm(plan, take, c.t);
       if (!hit) continue;
-      const canvas = canvasOf(inputs[take].width, inputs[take].height);
+      const view = viewOf(Boolean(hit.seg.strip));
+      const canvas = canvasOf(inputs[take].width, inputs[take].height, view.width / view.height);
       const state = stateAt(hit.seg.camera, hit.local);
       if (state.z >= 1.3) found.push({ take, film: hit.film, t: c.t, z: state.z, state, strip: Boolean(hit.seg.strip), canvas });
     }
@@ -1053,4 +1143,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, waitCuts, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

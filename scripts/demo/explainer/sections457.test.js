@@ -12,6 +12,11 @@ const path = require('node:path');
 const s = require('./sections457');
 const run = require('./run');
 
+test('the take records no activity bar beside the closed sidebar (bw-vjme)', () => {
+  for (const record of [true, false]) assert.strictEqual(s.takeSettings({ record })['workbench.activityBar.location'], 'hidden');
+  assert.strictEqual(s.takeSettings({ record: true })['terminal.integrated.gpuAcceleration'], 'off', 'the DOM renderer the scenario reads is kept');
+});
+
 test('--section 4,5,7 picks the sections 4-5-7 take and leaves the rest of the arguments for it', () => {
   assert.deepStrictEqual(run.parseSections(['--section', '4,5,7', '--record']), { sections: ['4', '5', '7'], rest: ['--record'] });
   assert.deepStrictEqual(run.parseSections(['--section', '2,3']).sections, ['2', '3']);

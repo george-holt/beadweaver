@@ -129,8 +129,9 @@ function term(d, t0, t1, fps) {
  * The ffmpeg zoompan that plays `path` over `duration` seconds of the canvas-sized input, to the film's frame. Frames are
  * counted from the input's first, so the path's time 0 is the segment's first frame.
  */
-function cameraFilter(path, { canvas, duration }) {
-  const { width: W, height: H, fps } = OUTPUT;
+function cameraFilter(path, { canvas, duration, size = OUTPUT }) {
+  const { width: W, height: H } = size;
+  const { fps } = OUTPUT;
   const sum = (key, f = (v) => v) => {
     const terms = [];
     for (let i = 1; i < path.length; i++) {

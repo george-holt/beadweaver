@@ -121,6 +121,22 @@ function runScreenEnv({ record, env = process.env, screensFn = getScreens, platf
   return env.BW_PROMO_VISIBLE === '1' ? {} : offscreenEnv(screensFn());
 }
 
+/**
+ * A recorded window shorter than its screen (bw-vjme): `shape.heightPerWidth` of the placed rect's width, from its top
+ * edge, restored rather than maximized (a maximized window fills the work area). The explainer's takes use it so the frame
+ * holds a band below the window for captions. A parked (dry-run) or unplaced window is left as it is.
+ */
+function shapedScreenEnv(screenEnv, shape) {
+  if (!shape || !screenEnv.BW_DEMO_SCREEN_RECT) return screenEnv;
+  const rect = JSON.parse(screenEnv.BW_DEMO_SCREEN_RECT);
+  if (rect.offscreen) return screenEnv;
+  const even = (n) => 2 * Math.round(n / 2);
+  const height = Math.min(rect.physical.height, even(rect.physical.width * shape.heightPerWidth));
+  const dipHeight = rect.dip ? (rect.dip.height * height) / rect.physical.height : undefined;
+  const shaped = { ...rect, physical: { ...rect.physical, height }, ...(rect.dip ? { dip: { ...rect.dip, height: dipHeight } } : {}), maximize: false };
+  return { ...screenEnv, BW_DEMO_SCREEN_RECT: JSON.stringify(shaped) };
+}
+
 function git(cwd, ...args) {
   return require('node:child_process').execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd, encoding: 'utf8' });
 }
@@ -145,7 +161,7 @@ function git(cwd, ...args) {
  *
  * Resolves to `{ demo, out, seeded }` once the extension-host run (and everything it wrote) is finished.
  */
-async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out, record = false, keep = false, store = 'embedded', bdTiming = false }) {
+async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out, record = false, keep = false, store = 'embedded', bdTiming = false, shape }) {
   if (!out) throw new Error('runPromoScenario needs an `out` directory');
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
   fs.mkdirSync(out, { recursive: true });
@@ -177,7 +193,7 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
   const timing = bdTiming ? timingShimDir(bdLog) : undefined; // resolves the real bd before PATH changes
   process.env.PATH = [shim, ...(timing ? [timing] : []), prevPath].join(path.delimiter);
 
-  const screenEnv = runScreenEnv({ record });
+  const screenEnv = shapedScreenEnv(runScreenEnv({ record }), shape);
 
   const { runTests } = require('@vscode/test-electron');
   const logs = require('./run-logs.js').startRunLogs(out, run.profile); // console.log and vscode-logs/ in `out` (bw-ybjy)
@@ -246,4 +262,4 @@ function scratchOutDir(label) {
   return tempWorkspace(`bw-promo-${label}-`, { keep: 'shot output' });
 }
 
-module.exports = { runPromoScenario, parseShotArgs, scratchOutDir, profileSettings, promoScreenChoice, runScreenEnv, sessionCommandSettings, terminalSessionSettings };
+module.exports = { runPromoScenario, parseShotArgs, scratchOutDir, profileSettings, promoScreenChoice, runScreenEnv, shapedScreenEnv, sessionCommandSettings, terminalSessionSettings };

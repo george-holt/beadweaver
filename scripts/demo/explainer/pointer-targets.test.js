@@ -5,9 +5,26 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { visibleActions, unloggedActions, SCENARIOS } = require('./pointer-targets.js');
+const { visibleActions, unloggedActions, SCENARIOS, sidebarTargets, closesSidebar, assertNoSidebarClicks } = require('./pointer-targets.js');
 
 const repoRoot = path.join(__dirname, '..', '..', '..');
+
+test('the takes record with the sidebar closed: each closes it before capture and logs no sidebar target (bw-vjme)', () => {
+  for (const file of SCENARIOS) {
+    const source = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    assert.ok(closesSidebar(source), `${file} closes the sidebar before its capture starts`);
+    assert.deepStrictEqual(sidebarTargets(source), [], `${file} names no sidebar row, pane or part as a pointer target`);
+  }
+  // The checks themselves: a sidebar row target is found, the palette's own rows and a setup line are not.
+  assert.deepStrictEqual(sidebarTargets("await clicks.around({ page: activeRow(askRow) }, 'Talk', () => run());").length, 1);
+  assert.deepStrictEqual(sidebarTargets("await clicks.around({ page: row }, 'Open Dispatch', () => run()); // quick-input-widget .monaco-list-row.focused"), []);
+  assert.strictEqual(closesSidebar("await vscode.commands.executeCommand('workbench.action.closeSidebar');"), false, 'a close that is not marked setup is a step a viewer would see');
+});
+
+test("a take's pointer log naming the sidebar is refused (bw-vjme)", () => {
+  assertNoSidebarClicks([{ label: 'Talk bw-x.3' }, { label: 'Merge… bw-x.1' }, { label: 'Dependencies tab' }]);
+  assert.throws(() => assertNoSidebarClicks([{ label: 'Click Active Beads row' }]), /sidebar, which is closed/);
+});
 
 test('a take step that runs a command with no pointer target is listed', () => {
   const src = [

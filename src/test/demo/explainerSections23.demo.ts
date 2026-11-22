@@ -31,10 +31,10 @@ import * as vscode from 'vscode';
 import { beatClock, CLEAR_HIGHLIGHTS } from './beatCues';
 import { ClickLog } from './clickLog';
 import { DRAWN_BEADS, DRAWN_EDGES, FIT_GRAPH } from './depGraphStage';
-import { layoutSidebar } from './explainerSidebar';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
 import { inDispatchPanel, inPage, inWebview, until } from './promoUi';
+import { Region, regionOf } from './explainerRegions';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'capture-and-export.js')) as {
@@ -213,7 +213,11 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await sleep(2000);
     assert.deepStrictEqual(filmBeads(), [], "the film's epic does not exist yet: the plan's yes creates it");
     assert.ok(!fs.existsSync(specFile), 'no docs/spec.md yet: the agent writes it on camera');
-    evidence.sidebar = await layoutSidebar();
+    // The sidebar closed for the whole take (bw-vjme): the camera never shows a fragment of it.
+    await vscode.commands.executeCommand('workbench.action.closeSidebar'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar'); // setup: before the capture starts
+    evidence.sidebar = await inPage<boolean>(`(() => { const s = document.querySelector('.part.sidebar'); return !s || s.offsetWidth === 0; })()`);
+    assert.strictEqual(evidence.sidebar, true, 'the sidebar is closed before the capture starts');
 
     // The session sits in the editor area at an empty prompt, before the capture starts.
     const chat = vscode.window.createTerminal({ name: 'claude', shellPath: NODE, shellArgs: [SPEC_CHAT, DEMO, '--stages', STAGE_FILE], cwd: DEMO, location: { viewColumn: vscode.ViewColumn.One } });
@@ -343,6 +347,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
 
     // --- State: the README piece's bead panel -- what the building agent is told -- its criteria, then what it waits on.
+    const regions: Record<string, Region> = {};
     clicks.mark('state');
     b = beat('state');
     await b.cue('bead');
@@ -354,6 +359,9 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     assert.strictEqual(String(evidence.criteria).split('\n').length, 4, `${README_BEAD} shows its four criteria`);
     evidence.filledIn = await inWebview<Record<string, string>>(beadForm(README_BEAD), `Object.fromEntries(['bf-description', 'bf-design', 'bf-notes'].map((id) => [id, document.getElementById(id)?.value ?? '']))`);
     for (const [field, value] of Object.entries(evidence.filledIn as Record<string, string>)) assert.ok(value.trim(), `${README_BEAD}'s ${field} is filled in`);
+    // Where Description and Acceptance criteria sit in the window: the film frames the beat on them (assemble.js regionFrame),
+    // Type, Priority, Value, Flywheel and Size above them off frame (bw-vjme).
+    regions.state = await regionOf(beadForm(README_BEAD), [`document.querySelector('label[for="bf-description"]')`, `document.getElementById('bf-acceptanceCriteria')`]);
     await b.cue('dependsOn');
     evidence.dependsOn = await inWebview<string[]>(beadForm(README_BEAD), `[...document.querySelectorAll('#bf-dependencies [data-dep-id]')].map((i) => i.value)`);
     for (const dep of [CHILDREN[6]]) assert.ok((evidence.dependsOn as string[]).includes(dep), `${README_BEAD} shows it depends on ${dep}: ${JSON.stringify(evidence.dependsOn)}`);
@@ -390,6 +398,13 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     assert.deepStrictEqual(ready, [CHILDREN[0], CHILDREN[1], CHILDREN[2]], `bd ready lists the three unblocked pieces: ${ready.join(', ')}`);
     assert.deepStrictEqual(blocked, CHILDREN.slice(3), `bd blocked lists the five that wait: ${blocked.join(', ')}`);
     await sleep(RECORD ? 600 : 50); // the fitted graph settled before the beat opens on it
+    // The three root cards ("which work can start right away") and the whole plan ("wait on a dependency"), as shares of the
+    // window: the film frames the first, then pulls back to the second (assemble.js regionFrame, bw-vjme).
+    const planCard = (id: string): string => `document.querySelector('.dep-canvas button[data-id=${JSON.stringify(id)}]')`;
+    const dispatchMarker = `document_.querySelector('.tabs[role=tablist]')`;
+    regions.roots = await regionOf(dispatchMarker, CHILDREN.slice(0, 3).map(planCard));
+    regions.plan = await regionOf(dispatchMarker, CHILDREN.map(planCard));
+    evidence.regions = regions;
     clicks.mark('graph');
     b = beat('graph');
     await b.cue('page');

@@ -71,6 +71,23 @@ test('a dry run parks the window off screen; --record keeps it on the chosen scr
   assert.deepStrictEqual(rec.physical, { x: 0, y: 0, width: 3840, height: 2100 });
 });
 
+test('a shaped recording window is shorter than its screen, from the top, restored not maximized; a parked one is left (bw-vjme)', () => {
+  const { runScreenEnv, shapedScreenEnv } = require('./harness.js');
+  const rec = runScreenEnv({ record: true, env: {}, screensFn: () => CAPTURE_MACHINE, platform: 'win32' });
+  const shaped = JSON.parse(shapedScreenEnv(rec, { heightPerWidth: 888 / 1920 }).BW_DEMO_SCREEN_RECT);
+  assert.deepStrictEqual(shaped.physical, { x: 0, y: 0, width: 3840, height: 1776 }, '3840x1776: the picture under the strip at 4K');
+  assert.strictEqual(shaped.maximize, false);
+  assert.ok(Math.abs(shaped.dip.height / shaped.dip.width - 888 / 1920) < 1e-3, 'the DIP rect has the same shape');
+  assert.strictEqual(shapedScreenEnv(rec, undefined), rec, 'no shape: untouched');
+  const dry = runScreenEnv({ record: false, env: {}, screensFn: () => CAPTURE_MACHINE });
+  assert.strictEqual(shapedScreenEnv(dry, { heightPerWidth: 0.4625 }), dry, 'a dry run parked off screen is left as it is');
+  // screen-helper places a `maximize: false` rect as a restored window.
+  const { moveWindowFromEnv } = require('../screen-helper.js');
+  let asked;
+  moveWindowFromEnv({ BW_DEMO_SCREEN_RECT: JSON.stringify(shaped), BW_DEMO_STORAGE: 'p' }, (_s, _r, o) => { asked = o; return { ok: true }; }, () => undefined);
+  assert.deepStrictEqual(asked, { maximize: false });
+});
+
 test('BW_PROMO_VISIBLE=1 leaves a dry run where it opens, to watch it', () => {
   const { runScreenEnv } = require('./harness.js');
   assert.deepStrictEqual(runScreenEnv({ record: false, env: { BW_PROMO_VISIBLE: '1' }, screensFn: () => CAPTURE_MACHINE }), {});

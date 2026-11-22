@@ -283,3 +283,25 @@ needed at least 3 s with it.
 
 Take 7: 366.5 s (6:07); `film-pacing.json` shows no short beat (0 of 22). Beat 12 (plan and Blocks) shows 21.0 s, beat 13 (the graph)
 14.1 s, beat 14 (Sling epic) 32.0 s.
+
+## The recording frame: sidebar out, a caption band, readable framing (take 3, bw-vjme)
+
+Take 2 had three framing faults: the camera sliced through the sidebar (fragments like "ed the user · 0 ready"), the burned-in
+captions sat on UI the viewer had to read, and the State and graph beats were framed on empty dropdowns and 9 px card text.
+
+- **The frame is three bands** (`frame.js`): the strip (72 px) on top, the picture, and a caption band of about 11 percent
+  (`CAPTION_BAND`, 120 of 1080 px) below it. `CAPTION_STYLE` (`assemble.js`) puts the two-line captions inside the band, so none
+  lands on UI.
+- **The takes record a window shaped to the picture** (`frame.js windowSize`, the harness's `shape`, `screen-helper.js` places it
+  restored, not maximized): 3840x1776 at 4K, which the film shows at exactly half size (1920x888 under the strip). Nothing is
+  scaled afterwards: `filmArgs` draws a take's camera at that size (`viewOf`) and pads the band beneath (`intoFrame`).
+- **The sidebar is closed and the activity bar hidden** for both screen takes (`closeSidebar` in each scenario, `FRAME_SETTINGS`).
+  The sidebar rows sections457 used to light and click are the Now board's cards instead: Boundaries lights the three running root
+  cards on the Dependencies graph, and Talk and Merge… land their pointer on the bead's card in the Needs the user column
+  (`pointer-targets.js` refuses a sidebar target in the source and in a take's `clicks.json`).
+- **State and the graph are framed on regions the take measures** (`explainerRegions.ts`, written to `sections23.json` as
+  `regions`; `assemble.js regionFrame`): Description and Acceptance criteria for "This is State" (the view starts at the Description
+  label, so Type to Size are off frame); the three root cards from "which work can start right away", then the whole plan on "wait
+  on a dependency". A take with no measured regions keeps the part's own z, x, y.
+- **Other hand framings** were set for a window with the sidebar open; their x is moved by `SIDEBAR_SHARE` (an estimate, 0.12). Their
+  y and z are as before. Re-record and check each beat in the film (`npm run demo:explainer -- --record`) before trusting them.

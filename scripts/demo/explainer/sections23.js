@@ -32,6 +32,7 @@ const { DALE_STORE } = require('../dale/seed.js');
 const { SESSION_CAP } = require('./seed.js');
 const spec = require('./spec.js');
 const { validateClicks } = require('../shared/cursor/clicks.js');
+const { FRAME_SETTINGS, WINDOW_SHAPE } = require('./frame.js');
 
 const { EPIC_ID } = spec;
 
@@ -119,6 +120,7 @@ function beatCues() {
 /** Checks `<out>/clicks.json` is valid (clicks.js) and holds one entry per scripted click (`expected`); returns it. */
 function checkClicks(out, expected = SCRIPTED_CLICKS) {
   const doc = validateClicks(JSON.parse(fs.readFileSync(path.join(out, 'clicks.json'), 'utf8')));
+  require('./pointer-targets').assertNoSidebarClicks(doc.clicks);
   if (doc.clicks.length !== expected) {
     throw new Error(`clicks.json has ${doc.clicks.length} clicks, the scenario scripts ${expected}: ${doc.clicks.map((c) => c.label).join(', ')}`);
   }
@@ -162,6 +164,8 @@ function takeSettings({ record }) {
     // text was the right size, the spec's too small). The terminal keeps its own size.
     'editor.fontSize': 22,
     'markdown.preview.fontSize': 22,
+    // No activity bar beside the closed sidebar (frame.js, bw-vjme).
+    ...FRAME_SETTINGS,
     ...(record ? {} : DRY_RUN_ZOOM),
   };
 }
@@ -190,6 +194,7 @@ async function runSections23(argv) {
         BW_EXPLAINER_STAGE_FILE: path.join(stageDir, 'stage'),
       },
       settings: takeSettings(args),
+      shape: WINDOW_SHAPE,
       out,
       record: args.record,
       keep: args.keep,

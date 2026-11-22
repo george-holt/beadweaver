@@ -247,7 +247,7 @@ function fiveSlide(words, lit = words.length) {
 }
 
 /** The strip along the top of the frame from section 3 on, its height in pixels. */
-const STRIP_HEIGHT = 72;
+const { STRIP_HEIGHT } = require('./frame.js');
 
 /**
  * The strip of the five words, `lit` of them in the accent colour (an index, a list of indices, or 'all'), the rest

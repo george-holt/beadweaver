@@ -381,15 +381,17 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
   }
   let physical;
   let offscreen = false;
+  let maximize = true;
   try {
-    ({ physical, offscreen = false } = JSON.parse(env.BW_DEMO_SCREEN_RECT));
+    ({ physical, offscreen = false, maximize = true } = JSON.parse(env.BW_DEMO_SCREEN_RECT));
   } catch (err) {
     console.warn(`screen-helper: BW_DEMO_SCREEN_RECT is not valid JSON (${err.message})`);
     return;
   }
   try {
-    // Never maximize a parked window: SW_MAXIMIZE would put it on the nearest monitor, over the person's work.
-    const moved = moveFn(env.BW_DEMO_STORAGE, physical, { maximize: !offscreen });
+    // Never maximize a parked window: SW_MAXIMIZE would put it on the nearest monitor, over the person's work. A rect that
+    // says `maximize: false` (a window shaped shorter than its screen, bw-vjme) is placed as a restored window on it.
+    const moved = moveFn(env.BW_DEMO_STORAGE, physical, { maximize: maximize && !offscreen });
     writePlacement(env, { ok: Boolean(moved.ok), zoomed: Boolean(moved.zoomed), topmost: moved.topmost, reason: moved.reason, frameRect: moved.frameRect, windowRect: moved.windowRect, target: physical });
     if (!moved.ok) {
       console.warn(`screen-helper: moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);

@@ -1,0 +1,38 @@
+'use strict';
+
+/*
+ * The explainer film's frame (bw-vjme): 1920x1080, the top STRIP_HEIGHT the strip, the bottom CAPTION_BAND (about 11 percent
+ * of the height) reserved for the burned-in captions, and the picture between them. A screen take is recorded from a VS Code
+ * window shaped to exactly that picture (the harness's `shape`, windowSize), so the film shows its pixels at half size and
+ * nothing is scaled afterwards; a caption never lands on UI because the band holds none.
+ */
+
+const FRAME = { width: 1920, height: 1080 };
+/** The strip along the top of sections 3 to 7 (slides.js draws it). */
+const STRIP_HEIGHT = 72;
+/** The share of the frame's height reserved for captions below the picture (George, 2026-11-21: about 11 percent). */
+const CAPTION_BAND_SHARE = 0.11;
+/** The band in film pixels, even: 120 of 1080. */
+const CAPTION_BAND = 2 * Math.ceil((FRAME.height * CAPTION_BAND_SHARE) / 2);
+/** Everything above the band: 960. */
+const PICTURE_HEIGHT = FRAME.height - CAPTION_BAND;
+/** What a screen take under the strip fills, in film pixels: 1920x888. */
+const TAKE_PICTURE = { width: FRAME.width, height: PICTURE_HEIGHT - STRIP_HEIGHT };
+
+/**
+ * The VS Code window the takes record, for a screen `width` pixels wide: the picture's shape (1776 high at 4K), so its
+ * recording needs no letterboxing and ends above the caption band.
+ */
+function windowSize(width) {
+  return { width, height: 2 * Math.round((width * TAKE_PICTURE.height) / TAKE_PICTURE.width / 2) };
+}
+
+/** The harness's `shape` for a take (promo/harness.js): the window's height as a share of its width. */
+const WINDOW_SHAPE = { heightPerWidth: TAKE_PICTURE.height / TAKE_PICTURE.width };
+
+/** The settings every explainer screen take records with: no activity bar down the left edge (the sidebar is closed by the scenario). */
+const FRAME_SETTINGS = {
+  'workbench.activityBar.location': 'hidden',
+};
+
+module.exports = { FRAME, STRIP_HEIGHT, CAPTION_BAND_SHARE, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };

@@ -36,4 +36,31 @@ function unloggedActions(source) {
   return visibleActions(source).filter((a) => !LOGGED.test(a.text));
 }
 
-module.exports = { SCENARIOS, HARNESS_ONLY, visibleActions, unloggedActions };
+/**
+ * The lines of `source` that log a pointer target in the sidebar (bw-vjme: the takes record with the sidebar closed, so no
+ * click may name it): a ClickLog call whose target is a sidebar row, pane or part. The palette's own list rows are not.
+ */
+function sidebarTargets(source) {
+  return source.split('\n').flatMap((text, i) => {
+    const t = text.trim();
+    if (t.startsWith('//') || t.startsWith('*') || !/\bclicks\.\w+\(/.test(t)) return [];
+    if (/activeRow\(|\.pane-header|part\.sidebar|\.pane\b|viewlet|activeBeads/.test(t)) return [{ line: i + 1, text: t }];
+    return [];
+  });
+}
+
+/** Whether the scenario closes the sidebar before its capture starts (`closeSidebar` marked `// setup:`). */
+function closesSidebar(source) {
+  return /executeCommand\('workbench\.action\.closeSidebar'\).*\/\/\s*setup:/.test(source);
+}
+
+/**
+ * Throws when a take's pointer log (clicks.json's clicks) names a sidebar target: a label naming Active Beads, the sidebar
+ * or a tree row. The Now board's cards are not the sidebar.
+ */
+function assertNoSidebarClicks(clicks) {
+  const bad = clicks.filter((c) => /sidebar|active beads|tree row/i.test(String(c.label)));
+  if (bad.length) throw new Error(`the take's pointer log names the sidebar, which is closed: ${bad.map((c) => c.label).join(', ')}`);
+}
+
+module.exports = { SCENARIOS, HARNESS_ONLY, visibleActions, unloggedActions, sidebarTargets, closesSidebar, assertNoSidebarClicks };
