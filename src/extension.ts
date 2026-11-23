@@ -50,7 +50,7 @@ import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions'
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdCompactionPorts, compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
-import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
+import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, noticeAfterLand, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { EnqueueManyResult, Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
@@ -1003,13 +1003,29 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   let localMainBehind: LocalMainBehind | undefined;
   const refreshLocalMain = async (): Promise<void> => {
     const root = beadsFolder()?.uri.fsPath;
-    const next = root ? await readLocalMainBehind(gitLocalMainGit(runGit, root, resolveMainRef(root))) : undefined;
+    const next = root ? await readLocalMainBehind(gitLocalMainGit(runGit, root, resolveMainRef(root)), (m) => output.appendLine(m)) : undefined;
     if (JSON.stringify(next) !== JSON.stringify(localMainBehind)) {
       localMainBehind = next;
       source.notify();
     }
   };
   void refreshLocalMain();
+  // bw-yqxu: the land path never moves the user's main, so after each land the user is told once if it is behind, and what blocks Update main.
+  const raiseMainBehindNotice = async (): Promise<void> => {
+    try {
+      const root = beadsFolder()?.uri.fsPath;
+      if (!root) {
+        return;
+      }
+      const notice = await noticeAfterLand(gitLocalMainGit(runGit, root, resolveMainRef(root)), (m) => output.appendLine(m));
+      await refreshLocalMain();
+      if (notice && (await vscode.window.showWarningMessage(notice.message, notice.action)) === notice.action) {
+        await vscode.commands.executeCommand('beadweaver.updateMain');
+      }
+    } catch (e) {
+      output.appendLine(`[main-behind] notice after land failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
   // The integration ref (bw-mjzh.1, docs/design/main-authority.md 4.2): created at activation, the one fetch of origin
   // main when it is missing. Best effort -- an unreachable origin leaves it for the first read to retry.
   const landedRoot = beadsFolder()?.uri.fsPath;
@@ -1711,7 +1727,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       close: (id, reason) => requireRealBackend().close(id, reason),
     },
     git: {
-      land: (branch, message) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').land(branch, message),
+      land: async (branch, message) => {
+        const landed = await queueGitFor(beadsFolder()?.uri.fsPath ?? '.').land(branch, message);
+        if (landed.ok) {
+          void raiseMainBehindNotice();
+        }
+        return landed;
+      },
       isOnMain: (commit, pass) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit, pass),
       worktreeDirty: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').worktreeDirty(dir),
       worktreeExists: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').worktreeExists(dir),

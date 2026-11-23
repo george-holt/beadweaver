@@ -103,11 +103,12 @@ export type MergeRefResult = { ok: true } | { ok: false; reason: string; conflic
 
 export interface QueueGit {
   /**
-   * Squash `branch` onto main with `message`, push main, and move local main; on `ok: false` main is
-   * untouched everywhere. A push that reaches origin is already a land: if moving the local main checkout
-   * then fails (e.g. a dirty file the commit touches refuses a fast-forward), that is `ok: true` with a
-   * `warning` describing it, never `ok: false` — the bead is not reverted by a local-only failure. The same
-   * holds for failing to delete its own temporary checkout afterward (bw-vwgq.6): a warning, never a throw.
+   * Squash `branch` onto main with `message` and push main; on `ok: false` main is untouched everywhere.
+   * It never moves the user's local main (bw-mjzh, docs/design/main-authority.md 4.6): that is the Update main
+   * verb's, and the extension raises a notice after a land when local main is behind (bw-yqxu). A push that
+   * reaches origin is already a land: a later local-only failure is `ok: true` with a `warning` describing it,
+   * never `ok: false` — the bead is not reverted. The same holds for failing to delete its own temporary
+   * checkout afterward (bw-vwgq.6): a warning, never a throw.
    *
    * The installed kit never falls behind `kit/` (bw-jbnb.4): when the squash changes a path under `kit/` and the
    * squashed tree has `scripts/kit/install.js`, that script installs the kit into the squash checkout, whatever it

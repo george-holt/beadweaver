@@ -18,6 +18,8 @@ export interface LocalMainBehind {
   checkout?: string;
   /** Dirty paths in that checkout: what makes Update main refuse. Empty when `main` is not checked out or is clean. */
   dirtyPaths: string[];
+  /** Set (with `behind` 0) when git failed reading this (bw-yqxu): the state is unknown, not level. */
+  error?: string;
 }
 
 const lines = (s: string): string[] => s.split('\n').filter((l) => l !== '');
@@ -100,7 +102,7 @@ export function gitLocalMainGit(run: GitRunner, repo: string, mainRef: string): 
  * How far local `main` is behind the integration ref, with the checkout and dirty paths that bear on Update main.
  * Undefined when level or ahead, or on any git failure (no ref, no main, not a repo) -- never throws.
  */
-export async function readLocalMainBehind(git: LocalMainGit): Promise<LocalMainBehind | undefined> {
+export async function readLocalMainBehind(git: LocalMainGit, log?: (message: string) => void): Promise<LocalMainBehind | undefined> {
   try {
     if ((await git.landedTip()) === undefined) {
       return undefined;
@@ -111,9 +113,36 @@ export async function readLocalMainBehind(git: LocalMainGit): Promise<LocalMainB
     }
     const checkout = await git.checkout();
     return { behind, ...(checkout ? { checkout: checkout.path } : {}), dirtyPaths: checkout?.dirtyPaths ?? [] };
-  } catch {
+  } catch (e) {
+    // bw-yqxu: a git failure is not "level": it is logged and carried as `error` so the status bar can say it could not tell.
+    const error = e instanceof Error ? e.message : String(e);
+    log?.(`[main-behind] could not read how far main is behind what has landed: ${error}`);
+    return { behind: 0, dirtyPaths: [], error };
+  }
+}
+
+/** What the notification after a land says, and its one button. */
+export interface MainBehindNotice {
+  message: string;
+  action: string;
+}
+
+/** The notification after a land (design 4.6, bw-yqxu): the commit count and the dirty files that block Update main; none when `main` is level or unreadable. */
+export function mainBehindNotice(s: LocalMainBehind | undefined): MainBehindNotice | undefined {
+  if (!s || s.error !== undefined || !(s.behind > 0)) {
     return undefined;
   }
+  const commits = `${s.behind} commit${s.behind === 1 ? '' : 's'}`;
+  const n = s.dirtyPaths.length;
+  const listed = s.dirtyPaths.slice(0, TOOLTIP_PATHS).join(', ');
+  const blocked =
+    n > 0 ? ` Update main will refuse until ${n === 1 ? 'it is' : 'they are'} committed or stashed: ${listed}${n > TOOLTIP_PATHS ? `, and ${n - TOOLTIP_PATHS} more` : ''}.` : '';
+  return { message: `A bead landed, and the user’s main is ${commits} behind what has landed.${blocked}`, action: 'Update main' };
+}
+
+/** After the queue lands a bead: read local main against the integration ref and build the notice, if there is one to raise. */
+export async function noticeAfterLand(git: LocalMainGit, log?: (message: string) => void): Promise<MainBehindNotice | undefined> {
+  return mainBehindNotice(await readLocalMainBehind(git, log));
 }
 
 export type UpdateMain =
@@ -164,6 +193,9 @@ export function localMainBehindText(s: LocalMainBehind | undefined): string {
   if (!s) {
     return '';
   }
+  if (s.error !== undefined) {
+    return '$(warning) main unread';
+  }
   // Short on purpose (bw-gzbe): what blocks Update main lives in the tooltip.
   return `$(warning) ${s.behind} behind main`;
 }
@@ -175,6 +207,9 @@ const TOOLTIP_PATHS = 3;
 export function localMainBehindTooltip(s: LocalMainBehind | undefined): string {
   if (!s) {
     return '';
+  }
+  if (s.error !== undefined) {
+    return `Beadweaver could not read how far the user’s main is behind what has landed: ${s.error}. See the Beadweaver output channel.`;
   }
   const commits = `${s.behind} commit${s.behind === 1 ? '' : 's'}`;
   const n = s.dirtyPaths.length;

@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
-import { describeUpdateMain, LocalMainBehind, localMainBehindText, localMainBehindTooltip, parseCheckoutPath, parseDirtyPaths, readLocalMainBehind, updateMain } from '../../../dispatch/localMainBehind';
+import { describeUpdateMain, LocalMainBehind, localMainBehindText, localMainBehindTooltip, mainBehindNotice, noticeAfterLand, parseCheckoutPath, parseDirtyPaths, readLocalMainBehind, updateMain } from '../../../dispatch/localMainBehind';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { registerDispatchStatus } from '../../../views/dispatchStatus';
@@ -54,8 +54,33 @@ suite('main behind: the count is read from local refs only (bw-mjzh.8 AC1)', () 
   });
 
   test('a git failure never throws', async () => {
-    const failing = { ...new FakeRepo().mainGit, landedTip: async () => Promise.reject(new Error('spawn git ENOENT')) };
-    assert.strictEqual(await readLocalMainBehind(failing), undefined);
+    // bw-yqxu AC2: it is logged and carried as an error, no longer swallowed as undefined.
+    const failing = { ...new FakeRepo().mainGit, checkout: async () => Promise.reject(new Error('spawn git ENOENT')), commitsBehind: async () => 1 };
+    const w = new FakeRepo();
+    await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title');
+    const logged: string[] = [];
+    const read = await readLocalMainBehind({ ...w.mainGit, checkout: failing.checkout }, (m) => logged.push(m));
+    assert.deepStrictEqual(read, { behind: 0, dirtyPaths: [], error: 'spawn git ENOENT' });
+    assert.match(logged.join('\n'), /spawn git ENOENT/);
+    assert.strictEqual(localMainBehindText(read), '$(warning) main unread');
+    assert.match(localMainBehindTooltip(read), /spawn git ENOENT/);
+  });
+
+  test('after a land with main behind and dirty: one notice names the count, the dirty files and the Update main button (bw-yqxu AC1)', async () => {
+    const w = new FakeRepo();
+    await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title');
+    w.dirtyMainCheckout('root', 'mine');
+    w.makeStray('notes.md');
+    const notice = await noticeAfterLand(w.mainGit);
+    assert.strictEqual(notice?.action, 'Update main');
+    assert.match(notice?.message ?? '', /1 commit behind/);
+    assert.match(notice?.message ?? '', /notes\.md, root/);
+  });
+
+  test('level, or unreadable: no notice', async () => {
+    const w = new FakeRepo();
+    assert.strictEqual(await noticeAfterLand(w.mainGit), undefined);
+    assert.strictEqual(mainBehindNotice({ behind: 0, dirtyPaths: [], error: 'x' }), undefined);
   });
 });
 

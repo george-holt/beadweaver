@@ -200,6 +200,11 @@ The cockpit shows, from local data only, "your `main` is N commits behind what h
   fast-forward, moved from the land path to a verb the user presses.
 - Otherwise: the ordinary advice, "`git pull`" when origin carries it, which it does after every accepted push.
 
+After each land, if `main` is behind the ref, a one-time notification (bw-yqxu) names the commit count and the
+dirty files that would make Update main refuse, with an *Update main* button. When git fails reading how far
+`main` is behind, the failure is logged to the output channel and the status bar shows a warning segment
+("main unread"), never silence.
+
 A user who never presses either and just pulls from origin is doing exactly what small projects do.
 
 ### 4.7 Reconciler and cleanup
