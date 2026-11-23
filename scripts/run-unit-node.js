@@ -18,7 +18,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { runLimited, limitMs } = require('./wall-clock-limit.js');
 const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
 const { settle, readResultFile } = require('./quarantine.js');
 const { classify } = require('./unit-vscode-walk.js');
@@ -56,12 +56,16 @@ function run({ argv = process.argv.slice(2) } = {}) {
       ...(process.env.BW_TEST_GREP ? ['--grep', process.env.BW_TEST_GREP] : []),
       ...files,
     ];
-    const r = spawnSync(process.execPath, args, {
-      stdio: 'inherit',
+    // Wall-clock limit (bw-pxaz): --exit above ends a finished run, not a test that never ends.
+    const r = runLimited(args, {
+      files,
+      progressFile: path.join(sealed.runDir, 'run-progress.log'),
+      limitMs: limitMs(),
       cwd: REPO_ROOT,
       env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'unit', BW_RUN_LOG_COMMAND: 'npm test', BW_RUN_RESULT_FILE: resultFile },
     });
-    status = r.status === null ? 1 : r.status;
+    status = r.status;
+    if (r.timedOut) console.error(r.message);
     line = readResultFile(resultFile);
   } finally {
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);

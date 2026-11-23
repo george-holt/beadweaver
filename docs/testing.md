@@ -193,6 +193,14 @@ does; `--grep <pattern>` goes to both. The split is [scripts/unit-vscode-walk.js
 | vscode-free (235 when bw-keer measured, 241 on 2026-11-10) | the walk's `free` list | plain node mocha, seconds | `npm run test:unit-node` ([scripts/run-unit-node.js](../scripts/run-unit-node.js)) |
 | vscode-needing (48 then, 50 now) | the walk's `needs` list | the downloaded VS Code | `npm run test:unit-host` (`runTest.ts`, `suite/index.ts`) |
 
+**Wall-clock limit (bw-pxaz).** The plain node half is killed after **5 minutes** (`BW_UNIT_NODE_LIMIT_MS`, a positive
+integer in milliseconds, overrides it), exits non-zero and prints the files that had not finished: the ones running when it
+was killed, and the ones that never started. Mocha's `--exit` only ends a run that finished; the limit ends one whose test never
+does (a 2026-11-10 child ran about 3 hours). The mechanism is [scripts/wall-clock-limit.js](../scripts/wall-clock-limit.js)
+(`unit-node-reporter.js` records each top-level suite's start and end for it), tested by `scripts/wall-clock-limit.test.js`
+against a fixture that never ends. The extension-host half has no wall-clock limit: it is bounded per test by mocha's 30 s
+timeout, `quiet-launch.js` kills its tree on Ctrl+C, and a fixed limit could not tell a slow VS Code download from a hang.
+
 What each guard does in each half:
 
 | | plain node half | extension-host half |

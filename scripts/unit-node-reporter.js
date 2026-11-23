@@ -8,6 +8,7 @@
 const path = require('node:path');
 const { TimingReporter } = require(path.join(__dirname, '..', 'out', 'test', 'suite', 'reporter.js'));
 const { appendRun, beginRun, trackMochaRun } = require('./test-log.js');
+const { trackFileProgress } = require('./wall-clock-limit.js');
 
 class UnitNodeReporter extends TimingReporter {
   constructor(runner, options) {
@@ -19,6 +20,8 @@ class UnitNodeReporter extends TimingReporter {
     const tier = process.env.BW_RUN_LOG_TIER || 'unit';
     const handle = beginRun({ tier });
     const tracked = trackMochaRun(runner);
+    // Which files were mid-run if the parent's wall-clock limit kills this process (bw-pxaz).
+    trackFileProgress(runner);
     // Ahead of the Spec epilogue, as in mocha-run-log-reporter.js: a worker dying must not lose the run line.
     runner.prependOnceListener('end', () => {
       appendRun(

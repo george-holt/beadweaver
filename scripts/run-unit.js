@@ -5,6 +5,11 @@
  *   1. scripts/run-unit-node.js: the vscode-free files, plain node mocha (seconds).
  *   2. src/test/runTest.ts via quiet-launch: the files that need vscode, in a downloaded VS Code.
  * Arguments (`--grep <pattern>`) go to both. Exit 0 only if both exit 0; the first non-zero code wins.
+ * Wall-clock limit (bw-pxaz): the node half has one (scripts/wall-clock-limit.js, BW_UNIT_NODE_LIMIT_MS, default 5 min);
+ * this runner sets none for the host half, on purpose. The 3-hour hang was a plain-node mocha child that outlived its own
+ * results; the host half is VS Code under quiet-launch.js, which already kills the whole launched tree on Ctrl+C or when
+ * its parent goes, and a host run's length depends on the VS Code download and start, which no fixed limit here could
+ * tell from a hang. A hung host test is bounded per test by mocha's 30 s timeout (src/test/suite/index.ts).
  * Running the host half even after the node half failed keeps one `npm test` showing every failure.
  */
 const path = require('node:path');
