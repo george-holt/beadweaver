@@ -312,3 +312,25 @@ captions sat on UI the viewer had to read, and the State and graph beats were fr
   on a dependency". A take with no measured regions keeps the part's own z, x, y.
 - **Other hand framings** were set for a window with the sidebar open; their x is moved by `SIDEBAR_SHARE` (an estimate, 0.12). Their
   y and z are as before. Re-record and check each beat in the film (`npm run demo:explainer -- --record`) before trusting them.
+
+## Take 3: the rendered film (bw-kjyw)
+
+Recorded 2026-11-22 with `npm run demo:explainer -- --record --review` into `take-3/` (gitignored, as every take is): `film.mp4`
+(5:44) and `film-review.mp4` (8 sections, 34 steps). `docs/demos/bw-kjyw/` keeps a contact sheet (one frame every 20 s) and two
+frames from the film, since the take itself is not committed.
+
+Checked from the take's own evidence: integrated loudness -14.1 LUFS, true peak -1.5 dBFS (ffmpeg ebur128); the Dispatch bar reads
+`3 working, 0 queued` on "three pieces start"; the decision screen's Checks read `pytest -q: 6 passed`; no `[scripted session]`
+line in `sections457/session.log`; no sidebar in the contact sheet. Each fix shows in the film: bw-vjme (no sidebar, caption band),
+bw-mxgh (no window title or badge), bw-rzbq and bw-sdhr (the bar), bw-harn (real checks and handoff), bw-urga (the gates diagram).
+
+Known, for the judge of AC1: this take's decision screen Summary still reads "Scripted session committed hello.py". The source is
+fixed (`BW_FAKE_SUMMARY`, `sections457.js`), but no take shows it yet.
+
+**Recording hazards seen while making this take:**
+- The recording films a fixed screen region, so any other VS Code window in front of it ends up in the film (the first full take
+  showed another session's 300-bead dev host with its sidebar) or stalls the take. Close every other `Extension Development Host`
+  window first.
+- Even on a clear screen, the sections 2-3 take fails about half the time at "Open demo-hello.8": the bead panel's webview stays
+  blank (empty body, extension host flipping unresponsive/responsive) for the whole 60 s. Reopening the panel did not help (tried,
+  reverted). Re-run; this is the same family as bw-gzbt.

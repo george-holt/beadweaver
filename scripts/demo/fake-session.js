@@ -255,7 +255,8 @@ function main(argv) {
   }
   writeHandoff(id, {
     outcome: 'done',
-    summary: `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,
+    // BW_FAKE_SUMMARY (the explainer film's harness, bw-kjyw): the decision screen's Summary in the session's own words.
+    summary: process.env.BW_FAKE_SUMMARY || `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,
     handoff: handoffText(process.env),
     tests_touched: [],
     ac_evidence: doneEvidence(id, bead, rel, process.env),

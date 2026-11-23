@@ -90,6 +90,8 @@ test('the take runs its sessions quiet and supplies the Handoff sentence, so not
     const env = s.sessionEnv({ record, holds: s.beatHolds() });
     assert.strictEqual(env.BW_FAKE_QUIET, '1');
     assert.ok(env.BW_FAKE_HANDOFF && !/scripted|no real work/i.test(env.BW_FAKE_HANDOFF), env.BW_FAKE_HANDOFF);
+    // The decision screen's Summary line too (bw-kjyw): the session's own words, never "Scripted session committed ...".
+    assert.ok(env.BW_FAKE_SUMMARY && !/scripted/i.test(env.BW_FAKE_SUMMARY), env.BW_FAKE_SUMMARY);
   }
 });
 

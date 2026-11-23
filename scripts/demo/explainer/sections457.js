@@ -160,10 +160,14 @@ function sessionEnv({ record, holds }) {
     // own write-up, not "Scripted session: no real work" (bw-decx).
     BW_FAKE_QUIET: '1',
     BW_FAKE_HANDOFF: MERGE_HANDOFF,
+    BW_FAKE_SUMMARY: MERGE_SUMMARY,
     // Piece 1 commits a working hello.py and its six tests (hello-app.js), so verify's pytest run has something to count.
     BW_FAKE_OUTPUT: JSON.stringify({ [MERGE_BEAD]: { file: 'hello.py', content: HELLO_PY, also: [{ file: 'test_args.py', content: TEST_ARGS_PY }] } }),
   };
 }
+
+/** The decision screen's Summary line for the merged piece: no "Scripted session" (bw-kjyw, AC1). */
+const MERGE_SUMMARY = 'Built hello.py and test_args.py for Parse arguments.';
 
 /** The merged piece's Handoff paragraph on the decision screen: what a session would say it built. */
 const MERGE_HANDOFF = 'Built hello.py, which parses --name, --lang and --bye: the greeting runs in English, French or Spanish, and --bye sees the person off. Its six tests are in test_args.py; both criteria are checked by running the app and by those tests.';
