@@ -53,7 +53,7 @@ import { bdCompactionPorts, compactStore, DEFAULT_KEEP_DAYS, describeConfirm, de
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
+import { EnqueueManyResult, Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { claudeJsonPath, ensureFolderTrusted } from './dispatch/folderTrust';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { readVerifyClaim } from './dispatch/verifyClaimFile';
@@ -1351,6 +1351,25 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await stampLaunchBackend(id);
       }
       return result;
+    },
+    // Sling epic's one-write path (bw-pbhb, bw-szyr.1): without this member DispatchActions.slingEpic falls back to
+    // launching every child in turn, so a 300-bead sling is 300 launches. Lite queues in one write; Gas City has no
+    // queue to write to, so it keeps its own one-at-a-time sling for each child.
+    enqueueMany: async (ids, all) => {
+      if (currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key)) !== 'gasCity') {
+        return requireLauncher().enqueueMany(ids, all);
+      }
+      const out: EnqueueManyResult = { enqueued: [], refused: [] };
+      for (const id of ids) {
+        const r = await gasCitySlingAction(id);
+        if (r.launched) {
+          await stampLaunchBackend(id);
+          out.enqueued.push(id);
+        } else {
+          out.refused.push({ id, reason: r.reason, message: r.message });
+        }
+      }
+      return out;
     },
     relaunch: (id) => requireLauncher().relaunch(id),
     // Show Session (bw-eptd.7): a Gas City bead's session is Gas City's own, not a Lite terminal to bring forward.

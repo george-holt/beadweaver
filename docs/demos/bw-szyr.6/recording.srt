@@ -1,0 +1,25 @@
+1
+00:00:00,500 --> 00:00:03,000
+Step 1/5
+Before: 300 beads, none slung
+
+2
+00:00:03,000 --> 00:02:56,500
+Step 2/5
+Sling all 300 beads
+
+3
+00:02:56,500 --> 00:02:59,500
+Step 3/5
+Working: the epic fold rows and the next starters
+
+4
+00:02:59,500 --> 00:03:02,500
+Step 4/5
+Dispatch panel: the full queue
+
+5
+00:03:02,500 --> 00:04:44,500
+Step 5/5
+Sessions start one at a time as headroom allows
+
