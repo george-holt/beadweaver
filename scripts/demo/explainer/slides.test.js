@@ -110,13 +110,19 @@ test('the close answers the failures: their names on their phrases, the answerin
   caps.forEach(transparent);
   const [f1, f2, f3, focused, control] = caps.map((s) => s.texts);
   assert.deepStrictEqual([f1, f2, f3].map((x) => x.map((y) => y.text)), [['The long conversation'], ['Too many chat windows'], ['The dice roll']]);
-  assert.deepStrictEqual(focused.map((x) => x.text), ['Intent', 'Boundaries', 'Awareness']);
+  assert.deepStrictEqual(focused.map((x) => x.text), ['Intent', 'State', 'Boundaries', 'Awareness']);
   assert.deepStrictEqual(control.map((x) => x.text), ['Steering']);
-  // Beside: each answer's lines are centred on the row of the failure it answers.
+  // Beside: the five habits at one pitch, each failure beside the habit (or middle habit) it answers.
   const mid = (x) => Number(x.y) + 38;
-  assert.strictEqual(mid(focused[0]), mid(f1[0]), 'Intent beside the long conversation');
-  assert.strictEqual((mid(focused[1]) + mid(focused[2])) / 2, mid(f2[0]), 'Boundaries and Awareness beside the chat windows');
-  assert.strictEqual(mid(control[0]), mid(f3[0]), 'Steering beside the dice roll');
+  const habits = [...focused, ...control];
+  assert.deepStrictEqual(habits.map((x) => x.text), FIVE, 'all five habits, in order');
+  const habitGaps = habits.slice(1).map((x, i) => mid(x) - mid(habits[i]));
+  assert.ok(habitGaps.every((g) => g === habitGaps[0] && g > 0), `equal gaps between the habit rows: ${habitGaps}`);
+  const failureGaps = [mid(f2[0]) - mid(f1[0]), mid(f3[0]) - mid(f2[0])];
+  assert.ok(failureGaps[0] === failureGaps[1] && failureGaps[0] > 0, `equal gaps between the failure rows: ${failureGaps}`);
+  assert.strictEqual(mid(habits[0]), mid(f1[0]), 'Intent beside the long conversation');
+  assert.strictEqual(mid(habits[2]), mid(f2[0]), 'State, Boundaries and Awareness around the chat windows');
+  assert.strictEqual(mid(habits[4]), mid(f3[0]), 'Steering beside the dice roll');
   assert.ok(mid(f1[0]) < mid(f2[0]) && mid(f2[0]) < mid(f3[0]), 'the failures in the film\'s order, top down');
 });
 

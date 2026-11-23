@@ -216,7 +216,7 @@
       "section": 9,
       "file": "08-title-card.png",
       "kind": "text",
-      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent lights beside the long conversation and Boundaries and Awareness beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll. All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
+      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both columns keep an even gap (bw-abkd). All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
       "text": "Beadweaver\nDelegate more to AI without losing control of quality."
     },
     {
@@ -224,7 +224,7 @@
       "section": 9,
       "file": "08-title-blank.png",
       "kind": "text",
-      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent lights beside the long conversation and Boundaries and Awareness beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll. All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
+      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both columns keep an even gap (bw-abkd). All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
       "variantOf": "title-card",
       "text": ""
     },
@@ -233,7 +233,7 @@
       "section": 9,
       "file": "08-close-failure-1.png",
       "kind": "caption",
-      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent lights beside the long conversation and Boundaries and Awareness beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll. All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
+      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both columns keep an even gap (bw-abkd). All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
       "variantOf": "title-card",
       "on": "fast to start",
       "text": "The long conversation"
@@ -243,7 +243,7 @@
       "section": 9,
       "file": "08-close-failure-2.png",
       "kind": "caption",
-      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent lights beside the long conversation and Boundaries and Awareness beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll. All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
+      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both columns keep an even gap (bw-abkd). All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
       "variantOf": "title-card",
       "on": "slow to finish",
       "text": "Too many chat windows"
@@ -253,7 +253,7 @@
       "section": 9,
       "file": "08-close-failure-3.png",
       "kind": "caption",
-      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent lights beside the long conversation and Boundaries and Awareness beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll. All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
+      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both columns keep an even gap (bw-abkd). All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
       "variantOf": "title-card",
       "on": "hard to improve",
       "text": "The dice roll"
@@ -263,17 +263,17 @@
       "section": 9,
       "file": "08-close-answers-focused.png",
       "kind": "caption",
-      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent lights beside the long conversation and Boundaries and Awareness beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll. All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
+      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both columns keep an even gap (bw-abkd). All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
       "variantOf": "title-card",
       "on": "keeping your agents focused",
-      "text": "Intent\nBoundaries\nAwareness"
+      "text": "Intent\nState\nBoundaries\nAwareness"
     },
     {
       "id": "close-answers-control",
       "section": 9,
       "file": "08-close-answers-control.png",
       "kind": "caption",
-      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent lights beside the long conversation and Boundaries and Awareness beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll. All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
+      "direction": "**Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on \"fast to start\" (the long conversation), \"slow to finish\" (too many chat windows) and \"hard to improve\" (the dice roll); on \"keeping your agents focused\" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on \"keeping you in control\" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both columns keep an even gap (bw-abkd). All five stay lit through \"try it for yourself\", and the title card fades in on \"We'd like you to try it for yourself.\", held after the narration. **slide**",
       "variantOf": "title-card",
       "on": "keeping you in control",
       "text": "Steering"

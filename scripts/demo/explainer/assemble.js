@@ -49,7 +49,7 @@ const TITLE_FADE = 1;
 /** Seconds a cut's crossfade takes: the last frame before it dissolving over the start of what follows. */
 const CROSSFADE = 0.7;
 /** Seconds the Mona Lisa reroll is held after its clip ends: the film's one deliberate silence (bw-acee). */
-const REROLL_HOLD = 5;
+const REROLL_HOLD = 3;
 /** Seconds the strip's lit word takes to move: the new strip fading in over the old one (bw-fymg). */
 const STRIP_FADE = 0.5;
 /** Seconds a caption (a figure, a quote) takes to fade in over its picture. */

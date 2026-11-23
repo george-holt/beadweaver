@@ -42,9 +42,9 @@ test('a cut no silence covers has no length', () => {
   assert.strictEqual(judge(gapsOf([], PLAN)).ok, false);
 });
 
-test('judged by kind: inside under 0.8 s, a boundary 1.2 s or more, the reroll about 5 s; one breaking its bound fails', () => {
+test('judged by kind: inside under 0.8 s, a boundary 1.2 s or more, the reroll about 3 s; one breaking its bound fails', () => {
   const g = (kind, duration) => ({ beat: 1, next: 2, at: 0, kind, duration });
-  assert.deepStrictEqual(judge([g('inside', 0.5), g('boundary', 1.6), g('reroll', 5.2)]), { ok: true, problems: [] });
-  for (const bad of [g('inside', 0.8), g('inside', 1.65), g('boundary', 1.1), g('reroll', 3), g('reroll', 7)]) assert.strictEqual(judge([bad]).ok, false, `${bad.kind} ${bad.duration}`);
+  assert.deepStrictEqual(judge([g('inside', 0.5), g('boundary', 1.6), g('reroll', 3.2)]), { ok: true, problems: [] });
+  for (const bad of [g('inside', 0.8), g('inside', 1.65), g('boundary', 1.1), g('reroll', 2), g('reroll', 5)]) assert.strictEqual(judge([bad]).ok, false, `${bad.kind} ${bad.duration}`);
   assert.match(judge([g('inside', 1.65)]).problems[0], /not under 0\.8s/);
 });

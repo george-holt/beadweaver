@@ -421,7 +421,7 @@ test('the tail after a beat depends on the cut: short inside a section, a breath
   const p = plan();
   p.clips.slice(0, -1).forEach((c, i) => {
     const gap = p.clips[i + 1].start - (c.start + c.duration);
-    assert.ok(near(gap, a.tailAfter(bs, i)) || (i === 4 && gap > 4), `beat ${i + 1}: gap ${gap} for a ${kinds[i]} cut ${JSON.stringify(p.segments.filter((s) => s.beat === i + 1).map((s) => [s.slide ?? s.take, s.mark, s.start, s.duration, s.viewer, s.hold]))}`);
+    assert.ok(near(gap, a.tailAfter(bs, i)) || (i === 4 && near(gap, a.REROLL_HOLD)), `beat ${i + 1}: gap ${gap} for a ${kinds[i]} cut ${JSON.stringify(p.segments.filter((s) => s.beat === i + 1).map((s) => [s.slide ?? s.take, s.mark, s.start, s.duration, s.viewer, s.hold]))}`);
   });
 });
 
@@ -444,16 +444,16 @@ test("the recording's own sound is mixed at 0.13 volume over its stretch of the 
 });
 
 test('the dice roll: the narration over the first Mona Lisa, a second for "roll again and hope" to land, then the reroll for three', () => {
-  // bw-acee: held for five now (REROLL_HOLD), the name kept.
+  // bw-acee: held for five, bw-abkd: for three now (REROLL_HOLD), the name kept.
   const p = plan();
   const [first, reroll] = p.segments.filter((s) => s.beat === 5);
   assert.strictEqual(first.slide, 'failure-dice-roll');
-  // A hard cut right on "hope" (George, 2026-11-21), the reroll held for the film's one deliberate silence: the clip and five seconds (bw-acee).
+  // A hard cut right on "hope" (George, 2026-11-21), the reroll held for the film's one deliberate silence: the clip and three seconds (bw-acee, bw-abkd).
   const { wordTimes, cueAt } = require('./cues');
   assert.ok(near(first.duration, cueAt(wordTimes(beatOf(5).text, DURATIONS[4]), 'hope')), `cut on "hope": ${first.duration}`);
   assert.deepStrictEqual([reroll.slide, reroll.variant], ['failure-dice-roll-reroll', true]);
-  assert.ok(near(first.duration + reroll.duration, DURATIONS[4] + 5), 'the reroll to the clip and five seconds');
-  assert.strictEqual(a.REROLL_HOLD, 5);
+  assert.ok(near(first.duration + reroll.duration, DURATIONS[4] + 3), 'the reroll to the clip and three seconds');
+  assert.strictEqual(a.REROLL_HOLD, 3);
   assert.ok(!reroll.crossFrom && !reroll.fadeIn, 'a hard cut, no crossfade');
   assert.ok(beats()[4].text.trimEnd().endsWith('and hope.'), 'the last line before the reroll');
   assert.ok(near(p.segments.find((s) => s.beat === 6).start, reroll.start + reroll.duration), 'then the five things, on the three together');

@@ -375,8 +375,10 @@ Bill shows zeros; this take needs real or seeded cost data.*
 
 **Screen (6:10–6:39):** no more UI: a blank slide under the close. The three failure names return one per phrase, on
 "fast to start" (the long conversation), "slow to finish" (too many chat windows) and "hard to improve" (the dice
-roll); on "keeping your agents focused" Intent lights beside the long conversation and Boundaries and Awareness beside
-the chat windows; on "keeping you in control" Steering lights beside the dice roll. All five stay lit through "try it
+roll); on "keeping your agents focused" Intent, State, Boundaries and Awareness light in four evenly spaced rows, Intent
+beside the long conversation and Boundaries (the middle of the three) beside the chat windows; on "keeping you in
+control" Steering lights beside the dice roll, the fifth row. The failures sit on rows 1, 3 and 5 of the five, so both
+columns keep an even gap (bw-abkd). All five stay lit through "try it
 for yourself", and the title card fades in on "We'd like you to try it for yourself.", held after the narration. **slide**
 
 **Narration:**

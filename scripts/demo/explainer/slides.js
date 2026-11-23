@@ -345,19 +345,23 @@ const DICE_REROLL = { id: 'failure-dice-roll-reroll', image: path.join(ROOT, 'do
  * "keeping you in control". The mapping is script.md's "How the five answer the three failures".
  */
 const CLOSE_FAILURE_ON = ['fast to start', 'slow to finish', 'hard to improve'];
+// All five habits, one per row at an even pitch (bw-abkd); the failures take every other row (0, 2, 4), so each sits
+// beside the habit it answers and, for the three habits that answer the chat windows (State, Boundaries, Awareness),
+// beside the middle one: Intent / the long conversation, State + Boundaries + Awareness / the chat windows, Steering / the dice roll.
 const CLOSE_ANSWERS = [
-  { id: 'close-answers-focused', on: 'keeping your agents focused', rows: [[0, ['Intent']], [1, ['Boundaries', 'Awareness']]] },
-  { id: 'close-answers-control', on: 'keeping you in control', rows: [[2, ['Steering']]] },
+  { id: 'close-answers-focused', on: 'keeping your agents focused', habits: [[0, 'Intent'], [1, 'State'], [2, 'Boundaries'], [3, 'Awareness']] },
+  { id: 'close-answers-control', on: 'keeping you in control', habits: [[4, 'Steering']] },
 ];
 const CLOSE_NAME_X = '560-text_w/2';
 const CLOSE_ANSWER_X = '1440-text_w/2';
-const CLOSE_ROW_CENTRE = (row) => 308 + row * 200;
-const CLOSE_LINE = 70;
-const closeFailureCaption = (ctx, i) => ({ kind: 'caption', on: CLOSE_FAILURE_ON[i], texts: [t(failureName(failureNames(ctx)[i]), 'bold', 56, COLORS.primary, CLOSE_NAME_X, CLOSE_ROW_CENTRE(i) - 38)] });
+/** The pitch between habit rows; a failure's row is twice it, so the failures' gaps are even too. */
+const CLOSE_PITCH = 100;
+const CLOSE_ROW_CENTRE = (row) => 308 + row * CLOSE_PITCH;
+const closeFailureCaption = (ctx, i) => ({ kind: 'caption', on: CLOSE_FAILURE_ON[i], texts: [t(failureName(failureNames(ctx)[i]), 'bold', 56, COLORS.primary, CLOSE_NAME_X, CLOSE_ROW_CENTRE(i * 2) - 38)] });
 const closeAnswerCaption = (a) => ({
   kind: 'caption',
   on: a.on,
-  texts: a.rows.flatMap(([row, words]) => words.map((w, k) => t(w, 'bold', 56, COLORS.accent, CLOSE_ANSWER_X, Math.round(CLOSE_ROW_CENTRE(row) - 38 - ((words.length - 1) * CLOSE_LINE) / 2 + k * CLOSE_LINE)))),
+  texts: a.habits.map(([row, w]) => t(w, 'bold', 56, COLORS.accent, CLOSE_ANSWER_X, CLOSE_ROW_CENTRE(row) - 38)),
 });
 
 /** The slides slides.js draws, in film order, one per slide direction: its id, its section and how it is built. */

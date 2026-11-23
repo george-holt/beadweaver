@@ -7,13 +7,13 @@
  *
  *   inside a section   under 0.8 s     a hard cut that lands as the sentence ends
  *   section boundary   1.2 s or more   the breath, where the top strip changes
- *   the reroll hold    about 5 s        the film's one deliberate silence (assemble.js REROLL_HOLD)
+ *   the reroll hold    about 3 s      the film's one deliberate silence (assemble.js REROLL_HOLD)
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const BOUNDS = { insideMax: 0.8, boundaryMin: 1.2, rerollMin: 4.5, rerollMax: 6.5 };
+const BOUNDS = { insideMax: 0.8, boundaryMin: 1.2, rerollMin: 2.5, rerollMax: 4 };
 const NOISE = '-40dB';
 const MIN_SILENCE = 0.2;
 
@@ -64,7 +64,7 @@ function judge(gaps) {
   for (const g of gaps) {
     if (g.kind === 'inside' && !(g.duration < BOUNDS.insideMax)) problems.push(`${fmt(g)} is not under ${BOUNDS.insideMax}s`);
     if (g.kind === 'boundary' && !(g.duration >= BOUNDS.boundaryMin)) problems.push(`${fmt(g)} is under ${BOUNDS.boundaryMin}s`);
-    if (g.kind === 'reroll' && !(g.duration >= BOUNDS.rerollMin && g.duration <= BOUNDS.rerollMax)) problems.push(`${fmt(g)} is not about 5s (${BOUNDS.rerollMin} to ${BOUNDS.rerollMax}s)`);
+    if (g.kind === 'reroll' && !(g.duration >= BOUNDS.rerollMin && g.duration <= BOUNDS.rerollMax)) problems.push(`${fmt(g)} is not about 3s (${BOUNDS.rerollMin} to ${BOUNDS.rerollMax}s)`);
   }
   return { ok: problems.length === 0, problems };
 }
