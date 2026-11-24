@@ -268,7 +268,16 @@ const CHAT_FRAMES = [
  * Preview button. The take still logs them (clicks.json, pointer-targets.js).
  */
 const NO_POINTER = { sections23: /^(Type I need to build|Pick |Tick )/ };
-const pointerClicks = (take, clicks) => clicks.filter((c) => !NO_POINTER[take]?.test(c.label));
+/**
+ * The film never shows two click rings at once (bw-tuhx): a click followed by another inside a ring's life (overlay.js
+ * DEFAULTS.ring) is dropped, the later one kept -- the take's Open Dispatch lands on the whole tab row a moment before the
+ * Dependencies tab is clicked, and both rings showed. The follow camera still takes every click (assemble's `targets`).
+ */
+const pointerClicks = (take, clicks) => {
+  const { DEFAULTS } = require('../shared/cursor/overlay');
+  const shown = clicks.filter((c) => !NO_POINTER[take]?.test(c.label));
+  return shown.filter((c, i) => i === shown.length - 1 || shown[i + 1].t - c.t >= DEFAULTS.ring);
+};
 
 /**
  * Where the dice roll pushes in to, and holds the reroll: her head and shoulders (hair top about row 65 of the slide's
@@ -382,7 +391,9 @@ const BEAT_PARTS = [
     ],
   }],
   // The launch preview from its title down to Confirm; then the Dispatch panel's Now board as the agents start.
-  [{ take: 'sections457', mark: 'sling', strip: STRIP_STATE, frames: [{ z: 1.6, x: 0.42, y: 0.3 }, { on: 'the page updates as each agent begins', z: 1.2, x: 0.58, y: 0.45 }] }],
+  // The preview is framed on its list of pieces, as the take measured it (region 'list'), until the plan goes in; the board
+  // takes the frame as it comes forward (sections457.js CUES.sling, bw-tuhx).
+  [{ take: 'sections457', mark: 'sling', strip: STRIP_STATE, frames: [{ region: 'list', z: 1.6, x: 0.42, y: 0.4 }, { on: 'and running agents come out', z: 1.2, x: 0.58, y: 0.45 }] }],
   // Boundaries: the agents Sling epic started, already working (framed by the follow camera from the take's own pointer:
   // a hand-set push-in aimed for one layout framed empty space in the next), until "and its own copy of the code" brings
   // up the gates diagram ("Each agent gets its own branch" comes too soon after the recall to show them running at all).
@@ -585,6 +596,26 @@ function endCaps(paints, wanted = END_PAINTS) {
     if (paint) caps[mark] = Math.round((paint.t + END_GRACE) * 1000) / 1000;
   }
   return caps;
+}
+
+/**
+ * The marks whose take counts its cues from the paint of the page the beat opens on, not from the mark (beatCues.ts
+ * `rebase`, bw-tuhx): the film skips the footage up to that paint (paintCuts), so the beat's words start there and every
+ * later cue is that much later in the recording. Per take.
+ */
+const REBASED_ON_PAINT = { sections457: ['sling'] };
+
+/**
+ * `waits` (waitCuts' form, from the mark's own clock) moved to where they fall in the recording for the `rebased` marks:
+ * each cut `paints`' offset later, the mark's paintCuts (`{ mark: [[0, seconds]] }`). A mark with no paint logged is left.
+ */
+function rebaseCuts(waits, paints, rebased) {
+  const out = {};
+  for (const [mark, cuts] of Object.entries(waits)) {
+    const by = rebased.includes(mark) ? (paints[mark]?.[0]?.[1] ?? 0) : 0;
+    out[mark] = cuts.map(([from, to]) => [Math.round((from + by) * 1000) / 1000, Math.round((to + by) * 1000) / 1000]);
+  }
+  return out;
 }
 
 /** Two sets of cuts (waitCuts' form) as one: each mark keeps the cuts of both. */
@@ -1181,7 +1212,16 @@ async function assemble(takeDir, { log = console.log } = {}) {
     if (takes[take].cursor) {
       // The pages the take opened, as the take saw them painted (paintCuts, endCaps): the beats start on them filled.
       const { paints = [] } = JSON.parse(fs.readFileSync(clicksFile, 'utf8'));
-      takes[take].cuts = mergeCuts(takes[take].cuts ?? {}, paintCuts(paints, takes[take].marks ?? {}));
+      const painted = paintCuts(paints, takes[take].marks ?? {});
+      // A mark whose take counted its cues from the paint has its waits that much later in the recording (REBASED_ON_PAINT).
+      const rebased = REBASED_ON_PAINT[take] ?? [];
+      takes[take].cuts = mergeCuts(rebaseCuts(takes[take].cuts ?? {}, painted, rebased), painted);
+      if (takes[take].cueAt) {
+        for (const mark of rebased) {
+          const by = painted[mark]?.[0]?.[1] ?? 0;
+          if (takes[take].cueAt[mark]) takes[take].cueAt[mark] = Object.fromEntries(Object.entries(takes[take].cueAt[mark]).map(([cue, at]) => [cue, at + by]));
+        }
+      }
       takes[take].ends = endCaps(paints);
       for (const [mark, [[, to]]] of Object.entries(paintCuts(paints, takes[take].marks ?? {}))) log(`film: ${take} ${mark}: opens ${to.toFixed(1)}s in, once its page has painted`);
     }
@@ -1294,4 +1334,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

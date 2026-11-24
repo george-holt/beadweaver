@@ -962,3 +962,64 @@ test('a pointer target in a wait played faster lands at the compressed film time
   assert.strictEqual(hit.local, 15, 'the camera is drawn over the footage, so its time is the footage');
   assert.strictEqual(a.targetInFilm({ segments: [{ ...seg, speed: undefined }] }, 't', 25).film, 115, 'as filmed, the times are the same');
 });
+
+// --- The launch beat (bw-tuhx) -----------------------------------------------------------------------------------------
+
+/** Sling epic's beat (13), its words timed as the film cues them, and when `phrase` starts in it. */
+const slingBeat = () => {
+  const { wordTimes, cueAt } = require('./cues');
+  const b = beatOf(13);
+  const times = wordTimes(b.text, b.duration);
+  return { b, at: (phrase) => cueAt(times, phrase) };
+};
+
+test('Sling epic: the Start preview stays up until the narration has said "the other five wait on them" (bw-tuhx AC1)', () => {
+  const { CUES } = require('./sections457');
+  const { at } = slingBeat();
+  assert.ok(at(CUES.sling.start) < at('Three pieces start'), 'the preview opens on "launch the whole epic"');
+  assert.ok(at(CUES.sling.confirm) >= at('because we planned it that way'), `Confirm waits until "the other five wait on them" is said: ${at(CUES.sling.confirm)}`);
+  assert.ok(at(CUES.sling.updates) >= at(CUES.sling.confirm), 'the board comes forward after Confirm, never before it');
+});
+
+test('Sling epic: the beat opens framed on the preview\'s list of pieces, then on the board when it comes forward (bw-tuhx AC1)', () => {
+  const { CUES } = require('./sections457');
+  const { b } = slingBeat();
+  const part = a.BEAT_SOURCES[12].find((p) => p.take === 'sections457' && p.mark === 'sling');
+  assert.strictEqual(part.frames[0].region, 'list', 'the first frame is the list of pieces, as the take measured it');
+  assert.ok(part.frames[0].on === undefined, 'from the beat\'s start');
+  assert.strictEqual(part.frames[1].on, CUES.sling.updates, 'the board when the Dispatch panel comes forward');
+  assert.ok(b.text.includes(part.frames[1].on), 'a phrase the narration says');
+});
+
+test('Sling epic: the launched board is on screen for under 5 seconds after Confirm, before the next beat (bw-tuhx AC2)', () => {
+  const { CUES } = require('./sections457');
+  const { b, at } = slingBeat();
+  const marks = { ...MARKS_457, sling: 0, parallel: 40, trust: 45, aware: 50, ask: 65, verify: 80, decide: 100, close: 120 };
+  const p = plan({ ...TAKES, sections457: { ...TAKES.sections457, duration: 300, marks } });
+  const total = p.segments.filter((s) => s.beat === 13).reduce((n, s) => n + s.duration, 0);
+  assert.ok(near(total, b.duration + tail(13)), 'the beat keeps its clip and tail');
+  const board = total - at(CUES.sling.confirm);
+  assert.ok(board > 0 && board < 5, `after Confirm the beat has ${board.toFixed(2)} s left`);
+});
+
+test('pointerClicks: no two click rings show at once, the earlier of two within a ring\'s life is dropped (bw-tuhx AC3)', () => {
+  const { DEFAULTS } = require('../shared/cursor/overlay');
+  const clicks = [
+    { t: 10, label: 'Confirm' },
+    { t: 20.0, label: 'Open Dispatch (after the launch)' },
+    { t: 20.2, label: 'Dependencies tab' },
+    { t: 30, label: 'Show Gates' },
+  ];
+  const drawn = a.pointerClicks('sections457', clicks);
+  assert.deepStrictEqual(drawn.map((c) => c.label), ['Confirm', 'Dependencies tab', 'Show Gates']);
+  for (let i = 1; i < drawn.length; i++) assert.ok(drawn[i].t - drawn[i - 1].t >= DEFAULTS.ring, `rings ${i - 1} and ${i} overlap`);
+  // A run of clicks each inside the previous one's ring leaves only the last.
+  assert.deepStrictEqual(a.pointerClicks('sections457', [{ t: 1, label: 'a' }, { t: 1.3, label: 'b' }, { t: 1.6, label: 'c' }]).map((c) => c.label), ['c']);
+});
+
+test('rebaseCuts: a mark timed from its page\'s paint has its waits cut that much later in the footage (bw-tuhx AC1)', () => {
+  // Sling epic's take counts its cues from the preview's paint (3.5 s after the mark), so its waits are 3.5 s later in the recording.
+  assert.deepStrictEqual(a.rebaseCuts({ sling: [[19, 21]], ask: [[1, 2]] }, { sling: [[0, 3.5]] }, ['sling']), { sling: [[22.5, 24.5]], ask: [[1, 2]] });
+  assert.deepStrictEqual(a.rebaseCuts({ sling: [[19, 21]] }, {}, ['sling']), { sling: [[19, 21]] }, 'no paint logged, nothing to rebase');
+  assert.deepStrictEqual(a.rebaseCuts({ state: [[1, 2]] }, { state: [[0, 1.7]] }, ['sling']), { state: [[1, 2]] }, 'only the marks that count from their paint');
+});

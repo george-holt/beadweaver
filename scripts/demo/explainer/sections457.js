@@ -60,11 +60,13 @@ const SCRIPTED_CLICKS = 12;
  * be cued, only started in time: the ask goes up just before its beat (sessionEnv), the merge lands by the close.
  */
 const CUES = {
-  // The preview stays up while the narration names the plan (three start, five wait); Confirm once it has.
+  // The preview stays up while the narration names the plan (three start, five wait) and what follows from it; Confirm as
+  // "the plan goes in", so the launched board is on screen for under 5 s before the next beat (bw-tuhx). The clock counts
+  // from the preview's paint (beatCues.ts rebase), so its time on screen is the narration's, not the app's wait cut from it.
   sling: {
     start: 'launch the whole epic', // Sling epic: its preview
-    confirm: 'because we planned it that way', // Confirm
-    updates: 'the page updates as each agent begins', // the Dispatch panel's Dependencies graph, its cards changing as agents start
+    confirm: 'the plan goes in', // Confirm
+    updates: 'and running agents come out', // the Dispatch panel's Dependencies graph, once all three pieces are working
   },
   parallel: {
     branch: 'its own branch', // the three beads under Active Beads > Working

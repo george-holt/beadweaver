@@ -48,6 +48,26 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   assert.match(demo, /count\(b, 'working'\) === 3 && count\(b, 'blocked'\) \+ count\(b, 'queued'\) === 5/, 'three Working and the five that wait (Blocked or queued) after Sling epic');
 });
 
+test('the launch beat: the clock restarts on the preview\'s paint, Confirm comes after it, and the board waits for 3 working (bw-tuhx AC1, AC4)', () => {
+  const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
+  const at = (text) => {
+    const i = demo.indexOf(text);
+    assert.ok(i >= 0, `the take has: ${text}`);
+    return i;
+  };
+  // The film opens on the preview's paint (assemble.js paintCuts): cues counted from the mark would land early in it.
+  assert.ok(at("clicks.paint('Sling epic: Start preview'") < at('b.rebase()'), 'rebased once the preview has painted');
+  assert.ok(at('b.rebase()') < at("b.cue('confirm')"), 'Confirm is timed from the rebased clock');
+  assert.ok(at("b.cue('confirm')") < at('after the launch\', async'), 'the launch settles after Confirm');
+  // The board is brought forward only once the bar reads 3 working with the five that wait.
+  assert.ok(at("the epic's bar with three Working and five waiting after the launch") < at("b.cue('updates')"), 'the wait for 3 working comes before the board');
+  assert.ok(at("b.cue('updates')") < at("'Open Dispatch (after the launch)'"), 'the board comes forward on its cue');
+  assert.match(demo, /evidence\.barOnBoard[^\n]*\n[^\n]*\/\\b3 working\\b\/i/, 'asserted when the board appears');
+  assert.match(demo, /regions\.list = await regionOf\(confirmPage/, 'the list of pieces is measured for the film\'s framing');
+  const clock = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'beatCues.ts'), 'utf8');
+  assert.match(clock, /rebase: \(\) => \{\s*start = Date\.now\(\);/, 'rebase restarts the beat clock');
+});
+
 test('the merged bead hands off with evidence the decision screen embeds: a screenshot per criterion, committed on its branch', () => {
   for (const record of [true, false]) {
     const env = s.sessionEnv({ record, holds: s.beatHolds() });
@@ -156,7 +176,7 @@ test('the trust beat opens on the gates diagram, so the take opens the Gates pag
   assert.strictEqual(s.CUES.sling.start, 'launch the whole epic');
   // The preview stays up while the narration names the plan; Confirm is clicked once it has; then the page changes.
   assert.deepStrictEqual(Object.keys(s.CUES.sling), ['start', 'confirm', 'updates']);
-  assert.strictEqual(s.CUES.sling.confirm, 'because we planned it that way');
+  assert.strictEqual(s.CUES.sling.confirm, 'the plan goes in');
   assert.ok(!/sleep\(RECORD \? 1200/.test(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8')), 'no fixed 1.2 s glance at the preview: Confirm waits for its words');
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
   assert.ok(!/b\.cue\('build'\)|b\.cue\('start'\);\s*await palette\('Beadweaver: Show Gates'\)/.test(demo), 'no Ready to merge step');

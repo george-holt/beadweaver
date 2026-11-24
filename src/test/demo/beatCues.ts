@@ -21,6 +21,12 @@ export interface Beat {
   cue(name: string): Promise<void>;
   /** Waits out the rest of the beat's `seconds`. */
   held(seconds: number): Promise<void>;
+  /**
+   * Restarts the beat's clock now: its cues and hold are timed from here. For a beat whose film opens on the paint of its
+   * page (assemble.js REBASED_ON_PAINT, paintCuts): the footage before it is cut, so the narration starts at the paint
+   * and a step cued from the mark would land that much early in the film (bw-tuhx).
+   */
+  rebase(): void;
 }
 
 /**
@@ -33,8 +39,11 @@ export function beatClock(record: boolean): { beat(mark: string): Beat; late: Ar
   const late: Array<{ mark: string; cue: string; seconds: number }> = [];
   const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
   const beat = (mark: string): Beat => {
-    const start = Date.now();
+    let start = Date.now();
     return {
+      rebase: () => {
+        start = Date.now();
+      },
       cue: async (name) => {
         const phrase = phrases[mark]?.[name];
         assert.ok(phrase && cues[mark], `no cue ${mark}.${name} (BW_EXPLAINER_CUES, BW_EXPLAINER_CUE_PHRASES)`);

@@ -45,6 +45,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
+import { Region, regionOf } from './explainerRegions';
 import { ClickLog } from './clickLog';
 import { cardText, DRAWN_BEADS, FIT_GRAPH } from './depGraphStage';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
@@ -222,12 +223,28 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await clicks.landed({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Sling epic', () => vscode.commands.executeCommand('beadweaver.startEpic', EPIC), 60_000);
     // The preview's page is up with its text and Confirm: the film's beat opens on it, not on the page before (bw-hqzk).
     await clicks.paint('Sling epic: Start preview', () => inWebview<boolean>(confirmPage, `!!document.getElementById('confirm') && document.body.innerText.trim().length > 40`));
-    // The preview stays up while the narration names the plan -- three start, five wait -- and is confirmed once it has.
+    // The film opens on this paint, skipping the footage before it (assemble.js paintCuts), so the narration starts here:
+    // the clock restarts at the paint, or Confirm would land by the time the preview took to open, early in the film (bw-tuhx).
+    b.rebase();
+    // Where the preview's list of pieces sits in the window: the film frames the beat on it (assemble.js regionFrame).
+    const regions: Record<string, Region> = {};
+    regions.list = await regionOf(confirmPage, [`document.querySelector('ul')`]);
+    evidence.regions = regions;
+    // The preview stays up while the narration names the plan -- three start, five wait -- and is confirmed as it goes in.
     await b.cue('confirm');
     await clicks.around({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Confirm', () => inWebview<boolean>(confirmPage, `(() => { document.getElementById('confirm').click(); return true; })()`));
+    // The launch settles before the board comes forward (bw-tuhx): all three pieces Working and the bar reading 3 working with
+    // the five that wait, so the board appears as it is, not as the queued write left it (8 Queued). The wait is the app's
+    // own; the film cuts it (assemble.js waitCuts). It is the same state the next beat's hold asserts.
+    await until('all three ready pieces running after the launch', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
+    await until("the epic's bar with three Working and five waiting after the launch", async () => {
+      const now = await bar();
+      return count(now, 'working') === 3 && count(now, 'blocked') + count(now, 'queued') === 5;
+    }, 60_000).catch(async (err: Error) => {
+      throw new Error(`${err.message}; the bar reads: ${await bar()}`);
+    });
     // The page changing as the agents start (George, 2026-11-20): the Dispatch panel brought forward on the Dependencies
-    // graph -- the plan the viewer just saw drawn -- its cards turning from Ready to running one by one. The Now board waits
-    // for Awareness.
+    // graph -- the plan the viewer just saw drawn -- its cards lit. The Now board waits for Awareness.
     await b.cue('updates');
     await clicks.landed({ webview: DISPATCH, element: `document.querySelector('.tabs[role=tablist]')` }, 'Open Dispatch (after the launch)', () => vscode.commands.executeCommand('beadweaver.openDispatch'));
     await until('the Dispatch panel after the launch', async () => (await inWebview<boolean>(DISPATCH, `!!(${DEP_TAB})`)) === true, 60_000);
@@ -241,13 +258,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.strictEqual(evidence.launchGraphBeads, [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${EPIC}.${n}`).sort().join(','), 'the Dependencies graph holds the eight pieces');
     assert.strictEqual(await inDispatchPanel<boolean>(`![...document.querySelectorAll('body *')].some((e) => e.children.length === 0 && (e.textContent ?? '').trim() === 'Other')`), true, 'no "Other" group on the graph');
     evidence.launchGraphScale = await inDispatchPanel<number>(FIT_GRAPH);
-    const cardsBefore = await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id))));
-    // At least one agent begins on screen: its card's state word changes.
-    await until('a root piece\'s card changing as its agent begins', async () => {
-      const now = await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id))));
-      return now.some((t, i) => t !== null && t !== cardsBefore[i]);
-    }, 3 * 60_000).catch(slingFailed);
-    evidence.launchCards = { before: cardsBefore, after: await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id)))) };
+    // The three roots' cards as the board shows them: already running, the launch having settled before it came forward.
+    evidence.launchCards = await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id))));
+    evidence.barOnBoard = await bar();
+    assert.match(evidence.barOnBoard as string, /\b3 working\b/i, 'when the board appears after the launch its bar reads 3 Working');
     // The beat's footage runs about a second past its hold (the next mark), and the film plays footage more than a second
     // over its narration faster (pacing.js): end the hold early so Sling epic plays at the speed it ran (bw-kcmp AC4).
     await b.held(HOLDS.sling - SLING_OVERSHOOT_S);
