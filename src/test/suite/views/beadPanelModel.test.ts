@@ -95,4 +95,13 @@ suite('beadPanel timeline (bw-ajwn.5)', () => {
     assert.strictEqual(formatTimelineDuration(2 * 3_600_000 + 5 * 60_000), '2h 5m');
     assert.strictEqual(formatTimelineDuration(3 * 86_400_000), '3d');
   });
+
+  test('formatTimelineDuration: under a second reads in tenths, never 0s for something that ran (bw-ntmj)', () => {
+    assert.strictEqual(formatTimelineDuration(250), '0.3s');
+    assert.strictEqual(formatTimelineDuration(499), '0.5s');
+    assert.strictEqual(formatTimelineDuration(20), '0.1s', 'at least a tenth: it ran');
+    assert.strictEqual(formatTimelineDuration(960), '1s', 'what rounds to a second reads as one');
+    assert.strictEqual(formatTimelineDuration(0), '0s', 'nothing ran');
+    assert.strictEqual(formatTimelineDuration(1400), '1s', 'a second or more is unchanged');
+  });
 });

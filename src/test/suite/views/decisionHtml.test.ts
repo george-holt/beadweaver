@@ -469,3 +469,11 @@ suite('decision screen criterion layout (bw-cwtp.6)', () => {
     assert.ok(!html.includes('<p class="ac-checked') && !html.includes('<div class="ac-judge"'), 'no markup for the new parts (the stylesheet names the classes)');
   });
 });
+
+suite('decision screen Checks: a run under a second shows tenths (bw-ntmj)', () => {
+  test('a 250 ms run reads 0.3s in the Duration column, not 0s', () => {
+    const checks = [{ name: 'rerun', ok: true, detail: '', runs: [{ command: 'python -m pytest -q', exitCode: 0, passing: 8, failing: 0, durationMs: 250 }] }];
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-d', { acceptanceCriteria: '1. works', metadata: { verify: JSON.stringify({ checks }) } }), demoMedia: [] }, undefined);
+    assert.match(html, /<td><code>python -m pytest -q<\/code><\/td><td>0<\/td><td>8<\/td><td>0<\/td><td>0\.3s<\/td>/);
+  });
+});

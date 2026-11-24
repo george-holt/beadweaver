@@ -121,8 +121,12 @@ export function timelineEntriesOf(comments: BeadComment[], testRuns: TestRunReco
 
 /** Second-granularity duration for the timeline (docs/design/progress.md): phases and steps can
  * run a few seconds, where `formatDuration`'s minute granularity (src/views/dispatchGraphModel.ts)
- * would read as "0m" for all of them. */
+ * would read as "0m" for all of them. Under a second it reads in tenths, at least "0.1s" (bw-ntmj):
+ * a check that ran in 250 ms is a run, and "0s" beside its passing count read as nothing having run. */
 export function formatTimelineDuration(ms: number): string {
+  if (ms > 0 && ms < 950) {
+    return `${Math.max(0.1, Math.round(ms / 100) / 10).toFixed(1)}s`;
+  }
   const totalSeconds = Math.round(ms / 1000);
   if (totalSeconds < 60) {
     return `${totalSeconds}s`;

@@ -117,7 +117,10 @@ events that fell inside it. It flags `loops` (Verifying back to Running, counted
 The same timeline model feeds three places, so they can never disagree about what happened:
 
 1. **The bead timeline view** (bw-ajwn.5) — every phase, test pass and step, with durations, for
-   one bead.
+   one bead. Durations are seconds-precise, and under a second they show tenths ("0.3s", at least
+   "0.1s"; bw-ntmj), here and in the decision screen's Checks table, which uses the same
+   `formatTimelineDuration`. Why: a real check can finish in a quarter of a second, and "0s" beside
+   its passing count read as nothing having run. Only a duration of exactly 0 reads "0s".
 2. **Current phase on card, trees and strip** (bw-ajwn.6, built) — the `current` entry's label
    (and `<ac>.<behavior>` where it has one), shown wherever a bead's card appears today: the graph
    card (`cardLook`), the tree rows (`dispatchTreeModel.ts`'s row descriptions) and the sidebar
