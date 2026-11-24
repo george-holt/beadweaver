@@ -33,7 +33,7 @@ import { ClickLog } from './clickLog';
 import { DRAWN_BEADS, DRAWN_EDGES, FIT_GRAPH } from './depGraphStage';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
-import { inDispatchPanel, inPage, inWebview, until } from './promoUi';
+import { TITLE_BAR_HIDDEN, inDispatchPanel, inPage, inWebview, until } from './promoUi';
 import { Region, regionOf } from './explainerRegions';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -218,6 +218,10 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar'); // setup: before the capture starts
     evidence.sidebar = await inPage<boolean>(`(() => { const s = document.querySelector('.part.sidebar'); return !s || s.offsetWidth === 0; })()`);
     assert.strictEqual(evidence.sidebar, true, 'the sidebar is closed before the capture starts');
+    // No window title in the picture (bw-dwuv): the window's title bar is the native one, outside the page and under the
+    // recorded region, and the page draws none of its own (no title text, no File, Edit menu, no command center).
+    evidence.titleBar = await inPage<boolean>(TITLE_BAR_HIDDEN);
+    assert.strictEqual(evidence.titleBar, true, 'the page draws no title bar: the window title is not in the picture');
 
     // The session sits in the editor area at an empty prompt, before the capture starts.
     const chat = vscode.window.createTerminal({ name: 'claude', shellPath: NODE, shellArgs: [SPEC_CHAT, DEMO, '--stages', STAGE_FILE], cwd: DEMO, location: { viewColumn: vscode.ViewColumn.One } });

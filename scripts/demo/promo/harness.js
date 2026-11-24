@@ -124,7 +124,8 @@ function runScreenEnv({ record, env = process.env, screensFn = getScreens, platf
 /**
  * A recorded window shorter than its screen (bw-vjme): `shape.heightPerWidth` of the placed rect's width, from its top
  * edge, restored rather than maximized (a maximized window fills the work area). The explainer's takes use it so the frame
- * holds a band below the window for captions. A parked (dry-run) or unplaced window is left as it is.
+ * holds a band below the window for captions. The shape is that of the client area, under the native title bar
+ * (`client: true`, screen-helper.js `fitClientArea`, bw-dwuv): the recording starts below the window title and menu. A parked (dry-run) or unplaced window is left as it is.
  */
 function shapedScreenEnv(screenEnv, shape) {
   if (!shape || !screenEnv.BW_DEMO_SCREEN_RECT) return screenEnv;
@@ -133,7 +134,7 @@ function shapedScreenEnv(screenEnv, shape) {
   const even = (n) => 2 * Math.round(n / 2);
   const height = Math.min(rect.physical.height, even(rect.physical.width * shape.heightPerWidth));
   const dipHeight = rect.dip ? (rect.dip.height * height) / rect.physical.height : undefined;
-  const shaped = { ...rect, physical: { ...rect.physical, height }, ...(rect.dip ? { dip: { ...rect.dip, height: dipHeight } } : {}), maximize: false };
+  const shaped = { ...rect, physical: { ...rect.physical, height }, ...(rect.dip ? { dip: { ...rect.dip, height: dipHeight } } : {}), maximize: false, client: true };
   return { ...screenEnv, BW_DEMO_SCREEN_RECT: JSON.stringify(shaped) };
 }
 

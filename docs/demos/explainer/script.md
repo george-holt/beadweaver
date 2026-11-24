@@ -419,7 +419,7 @@ for yourself", and the title card fades in on "We'd like you to try it for yours
   does not say "bead", "Sling", "BASIS", worktree, handoff, rebase or merge queue. This is a
   deliberate test of whether the film works for a non-developer viewer.
 - **Labels readable on screen that the narration does not speak (bw-mxgh).** The same test, applied to
-  the picture. The takes record with the window title bar and the status bar hidden
+  the picture. The takes record the client area under a native title bar (bw-dwuv) with the status bar hidden
   (`FRAME_SETTINGS`, scripts/demo/explainer/frame.js), so "[Extension Development Host] bw-demo" and
   the "metric alerts" badge are off frame. Every other label, with its decision:
   - **System working** (Dispatch bar): *renamed* in the product to "Working" (bw-sdhr, not this bead).

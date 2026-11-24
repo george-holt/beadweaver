@@ -327,6 +327,23 @@ captions sat on UI the viewer had to read, and the State and graph beats were fr
 - **Other hand framings** were set for a window with the sidebar open; their x is moved by `SIDEBAR_SHARE` (an estimate, 0.12). Their
   y and z are as before. Re-record and check each beat in the film (`npm run demo:explainer -- --record`) before trusting them.
 
+### The window title (bw-mxgh, fixed in take 4 by bw-dwuv)
+
+**Take 3 showed the title.** `FRAME_SETTINGS` set `window.titleBarStyle: custom` with `window.customTitleBarVisibility: never`, which has
+no effect on Windows: both screen takes showed "[Extension Development Host] Beadweaver Dispatch - bw-demo - Visual Studio Code" and the
+File, Edit menu (about 3:17 to 3:30). The pointer-log check (`pointer-targets.js HIDDEN_CHROME`) did not catch it, because nothing clicks the title.
+
+**From take 4 the title is not recorded.** The window has a native title bar (`window.titleBarStyle: native`, the menu hidden with
+`window.menuBarVisibility: hidden`), which is outside the page, and the recorder films only the client area under it:
+
+- `screen-helper.js fitClientArea` grows the window by its title bar and frame so the client area is exactly the picture (3840x1776 at 4K, `frame.js windowSize`), its top-left
+  at the placed rect's x, and reports where that area lies (`clientRect`, in the placement file). The window is never maximized.
+- `capture-and-export.js` records that `clientRect`, and throws if it is missing or not the picture's size, so nothing is scaled or
+  letterboxed and a title never slips in.
+- Both scenarios assert it (`TITLE_BAR_HIDDEN`, `promoUi.ts`): the page draws no title bar, menu bar or command center, and no "Extension Development
+  Host" text. This runs in the dry run too (`npm run demo:explainer -- --section 2,3`, `-- --section 4,5,7`). A dry run is parked off screen and
+  writes no `recording-meta.json`, so the recorded size is checked in a recorded take: its `recording-meta.json` and `window-placement.json` `clientRect`.
+
 ## Take 3: the rendered film (bw-kjyw)
 
 Recorded 2026-11-22 with `npm run demo:explainer -- --record --review` into `take-3/` (gitignored, as every take is): `film.mp4`
@@ -336,7 +353,7 @@ frames from the film, since the take itself is not committed.
 Checked from the take's own evidence: integrated loudness -14.1 LUFS, true peak -1.5 dBFS (ffmpeg ebur128); the Dispatch bar reads
 `3 working, 0 queued` on "three pieces start"; the decision screen's Checks read `pytest -q: 6 passed`; no `[scripted session]`
 line in `sections457/session.log`; no sidebar in the contact sheet. Each fix shows in the film: bw-vjme (no sidebar, caption band),
-bw-mxgh (no window title or badge), bw-rzbq and bw-sdhr (the bar), bw-harn (real checks and handoff), bw-urga (the gates diagram).
+bw-mxgh (no status-bar badge; its window-title setting did not work, see "The window title" below), bw-rzbq and bw-sdhr (the bar), bw-harn (real checks and handoff), bw-urga (the gates diagram).
 
 Known, for the judge of AC1: this take's decision screen Summary still reads "Scripted session committed hello.py". The source is
 fixed (`BW_FAKE_SUMMARY`, `sections457.js`), but no take shows it yet.

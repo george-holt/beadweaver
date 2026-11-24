@@ -32,13 +32,19 @@ const WINDOW_SHAPE = { heightPerWidth: TAKE_PICTURE.height / TAKE_PICTURE.width 
 
 /**
  * The settings every explainer screen take records with: no activity bar down the left edge (the sidebar is closed by the
- * scenario), and (bw-mxgh) no window title bar, which reads "[Extension Development Host] bw-demo", and no status bar, which
+ * scenario), and (bw-mxgh) no window title, which reads "[Extension Development Host] bw-demo", and no status bar, which
  * carries a "metric alerts" badge: neither is something a non-developer viewer can follow.
+ *
+ * The title is hidden by where the take is filmed, not by a setting (bw-dwuv): `window.customTitleBarVisibility: never` did
+ * nothing on Windows (take 3 showed the title and the File, Edit menu in both screen takes), so the window has a *native*
+ * title bar, outside the page, with the menu hidden, and the recorder films only the client area under it (screen-helper.js
+ * `fitClientArea`, the harness's `shape`). The native bar is never in a frame; the window is grown by its height so the
+ * client area is exactly the picture.
  */
 const FRAME_SETTINGS = {
   'workbench.activityBar.location': 'hidden',
-  'window.titleBarStyle': 'custom',
-  'window.customTitleBarVisibility': 'never',
+  'window.titleBarStyle': 'native',
+  'window.menuBarVisibility': 'hidden',
   'window.commandCenter': false,
   'workbench.layoutControl.enabled': false,
   'workbench.statusBar.visible': false,

@@ -50,7 +50,7 @@ import { ClickLog } from './clickLog';
 import { cardText, DRAWN_BEADS, FIT_GRAPH } from './depGraphStage';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
-import { inDispatchPanel, inPage, inWebview, terminalPanelVisible, until } from './promoUi';
+import { TITLE_BAR_HIDDEN, inDispatchPanel, inPage, inWebview, terminalPanelVisible, until } from './promoUi';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'capture-and-export.js')) as {
@@ -207,6 +207,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar'); // setup: before the capture starts
     evidence.sidebar = await inPage<boolean>(`(() => { const s = document.querySelector('.part.sidebar'); return !s || s.offsetWidth === 0; })()`);
     assert.strictEqual(evidence.sidebar, true, 'the sidebar is closed before the capture starts');
+    // No window title in the picture (bw-dwuv): the window's title bar is the native one, outside the page and under the
+    // recorded region, and the page draws none of its own (no title text, no File, Edit menu, no command center).
+    evidence.titleBar = await inPage<boolean>(TITLE_BAR_HIDDEN);
+    assert.strictEqual(evidence.titleBar, true, 'the page draws no title bar: the window title is not in the picture');
     await sleep(1500);
 
     const capture = maybeStartCapture(OUT);

@@ -353,3 +353,78 @@ test('moveWindowToRect: a not-found window is passed through unchanged', () => {
   const nf = { ok: false, reason: 'no window handle found' };
   assert.deepEqual(moveWindowToRect('s', WORK, { run: () => nf }), nf);
 });
+
+// bw-dwuv: a take films the client area under the native title bar, so the window title is never in the picture.
+const { clientOuterRectFor } = require('./screen-helper.js');
+
+// A 4K window with a 63px-tall native title bar (31 at 100%, doubled at 200% plus the frame), 15px invisible side borders.
+const WINDOW = { left: -15, top: 0, right: 3855, bottom: 1900 };
+const CLIENT = { left: 0, top: 63, right: 3840, bottom: 1890 };
+
+test('clientOuterRectFor: grows the window by its title bar and frame so the client area is the target size', () => {
+  const outer = clientOuterRectFor({ x: 0, y: 0, width: 3840, height: 1776 }, WINDOW, CLIENT);
+  assert.deepEqual(outer, { x: -15, y: 0, width: 3870, height: 1776 + 63 + 10, clientOffset: { left: 15, top: 63 } });
+});
+
+test('moveWindowToRect with client: places without maximizing, grows to the client size, reports the client area', () => {
+  const target = { x: 0, y: 0, width: 3840, height: 1776 };
+  const scripts = [];
+  const run = (code) => {
+    scripts.push(code);
+    if (scripts.length === 1) return { ok: true, zoomed: false, hwnd: 7, windowRect: WINDOW, frameRect: WINDOW, clientRect: CLIENT };
+    return { ok: true, clientRect: { left: 0, top: 63, right: 3840, bottom: 63 + 1776 } };
+  };
+  const moved = moveWindowToRect('s', target, { maximize: false, client: true, run });
+  assert.ok(moved.ok);
+  assert.deepEqual(moved.clientRect, { left: 0, top: 63, right: 3840, bottom: 1839 });
+  assert.ok(!scripts[0].includes('ShowWindow($h, 3)'), 'never maximized: a maximized window fills the work area, title bar included');
+  assert.match(scripts[1], /SetWindowPos\(\$h, \[IntPtr\]::Zero, -15, 0, 3870, 1849,/);
+});
+
+test('moveWindowToRect with client: a client area that is not the target size is not ok, with the sizes in the reason', () => {
+  const run = (() => { let n = 0; return () => (++n === 1 ? { ok: true, hwnd: 7, windowRect: WINDOW, frameRect: WINDOW, clientRect: CLIENT } : { ok: true, clientRect: { left: 0, top: 63, right: 3800, bottom: 1839 } }); })();
+  const moved = moveWindowToRect('s', { x: 0, y: 0, width: 3840, height: 1776 }, { maximize: false, client: true, run });
+  assert.equal(moved.ok, false);
+  assert.match(moved.reason, /3800x1776 is not the target 3840x1776/);
+});
+
+test('placementScript measures the client area (GetClientRect, ClientToScreen) for the recorder', () => {
+  const ps = placementScript('s', WORK, { maximize: false });
+  assert.match(ps, /GetClientRect\(\$h, \$cr\)/);
+  assert.match(ps, /ClientToScreen\(\$h, \$cp\)/);
+  assert.match(ps, /clientRect = \$clientRect/);
+});
+
+test('moveWindowFromEnv: a client rect is placed with client: true and its client area is written to the placement file', () => {
+  const file = require('node:path').join(require('node:os').tmpdir(), `bw-dwuv-placement-${process.pid}.json`);
+  const physical = { x: 0, y: 0, width: 3840, height: 1776 };
+  const clientRect = { left: 0, top: 63, right: 3840, bottom: 1839 };
+  let asked;
+  moveWindowFromEnv(
+    { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical, maximize: false, client: true }), BW_DEMO_STORAGE: 'p', BW_DEMO_PLACEMENT_FILE: file },
+    (_s, _r, o) => { asked = o; return { ok: true, clientRect }; },
+    () => {},
+  );
+  assert.deepEqual(asked, { maximize: false, client: true });
+  assert.deepEqual(JSON.parse(require('node:fs').readFileSync(file, 'utf8')).clientRect, clientRect);
+  require('node:fs').rmSync(file, { force: true });
+});
+
+test('maybeStartCapture films the placed client area, not the rect it was given; an unplaced or wrong-size one throws (bw-dwuv)', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { maybeStartCapture } = require('./promo/capture-and-export.js');
+  const physical = { x: 0, y: 0, width: 3840, height: 1776 };
+  const file = path.join(os.tmpdir(), `bw-dwuv-capture-${process.pid}.json`);
+  const env = (extra = {}) => ({ BW_PROMO_RECORD: '1', BW_DEMO_SCREEN_RECT: JSON.stringify({ physical, maximize: false, client: true }), BW_DEMO_PLACEMENT_FILE: file, ...extra });
+  const outputs = () => [{ index: 0, x: 0, y: 0, width: 3840, height: 2160 }];
+  try {
+    fs.rmSync(file, { force: true });
+    assert.throws(() => maybeStartCapture('o', env(), outputs), /client area was not placed/);
+    fs.writeFileSync(file, JSON.stringify({ ok: true, clientRect: { left: 0, top: 63, right: 3800, bottom: 1839 } }));
+    assert.throws(() => maybeStartCapture('o', env(), outputs), /3800x1776, not the picture's 3840x1776/);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});

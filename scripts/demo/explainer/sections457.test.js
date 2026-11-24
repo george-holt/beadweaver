@@ -16,7 +16,8 @@ test('the take records no activity bar beside the closed sidebar (bw-vjme)', () 
   for (const record of [true, false]) assert.strictEqual(s.takeSettings({ record })['workbench.activityBar.location'], 'hidden');
   for (const record of [true, false]) {
     const settings = s.takeSettings({ record });
-    assert.strictEqual(settings['window.customTitleBarVisibility'], 'never', 'no window title (bw-mxgh)');
+    assert.strictEqual(settings['window.titleBarStyle'], 'native', 'no window title in the picture: the native bar is under the recorded region (bw-dwuv)');
+    assert.strictEqual(settings['window.menuBarVisibility'], 'hidden', 'no File, Edit menu (bw-dwuv)');
     assert.strictEqual(settings['workbench.statusBar.visible'], false, 'no status-bar badge (bw-mxgh)');
   }
   assert.strictEqual(s.takeSettings({ record: true })['terminal.integrated.gpuAcceleration'], 'off', 'the DOM renderer the scenario reads is kept');

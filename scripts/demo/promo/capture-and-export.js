@@ -18,6 +18,23 @@ const { buildEventLog, readWorkspaceComments } = require('./export-events');
 const { getDxgiOutputs } = require('../screen-helper');
 
 /**
+ * The client area (x, y, width, height) screen-helper.js placed under the window's title bar, from the placement file,
+ * which must say it is the size of `physical` (the take's picture): throws otherwise, rather than film the title.
+ */
+function clientAreaOf(placementFile, physical) {
+  const placed = placementFile && fs.existsSync(placementFile) ? JSON.parse(fs.readFileSync(placementFile, 'utf8')) : undefined;
+  const c = placed?.clientRect;
+  if (!placed?.ok || !c) {
+    throw new Error(`the window's client area was not placed (${placed?.reason ?? 'no placement file'}): cannot record below its title bar`);
+  }
+  const rect = { x: c.left, y: c.top, width: c.right - c.left, height: c.bottom - c.top };
+  if (rect.width !== physical.width || rect.height !== physical.height) {
+    throw new Error(`the window's client area is ${rect.width}x${rect.height}, not the picture's ${physical.width}x${physical.height}`);
+  }
+  return rect;
+}
+
+/**
  * Starts capturing the region screen-helper.js placed the demo window into, when `env.BW_PROMO_RECORD` is set;
  * returns undefined for a dry run (no ffmpeg process is ever started). Writes into `outDir`. The physical
  * virtual-desktop rect is mapped onto the DXGI output that holds it (bw-vzhd.20: ddagrab's offsets are per output).
@@ -28,8 +45,11 @@ function maybeStartCapture(outDir, env = process.env, outputsFn = getDxgiOutputs
   if (!rectEnv) {
     throw new Error('BW_PROMO_RECORD is set but BW_DEMO_SCREEN_RECT is not: cannot find the window to record');
   }
-  const { physical } = JSON.parse(rectEnv);
-  const region = toOutputRegion(outputsFn(), physical);
+  const { physical, client } = JSON.parse(rectEnv);
+  // A client-area take (bw-dwuv) films what screen-helper.js measured under the window's title bar, not the rect it was given.
+  const clientRect = client ? clientAreaOf(env.BW_DEMO_PLACEMENT_FILE, physical) : undefined;
+  const from = clientRect ?? physical;
+  const region = toOutputRegion(outputsFn(), from);
   return startCapture({ outDir, source: { kind: 'region', ...region }, width: physical.width, height: physical.height });
 }
 

@@ -57,6 +57,18 @@ export async function evaluate(target: Target, expression: string): Promise<any>
   return r?.result?.value;
 }
 
+/**
+ * Whether the workbench page draws no title bar of its own (bw-dwuv): no `.part.titlebar` with a height, no menu bar, no
+ * command center, and no "Extension Development Host" text anywhere in the page. The explainer's takes have a native
+ * title bar, outside the page, which the recorded region excludes (scripts/demo/explainer/frame.js).
+ */
+export const TITLE_BAR_HIDDEN = `(() => {
+  const bar = document.querySelector('.part.titlebar');
+  const drawn = (el) => !!el && el.offsetHeight > 0;
+  return !drawn(bar) && !drawn(document.querySelector('.menubar')) && !drawn(document.querySelector('.command-center'))
+    && !/Extension Development Host/.test(document.body.innerText);
+})()`;
+
 /** `expression` against the workbench page itself. */
 export async function inPage<T>(expression: string): Promise<T> {
   const page = (await targets()).find((t) => t.type === 'page' && /workbench/.test(t.url));

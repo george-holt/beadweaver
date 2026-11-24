@@ -85,7 +85,8 @@ test('a shaped recording window is shorter than its screen, from the top, restor
   const { moveWindowFromEnv } = require('../screen-helper.js');
   let asked;
   moveWindowFromEnv({ BW_DEMO_SCREEN_RECT: JSON.stringify(shaped), BW_DEMO_STORAGE: 'p' }, (_s, _r, o) => { asked = o; return { ok: true }; }, () => undefined);
-  assert.deepStrictEqual(asked, { maximize: false });
+  assert.strictEqual(shaped.client, true, 'the shape is the client area, under the native title bar (bw-dwuv)');
+  assert.deepStrictEqual(asked, { maximize: false, client: true });
 });
 
 test('BW_PROMO_VISIBLE=1 leaves a dry run where it opens, to watch it', () => {

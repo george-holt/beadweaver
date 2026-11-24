@@ -192,6 +192,8 @@ const WIN32_WIN_CS = `
 [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, int[] rect);
+[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hWnd, int[] rect);
+[DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, int[] point);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -214,6 +216,33 @@ function outerRectFor(target, windowRect, frameRect) {
   const right = windowRect.right - frameRect.right;
   const bottom = windowRect.bottom - frameRect.bottom;
   return { x: target.x - left, y: target.y - top, width: target.width + left + right, height: target.height + top + bottom };
+}
+
+/**
+ * The PowerShell that measures the window's client area in screen pixels into `$clientRect` (bw-dwuv): the part under the
+ * native title bar and the window frame, which is all a client-area take records.
+ */
+const CLIENT_MEASURE_PS = `$cr = New-Object int[] 4
+$cp = New-Object int[] 2
+[Win32.Win32Win]::GetClientRect($h, $cr) | Out-Null
+[Win32.Win32Win]::ClientToScreen($h, $cp) | Out-Null
+$clientRect = @{ left = $cp[0]; top = $cp[1]; right = $cp[0] + $cr[2]; bottom = $cp[1] + $cr[3] }`;
+
+/**
+ * The SetWindowPos rect that makes the window's *client area* the size of `target` (bw-dwuv), with the window's top-left
+ * on `target`'s: each side grows by what the window rect has beyond the client rect (the native title bar on top, the
+ * frame on the other three). `clientRect` and `windowRect` (GetWindowRect) are measured after a first move onto
+ * `target`'s monitor. The window's left edge moves out by the frame's own left width, so the client area starts at
+ * `target.x`; its top stays at `target.y`, so the title bar fills the strip above the client area and the client area
+ * lies `clientOffset.top` below `target.y` (never above the screen). `clientOffset` is where the client area starts,
+ * from the window's top-left.
+ */
+function clientOuterRectFor(target, windowRect, clientRect) {
+  const left = clientRect.left - windowRect.left;
+  const top = clientRect.top - windowRect.top;
+  const right = windowRect.right - clientRect.right;
+  const bottom = windowRect.bottom - clientRect.bottom;
+  return { x: target.x - left, y: target.y, width: target.width + left + right, height: target.height + top + bottom, clientOffset: { left, top } };
 }
 
 /**
@@ -260,7 +289,8 @@ $frame = New-Object int[] 4
 # Named fields, not the int[] itself: Windows PowerShell 5.1's ConvertTo-Json wraps such an array as {value, Count}.
 $winRect = @{ left = $win[0]; top = $win[1]; right = $win[2]; bottom = $win[3] }
 $frameRect = @{ left = $frame[0]; top = $frame[1]; right = $frame[2]; bottom = $frame[3] }
-Write-Output (ConvertTo-Json @{ ok = [bool]$ok; zoomed = $zoomed; topmost = $topmost; pid = $target.Id; title = $target.MainWindowTitle; hwnd = [int64]$h; windowRect = $winRect; frameRect = $frameRect } -Compress)
+${CLIENT_MEASURE_PS}
+Write-Output (ConvertTo-Json @{ ok = [bool]$ok; zoomed = $zoomed; topmost = $topmost; pid = $target.Id; title = $target.MainWindowTitle; hwnd = [int64]$h; windowRect = $winRect; frameRect = $frameRect; clientRect = $clientRect } -Compress)
 `;
 }
 
@@ -287,9 +317,10 @@ function checkMaximized(moved, rect) {
  * restored-window path, which grows the window by its invisible borders so the visible frame fills `rect`
  * (bw-vzhd.19). `run` is injectable so tests never touch a real window.
  */
-function moveWindowToRect(storagePath, rect, { maximize = true, run = runPowerShellJson } = {}) {
-  const moved = run(placementScript(storagePath, rect, { maximize }));
+function moveWindowToRect(storagePath, rect, { maximize = true, client = false, run = runPowerShellJson } = {}) {
+  const moved = run(placementScript(storagePath, rect, { maximize: maximize && !client }));
   if (!moved.ok) return moved;
+  if (client) return fitClientArea(moved, rect, run);
   if (maximize) {
     const check = checkMaximized(moved, rect);
     return check.ok ? moved : { ...moved, ok: false, reason: check.reason };
@@ -305,6 +336,32 @@ $ok = [Win32.Win32Win]::SetWindowPos([IntPtr]${moved.hwnd}, [IntPtr]::Zero, ${ou
 Write-Output (ConvertTo-Json @{ ok = [bool]$ok } -Compress)
 `;
   return { ...moved, ok: run(regrow).ok, outer };
+}
+
+/**
+ * The client-area placement (bw-dwuv): a window with a native title bar, grown so what is *under* the title bar is exactly
+ * `rect`'s size, its top-left corner at `rect`'s x/y. The recorder films that client area (`clientRect` in the result),
+ * so the window title and menu above it are never in the take. The window is never maximized (a maximized window fills
+ * the work area, title bar included). Not ok when the client area does not come out the size of `rect`.
+ */
+function fitClientArea(moved, rect, run) {
+  if (!moved.windowRect || !moved.clientRect) return { ...moved, ok: false, reason: 'the placement reported no window or client rect' };
+  const outer = clientOuterRectFor(rect, moved.windowRect, moved.clientRect);
+  const regrow = `
+Add-Type -Name Win32Win -Namespace Win32 -MemberDefinition '${WIN32_WIN_CS}'
+[Win32.Win32Win]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null
+$h = [IntPtr]${moved.hwnd}
+$ok = [Win32.Win32Win]::SetWindowPos($h, [IntPtr]::Zero, ${outer.x}, ${outer.y}, ${outer.width}, ${outer.height}, 0x0014)
+${CLIENT_MEASURE_PS}
+Write-Output (ConvertTo-Json @{ ok = [bool]$ok; clientRect = $clientRect } -Compress)
+`;
+  const fitted = run(regrow);
+  const c = fitted.clientRect;
+  if (!fitted.ok || !c) return { ...moved, ok: false, reason: 'SetWindowPos could not size the client area', outer };
+  if (c.right - c.left !== rect.width || c.bottom - c.top !== rect.height) {
+    return { ...moved, ok: false, clientRect: c, outer, reason: `client area ${c.right - c.left}x${c.bottom - c.top} is not the target ${rect.width}x${rect.height}` };
+  }
+  return { ...moved, clientRect: c, outer };
 }
 
 function runPowerShellJson(code) {
@@ -382,8 +439,9 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
   let physical;
   let offscreen = false;
   let maximize = true;
+  let client = false;
   try {
-    ({ physical, offscreen = false, maximize = true } = JSON.parse(env.BW_DEMO_SCREEN_RECT));
+    ({ physical, offscreen = false, maximize = true, client = false } = JSON.parse(env.BW_DEMO_SCREEN_RECT));
   } catch (err) {
     console.warn(`screen-helper: BW_DEMO_SCREEN_RECT is not valid JSON (${err.message})`);
     return;
@@ -391,8 +449,9 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
   try {
     // Never maximize a parked window: SW_MAXIMIZE would put it on the nearest monitor, over the person's work. A rect that
     // says `maximize: false` (a window shaped shorter than its screen, bw-vjme) is placed as a restored window on it.
-    const moved = moveFn(env.BW_DEMO_STORAGE, physical, { maximize: maximize && !offscreen });
-    writePlacement(env, { ok: Boolean(moved.ok), zoomed: Boolean(moved.zoomed), topmost: moved.topmost, reason: moved.reason, frameRect: moved.frameRect, windowRect: moved.windowRect, target: physical });
+    // `client` (bw-dwuv): the rect is the size of what is under the native title bar, not of the window.
+    const moved = moveFn(env.BW_DEMO_STORAGE, physical, { maximize: maximize && !offscreen, ...(client && !offscreen ? { client: true } : {}) });
+    writePlacement(env, { ok: Boolean(moved.ok), zoomed: Boolean(moved.zoomed), topmost: moved.topmost, reason: moved.reason, frameRect: moved.frameRect, windowRect: moved.windowRect, clientRect: moved.clientRect, target: physical });
     if (!moved.ok) {
       console.warn(`screen-helper: moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);
       return;
@@ -428,5 +487,5 @@ function offscreenEnv(screens) {
 
 module.exports = {
   getScreens, getDxgiOutputs, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect, moveCursorTo,
-  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor, offscreenEnv, placementScript, checkMaximized,
+  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor, clientOuterRectFor, offscreenEnv, placementScript, checkMaximized,
 };
