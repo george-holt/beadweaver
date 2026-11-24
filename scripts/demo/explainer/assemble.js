@@ -238,7 +238,7 @@ function regionFrame(region, { canvas, take, margin = 0.06, max = 3, anchor }) {
   const seen = canvas.height / z / take.height; // the share of the screen's height in view
   const y = anchor === 'top' && seen > region.bottom - region.top
     // The view starts just above the region and runs down past it, so whatever sits above (a form's dropdowns) is off frame.
-    ? region.top - (margin / 2) * seen + seen / 2
+    ? region.top + seen / 2
     : (region.top + region.bottom) / 2;
   return { z, x: (region.left + region.right) / 2, y };
 }
@@ -359,7 +359,7 @@ const BEAT_PARTS = [
     mark: 'plan',
     frames: [
       { z: 1.6, x: 0.4, y: 0.55 },
-      { on: 'an epic, broken into eight pieces', z: 1.25, x: 0.56, y: 0.5 },
+      { on: 'an epic, broken into eight pieces', z: 1, x: 0.5, y: 0.5 }, // the whole width: every line from its first character (bw-gkpj)
       { on: 'the line you just added', z: 1.6, x: 0.45, y: 0.75 },
       { on: 'Nothing starts until you say yes', z: 1.4, x: 0.5, y: 0.8 },
     ],
@@ -591,6 +591,21 @@ function mergeCuts(a, b) {
   return out;
 }
 
+/**
+ * A hand frame's `z` and `cx` (canvas pixels) with its view starting at the take's own left edge, never right of it (it
+ * would cut the start of every line, George 2026-11-23) and never left of it (the canvas's black padding, the long
+ * conversation's strip, bw-gkpj). The view is `s` of the take's width across, so the frame is pinned left and is no tighter
+ * than keeps its centre `x` in view with room to spare (`s` at least 1.3 x, or the whole width): content to the right
+ * pulls the camera back rather than off the left edge. `z` is relative to the canvas, which may be padded wider than the take.
+ */
+function leftEdgeView(f, canvas) {
+  const left = canvas.left ?? 0;
+  const takeW = canvas.width - 2 * left;
+  const z0 = canvas.width / takeW; // the zoom whose view is the take's width
+  const s = Math.min(1, Math.max(z0 / f.z, Math.min(1, 1.3 * f.x)));
+  return { z: z0 / s, cx: left + (s * takeW) / 2 };
+}
+
 /** Seconds a hand framing takes to glide to its next region. */
 const GLIDE = 0.8;
 
@@ -604,7 +619,7 @@ function handFraming(frames, { b, elapsed, canvas, height, speed }) {
   const { wordTimes, cueAt } = require('./cues');
   const times = wordTimes(b.text, b.duration);
   const k = speed > 1 ? speed : 1;
-  const region = (f) => ({ z: f.z, cx: (canvas.left ?? 0) + f.x * (canvas.width - 2 * (canvas.left ?? 0)), cy: canvas.top + f.y * height });
+  const region = (f) => ({ ...leftEdgeView(f, canvas), cy: canvas.top + f.y * height });
   const path = [{ t: -1, ...region(frames[0]) }];
   for (const f of frames.slice(1)) {
     // Reached on its words (`on`), or `at` seconds into the segment; `glide` seconds getting there (GLIDE by default).

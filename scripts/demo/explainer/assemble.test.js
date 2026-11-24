@@ -330,7 +330,8 @@ test('the long conversation opens zoomed to the chat\'s width, following it down
   assert.ok(Math.abs(width(key(0)) - a.CHAT_WIDTH) < 1e-9, `zoomed to the chat's width: ${key(0).z}`);
   // On the picture's own canvas (no strip: 2:1, the take centred on it), its left edge on the screen's.
   const canvas = a.canvasOf(3840, 2100, 1920 / 960);
-  assert.ok(Math.abs(key(0).cx - (canvas.left + (3840 * a.CHAT_WIDTH) / 2)) < 1, 'its left edge on the screen\'s');
+  const leftOf = (k) => k.cx - canvas.width / k.z / 2;
+  for (const t of [0, 8, 12.3, 17.3, video.duration]) assert.ok(Math.abs(leftOf(key(t)) - canvas.left) < 1, `its left edge on the screen's, no black strip from the padding, at ${t}s: ${leftOf(key(t))} vs ${canvas.left}`);
   assert.ok(key(8).cy > key(0).cy, 'following the conversation down as it grows');
   assert.strictEqual(key(12.3).z, key(11).z, 'still in at 12.3 s (0:34)');
   assert.ok(Math.abs(width(key(17.3)) - 2 * a.CHAT_WIDTH) < 1e-9, `twice the chat's width by 17.3 s (0:39): ${key(17.3).z}`);
@@ -690,6 +691,7 @@ test('on "This is State" the bead panel is framed on its Description and Accepta
     const view = { left: (k.cx - w / 2) / take.width, right: (k.cx + w / 2) / take.width, top: (k.cy - h / 2) / take.height, bottom: (k.cy + h / 2) / take.height };
     assert.ok(view.left <= regions.state.left + 1e-6 && view.right >= regions.state.right - 1e-6, `Description and criteria across the picture: ${JSON.stringify(view)}`);
     assert.ok(view.top <= regions.state.top + 1e-6 && view.bottom >= regions.state.bottom - 1e-6, `and down it: ${JSON.stringify(view)}`);
+    assert.ok(view.top >= regions.state.top - 1e-6, `no border of the fields above Description: view starts at ${view.top}, the region at ${regions.state.top}`);
     assert.ok(view.top >= aboveState - 0.05, `the dropdowns above are off frame: view starts at ${view.top}`);
     assert.ok(k.z > 1.5, `they fill the picture: ${k.z}x`);
   }
@@ -755,8 +757,45 @@ test('a hand framing replaces the follow camera: a region of the screen held, th
   const on = cueAt(wordTimes(b.text, b.duration), 'before anyone writes code');
   assert.ok(on > 2, `a phrase well into the beat: ${on}`);
   assert.ok(near(at(on - 0.8).z, 2) && near(at(on / 2).z, 2), 'held until it glides');
-  assert.ok(near(at(on).z, 1.6) && near(at(on).cx, 0.7 * canvas.width), 'there by the words');
-  assert.ok(near(at(seg.duration).cx, 0.7 * canvas.width), 'and held there');
+  // Content to the right pulls the camera back rather than off the left edge (1.3 x the centre across): z 1.6 -> 1/0.91.
+  assert.ok(near(at(on).z, 1 / 0.91) && near(at(on).cx, 0.455 * canvas.width), `there by the words, still from the left edge: ${JSON.stringify(at(on))}`);
+  assert.ok(near(at(seg.duration).cx, 0.455 * canvas.width), 'and held there');
+});
+
+test('no screen-take shot cuts off the left edge of the window: every hand view starts at the take\'s left edge (bw-gkpj)', () => {
+  const { stateAt } = require('./camera');
+  const regions = { state: { left: 0.04, top: 0.32, right: 0.46, bottom: 0.62 }, roots: { left: 0.05, top: 0.35, right: 0.3, bottom: 0.65 }, plan: { left: 0.05, top: 0.15, right: 0.95, bottom: 0.85 } };
+  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, regions }, sections457: { ...TAKES.sections457, regions } });
+  let checked = 0;
+  for (const seg of p.segments.filter((s) => s.take && s.camera)) {
+    const sources = a.BEAT_SOURCES[seg.beat - 1].filter((s) => s.take === seg.take && s.frames);
+    if (!sources.length) continue;
+    const lit = seg.strip !== undefined;
+    const take = { width: 3840, height: lit ? 1776 : 2100 };
+    const view = a.viewOf(lit);
+    const canvas = a.canvasOf(take.width, take.height, view.width / view.height);
+    for (const t of [0, seg.duration / 4, seg.duration / 2, seg.duration]) {
+      const k = stateAt(seg.camera, t * (seg.speed > 1 ? seg.speed : 1));
+      const left = k.cx - canvas.width / k.z / 2;
+      // Held framings sit exactly on it; only the camera's easing between two of them strays, by a fraction of a percent.
+      assert.ok(Math.abs(left - canvas.left) < 0.005 * take.width, `beat ${seg.beat} ${seg.take} at ${t.toFixed(1)}s starts ${(left - canvas.left).toFixed(1)}px from the take's left edge`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 40, `framed shots checked: ${checked}`);
+});
+
+test('the plan on "an epic, broken into eight pieces" shows every line from its first character (bw-gkpj)', () => {
+  const { stateAt } = require('./camera');
+  const { wordTimes, cueAt } = require('./cues');
+  const p = plan();
+  const seg = p.segments.find((s) => s.take === 'sections23' && s.beat === 10);
+  const b = beatOf(10);
+  const elapsed = seg.start - p.segments.find((s) => s.beat === 10).start;
+  const canvas = a.canvasOf(3840, 1776, 1920 / 888);
+  const k = stateAt(seg.camera, (cueAt(wordTimes(b.text, b.duration), 'an epic, broken into eight pieces') - elapsed) * (seg.speed > 1 ? seg.speed : 1));
+  assert.ok(k.cx - canvas.width / k.z / 2 <= canvas.left + 1e-6, `the view spans from the take's left edge: ${JSON.stringify(k)}`);
+  assert.ok(k.z <= 1.0001, `the whole width: ${k.z}x`);
 });
 
 test('a mark left with no footage by its cut runs on into the footage after it, rather than freezing', () => {

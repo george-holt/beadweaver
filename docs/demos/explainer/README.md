@@ -103,6 +103,20 @@ measured again. So after a script edit, rerun
 `node --test scripts/demo/explainer/sections23.test.js scripts/demo/explainer/sections457.test.js`.
 Those tests fail if a phrase a take acts on is no longer spoken, or is now spoken out of order.
 
+**Never cut the left edge (bw-gkpj, the user, 2026-11-23).** Every hand framing's view starts exactly at
+the recorded window's left edge: not right of it (that cut the start of every line: "File" read "ile"),
+and not left of it (the canvas's black padding, the strip down the long conversation). `leftEdgeView`
+(assemble.js) pins each frame there and keeps the push-in only as far as leaves its centre `x` in view
+(the view at least 1.3 x across, or the whole width), so content on the right pulls the camera back
+instead of off the left edge. It replaces the old estimate that moved the `x`s for the closed sidebar
+(`SIDEBAR_SHARE` still does for `x`; the pin makes the result exact). `z` is relative to the canvas, which
+is padded wider than the take when the picture's shape differs (the long conversation's 3840x2088 on a
+2:1 canvas); the camera's `cx` counts from the take's left, past that padding. A region framed `anchor:
+'top'` (State) starts exactly at the region's top, so the border of the fields above is off frame. Where
+the narration needs the whole screen (the plan on "an epic, broken into eight pieces") the frame is
+`z: 1`. Checked by assemble.test.js ("no screen-take shot cuts off the left edge"); frames from a
+re-assembled take are in docs/demos/bw-gkpj/.
+
 ## Pacing by the viewer (bw-jtrb)
 
 The app is no longer what sets a beat's length; the viewer's time to take the screen in is.
