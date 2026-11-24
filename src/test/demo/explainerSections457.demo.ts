@@ -283,12 +283,17 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     // --- Boundaries' second beat, trust (bw-qkbm): the film shows the gates diagram for "an agent can build, but can't
     // merge"; this footage starts on the rules. The user sets the rules (the Merge gate's effective policy, "Edit this
     // gate..."); they live where agents cannot edit them (the team's Locked chip, the floor no layer can go below).
+    // The page is opened, and its content waited for, before the beat is marked (bw-rzpw): take 3 opened it on the cue and
+    // the footage held 3 s of blank under "agents bend rules". The film shows the gates diagram until the rules cue, so this
+    // setup is not on screen; the beat's footage starts on the page at its top.
+    const gatesPage = `document_.querySelector('select') && document_.querySelector('[data-stage="ready"]')`;
+    await palette('Beadweaver: Show Gates');
+    await until('the Gates page with its content', async () => (await inWebview<boolean>(gatesPage, `!!document.querySelector('[data-policy="merge"] .chip.lock') && document.body.innerText.length > 200`)) === true, 60_000);
+    await inWebview<boolean>(gatesPage, `(() => { document.scrollingElement.scrollTop = 0; return true; })()`);
+    const contentBeforeMark = await inWebview<boolean>(gatesPage, `document.body.innerText.includes('Effective policy')`);
     clicks.mark('trust');
     b = beat('trust');
-    const gatesPage = `document_.querySelector('select') && document_.querySelector('[data-stage="ready"]')`;
     await b.cue('rules');
-    await palette('Beadweaver: Show Gates');
-    await until('the Gates page', async () => (await inWebview<boolean>(gatesPage, 'true')) === true, 60_000);
     const lightGates = (element: string): Promise<boolean> => inWebview<boolean>(gatesPage, `(() => { const e = ${element}; return e ? ${HIGHLIGHT}(e) : false; })()`);
     const stage = `document.querySelector('[data-stage="ready"]')`;
     const policy = `document.querySelector('[data-policy="merge"]')`;
@@ -304,6 +309,28 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.strictEqual(await inWebview<boolean>(gatesPage, `!!${policy}.querySelector('.chip.lock')`), true, 'the Locked chip is drawn');
     evidence.gatesStage = stageText;
     evidence.gatesPolicy = policyText;
+    // The page at its top, held; then a slow scroll down to the Merge gate (bw-rzpw). The scroll is driven by the clock, not
+    // by a step count, so a slow webview call lengthens a step and not the scroll; both durations are measured and recorded.
+    const gatesPlan = JSON.parse(process.env.BW_EXPLAINER_GATES_PLAN ?? '{"topHoldS":2,"scrollS":3}') as { topHoldS: number; scrollS: number };
+    const scrollY = (): Promise<number> => inWebview<number>(gatesPage, 'Math.round(document.scrollingElement.scrollTop)');
+    assert.strictEqual(await scrollY(), 0, 'the Gates page is at its top when the beat starts');
+    const heldFrom = Date.now();
+    await sleep(gatesPlan.topHoldS * 1000);
+    const topHoldS = Math.round((Date.now() - heldFrom) / 100) / 10;
+    // A little above the Merge gate's block, so its rows (policy, Locked chip, Edit this gate…) sit in the upper part of the view.
+    const targetY = await inWebview<number>(gatesPage, `Math.max(0, Math.round(${policy}.getBoundingClientRect().top + document.scrollingElement.scrollTop - document.defaultView.innerHeight * 0.2))`);
+    const scrollFrom = Date.now();
+    for (;;) {
+      const u = Math.min(1, (Date.now() - scrollFrom) / (gatesPlan.scrollS * 1000));
+      const eased = u * u * (3 - 2 * u);
+      await inWebview<boolean>(gatesPage, `(() => { document.scrollingElement.scrollTop = ${eased} * ${targetY}; return true; })()`);
+      if (u >= 1) break;
+      await sleep(40);
+    }
+    const scrollS = Math.round((Date.now() - scrollFrom) / 100) / 10;
+    const scrolledPx = await scrollY();
+    // The same check node --test runs on the recorded evidence (sections457.test.js): throws if the hold or scroll was short.
+    evidence.gatesPage = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'sections457.js')).checkGatesPage({ contentBeforeMark, topHoldS, scrollS, scrolledPx, targetY });
     assert.ok(await lightGates(`${policy}.querySelector('[data-edit-gate]')`), 'Edit this gate… to light');
     await b.cue('locked');
     assert.ok(await lightGates(`${policy}.querySelector('.chip.lock')`), 'the Locked chip to light');

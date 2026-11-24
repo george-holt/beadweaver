@@ -98,6 +98,27 @@ const CUES = {
   },
 };
 
+/**
+ * The Gates page in the trust beat (bw-rzpw): shown at its top and held, then scrolled to the Merge gate slowly enough to
+ * follow. Take 3 opened it behind the beat's mark (3 s blank) and it appeared already scrolled. The minimums are the
+ * bead's acceptance floor; the plan is what the scenario does (a margin over them).
+ */
+const GATES_MIN = { topHoldS: 1.5, scrollS: 2 };
+const GATES_PLAN = { topHoldS: 2, scrollS: 3 };
+
+/**
+ * Checks the Gates page's recorded timing (sections457.json `gatesPage`): held at its top for at least GATES_MIN.topHoldS,
+ * then scrolled over at least GATES_MIN.scrollS, with the page's content on screen before the beat's mark. Returns it.
+ */
+function checkGatesPage(g) {
+  if (!g || typeof g !== 'object') throw new Error('sections457.json has no gatesPage timing');
+  if (g.contentBeforeMark !== true) throw new Error('the Gates page was not on screen with its content before the trust beat was marked');
+  if (!(g.topHoldS >= GATES_MIN.topHoldS)) throw new Error(`the Gates page was held at its top ${g.topHoldS}s, under ${GATES_MIN.topHoldS}s`);
+  if (!(g.scrollS >= GATES_MIN.scrollS)) throw new Error(`the Gates page scrolled over ${g.scrollS}s, under ${GATES_MIN.scrollS}s`);
+  if (!(g.scrolledPx > 0)) throw new Error('the Gates page did not scroll to the Merge gate');
+  return g;
+}
+
 /** Each beat's word times into this take's footage (cues.js takeCues). */
 function beatCues() {
   return require('./cues').takeCues('sections457');
@@ -281,6 +302,7 @@ async function runSections457(argv) {
       BW_EXPLAINER_ANSWER: s3.ANSWER,
       BW_EXPLAINER_ANSWER_KEY: answerKey(),
       BW_EXPLAINER_HOLDS: JSON.stringify(holds),
+      BW_EXPLAINER_GATES_PLAN: JSON.stringify(GATES_PLAN),
       BW_EXPLAINER_CUES: JSON.stringify(beatCues()),
       BW_EXPLAINER_CUE_PHRASES: JSON.stringify(CUES),
       ...sessionEnv({ record: args.record, holds }),
@@ -297,4 +319,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };
+module.exports = { GATES_MIN, GATES_PLAN, checkGatesPage, runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };

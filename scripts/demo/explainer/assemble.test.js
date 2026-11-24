@@ -587,6 +587,16 @@ test('Boundaries: the agents running, then the gates diagram on "and its own cop
   assert.strictEqual(trust[2].from, MARKS_457.trust, "the take's trust footage from its mark");
 });
 
+test('the trust shot keeps the Gates page\'s left edge and the Merge gate\'s rows in view through the scroll (bw-rzpw)', () => {
+  const part = a.BEAT_SOURCES.flat().find((x) => x.take === 'sections457' && x.mark === 'trust');
+  assert.strictEqual(part.frames.length, 1, 'one fixed framing: the camera does not follow the scroll away from the page');
+  const [f] = part.frames;
+  const half = 0.5 / f.z; // the visible half-width / half-height as a share of the screen
+  assert.ok(f.x - half <= 0, `the view reaches the screen's left edge (the page's): x ${f.x}, z ${f.z}`);
+  // The take scrolls the Merge gate's block to 20% down the view (explainerSections457.demo.ts): its rows run on from there.
+  assert.ok(f.y - half <= 0.2 && f.y + half >= 0.7, `the view holds the gate's rows from 20% to 70% down: y ${f.y}, z ${f.z}`);
+});
+
 test('a beat with two marks: the request, then the questions, each half of the beat', () => {
   // Filmed to its holds (no marks logged), the take lays the request and the questions end to end.
   const p = plan({ ...TAKES, sections23: { duration: 1e9, cursor: true } });

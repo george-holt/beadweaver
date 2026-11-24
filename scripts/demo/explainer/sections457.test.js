@@ -159,8 +159,31 @@ test('the trust beat opens on the gates diagram, so the take opens the Gates pag
   assert.strictEqual(s.CUES.sling.confirm, 'because we planned it that way');
   assert.ok(!/sleep\(RECORD \? 1200/.test(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8')), 'no fixed 1.2 s glance at the preview: Confirm waits for its words');
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
-  assert.ok(!/b\.cue\('build'\)|b\.cue\('start'\);\s*await palette\('Beadweaver: Show Gates'\)/.test(demo), 'no Ready to merge step, and the page is not opened before the rules cue');
-  assert.match(demo, /b\.cue\('rules'\);\s*await palette\('Beadweaver: Show Gates'\)/, 'the Gates page opens on the rules cue');
+  assert.ok(!/b\.cue\('build'\)|b\.cue\('start'\);\s*await palette\('Beadweaver: Show Gates'\)/.test(demo), 'no Ready to merge step');
+  // bw-rzpw: opened and its content awaited before the beat is marked, so the footage has no blank frames.
+  const open = demo.indexOf("palette('Beadweaver: Show Gates')");
+  const content = demo.indexOf("'the Gates page with its content'");
+  const mark = demo.indexOf("clicks.mark('trust')");
+  assert.ok(open > 0 && open < content && content < mark, 'the Gates page opens and its content is awaited before the trust beat is marked');
+});
+
+test('the Gates page is held at its top, then scrolled slowly to the Merge gate before Locked is ringed (bw-rzpw)', () => {
+  assert.ok(s.GATES_PLAN.topHoldS >= s.GATES_MIN.topHoldS && s.GATES_PLAN.scrollS >= s.GATES_MIN.scrollS, 'the plan meets the floor');
+  assert.strictEqual(s.GATES_MIN.topHoldS, 1.5);
+  assert.strictEqual(s.GATES_MIN.scrollS, 2);
+  const ok = { contentBeforeMark: true, topHoldS: 2, scrollS: 3, scrolledPx: 400 };
+  assert.strictEqual(s.checkGatesPage(ok), ok);
+  assert.throws(() => s.checkGatesPage(undefined), /no gatesPage/);
+  assert.throws(() => s.checkGatesPage({ ...ok, contentBeforeMark: false }), /before the trust beat was marked/);
+  assert.throws(() => s.checkGatesPage({ ...ok, topHoldS: 1.4 }), /held at its top 1\.4s/);
+  assert.throws(() => s.checkGatesPage({ ...ok, scrollS: 1.9 }), /scrolled over 1\.9s/);
+  assert.throws(() => s.checkGatesPage({ ...ok, scrolledPx: 0 }), /did not scroll/);
+  const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
+  const hold = demo.indexOf('gatesPlan.topHoldS * 1000');
+  const scroll = demo.indexOf('gatesPlan.scrollS * 1000');
+  const ring = demo.indexOf("await lightGates(`${policy}.querySelector('.chip.lock')`)");
+  assert.ok(hold > 0 && hold < scroll && scroll < demo.indexOf('checkGatesPage') && demo.indexOf('checkGatesPage') < ring, 'hold, scroll, the check, then Locked ringed');
+  assert.match(demo, /evidence\.gatesPage = /, 'the timing is written to sections457.json');
 });
 
 test('the trust beat films the Gates page: a team policy with a lock is committed to main for its Locked chip (bw-qkbm)', () => {

@@ -394,7 +394,10 @@ const BEAT_PARTS = [
   [
     { slide: 'gates-flow', again: true, until: "but it can't merge" },
     { slide: 'gates-flow-merge', variant: true, until: 'You can set up your rules' },
-    { take: 'sections457', mark: 'trust', frames: [{ z: 1.5, x: 0.4, y: 0.45 }] }, // the Merge gate's policy and its lock
+    // The Gates page from its top, then scrolled to the Merge gate's policy and its lock (bw-rzpw): framed wide enough to keep
+    // the page's left edge (x counts the sidebar's share, so it reaches the screen's left edge once clamped) and the gate's rows
+    // (the take scrolls them to the upper part of the view) in it through the scroll.
+    { take: 'sections457', mark: 'trust', frames: [{ z: 1.3, x: 0.3, y: 0.5 }] },
   ],
   // Awareness: Working, done and waiting lit on the Now board; the question in its card, then the answer typed in the
   // agent's terminal below.
