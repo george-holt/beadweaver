@@ -149,7 +149,7 @@ const STAYS_WORKING = 3600;
 function beatHolds() {
   const { footageHolds } = require('./assemble');
   const { voicedBeats } = require('./align');
-  return footageHolds(voicedBeats().beats).sections457;
+  return footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections457;
 }
 
 /**

@@ -140,7 +140,7 @@ function clipWords(narrationDir, file, { transcribe = transcribeClip } = {}) {
 /** One take's cues (footageCues) from the voiced clips (align.js voicedBeats) and their word timings (clipWords). */
 function takeCues(take) {
   const { voicedBeats } = require('./align');
-  const { narrationDir, beats } = voicedBeats();
+  const { narrationDir, beats } = voicedBeats(undefined, { trimmed: true });
   const cues = footageCues(beats, (b) => clipWords(narrationDir, b.file));
   if (!cues[take]) throw new Error(`no take ${take} in the film's beats: ${Object.keys(cues).join(', ')}`);
   return cues[take];

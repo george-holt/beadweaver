@@ -33,6 +33,11 @@ const TAKES = {
 const CELLS = [0, 1, 2].flatMap((c) => [0, 1, 2].map((r) => ({ x: c * 1280, y: r * 696, w: 1280, h: 696 })));
 const TERMINALS = { file: 'terminals.mp4', width: 3840, height: 2088, views: a.zoomViews(CELLS, { width: 3840, height: 2088 }) };
 const plan = (takes = TAKES) => a.planFilm({ beats: beats(), takes, slides: SLIDES });
+
+test('trimTrailing cuts a clip back to its last word plus KEEP_TRAILING and leaves the others alone (bw-jxua)', () => {
+  const out = require('./align').trimTrailing([{ file: 'a.wav', duration: 10 }, { file: 'b.wav', duration: 5 }, { file: 'c.wav', duration: 3 }], { 'a.wav': 0.55, 'b.wav': 0.05 });
+  assert.deepStrictEqual(out.map((b) => b.duration), [10 - (0.55 - require('./align').KEEP_TRAILING), 5, 3]);
+});
 const filterOf = (args) => args[args.indexOf('-filter_complex') + 1];
 const LONG = { file: 'long-conversation.mp4', width: 3840, height: 2088 };
 const SCREEN = { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 1776 }, sections457: { file: 's457.mp4', width: 3840, height: 1776 } };

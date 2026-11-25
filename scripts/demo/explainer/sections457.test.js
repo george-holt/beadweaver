@@ -33,7 +33,7 @@ test('each beat is held for its narration, as the film cuts it, the trust beat a
   const { footageHolds } = require('./assemble');
   const { voicedBeats } = require('./align');
   const holds = s.beatHolds();
-  assert.deepStrictEqual(holds, footageHolds(voicedBeats().beats).sections457);
+  assert.deepStrictEqual(holds, footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections457);
   // The close is a blank slide and the title card: the take ends on the decision.
   assert.deepStrictEqual(Object.keys(holds), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide']);
 });

@@ -65,7 +65,7 @@ test('each beat is held for its narration, as the film cuts it: the clip and its
   const { footageHolds } = require('./assemble');
   const { voicedBeats } = require('./align');
   const holds = s.beatHolds();
-  assert.deepStrictEqual(holds, footageHolds(voicedBeats().beats).sections23);
+  assert.deepStrictEqual(holds, footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections23);
   assert.deepStrictEqual(Object.keys(holds), ['request', 'questions', 'spec', 'review', 'plan', 'state', 'graph'], 'the spec-driven sequence: State is the bead panel, then the plan drawn');
   for (const [mark, seconds] of Object.entries(holds)) assert.ok(seconds > 0, `${mark} ${seconds}`);
 });

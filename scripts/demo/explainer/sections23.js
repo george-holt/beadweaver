@@ -106,7 +106,7 @@ const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
 function beatHolds() {
   const { footageHolds } = require('./assemble');
   const { voicedBeats } = require('./align');
-  return footageHolds(voicedBeats().beats).sections23;
+  return footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections23;
 }
 
 /**

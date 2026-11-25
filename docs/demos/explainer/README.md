@@ -365,3 +365,41 @@ fixed (`BW_FAKE_SUMMARY`, `sections457.js`), but no take shows it yet.
 - Even on a clear screen, the sections 2-3 take fails about half the time at "Open demo-hello.8": the bead panel's webview stays
   blank (empty body, extension host flipping unresponsive/responsive) for the whole 60 s. Reopening the panel did not help (tried,
   reverted). Re-run; this is the same family as bw-gzbt.
+
+## Take 4: the rendered film (bw-jxua)
+
+Recorded 2026-11-24 with `npm run demo:explainer -- --record --review` into `take-7/` (gitignored; the folder number counts every
+run, failed ones included, so epic bw-cykt's take 4 is `take-7`): `film.mp4` (5:34, 20 beats) and `film-review.mp4` (8 sections, 34
+steps). `docs/demos/bw-jxua/` keeps a frame at each point of the user's 2026-11-23 review, since the take itself is not committed.
+The frames are at `take-7` film times (the film is shorter than take 3, so the review's own timestamps moved):
+
+| Review point | Frame |
+|---|---|
+| 0:33 no black strip | `01-0-33-no-black-strip.png` (33 s) |
+| Mona Lisa pause 3 s | `02-mona-lisa-reroll-held.png` (93.5 s; `gaps.js` reads the reroll hold within 2.5 to 4 s) |
+| 2:42 whole left side | `03-2-42-left-side-whole.png` (160 s) |
+| 2:57 no border above Description | `04-2-57-no-border-above-description.png` (175 s) |
+| Start preview held, then the board briefly | `05-start-preview-held.png` (200 s), `06-board-brief-after-start.png` (216 s) |
+| The shots from 3:17 on keep the left side | `07-gates-page-top-left-side-whole.png` (240 s), `08-awareness-left-side-later.png` (255 s), `12-no-window-title-decision-screen.png` (275 s) |
+| Gates page opens at its top, scrolls slowly | `07-gates-page-top-left-side-whole.png` (240 s, the page's top), `10-gates-page-scrolled.png` (246 s, partway down); `09-gates-diagram.png` (226 s) is the diagram before it. The slowness of the scroll is not shown by a still: it rests on the take's scroll step (bw-rzpw), not on a frame |
+| Closing slide, five habits evenly | `11-closing-slide-five-habits.png` (322 s) |
+| No window title | none in the twelve frames (frames 03, 08 and 12 show a menu bar, no title) |
+
+Checked: `node scripts/demo/explainer/gaps.js take-7/film.mp4` exit 0 (every gap within its bound); `node scripts/demo/explainer/loudness.js
+take-7/film.mp4` exit 0 (-14.1 LUFS, true peak -1.5 dBTP). One click ring at a time and the "several agents" narration rest on the
+unit tests (`pointerClicks`, bw-tuhx AC3; the narration text, bw-xggm), and the caption on frame 09 reads "several agents can work at once".
+
+**What this take needed beyond the review's fixes.** `gaps.js` failed the first complete take (12 in-section silences of 1.1 s, bound
+0.8 s). The Kokoro clips end on about 0.5 s of silence and open on about 0.3 s, so the 0.3 s hard tail (`HARD_TAIL`) alone made every
+hard cut about 1.1 s. `voicedBeats(dir, { trimmed: true })` (`align.js`) now cuts each clip's duration back to its last word plus
+0.1 s (`KEEP_TRAILING`); the assembly, the section holds and the cues use it, so the footage is filmed to the same lengths, and the
+audio chain `atrim`s each clip. Only trailing silence is trimmed, since word times inside a clip (captions, cuts) count from its
+start. Re-assembling take 6 alone was not enough: five gaps sat on beats whose footage had been filmed to the old, longer lengths.
+
+**Recording hazards seen while making this take:** the sections 2-3 take failed three times in a row at "Open demo-hello.8" (blank
+bead panel, as above) before the fourth run passed it; the sections 4-5-7 take then failed on a check duration of `0s`, which bw-ntmj
+(on main) fixes, so this branch carries a cherry-pick of it (`6f5a98ae`).
+
+Known, for the judge of AC1: Intent and Dispatch shots show a thin white menu bar (File, Edit, Selection...) under the strip (frames
+03, 08, 12). It is not a window title and was not in the review's list. The Dispatch shots (06, 08, 12) also crop the right edge of
+the board (the Week meter, the Done column), which the review's "left side" point does not cover.

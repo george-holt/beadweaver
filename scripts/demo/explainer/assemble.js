@@ -1119,7 +1119,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
   chains.push(`[cat]subtitles=filename=${filterPath(srt)}:force_style='FontName=Segoe UI,FontSize=${fontSize},Outline=${outline},Shadow=0,MarginV=${marginV}'[v]`);
   plan.clips.forEach((c, i) => {
     args.push('-i', slash(path.join(narrationDir, c.file)));
-    chains.push(`[${n++}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(c.start * 1000)}:all=1[a${i}]`);
+    chains.push(`[${n++}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=end=${c.duration.toFixed(3)},adelay=${Math.round(c.start * 1000)}:all=1[a${i}]`);
   });
   // Footage played with its own sound (a segment with a volume): that stretch of its audio, scaled, under the narration.
   const sounds = plan.segments.map((s, i) => [s, i]).filter(([s]) => s.volume !== undefined);
@@ -1164,7 +1164,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
   const work = path.join(takeDir, 'film-work');
   fs.mkdirSync(work, { recursive: true });
 
-  const voiced = voicedBeats();
+  const voiced = voicedBeats(undefined, { trimmed: true });
   const { narrationDir } = voiced;
   // Each clip's words as transcribed (narration/words.json), so a hard cut lands on its word (`cutOn`).
   const { clipWords } = require('./cues');

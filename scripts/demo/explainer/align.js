@@ -153,6 +153,41 @@ function textKey(text) {
 }
 
 /**
+ * Seconds of a narration clip's own silence kept after its last word. The TTS clips end on ~0.5 s of silence and open on
+ * ~0.3 s; with HARD_TAIL that made every hard cut about 1.1 s of silence, over gaps.js's 0.8 s bound (bw-jxua). Only the
+ * trailing silence is trimmed, since a word's time inside the clip (cues, captions) is measured from its start.
+ */
+const KEEP_TRAILING = 0.1;
+/** `beats` with each clip's duration cut back to its last word plus KEEP_TRAILING; `trails[file]` is the clip's trailing silence. */
+function trimTrailing(beats, trails, keep = KEEP_TRAILING) {
+  return beats.map((b) => {
+    const cut = Math.max(0, (trails[b.file] ?? 0) - keep);
+    return cut > 0 ? { ...b, duration: Math.round((b.duration - cut) * 1000) / 1000 } : b;
+  });
+}
+/** Seconds of silence at the end of `file`, by ffmpeg's silencedetect (0 when it ends on speech). */
+function trailingSilence(ffmpeg, file) {
+  const r = spawnSync(ffmpeg, ['-nostats', '-hide_banner', '-i', file, '-vn', '-af', 'silencedetect=noise=-40dB:d=0.2', '-f', 'null', '-'], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26 });
+  if (r.error) throw r.error;
+  const total = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(r.stderr);
+  if (!total) return 0;
+  const length = Number(total[1]) * 3600 + Number(total[2]) * 60 + Number(total[3]);
+  const starts = [...r.stderr.matchAll(/silence_start:\s*(-?[\d.]+)/g)];
+  const ends = [...r.stderr.matchAll(/silence_end:\s*(-?[\d.]+)/g)];
+  if (!starts.length) return 0;
+  const lastStart = Math.max(0, Number(starts.at(-1)[1]));
+  // A silence that runs to the end of the file: ffmpeg closes it at the file's length.
+  const open = ends.length < starts.length || Number(ends.at(-1)[1]) >= length - 0.05;
+  return open ? Math.max(0, length - lastStart) : 0;
+}
+/** `{ file: seconds }` of trailing silence for each of `beats`' clips in `dir`. */
+function trailsOf(dir, beats) {
+  const ffmpeg = rec.findTool('ffmpeg');
+  if (!ffmpeg) throw new Error('ffmpeg not found: cannot trim the narration clips');
+  return Object.fromEntries(beats.map((b) => [b.file, trailingSilence(ffmpeg, path.join(dir, b.file))]));
+}
+
+/**
  * The narration the assembly (bw-zdzd.7) mixes, in the shape Dale's assembler takes from its narratedBeats
  * (scripts/demo/dale/assemble.js): `{ narrationDir, beats }`, each beat parseBeats' own plus the `file` of its clip in
  * `narrationDir` and that clip's `duration`. `source: 'kokoro'` (the default, the author's call 2026-10-26) is the
@@ -160,25 +195,23 @@ function textKey(text) {
  * `'voiceover'` is the author's recording itself, cut by this script into voiceover/. Either refuses clips that no
  * longer match script.md: a Kokoro clip rendered from other text, a recorded beat whose words changed after alignment.
  */
-function voicedBeats(demoDir = DEMO_DIR, { source = 'kokoro' } = {}) {
+function voicedBeats(demoDir = DEMO_DIR, { source = 'kokoro', trimmed = false } = {}) {
   const parsed = parseBeats(fs.readFileSync(path.join(demoDir, 'script.md'), 'utf8'));
   const { beats } = parsed;
   if (source === 'kokoro') {
     const narrationDir = path.join(demoDir, 'narration');
     const manifest = loadManifest(narrationDir);
     const voice = parsed.voice ?? DEFAULT_VOICE;
-    return {
-      narrationDir,
-      beats: beats.map((b) => {
-        const file = clipFile(b);
-        const entry = manifest[file];
-        const key = cacheKey({ text: b.text, parts: speechParts(b.text), voice, engine: ENGINE });
-        if (!entry || entry.key !== key || !fs.existsSync(path.join(narrationDir, file))) {
-          throw new Error(`${file} is missing or stale against script.md; re-voice it with npm run demo:narrate -- explainer`);
-        }
-        return { ...b, file, duration: entry.duration };
-      }),
-    };
+    const voiced = beats.map((b) => {
+      const file = clipFile(b);
+      const entry = manifest[file];
+      const key = cacheKey({ text: b.text, parts: speechParts(b.text), voice, engine: ENGINE });
+      if (!entry || entry.key !== key || !fs.existsSync(path.join(narrationDir, file))) {
+        throw new Error(`${file} is missing or stale against script.md; re-voice it with npm run demo:narrate -- explainer`);
+      }
+      return { ...b, file, duration: entry.duration };
+    });
+    return { narrationDir, beats: trimmed ? trimTrailing(voiced, trailsOf(narrationDir, voiced)) : voiced };
   }
   if (source !== 'voiceover') throw new Error(`unknown narration source "${source}" (voiceover or kokoro)`);
   const narrationDir = path.join(demoDir, 'voiceover');
@@ -289,5 +322,5 @@ if (require.main === module) {
 
 module.exports = {
   parseSilences, speechSpan, chooseBoundaries, beatSpans, clipCuts, voicedBeats, clipFile, textKey,
-  parseArgs, main, DEFAULT_WAV, CLIP_PAD_SECONDS,
+  parseArgs, main, DEFAULT_WAV, CLIP_PAD_SECONDS, KEEP_TRAILING, trimTrailing, trailingSilence,
 };

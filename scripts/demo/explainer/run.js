@@ -94,7 +94,7 @@ async function record(take, { keep }) {
 /** The film's plan without any take: each take as long as the script's windows for its beats, no marks, no cursor. */
 function dryPlan() {
   const assemble = require('./assemble');
-  const { beats } = require('./align').voicedBeats();
+  const { beats } = require('./align').voicedBeats(undefined, { trimmed: true });
   const { length } = assemble.scriptedMarks(beats);
   const { findTool, probeMedia } = require('../recorder');
   const long = probeMedia(findTool('ffprobe'), path.join(DEMO_DIR, 'footage', `${assemble.LONG_CONVERSATION}.mp4`));
