@@ -69,6 +69,14 @@ test('buildClicks keeps the text typed into a field (bw-ccnp) and rejects a non-
   assert.throws(() => buildClicks({ width: 10, height: 10, clicks: [{ t: 1, rect, typed: 5 }] }), /typed must be a string/);
 });
 
+test('buildClicks keeps a hover entry (bw-ddse: the pointer moves onto a spot, no click) and rejects a non-boolean one', () => {
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+  const doc = buildClicks({ width: 10, height: 10, clicks: [{ t: 1, rect, label: 'Point at the menu', hover: true }, { t: 2, rect }] });
+  assert.strictEqual(doc.clicks[0].hover, true);
+  assert.strictEqual(doc.clicks[1].hover, undefined);
+  assert.throws(() => buildClicks({ width: 10, height: 10, clicks: [{ t: 1, rect, hover: 'yes' }] }), /hover must be a boolean/);
+});
+
 test("target is the rect's centre", () => {
   assert.deepStrictEqual(target({ x: 10, y: 20, width: 80, height: 30 }), { x: 50, y: 35 });
 });

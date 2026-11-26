@@ -286,7 +286,15 @@ line, `/plan-epic from docs/spec.md`, the epic created on `yes`, and Sling epic.
 - **The lower third** "Spec-driven development" is drawn into the VS Code window by the take for four seconds, on the words
   that say it. Piece 4 (the line just added) is ringed in the terminal on "the line you just added".
 - **The strip** lights the I through the plan beats and the first S beside it (`strip-3-2`) for the State and Sling epic beats.
-- **sections457** films Sling epic (`Beadweaver: Start Epic…`, its preview's Confirm) once, where it slung twice: pieces 1 and 3
+- **sections457** films Sling epic once, where it slung twice. Since bw-ddse the user is seen doing it: the pointer moves onto
+  the ⋯ button at the right of the epic's header on the Dependencies graph and rests there (a `hover` entry in clicks.json: the
+  pointer moves, no click ring), the menu opens beneath it, Start Epic… is picked, the preview's list is read, and Confirm is
+  pressed with the buttons in frame (`src/test/demo/contextMenu.ts`, shared with bw-ekvv's Show Session). The menu is VS Code's
+  own, drawn in the page: `frame.js` sets `window.menuStyle: custom`, because with the native title bar Windows draws a
+  native menu outside the page (the take saw no menu at all, though the webview got the right-click), and
+  `window.customTitleBarVisibility: never` to hide the 43 px title bar that setting brings. The ⋯ is new on the epic header
+  (`webview/dispatch/epicBox.tsx`, as a card has, bw-hnwp). The beat's footage opens at the menu, not at the preview's paint
+  (`PAINT_MARKS` no longer names it). Pieces 1 and 3
   Working, 2 and 4 Blocked. Piece 3 asks; piece 1 is merged (its decision screen has no `[review]` criterion, so no Accept and
   defer: that one is piece 4's).
 - **Takes that no longer ran on main, fixed on the way:** the per-epic bar went in bw-qsau (the take reads the ledger bar); the

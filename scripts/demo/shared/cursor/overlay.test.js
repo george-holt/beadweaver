@@ -83,6 +83,14 @@ test('a ring appears on each click, grows and fades, and is gone after its lifet
   assert.deepStrictEqual(ov.ringsAt(clicks, 2.5, { ring: 0.5 }), []);
 });
 
+test('a hover entry draws no ring but still moves the pointer onto its target (bw-ddse)', () => {
+  const clicks = [{ t: 1, rect: rect(10, 10) }, { t: 3, rect: rect(200, 100), hover: true }, { t: 5, rect: rect(200, 100) }];
+  assert.deepStrictEqual(ov.ringsAt(clicks, 3, { ring: 0.5 }), [], 'no ring at the hover');
+  assert.strictEqual(ov.ringsAt(clicks, 5, { ring: 0.5 }).length, 1, 'the click after it has its ring');
+  assert.deepStrictEqual(ov.pointerAt(clicks, 3), { x: 200, y: 100 }, 'the pointer is on the hover target when it arrives');
+  assert.deepStrictEqual(ov.pointerAt(clicks, 4), { x: 200, y: 100 }, 'and rests there until the click');
+});
+
 /* ---------- rasteriser ---------- */
 
 const alphaAt = (buf, width, x, y) => buf[(y * width + x) * 4 + 3];

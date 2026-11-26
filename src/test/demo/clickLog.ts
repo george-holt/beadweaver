@@ -42,6 +42,7 @@ interface Click {
   rect: Rect;
   label?: string;
   typed?: string;
+  hover?: boolean;
 }
 interface Measured {
   rect: Rect;
@@ -97,7 +98,7 @@ export async function pagePoint(where: ClickTarget): Promise<Point> {
 }
 
 export class ClickLog {
-  private readonly clicks: Array<{ at: number; rect: Rect; label?: string; typed?: string }> = [];
+  private readonly clicks: Array<{ at: number; rect: Rect; label?: string; typed?: string; hover?: boolean }> = [];
   private readonly marks: Array<{ at: number; name: string }> = [];
   private readonly paints: Array<{ at: number; label: string }> = [];
   private size: { width: number; height: number } | undefined;
@@ -135,6 +136,17 @@ export class ClickLog {
     this.size ??= m.viewport;
     this.clicks.push({ at: Date.now(), rect: toRecordingRect(m.rect, { frameOffset: m.frameOffset, scale: m.scale, origin: this.origin }), label });
     return click();
+  }
+
+  /**
+   * Moves the film's pointer onto `where` and rests it there, with no click (bw-ddse): the spot a right-click is about to open
+   * a menu on, so the audience sees where it comes from. The pointer glides there over the next `glideMs` and the entry is
+   * logged as arriving then; the caller waits as long as the pointer should rest.
+   */
+  async hover(where: ClickTarget, label: string, glideMs = 600): Promise<void> {
+    const m = await measure(where);
+    this.size ??= m.viewport;
+    this.clicks.push({ at: Date.now() + glideMs, rect: toRecordingRect(m.rect, { frameOffset: m.frameOffset, scale: m.scale, origin: this.origin }), label, hover: true });
   }
 
   /**
@@ -203,7 +215,7 @@ export class ClickLog {
     const doc = buildClicks({
       width: size.width,
       height: size.height,
-      clicks: this.clicks.map((c) => ({ t: Math.max(0, (c.at - start) / 1000), rect: c.rect, ...(c.label ? { label: c.label } : {}), ...(c.typed !== undefined ? { typed: c.typed } : {}) })),
+      clicks: this.clicks.map((c) => ({ t: Math.max(0, (c.at - start) / 1000), rect: c.rect, ...(c.label ? { label: c.label } : {}), ...(c.typed !== undefined ? { typed: c.typed } : {}), ...(c.hover ? { hover: true } : {}) })),
     });
     const file = path.join(outDir, 'clicks.json');
     const paints = this.paints.map((p) => ({ label: p.label, t: Math.max(0, (p.at - start) / 1000) }));

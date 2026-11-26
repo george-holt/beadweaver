@@ -43,7 +43,9 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   assert.deepStrictEqual([s.MERGE_BEAD, s.THIRD_ROOT, s.ASK_BEAD, s.BLOCKED_BEAD, s.README_BEAD], ['demo-hello.1', 'demo-hello.2', 'demo-hello.3', 'demo-hello.4', 'demo-hello.8']);
   // Not "Start Next Eligible Bead" twice: one Sling epic, then its preview's Confirm.
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
-  assert.ok(/executeCommand\('beadweaver\.startEpic', EPIC\)/.test(demo), 'Sling epic');
+  // Not by running the command: the user right-clicks the epic and picks Start Epic… (bw-ddse), so the take never executes it.
+  assert.ok(!/executeCommand\('beadweaver\.startEpic'/.test(demo), 'the command is not run: its menu item is picked');
+  assert.ok(/rightClickPick\(clicks, epicMore, START_EPIC_ITEM, \{ rightClick: 'Open the epic menu'/.test(demo), 'Sling epic starts from the menu the epic\'s ⋯ opens');
   assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
   assert.match(demo, /3 ready, 5 blocked/, 'three Ready (the roots; nothing outside the epic is open, bw-rzbq) and five Blocked before; the same five Blocked after');
   assert.match(demo, /\/\\b3 working\\b\/i/, 'the bar reads 3 Working once the pieces have started');
@@ -52,24 +54,60 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   assert.ok(!/Sling twice/.test(demo), 'no title says Sling twice (bw-gzbt)');
 });
 
-test('the launch beat: the clock restarts on the preview\'s paint, Confirm comes after it, and the board waits for 3 working (bw-tuhx AC1, AC4)', () => {
+test('the take has the page draw its context menus, without the title bar that brings, so a menu can be read, clicked and filmed (bw-ddse, bw-ekvv)', () => {
+  // A native menu is Windows', outside the page: the take saw no menu in it, though the right-click reached the webview.
+  for (const record of [true, false]) {
+    const settings = s.takeSettings({ record });
+    assert.strictEqual(settings['window.menuStyle'], 'custom');
+    assert.strictEqual(settings['window.customTitleBarVisibility'], 'never', 'the custom menu style brings a 43 px title bar of its own');
+    assert.strictEqual(settings['window.titleBarStyle'], 'native', 'the native bar stays under the recorded region (bw-dwuv)');
+  }
+});
+
+test('the launch beat: right-click the epic, the menu on screen, Start Epic… picked, then the list read, the buttons reached, Confirm; the board waits for 3 working (bw-ddse AC1, AC3, bw-tuhx AC1, AC4)', () => {
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
   const at = (text) => {
     const i = demo.indexOf(text);
     assert.ok(i >= 0, `the take has: ${text}`);
     return i;
   };
-  // The film opens on the preview's paint (assemble.js paintCuts): cues counted from the mark would land early in it.
-  assert.ok(at("clicks.paint('Sling epic: Start preview'") < at('b.rebase()'), 'rebased once the preview has painted');
-  assert.ok(at('b.rebase()') < at("b.cue('confirm')"), 'Confirm is timed from the rebased clock');
+  assert.ok(at("clicks.mark('sling')") < at("b.cue('start')"), 'the beat is marked before its first step');
+  // The beat opens on the Dependencies graph, with the epic's header drawn, before the capture starts.
+  assert.ok(at('the epic header on the Dependencies graph') < at('maybeStartCapture(OUT)'), 'the graph is staged before the capture');
+  // The right-click comes first and its menu is asserted to offer Start Epic… before the item is picked.
+  // The pointer rests on the epic's ⋯ first; the helper then opens its menu, asserts the item is shown, and picks it.
+  assert.ok(at("b.cue('start')") < at("clicks.hover(epicMore, 'Point at the epic menu')"), 'the pointer moves onto the ⋯ on the cue');
+  assert.ok(at("clicks.hover(epicMore, 'Point at the epic menu')") < at("rightClickPick(clicks, epicMore, START_EPIC_ITEM, { rightClick: 'Open the epic menu', pick: 'Start Epic…' }"), 'the menu opens after the pointer rested');
+  // The preview opens only after the pick, and its list is measured once it is up.
+  assert.ok(at("rightClickPick(clicks, epicMore, START_EPIC_ITEM") < at('the Start preview with its text and Confirm'), 'the preview comes after the pick');
+  assert.ok(at('the Start preview with its text and Confirm') < at('regions.list = '), 'the list is measured once the preview is up');
+  // The page comes to its buttons before Confirm, and the buttons are measured where they rest, for the film's frame.
+  assert.ok(at('regions.list = ') < at("b.cue('buttons')"), 'the list is read before the page goes to its buttons');
+  assert.ok(at("b.cue('buttons')") < at('regions.buttons = '), 'the buttons are measured once the page has scrolled to them');
+  assert.ok(at('regions.buttons = ') < at("b.cue('confirm')"), 'the buttons are in frame before Confirm');
   assert.ok(at("b.cue('confirm')") < at('after the launch\', async'), 'the launch settles after Confirm');
+  assert.ok(!/clicks\.paint\('Sling epic: Start preview'|b\.rebase\(\)/.test(demo), 'the beat no longer opens on the preview\'s paint');
+  const menu = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'contextMenu.ts'), 'utf8');
+  assert.ok(menu.indexOf('assert.ok(shown') < menu.indexOf("click(at, 'left')"), 'the item is asserted on screen before it is clicked');
   // The board is brought forward only once the bar reads 3 working with the five that wait.
   assert.ok(at("the epic's bar with three Working and five Queued after the launch") < at("b.cue('updates')"), 'the wait for 3 working comes before the board');
   assert.ok(at("b.cue('updates')") < at("'Open Dispatch (after the launch)'"), 'the board comes forward on its cue');
   assert.match(demo, /evidence\.barOnBoard[^\n]*\n[^\n]*\/\\b3 working\\b\/i/, 'asserted when the board appears');
   assert.match(demo, /regions\.list = await regionOf\(confirmPage/, 'the list of pieces is measured for the film\'s framing');
+  assert.match(demo, /regions\.buttons = await regionOf\(confirmPage/, 'the buttons are measured for the film\'s framing');
+  assert.match(demo, /regions\.menu = \{ left: Math\.min\(menu\.left, header\.left\)/, 'the menu with its header is measured for the film\'s framing');
   const clock = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'beatCues.ts'), 'utf8');
   assert.match(clock, /rebase: \(\) => \{\s*start = Date\.now\(\);/, 'rebase restarts the beat clock');
+});
+
+test('the right-click and its pick are logged with a target each, and the sling beat holds the preview\'s list for long enough to read (bw-ddse AC1, AC4)', () => {
+  const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
+  assert.match(demo, /clicks\.assertLogged\(\[[^\]]*'Open the epic menu', 'Start Epic…', 'Confirm'/, 'clicks.json has an entry for opening the menu and one for Start Epic…');
+  const { cueAt } = require('./cues');
+  const cues = s.beatCues().sling;
+  // From the pick (about the second after the right-click) to the page coming to its buttons, the list is on screen.
+  const listS = cueAt(cues, s.CUES.sling.buttons) - cueAt(cues, s.CUES.sling.start);
+  assert.ok(listS >= 8, `the preview's list is up for ${listS.toFixed(1)} s of narration, from the right-click to its buttons`);
 });
 
 test('the merged bead hands off with evidence the decision screen embeds: a screenshot per criterion, committed on its branch', () => {
@@ -155,9 +193,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 13);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 15);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 13/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 15/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -178,8 +216,8 @@ test('the trust beat opens on the gates diagram, so the take opens the Gates pag
   assert.deepStrictEqual(Object.keys(s.CUES.trust), ['rules', 'locked'], 'the diagram carries "can build, but can\'t merge"');
   assert.strictEqual(s.CUES.trust.rules, 'You can set up your rules');
   assert.strictEqual(s.CUES.sling.start, 'launch the whole epic');
-  // The preview stays up while the narration names the plan; Confirm is clicked once it has; then the page changes.
-  assert.deepStrictEqual(Object.keys(s.CUES.sling), ['start', 'confirm', 'updates']);
+  // The preview stays up while the narration names the plan; the page comes to its buttons; Confirm is clicked once it has; then the page changes.
+  assert.deepStrictEqual(Object.keys(s.CUES.sling), ['start', 'buttons', 'confirm', 'updates']);
   assert.strictEqual(s.CUES.sling.confirm, 'the plan goes in');
   assert.ok(!/sleep\(RECORD \? 1200/.test(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8')), 'no fixed 1.2 s glance at the preview: Confirm waits for its words');
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');

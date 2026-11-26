@@ -106,6 +106,19 @@ suite('the ⋯ More Actions button (bw-hnwp)', () => {
     assert.match(src, /closest\('\.card, \.more-actions'\)/);
   });
 
+  test('an epic\'s header has a ⋯ button with the epic menu\'s context, beside its box; Other and No epic have none (bw-ddse)', () => {
+    const { EpicBoxView } = load('webview/dispatch/epicBox.tsx');
+    const box = { x: 0, y: 0, w: 600, h: 40 };
+    const data = { id: 'bw-epic', title: 'An epic', other: false, open: 3, done: 1, steps: 2 };
+    const html = render(h(EpicBoxView, { box, data, strip: true }));
+    const more = buttons(html).filter((b) => b.includes('aria-haspopup="menu"'));
+    assert.strictEqual(more.length, 1, html);
+    assert.ok(more[0].includes('aria-label="More Actions…"') && more[0].includes('epic-more') && more[0].includes('shown'), more[0]);
+    const ctx = JSON.parse(more[0].match(/data-vscode-context="([^"]*)"/)![1].replace(/&quot;/g, '"')) as { beadEpic?: boolean };
+    assert.strictEqual(ctx.beadEpic, true, 'the menu is the epic\'s, which offers Start Epic…');
+    assert.strictEqual(buttons(render(h(EpicBoxView, { box, data: { ...data, other: true } }))).filter((b) => b.includes('aria-haspopup="menu"')).length, 0, 'Other has no menu');
+  });
+
   test('the Planning page loads codicon.css and allows the font, since the glyph is a codicon', () => {
     const src = read('src', 'views', 'planningPanel.ts');
     assert.ok(src.includes("asset('codicon.css')"));

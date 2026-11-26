@@ -1,4 +1,5 @@
 import { contextProps } from '../../src/views/beadContext';
+import { MoreActions } from '../shared/MoreActions';
 import type { Box } from '../../src/views/dependencyLayout';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { type CardKind, KIND_LABEL, doneText, kindCounts } from '../../src/views/cardAnatomy';
@@ -117,6 +118,8 @@ export function EpicBoxView({ box, data, fold, strip, move }: { box: Box; data: 
         {fold && <FoldButton fold={fold} title={data.title} />}
         {content}
       </div>
+      {/* The ⋯ More Actions button, as a card has (bw-hnwp): the epic's menu opens from the header's right edge, not from wherever it was right-clicked (bw-ddse). Always shown: a header has no hover state to wait for. */}
+      {!data.other && <MoreActions context={contextProps(data.id, undefined, undefined, false, false, true)} shown class="epic-more" />}
       {data.kinds ? <GroupBar kinds={data.kinds} /> : e && <StateBar mini segments={e.stateBar} onPin={() => {}} onHover={() => {}} />}
       {!data.kinds && (
         <span class="dep-box-meta">

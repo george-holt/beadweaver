@@ -125,7 +125,7 @@ epic, 1, 2 and 3 are Working and the other five are Queued (waiting for their bl
 **Step (on "The plan also defines"):** See the plan drawn on the Dispatch panel's Dependencies tab
 **Step (on "can start right away"):** See its three Ready pieces
 **Step (on "wait on a dependency"):** See its five Blocked pieces
-**Step (on "launch the whole epic"):** Sling epic: three pieces start, no terminal opens
+**Step (on "launch the whole epic"):** Open the epic's ⋯ menu on the Dependencies graph and pick Start Epic… from it; read the preview of its pieces, then Confirm: three pieces start, no terminal opens
 
 **Screen (2:24–2:36):** the strip with **Intent** lit, straight into a Claude Code session in a terminal, empty, framed
 wide enough that the request's whole line shows. The cursor types, and Enter:
@@ -229,7 +229,10 @@ five Blocked pieces show by their own states as the narration names them. **buil
 
 > The plan also defines which work can start right away, (beat 0.3) and what needs to wait on a dependency. (beat 0.4) Agents are great at tracking details that would feel like annoying paperwork to a human.
 
-**Screen (3:56–4:25):** **Sling epic** (`Beadweaver: Start Epic…`, its preview, **Confirm**), played at the speed it runs. No
+**Screen (3:56–4:25):** **Sling epic**, as the user does it, played at the speed it runs: on "launch the whole epic" the
+pointer moves onto the **⋯** at the right of the epic's header on the **Dependencies** graph, rests there, and the menu opens
+beneath it (the page draws it, `window.menuStyle` `custom`); **Start Epic…** is picked from it; the preview of the pieces' start order holds, its list readable, until on "a cap
+on how many run at once" its page comes to its buttons; **Confirm** is pressed on "the plan goes in", the buttons in frame. No
 terminal opens. On "the page updates as each agent begins" the Dispatch panel comes forward on the **Dependencies** graph
 the viewer saw drawn, not the Now board (that waits for Awareness): pieces 1, 2 and 3's cards change from Ready to running
 as each agent begins; the other five stay Queued.

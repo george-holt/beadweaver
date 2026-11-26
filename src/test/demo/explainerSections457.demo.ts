@@ -8,9 +8,12 @@
  * Each step waits for the phrase it illustrates (bw-zdzd.9; beatCues.ts, sections457.js CUES), the quoted words below;
  * a session's own pace (its question, its verify, the merge queue) is only started in time.
  *
- *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm on "launch the whole epic", once instead of
- *               slinging twice: no terminal opens, pieces 1, 2 and 3 Working, the other five Queued (dispatch-queued, waiting
- *               for their blockers to close; bw-gzbt).
+ *   Sling epic  The user opens the epic's menu from the ⋯ on its header on the Dependencies graph on "launch the whole epic"
+ *               (the pointer rests on it first; the menu is the page's own, frame.js `window.menuStyle`, read and clicked through
+ *               contextMenu.ts), Start Epic… is picked from it, the preview of its
+ *               pieces is read, its page scrolls to its buttons on "a cap on how many run at once" and Confirm lands on
+ *               "the plan goes in", once instead of slinging twice: no terminal opens, pieces 1, 2 and 3 Working, the other five
+ *               Queued (dispatch-queued, waiting for their blockers to close; bw-gzbt).
  *   Boundaries  The three under Active Beads > Working lit on "its own branch" (the handover beat; the film cuts to the
  *               gates diagram soon after). Then the trust beat, whose footage the film shows from "You can set up your
  *               rules" (the diagram carries "can build, but can't merge"): Show Gates there, the Merge gate's "Edit this
@@ -77,6 +80,10 @@ const MERGE = process.env.BW_EXPLAINER_MERGE_BEAD ?? '';
 const BLOCKED = process.env.BW_EXPLAINER_BLOCKED_BEAD ?? '';
 const THIRD = process.env.BW_EXPLAINER_THIRD_ROOT ?? '';
 const LANDED = process.env.BW_EXPLAINER_LANDED_BEAD ?? '';
+/** How long the epic's right-click menu is on screen before Start Epic… is picked, in milliseconds when recording: long enough to read it (bw-ddse). */
+const MENU_HOLD_MS = 1500;
+/** How long the film's pointer rests on the epic's ⋯ before it is clicked: its glide there (600 ms) and a beat. */
+const POINT_REST_MS = 1600;
 /** Seconds the Sling beat's footage ran past its hold in takes 3 to 5 (bw-kcmp): 1.3 s, 1.5 s, 1.4 s on top of the narration's tail. */
 const SLING_OVERSHOOT_S = 1.5;
 const README = process.env.BW_EXPLAINER_README_BEAD ?? '';
@@ -101,6 +108,10 @@ const DEP_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'dependencies')?.label 
 const DEP_TAB = `[...document.querySelectorAll('button[role=tab]')].find((t) => t.textContent.trim() === ${JSON.stringify(DEP_LABEL)})`;
 // The ledger row's one 7-state bar counts every open bead: this workspace has the one epic. (The per-epic column went in bw-qsau.)
 const epicRow = `document.querySelector('.ledger')`;
+/** The epic's header box on the Dependencies graph: its right-click menu is the bead menu of an epic (epicBox.tsx contextProps, `beadEpic`). */
+const epicHeader = `document.querySelector('[data-epic=${JSON.stringify(EPIC)}]')`;
+/** The menu item that starts the epic (package.json beadweaver.startEpic, "Beadweaver: Start Epic…"). */
+const START_EPIC_ITEM = /Start Epic/;
 const decisionScreen = `document_.getElementById('btn-merge') && document_.body.innerText.includes(${JSON.stringify(MERGE)})`;
 
 /** The terminals' screens, as the DOM renderer draws them (sections457.js turns GPU acceleration off), one string per terminal. */
@@ -200,7 +211,10 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver'); // setup: before the capture starts
     await vscode.commands.executeCommand('beadweaver.openDispatch'); // setup: before the capture starts
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
-    await inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`);
+    // On the Dependencies graph, where section 3's take left the plan drawn: the launch starts from the epic's header there (bw-ddse).
+    await inWebview<boolean>(DISPATCH, `(() => { ${DEP_TAB}.click(); return true; })()`);
+    await until('the epic header on the Dependencies graph', async () => (await inDispatchPanel<boolean>(`!!${epicHeader}`)) === true, 60_000);
+    await inDispatchPanel<number>(FIT_GRAPH);
     // Three Ready: the epic's three roots, and no bead outside the epic is open (seed.js, bw-rzbq).
     await until("the ledger bar with three Ready", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
     evidence.barBefore = await bar();
@@ -229,19 +243,42 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     const slingFailed = (err: Error): never => {
       throw new Error(`${err.message}; warnings: ${JSON.stringify(warnings)}; notices: ${JSON.stringify(notices)}; session log:\n${printed()}`);
     };
-    await b.cue('start');
-    const confirmPage = `document_.getElementById('confirm')`;
-    await clicks.landed({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Sling epic', () => vscode.commands.executeCommand('beadweaver.startEpic', EPIC), 60_000);
-    // The preview's page is up with its text and Confirm: the film's beat opens on it, not on the page before (bw-hqzk).
-    await clicks.paint('Sling epic: Start preview', () => inWebview<boolean>(confirmPage, `!!document.getElementById('confirm') && document.body.innerText.trim().length > 40`));
-    // The film opens on this paint, skipping the footage before it (assemble.js paintCuts), so the narration starts here:
-    // the clock restarts at the paint, or Confirm would land by the time the preview took to open, early in the film (bw-tuhx).
-    b.rebase();
-    // Where the preview's list of pieces sits in the window: the film frames the beat on it (assemble.js regionFrame).
+    // The viewer sees the user launch the epic (bw-ddse): the epic's ⋯ button on its header on the Dependencies graph, the menu
+    // it opens, Start Epic… picked from it. The beat's footage opens on the graph, so the film shows the menu opening, not a
+    // preview already there. The pointer moves onto the ⋯ and rests there first, so the menu opens from what the viewer sees.
+    const epicMore = { webview: DISPATCH, element: `${epicHeader}.querySelector('.epic-more')` };
     const regions: Record<string, Region> = {};
+    await b.cue('start');
+    await clicks.hover(epicMore, 'Point at the epic menu');
+    await sleep(RECORD ? POINT_REST_MS : 100);
+    const confirmPage = `document_.getElementById('confirm')`;
+    const picked = await rightClickPick(clicks, epicMore, START_EPIC_ITEM, { rightClick: 'Open the epic menu', pick: 'Start Epic…' }, 0, async () => {
+      // The menu with the header it opened on, as the film frames the stretch while the menu is up (assemble.js regionFrame).
+      const header = await regionOf(DISPATCH, [epicHeader]);
+      const menu = await inPage<Region | null>(`(() => { const m = document.querySelector('.context-view .monaco-menu'); if (!m) return null; const b = m.getBoundingClientRect(); return { left: b.left / innerWidth, top: b.top / innerHeight, right: b.right / innerWidth, bottom: b.bottom / innerHeight }; })()`);
+      assert.ok(menu, 'the menu is open to measure');
+      regions.menu = { left: Math.min(menu.left, header.left), top: Math.min(menu.top, header.top), right: Math.max(menu.right, header.right), bottom: Math.max(menu.bottom, header.bottom) };
+      // The menu is held on screen so it can be read, and watched while it is: if it closes before its item is picked, say when and why.
+      const openedAt = Date.now();
+      while (Date.now() - openedAt < (RECORD ? MENU_HOLD_MS : 100)) {
+        await sleep(100);
+        const state = await inPage<{ open: boolean; focus: boolean; active: string }>(`({ open: !!document.querySelector('.context-view .monaco-menu .action-menu-item'), focus: document.hasFocus(), active: String(document.activeElement && document.activeElement.className).slice(0, 60) })`);
+        assert.ok(state.open, `the epic menu closed ${Date.now() - openedAt} ms after it opened: ${JSON.stringify(state)}`);
+      }
+    });
+    evidence.epicMenu = picked.items;
+    // Only the pick opens the preview: nothing else has started the epic.
+    await until('the Start preview with its text and Confirm', async () => (await inWebview<boolean>(confirmPage, `!!document.getElementById('confirm') && document.body.innerText.trim().length > 40`)) === true, 60_000);
+    // Where the preview's list of pieces sits in the window: the film frames the beat on it (assemble.js regionFrame).
     regions.list = await regionOf(confirmPage, [`document.querySelector('ul')`]);
+    // The list is read for as long as the narration names the plan -- three start, five wait -- then the camera goes to the buttons.
+    await b.cue('buttons');
+    // The page scrolls to its buttons, as the user's would, and they are measured where they come to rest.
+    await inWebview<boolean>(confirmPage, `(() => { document.querySelector('.actions').scrollIntoView({ block: 'end', behavior: 'smooth' }); return true; })()`);
+    await sleep(RECORD ? 900 : 100);
+    regions.buttons = await regionOf(confirmPage, [`document.querySelector('.actions')`]);
     evidence.regions = regions;
-    // The preview stays up while the narration names the plan -- three start, five wait -- and is confirmed as it goes in.
+    // Confirm as the plan goes in: its button in frame.
     await b.cue('confirm');
     await clicks.around({ webview: confirmPage, element: `document.getElementById('confirm')` }, 'Confirm', () => inWebview<boolean>(confirmPage, `(() => { document.getElementById('confirm').click(); return true; })()`));
     // The launch settles before the board comes forward (bw-tuhx): all three pieces Working and the bar reading 3 working with
@@ -559,7 +596,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     evidence.lateCues = late;
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
-      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Sling epic', 'Confirm', 'Open Dispatch (after the launch)', `${DEP_LABEL} tab`, `Right-click ${ASK}`, `Show Session ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
+      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Open the epic menu', 'Start Epic…', 'Confirm', 'Open Dispatch (after the launch)', `${DEP_LABEL} tab`, `Right-click ${ASK}`, `Show Session ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
       `Merge… ${MERGE}`, 'Merge',
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);

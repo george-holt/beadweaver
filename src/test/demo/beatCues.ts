@@ -23,8 +23,8 @@ export interface Beat {
   held(seconds: number): Promise<void>;
   /**
    * Restarts the beat's clock now: its cues and hold are timed from here. For a beat whose film opens on the paint of its
-   * page (assemble.js REBASED_ON_PAINT, paintCuts): the footage before it is cut, so the narration starts at the paint
-   * and a step cued from the mark would land that much early in the film (bw-tuhx).
+   * page (assemble.js REBASED_ON_PAINT, paintCuts; none today): the footage before it is cut, so the narration starts at the
+   * paint and a step cued from the mark would land that much early in the film (bw-tuhx).
    */
   rebase(): void;
 }

@@ -1374,6 +1374,11 @@ word already say what state a bead is in. Instead:
     `failed`, Merge… in `awaiting-merge` -- and the menu's `when` clauses already cover exactly those.
   - *Context menu*: unchanged and native (`webview/context`, bw-jxcp); the human kept it over an in-page menu on
     2026-11-01, so its items show no shortcut column. **Shift+F10** on a focused card opens it from the ⋯ button.
+  - *Epic header ⋯* (bw-ddse): an epic's header (`EpicBoxView`, a lane head or a group strip; not Other or No epic) carries the
+    same ⋯ More Actions button as a card, `shown` always since a header has no hover state to wait for, at its right edge.
+    It opens the epic's own menu (`beadEpic`: Start Epic…, Spotlight Epic, Move Epic Up / Down, ...), beneath the button
+    rather than wherever a right-click lands. Why: the explainer film shows the user starting an epic from its menu, and a
+    menu opening from the middle of a header strip, over its cards, read as unconnected to anything (the user, 2026-11-25).
   - *Group header* (`EpicBoxView` with `kinds`): epic id chip, title (15px), "9 / 15 done", a 6px bar with one segment per
     bead (done, running, decision, failed, ready, blocked) and a legend with a count per kind. The "N steps" line shows
     only when the count is above zero, and the coloured left stripe is gone.

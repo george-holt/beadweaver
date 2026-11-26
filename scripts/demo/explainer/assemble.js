@@ -240,7 +240,8 @@ function regionFrame(region, { canvas, take, margin = 0.06, max = 3, anchor }) {
     // The view starts just above the region and runs down past it, so whatever sits above (a form's dropdowns) is off frame.
     ? region.top + seen / 2
     : (region.top + region.bottom) / 2;
-  return { z, x: (region.left + region.right) / 2, y };
+  // `reach`: the region's right edge, which a view pinned to the take's left edge (leftEdgeView) must still include.
+  return { z, x: (region.left + region.right) / 2, y, reach: region.right };
 }
 
 /**
@@ -401,10 +402,22 @@ const BEAT_PARTS = [
       { on: 'wait on a dependency', region: 'plan', z: 1.25, x: 0.57, y: 0.5 },
     ],
   }],
-  // The launch preview from its title down to Confirm; then the Dispatch panel's Now board as the agents start.
-  // The preview is framed on its list of pieces, as the take measured it (region 'list'), until the plan goes in; the board
-  // takes the frame as it comes forward (sections457.js CUES.sling, bw-tuhx).
-  [{ take: 'sections457', mark: 'sling', strip: STRIP_STATE, frames: [{ region: 'list', z: 1.6, x: 0.42, y: 0.4 }, { on: 'and running agents come out', z: 1.2, x: 0.58, y: 0.45 }] }],
+  // The launch as the user does it (bw-ddse): the footage opens on the Dependencies graph, the user right-clicks the epic and
+  // picks Start Epic… from the menu (region 'menu': the epic's header with the menu), the preview's list of pieces is read
+  // (region 'list') until its page comes to its buttons (region 'buttons'), where Confirm lands; the board takes the frame as it
+  // comes forward (sections457.js CUES.sling, bw-tuhx). Regions are as the take measured them; the z, x, y are for a take that
+  // measured none. The beat does not open on the preview's paint any more: nothing before the right-click is cut.
+  [{
+    take: 'sections457',
+    mark: 'sling',
+    strip: STRIP_STATE,
+    frames: [
+      { region: 'menu', z: 1.6, x: 0.3, y: 0.3 },
+      { on: 'because we planned it that way', region: 'list', z: 1.6, x: 0.42, y: 0.4 },
+      { on: 'a cap on how many run at once', region: 'buttons', z: 1.6, x: 0.42, y: 0.7 },
+      { on: 'and running agents come out', z: 1.2, x: 0.58, y: 0.45 },
+    ],
+  }],
   // Boundaries: the agents Sling epic started, already working (framed by the follow camera from the take's own pointer:
   // a hand-set push-in aimed for one layout framed empty space in the next), until "and its own copy of the code" brings
   // up the gates diagram ("Each agent gets its own branch" comes too soon after the recall to show them running at all).
@@ -592,7 +605,7 @@ function waitCuts(late, spoken) {
  * clicks.json's `paints`) logged once the page the beat opens on has its content. Footage before it shows the page still
  * empty, so the beat starts at it, the previous beat's last frame held until then.
  */
-const PAINT_MARKS = { state: 'State: bead panel', sling: 'Sling epic: Start preview' };
+const PAINT_MARKS = { state: 'State: bead panel' };
 
 /** The beat marks whose footage ends where a page stops being the one the beat shows, by paint label: the Dispatch panel flashes after the Merge press. */
 const END_PAINTS = { decide: 'Decision screen: Merge pressed' };
@@ -627,9 +640,10 @@ function endCaps(paints, wanted = END_PAINTS) {
 /**
  * The marks whose take counts its cues from the paint of the page the beat opens on, not from the mark (beatCues.ts
  * `rebase`, bw-tuhx): the film skips the footage up to that paint (paintCuts), so the beat's words start there and every
- * later cue is that much later in the recording. Per take.
+ * later cue is that much later in the recording. Per take. None now: Sling epic's beat opened on its preview's paint until it
+ * began at the user's right-click on the epic (bw-ddse), on a page already drawn.
  */
-const REBASED_ON_PAINT = { sections457: ['sling'] };
+const REBASED_ON_PAINT = {};
 
 /**
  * `waits` (waitCuts' form, from the mark's own clock) moved to where they fall in the recording for the `rebased` marks:
@@ -656,13 +670,15 @@ function mergeCuts(a, b) {
  * would cut the start of every line, George 2026-11-23) and never left of it (the canvas's black padding, the long
  * conversation's strip, bw-gkpj). The view is `s` of the take's width across, so the frame is pinned left and is no tighter
  * than keeps its centre `x` in view with room to spare (`s` at least 1.3 x, or the whole width): content to the right
- * pulls the camera back rather than off the left edge. `z` is relative to the canvas, which may be padded wider than the take.
+ * pulls the camera back rather than off the left edge. A frame with a `reach` (a measured region's right edge, regionFrame) is
+ * never narrower than reaches it: a menu opened beside its element is not cut off at the right (bw-ddse). `z` is relative to
+ * the canvas, which may be padded wider than the take.
  */
 function leftEdgeView(f, canvas) {
   const left = canvas.left ?? 0;
   const takeW = canvas.width - 2 * left;
   const z0 = canvas.width / takeW; // the zoom whose view is the take's width
-  const s = Math.min(1, Math.max(z0 / f.z, Math.min(1, 1.3 * f.x)));
+  const s = Math.min(1, Math.max(z0 / f.z, Math.min(1, 1.3 * f.x), Math.min(1, f.reach ?? 0)));
   return { z: z0 / s, cx: left + (s * takeW) / 2 };
 }
 
@@ -1378,4 +1394,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

@@ -921,8 +921,10 @@ test('a take with wait cuts plays its mark in pieces, the waits left out, so eac
 const beatShowing = (take, mark) => a.BEAT_SOURCES.findIndex((parts) => parts.some((q) => q.take === take && q.mark === mark)) + 1;
 
 test('paintCuts holds a beat until its page has painted: the footage from the mark to the paint is cut', () => {
-  const paints = [{ label: a.PAINT_MARKS.state, t: 55.7 }, { label: a.PAINT_MARKS.sling, t: 1.5 }];
-  assert.deepStrictEqual(a.paintCuts(paints, { state: 54, sling: 0 }), { state: [[0, 1.7]], sling: [[0, 1.5]] });
+  // Sling epic opens on the Dependencies graph, at the user's right-click, so a Start preview paint cuts nothing from its beat (bw-ddse).
+  assert.strictEqual(a.PAINT_MARKS.sling, undefined, 'the sling beat opens on no paint');
+  const paints = [{ label: a.PAINT_MARKS.state, t: 55.7 }, { label: 'Sling epic: Start preview', t: 1.5 }];
+  assert.deepStrictEqual(a.paintCuts(paints, { state: 54, sling: 0 }), { state: [[0, 1.7]] });
   assert.deepStrictEqual(a.paintCuts([], { state: 54, sling: 0 }), {}, 'no paint logged, nothing cut');
   assert.deepStrictEqual(a.paintCuts(paints, { state: 56, sling: 0 }).state, undefined, 'a paint before its mark cuts nothing');
   assert.deepStrictEqual(a.mergeCuts({ sling: [[3, 21]], ask: [[1, 2]] }, { sling: [[0, 1.5]] }), { sling: [[3, 21], [0, 1.5]], ask: [[1, 2]] });
@@ -933,7 +935,7 @@ test('State, Sling epic and the decision screen: the segments start at or after 
   const marks = { ...MARKS_23 };
   const m457 = { ...MARKS_457, close: 120 };
   const paints23 = [{ label: a.PAINT_MARKS.state, t: marks.state + 1.7 }];
-  const paints457 = [{ label: a.PAINT_MARKS.sling, t: m457.sling + 1.5 }, { label: a.END_PAINTS.decide, t: m457.decide + 12 }];
+  const paints457 = [{ label: a.END_PAINTS.decide, t: m457.decide + 12 }];
   const cuts23 = a.paintCuts(paints23, marks);
   const cuts457 = a.paintCuts(paints457, m457);
   const p = plan({
@@ -943,7 +945,7 @@ test('State, Sling epic and the decision screen: the segments start at or after 
   });
   const first = (n) => p.segments.find((s) => s.beat === n && s.take);
   assert.ok(first(beatShowing('sections23', 'state')).from >= marks.state + 1.7, 'the bead panel is filled when the cut lands');
-  assert.ok(first(beatShowing('sections457', 'sling')).from >= m457.sling + 1.5, 'the Start preview is filled when the cut lands');
+  assert.strictEqual(first(beatShowing('sections457', 'sling')).from, m457.sling, 'the launch beat\'s footage starts at the right-click\'s mark, not at the preview\'s paint (bw-ddse)');
   const decide = p.segments.filter((s) => s.beat === beatShowing('sections457', 'decide') && s.take);
   assert.ok(decide.every((s) => s.to <= m457.decide + 12 + a.END_GRACE + 1e-6), 'the decision beat stops before the Dispatch panel flashes');
 });
@@ -1047,14 +1049,61 @@ test('Sling epic: the Start preview stays up until the narration has said "the o
   assert.ok(at(CUES.sling.updates) >= at(CUES.sling.confirm), 'the board comes forward after Confirm, never before it');
 });
 
-test('Sling epic: the beat opens framed on the preview\'s list of pieces, then on the board when it comes forward (bw-tuhx AC1)', () => {
+test('Sling epic: the beat opens framed on the epic and its menu, then the preview\'s list, then its buttons, then the board (bw-ddse AC2, AC3, bw-tuhx AC1)', () => {
   const { CUES } = require('./sections457');
-  const { b } = slingBeat();
+  const { b, at } = slingBeat();
   const part = a.BEAT_SOURCES[12].find((p) => p.take === 'sections457' && p.mark === 'sling');
-  assert.strictEqual(part.frames[0].region, 'list', 'the first frame is the list of pieces, as the take measured it');
-  assert.ok(part.frames[0].on === undefined, 'from the beat\'s start');
-  assert.strictEqual(part.frames[1].on, CUES.sling.updates, 'the board when the Dispatch panel comes forward');
-  assert.ok(b.text.includes(part.frames[1].on), 'a phrase the narration says');
+  assert.deepStrictEqual(part.frames.map((f) => f.region), ['menu', 'list', 'buttons', undefined], 'the epic with its menu, the list, the buttons, the board');
+  assert.ok(part.frames[0].on === undefined, 'from the beat\'s start, where the footage opens on the right-click');
+  assert.strictEqual(part.frames[2].on, CUES.sling.buttons, 'the buttons when the take\'s page comes to them');
+  assert.strictEqual(part.frames[3].on, CUES.sling.updates, 'the board when the Dispatch panel comes forward');
+  for (const f of part.frames.slice(1)) assert.ok(b.text.includes(f.on), `"${f.on}" is a phrase the narration says`);
+  // The frames come in the order the narration says them.
+  const times = part.frames.slice(1).map((f) => at(f.on));
+  assert.deepStrictEqual([...times].sort((x, y) => x - y), times);
+  // The buttons are reached (the camera has glided to them) before the Confirm cue, so the click happens in frame.
+  assert.ok(at(part.frames[2].on) + a.GLIDE < at(CUES.sling.confirm), `the camera reaches the buttons at ${(at(part.frames[2].on) + a.GLIDE).toFixed(2)} s, Confirm is cued at ${at(CUES.sling.confirm).toFixed(2)} s`);
+  // The list of pieces is on screen long enough to read: from its frame to the buttons' (bw-tuhx).
+  assert.ok(at(part.frames[2].on) - at(part.frames[1].on) >= 5, `the list is framed ${(at(part.frames[2].on) - at(part.frames[1].on)).toFixed(1)} s`);
+});
+
+test('Sling epic: the camera has the measured buttons in view at the Confirm cue, the list before it, the menu at the start (bw-ddse AC3)', () => {
+  const { stateAt } = require('./camera');
+  const { CUES } = require('./sections457');
+  const { b, at } = slingBeat();
+  const take = { width: 3840, height: 1776 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  // As the take measures them: the header with its menu up the page, the list in its upper half, the buttons below it.
+  const regions = {
+    menu: { left: 0.1, top: 0.12, right: 0.45, bottom: 0.4 },
+    list: { left: 0.2, top: 0.25, right: 0.7, bottom: 0.6 },
+    buttons: { left: 0.2, top: 0.7, right: 0.5, bottom: 0.78 },
+  };
+  const marks = { ...MARKS_457, sling: 0, parallel: 40, trust: 45, aware: 50, ask: 65, verify: 80, decide: 100, close: 120 };
+  const p = plan({ ...TAKES, sections457: { ...TAKES.sections457, duration: 300, marks, regions } });
+  const segs = p.segments.filter((s) => s.beat === 13 && s.take);
+  const seg = segs[0];
+  // The camera is in footage time: a wait played faster is that many seconds of footage to each second of film.
+  const viewAt = (t) => {
+    const k = stateAt(seg.camera, t * (seg.speed > 1 ? seg.speed : 1));
+    const [w, h] = [canvas.width / k.z, canvas.height / k.z];
+    return { left: (k.cx - w / 2) / take.width, right: (k.cx + w / 2) / take.width, top: (k.cy - h / 2) / take.height, bottom: (k.cy + h / 2) / take.height };
+  };
+  const holds = (v, r) => v.left <= r.left + 1e-6 && v.right >= r.right - 1e-6 && v.top <= r.top + 1e-6 && v.bottom >= r.bottom - 1e-6;
+  assert.ok(holds(viewAt(0), regions.menu), `the epic and its menu in view when the beat opens: ${JSON.stringify(viewAt(0))} ${JSON.stringify(seg.camera)}`);
+  assert.ok(holds(viewAt(at('because we planned it that way') + a.GLIDE), regions.list), `the list in view once its frame is reached: ${JSON.stringify(viewAt(at('because we planned it that way') + a.GLIDE))}`);
+  assert.ok(holds(viewAt(at(CUES.sling.confirm)), regions.buttons), 'the buttons in view at the Confirm cue, so the click is in frame');
+  assert.ok(b.duration > at(CUES.sling.confirm));
+});
+
+test('Sling epic: the footage opens at the right-click, no part of it cut for the preview to paint (bw-ddse AC2)', () => {
+  const { b } = slingBeat();
+  const marks = { ...MARKS_457, sling: 0, parallel: 40, trust: 45, aware: 50, ask: 65, verify: 80, decide: 100, close: 120 };
+  const p = plan({ ...TAKES, sections457: { ...TAKES.sections457, duration: 300, marks } });
+  const first = p.segments.find((s) => s.beat === 13 && s.take);
+  assert.strictEqual(first.from, marks.sling, 'the first frame is the mark: the right-click is in the beat');
+  assert.deepStrictEqual(a.paintCuts([{ label: 'Sling epic: Start preview', t: 3 }], marks), {}, 'a preview paint cuts nothing');
+  assert.ok(b.text.includes('launch the whole epic'));
 });
 
 test('Sling epic: the launched board is on screen for under 5 seconds after Confirm, before the next beat (bw-tuhx AC2)', () => {

@@ -71,7 +71,7 @@ function pointerAt(clicks, t, { glide = DEFAULTS.glide } = {}) {
 /** The rings showing at time `t`: one per click in the `ring` seconds after it, growing and fading (alpha 1 -> 0). */
 function ringsAt(clicks, t, { ring = DEFAULTS.ring, scale = 1 } = {}) {
   return clicks
-    .filter((c) => t >= c.t && t < c.t + ring)
+    .filter((c) => !c.hover && t >= c.t && t < c.t + ring) // a hover (bw-ddse) moves the pointer onto a spot and clicks nothing
     .map((c) => {
       const u = (t - c.t) / ring;
       const grow = 1 - (1 - u) ** 2; // ease-out

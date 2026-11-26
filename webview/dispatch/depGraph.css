@@ -111,6 +111,18 @@
   border-style: dashed;
 }
 
+/* The epic header's ⋯ More Actions button (bw-ddse): over the header's right edge, the menu opening below it. The strip header
+   keeps room for it at the right. */
+.dep-box .epic-more {
+  top: 4px;
+  right: 6px;
+}
+
+.dep-box.strip .epic-more {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 .dep-box.act {
   border-color: var(--red);
   box-shadow: 0 0 0 1px var(--red);
@@ -420,7 +432,7 @@
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  padding: 0 20px;
+  padding: 0 40px 0 20px; /* right: room for the epic's ⋯ button (.epic-more) */
   border: none;
   border-radius: 0;
   background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background));

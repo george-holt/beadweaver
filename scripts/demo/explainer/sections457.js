@@ -4,7 +4,8 @@
  * seedExplainer: the spec-driven epic "Hello, visitor" and its eight pieces (spec.js: roots 1, 2 and 3; 4 waits on 1, 5 on 1
  * and 2, 6 on 3, 4 and 5, 7 on 6, 8 on 7; bw-kcmp), and seeded cost data on 1 for its Bill):
  *
- *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm, once, instead of slinging three times: no terminal opens;
+ *   Sling epic  the user right-clicks the epic's header on the Dependencies graph and picks `Start Epic…`, then its
+ *               preview's Confirm (bw-ddse), once, instead of slinging three times: no terminal opens;
  *               the Dispatch panel on the Dependencies graph as pieces 1, 2 and 3 start, the other five waiting (the beat
  *               that closes script.md section 3)
  *   Boundaries  the three agents already working lit under Active Beads > Working; then the trust beat on the Gates
@@ -47,14 +48,15 @@ const { tempWorkspace } = require('../../temp-workspace.js');
 const BLOCKED_BEAD = `${EPIC_ID}.4`;
 const THIRD_ROOT = `${EPIC_ID}.2`;
 /**
- * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling epic (its
- * preview opening) and its Confirm, the Dispatch panel brought forward and its Dependencies tab after the launch, Show
- * Gates for the trust beat (typed into the palette, then its row picked: 2), Dispatch reopened after the Gates page, the
- * right-click on the asking bead's card and Show Session picked from its menu (2, bw-ekvv), the answer typed into its
- * terminal, the panel closed, piece 1's row for Merge... (its decision screen is what Steering shows of the verify), and
- * Merge. The close films nothing.
+ * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling epic as the
+ * user does it (bw-ddse) -- the pointer moved onto the epic's ⋯ (a hover entry, no click ring), the ⋯ opening its menu and
+ * Start Epic… picked from it (3) -- and the preview's Confirm, the Dispatch panel brought forward and its Dependencies tab
+ * after the launch, Show Gates for the trust beat (typed into the palette, then its row picked: 2), Dispatch reopened after
+ * the Gates page, the right-click on the asking bead's card and Show Session picked from its menu (2, bw-ekvv), the answer
+ * typed into its terminal, the panel closed, piece 1's row for Merge... (its decision screen is what Steering shows of the
+ * verify), and Merge. The close films nothing.
  */
-const SCRIPTED_CLICKS = 13;
+const SCRIPTED_CLICKS = 15;
 /** The paint the take logs when the Dispatch panel is back after the Gates page: the film shows the window whole from there (assemble.js). */
 const DISPATCH_BACK_PAINT = 'Dispatch panel back from Gates';
 /**
@@ -63,11 +65,13 @@ const DISPATCH_BACK_PAINT = 'Dispatch panel back from Gates';
  * be cued, only started in time: the ask goes up just before its beat (sessionEnv), the merge lands by the close.
  */
 const CUES = {
-  // The preview stays up while the narration names the plan (three start, five wait) and what follows from it; Confirm as
-  // "the plan goes in", so the launched board is on screen for under 5 s before the next beat (bw-tuhx). The clock counts
-  // from the preview's paint (beatCues.ts rebase), so its time on screen is the narration's, not the app's wait cut from it.
+  // The user right-clicks the epic and picks Start Epic… as it is said (bw-ddse); the preview stays up while the narration names
+  // the plan (three start, five wait) and what follows from it, its list read; the camera goes to its buttons on "a cap on how
+  // many run at once" and Confirm is pressed as "the plan goes in", so the launched board is on screen for under 5 s before the
+  // next beat (bw-tuhx).
   sling: {
-    start: 'launch the whole epic', // Sling epic: its preview
+    start: 'launch the whole epic', // Sling epic: the right-click on the epic, the menu, Start Epic…
+    buttons: 'a cap on how many run at once', // the preview's page at its buttons
     confirm: 'the plan goes in', // Confirm
     updates: 'and running agents come out', // the Dispatch panel's Dependencies graph, once all three pieces are working
   },
