@@ -506,11 +506,20 @@ function terminalRig(settings: Record<string, unknown> = {}, chainBackend: BdBac
    * retry prompt, which leaves the session nothing it may do (it may not start a merge itself).
    */
   suite('verify-time conflict (bw-xncg.4)', () => {
-    /** `backend`, with every `relabel` the chain makes recorded by the label it adds. */
+    /**
+     * `backend`, with every label the chain adds recorded: through `relabel`, or through `update`'s `addLabels`, which is how a
+     * lifecycle transition lands since bw-kmvu (one `bd update`, src/dispatch/lifecycle.ts `transition`).
+     */
     function recordingBackend(): { recorded: BdBackend; added: string[] } {
       const added: string[] = [];
       const recorded = new Proxy(backend, {
         get(target, prop) {
+          if (prop === 'update') {
+            return async (id: string, changes: Parameters<BdBackend['update']>[1]) => {
+              added.push(...(changes.addLabels ?? []));
+              return target.update(id, changes);
+            };
+          }
           if (prop === 'relabel') {
             return async (id: string, add: string, remove: readonly string[]) => {
               added.push(add);
