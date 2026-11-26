@@ -449,6 +449,40 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     }
   });
 
+  test('a stale checkout whose removal throws EBUSY is retried, then skipped and reported; prepare and dispose still complete (bw-vszm)', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-tmp-'));
+    try {
+      const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const locked = path.join(tmpRoot, 'bw-verify-busy');
+      fs.mkdirSync(locked);
+      fs.utimesSync(locked, old, old);
+      const later = path.join(tmpRoot, 'bw-verify-later');
+      fs.mkdirSync(later);
+      fs.utimesSync(later, old, old);
+      let attempts = 0;
+      const reports: string[] = [];
+      const ws = gitVerifyWorkspace(dir, {
+        tmpDir: tmpRoot,
+        removeDir: async (d) => {
+          if (d === locked) {
+            attempts++;
+            throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${d}'`), { code: 'EBUSY' });
+          }
+          fs.rmSync(d, { recursive: true, force: true });
+        },
+        onStaleCheckoutSkipped: (d) => reports.push(d),
+      });
+      assert.deepStrictEqual(await ws.prepare!(), { ok: true });
+      assert.ok(attempts > 1, `EBUSY removal was not retried (attempts: ${attempts})`);
+      assert.deepStrictEqual(reports, [locked]);
+      assert.ok(fs.existsSync(locked), 'the busy folder is left for a later sweep');
+      assert.ok(!fs.existsSync(later), 'a stale folder after the busy one was not removed');
+      await ws.dispose!();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   test('AC1 (bw-dzgy): a checkout no live verify owns goes at the next verify, however young; one a live process or this one owns stays', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-tmp-'));
     try {

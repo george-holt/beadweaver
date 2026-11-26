@@ -84,6 +84,8 @@ export function runLogEnv(tag: RunTag | undefined): Record<string, string> {
 }
 
 const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;
+const STALE_REMOVAL_ATTEMPTS = 3;
+const STALE_REMOVAL_RETRY_MS = 100;
 
 async function defaultRemoveDir(dir: string): Promise<void> {
   await unlinkCheckoutLinks(dir);
@@ -184,6 +186,7 @@ async function removeStaleCheckouts(
       continue;
     }
     // A locked directory can stall stat or removal indefinitely (bw-wdcn): bound the whole entry, skip, report, move on.
+    let removalFailed = false;
     const finished = await finishesWithin(
       (async () => {
         const st = await fs.stat(dir);
@@ -192,7 +195,19 @@ async function removeStaleCheckouts(
         }
         const hasOwner = await fs.stat(ownerFileOf(dir)).then(() => true, () => false);
         if (hasOwner || Date.now() - st.mtimeMs >= UNOWNED_CHECKOUT_MS) {
-          await removeDir(dir);
+          // bw-vszm: Windows can still hold the folder (EBUSY): retry briefly, then give up on this one and carry on.
+          for (let attempt = 1; ; attempt++) {
+            try {
+              await removeDir(dir);
+              break;
+            } catch {
+              if (attempt >= STALE_REMOVAL_ATTEMPTS) {
+                removalFailed = true;
+                return;
+              }
+              await new Promise((r) => setTimeout(r, STALE_REMOVAL_RETRY_MS));
+            }
+          }
           if (!(await fs.stat(dir).then(() => true, () => false))) {
             await fs.rm(ownerFileOf(dir), { force: true });
           }
@@ -200,6 +215,10 @@ async function removeStaleCheckouts(
       })(),
       timeoutMs,
     );
+    if (removalFailed) {
+      opts.onStaleCheckoutSkipped?.(dir); // verification goes ahead in a fresh folder; the next sweep tries this one again
+      continue;
+    }
     if (!finished) {
       opts.onStaleCheckoutSkipped?.(dir);
       break; // a stuck filesystem entry likely stalls the rest too: one bound per verify, not one per directory
@@ -833,7 +852,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         await exec('git', ['worktree', 'remove', '--force', dir], worktree);
       } finally {
         // whatever git did (or could not), the directory goes and git's record of it is pruned
-        await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+        // bw-vszm: a folder Windows still holds (EBUSY) is left for the next sweep, never thrown out of dispose.
+        await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })).catch(() => undefined);
         // An empty directory can outlive the removal (a handle or cwd inside it): try the directory itself once more.
         await fs.rmdir(dir).catch(() => undefined);
         await exec('git', ['worktree', 'prune'], worktree).catch(() => undefined);

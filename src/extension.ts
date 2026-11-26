@@ -543,6 +543,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
   const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
+  // bw-vszm: a leftover verify folder Windows will not release is not a reason to stop verifying, but the user is told.
+  const reportStaleCheckout = (dir: string): void => output.appendLine(`verify: could not remove the leftover checkout folder ${dir} (in use); verification went ahead in a fresh folder`);
   context.subscriptions.push(output);
   // Opt-in verb log (bw-estf): beadweaver.log.verbs, read live; off writes nothing.
   const verbLog = vscodeVerbLog((line) => output.info(line));
@@ -1837,7 +1839,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       // bw-unfa: a local land squashes onto the local target branch, so verify merges onto that same tip.
       const repoRoot = beadsFolder()?.uri.fsPath;
       const baseRef = repoRoot !== undefined && landsLocally(repoRoot) ? `refs/heads/${resolveMainRef(repoRoot)}` : undefined;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, ...(baseRef ? { baseRef } : {}) }) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, ...(baseRef ? { baseRef } : {}) }) : undefined;
     },
     get commands() {
       return verifyCommands();
@@ -1866,7 +1868,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.', undefined, undefined, () => currentLayeredSettings().landStrategy),
           workspaceFor: (issue) => {
             const wt = issue.metadata?.git_worktree_path;
-            return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
+            return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, onStaleCheckoutSkipped: reportStaleCheckout }) : undefined;
           },
           commands: verifyCommands(),
           commandPaths: currentProjectSettings().gatePaths,
