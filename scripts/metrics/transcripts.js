@@ -118,6 +118,7 @@ function readSession(file) {
   const humanIdx = []; // entries that were human turns and opened nothing
   let mark = -1; // last window open or close: turns after it and before the next open are that window's pre-turns
   let firstUsageIdx = Infinity;
+  let firstCallTokens = null;
 
   const openWindow = (beadId, openedBy, idx, ts) => {
     if (open.some((w) => w.beadId === beadId)) return;
@@ -190,6 +191,11 @@ function readSession(file) {
         t.cacheCreation += msg.usage.cache_creation_input_tokens || 0;
       }
       if (msg.usage && firstUsageIdx === Infinity) firstUsageIdx = idx;
+      // the session's first real API call: everything the session carried in before the model said anything
+      // (hook output such as bd prime, CLAUDE.md, the /bead brief) -- Beadweaver's per-session overhead (bw-stxq.7)
+      if (msg.usage && msg.model && msg.model !== '<synthetic>' && firstCallTokens === null) {
+        firstCallTokens = (msg.usage.input_tokens || 0) + (msg.usage.cache_read_input_tokens || 0) + (msg.usage.cache_creation_input_tokens || 0);
+      }
       for (const c of cmds) if (c.kind === 'close') closeWindow(c.beadId, c.by, idx, ts);
     }
   });
@@ -229,6 +235,8 @@ function readSession(file) {
     hookDenials: w.hookDenials,
     permissionStalls: w.permissionStalls,
     tokens: w.tokens,
+    firstCallTokens,
+    tokenTotal: tokenTotal(w.tokens),
     costUSD: w.costUSD,
     costBasis: w.costBasis,
   }));

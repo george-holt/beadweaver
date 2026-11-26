@@ -7,6 +7,14 @@
     "max": 24,
     "reason": "Baseline (docs/metrics/baseline-delivery-2026-10.md, bw-urbg): median h-to-closed in the merge-queue regime is 1.7h (n=227); even the slower early-dispatch regime, before the queue, was 6.8h. 24h is a generous multiple of both -- it will not fire on ordinary variance, but will catch a bead or the queue itself stalling for the better part of a day."
   },
+  "beadweaver.overhead_share": {
+    "max": 5,
+    "reason": "Baseline (docs/metrics/baseline-beadweaver-share-2026-11.md, bw-stxq.7): Beadweaver's own share of spend (session overhead from the first API call, plus reported close-out and /explain-cost agent cost) was 0.8-2.8% a week, 1.2% in the one week with a real sample (n=184). 5% is about twice the highest week, so it fires when the first call keeps growing (53k to 64k tokens in four weeks) or agent cost is added, not on ordinary noise."
+  },
+  "efficiency.waste_share": {
+    "max": 30,
+    "reason": "Baseline (docs/metrics/baseline-beadweaver-share-2026-11.md, bw-stxq.7): spend on sessions whose work never landed was 0-24% of weekly spend over W42-W48 (about 11% of $2,030 overall; the worst week, W45, was 24% at n=182). 30% sits above the worst week so ordinary weeks stay quiet, and fires when more than a quarter of a week's spend is wasted."
+  },
   "disk.free_pct": {
     "min": 10,
     "reason": "bw-ezas: the developer found out by accident that the project's drive was at 107 GB free of 1,862 GB (~5.75%) -- below 10% leaves no real margin before a full disk starts failing builds, git operations and the dispatcher itself, so this is set to breach now rather than wait for a second accident."

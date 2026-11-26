@@ -145,6 +145,30 @@ test('evaluate skips metrics with no configured threshold', () => {
   assert.deepEqual(verdicts.map((v) => v.key), ['a']);
 });
 
+test('thresholds.json holds overhead-share and waste-share entries whose reasons cite a baseline file under docs/metrics/ (bw-stxq.7)', () => {
+  const thresholds = loadThresholds();
+  for (const key of ['beadweaver.overhead_share', 'efficiency.waste_share']) {
+    const t = thresholds[key];
+    assert.ok(t && typeof t.max === 'number', `${key} has a max`);
+    const cited = /docs\/metrics\/[\w.-]+\.md/.exec(t.reason || '');
+    assert.ok(cited, `${key}'s reason cites a docs/metrics baseline file`);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', '..', cited[0])), `${cited[0]} exists`);
+  }
+});
+
+test('the project measures breach above their threshold and alert through efficiency.alertMetrics (bw-stxq.7)', () => {
+  const { alertMetrics } = require('./efficiency.js');
+  const thresholds = loadThresholds();
+  const report = {
+    weeks: [{ week: '2026-W48', wasteShare: 45 }],
+    beadweaver: [{ week: '2026-W48', share: 9.2 }],
+  };
+  const { breaches } = alertsReport(thresholds, alertMetrics(report), { weeksCollected: 5 });
+  assert.deepEqual(breaches.map((b) => b.metric).sort(), ['beadweaver.overhead_share', 'efficiency.waste_share']);
+  const quiet = { weeks: [{ week: '2026-W48', wasteShare: 12 }], beadweaver: [{ week: '2026-W48', share: 1.5 }] };
+  assert.deepEqual(alertsReport(thresholds, alertMetrics(quiet), { weeksCollected: 5 }).breaches, []);
+});
+
 test('a max-bounded threshold breaches above it, not below', () => {
   const verdicts = evaluate({ a: { max: 48 } }, [
     { key: 'a', label: 'a', window: 'w', value: 60 },

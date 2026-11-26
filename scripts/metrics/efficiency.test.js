@@ -172,6 +172,97 @@ test('default output is 40 lines or fewer, however many weeks and types', () => 
   assert.ok(all.split('\n').length > 40);
 });
 
+// --- bw-stxq.7: Beadweaver's own overhead and share of spend -------------------------------------------
+
+const {
+  overheadByWeek,
+  beadweaverShareByWeek,
+  alertMetrics,
+  OVERHEAD_SHARE_KEY,
+  WASTE_SHARE_KEY,
+} = require('./efficiency.js');
+
+// session s1 (W42): first call 1000 tokens of 10000, cost $10; s2 (W42): 3000 of 10000, $10; s3 (W43): 2000 of 8000, $8
+const win = (sessionId, startTs, first, total, cost) => ({
+  sessionId,
+  beadId: 'bw-' + sessionId,
+  startTs,
+  firstCallTokens: first,
+  tokens: { m: { input: total, output: 0, cacheRead: 0, cacheCreation: 0 } },
+  costUSD: cost,
+  costBasis: 'exact',
+});
+const WINDOWS = [
+  win('s1', '2026-10-14T10:00:00Z', 1000, 10000, 10),
+  win('s2', '2026-10-15T10:00:00Z', 3000, 10000, 10),
+  win('s3', '2026-10-21T10:00:00Z', 2000, 8000, 8),
+  win('s3', '2026-10-21T12:00:00Z', 2000, 8000, 8), // the same session's second window is not a second first call
+  { sessionId: 's4', beadId: 'bw-s4', startTs: '2026-10-21T13:00:00Z', firstCallTokens: null, tokens: {}, costUSD: null, costBasis: 'none' },
+];
+
+test('AC2: per-session overhead is the first API call\'s tokens, per ISO week, median and p90', () => {
+  const rows = overheadByWeek(WINDOWS);
+  assert.deepStrictEqual(rows.map((r) => r.week), ['2026-W42', '2026-W43']);
+  const w42 = rows[0];
+  assert.strictEqual(w42.sessions, 2);
+  assert.strictEqual(w42.median, 2000); // of 1000, 3000
+  assert.strictEqual(w42.p90, 3000);
+  const w43 = rows[1];
+  assert.strictEqual(w43.sessions, 1); // s3 counted once; s4 has no first call and is not a sample
+  assert.strictEqual(w43.median, 2000);
+  assert.deepStrictEqual(overheadByWeek([]), []);
+});
+
+test('AC3: Beadweaver share of spend is overhead + close-out agents + /explain-cost over all spend, per week', () => {
+  const runs = [
+    { at: '2026-10-15T09:00:00Z', kind: 'closeout', costUsd: 1 },
+    { at: '2026-10-16T09:00:00Z', kind: 'closeout', costUsd: 1 },
+    { at: '2026-10-16T10:00:00Z', kind: 'explain-cost', costUsd: 2 },
+    { at: '2026-10-16T11:00:00Z', kind: 'closeout' }, // reported no cost: not counted, not guessed
+  ];
+  const rows = beadweaverShareByWeek(WINDOWS, runs);
+  const w42 = rows.find((r) => r.week === '2026-W42');
+  // overhead: s1 10 * 1000/10000 = 1; s2 10 * 3000/10000 = 3
+  assert.strictEqual(round(w42.overheadUsd), 4);
+  assert.strictEqual(round(w42.closeoutUsd), 2);
+  assert.strictEqual(round(w42.explainCostUsd), 2);
+  assert.strictEqual(round(w42.beadweaverUsd), 8);
+  assert.strictEqual(round(w42.totalUsd), 20 + 4); // session spend 20 plus the 4 of agents (overhead is inside session spend)
+  assert.strictEqual(round(w42.share), round((100 * 8) / 24));
+  const w43 = rows.find((r) => r.week === '2026-W43');
+  assert.strictEqual(round(w43.overheadUsd), 2); // s3 has two windows: cost 16, tokens 16000, first call 2000
+  assert.strictEqual(w43.closeoutUsd, 0);
+  assert.strictEqual(round(w43.share), 12.5);
+});
+
+test('AC3: a week with no spend has a null share, not zero', () => {
+  assert.deepStrictEqual(beadweaverShareByWeek([], []), []);
+  const rows = beadweaverShareByWeek([{ sessionId: 'z', startTs: '2026-10-14T10:00:00Z', firstCallTokens: 5, tokens: {}, costUSD: null }], []);
+  assert.strictEqual(rows[0].share, null);
+});
+
+test('the report carries the overhead and share rows and renders them, and the project measures go to alerts', () => {
+  const data = { ...store(), windows: [...store().windows, ...WINDOWS], agentRuns: [{ at: '2026-10-15T09:00:00Z', kind: 'closeout', costUsd: 1 }] };
+  const r = efficiencyReport(data);
+  assert.ok(r.overhead.length >= 1 && r.beadweaver.length >= 1);
+  const text = renderEfficiency(r);
+  assert.match(text, /Beadweaver itself/);
+  assert.match(text, /first call/);
+  const ms = alertMetrics(r);
+  assert.deepStrictEqual(ms.map((m) => m.key).sort(), [OVERHEAD_SHARE_KEY, WASTE_SHARE_KEY].sort());
+  const waste = ms.find((m) => m.key === WASTE_SHARE_KEY);
+  assert.strictEqual(typeof waste.value, 'number');
+  assert.strictEqual(ms.find((m) => m.key === OVERHEAD_SHARE_KEY).window, r.beadweaver[r.beadweaver.length - 1].week);
+});
+
+test('alertMetrics gaps (null value) when there is no data', () => {
+  const ms = alertMetrics(efficiencyReport({ beads: [], comments: {}, windows: [] }));
+  for (const m of ms) {
+    assert.strictEqual(m.value, null);
+    assert.ok(m.gap);
+  }
+});
+
 test('the checked-in interventions.json parses as JSON', () => {
   JSON.parse(fs.readFileSync(path.join(__dirname, 'interventions.json'), 'utf8'));
 });

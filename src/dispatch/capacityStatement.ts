@@ -39,6 +39,8 @@ export interface WeekStatement {
   complete: boolean;
   /** Utilization points; beads + otherUse + reserve + leftUnused is 100. */
   beads: number;
+  /** Beadweaver's own use (its session overhead, close-out agents, /explain-cost), carved out of `beads`; 0 when not measured (bw-stxq.7). */
+  beadweaver: number;
   otherUse: number;
   reserve: number;
   leftUnused: number;
@@ -47,7 +49,14 @@ export interface WeekStatement {
 const minuteOf = (iso: string): number => Math.round(Date.parse(iso) / 60_000);
 
 /** The statement of each week the readings (oldest first) cover, oldest first. A week with a single reading has no beads attributed beyond zero. */
-export function weekStatements(readings: readonly CapacityReading[], runs: readonly BeadRun[], reservePercent: number, now: number): WeekStatement[] {
+export function weekStatements(
+  readings: readonly CapacityReading[],
+  runs: readonly BeadRun[],
+  reservePercent: number,
+  now: number,
+  beadweaverShare = 0,
+): WeekStatement[] {
+  const share = Number.isFinite(beadweaverShare) ? Math.min(1, Math.max(0, beadweaverShare)) : 0;
   const groups = new Map<number, CapacityReading[]>();
   for (const r of readings) {
     if (r.week && !Number.isNaN(Date.parse(r.week.resetsAt))) {
@@ -70,7 +79,15 @@ export function weekStatements(readings: readonly CapacityReading[], runs: reado
     const total = Math.min(100, Math.max(0, rs[rs.length - 1]!.week!.utilization));
     const beads = Math.min(total, beadMoved);
     const reserve = Math.min(Math.max(0, reservePercent), 100 - total);
-    out.push({ resetsAt, complete: Date.parse(resetsAt) <= now, beads, otherUse: total - beads, reserve, leftUnused: 100 - total - reserve });
+    out.push({
+      resetsAt,
+      complete: Date.parse(resetsAt) <= now,
+      beads: beads * (1 - share),
+      beadweaver: beads * share,
+      otherUse: total - beads,
+      reserve,
+      leftUnused: 100 - total - reserve,
+    });
   }
   return out;
 }
@@ -96,6 +113,9 @@ export function statementLines(s: Omit<CapacityStatement, 'lines'>): string[] {
   const name = w.complete ? 'last week' : 'this week';
   const soFar = w.complete ? '' : ' so far';
   const lines = [`${w.complete ? 'Last week' : 'This week so far'}: ${pct(w.beads)} beads, ${pct(w.otherUse)} other use, ${pct(w.reserve)} reserve, ${pct(w.leftUnused)} left unused`];
+  if (w.beadweaver > 0) {
+    lines.push(`Beadweaver itself: ${pct(w.beadweaver)} (its session overhead, close-out agents and cost explanations), counted apart from the beads' own work`);
+  }
   if (s.unusedUsd !== undefined) {
     lines.push(`You left ${pct(w.leftUnused)} of ${name} unused, about ${usd(s.unusedUsd)}`);
   } else {
@@ -120,8 +140,10 @@ export function buildCapacityStatement(
   reservePercent: number,
   planMonthlyUsd: number | undefined,
   now: number,
+  /** Beadweaver's share (0-1) of the beads' use, from scripts/metrics/efficiency.js; unset means not measured. */
+  beadweaverShare?: number,
 ): CapacityStatement | undefined {
-  const weeks = weekStatements(readings, runs, reservePercent, now);
+  const weeks = weekStatements(readings, runs, reservePercent, now, beadweaverShare);
   const week = [...weeks].reverse().find((w) => w.complete) ?? weeks[weeks.length - 1];
   if (!week) {
     return undefined;

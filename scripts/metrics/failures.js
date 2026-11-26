@@ -379,7 +379,7 @@ function renderFailures(r) {
 // Backfill: windows seen once survive their transcript being pruned.
 // ---------------------------------------------------------------------------
 
-const WINDOW_FIELDS = ['sessionId', 'beadId', 'openedBy', 'closedBy', 'startTs', 'endTs', 'costUSD', 'costBasis', 'curve'];
+const WINDOW_FIELDS = ['sessionId', 'beadId', 'openedBy', 'closedBy', 'startTs', 'endTs', 'costUSD', 'costBasis', 'curve', 'firstCallTokens', 'tokenTotal'];
 const windowKey = (w) => `${w.sessionId}\t${w.beadId}\t${w.startTs}`;
 
 function backfillPath(home) {

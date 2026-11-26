@@ -97,4 +97,25 @@ suite('capacityStatement', () => {
   test('no week reading: no statement', () => {
     assert.strictEqual(buildCapacityStatement([], RUNS, 10, 100, NOW), undefined);
   });
+
+  test('Beadweaver itself is its own part of the week, taken out of the beads share; the five still sum to the week (bw-stxq.7)', () => {
+    const [, last] = weekStatements(READINGS, RUNS, 10, NOW, 0.25);
+    close(last.beadweaver, 5); // a quarter of the beads' 20 points
+    close(last.beads, 15);
+    close(last.beads + last.beadweaver + last.otherUse + last.reserve + last.leftUnused, 100);
+    assert.ok(last.beadweaver > 0);
+  });
+
+  test('the statement shows Beadweaver itself as a separate line from other use (bw-stxq.7)', () => {
+    const s = buildCapacityStatement(READINGS, RUNS, 10, undefined, NOW, 0.25)!;
+    assert.ok(s.lines.some((l) => /^Beadweaver itself: 5%/.test(l)), s.lines.join('\n'));
+    assert.match(s.lines[0]!, /15% beads, 30% other use/);
+  });
+
+  test('with no Beadweaver share measured there is no such line and the beads share is unchanged', () => {
+    const s = buildCapacityStatement(READINGS, RUNS, 10, undefined, NOW)!;
+    assert.ok(!s.lines.some((l) => /Beadweaver itself/.test(l)));
+    assert.strictEqual(s.week.beadweaver, 0);
+    assert.match(s.lines[0]!, /20% beads/);
+  });
 });

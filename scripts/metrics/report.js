@@ -805,7 +805,15 @@ if (require.main === module) {
     if (flag === '--failures') console.log(failures.renderFailures(failures.failureReport(merged)));
     else {
       const efficiency = require('./efficiency.js');
-      console.log(efficiency.renderEfficiency(efficiency.efficiencyReport(merged), { all: argv.includes('--all') }));
+      // bw-stxq.7: close-out and /explain-cost agent runs (agentRunner.ts records their reported cost here)
+      const home = frame.defaultHome();
+      const agentRuns = readJsonl(path.join(home, 'metrics', 'agent-runs.jsonl'));
+      const eff = efficiency.efficiencyReport({ ...merged, agentRuns });
+      console.log(efficiency.renderEfficiency(eff, { all: argv.includes('--all') }));
+      const metrics = efficiency.alertMetrics(eff);
+      const { text, breaches } = alerts.alertsReport(alerts.loadThresholds(), metrics, { weeksCollected: new Set(frame.readFrozen(home).map((r) => r.week)).size });
+      console.log(text);
+      if (breaches !== null) mergeAndWriteBreaches(home, new Set(metrics.map((m) => m.key)), breaches);
     }
   } else if (argv.includes('--tests')) {
     // bw-eawb: per tier, what test runs cost in machine time and tokens, and how their failures split.

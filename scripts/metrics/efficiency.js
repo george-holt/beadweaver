@@ -113,6 +113,101 @@ function measures(sessions, landedRows, comments, beadSources) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Beadweaver's own use (bw-stxq.7): per-session overhead, and its share of spend.
+// ---------------------------------------------------------------------------
+
+const OVERHEAD_SHARE_KEY = 'beadweaver.overhead_share';
+const WASTE_SHARE_KEY = 'efficiency.waste_share';
+
+const windowTokens = (w) => typeof w.tokenTotal === 'number' ? w.tokenTotal : sumOf(Object.values(w.tokens || {}).map((m) => (m.input || 0) + (m.output || 0) + (m.cacheRead || 0) + (m.cacheCreation || 0)));
+
+/** One entry per session that has a first call: its week (ISO, by the session's first window start), first-call
+ * tokens, and the session's cost and tokens across its windows (for pricing the overhead). */
+function sessionsOf(windows) {
+  const by = new Map();
+  for (const w of windows || []) {
+    if (!w.startTs) continue;
+    const s = by.get(w.sessionId) || { week: frame.isoWeek(w.startTs), startTs: w.startTs, first: null, cost: 0, tokens: 0, priced: false };
+    if (w.startTs < s.startTs) {
+      s.startTs = w.startTs;
+      s.week = frame.isoWeek(w.startTs);
+    }
+    if (typeof w.firstCallTokens === 'number') s.first = w.firstCallTokens;
+    if (typeof w.costUSD === 'number') {
+      s.cost += w.costUSD;
+      s.priced = true;
+    }
+    s.tokens += windowTokens(w);
+    by.set(w.sessionId, s);
+  }
+  return [...by.values()];
+}
+
+/** Per ISO week: how many tokens a session carries into its first API call (hook output such as bd prime,
+ * CLAUDE.md, the /bead brief) -- median and p90 over that week's sessions. */
+function overheadByWeek(windows) {
+  const byWeek = new Map();
+  for (const s of sessionsOf(windows)) {
+    if (s.first === null) continue;
+    byWeek.set(s.week, [...(byWeek.get(s.week) || []), s.first]);
+  }
+  return [...byWeek].sort((a, b) => a[0].localeCompare(b[0])).map(([week, xs]) => ({ week, sessions: xs.length, median: median(xs), p90: p90(xs) }));
+}
+
+/** Per ISO week: Beadweaver's share of spend. Overhead is the session's cost times the first call's share of the
+ * session's tokens (an estimate: the first call is re-read on every later turn, so this undercounts); close-out
+ * agents and /explain-cost are the `costUsd` their runs reported (agentRunner.ts records them). Total spend is
+ * the sessions' spend plus those agent runs; overhead is already inside the sessions' spend. A run that
+ * reported no cost counts for nothing rather than a guess. */
+function beadweaverShareByWeek(windows, agentRuns) {
+  const rows = new Map();
+  const row = (week) => {
+    if (!rows.has(week)) rows.set(week, { week, overheadUsd: 0, closeoutUsd: 0, explainCostUsd: 0, sessionUsd: 0 });
+    return rows.get(week);
+  };
+  for (const s of sessionsOf(windows)) {
+    const r = row(s.week);
+    r.sessionUsd += s.cost;
+    if (s.first !== null && s.priced && s.tokens > 0) r.overheadUsd += s.cost * Math.min(1, s.first / s.tokens);
+  }
+  for (const a of agentRuns || []) {
+    if (!a || typeof a.costUsd !== 'number' || Number.isNaN(Date.parse(a.at))) continue;
+    const r = row(frame.isoWeek(a.at));
+    if (a.kind === 'explain-cost') r.explainCostUsd += a.costUsd;
+    else r.closeoutUsd += a.costUsd;
+  }
+  return [...rows.values()]
+    .sort((a, b) => a.week.localeCompare(b.week))
+    .map((r) => {
+      const beadweaverUsd = r.overheadUsd + r.closeoutUsd + r.explainCostUsd;
+      const totalUsd = r.sessionUsd + r.closeoutUsd + r.explainCostUsd;
+      return { ...r, beadweaverUsd, totalUsd, share: totalUsd > 0 ? (100 * beadweaverUsd) / totalUsd : null };
+    });
+}
+
+/** The two project measures alerts.js can hold thresholds for, over the latest week with a value. */
+function alertMetrics(report) {
+  const lastShare = [...report.beadweaver].reverse().find((r) => r.share !== null);
+  const lastWaste = [...report.weeks].reverse().find((w) => w.wasteShare !== null);
+  return [
+    {
+      key: OVERHEAD_SHARE_KEY,
+      label: 'Beadweaver share of spend',
+      window: lastShare ? lastShare.week : 'latest week',
+      value: lastShare ? Number(lastShare.share.toFixed(1)) : null,
+      gap: lastShare ? null : 'no priced session or close-out agent run yet',
+    },
+    {
+      key: WASTE_SHARE_KEY,
+      label: 'waste share of spend',
+      window: lastWaste ? lastWaste.week : 'latest week',
+      value: lastWaste ? Number(lastWaste.wasteShare.toFixed(1)) : null,
+      gap: lastWaste ? null : 'no spend in any week yet',
+    },
+  ];
+}
+
 function efficiencyReport(data, { interventions = loadInterventions() } = {}) {
   const comments = data.comments || {};
   const rows = ledger(data);
@@ -160,7 +255,14 @@ function efficiencyReport(data, { interventions = loadInterventions() } = {}) {
     .sort((a, b) => b.spend - a.spend || a.type.localeCompare(b.type));
 
   const order = ['spike', 'decision', 'epic'];
-  return { weeks, types, apart: [...apart.values()].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)), interventions };
+  return {
+    weeks,
+    types,
+    apart: [...apart.values()].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)),
+    interventions,
+    overhead: overheadByWeek(data.windows),
+    beadweaver: beadweaverShareByWeek(data.windows, data.agentRuns),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +305,16 @@ function renderEfficiency(r, { all = false } = {}) {
   const types = all ? r.types : r.types.slice(0, MAX_TYPES);
   for (const t of types) lines.push(`  ${rowText(t.type.padEnd(width), t)}`);
   if (types.length < r.types.length) lines.push(`  (${r.types.length - types.length} more types with less spend; --all shows them)`);
+  lines.push('Beadweaver itself (session overhead, close-out agents, /explain-cost), by ISO week');
+  const oh = new Map(r.overhead.map((o) => [o.week, o]));
+  const rows = all ? r.beadweaver : r.beadweaver.slice(-DEFAULT_WEEKS);
+  for (const b of rows) {
+    const o = oh.get(b.week);
+    const first = o ? `first call med ${Math.round(o.median)} p90 ${Math.round(o.p90)} tokens (n=${o.sessions})` : `first call ${frame.NO_DATA}`;
+    const share = b.share === null ? frame.NO_DATA : `${b.share.toFixed(1)}% of ${usd(b.totalUsd)}`;
+    lines.push(`  ${b.week}  share ${share}  overhead ${usd(b.overheadUsd)} close-out ${usd(b.closeoutUsd)} explain-cost ${usd(b.explainCostUsd)}  ${first}`);
+  }
+  if (!rows.length) lines.push(`  ${frame.NO_DATA}`);
   for (const a of r.apart) lines.push(`apart: ${a.group} ${a.beads} beads, ${a.landed} closed, spend ${usd(a.spend)}${a.gaps ? `, gap ${a.gaps} with no spend data` : ''}`);
   lines.push('  definition: waste = spend on sessions charged to a failure episode or on beads closed without landing,');
   lines.push('  over all work spend in the week the session ended (open beads count as pending, not waste). unit = a');
@@ -210,6 +322,8 @@ function renderEfficiency(r, { all = false } = {}) {
   lines.push('  value = landed beads weighted P0 5 .. P4 1 at creation (*n: n used current priority, no creation record).');
   lines.push('  attn = take-over/answer/merge/set-aside verbs per landed bead. t/u/- = beads by spend source');
   lines.push('  (transcripts, dispatch_usage, none). <- = intervention (scripts/metrics/interventions.json) that week.');
+  lines.push('  Beadweaver share = overhead (session cost x first-call tokens / session tokens, an undercount) + reported');
+  lines.push('  close-out and /explain-cost agent cost, over session spend + those agent runs.');
   return lines.join('\n') + '\n';
 }
 
@@ -217,6 +331,11 @@ module.exports = {
   PRIORITY_WEIGHT,
   HUMAN_VERBS,
   INTERVENTIONS_FILE,
+  OVERHEAD_SHARE_KEY,
+  WASTE_SHARE_KEY,
+  overheadByWeek,
+  beadweaverShareByWeek,
+  alertMetrics,
   groupOf,
   isLandedWork,
   loadInterventions,
