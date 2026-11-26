@@ -12,6 +12,8 @@
 
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { ClickLog, ClickTarget, pagePoint } from './clickLog';
 import { inPage, targets, until } from './promoUi';
 
@@ -71,11 +73,35 @@ export async function rightClickPick(
   dwellMs = 0,
   whileOpen?: () => Promise<void>,
 ): Promise<PickedMenu> {
+  const itemShown = (): Promise<boolean> => inPage<boolean>(`(() => { const e = ${itemExpr(item)}; if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`);
+  // The Dispatch panel replaces its page on a store change, so a right-click can land on a page being swapped out and open the
+  // webview's own Cut/Copy/Paste menu (bw-baqd): the user would right-click again, so the take closes that menu and does too, once more
+  // at most. The first right-click is the logged one; a menu that still lacks the item then fails the take.
   const point = await pagePoint(target);
   await clicks.around(target, labels.rightClick, () => click(point, 'right'));
-  await until(`the context menu for ${labels.rightClick}`, async () => (await menuItems()).length > 0, 10_000);
-  const items = await menuItems();
-  const shown = await inPage<boolean>(`(() => { const e = ${itemExpr(item)}; if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`);
+  // A right-click on a page still moving opens no menu at all: the user would try again, so the take right-clicks once more.
+  await until(`the context menu for ${labels.rightClick}`, async () => (await menuItems()).length > 0, 6_000).catch(async () => {
+    await sleep(1500);
+    await click(await pagePoint(target), 'right');
+    await until(`the context menu for ${labels.rightClick}, again`, async () => (await menuItems()).length > 0, 10_000).catch(async (err: Error) => {
+      // What the page showed when no menu came, for whoever reads the failure.
+      const where = path.join(process.env.BW_DEMO_OUT || os.tmpdir(), 'right-click-failed.png');
+      await screenshot(where).catch(() => undefined);
+      throw new Error(`${err.message}; the page at that moment: ${where}`);
+    });
+  });
+  let items = await menuItems();
+  let shown = await itemShown();
+  for (let again = 0; !shown && again < 2; again++) {
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until('the stray context menu closing', async () => (await menuItems()).length === 0, 10_000);
+    await sleep(1500);
+    await click(await pagePoint(target), 'right');
+    await until(`the context menu for ${labels.rightClick}, again`, async () => (await menuItems()).length > 0, 10_000);
+    items = await menuItems();
+    shown = await itemShown();
+  }
   assert.ok(shown, `the context menu shows an item matching ${item}; it shows: ${items.join(' / ')}`);
   await whileOpen?.();
   await sleep(dwellMs);

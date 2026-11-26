@@ -30,6 +30,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { beatClock, CLEAR_HIGHLIGHTS } from './beatCues';
 import { ClickLog } from './clickLog';
+import { rightClickPick } from './contextMenu';
 import { DRAWN_BEADS, DRAWN_EDGES, FIT_GRAPH } from './depGraphStage';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
@@ -185,12 +186,29 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
       await clicks.around({ page: row }, title, () => vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem'));
     };
     const bar = (): Promise<string | null> => inDispatchPanel<string | null>(`(() => { const r = ${epicRow}; const b = r && r.querySelector('.state-bar'); return b && b.getAttribute('aria-label'); })()`);
+    // The user opens a bead the way the product offers it (bw-baqd): the Dispatch panel's Dependencies tab, a right-click on the
+    // piece's card, Open Bead in its menu. No command is run out of sight.
     const openBeadPanel = async (id: string): Promise<void> => {
-      await clicks.landed({ webview: beadForm(id), element: `document.getElementById('bead-form')` }, `Open ${id}`, () => vscode.commands.executeCommand('beadweaver.openBead', id), 60_000).catch((err: Error) => {
+      await palette('Beadweaver: Open Dispatch');
+      await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
+      await sleep(RECORD ? 400 : 100);
+      await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
+      const card = `document.querySelector('.dep-canvas button[data-id=${JSON.stringify(id)}]')`;
+      await until(`${id}'s card on the graph`, async () => (await inWebview<boolean>(DISPATCH, `!!${card}`)) === true, 60_000);
+      // The graph lays itself out and fits the panel once all its beads and edges are drawn: right-click only then, on a still card.
+      await until('the Dependencies graph fully drawn before the right-click', async () => {
+        const [cards, edges] = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
+        return cards === CHILDREN.length && edges >= 8;
+      }, 60_000);
+      // The end of the chain sits off to the right of the graph: the user scrolls the panel across to it, then right-clicks it.
+      await inWebview<boolean>(DISPATCH, `(() => { ${card}.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); return true; })()`);
+      await sleep(RECORD ? 1800 : 1200);
+      const menu = await rightClickPick(clicks, { webview: DISPATCH, element: card }, /Open Bead$/, { rightClick: `Right-click ${id}`, pick: `Open Bead ${id}` }, RECORD ? 1200 : 0);
+      evidence.openBeadMenu = menu.items;
+      await until(`${id}'s bead panel`, async () => (await inWebview<boolean>(beadForm(id), 'true')) === true, 60_000).catch((err: Error) => {
         const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs.map((t) => `${t.label}${t.isActive ? '*' : ''}`));
         throw new Error(`${err.message}; tabs: ${tabs.join(' | ')}`);
       });
-      await until(`${id}'s bead panel`, async () => (await inWebview<boolean>(beadForm(id), 'true')) === true, 60_000);
     };
     const filmBeads = (): string[] => beadIds().filter((id) => id === EPIC || id.startsWith(`${EPIC}.`));
     const specFile = path.join(DEMO, 'docs', 'spec.md');
@@ -433,7 +451,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
       `Type ${spec.REQUEST}`, `Pick ${platform.answers[0]}`, `Tick ${features.answers[0]}`, `Tick ${features.answers[1]}`, `Tick ${features.answers[2]}`, 'Preview docs/spec.md',
-      `Type ${spec.README_LINE}`, 'Type Ctrl+S', `Type ${PLAN_COMMAND}`, 'Type yes', `Open ${README_BEAD}`,
+      `Type ${spec.README_LINE}`, 'Type Ctrl+S', `Type ${PLAN_COMMAND}`, 'Type yes', `Right-click ${README_BEAD}`, `Open Bead ${README_BEAD}`,
       'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', `${GRAPH_LABEL} tab`,
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);

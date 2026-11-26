@@ -31,6 +31,8 @@ const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
 const { FRAME, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
+/** The paint mark the take logs once the README piece's bead panel has its content (explainerSections23.demo.ts); a hand frame is reached at it. */
+const STATE_PAINT = 'State: bead panel';
 const { viewerMinimum, countWords, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
@@ -388,7 +390,7 @@ const BEAT_PARTS = [
   // The bead panel framed on its Description and Acceptance criteria alone, as the take measured them (`region` 'state',
   // regionFrame): Type, Priority, Value, Flywheel and Size sit above them, off frame (bw-vjme). The z, x, y are for a take
   // that measured none.
-  [{ take: 'sections23', mark: 'state', strip: STRIP_STATE, frames: [{ region: 'state', anchor: 'top', z: 2, x: 0.3, y: 0.35 }] }],
+  [{ take: 'sections23', mark: 'state', strip: STRIP_STATE, frames: [{ z: 1, x: 0.5, y: 0.5 }, { afterPaint: STATE_PAINT, region: 'state', anchor: 'top', z: 2, x: 0.3, y: 0.35 }] }],
   // The whole epic's graph while "The plan also defines" is said; the three root cards, framed to be read, from "which work
   // can start right away"; the camera pulling back to the whole plan on "wait on a dependency" (bw-vjme: held at one framing
   // before, the cards' text about 9 px). Regions as the take measured them ('roots', 'plan').
@@ -605,7 +607,8 @@ function waitCuts(late, spoken) {
  * clicks.json's `paints`) logged once the page the beat opens on has its content. Footage before it shows the page still
  * empty, so the beat starts at it, the previous beat's last frame held until then.
  */
-const PAINT_MARKS = { state: 'State: bead panel' };
+/** None now: the State beat opens on the Dispatch panel, where the user right-clicks the README card (bw-baqd), so no footage is cut before the bead panel paints; the paint only times the camera's frame (`afterPaint`). */
+const PAINT_MARKS = {};
 
 /** The beat marks whose footage ends where a page stops being the one the beat shows, by paint label: the Dispatch panel flashes after the Merge press. */
 const END_PAINTS = { decide: 'Decision screen: Merge pressed' };
@@ -1301,6 +1304,9 @@ async function assemble(takeDir, { log = console.log } = {}) {
     }
   }
   const plan = planFilm({ beats, takes, slides });
+  // Every logged user action is in the camera's view while it happens (bw-baqd); one that is not stops the film, by name.
+  const { unfilmed } = assertActionsInView({ plan, takes, sizes: Object.fromEntries(Object.keys(takes).filter((k) => takes[k].targets).map((k) => [k, { width: inputs[k].width, height: inputs[k].height }])) });
+  for (const u of unfilmed) log(`film: ${u.take} "${u.label}" at ${u.t.toFixed(1)}s is in footage the film cuts (setup, not filmed)`);
 
   // The captions are burned into the picture, so the .srt is only the burn's input: no sidecar beside film.mp4.
   const srt = path.join(work, 'captions.srt');
@@ -1334,6 +1340,44 @@ function targetInFilm(plan, take, t) {
   // A wait played faster (seg.speed) compresses the film's time after the camera is drawn over the footage's time:
   // `local` is footage time (the camera's), `film` is where that frame lands.
   return seg ? { seg, film: seg.start + (t - seg.from) / (seg.speed > 1 ? seg.speed : 1), local: t - seg.from } : null;
+}
+
+/**
+ * Every logged user action must be in frame while it happens (bw-baqd): at each pointer target's time the follow camera's view
+ * (the canvas cropped to `canvas / z` around `cx`,`cy`) must contain the target's centre. `sizes` is `{ take: { width, height } }`
+ * (the recordings'). Returns `{ out, unfilmed }`, each `[{ take, label, t }]`: `out` the actions a camera segment shows with the
+ * target outside its view (reported by name); `unfilmed` the actions at a time no segment of the take plays (setup cut from the
+ * film, listed as such in docs/demos/explainer/README.md, not filmed).
+ */
+function actionsOutOfView({ plan, takes, sizes }) {
+  const out = [];
+  const unfilmed = [];
+  for (const [take, source] of Object.entries(takes)) {
+    for (const c of source.targets ?? []) {
+      const entry = { take, label: c.label, t: c.t };
+      const seg = plan.segments.find((s) => s.take === take && !s.over && c.t >= s.from && c.t < s.to);
+      if (!seg) {
+        unfilmed.push(entry);
+        continue;
+      }
+      if (!seg.camera) continue; // a segment with no follow camera shows the whole recording
+      const view = viewOf(Boolean(seg.strip));
+      const canvas = canvasOf(sizes[take].width, sizes[take].height, view.width / view.height);
+      const s = stateAt(seg.camera, c.t - seg.from);
+      const [w, h] = [canvas.width / s.z, canvas.height / s.z];
+      const [x, y] = [canvas.left + c.rect.x + c.rect.width / 2, canvas.top + c.rect.y + c.rect.height / 2];
+      const inside = x >= s.cx - w / 2 && x <= s.cx + w / 2 && y >= s.cy - h / 2 && y <= s.cy + h / 2;
+      if (!inside) out.push(entry);
+    }
+  }
+  return { out, unfilmed };
+}
+
+/** Throws, naming each, when `actionsOutOfView` finds a logged action the film does not show in frame. */
+function assertActionsInView(args) {
+  const { out, unfilmed } = actionsOutOfView(args);
+  if (out.length) throw new Error(`user actions out of the camera's view while they happen: ${out.map((a) => `${a.take} "${a.label}" at ${a.t.toFixed(1)}s`).join(', ')}`);
+  return { unfilmed };
 }
 
 /** ffmpeg filter for a source frame as the film shows it with the camera on `state` (null: the whole screen). */
@@ -1394,4 +1438,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };

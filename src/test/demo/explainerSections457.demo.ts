@@ -294,7 +294,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // The page changing as the agents start (George, 2026-11-20): the Dispatch panel brought forward on the Dependencies
     // graph -- the plan the viewer just saw drawn -- its cards lit. The Now board waits for Awareness.
     await b.cue('updates');
-    await clicks.landed({ webview: DISPATCH, element: `document.querySelector('.tabs[role=tablist]')` }, 'Open Dispatch (after the launch)', () => vscode.commands.executeCommand('beadweaver.openDispatch'));
+    await palette('Beadweaver: Open Dispatch'); // typed into the palette and its row picked, as the user does it (bw-baqd)
     await until('the Dispatch panel after the launch', async () => (await inWebview<boolean>(DISPATCH, `!!(${DEP_TAB})`)) === true, 60_000);
     await clicks.around({ webview: DISPATCH, element: DEP_TAB }, `${DEP_LABEL} tab`, () => inDispatchPanel<boolean>(`(() => { ${DEP_TAB}.click(); return true; })()`));
     // This epic's cards drawn (the workspace also holds the seed's other beads, so not a count).
@@ -404,7 +404,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await inWebview<boolean>(gatesPage, CLEAR_HIGHLIGHTS);
     // Back to the Dispatch panel for Awareness: its webview is the one the next beat reads.
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor'); // setup: the beat is over (held); this only restores the panel the next beat reads
-    await clicks.landed({ webview: DISPATCH, element: `document.querySelector('.tabs[role=tablist]')` }, 'Open Dispatch (back from Gates)', () => vscode.commands.executeCommand('beadweaver.openDispatch'));
+    await palette('Beadweaver: Open Dispatch');
     await until('the Dispatch panel after the Gates page', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
     // Where the film widens to the window's whole width for the Now board (assemble.js, a frame `afterPaint` this label).
     clicks.paintNow(DISPATCH_BACK_PAINT);
@@ -498,7 +498,10 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // Not the raw verify log (George, 2026-11-20): the decision screen, which shows what verify found as a person reads it --
     // the Checks (rebuilt and retested on the latest code, 5 of 5), then each criterion with its evidence embedded.
     await b.cue('rebuild');
-    await clicks.around({ webview: DISPATCH, element: nowCard(MERGE, 'Needs the user') }, `Merge… ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.mergeReviewBead', MERGE));
+    // Merge… is opened as the user opens it (bw-baqd): a right-click on the piece's card, Merge… picked from its menu, the menu
+    // on screen first (menu-on-card-merge.png is the screenshot of it).
+    const mergeMenu = await rightClickPick(clicks, { webview: DISPATCH, element: nowCard(MERGE, 'Needs the user') }, /Merge…$/, { rightClick: `Right-click ${MERGE}`, pick: `Merge… ${MERGE}` }, RECORD ? 1200 : 0, () => screenshot(path.join(OUT, 'menu-on-card-merge.png')));
+    evidence.mergeMenu = mergeMenu.items;
     await until(`${MERGE}'s decision screen`, async () => (await inWebview<boolean>(decisionScreen, 'true')) === true, 60_000);
     const heading = (text: string): string => `[...document.querySelectorAll('h2')].find((h) => h.textContent.trim().startsWith(${JSON.stringify(text)}))`;
     // A section is its <h2> and the elements after it up to the next <h2> (decisionHtml.ts section()).
@@ -604,8 +607,8 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     evidence.lateCues = late;
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
-      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Open the epic menu', 'Start Epic…', 'Confirm', 'Open Dispatch (after the launch)', `${DEP_LABEL} tab`, `Right-click ${ASK}`, `Show Session ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
-      `Merge… ${MERGE}`, 'Merge',
+      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', 'Open the epic menu', 'Start Epic…', 'Confirm', `${DEP_LABEL} tab`, `Right-click ${ASK}`, `Show Session ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
+      `Right-click ${MERGE}`, `Merge… ${MERGE}`, 'Merge',
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     fs.writeFileSync(path.join(OUT, 'sections457.json'), `${JSON.stringify({ ...evidence, notices, warnings }, null, 2)}\n`);

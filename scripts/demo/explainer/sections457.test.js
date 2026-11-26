@@ -91,7 +91,7 @@ test('the launch beat: right-click the epic, the menu on screen, Start Epic… p
   assert.ok(menu.indexOf('assert.ok(shown') < menu.indexOf("click(at, 'left')"), 'the item is asserted on screen before it is clicked');
   // The board is brought forward only once the bar reads 3 working with the five that wait.
   assert.ok(at("the epic's bar with three Working and five Queued after the launch") < at("b.cue('updates')"), 'the wait for 3 working comes before the board');
-  assert.ok(at("b.cue('updates')") < at("'Open Dispatch (after the launch)'"), 'the board comes forward on its cue');
+  assert.ok(at("b.cue('updates')") < at("palette('Beadweaver: Open Dispatch'); // typed into the palette"), 'the board comes forward on its cue, through the palette (bw-baqd)');
   assert.match(demo, /evidence\.barOnBoard[^\n]*\n[^\n]*\/\\b3 working\\b\/i/, 'asserted when the board appears');
   assert.match(demo, /regions\.list = await regionOf\(confirmPage/, 'the list of pieces is measured for the film\'s framing');
   assert.match(demo, /regions\.buttons = await regionOf\(confirmPage/, 'the buttons are measured for the film\'s framing');
@@ -193,9 +193,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 15);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 18);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 15/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 18/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

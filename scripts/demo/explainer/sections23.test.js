@@ -80,9 +80,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     // The request, four answers, the preview, the user's line and its save, /plan-epic, yes, the bead panel, Open Dispatch
     // (typed, then picked) and its Dependencies tab (bw-ccnp).
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 14);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 18);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 14/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 18/);
     write([click(2), click(1)]);
     assert.throws(() => s.checkClicks(dir), /time order/);
   } finally {

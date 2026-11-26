@@ -59,6 +59,27 @@ test('a take step that runs a command with no pointer target is listed', () => {
   );
 });
 
+test('a logged user action that runs a Beadweaver command directly is refused (bw-baqd)', () => {
+  const { directCommandActions } = require('./pointer-targets.js');
+  const src = [
+    "await clicks.around({ webview: D, element: card }, `Merge… ${id}`, () => vscode.commands.executeCommand('beadweaver.mergeReviewBead', id));",
+    "await clicks.landed({ webview: D, element: tabs }, 'Open Dispatch', () => vscode.commands.executeCommand('beadweaver.openDispatch'));",
+    "await clicks.around({ page: row }, title, () => vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem'));",
+    "await clicks.around({ page: panel }, 'Close the panel', () => vscode.commands.executeCommand('workbench.action.closePanel'));",
+    "await vscode.commands.executeCommand('beadweaver.openDispatch'); // setup: before the capture starts",
+    "// await clicks.around(x, 'y', () => vscode.commands.executeCommand('beadweaver.openBead'));",
+  ].join('\n');
+  assert.deepStrictEqual(directCommandActions(src).map((a) => a.line), [1, 2], 'only the logged actions that run a beadweaver.* command are refused');
+});
+
+for (const file of SCENARIOS) {
+  test(`${file}: no logged user action runs a Beadweaver command directly (bw-baqd)`, () => {
+    const { directCommandActions } = require('./pointer-targets.js');
+    const src = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    assert.deepStrictEqual(directCommandActions(src).map((a) => `${file}:${a.line} ${a.text}`), []);
+  });
+}
+
 for (const file of SCENARIOS) {
   test(`${file}: every visible action logs a pointer target`, () => {
     const src = fs.readFileSync(path.join(repoRoot, file), 'utf8');

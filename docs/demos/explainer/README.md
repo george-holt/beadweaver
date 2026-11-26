@@ -479,3 +479,63 @@ a full-width shot, the `yes` framed only at the very end. Now:
 The two frames in `docs/demos/bw-zpxm/` are crops of take 19's own recording (`typed-command.png`: the first frame's view of the
 command at the prompt; `question-and-yes.png`: the question frame's view with `yes` typed and the epic created). Take 19 predates
 the held command, so its footage has the command on screen for under a second; a fresh take (bw-txry) films the hold.
+
+## Every action the user takes in the film (bw-baqd)
+
+The rule: every action the user takes is done through a control a user has (a key typed, a button, a menu item, the command palette)
+and is in frame while it happens. The table is one row per pointer entry the two takes log (`clicks.json`): 18 in sections23
+(`SCRIPTED_CLICKS` in `sections23.js`) and 18 in sections457 (`sections457.js`), 36 in all. "Seen" is whether the viewer sees it done
+(the control in frame, the pointer on it unless noted).
+
+| # | Section | Take | Entry (clicks.json label) | Control the user has | Seen done |
+|---|---------|------|---------------------------|----------------------|-----------|
+| 1 | 3 Intent | sections23 | Type the request | keys typed into the chat terminal | yes; pointer not drawn (`NO_POINTER`, George 2026-11-21) |
+| 2 | 3 Intent | sections23 | Pick Command line | a click on the question's option | yes; pointer not drawn |
+| 3 | 3 Intent | sections23 | Tick Greet by name | a click on the option | yes; pointer not drawn |
+| 4 | 3 Intent | sections23 | Tick Choose a language | a click on the option | yes; pointer not drawn |
+| 5 | 3 Intent | sections23 | Tick Say goodbye | a click on the option | yes; pointer not drawn |
+| 6 | 3 Spec | sections23 | Preview docs/spec.md | the editor's Open Preview to the Side button (VS Code's own command, not Beadweaver's) | yes |
+| 7 | 3 Review | sections23 | Type the README line | keys typed into the spec in the editor | yes |
+| 8 | 3 Review | sections23 | Type Ctrl+S | the save key | yes |
+| 9 | 3 Plan | sections23 | Type /plan-epic | keys typed into the chat terminal | yes |
+| 10 | 3 Plan | sections23 | Type yes | keys typed into the chat terminal | yes |
+| 11 | 3 State | sections23 | Type >Beadweaver: Open Dispatch | command palette, typed | yes (was not filmed: the take ran `beadweaver.openBead` out of sight) |
+| 12 | 3 State | sections23 | Beadweaver: Open Dispatch | command palette, row picked | yes |
+| 13 | 3 State | sections23 | Dependencies tab | the tab button | yes |
+| 14 | 3 State | sections23 | Right-click the README piece | right-click on its card | yes; the menu is on screen |
+| 15 | 3 State | sections23 | Open Bead (README piece) | the card menu's Open Bead item | yes |
+| 16 | 3 Graph | sections23 | Type >Beadweaver: Open Dispatch | command palette, typed | yes |
+| 17 | 3 Graph | sections23 | Beadweaver: Open Dispatch | command palette, row picked | yes |
+| 18 | 3 Graph | sections23 | Dependencies tab | the tab button | yes |
+| 19 | 5 Sling epic | sections457 | Point at the epic menu | the pointer moved onto the epic's ⋯ (hover entry, no ring) | yes |
+| 20 | 5 Sling epic | sections457 | Open the epic menu | click on the ⋯ | yes |
+| 21 | 5 Sling epic | sections457 | Start Epic… | the epic menu's item | yes |
+| 22 | 5 Sling epic | sections457 | Confirm | the preview's Confirm button | yes |
+| 23 | 5 Sling epic | sections457 | Type >Beadweaver: Open Dispatch | command palette, typed (was `landed`, a command run out of sight, bw-baqd) | yes |
+| 24 | 5 Sling epic | sections457 | Beadweaver: Open Dispatch | command palette, row picked | yes |
+| 25 | 5 Sling epic | sections457 | Dependencies tab | the tab button | yes |
+| 26 | 5 Gates | sections457 | Type >Beadweaver: Show Gates | command palette, typed | yes |
+| 27 | 5 Gates | sections457 | Beadweaver: Show Gates | command palette, row picked | yes |
+| 28 | 5 Awareness | sections457 | Type >Beadweaver: Open Dispatch | command palette, typed (was a command run out of sight, bw-baqd) | yes |
+| 29 | 5 Awareness | sections457 | Beadweaver: Open Dispatch | command palette, row picked | yes |
+| 30 | 5 Ask | sections457 | Right-click the asking piece | right-click on its card | yes; the menu is on screen |
+| 31 | 5 Ask | sections457 | Show Session | the card menu's item | yes |
+| 32 | 5 Ask | sections457 | Type the answer | keys typed into the session's terminal | yes |
+| 33 | 5 Ask | sections457 | Close the panel | the panel's close control (Ctrl+J); VS Code's command, not Beadweaver's | yes |
+| 34 | 6 Steering | sections457 | Right-click piece 1 | right-click on its card | yes; the menu is on screen (`docs/demos/bw-baqd/`) |
+| 35 | 6 Steering | sections457 | Merge… | the card menu's item (was a command run with a ring on the card, bw-baqd) | yes |
+| 36 | 7 Decision | sections457 | Merge | the decision screen's button | yes |
+
+How it is kept true:
+
+- `pointer-targets.js directCommandActions` fails `pointer-targets.test.js` for a take line that logs a user action
+  (`clicks.around/typed/landed`) and runs an `executeCommand('beadweaver.…')` in the same line. Palette rows and the VS Code
+  commands above run `workbench.*` and `markdown.*` commands, which a button or key also runs.
+- `assemble.js actionsOutOfView` (called by `assemble()` before the film is cut): at each logged action's time the follow
+  camera's view must contain the action's target. An action out of view stops the assembly, named. An action in footage the film
+  cuts is logged as "setup, not filmed" (the take's `// setup:` lines are not entries at all). `assemble.test.js` covers both.
+- Row 14 scrolls the Dependencies graph across to the README card first (the end of the chain sits off to the right), as a user would;
+  `contextMenu.ts rightClickPick` right-clicks again, once, when the page was swapped out under the first right-click (no menu, or the
+  webview's own Cut/Copy/Paste menu), and fails if the item is still not shown.
+- State's footage no longer waits for the bead panel's paint (`PAINT_MARKS` is empty): it opens on the Dispatch panel, whole window,
+  and the camera frames the fields once the take logs `State: bead panel`.

@@ -45,10 +45,11 @@ const README_BEAD = `${EPIC_ID}.8`;
 /**
  * The pointer entries explainerSections23.demo.ts logs, in order (bw-ccnp: every visible action has a target; the list is
  * pointer-targets.js's): the request typed; the four answers clicked; the spec's preview opened; the user's line typed and
- * saved; `/plan-epic` and `yes` typed; the README piece's bead panel opening; Open Dispatch (typed into the palette, then
- * its row picked) and its Dependencies tab.
+ * saved; `/plan-epic` and `yes` typed; the README piece's bead panel opened as a user opens it (bw-baqd): Open Dispatch
+ * (typed into the palette, then its row picked), its Dependencies tab, a right-click on the piece's card and Open Bead
+ * picked from its menu; then Open Dispatch and its Dependencies tab again for the graph beat.
  */
-const SCRIPTED_CLICKS = 14;
+const SCRIPTED_CLICKS = 18;
 
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts: the take waits for each before its step, so the screen

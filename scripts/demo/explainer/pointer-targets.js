@@ -31,6 +31,19 @@ function visibleActions(source) {
   });
 }
 
+/**
+ * The lines of `source` that log a user action whose callback runs a Beadweaver command directly (bw-baqd): a `clicks.*` call
+ * on a line with `executeCommand('beadweaver.`. A user does not run `beadweaver.*` commands out of sight: they use a control
+ * (a menu item, a button, the command palette). The palette's own accept line runs a `workbench.action.*` command, not one of ours.
+ */
+function directCommandActions(source) {
+  return source.split('\n').flatMap((text, i) => {
+    const t = text.trim();
+    if (t.startsWith('//') || t.startsWith('*')) return [];
+    return LOGGED.test(t) && /executeCommand\(\s*['"`]beadweaver\./.test(t) ? [{ line: i + 1, text: t }] : [];
+  });
+}
+
 /** The visible actions of `source` that do not go through ClickLog. */
 function unloggedActions(source) {
   return visibleActions(source).filter((a) => !LOGGED.test(a.text));
@@ -72,4 +85,4 @@ function assertNoHiddenChrome(clicks) {
   if (bad.length) throw new Error(`the take's pointer log names hidden chrome (window title or status bar): ${bad.map((c) => c.label).join(', ')}`);
 }
 
-module.exports = { SCENARIOS, HARNESS_ONLY, visibleActions, unloggedActions, sidebarTargets, closesSidebar, assertNoSidebarClicks, HIDDEN_CHROME, assertNoHiddenChrome };
+module.exports = { SCENARIOS, HARNESS_ONLY, visibleActions, unloggedActions, directCommandActions, sidebarTargets, closesSidebar, assertNoSidebarClicks, HIDDEN_CHROME, assertNoHiddenChrome };

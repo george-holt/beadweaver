@@ -700,10 +700,12 @@ test('on "This is State" the bead panel is framed on its Description and Accepta
   // Description and Acceptance criteria, then Design and Notes below, shares of the window.
   const regions = { state: { left: 0.04, top: 0.32, right: 0.46, bottom: 0.62 } };
   const aboveState = 0.3; // the Size dropdown's bottom edge, the last of the judgment row
-  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, regions } });
+  // The user opens the panel on screen (bw-baqd): the camera shows the whole window until the take logs the panel's paint, then frames the fields.
+  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, regions, paints: [{ label: a.STATE_PAINT, t: MARKS_23.state + 1 }] } });
   const seg = p.segments.find((s) => s.take === 'sections23' && s.beat === 11);
   assert.ok(seg.strip === 'strip-0-1', 'the State beat');
-  for (const t of [0, seg.duration / 2, seg.duration]) {
+  assert.ok(stateAt(seg.camera, 0).z < 1.5, 'the whole window while the user opens the panel');
+  for (const t of [seg.duration / 2, seg.duration]) {
     const k = stateAt(seg.camera, t * (seg.speed > 1 ? seg.speed : 1));
     const [w, h] = [canvas.width / k.z, canvas.height / k.z];
     const view = { left: (k.cx - w / 2) / take.width, right: (k.cx + w / 2) / take.width, top: (k.cy - h / 2) / take.height, bottom: (k.cy + h / 2) / take.height };
@@ -923,8 +925,11 @@ const beatShowing = (take, mark) => a.BEAT_SOURCES.findIndex((parts) => parts.so
 test('paintCuts holds a beat until its page has painted: the footage from the mark to the paint is cut', () => {
   // Sling epic opens on the Dependencies graph, at the user's right-click, so a Start preview paint cuts nothing from its beat (bw-ddse).
   assert.strictEqual(a.PAINT_MARKS.sling, undefined, 'the sling beat opens on no paint');
-  const paints = [{ label: a.PAINT_MARKS.state, t: 55.7 }, { label: 'Sling epic: Start preview', t: 1.5 }];
-  assert.deepStrictEqual(a.paintCuts(paints, { state: 54, sling: 0 }), { state: [[0, 1.7]] });
+  // State opens on the Dispatch panel, where the user right-clicks the card, so nothing before the bead panel's paint is cut (bw-baqd).
+  assert.strictEqual(a.PAINT_MARKS.state, undefined, 'the state beat opens on no paint');
+  const paints = [{ label: a.STATE_PAINT, t: 55.7 }, { label: 'Sling epic: Start preview', t: 1.5 }];
+  assert.deepStrictEqual(a.paintCuts(paints, { state: 54, sling: 0 }), {}, 'nothing is cut: the opening of the bead panel is filmed');
+  assert.deepStrictEqual(a.paintCuts(paints, { state: 54 }, { state: a.STATE_PAINT }), { state: [[0, 1.7]] }, 'the cut itself still works for a mark that wants it');
   assert.deepStrictEqual(a.paintCuts([], { state: 54, sling: 0 }), {}, 'no paint logged, nothing cut');
   assert.deepStrictEqual(a.paintCuts(paints, { state: 56, sling: 0 }).state, undefined, 'a paint before its mark cuts nothing');
   assert.deepStrictEqual(a.mergeCuts({ sling: [[3, 21]], ask: [[1, 2]] }, { sling: [[0, 1.5]] }), { sling: [[3, 21], [0, 1.5]], ask: [[1, 2]] });
@@ -934,7 +939,7 @@ test('paintCuts holds a beat until its page has painted: the footage from the ma
 test('State, Sling epic and the decision screen: the segments start at or after the paint mark, and end before the Dispatch flash', () => {
   const marks = { ...MARKS_23 };
   const m457 = { ...MARKS_457, close: 120 };
-  const paints23 = [{ label: a.PAINT_MARKS.state, t: marks.state + 1.7 }];
+  const paints23 = [{ label: a.STATE_PAINT, t: marks.state + 1.7 }];
   const paints457 = [{ label: a.END_PAINTS.decide, t: m457.decide + 12 }];
   const cuts23 = a.paintCuts(paints23, marks);
   const cuts457 = a.paintCuts(paints457, m457);
@@ -944,7 +949,7 @@ test('State, Sling epic and the decision screen: the segments start at or after 
     sections457: { ...TAKES.sections457, marks: m457, cuts: cuts457, ends: a.endCaps(paints457) },
   });
   const first = (n) => p.segments.find((s) => s.beat === n && s.take);
-  assert.ok(first(beatShowing('sections23', 'state')).from >= marks.state + 1.7, 'the bead panel is filled when the cut lands');
+  assert.strictEqual(first(beatShowing('sections23', 'state')).from, marks.state, 'the State footage starts at its mark: the user opens the bead panel on screen (bw-baqd)');
   assert.strictEqual(first(beatShowing('sections457', 'sling')).from, m457.sling, 'the launch beat\'s footage starts at the right-click\'s mark, not at the preview\'s paint (bw-ddse)');
   const decide = p.segments.filter((s) => s.beat === beatShowing('sections457', 'decide') && s.take);
   assert.ok(decide.every((s) => s.to <= m457.decide + 12 + a.END_GRACE + 1e-6), 'the decision beat stops before the Dispatch panel flashes');
@@ -1172,4 +1177,24 @@ test("the ask beat's frames: the whole width for the card, the menu and the pick
   const b = beatOf(17);
   const t = wordTimes(b.text, b.duration);
   assert.ok(cueAt(t, CUES.ask.arrives) < cueAt(t, part.frames[1].on), 'the pick ("they come to you") comes before the camera goes to the terminal');
+});
+
+test("every logged user action is in the camera's view at its film time; one out of view is reported by name (bw-baqd)", () => {
+  const view = a.viewOf(true);
+  const canvas = a.canvasOf(3840, 1776, view.width / view.height);
+  const sizes = { t: { width: 3840, height: 1776 } };
+  const centred = { z: 2, cx: canvas.width / 2, cy: canvas.height / 2 };
+  const seg = { take: 't', from: 0, to: 10, strip: true, camera: [{ t: 0, ...centred }, { t: 10, ...centred }] };
+  const rectAt = (x, y) => ({ x, y, width: 100, height: 40 });
+  // The view at 2x shows the middle half of the canvas: the recording's centre is in it, its top-left corner is not.
+  const inView = { t: 3, label: 'Merge… bw-x', rect: rectAt(3840 / 2 - 50, 1776 / 2 - 20) };
+  const outOfView = { t: 5, label: 'Show Session bw-x', rect: rectAt(10, 10) };
+  const cut = { t: 50, label: 'Open Dispatch (setup)', rect: rectAt(1900, 900) };
+  const r = a.actionsOutOfView({ plan: { segments: [seg] }, takes: { t: { targets: [inView, outOfView, cut] } }, sizes });
+  assert.deepStrictEqual(r.out.map((x) => x.label), ['Show Session bw-x']);
+  assert.deepStrictEqual(r.unfilmed.map((x) => x.label), ['Open Dispatch (setup)']);
+  assert.throws(() => a.assertActionsInView({ plan: { segments: [seg] }, takes: { t: { targets: [outOfView] } }, sizes }), /Show Session bw-x/);
+  assert.deepStrictEqual(a.assertActionsInView({ plan: { segments: [seg] }, takes: { t: { targets: [inView] } }, sizes }), { unfilmed: [] });
+  const whole = { ...seg, camera: undefined };
+  assert.deepStrictEqual(a.actionsOutOfView({ plan: { segments: [whole] }, takes: { t: { targets: [outOfView] } }, sizes }).out, [], 'a segment with no follow camera shows the whole recording');
 });
