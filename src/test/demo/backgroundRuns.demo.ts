@@ -82,7 +82,7 @@ suite('bw-caxn: Background Runs pane', function () {
     assert.match(text, /npm run test:integration · running 3m/);
     assert.match(text, /Merge rerun · demo-cccc[\s\S]*waiting/);
     await shot('01-running-and-waiting');
-    steps.push({ title: 'Running and queued runs', shot: '01-running-and-waiting', note: 'A shadow run (3m) and a post-merge validation (1m) hold the two slots; the merge queue\'s rerun waits behind them.' });
+    steps.push({ title: 'Running and queued runs', shot: '01-running-and-waiting', note: 'A shadow run of 3m and a post-merge validation of 1m hold the two slots; the merge queue\'s rerun waits behind them.' });
   });
 
   test('a finished red run stays listed and names each failing test', async function () {
