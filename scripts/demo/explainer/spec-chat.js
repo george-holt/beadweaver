@@ -14,10 +14,12 @@
  *   2-7  the agent's two clarifying questions, each answered with one click: 2 asks the first, 3 answers it (Command line),
  *      4 asks the second, 5, 6 and 7 tick Greet by name, Choose a language and Say goodbye (Remember returning visitors stays unticked)
  *   8  the agent writes docs/spec.md (spec.js SPEC), which the take then opens in the editor
- *   9  types `/plan-epic from docs/spec.md` and prints the plan, planned from the spec as it is now -- so it carries the line
- *      the user added -- ending on the one question (plan-epic.md:206-211)
+ *   9  types `/plan-epic from docs/spec.md` and sends nothing yet: the command sits at the prompt, so the take can hold on it
+ *      while the viewer reads it (bw-zpxm)
+ *   10 sends it and prints the plan, planned from the spec as it is now -- so it carries the line the user added -- ending
+ *      on the one question (plan-epic.md:206-211)
  *
- * Only a `yes` after stage 9 creates anything (plan-epic.md:213): the epic and its eight pieces, then the ids read back.
+ * Only a `yes` after stage 10 creates anything (plan-epic.md:213): the epic and its eight pieces, then the ids read back.
  * Any other answer creates nothing. The process then stays at its prompt, as a session would, until stdin closes.
  */
 
@@ -30,8 +32,8 @@ const PROMPT = '❯ ';
 const PLAN_COMMAND = '/plan-epic from docs/spec.md';
 const SPEC_FILE = path.join('docs', 'spec.md');
 /** The number of the last stage, and what each is (the header comment's list, one number per click the take logs). */
-const LAST_STAGE = 9;
-const STAGE = { request: 1, askPlatform: 2, answerPlatform: 3, askFeatures: 4, answerGreet: 5, answerLanguage: 6, answerGoodbye: 7, writeSpec: 8, plan: 9 };
+const LAST_STAGE = 10;
+const STAGE = { request: 1, askPlatform: 2, answerPlatform: 3, askFeatures: 4, answerGreet: 5, answerLanguage: 6, answerGoodbye: 7, writeSpec: 8, command: 9, plan: 10 };
 
 const crlf = (text) => text.replace(/\r?\n/g, '\r\n');
 /**
@@ -113,7 +115,8 @@ function run(dir, { input = process.stdin, output = process.stdout, stageFile, t
     },
     async 9() {
       await typeOut(PLAN_COMMAND);
-      await sleep(pauseMs / 2);
+    },
+    async 10() {
       write('\n');
       const text = fs.readFileSync(path.join(dir, SPEC_FILE), 'utf8');
       if (!text.includes(spec.README_LINE)) {

@@ -31,7 +31,7 @@ const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
 const { FRAME, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
-const { viewerMinimum, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
+const { viewerMinimum, countWords, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const DEMO_DIR = path.join(ROOT, 'docs', 'demos', 'explainer');
@@ -298,6 +298,9 @@ const STRIP_STATE = [0, 1];
 
 /** The Now board framed on the piece's card, while it is Verifying and Ready to merge (the Steering beat's first two parts). */
 const VERIFY_BOARD = { z: 1.4, x: 0.42, y: 0.36 };
+/** The plan's one question as /plan-epic prints it, and the words from which it fills the frame with the typed yes (bw-zpxm). */
+const PLAN_QUESTION = 'Create the epic and these 8 beads? (yes / no)';
+const PLAN_QUESTION_ON = 'Nothing starts until you say yes';
 /** The verify timelapse's length in seconds: the take's wait sped up to fit, a shorter one held on its last frame to the minimum. */
 const TIMELAPSE = { min: 6, max: 8 };
 
@@ -361,16 +364,20 @@ const BEAT_PARTS = [
   [{ take: 'sections23', mark: 'spec', frames: [{ z: 1, x: 0.5, y: 0.5 }, { on: 'The agent writes down', z: 1.6, x: 0.69, y: 0.31 }, { on: 'and what', z: 1.6, x: 0.69, y: 0.5 }] }],
   // The user's line typed into the spec, and the preview beside it picking it up on save.
   [{ take: 'sections23', mark: 'review', frames: [{ z: 1.6, x: 0.62, y: 0.55 }] }],
-  // The user asking for the plan (/plan-epic typed at the prompt), the plan as it prints, the README piece the user's
-  // line became, then the yes and the epic created.
+  // The user asking for the plan (/plan-epic typed at the prompt, and held there), the plan as it prints, the README piece
+  // the user's line became, then the question and the yes (bw-zpxm). The prompt line (PLAN_PROMPT) is large and in frame
+  // from the beat's start until the plan prints on "an epic, broken into eight pieces" (the take holds the command until
+  // then); the question and the typed yes (PLAN_QUESTION) fill the frame from "Nothing starts until you say yes", and the
+  // beat lasts as long as the question's viewer minimum needs (`holdAfter`).
   [{
     take: 'sections23',
     mark: 'plan',
+    holdAfter: { on: PLAN_QUESTION_ON, screen: PLAN_QUESTION },
     frames: [
-      { z: 1.6, x: 0.4, y: 0.55 },
+      { z: 2, x: 0.25, y: 0.6 }, // the prompt line, typed at 0.65 down the window, and the line above it
       { on: 'an epic, broken into eight pieces', z: 1, x: 0.5, y: 0.5 }, // the whole width: every line from its first character (bw-gkpj)
       { on: 'the line you just added', z: 1.6, x: 0.45, y: 0.75 },
-      { on: 'Nothing starts until you say yes', z: 1.4, x: 0.5, y: 0.8 },
+      { on: PLAN_QUESTION_ON, z: 2, x: 0.25, y: 0.75 }, // the question and the yes under it, at the window's bottom
     ],
   }],
   // The bead panel framed on its Description and Acceptance criteria alone, as the take measured them (`region` 'state',
@@ -516,9 +523,21 @@ function footageHolds(beats) {
     const marked = markedParts(parts);
     if (!marked.length) return;
     const before = beforeMark(parts, b);
-    for (const part of marked) (holds[part.take] ??= {})[part.mark] = Math.round(((b.duration + tailAfter(beats, i) - before) / marked.length) * 1000) / 1000;
+    for (const part of marked) {
+      const need = Math.max(b.duration + tailAfter(beats, i), part.holdAfter ? holdAfterEnd(part.holdAfter, b) : 0);
+      (holds[part.take] ??= {})[part.mark] = Math.round(((need - before) / marked.length) * 1000) / 1000;
+    }
   });
   return holds;
+}
+
+/**
+ * Where in beat `b`, in seconds, a part's `holdAfter` ends: the screen it names (`screen`, a line of text on it) stays up for
+ * its viewer minimum from the words `on` (bw-zpxm), so the beat lasts to there if its narration ends sooner.
+ */
+function holdAfterEnd({ on, screen }, b) {
+  const { wordTimes, cueAt } = require('./cues');
+  return cueAt(wordTimes(b.text, b.duration), on) + viewerMinimum({ words: countWords(screen), elements: 1 });
 }
 
 /**
@@ -770,6 +789,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
         }
         if (!(to > from)) throw new Error(`${p.take}: beat ${p.mark ?? b.index} has no footage (${from}s to ${to}s)`);
         viewer = viewerMinimum(takeCounts(source.targets, from, to));
+        // A screen held for its viewer minimum from its words (`holdAfter`, bw-zpxm): the part lasts at least until then.
+        if (p.holdAfter) viewer = Math.max(viewer, holdAfterEnd(p.holdAfter, b) - elapsed);
         footage = to - from;
         // The timelapse fits TIMELAPSE.min to .max seconds: a longer wait played faster, a shorter one held on its last frame.
         if (p.timelapse) {
@@ -1334,4 +1355,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

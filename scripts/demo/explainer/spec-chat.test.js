@@ -74,8 +74,8 @@ test('the request is typed wrapped at a word, each line inside the film\'s frame
 });
 
 test('the stages are one click each: the request; ask, answer, ask, tick, tick, tick; the spec; the plan', () => {
-  assert.deepStrictEqual(Object.values(chat.STAGE), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assert.strictEqual(chat.LAST_STAGE, 9);
+  assert.deepStrictEqual(Object.values(chat.STAGE), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.strictEqual(chat.LAST_STAGE, 10);
 });
 
 test('stage 1 types the request in full; each question is asked, then its answers ticked one at a time; stage 7 writes docs/spec.md (AC2)', async () => {
@@ -111,6 +111,20 @@ test('stage 1 types the request in full; each question is asked, then its answer
     s.say(STAGE.writeSpec);
     await s.seen('Wrote');
     assert.strictEqual(fs.readFileSync(path.join(s.dir, 'docs', 'spec.md'), 'utf8'), spec.SPEC);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('the command is typed at the prompt and the plan waits for the next stage, so the take can hold on the command (bw-zpxm)', async () => {
+  const s = session();
+  try {
+    s.say(STAGE.writeSpec);
+    await s.seen('Wrote');
+    s.say(STAGE.command);
+    await s.seen(chat.PLAN_COMMAND);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!s.screen().includes('● Plan'), 'nothing printed until the plan stage');
   } finally {
     await s.stop();
   }

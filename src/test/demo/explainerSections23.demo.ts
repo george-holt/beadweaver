@@ -55,7 +55,7 @@ const spec = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', '
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { STAGE, PLAN_COMMAND } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'spec-chat.js')) as {
-  STAGE: Record<'request' | 'askPlatform' | 'answerPlatform' | 'askFeatures' | 'answerGreet' | 'answerLanguage' | 'answerGoodbye' | 'writeSpec' | 'plan', number>;
+  STAGE: Record<'request' | 'askPlatform' | 'answerPlatform' | 'askFeatures' | 'answerGreet' | 'answerLanguage' | 'answerGoodbye' | 'writeSpec' | 'command' | 'plan', number>;
   PLAN_COMMAND: string;
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -318,13 +318,18 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await b.held(HOLDS.review);
 
     // --- The plan: back in the session (the editor groups closed, so it has the width); /plan-epic from the spec; piece 8,
-    // the line just added, highlighted; then yes on "Nothing starts until you say yes".
+    // the line just added, highlighted; then yes on "until you say yes", the question in frame since "Nothing starts".
     clicks.mark('plan');
     b = beat('plan');
     await b.cue('plan');
     for (const group of vscode.window.tabGroups.all.filter((g) => g.viewColumn !== vscode.ViewColumn.One)) await vscode.window.tabGroups.close(group);
     chat.show();
-    await clicks.typed({ page: xterm }, PLAN_COMMAND, () => stage(STAGE.plan));
+    // The command typed and held at the prompt (bw-zpxm): the viewer sees the user ask for the plan; the plan prints on
+    // "an epic, broken into eight pieces", not the moment the command is typed.
+    await clicks.typed({ page: xterm }, PLAN_COMMAND, () => stage(STAGE.command));
+    await shown(PLAN_COMMAND);
+    await b.cue('print');
+    stage(STAGE.plan);
     screen = await shown('(yes / no)');
     evidence.plan = screen;
     const flat = screen.replace(/ /g, ' ');

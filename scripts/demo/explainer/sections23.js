@@ -76,9 +76,10 @@ const CUES = {
     save: 'so you can just edit it', // saved: the preview updates
   },
   plan: {
-    plan: 'turns the spec into a plan', // /plan-epic typed, the plan prints
+    plan: 'turns the spec into a plan', // /plan-epic typed, and held at the prompt
+    print: 'an epic, broken into eight pieces', // the plan prints (bw-zpxm: the command is held until here)
     line: 'the line you just added', // the README piece highlighted
-    yes: 'Nothing starts until you say yes', // `yes`: the epic and its pieces created
+    yes: 'until you say yes', // `yes` typed, once the question has been in frame for a moment (bw-zpxm)
   },
   state: {
     bead: 'This is State', // the README piece's bead panel: its criteria

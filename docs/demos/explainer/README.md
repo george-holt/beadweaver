@@ -403,3 +403,32 @@ bead panel, as above) before the fourth run passed it; the sections 4-5-7 take t
 Known, for the judge of AC1: Intent and Dispatch shots show a thin white menu bar (File, Edit, Selection...) under the strip (frames
 03, 08, 12). It is not a window title and was not in the review's list. The Dispatch shots (06, 08, 12) also crop the right edge of
 the board (the Week meter, the Done column), which the review's "left side" point does not cover.
+
+## The film's rule: the user acts through a control they have, in frame (epic bw-eayu)
+
+Every action the user takes in the film is done through a control a user has, and that control is in frame while it happens: a
+command is typed at a prompt that is visible and large enough to read, a question is answered by the typed answer on screen, a
+button is clicked with the pointer on it. A step is never performed off screen or by the film's own machinery, and a shot never
+cuts to the result before the viewer has seen the action. Each sibling bead of the epic applies it to one beat.
+
+### The plan beat (bw-zpxm, from the review of take 19)
+
+In take 19 the viewer did not see the user ask for the plan or approve it: `/plan-epic from docs/spec.md` was typed small at the
+left edge and the plan printed within a second; the question "Create the epic and these 8 beads? (yes / no)" was one small line in
+a full-width shot, the `yes` framed only at the very end. Now:
+
+- **The command is held at the prompt.** `spec-chat.js` has a stage of its own for typing the command (`STAGE.command`, 9) and one
+  for printing the plan (`STAGE.plan`, 10). The take types the command on "turns the spec into a plan" and prints the plan on
+  "an epic, broken into eight pieces" (`CUES.plan.print`), so the film shows the command typed and then sitting at the prompt.
+- **The prompt line is large and in frame** (`BEAT_PARTS`, the plan beat's first frame, z 2 from the window's left edge) until the
+  camera goes whole width as the plan prints. `assemble.test.js` samples the camera for the prompt's region over that time.
+- **The question and the typed `yes` fill the frame** (z 2, the window's bottom-left) from "Nothing starts until you say yes" until
+  the epic is created, for at least the question's viewer minimum (`holdAfter` on that part: 9 words and 1 element = 3.37 s). The
+  `yes` is typed on "until you say yes", a moment after the question is in frame. The beat runs about a second past its narration
+  for this, and `footageHolds` films the take that long, so no frame is frozen.
+- Kept: the whole-width plan on "an epic, broken into eight pieces", the README piece on "the line you just added", and the rule
+  that no shot cuts the window's left edge (`leftEdgeView`, bw-gkpj).
+
+The two frames in `docs/demos/bw-zpxm/` are crops of take 19's own recording (`typed-command.png`: the first frame's view of the
+command at the prompt; `question-and-yes.png`: the question frame's view with `yes` typed and the epic created). Take 19 predates
+the held command, so its footage has the command on screen for under a second; a fresh take (bw-txry) films the hold.

@@ -258,7 +258,8 @@ test('the takes are filmed to the narration: each beat held for its clip and the
   // The Intent beat shows two marks (the request, then the questions), each held for half of the beat.
   const intent = Math.round(((17.985 + tail(7)) / 2) * 1000) / 1000;
   assert.ok(near(holds.sections23.request, intent) && near(holds.sections23.questions, intent), `request ${holds.sections23.request}, questions ${holds.sections23.questions}`);
-  assert.ok(near(holds.sections23.plan, 15.86 + tail(10)), `plan ${holds.sections23.plan}`);
+  // The plan beat is held past its narration while the question stays up for its viewer minimum (bw-zpxm).
+  assert.ok(holds.sections23.plan >= 15.86 + tail(10), `plan ${holds.sections23.plan}`);
   assert.ok(near(holds.sections23.state, 15.715 + tail(11)), `state ${holds.sections23.state}`);
   assert.ok(near(holds.sections23.graph, 11.985 + tail(12)), `graph ${holds.sections23.graph}`);
   assert.ok(near(holds.sections457.sling, 21.09 + tail(13)), `sling ${holds.sections457.sling}`);
@@ -427,7 +428,9 @@ test('the tail after a beat depends on the cut: short inside a section, a breath
   const p = plan();
   p.clips.slice(0, -1).forEach((c, i) => {
     const gap = p.clips[i + 1].start - (c.start + c.duration);
-    assert.ok(near(gap, a.tailAfter(bs, i)) || (i === 4 && near(gap, a.REROLL_HOLD)), `beat ${i + 1}: gap ${gap} for a ${kinds[i]} cut ${JSON.stringify(p.segments.filter((s) => s.beat === i + 1).map((s) => [s.slide ?? s.take, s.mark, s.start, s.duration, s.viewer, s.hold]))}`);
+    // The plan beat (10) runs on past its tail while its question stays up for its viewer minimum (bw-zpxm).
+    const planEnd = i === 9 ? a.holdAfterEnd(a.BEAT_SOURCES[9][0].holdAfter, bs[9]) - bs[9].duration : 0;
+    assert.ok(near(gap, a.tailAfter(bs, i)) || (i === 4 && near(gap, a.REROLL_HOLD)) || (i === 9 && near(gap, planEnd)), `beat ${i + 1}: gap ${gap} for a ${kinds[i]} cut ${JSON.stringify(p.segments.filter((s) => s.beat === i + 1).map((s) => [s.slide ?? s.take, s.mark, s.start, s.duration, s.viewer, s.hold]))}`);
   });
 });
 
@@ -811,6 +814,64 @@ test('the plan on "an epic, broken into eight pieces" shows every line from its 
   const k = stateAt(seg.camera, (cueAt(wordTimes(b.text, b.duration), 'an epic, broken into eight pieces') - elapsed) * (seg.speed > 1 ? seg.speed : 1));
   assert.ok(k.cx - canvas.width / k.z / 2 <= canvas.left + 1e-6, `the view spans from the take's left edge: ${JSON.stringify(k)}`);
   assert.ok(k.z <= 1.0001, `the whole width: ${k.z}x`);
+});
+
+/** The plan beat's camera: the view (as shares of the take, left/right/top/bottom) at `t` seconds into the beat, and the beat's cue times. */
+function planBeatView() {
+  const { stateAt } = require('./camera');
+  const { wordTimes, cueAt } = require('./cues');
+  const p = plan();
+  const seg = p.segments.find((s) => s.take === 'sections23' && s.beat === 10);
+  const b = beatOf(10);
+  const times = wordTimes(b.text, b.duration);
+  const take = { width: 3840, height: 1776 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  const viewAt = (t) => {
+    const k = stateAt(seg.camera, t);
+    const [w, h] = [canvas.width / k.z, canvas.height / k.z];
+    return { z: k.z, left: (k.cx - w / 2) / take.width, right: (k.cx + w / 2) / take.width, top: (k.cy - h / 2) / take.height, bottom: (k.cy + h / 2) / take.height };
+  };
+  return { seg, viewAt, cue: (phrase) => cueAt(times, phrase), glide: 0.8 };
+}
+const inView = (v, r) => v.left <= r.left + 1e-6 && v.right >= r.right - 1e-6 && v.top <= r.top + 1e-6 && v.bottom >= r.bottom - 1e-6;
+
+test('while /plan-epic is typed the prompt line is in frame, large, from the beat\'s start until the plan prints (bw-zpxm)', () => {
+  const { viewAt, cue, glide } = planBeatView();
+  const print = cue('an epic, broken into eight pieces');
+  // As the take draws it: the prompt at about 0.65 down the window, the command from its left edge to about a fifth across.
+  const prompt = { left: 0.0225, right: 0.22, top: 0.62, bottom: 0.68 };
+  for (let t = 0; t <= print; t += 0.1) {
+    const v = viewAt(t);
+    assert.ok(inView(v, prompt),`the prompt line is in frame ${t.toFixed(1)}s in: ${JSON.stringify(v)}`);
+    if (t <= print - glide) assert.ok(v.z >= 1.6, `and large enough to read (${v.z}x) at ${t.toFixed(1)}s`);
+  }
+  // The take holds the command at the prompt until then: the plan prints on its own cue, after the command is typed.
+  const { CUES } = require('./sections23');
+  assert.strictEqual(CUES.plan.print, 'an epic, broken into eight pieces', 'the take prints the plan where the film goes wide');
+  assert.ok(cue(CUES.plan.plan) < print - 1, `the command is typed (${cue(CUES.plan.plan).toFixed(1)}s) well before the plan prints (${print.toFixed(1)}s)`);
+});
+
+test("the plan's question and the typed yes fill the frame from \"Nothing starts until you say yes\" for the question's viewer minimum (bw-zpxm)", () => {
+  const { viewerMinimum } = require('./pacing');
+  const { seg, viewAt, cue } = planBeatView();
+  const on = cue('Nothing starts until you say yes');
+  const minimum = viewerMinimum({ words: require('./pacing').countWords('Create the epic and these 8 beads? (yes / no)'), elements: 1 });
+  assert.ok(seg.duration - on + 1e-6 >= minimum, `the question stays up ${(seg.duration - on).toFixed(2)}s from its words, the viewer minimum is ${minimum}s`);
+  // The question, the yes under it and the epic's read-back, at the bottom of the window as the take draws them.
+  const question = { left: 0.02, right: 0.22, top: 0.89, bottom: 0.97 };
+  for (let t = on; t <= seg.duration; t += 0.1) {
+    const v = viewAt(t);
+    assert.ok(inView(v, question),`the question is in frame ${(t - on).toFixed(1)}s after its words: ${JSON.stringify(v)}`);
+    assert.ok(v.z >= 1.6, `and large: ${v.z}x`);
+  }
+  assert.strictEqual(a.BEAT_SOURCES[9][0].holdAfter.on, 'Nothing starts until you say yes', 'the hold is named on those words');
+});
+
+test('the plan beat\'s footage is filmed long enough for the question to be held: no frozen frame (bw-zpxm)', () => {
+  const filmed = plan({ ...TAKES, sections23: { duration: 1e9, cursor: true } });
+  const seg = filmed.segments.find((s) => s.take === 'sections23' && s.beat === 10);
+  assert.ok(seg.hold < 1e-6, `the plan beat holds ${seg.hold}s of frozen frame`);
+  assert.ok(near(a.footageHolds(beats()).sections23.plan, seg.duration), 'filmed for as long as the film shows it');
 });
 
 test('a mark left with no footage by its cut runs on into the footage after it, rather than freezing', () => {

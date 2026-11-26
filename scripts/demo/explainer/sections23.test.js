@@ -128,7 +128,11 @@ test('the take empties the store and has no spec: the session writes the spec an
 });
 
 test('the plan beat: /plan-epic, the README piece highlighted, then yes, all in the one beat; no hold on the Blocks lines', () => {
-  assert.deepStrictEqual(Object.keys(s.CUES.plan), ['plan', 'line', 'yes']);
+  const { cueAt } = require('./cues');
+  assert.deepStrictEqual(Object.keys(s.CUES.plan), ['plan', 'print', 'line', 'yes']);
+  const cues = s.beatCues().plan;
+  const at = (k) => cueAt(cues, s.CUES.plan[k]);
+  assert.ok(at('plan') < at('print') && at('print') < at('line') && at('line') < at('yes'), 'in the order the narration says them (bw-zpxm)');
   assert.ok(!('blocks' in s.CUES), 'the Dependencies graph shows what waits on what');
 });
 
