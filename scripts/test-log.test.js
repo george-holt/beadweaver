@@ -511,6 +511,31 @@ test('the script tier reporter records each failure\'s message and stack', () =>
   }
 });
 
+// bw-xfat AC1: a failing test marked todo (a known gap) is recorded under knownGaps, not as a failure.
+test('the script tier reporter records a failing todo test as a known gap, not in failingTests', () => {
+  const { pathToFileURL } = require('node:url');
+  const dir = makeRepo();
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'gap.test.js'),
+      "const t = require('node:test');\nt('fine', () => {});\nt('acknowledged gap', { todo: true }, () => { throw new Error('gap boom'); });\nt('real failure', () => { throw new Error('real boom'); });\n",
+    );
+    const reporter = pathToFileURL(path.join(__dirname, 'test-run-log-reporter.js')).href;
+    const env = { ...process.env, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'fixture', BW_QUARANTINE_FILE: path.join(dir, 'no-quarantine.json') };
+    for (const k of ['BW_TEST_LOG_DISABLE', 'BW_RUN_SOURCE', 'BW_RUN_BEADS', 'BW_EXPECT_RED', 'NODE_TEST_CONTEXT', 'BW_RUN_RESULT_FILE']) delete env[k];
+    require('node:child_process').spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', 'gap.test.js'], { cwd: dir, env, encoding: 'utf8' });
+    const line = JSON.parse(fs.readFileSync(path.join(dir, 'test-results', 'runs.jsonl'), 'utf8').trim());
+    assert.strictEqual(line.failingTests.length, 1, JSON.stringify(line.failingTests));
+    assert.match(line.failingTests[0], /real failure/);
+    assert.strictEqual(line.failed, 1);
+    assert.strictEqual(line.failures.length, 1);
+    assert.strictEqual(line.knownGaps.length, 1, JSON.stringify(line.knownGaps));
+    assert.match(line.knownGaps[0], /acknowledged gap/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('appendRun passes perFile through to the line', () => {
   const dir = makeRepo();
   try {

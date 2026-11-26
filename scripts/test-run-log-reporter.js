@@ -18,11 +18,18 @@ module.exports = async function* testRunLogReporter(source) {
   const handle = beginRun({ tier: process.env.BW_RUN_LOG_TIER || 'script' });
   const failingTests = [];
   const failures = [];
+  const knownGaps = [];
   const perFile = perFileTally();
   for await (const event of source) {
     if (event.type === 'test:fail') {
       const file = event.data.file ? path.relative(process.cwd(), event.data.file) : undefined;
       const title = file ? `${event.data.name} (${file})` : event.data.name;
+      // bw-xfat: a failing test marked `todo` is an acknowledged gap: node does not fail the run for it, so the
+      // record keeps it visible under knownGaps instead of counting it failed or naming it in failingTests.
+      if (event.data.todo) {
+        knownGaps.push(title);
+        continue;
+      }
       failingTests.push(title);
       // bw-xscq: node:test wraps what the test threw in an ERR_TEST_FAILURE whose `cause` is the original.
       const error = event.data.details?.error;
@@ -37,10 +44,12 @@ module.exports = async function* testRunLogReporter(source) {
           tier: process.env.BW_RUN_LOG_TIER || 'script',
           command: process.env.BW_RUN_LOG_COMMAND || 'npm run test:scripts',
           passed: event.data.counts.passed,
-          failed: event.data.counts.failed,
+          // The summary's failed count includes a failing todo test; the todo ones are knownGaps, so they come off it.
+          failed: Math.max(failingTests.length, event.data.counts.failed - knownGaps.length),
           skipped: event.data.counts.skipped,
           failingTests,
           failures,
+          knownGaps,
           durationMs: Date.now() - start,
           perFile: perFile.list(),
           // bw-ctas: the key scripts/run-script-tests.js looked the pass cache up with.

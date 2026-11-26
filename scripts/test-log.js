@@ -180,6 +180,8 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     skipped: entry.skipped ?? 0,
     failingTests: failing,
     quarantined,
+    // bw-xfat: failing tests marked todo (known gaps): visible, but not failed and not in failingTests. Only present when there are any.
+    ...(entry.knownGaps?.length ? { knownGaps: entry.knownGaps } : {}),
     durationMs: entry.durationMs,
     // bw-hfwc: the run failed before its tests could (an e2e run's VS Code download, package, install or launch).
     ...(entry.setupFailed ? { setupFailed: true } : {}),
