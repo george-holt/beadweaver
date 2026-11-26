@@ -1,6 +1,7 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
-import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
+import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudget';
+import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { gateOverrideOf, META_GATE_OVERRIDE } from '../gates/writePolicy';
 import { CostTimelineResult } from '../dispatch/costTimeline';
@@ -36,6 +37,8 @@ export type BeadPanelState =
       knownLabels?: string[];
       /** The bead's parent, read for the judgments the form shows as inherited (bw-1wr.16); undefined when it has none or the read failed. */
       epic?: Issue;
+      /** `beadweaver.cost.priceMultiplier` (bw-stxq.8), applied to an API-billed bead's figure; 1 (list price) when absent. */
+      priceMultiplier?: number;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
@@ -223,7 +226,7 @@ function aiReviewSection(issue: Issue): string {
  * What a dispatched bead cost (bw-jmqz.3): wall-clock, retries, human interactions, tokens and dollars, each
  * shown only when `billOf` recorded it (human interactions is the exception: always shown, 0 when there were none).
  */
-function billSection(issue: Issue): string {
+function billSection(issue: Issue, priceMultiplier = 1): string {
   const bill = billOf(issue);
   const rows: string[] = [];
   if (bill.wallClockMs !== undefined) {
@@ -235,7 +238,14 @@ function billSection(issue: Issue): string {
   rows.push(`<tr><th>User interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
-    rows.push(`<tr><th>Cost</th><td>${esc(usd(bill.usage.total_cost_usd))}</td></tr>`);
+    if (issue.metadata?.[META_BILLING_MODE] === 'api') {
+      // API billing (bw-stxq.8): the figure is a real charge, at the user's rate.
+      const m = validPriceMultiplier(priceMultiplier);
+      const note = m === 1 ? '' : ` <span class="muted">(list price ${esc(usd(bill.usage.total_cost_usd))} × ${esc(String(m))})</span>`;
+      rows.push(`<tr><th>Charge</th><td>${esc(usd(applyPriceMultiplier(bill.usage.total_cost_usd, m)))}${note}</td></tr>`);
+    } else {
+      rows.push(`<tr><th>Cost</th><td>${esc(usd(bill.usage.total_cost_usd))}</td></tr>`);
+    }
     rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
   }
   return section('Bill', `<table>${rows.join('')}</table>`);
@@ -335,6 +345,7 @@ function bead(
   explanation: ExplanationView | undefined,
   knownLabels: readonly string[],
   epic: Issue | undefined,
+  priceMultiplier?: number,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   const labels = userLabels(issue.labels);
@@ -350,7 +361,7 @@ ${commentsSection(comments)}
 ${handoffSection(issue, resolve)}
 ${verifySection(issue)}
 ${aiReviewSection(issue)}
-${billSection(issue)}
+${billSection(issue, priceMultiplier)}
 ${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${gatesSection(issue)}
 ${otherMetadata(issue)}`;
@@ -376,7 +387,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier)
       : state.kind === 'create'
         ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;

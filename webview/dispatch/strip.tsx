@@ -75,7 +75,7 @@ function App() {
       </div>
     );
   }
-  const { stateBar, text, capacityMeters, capacityWarning } = message.view;
+  const { stateBar, text, capacityMeters, capacityWarning, apiBudget } = message.view;
   // Beyond the open-panel row and the search box, no buttons: a bead starts from its own context menu in Active Beads or
   // All Issues (bw-zqwg).
   return (
@@ -85,7 +85,7 @@ function App() {
       <StateBar segments={stateBar} onPin={() => undefined} onHover={() => undefined} />
       <p class="text">{text}</p>
       {/* The panel ledger row's own meters (bw-hjrn.16): the status bar no longer shows Window/Week. */}
-      <CapacityMeters meters={capacityMeters} />
+      <CapacityMeters meters={capacityMeters} apiBudget={apiBudget} />
       {/* The panel's own low-fuel row (bw-hjrn.9), same words, so a sidebar-only user sees it too. */}
       <CapacityWarningRow warning={capacityWarning} />
       {message.stale !== undefined && (

@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { validPriceMultiplier } from '../dispatch/apiBudget';
 import { logWebviewMessage } from './verbLog';
 import { BackendError, CreateIssueInput, Issue, IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
@@ -183,7 +184,7 @@ export class BeadPanel {
         ]);
         // The parent's judgments, shown as inherited when this bead has none (bw-1wr.16); a failed read shows none.
         const epic = issue.parent ? await backend.show(issue.parent).catch(() => undefined) : undefined;
-        state = { kind: 'bead', issue, comments, dependents, testRuns, knownLabels: known, epic, ...this.why.state(issue) };
+        state = { kind: 'bead', issue, comments, dependents, testRuns, knownLabels: known, epic, priceMultiplier: validPriceMultiplier(vscode.workspace.getConfiguration('beadweaver').get('cost.priceMultiplier')), ...this.why.state(issue) };
         fields = fieldsOf(issue);
       } catch (err) {
         // `show` only ever asks bd for this one id, so a command-failed here means bd could not find

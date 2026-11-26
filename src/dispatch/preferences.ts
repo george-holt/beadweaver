@@ -6,6 +6,7 @@
 
 import { BackendChoice, readBackendSetting } from '../backend/backendSelection';
 import { CapacityReserve, DEFAULT_WEEK_RESERVE_PERCENT, DEFAULT_WINDOW_RESERVE_PERCENT } from './capacityOutlook';
+import { readApiCost } from './apiBudget';
 import { isPlanPool } from './conventions';
 import { DEFAULT_RANK_WEIGHTS, DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs, RANK_WEIGHT_PRESETS, RankPresetName, RankWeights } from './model/dispatch';
 
@@ -104,6 +105,7 @@ export function readPreferences(read: SettingReader): Preferences {
     pools: readPools(read, cap),
     capacityReserve: capacityReserve(read),
     rankWeights: readRankWeights(read),
+    apiCost: readApiCost(read),
   };
 }
 

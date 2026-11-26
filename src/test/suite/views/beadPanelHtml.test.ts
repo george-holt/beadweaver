@@ -228,6 +228,16 @@ suite('renderBeadPanel', () => {
     assert.ok(html.includes('<td>100</td>'), 'tokens (10+20+30+40)');
   });
 
+  test('an API-mode Bill labels the figure as a charge and applies the price multiplier, default 1 (bw-stxq.8)', () => {
+    const api = issue({ metadata: { billing_mode: 'api', dispatch_usage: JSON.stringify({ total_cost_usd: 2, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} }) } });
+    const dflt = renderBeadPanel({ kind: 'bead', issue: api });
+    assert.ok(dflt.includes('<th>Charge</th><td>$2.00</td>') && !dflt.includes('<th>Cost</th>'), 'a charge at list price by default');
+    const scaled = renderBeadPanel({ kind: 'bead', issue: api, priceMultiplier: 0.5 });
+    assert.ok(scaled.includes('<th>Charge</th><td>$1.00'), 'the multiplier is applied');
+    const plan = renderBeadPanel({ kind: 'bead', issue: issue({ metadata: { billing_mode: 'plan', dispatch_usage: JSON.stringify({ total_cost_usd: 2, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} }) } }), priceMultiplier: 0.5 });
+    assert.ok(plan.includes('<th>Cost</th><td>$2.00</td>'), 'a plan bead is untouched');
+  });
+
   test('the beadPanel Bill section with no metadata or notes shows only human interactions, as 0, not undefined', () => {
     const html = render(issue());
     assert.ok(html.includes('Bill') && html.includes('User interactions'));

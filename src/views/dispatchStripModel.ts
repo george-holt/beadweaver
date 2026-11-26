@@ -28,6 +28,8 @@ export interface StripView {
   capacityMeters: DispatchView['capacityMeters'];
   /** The panel's own low-fuel warning (bw-hjrn.9), shown next to the meters in the same words; absent while neither period is running low. */
   capacityWarning?: DispatchView['capacityWarning'];
+  /** API billing only (bw-stxq.8): the budget meter or hint, in place of the meters. */
+  apiBudget?: DispatchView['apiBudget'];
 }
 
 /** Host → strip page. */
@@ -35,7 +37,7 @@ export type StripHostMessage = { type: 'strip'; view: StripView; stale?: string 
 
 /** `now` is injectable for tests; the meters' time-left and projection are read at render time, like the panel's. */
 export function buildStripView(model: DispatchModel, now: number = Date.now(), need: number = activeBeadsNeedsYouCount(model)): StripView {
-  const { stateBar, slots, capacityMeters, capacityWarning } = buildDispatchView(model, undefined, undefined, now);
+  const { stateBar, slots, capacityMeters, capacityWarning, apiBudget } = buildDispatchView(model, undefined, undefined, now);
   const ready = stateBar.find((s) => s.group === 'ready')!.count;
   const current: StripCurrentPhase[] = model.items
     .filter((i) => i.currentPhase !== undefined)
@@ -47,5 +49,6 @@ export function buildStripView(model: DispatchModel, now: number = Date.now(), n
     current,
     capacityMeters,
     ...(capacityWarning ? { capacityWarning } : {}),
+    ...(apiBudget ? { apiBudget } : {}),
   };
 }

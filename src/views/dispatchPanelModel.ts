@@ -21,6 +21,7 @@ import {
   projectedUtilization,
 } from '../dispatch/capacityOutlook';
 import { type CapacityWarning, capacityWarning } from './capacityWarning';
+import type { ApiBudgetView } from '../dispatch/apiBudget';
 import { batchOpens } from '../dispatch/model/graph';
 import { budgetFromWaitReason, poolFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
@@ -424,6 +425,8 @@ export interface DispatchView {
   capacityMeters: MiniMeter[];
   /** The low-fuel warning beside the meters (bw-hjrn.9; `needsYouModel.ts`'s `capacityWarning`); absent while neither period is running low. */
   capacityWarning?: CapacityWarning;
+  /** API billing only (bw-stxq.8): the monthly budget meter, or the one-line hint when no budget is set. Replaces the capacity meters. */
+  apiBudget?: ApiBudgetView;
   /** The ledger row's pools chip beyond Sessions (bw-hjrn.4, rule 4): `model.ledger.pools`, unchanged. Empty when no extra pool is configured. */
   pools: PoolCount[];
   epics: EpicRow[];
@@ -776,6 +779,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const dependencies = buildDependencyView(model);
   const reserve = model.capacityReserve ?? DEFAULT_CAPACITY_RESERVE;
   const lowFuel = capacityWarning(capacityOutlook(model.capacity, reserve, now));
+  const apiMode = model.billingMode === 'api';
   return {
     working: model.items.some((i) => i.working || i.sessionBusy === true),
     bar: {
@@ -789,8 +793,10 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     slots: { cap: ledger.cap, used: ledger.slotsUsed, free: idle, cells },
     held,
     stateBar: STATE_BAR_GROUPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
-    capacityMeters: buildCapacityMeters(model.capacity, now, reserve, model.capacityUnavailable),
-    ...(lowFuel ? { capacityWarning: lowFuel } : {}),
+    // API mode (bw-stxq.8) has no capacity window: no meters and no low-fuel warning; the budget meter (or its hint) stands in.
+    capacityMeters: apiMode ? [] : buildCapacityMeters(model.capacity, now, reserve, model.capacityUnavailable),
+    ...(lowFuel && !apiMode ? { capacityWarning: lowFuel } : {}),
+    ...(apiMode && model.apiBudget ? { apiBudget: model.apiBudget } : {}),
     pools: ledger.pools,
     epics,
     focusEpicId: focus,

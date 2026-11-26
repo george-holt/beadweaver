@@ -11,7 +11,8 @@ import { Issue } from '../../backend/types';
 import { usesSlot } from '../slots';
 import { deriveWaitReason, waitReasonContext } from '../waitReason';
 import { CapacityReading, CapacityUnavailable } from '../capacity';
-import { BillingMismatch, billingMismatch as billingMismatchOf } from '../billingMode';
+import { BillingMismatch, BillingMode, billingMismatch as billingMismatchOf } from '../billingMode';
+import { ApiBudgetView, ApiCostPrefs, DEFAULT_API_COST, apiSpendThisMonth, buildApiBudget, latestBillingMode } from '../apiBudget';
 import type { CapacityReserve } from '../capacityOutlook';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolOccupancy, poolUsage } from '../eligibility';
@@ -110,6 +111,8 @@ export interface DispatchPrefs {
   capacityReserve?: CapacityReserve;
   /** `beadweaver.ranking.weights` (bw-1wr.14): the WSJF score's weights. Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_RANK_WEIGHTS` applies when unset. */
   rankWeights?: RankWeights;
+  /** `beadweaver.cost.*` (bw-stxq.8): price multiplier and the optional API monthly budget. Optional so every existing literal compiles; defaults apply when unset. */
+  apiCost?: ApiCostPrefs;
 }
 
 /** The five weights of the WSJF score (bw-1wr.13, docs/design/dispatch-views.md §4.8), one per cost-of-delay term. */
@@ -1163,6 +1166,10 @@ export interface DispatchModel {
   capacityReserve?: CapacityReserve;
   /** Passed through from the snapshot (bw-hjrn.15). */
   capacityUnavailable?: CapacityUnavailable;
+  /** How sessions are billed now (bw-stxq.8): the most recently started bead's `billing_mode`. `api` replaces the capacity meters with the budget meter. */
+  billingMode?: BillingMode;
+  /** API mode only: the budget meter, or the one-line hint when no budget is set. */
+  apiBudget?: ApiBudgetView;
 }
 
 export interface DeriveOptions {
@@ -1550,6 +1557,14 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     .sort()
     .map((name) => ({ name, size: poolSizes[name], used: poolUsed[name] ?? 0 }));
 
+  const allIssues = [...snapshot.issues, ...(snapshot.closed ?? [])];
+  const billingMode = latestBillingMode(allIssues);
+  const apiCost = prefs.apiCost ?? DEFAULT_API_COST;
+  const apiFields: { billingMode?: BillingMode; apiBudget?: ApiBudgetView } =
+    billingMode === undefined
+      ? {}
+      : { billingMode, ...(billingMode === 'api' ? { apiBudget: buildApiBudget(apiCost, apiSpendThisMonth(allIssues, apiCost.priceMultiplier, snapshot.now), snapshot.now) } : {}) };
+
   return {
     items,
     closedItems,
@@ -1571,6 +1586,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       pools,
     },
     capacity: snapshot.capacity,
+    ...apiFields,
     ...(prefs.capacityReserve ? { capacityReserve: prefs.capacityReserve } : {}),
     ...(snapshot.capacityUnavailable ? { capacityUnavailable: snapshot.capacityUnavailable } : {}),
   };

@@ -67,9 +67,9 @@ suite('the sidebar strip page: capacity meters (bw-hjrn.16)', () => {
   test('strip.tsx renders the shared CapacityMeters from its view’s capacityMeters, as the panel’s ledger row does', () => {
     const strip = fs.readFileSync(path.join(PAGE, 'strip.tsx'), 'utf8');
     assert.match(strip, /import \{ CapacityMeters(, CapacityWarningRow)? \} from '\.\/capacityMeter'/);
-    assert.match(strip, /<CapacityMeters meters=\{capacityMeters\} \/>/);
+    assert.match(strip, /<CapacityMeters meters=\{capacityMeters\}( apiBudget=\{apiBudget\})? \/>/);
     const components = fs.readFileSync(path.join(PAGE, 'components.tsx'), 'utf8');
-    assert.match(components, /<CapacityMeters meters=\{capacityMeters\} \/>/);
+    assert.match(components, /<CapacityMeters meters=\{capacityMeters\}( apiBudget=\{apiBudget\})? \/>/);
   });
 
   test('with a reading: Window then Week, each with label, value, used and projected bar, and the as-of tooltip', () => {

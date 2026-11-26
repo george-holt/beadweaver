@@ -1,5 +1,6 @@
 import type { MiniMeter } from '../../src/views/dispatchPanelModel';
 import type { CapacityWarning } from '../../src/views/capacityWarning';
+import type { ApiBudgetView } from '../../src/dispatch/apiBudget';
 import './capacityMeter.css';
 
 /**
@@ -69,12 +70,30 @@ export function CapacityWarningRow({ warning }: { warning: CapacityWarning | und
   );
 }
 
+/** API billing's stand-in for the capacity meters (bw-stxq.8): spent, projected month-end and reserve, or the one-line hint with no budget. */
+export function ApiBudgetMeter({ budget }: { budget?: ApiBudgetView }) {
+  if (!budget) {
+    return null;
+  }
+  if (budget.kind === 'hint') {
+    return <span class="api-budget api-budget-hint">{budget.text}</span>;
+  }
+  return (
+    <span class={`api-budget${budget.overPace ? ' api-budget-over' : ''}`} title={budget.reserveLabel}>
+      <span>{budget.spentLabel}</span> · <span>{budget.projectedLabel}</span> · <span>{budget.reserveLabel}</span>
+    </span>
+  );
+}
+
 /**
  * The Window and Week meters, in `buildCapacityMeters`' order: the Dispatch panel's ledger row and the sidebar
  * strip both render this one component from the same `MiniMeter[]`, so the two surfaces cannot disagree
  * (bw-hjrn.16).
  */
-export function CapacityMeters({ meters }: { meters: MiniMeter[] }) {
+export function CapacityMeters({ meters, apiBudget }: { meters: MiniMeter[]; apiBudget?: ApiBudgetView }) {
+  if (apiBudget) {
+    return <ApiBudgetMeter budget={apiBudget} />;
+  }
   return (
     <span class="capacity-meters">
       {meters.map((m) => (

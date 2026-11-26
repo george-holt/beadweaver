@@ -830,6 +830,19 @@ suite('the low-fuel warning and the reserve zone (bw-hjrn.9)', () => {
     assert.strictEqual(weekMeter.reserve?.startPct, 95);
   });
 
+  test('API mode shows no capacity-window meters and no low-fuel warning (bw-stxq.8)', () => {
+    const apiIssue = bead('bw-api', { status: 'closed', metadata: { billing_mode: 'api', dispatch_started_at: '2026-10-02T00:00:00Z' } });
+    const view = buildDispatchView(
+      deriveDispatch({ issues: [...syntheticIssues(), apiIssue], liveSessions: LIVE_SESSIONS, now: NOW, capacity: reading(95, 95) }, PREFS),
+      undefined,
+      undefined,
+      NOW,
+    );
+    assert.deepStrictEqual(view.capacityMeters, []);
+    assert.strictEqual(view.capacityWarning, undefined);
+    assert.ok(view.apiBudget, 'the budget meter or hint stands in');
+  });
+
   test('no reading, no zone: there is no bar to shade', () => {
     for (const meter of viewOf(undefined).capacityMeters) {
       assert.strictEqual(meter.reserve, undefined);

@@ -59,6 +59,7 @@ export function LedgerRow({
   stateBar,
   capacityMeters,
   capacityWarning,
+  apiBudget,
   pools,
   canSling,
   pinned,
@@ -76,6 +77,8 @@ export function LedgerRow({
   capacityMeters: DispatchView['capacityMeters'];
   /** The low-fuel row (bw-hjrn.9), on its own line at the row's end; absent while neither period is running low. */
   capacityWarning?: DispatchView['capacityWarning'];
+  /** API billing's budget meter or hint (bw-stxq.8), in place of the capacity meters. */
+  apiBudget?: DispatchView['apiBudget'];
   /** The pools chip (bw-hjrn.4); empty when none is configured, so no chip renders at all (bw-hxxz). */
   pools: DispatchView['pools'];
   canSling: boolean;
@@ -103,7 +106,7 @@ export function LedgerRow({
         </button>
       )}
       <span class="spacer" />
-      <CapacityMeters meters={capacityMeters} />
+      <CapacityMeters meters={capacityMeters} apiBudget={apiBudget} />
       {pools.length > 0 && (
         <span class="count-chip" title={pools.map((p) => `${p.used} of ${p.size} ${p.name} in use`).join('; ')}>
           {pools.map((p) => (

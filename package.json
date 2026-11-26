@@ -639,6 +639,24 @@
           "maximum": 99,
           "description": "The share of each 7-day week the user keeps for the user’s own use, in percent. Capacity warnings and asks treat the week as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
         },
+        "beadweaver.cost.priceMultiplier": {
+          "type": "number",
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "description": "API billing only: multiplies the list-price figure of a bead billed per token, for a discounted rate or a Bedrock/Vertex price. 1 is list price."
+        },
+        "beadweaver.cost.apiMonthlyBudget": {
+          "type": "number",
+          "minimum": 0,
+          "description": "API billing only: a monthly budget in dollars. When set, the ledger shows spent to date, projected month-end and the reserve. Unspent budget does not expire, so this is pace, not use-it-or-lose-it. Empty: no budget meter."
+        },
+        "beadweaver.cost.apiBudgetReservePercent": {
+          "type": "number",
+          "default": 10,
+          "minimum": 0,
+          "maximum": 99,
+          "description": "API billing only: the share of the monthly budget kept back, in percent. The budget meter flags a projection past the budget less this reserve."
+        },
         "beadweaver.lite.sessionCommand": {
           "type": "string",
           "default": "",
