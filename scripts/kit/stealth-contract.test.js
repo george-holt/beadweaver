@@ -15,10 +15,12 @@ test('bw-nxjr: the built bw-dispatch-stealth.md never names .claude/kit/scripts/
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'stealthplugin-')), 'plugin');
   buildPlugin(path.join(ROOT, 'kit'), out, path.join(ROOT, 'scripts', 'dispatch'), BASE);
   const text = fs.readFileSync(path.join(out, 'commands', 'bw-dispatch-stealth.md'), 'utf8');
-  assert.ok(!text.includes('.claude/kit/scripts/bw-phase.js'));
-  assert.match(text, /node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/bw-phase\.js" \$0 scope/);
-  // The base (non-Stealth) contract keeps the in-repo path.
-  assert.ok(fs.readFileSync(BASE, 'utf8').includes('.claude/kit/scripts/bw-phase.js'));
+  // bw-jksn: the base contract reports phases through the extension-shipped phase.js (derived from $1), so it names
+  // no .claude/kit path at all; the Stealth variant must not either, and must keep the phase-report lines.
+  assert.ok(!text.includes('.claude/kit'));
+  assert.ok(!text.includes('bw-phase.js'));
+  assert.match(text, /node <phase-script> \$0 scope/);
+  assert.ok(!fs.readFileSync(BASE, 'utf8').includes('.claude/kit'));
 });
 
 test('bw-nxjr: the plugin ships bw-phase.js where the contract points, and it runs standalone', () => {
