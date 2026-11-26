@@ -31,18 +31,23 @@ import { dependencyDir, GIT_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLog
 import type { LandStrategy } from '../settings/settingsLayers';
 
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
-function run(cwd: string, args: string[]): Promise<GitResult> {
-  return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => runGit(cwd, args));
+function run(cwd: string, args: string[], keepLeading = false): Promise<GitResult> {
+  return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => runGit(cwd, args, keepLeading));
 }
 
-export function runGit(cwd: string, args: string[]): Promise<GitResult> {
+/**
+ * `keepLeading`: trim only the end of stdout. `git status --porcelain` lines start with a status
+ * column that may be a space (` M path`), so trimming the start would corrupt the first line (bw-band).
+ */
+export function runGit(cwd: string, args: string[], keepLeading = false): Promise<GitResult> {
   recordGitNetworkCall(args, cwd);
+  const out = (s: string): string => (keepLeading ? s.trimEnd() : s.trim());
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {
-        resolve({ code: 0, stdout: stdout.trim(), stderr: stderr.trim() });
+        resolve({ code: 0, stdout: out(stdout), stderr: stderr.trim() });
       } else if (typeof err.code === 'number') {
-        resolve({ code: err.code, stdout: stdout.trim(), stderr: stderr.trim() });
+        resolve({ code: err.code, stdout: out(stdout), stderr: stderr.trim() });
       } else {
         reject(err); // git missing or not spawnable: a real failure, not "not merged"
       }
@@ -262,7 +267,7 @@ export function gitQueueGit(
     if (!sameDir(holder, repo)) {
       return refuse(`${mainRef} is checked out in another worktree (${holder}), not the main checkout; check out something else there, then Merge again. Nothing was changed`);
     }
-    const status = await run(repo, ['status', '--porcelain', '--untracked-files=all']);
+    const status = await run(repo, ['status', '--porcelain', '--untracked-files=all'], true);
     if (status.code !== 0 || status.stdout.split('\n').filter((l) => l !== '').some((l) => !isAllowedDirtyLine(l))) {
       return refuse(`the main checkout has uncommitted changes on ${mainRef}; commit or stash them, then Merge again. Nothing was changed`);
     }
@@ -619,7 +624,7 @@ export function gitQueueGit(
       if (!(await exists(path.join(dir, '.git')))) {
         return false;
       }
-      const status = await run(dir, ['status', '--porcelain', '--untracked-files=all']);
+      const status = await run(dir, ['status', '--porcelain', '--untracked-files=all'], true);
       if (status.code !== 0) {
         return true; // unreadable counts as dirty: removal is --force
       }

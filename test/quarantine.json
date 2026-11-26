@@ -4,11 +4,5 @@
     "tier": "e2e",
     "bead": "bw-gcxt",
     "reason": "bw-fgxs decision.md, Options A. bw-cpbw fixed the offline launch and setup flake; 9 of 19 live checks are stale against the current UI (tab bar, working card), repaired in bw-gcxt."
-  },
-  {
-    "test": "an allow-listed tool-config edit alone is not worktree dirt, but it does not mask real dirt alongside it (bw-ftbk)",
-    "tier": "integration",
-    "bead": "bw-band",
-    "reason": "Product bug found in bw-ebra: mergeGit.ts run() trims stdout, stripping the first porcelain line's leading space, so the bw-ftbk allow-list never matches."
   }
 ]
