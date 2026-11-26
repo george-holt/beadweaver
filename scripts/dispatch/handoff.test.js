@@ -528,6 +528,49 @@ else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const
   }
 });
 
+test('bw-kakc AC3/AC4: a done handoff that removes a suite and a test is rejected locally with the rule and an example, and accepted with the entry', () => {
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ho-integrity-'));
+  try {
+    const repo = path.join(dir, 'repo');
+    fs.mkdirSync(repo);
+    const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, 'breathing.test.ts'), "suite('breathing background', () => {\n  test('pulses every 4s', () => {});\n});\ntest('kept', () => {});\n");
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('checkout', '-q', '-b', 'bead/x');
+    fs.writeFileSync(path.join(repo, 'breathing.test.ts'), "test('kept', () => {});\n");
+    git('add', '.');
+    git('commit', '-q', '-m', 'remove the feature');
+    const store = path.join(dir, 'store.json');
+    const fakeBd = path.join(dir, 'fakebd.js');
+    fs.writeFileSync(fakeBd, `
+const fs = require('fs'); const f = ${JSON.stringify(store)}; const a = process.argv.slice(2);
+const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { metadata: {} };
+if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one', labels: [], metadata: st.metadata }])); }
+else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); st.metadata[k] = v.join('='); } fs.writeFileSync(f, JSON.stringify(st)); }
+`);
+    const run = (touched) => {
+      const hf = path.join(dir, 'h.json');
+      fs.writeFileSync(hf, JSON.stringify({ outcome: 'done', summary: 's', handoff: 'h', tests_touched: touched, ac_evidence: [{ criterion: 1, met: true, evidence: 'e' }] }));
+      return spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { cwd: repo, encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd } });
+    };
+    const rejected = run([]);
+    assert.strictEqual(rejected.status, 1);
+    assert.match(rejected.stderr, /pulses every 4s.*removed without a tests_touched entry/);
+    assert.match(rejected.stderr, /Rule: .*contain one another.*Example: \{"test":/);
+    assert.ok(!fs.existsSync(store), 'nothing is written on a rejection');
+    const accepted = run([{ test: 'breathing background', reason: 'replaced by a static accent' }]);
+    assert.strictEqual(accepted.status, 0, accepted.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the vsix carries every file its un-ignored kit/ and scripts/ scripts require, transitively (bw-rzjp)', () => {
   const fs = require('node:fs');
   const path = require('node:path');

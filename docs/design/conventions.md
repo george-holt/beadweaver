@@ -1370,7 +1370,12 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   is what decides.
 - Test integrity: a deleted `*.test.*`/`*.spec.*` file, or an added `.skip`/`xit`-style marker, fails
   unless `tests_touched` names that file (path or path suffix) with a reason; `.only`/`fit` always
-  fails; a `tests_touched` entry with no reason fails.
+  fails; a `tests_touched` entry with no reason fails. A test removed from a file that stays needs an
+  entry naming its file, or its name (entry and name match when either contains the other, case
+  ignored); an entry naming a removed suite covers every test removed from that file. One rule,
+  `kit/hooks/lib/test-integrity.js` (bw-kakc), is run by verify and, on a `done` handoff, by
+  `handoff.js` before it writes anything, so the session sees the verdict (rule and an example entry
+  in the message) first; `bd-claim.js` warns a removal/replacement bead which tests mention what it names.
 - Recording: metadata `verify` is JSON `{passed, label, reason?, checks[], at, logPath?}` (each check has
   `ok`, `detail`, and for rerun the per-command exit code and counts). The new label is added
   before the old `dispatch-*` label is removed, so the bead is never outside a held state, and the

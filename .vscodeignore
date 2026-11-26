@@ -10,6 +10,8 @@ scripts/**
 # The shared validator scripts/dispatch/handoff.js requires at runtime (bw-rdcs.20).
 kit/**
 !kit/hooks/lib/handoff.js
+# The test-integrity rule handoff.js and verify.ts share (bw-kakc).
+!kit/hooks/lib/test-integrity.js
 # What those require in turn (bw-rzjp): a file missing here fails the merge-gate hook on every Bash call of an
 # installed extension. scripts/dispatch/handoff.test.js walks the require closure and fails on a gap.
 !kit/hooks/lib/dispatch-labels.js

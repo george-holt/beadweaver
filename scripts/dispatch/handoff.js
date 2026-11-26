@@ -48,6 +48,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { resolveMainBranch, comparableRef } = require('../../kit/hooks/lib/main-branch.js');
 
+const { integrityProblems, readChange } = require('../../kit/hooks/lib/test-integrity.js');
 const { CONTRACT, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors } = require('../../kit/hooks/lib/handoff.js');
 
 /**
@@ -72,6 +73,15 @@ function bd(args) {
   const r = spawnSync(cmd, [...pre, ...args], { encoding: 'utf8', shell: false });
   if (r.status !== 0) throw new Error(`bd ${args[0]} failed: ${r.stderr || r.error}`);
   return r.stdout;
+}
+
+/** A git runner for `cwd` returning stdout, as readChange takes it (bw-kakc). */
+function gitIn(cwd) {
+  return (...a) => {
+    const r = spawnSync('git', ['-C', cwd, '-c', 'core.quotepath=off', ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (r.status !== 0) throw new Error(`git ${a[0]} failed: ${r.stderr || r.error}`);
+    return r.stdout;
+  };
 }
 
 /**
@@ -111,6 +121,19 @@ function main(argv, io = {}) {
     }
     if (berrs.length > 0) {
       stderr.write(`Rejected, nothing written to ${id}:\n${berrs.map((e) => `  - ${e}`).join('\n')}\n`);
+      return 1;
+    }
+    // bw-kakc: the same test-integrity verdict verify will give, before anything is written.
+    let ierrs = [];
+    try {
+      // An injected branch reader means a fake branch: there is no real diff to read unless the test supplies one.
+      const change = io.readChange ? io.readChange() : io.inspectBranch ? undefined : readChange(gitIn(process.cwd()), comparableRef(process.cwd(), resolveMainBranch(process.cwd()) || 'main'));
+      if (change) ierrs = integrityProblems({ ...change, touched: handoff.tests_touched });
+    } catch (e) {
+      ierrs = []; // cannot read the diff here: verify still checks it
+    }
+    if (ierrs.length > 0) {
+      stderr.write(`Rejected, nothing written to ${id} (test-integrity, as verify would reject it):\n${ierrs.map((e) => `  - ${e}`).join('\n')}\n`);
       return 1;
     }
   }

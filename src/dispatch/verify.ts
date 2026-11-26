@@ -763,66 +763,32 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   };
 }
 
-const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/i;
-const SKIP_MARKER = /\b(?:describe|it|test|suite)\.skip\b|\b(?:xit|xdescribe)\s*\(/;
-const ONLY_MARKER = /\b(?:describe|it|test|suite)\.only\b|\b(?:fit|fdescribe)\s*\(/;
-
-/** A test or suite declaration: `test('name'`, `it("name"`, `suite(\`name\``; the name is group 2. */
-const TEST_DECLARATION = /\b(?:test|it|suite|describe)\s*\(\s*(['"`])((?:\\.|(?!\1).)+)\1/;
+/** The rule lives in kit/hooks/lib/test-integrity.js, shared with handoff.js so a session sees this verdict before handing off (bw-kakc). */
+const integrity = require('../../kit/hooks/lib/test-integrity.js') as {
+  integrityProblems(input: {
+    changed: ChangedFile[];
+    added: { path: string; text: string }[];
+    removed: { path: string; text: string }[];
+    touched: { test: string; reason: string }[];
+  }): string[];
+  testNameOf(line: string): string | undefined;
+};
 
 /** The name of the test or suite `line` declares (no `.skip`/`.only`: those are the marker checks'), or undefined. */
 export function testNameOf(line: string): string | undefined {
-  return TEST_DECLARATION.exec(line)?.[2];
+  return integrity.testNameOf(line);
 }
 
-const norm = (p: string): string => p.replace(/\\/g, '/').toLowerCase();
-
 async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckResult> {
-  const declared = (path: string): boolean =>
-    h.touched.some((t) => t.reason !== '' && t.test !== '' && (norm(path) === norm(t.test) || norm(path).endsWith('/' + norm(t.test))));
-  // A removed test is declared by its file path or by (part of) its name.
-  const declaredTest = (path: string, name: string): boolean =>
-    declared(path) || h.touched.some((t) => t.reason !== '' && t.test !== '' && norm(name).includes(norm(t.test)));
-  const problems: string[] = [];
-  for (const t of h.touched) {
-    if (t.reason === '') {
-      problems.push(`tests_touched entry ${t.test || '(unnamed)'} has no reason`);
-    }
-  }
-  for (const f of await ws.changedFiles()) {
-    if (f.status === 'deleted' && TEST_FILE.test(f.path) && !declared(f.path)) {
-      problems.push(`${f.path} deleted without a tests_touched entry`);
-    }
-  }
-  // bw-veex: a test removed from a file that stays (a rebase that drops main's test as "superseded"). A test whose name
-  // is declared again anywhere in the added lines was edited or moved, not dropped.
-  const added = await ws.addedLines();
-  const deleted = new Set((await ws.changedFiles()).filter((f) => f.status === 'deleted').map((f) => f.path));
-  const readded = new Set(added.map((l) => testNameOf(l.text)).filter((n): n is string => n !== undefined));
-  const dropped = new Set<string>();
-  for (const l of (await ws.removedLines?.()) ?? []) {
-    const name = TEST_FILE.test(l.path) && !deleted.has(l.path) ? testNameOf(l.text) : undefined;
-    if (name !== undefined && !readded.has(name) && !declaredTest(l.path, name) && !dropped.has(`${l.path}\0${name}`)) {
-      dropped.add(`${l.path}\0${name}`);
-      problems.push(`${l.path}: test "${name}" removed without a tests_touched entry (name the test and the rule it encoded)`);
-    }
-  }
-  const flagged = new Set<string>();
-  for (const l of added) {
-    if (!TEST_FILE.test(l.path)) {
-      continue;
-    }
-    if (ONLY_MARKER.test(l.text) && !flagged.has(`only ${l.path}`)) {
-      flagged.add(`only ${l.path}`);
-      problems.push(`${l.path} adds a skip/only marker (.only silently disables the rest of the suite; never allowed)`);
-    } else if (SKIP_MARKER.test(l.text) && !declared(l.path) && !flagged.has(`skip ${l.path}`)) {
-      flagged.add(`skip ${l.path}`);
-      problems.push(`${l.path} adds a skip/only marker without a tests_touched entry`);
-    }
-  }
+  const problems = integrity.integrityProblems({
+    changed: await ws.changedFiles(),
+    added: await ws.addedLines(),
+    removed: (await ws.removedLines?.()) ?? [],
+    touched: h.touched,
+  });
   return problems.length === 0
     ? { name: 'test-integrity', ok: true, detail: 'no deleted tests, no new skip/only markers, every tests_touched entry has a reason' }
-    : { name: 'test-integrity', ok: false, detail: problems.join('; ') };
+    : { name: 'test-integrity', ok: false, detail: problems.filter((p) => !p.startsWith('Rule:')).join('; ') + problems.filter((p) => p.startsWith('Rule:')).map((p) => `. ${p}`).join('') };
 }
 
 /**
