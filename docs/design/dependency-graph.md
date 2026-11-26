@@ -324,6 +324,10 @@ implied lines tidies every epic. The reader loses nothing: C waiting on A is alr
 
 - **Nothing moves.** Columns and routes are computed once from the reduced set (`layoutGraphView`); each implied line
   is routed on its own over the finished cards, so revealing one moves no card and reroutes no other line.
+- **The Dependencies view does the same (bw-pqwb).** `depGraph.tsx` lays out through `layoutBeadsView`
+  (`dependencyLayout.ts`): `splitImplied`, `layoutBeads` over the kept set, each implied line routed alone, drawn dotted
+  by a second `DepBeadEdges implied` layer only while the selection is one of its ends. Before, it passed every edge to
+  `layoutBeads`, so on bw-qazu it drew one more line than the Graph view, one that detoured over the cards.
 - **Counts are untouched.** A card's "Blocked by N" and the bead panel's blocker list still count every blocker; only
   the drawing is reduced.
 - **Never hides a direct line.** An edge with no other path is always kept. Edges are judged in order of their ends,

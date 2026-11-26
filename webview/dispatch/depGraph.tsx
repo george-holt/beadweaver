@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { foldChains } from '../../src/views/chainFold';
 import type { FoldedChain } from '../../src/views/chainFold';
-import type { BeadLayout, Box, EpicRoutes, LayoutGroup } from '../../src/views/dependencyLayout';
+import type { BeadLayout, BeadsViewLayout, Box, EpicRoutes, LayoutGroup } from '../../src/views/dependencyLayout';
+import { impliedAt } from '../../src/views/transitiveReduction';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
 import type { DependencyBead, DependencyGroup, DependencyLine, DependencyView } from '../../src/views/dependencyViewModel';
 import { GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_Y, laneCardOf } from '../../src/views/dispatchGraphModel';
@@ -138,7 +139,7 @@ export function DepGraph({
   // The layout plus each group's in-group lines through the dependency router (bw-trds.3), routed once per layout,
   // never per hover or selection.
   // `chains` belong to the layout they were folded for, so a layout kept drawn while the next one resolves keeps its own.
-  const [beadsLayout, setBeadsLayout] = useState<(BeadLayout<DependencyLine> & { routes: EpicRoutes[]; chains: FoldedChain[] }) | 'loading' | 'error' | undefined>(undefined);
+  const [beadsLayout, setBeadsLayout] = useState<(BeadsViewLayout<DependencyLine> & { routes: EpicRoutes[]; chains: FoldedChain[] }) | 'loading' | 'error' | undefined>(undefined);
   // What each layout reads, as content: a model post deserializes a new `dependencies` every time, but a layout is only
   // redone when this changes (bw-mysd.3). Card state (the beads' own fields) does not move a card, so it is not in it.
   const beadsKey = JSON.stringify([beadLayoutInputs(dependencies), collapsed]);
@@ -170,7 +171,7 @@ export function DepGraph({
     loadDependencyLayout()
       .then(async (mod) => {
         // The ungrouped beads wrap at the pane's width as it is now (bw-tzap.4); panning or zooming does not re-flow them.
-        const l = await mod.layoutBeads(g, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
+        const l = await mod.layoutBeadsView(g, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
         // An epic whose beads fall in several dependency groups has a box in each band: route each box on its own.
         return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`), chains: folded.chains };
       })
@@ -305,6 +306,17 @@ export function DepGraph({
                 const chain = chainAt.get(id);
                 return chain ? `${chain.steps} steps` : shortId(id);
               }}
+            />
+            {/* Implied lines (bw-pqwb, as the Graph view, bw-ubdh): hidden at rest, drawn dotted while the selected bead is an end of one. */}
+            <DepBeadEdges
+              implied
+              edges={impliedAt(state.selected, beadsLayout.implied)}
+              groupBoxes={beadsLayout.groups}
+              groupOf={groupIdOf}
+              dim={() => false}
+              lit={direct}
+              revealed={() => true}
+              labelOf={shortId}
             />
           </svg>
           {beadsLayout.groups.map((box) => {

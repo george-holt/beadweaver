@@ -1,9 +1,10 @@
 import * as assert from 'assert';
 import { Module } from 'module';
+import * as fs from 'fs';
 import * as path from 'path';
 import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
-import { LayoutBead, LayoutEdge, LayoutGroup, layoutGraphView } from '../../../views/dependencyLayout';
+import { LayoutBead, LayoutEdge, LayoutGroup, layoutBeads, layoutBeadsView, layoutGraphView } from '../../../views/dependencyLayout';
 import { impliedAt, splitImplied } from '../../../views/transitiveReduction';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -102,6 +103,27 @@ suite('implied dependency lines (bw-ubdh)', function () {
     assert.deepStrictEqual(withIt.routes, without.routes);
     assert.deepStrictEqual(withIt.width, without.width);
     assert.deepStrictEqual(withIt.height, without.height);
+  });
+
+  test('bw-pqwb AC1: the Dependencies view at rest draws no A->C line when A->B->C implies it, and places cards from the reduced set', async () => {
+    const abc = [e('A', 'B'), e('B', 'C'), e('A', 'C')];
+    const l = await layoutBeadsView(groups, beads(['A', 'B', 'C']), abc);
+    assert.deepStrictEqual(ids(l.edges), ['A>B', 'B>C'], 'the implied line is not among the drawn lines');
+    assert.deepStrictEqual(ids(l.implied), ['A>C']);
+    assert.ok(l.implied[0].points.length >= 2, 'and has a route of its own');
+    const reduced = await layoutBeads(groups, beads(['A', 'B', 'C']), [e('A', 'B'), e('B', 'C')]);
+    assert.deepStrictEqual(l.nodes, reduced.nodes, 'cards are placed from the reduced set');
+    assert.deepStrictEqual(l.edges.map((x) => x.points), reduced.edges.map((x) => x.points), 'and the other lines routed from it');
+  });
+
+  test('bw-pqwb AC1: selecting A or C draws that line dotted, as the Graph view does', async () => {
+    const l = await layoutBeadsView(groups, beads(['A', 'B', 'C']), [e('A', 'B'), e('B', 'C'), e('A', 'C')]);
+    assert.deepStrictEqual(ids(impliedAt('A', l.implied)), ['A>C']);
+    assert.deepStrictEqual(ids(impliedAt('C', l.implied)), ['A>C']);
+    assert.deepStrictEqual(ids(impliedAt('B', l.implied)), []);
+    const src = fs.readFileSync(path.join(ROOT, 'webview', 'dispatch', 'depGraph.tsx'), 'utf8');
+    assert.match(src, /<DepBeadEdges[^>]*\bimplied\b/s, 'depGraph.tsx draws the implied lines through DepBeadEdges implied');
+    assert.match(src, /impliedAt\(state\.selected,/, 'only those the selection has an end of');
   });
 
   test('AC2: a line drawn as implied is marked by its dotted class, not colour alone, and lit like a direct line', () => {

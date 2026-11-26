@@ -1501,7 +1501,7 @@ The new dependency views (beads level, Focus, Matrix -- `docs/design/dependency-
 beside today's lanes graph) are laid out with elkjs (`layered`, direction RIGHT, `ORTHOGONAL` routing,
 `NETWORK_SIMPLEX` node placement), not the hand-rolled `layoutLanes`/`routeEdge` pair the lanes graph uses.
 `src/views/dependencyLayout.ts` wraps it in pure functions, among them
-`layoutBeads(groups, beads, edges)` (`layoutEpics` was removed with the epics level, bw-zcgp), returning absolute positions for every box and line; callers decide what
+`layoutBeads(groups, beads, edges)` (`layoutEpics` was removed with the epics level, bw-zcgp; the Dependencies view calls `layoutBeadsView`, which lays out the set without implied lines, bw-pqwb), returning absolute positions for every box and line; callers decide what
 counts as one edge (e.g. aggregating bead-level dependencies into one line per group pair with a count) before
 calling in. Checked on the complex bw-demo scenario (`scripts/seed-bw-demo-complex.js`, `BW_TEST_GREP="dependencyLayout" npm test`): every line's two ends land on its two boxes (60/60 bead-level; the 9/9 group-level check went with `layoutEpics`) and no two boxes overlap.
 

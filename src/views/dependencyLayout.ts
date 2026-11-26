@@ -366,6 +366,26 @@ export async function layoutGraphView<E extends LayoutEdge>(groups: readonly Lay
   };
 }
 
+/** The Dependencies view's beads level with implied lines held back (bw-pqwb), as the Graph view does. */
+export interface BeadsViewLayout<E extends LayoutEdge> extends BeadLayout<E> {
+  /** The lines the layout left out because another path already implies them, each routed alone over the finished cards; drawn only while a selection has one of their ends. */
+  implied: (E & { points: Pt[] })[];
+}
+
+/** {@link layoutBeads} over the reduced edge set (bw-pqwb): cards are placed and lines routed from it alone, so
+ * showing an implied line later moves nothing. */
+export async function layoutBeadsView<E extends LayoutEdge>(
+  groups: readonly LayoutGroup[],
+  beads: readonly LayoutBead[],
+  edges: readonly E[],
+  viewportWidth?: number,
+): Promise<BeadsViewLayout<E>> {
+  const { kept, implied } = splitImplied(edges);
+  const l = await layoutBeads(groups, beads, kept, viewportWidth);
+  const routes = routeCrossEdges(l.nodes, implied, (id) => id);
+  return { ...l, implied: implied.flatMap((e, i) => (routes.points.get(i) ? [{ ...e, points: routes.points.get(i)! }] : [])) };
+}
+
 /**
  * Each node's column along `edges`: one more than its deepest blocker's, and with no blocker one before its
  * earliest dependent (bw-rbdp) -- at 0 such a bead's line skipped every column between, and on bw-mysd ran round
