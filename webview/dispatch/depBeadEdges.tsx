@@ -1,5 +1,5 @@
 import type { Box, EpicRoutes, Pt } from '../../src/views/dependencyLayout';
-import { STUB_LABEL_GAP, STUB_LABEL_LINE_H, StubLabelPlacement, edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
+import { STUB_LABEL_LINE_H, StubLabelPlacement, edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
 import { DrawnPiece, Rect, depPathsWithJumps } from '../../src/views/depGraphJumps';
 
 export { pathFor } from '../../src/views/depGraphJumps';
@@ -124,23 +124,21 @@ export function DepBeadEdges({
   const routed = new Set(routes.flatMap((r) => r.edges));
   // Labels cut on a top or bottom border (the epic-rows layout, bw-uczr.18) share that row's gap: where several
   // lines leave one bead, or two labels' text would run into each other, each later one stacks a line further out.
-  const taken = new Map<string, [number, number][][]>();
-  const stackFor = (tip: Pt, box: Box, text: string): number => {
-    const side = tip.y === box.y + box.h ? 'bottom' : tip.y === box.y ? 'top' : undefined;
-    if (side === undefined) {
-      return 0;
+  // The labels of both boxes either side of one gap land in that gap (bw-fjwc), so every placed label is checked
+  // against every other by its real rect, not per box side.
+  const placed: Rect[] = [];
+  const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const placeLabel = (tip: Pt, box: Box, end: 'from' | 'to', text: string): StubLabelPlacement => {
+    const onBorder = tip.y === box.y + box.h || tip.y === box.y;
+    let k = 0;
+    let at = stubLabelPlacement(tip, box, end, k);
+    if (onBorder) {
+      while (placed.some((r) => overlaps(r, labelRect(at, text))) && k < 64) {
+        at = stubLabelPlacement(tip, box, end, ++k);
+      }
     }
-    const key = `${box.id}@${box.x},${box.y}:${side}`;
-    const levels = taken.get(key) ?? [];
-    taken.set(key, levels);
-    const span: [number, number] = [tip.x, tip.x + STUB_LABEL_GAP + text.length * 7];
-    let k = levels.findIndex((spans) => spans.every(([l, r]) => span[1] < l || span[0] > r));
-    if (k < 0) {
-      k = levels.length;
-      levels.push([]);
-    }
-    levels[k].push(span);
-    return k;
+    placed.push(labelRect(at, text));
+    return at;
   };
   const plans = edges.flatMap((e, i): Plan[] => {
     if (routed.has(i)) {
@@ -157,8 +155,8 @@ export function DepBeadEdges({
     // Outside the box, in the gutter (bw-uczr.13): never over a card.
     const [fromText, toText] = [labelOf(e.to), labelOf(e.from)];
     const [fromTip, toTip] = [fromStub[fromStub.length - 1], toStub[0]];
-    const fromLabel = stubLabelPlacement(fromTip, fromBox, 'from', stackFor(fromTip, fromBox, fromText));
-    const toLabel = stubLabelPlacement(toTip, toBox, 'to', stackFor(toTip, toBox, toText));
+    const fromLabel = placeLabel(fromTip, fromBox, 'from', fromText);
+    const toLabel = placeLabel(toTip, toBox, 'to', toText);
     return [{ kind: 'stub', key, cls, fromStub, toStub, fromLabel, toLabel, fromText, toText }];
   });
   const pieces: DrawnPiece[] = plans.flatMap((p): DrawnPiece[] =>

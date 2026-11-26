@@ -221,3 +221,28 @@ suite('depBeadEdges: router output in the Dependencies view (bw-trds.3)', () => 
     }
   });
 });
+
+suite('depBeadEdges: stub labels in a gap shared by two epic boxes (bw-fjwc)', () => {
+  test('four lines crossing one gap within 80px: no two labels overlap and each names its far end once per line', () => {
+    const { DepBeadEdges } = loadDepBeadEdges();
+    const upper: Box = { id: 'u', x: 0, y: 0, w: 800, h: 200 };
+    const lower: Box = { id: 'l', x: 0, y: 300, w: 800, h: 200 };
+    const ends: [string, string][] = [['feqw', 'kxcp'], ['pwys', 'kxcp'], ['pwys', 'rcmp'], ['thax', 'smtx']];
+    const edges = ends.map(([from, to], i) => ({ from, to, points: [{ x: 100 + i * 20, y: 100 }, { x: 100 + i * 20, y: 400 }] }));
+    const groupOf = (id: string) => (['kxcp', 'rcmp', 'smtx'].includes(id) ? 'l' : 'u');
+    const markup: string = render(h(DepBeadEdges, { edges, groupBoxes: [upper, lower], groupOf, dim: () => false, revealed: () => false, labelOf: (id: string) => id }));
+    const labels = [...markup.matchAll(/<text class="dep-edge-stub-label" x="([-\d.]+)" y="([-\d.]+)" text-anchor="(\w+)">([^<]*)<\/text>/g)].map((m) => {
+      const w = m[4].length * 7;
+      const x = Number(m[1]);
+      return { text: m[4], x: m[3] === 'end' ? x - w : x, y: Number(m[2]) - 12, w, h: 12 };
+    });
+    assert.strictEqual(labels.length, 8, markup);
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const [a, b] = [labels[i], labels[j]];
+        assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `${a.text} overlaps ${b.text}`);
+      }
+    }
+    assert.deepStrictEqual(labels.map((l) => l.text).sort(), ends.flatMap(([f, t]) => [f, t]).sort());
+  });
+});

@@ -537,8 +537,19 @@ function layoutStackedBand<E extends LayoutEdge>(
 
   const groups: Box[] = [];
   const nodes: Box[] = [];
+  // Each stub label takes a line (16px) in the gap it leaves into; a gap crossed by several lines grows to hold them (bw-fjwc).
+  const rowOf = new Map<string, number>();
+  clusterGroups.forEach((g, i) => own.get(g.id)!.forEach((b) => rowOf.set(b.id, i)));
+  const gapAfter = (i: number): number => {
+    const crossing = edges.filter(({ edge }) => {
+      const [a, b] = [rowOf.get(edge.from), rowOf.get(edge.to)];
+      return a !== undefined && b !== undefined && Math.min(a, b) <= i && Math.max(a, b) > i;
+    }).length;
+    return Math.max(EPIC_GAP, crossing * 16 + 16);
+  };
   let y = p;
-  for (const grp of clusterGroups) {
+  let gapY = 0;
+  for (const [gi, grp] of clusterGroups.entries()) {
     const stackAt = new Map<number, number>();
     for (const b of own.get(grp.id)!) {
       const c = col(b.id);
@@ -548,7 +559,8 @@ function layoutStackedBand<E extends LayoutEdge>(
     }
     const h = GROUP_PAD_TOP + Math.max(...stackAt.values()) * (BEAD_NODE_H + rowGap) - rowGap + 10 * GRAPH_SCALE;
     groups.push({ id: grp.id, x: p, y, w: boxW, h });
-    y += h + EPIC_GAP;
+    gapY = gapAfter(gi);
+    y += h + gapY;
   }
   const nodeAt = new Map(nodes.map((n) => [n.id, n]));
   const points = new Map<number, Pt[]>();
@@ -558,7 +570,7 @@ function layoutStackedBand<E extends LayoutEdge>(
     const mid = Math.round((s.x + t.x) / 2);
     points.set(index, [s, { x: mid, y: s.y }, { x: mid, y: t.y }, t]);
   }
-  return { width: boxW + 2 * p, height: y - EPIC_GAP + p, groups, nodes, points };
+  return { width: boxW + 2 * p, height: y - gapY + p, groups, nodes, points };
 }
 /** One group's lines inside it, through the dependency router (bw-trds.3): the router's edge `k` is the layout's
  * `edges[edges[k]]`, so a drawn path's `members` map back to the layout's own edges. */
