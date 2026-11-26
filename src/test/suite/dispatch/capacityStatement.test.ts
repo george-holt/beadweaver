@@ -26,6 +26,32 @@ const RUNS = [run('bw-a', 10, 12)];
 const close = (actual: number | undefined, expected: number): void => assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-9, `expected about ${expected}, got ${actual}`);
 
 suite('capacityStatement', () => {
+  const withExtra = (monthlyLimit: number | undefined, usedCredits: number | undefined, isEnabled = true): CapacityReading[] => [
+    ...READINGS.slice(0, -1),
+    { ...READINGS[READINGS.length - 1]!, extraUsage: { isEnabled, monthlyLimit, usedCredits, utilization: undefined, currency: 'USD' } },
+  ];
+
+  test('extra usage this month is shown against the monthly limit, in dollars (bw-stxq.4)', () => {
+    const s = buildCapacityStatement(withExtra(5000, 1250), RUNS, 10, undefined, NOW)!;
+    assert.deepStrictEqual(s.extraUsage, { usedUsd: 12.5, limitUsd: 50 });
+    assert.ok(s.lines.includes('Extra usage this month: $12.50 of your $50.00 monthly limit (per the SDK documentation)'), s.lines.join('\n'));
+  });
+
+  test('no monthly limit reads "no cap" (bw-stxq.4)', () => {
+    for (const limit of [undefined, 0]) {
+      const s = buildCapacityStatement(withExtra(limit, 300), RUNS, 10, undefined, NOW)!;
+      assert.ok(s.lines.includes('Extra usage this month: $3.00 (no cap) (per the SDK documentation)'), s.lines.join('\n'));
+    }
+  });
+
+  test('extra usage switched off, or with no used_credits, adds no line (bw-stxq.4)', () => {
+    for (const readings of [withExtra(5000, 1250, false), withExtra(5000, undefined), READINGS]) {
+      const s = buildCapacityStatement(readings, RUNS, 10, undefined, NOW)!;
+      assert.strictEqual(s.extraUsage, undefined);
+      assert.ok(!s.lines.some((l) => l.startsWith('Extra usage')), s.lines.join('\n'));
+    }
+  });
+
   test('the setting is read as a positive number; unset, zero or junk is unset', () => {
     assert.strictEqual(planMonthlyPrice((k) => (k === 'capacity.planMonthlyPrice' ? 100 : undefined)), 100);
     for (const bad of [undefined, 0, -5, NaN, '100', null]) {

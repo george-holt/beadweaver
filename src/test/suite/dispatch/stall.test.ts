@@ -47,6 +47,36 @@ suite('dispatch/stall', () => {
     assert.strictEqual(lastActivityMs(running('a', 7), T0 + 5 * MIN), T0 + 7 * MIN);
   });
 
+  test('a running bead that crosses into extra usage gets exactly one alert, however long it keeps spending (bw-stxq.4)', async () => {
+    let extra: number | undefined;
+    const h = harness({ issues: [running('a', 0), running('b', 0)], extraUsageUsd: async (i) => (i.id === 'a' ? extra : undefined) });
+    h.monitor.start();
+    await h.advance(1);
+    assert.strictEqual(h.monitor.runaway().size, 0, 'inside the plan: no alert');
+    extra = 0.4;
+    await h.advance(1);
+    const alert = h.monitor.runaway().get('a');
+    assert.deepStrictEqual(alert, { kind: 'over-spend', usd: 0.4, limitUsd: 0, extraUsage: true });
+    assert.strictEqual(h.monitor.runaway().size, 1, 'only the bead that crossed');
+    const changes = h.reports.length;
+    extra = 7.5;
+    await h.advance(1);
+    await h.advance(1);
+    assert.deepStrictEqual(h.monitor.runaway().get('a'), alert, 'still the one alert, as first raised');
+    assert.strictEqual(h.reports.length, changes, 'no further change is announced as the spend grows');
+  });
+
+  test('dismissing the extra usage alert clears it and it is not raised again (bw-stxq.4)', async () => {
+    const h = harness({ issues: [running('a', 0)], extraUsageUsd: async () => 1 });
+    h.monitor.start();
+    await h.advance(1);
+    assert.ok(h.monitor.runaway().get('a'));
+    h.monitor.dismiss('a');
+    assert.strictEqual(h.monitor.runaway().size, 0);
+    await h.advance(1);
+    assert.strictEqual(h.monitor.runaway().size, 0);
+  });
+
   test('a running bead is not stalled until N minutes pass without activity', async () => {
     const h = harness({ issues: [running('a', 0)] });
     h.monitor.start();

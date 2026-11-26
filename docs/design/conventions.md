@@ -1642,6 +1642,24 @@ The capacity reading carries the plan's extra-usage state ([capacity.ts](../../s
 Until a live payload settles these, the dollar figures in the cockpit that read `used_credits` must say "per the SDK
 documentation" or stay off screen.
 
+### Extra usage as real money (bw-stxq.4)
+
+[extraUsage.ts](../../src/dispatch/extraUsage.ts). Past a limit with extra usage on, a bead's calls bill at API rates.
+
+- **When it began** is read from the kept capacity readings, never assumed: the first reading where `used_credits` rose
+  (the call that raised it came after the reading before, so it begins there) or where the window or week is at 100% with
+  extra usage enabled. A bead launched with the plan already used up counts from its start.
+- **A bead's extra cost** is the list-price cost of its priced calls from then on. `used_credits` is authoritative: its
+  change over the bead's span is the figure shown when it rose, and any difference from the attributed sum is labelled
+  unattributed. A bead that never crossed has no extra cost at all (not $0).
+- **The Bill follows what happened, not the setting.** A `plan+extra` bead shows the same Share rows as `plan`, and an
+  "Extra usage" row only when its own calls crossed. A figure read from `used_credits` says "per the SDK documentation".
+- **The statement** adds "Extra usage this month: $X of your $Y monthly limit", or "(no cap)" with no limit, from the
+  latest reading; it is real money, so it does not say "of your plan".
+- **The alert**: a running bead that crosses gets one `over-spend` Needs You alert flagged `extraUsage` (its figure is
+  kept as first seen, so it stays one alert as spend grows); Dismiss clears it for that run. The ask before launching is
+  bw-yjdk.4's.
+
 ## Cost explanation (bw-uzkw.3)
 
 `/explain-cost <bead-id>` (`kit/commands/explain-cost.md`) is the repeatable form of the

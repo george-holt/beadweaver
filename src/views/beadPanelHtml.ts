@@ -1,7 +1,9 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudget';
-import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf } from '../dispatch/capacityCost';
+import type { CapacityReading } from '../dispatch/capacity';
+import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf, usesPlanCapacity } from '../dispatch/capacityCost';
+import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/extraUsage';
 import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { costExplanationOf, META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { MIN_PEERS, OutlierPrefs, outlierOf, PeerBaseline } from '../dispatch/estimate';
@@ -51,6 +53,8 @@ export type BeadPanelState =
       peers?: PeerComparison;
       /** What the capacity history says a token costs in the week and the 5-hour window (bw-stxq.2); undefined with no readings kept. */
       capacityCost?: CapacityCost;
+      /** The capacity reading history (bw-stxq.4): with the bead's call timelines, says whether its calls crossed into extra usage. */
+      readings?: readonly CapacityReading[];
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
@@ -238,7 +242,7 @@ function aiReviewSection(issue: Issue): string {
  * What a dispatched bead cost (bw-jmqz.3): wall-clock, retries, human interactions, tokens and dollars, each
  * shown only when `billOf` recorded it (human interactions is the exception: always shown, 0 when there were none).
  */
-function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison, capacityCost?: CapacityCost): string {
+function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison, capacityCost?: CapacityCost, extraUsage?: ExtraUsageCost): string {
   const bill = billOf(issue);
   const rows: string[] = [];
   if (bill.wallClockMs !== undefined) {
@@ -250,10 +254,14 @@ function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison, 
   rows.push(`<tr><th>User interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
-    if (isPlanOnly(issue)) {
-      // Plan-only (bw-stxq.2): no dollar charge was paid; the bead's share of the capacity it used.
+    if (usesPlanCapacity(issue)) {
+      // Plan (bw-stxq.2): no dollar charge was paid; the bead's share of the capacity it used. A plan + extra usage bead
+      // shows the same rows, plus its extra usage in dollars only when its own calls crossed into it (bw-stxq.4).
       for (const [label, value] of planShareRows(tokens, capacityCost, storedPlanShareOf(issue))) {
         rows.push(`<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`);
+      }
+      if (extraUsage) {
+        rows.push(`<tr><th>Extra usage</th><td>${esc(extraUsageText(extraUsage))}</td></tr>`);
       }
     } else if (issue.metadata?.[META_BILLING_MODE] === 'api') {
       // API billing (bw-stxq.8): the figure is a real charge, at the user's rate.
@@ -391,6 +399,7 @@ function bead(
   priceMultiplier?: number,
   peers?: PeerComparison,
   capacityCost?: CapacityCost,
+  extraUsage?: ExtraUsageCost,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   const labels = userLabels(issue.labels);
@@ -406,7 +415,7 @@ ${commentsSection(comments)}
 ${handoffSection(issue, resolve)}
 ${verifySection(issue)}
 ${aiReviewSection(issue)}
-${billSection(issue, priceMultiplier, peers, capacityCost)}
+${billSection(issue, priceMultiplier, peers, capacityCost, extraUsage)}
 ${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${gatesSection(issue)}
 ${otherMetadata(issue)}`;
@@ -432,7 +441,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines))
       : state.kind === 'create'
         ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;

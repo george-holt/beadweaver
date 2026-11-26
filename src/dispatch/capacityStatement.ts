@@ -13,11 +13,13 @@
  * Dollars appear only on left unused: its share times the weekly plan price (`beadweaver.capacity.planMonthlyPrice`,
  * the usage response carries neither plan nor price), and every dollar string says "of your plan": it is not a charge.
  * A complete week (its reset has passed) carries the dollars and counts toward the month-to-date total; the week still
- * running shows capacity only. Pure, no `vscode` import.
+ * running shows capacity only. The one other dollar line is extra usage this month against `monthly_limit` (or "no cap"):
+ * real money, so it does not say "of your plan" (bw-stxq.4). Pure, no `vscode` import.
  */
 
 import type { CapacityReading } from './capacity';
 import type { BeadRun } from './capacityCost';
+import { SDK_UNIT_NOTE } from './extraUsage';
 
 /** Average weeks in a month: the monthly price divided by this is the price of one week. */
 const WEEKS_PER_MONTH = 365 / 12 / 7;
@@ -100,10 +102,31 @@ export interface CapacityStatement {
   monthToDateUsd?: number;
   /** No price set: the statement is capacity only and carries `PLAN_PRICE_PROMPT`. */
   priceUnset: boolean;
+  /** Extra usage this month, in real dollars, from the latest reading with extra usage switched on (bw-stxq.4). */
+  extraUsage?: ExtraUsageMonth;
   /** The rendered lines (see `statementLines`). */
   lines: string[];
 }
 
+/** Extra usage so far this month against the cap the user set; `limitUsd` is undefined when there is no cap. */
+export interface ExtraUsageMonth {
+  usedUsd: number;
+  limitUsd?: number;
+}
+
+/**
+ * The month's extra usage from the latest reading that carries it (bw-stxq.4); undefined when extra usage is off or no
+ * reading says. `used_credits` and `monthly_limit` are in minor units (cents for USD); an absent limit is no cap.
+ */
+export function extraUsageMonthOf(readings: readonly CapacityReading[]): ExtraUsageMonth | undefined {
+  const e = [...readings].reverse().find((r) => r.extraUsage !== undefined)?.extraUsage;
+  if (!e || !e.isEnabled || e.usedCredits === undefined) {
+    return undefined;
+  }
+  return { usedUsd: e.usedCredits / 100, ...(e.monthlyLimit !== undefined && e.monthlyLimit > 0 ? { limitUsd: e.monthlyLimit / 100 } : {}) };
+}
+
+const money = (n: number): string => `$${n.toFixed(2)}`;
 const pct = (n: number): string => `${Math.round(n)}%`;
 const usd = (n: number): string => `$${n.toFixed(2)} of your plan`;
 
@@ -123,6 +146,10 @@ export function statementLines(s: Omit<CapacityStatement, 'lines'>): string[] {
   }
   if (s.monthToDateUsd !== undefined) {
     lines.push(`This month so far, about ${usd(s.monthToDateUsd)} left unused`);
+  }
+  if (s.extraUsage) {
+    // Real money, not a share of the plan: the one dollar line here that is a charge.
+    lines.push(`Extra usage this month: ${money(s.extraUsage.usedUsd)} ${s.extraUsage.limitUsd === undefined ? '(no cap)' : `of your ${money(s.extraUsage.limitUsd)} monthly limit`} (${SDK_UNIT_NOTE})`);
   }
   if (s.priceUnset) {
     lines.push(PLAN_PRICE_PROMPT);
@@ -149,7 +176,8 @@ export function buildCapacityStatement(
     return undefined;
   }
   const price = validPlanMonthlyPrice(planMonthlyUsd);
-  const base: Omit<CapacityStatement, 'lines'> = { week, priceUnset: price === undefined };
+  const extraUsage = extraUsageMonthOf(readings);
+  const base: Omit<CapacityStatement, 'lines'> = { week, priceUnset: price === undefined, ...(extraUsage ? { extraUsage } : {}) };
   if (price !== undefined) {
     const weekly = weeklyPlanPriceUsd(price);
     const d = new Date(now);

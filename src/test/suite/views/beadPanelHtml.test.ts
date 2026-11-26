@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import type { ResolvedBead } from '../../../views/beadMentions';
 import { BeadComment, Issue } from '../../../backend/types';
+import type { CapacityReading } from '../../../dispatch/capacity';
 import type { CapacityCost } from '../../../dispatch/capacityCost';
 import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
@@ -290,6 +291,34 @@ suite('renderBeadPanel', () => {
     const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead({ metadata: { billing_mode: 'api', dispatch_usage: planUsage } }), capacityCost: planCost(1.5) }));
     assert.ok(bill.includes('<th>Charge</th><td>$3.27</td>'), bill);
     assert.ok(!bill.includes('Share of the') && !bill.includes('calibrating'), bill);
+  });
+
+  // bw-stxq.4: the Bill follows what happened, not the extra-usage setting. Each test sets the readings itself.
+  const extraBead = () => issue({ metadata: { billing_mode: 'plan+extra', dispatch_usage: planUsage, dispatch_started_at: '2026-10-20T10:00:00.000Z', handoff_at: '2026-10-20T11:00:00.000Z' } });
+  const extraReading = (minute: number, credits: number): CapacityReading => ({
+    window: { utilization: 60, resetsAt: '2026-10-20T15:00:00.000Z' },
+    week: { utilization: 20, resetsAt: '2026-10-27T00:00:00.000Z' },
+    observedAt: new Date(Date.parse('2026-10-20T10:00:00.000Z') + minute * 60_000).toISOString(),
+    sessionId: 'probe',
+    extraUsage: { isEnabled: true, monthlyLimit: 5000, usedCredits: credits, utilization: undefined, currency: 'USD' },
+  });
+  const callAt = (minute: number, costUsd: number) => entry({ costUsd, timestamp: new Date(Date.parse('2026-10-20T10:00:00.000Z') + minute * 60_000).toISOString() });
+
+  test('a plan + extra usage bead whose calls crossed into extra usage shows both shares and an Extra usage row (bw-stxq.4)', () => {
+    const readings = [extraReading(0, 0), extraReading(20, 0), extraReading(40, 120)];
+    const bill = billOf(renderBeadPanel({ kind: 'bead', issue: extraBead(), capacityCost: planCost(1.5), readings, costTimelines: [timeline([callAt(5, 2), callAt(30, 1.2)])] }));
+    assert.ok(bill.includes('<th>Share of the week</th><td>about 3% (based on 5 beads)</td>'), bill);
+    assert.ok(bill.includes('<th>Share of the 5-hour window</th><td>about 12% (based on 5 beads)</td>'), bill);
+    assert.ok(bill.includes('<th>Extra usage</th><td>$1.20 (per the SDK documentation)</td>'), bill);
+    assert.ok(!bill.includes('<th>Cost</th>') && !bill.includes('$3.27'), 'the list-price cost of the whole bead is not its charge');
+  });
+
+  test('a plan + extra usage bead that never crossed shows the two shares and no dollar figure (bw-stxq.4)', () => {
+    const readings = [extraReading(0, 300), extraReading(20, 300), extraReading(40, 300)];
+    const bill = billOf(renderBeadPanel({ kind: 'bead', issue: extraBead(), capacityCost: planCost(1.5), readings, costTimelines: [timeline([callAt(5, 2), callAt(30, 1.2)])] }));
+    assert.ok(bill.includes('<th>Share of the week</th>') && bill.includes('<th>Share of the 5-hour window</th>'), bill);
+    assert.ok(!bill.includes('Extra usage'), bill);
+    assert.ok(!bill.includes('$'), bill);
   });
 
   test('the list-price figure sits only in Why, labelled "at API rates, not what you pay" (bw-stxq.2)', () => {

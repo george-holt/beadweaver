@@ -249,10 +249,13 @@ const usd = (n: number): string => `$${n.toFixed(2)}`;
 
 /** The row's short note for a runaway alert (bw-jbnb.8): the amount spent, or how long without a commit. */
 function runawayText(a: RunawayAlert): string {
-  return a.kind === 'over-spend' ? `${usd(a.usd)} spent` : `no commit for ${a.minutes}m`;
+  return a.kind === 'over-spend' ? (a.extraUsage ? 'extra usage started' : `${usd(a.usd)} spent`) : `no commit for ${a.minutes}m`;
 }
 
 function runawayDetail(a: RunawayAlert): string {
+  if (a.kind === 'over-spend' && a.extraUsage) {
+    return `This session passed a plan limit and is now using extra usage, which bills real money at API rates (${usd(a.usd)} so far when first seen). Nothing was stopped: Stop it, or Dismiss.`;
+  }
   return a.kind === 'over-spend'
     ? `Spent ${usd(a.usd)} so far this session (limit ${usd(a.limitUsd)}).`
     : `No new commit on its branch for ${a.minutes} minutes while the session keeps working (limit ${a.limitMinutes}).`;

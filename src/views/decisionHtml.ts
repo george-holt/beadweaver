@@ -2,7 +2,9 @@ import { Issue } from '../backend/types';
 import { mergeConfirmText } from './mergeReview';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
-import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf } from '../dispatch/capacityCost';
+import type { CapacityReading } from '../dispatch/capacity';
+import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf, usesPlanCapacity } from '../dispatch/capacityCost';
+import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/extraUsage';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
@@ -50,6 +52,8 @@ export interface DecisionData {
   decision?: Decision;
   /** What the capacity history says a token costs in the week and the 5-hour window (bw-stxq.2); undefined with no readings kept. */
   capacityCost?: CapacityCost;
+  /** The capacity reading history, for the Bill's extra usage row (bw-stxq.4). */
+  readings?: readonly CapacityReading[];
   /** The branch this bead will land on, only when it is not the repo's default branch (bw-rjqy); shown beside the state word. */
   landsOn?: string;
 }
@@ -291,7 +295,7 @@ function overrideHtml(issue: Issue): string {
 /** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section.
  * Aligned label-value pairs, not a full-width table (rev-4 tokens): the bill is a handful of short
  * numbers, not tabular data. */
-export function billSection(issue: Issue, capacityCost?: CapacityCost): string {
+export function billSection(issue: Issue, capacityCost?: CapacityCost, extraUsage?: ExtraUsageCost): string {
   const bill = billOf(issue);
   const rows: Array<[string, string]> = [];
   if (bill.wallClockMs !== undefined) {
@@ -304,7 +308,10 @@ export function billSection(issue: Issue, capacityCost?: CapacityCost): string {
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
     // Plan-only (bw-stxq.2): the bead's share of the capacity it used, never a dollar charge.
-    rows.push(...(isPlanOnly(issue) ? planShareRows(tokens, capacityCost, storedPlanShareOf(issue)) : [['Cost', usd(bill.usage.total_cost_usd)] as [string, string]]));
+    rows.push(...(usesPlanCapacity(issue) ? planShareRows(tokens, capacityCost, storedPlanShareOf(issue)) : [['Cost', usd(bill.usage.total_cost_usd)] as [string, string]]));
+    if (usesPlanCapacity(issue) && extraUsage) {
+      rows.push(['Extra usage', extraUsageText(extraUsage)]); // only when its own calls crossed into extra usage (bw-stxq.4)
+    }
     rows.push(['Tokens', tokens.toLocaleString()]);
   }
   const body = rows.map(([label, value]) => `<span class="bill-label">${esc(label)}</span><span class="bill-value">${esc(value)}</span>`).join('');
@@ -625,7 +632,7 @@ ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: sta
 ${customerValueSection(customerValue)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${checksSection(state.issue)}
-${billSection(state.issue, state.capacityCost)}
+${billSection(state.issue, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines))}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${criteriaSection(criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}

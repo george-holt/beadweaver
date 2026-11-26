@@ -24,6 +24,11 @@ export type RunawayAlert =
       /** Present when the limit that fired is a multiple of what similar beads cost (bw-stxq.6): that expected cost and the multiple. */
       expectedUsd?: number;
       multiple?: number;
+      /**
+       * The alert is that the bead crossed into extra usage (bw-stxq.4): `usd` is its extra cost when it was first seen
+       * (fixed, so one alert stays one alert as the figure grows) and `limitUsd` is 0, there being no limit to pass.
+       */
+      extraUsage?: true;
     }
   | { kind: 'no-commit'; /** Minutes since the last branch commit (or the session's start). */ minutes: number; limitMinutes: number };
 
@@ -53,6 +58,11 @@ export interface StallDeps {
   runawayMultiple?(): number;
   /** `beadweaver.cost.runawayFloorUsd`, read each tick: the relative limit is never below this; absent means 0. */
   runawayFloorUsd?(): number;
+  /**
+   * The extra usage cost of this running bead so far (extraUsage.ts), or undefined when its calls have not crossed into
+   * extra usage (bw-stxq.4). Read each tick for a bead with no alert for it yet.
+   */
+  extraUsageUsd?(issue: Issue): Promise<number | undefined>;
   /** `beadweaver.lite.noCommitMinutes`, read each tick; non-positive or non-finite (or absent) disables the no-commit check. */
   noCommitMinutes?(): number;
   /** Size and modification time of the bead's live session transcript, or undefined when it has none. */
@@ -87,6 +97,10 @@ interface RunawayFacts {
   expectedUsd?: number;
   /** The bead is billed in real money (not plain `plan`), so the `spendAlertUsd` ceiling applies to it. */
   realMoney?: boolean;
+  /** The extra usage cost when the bead was first seen to cross into extra usage; kept so the alert is raised once (bw-stxq.4). */
+  extraUsd?: number;
+  /** The user dismissed the extra usage alert: it is not raised again for this run. */
+  extraDismissed?: boolean;
 }
 
 /** The limits read on the last tick, kept so a Dismiss between ticks can re-judge at once. */
@@ -115,6 +129,10 @@ function spendLimitOf(f: RunawayFacts, l: RunawayLimits): { limitUsd: number; ex
 
 /** Over-spend outranks no-commit: it is the one costing money right now. */
 function alertOf(f: RunawayFacts, l: RunawayLimits): RunawayAlert | undefined {
+  // Real money has started: the most pressing thing a running bead can say.
+  if (f.extraUsd !== undefined && !f.extraDismissed) {
+    return { kind: 'over-spend', usd: f.extraUsd, limitUsd: 0, extraUsage: true };
+  }
   const spend = spendLimitOf(f, l);
   const limitUsd = f.spendLimitUsd ?? spend?.limitUsd;
   if (spend && limitUsd !== undefined && f.usd !== undefined && f.usd >= limitUsd) {
@@ -165,7 +183,9 @@ export class StallMonitor {
     if (!shown || !f) {
       return;
     }
-    if (shown.kind === 'over-spend') {
+    if (shown.kind === 'over-spend' && shown.extraUsage) {
+      f.extraDismissed = true; // it crossed once; there is nothing to warn about again until it is a new run
+    } else if (shown.kind === 'over-spend') {
       f.spendLimitUsd = shown.usd * 2;
     } else {
       f.noCommitLimitMinutes = shown.minutes * 2;
@@ -204,7 +224,8 @@ export class StallMonitor {
       const noCommitMinutes = transcriptStat && branchTipMs ? this.deps.noCommitMinutes?.() ?? NaN : NaN;
       const next: string[] = [];
       const seen = new Set<string>();
-      if (enabled(limitMs) || spendOn || enabled(noCommitMinutes)) {
+      const { extraUsageUsd } = this.deps;
+      if (enabled(limitMs) || spendOn || enabled(noCommitMinutes) || extraUsageUsd !== undefined) {
         for (const issue of await this.deps.listRunning()) {
           // Hold (bw-eptd.5): a held bead is never flagged stalled -- nothing acts on it while held.
           if (!(issue.labels ?? []).includes(LABEL_RUNNING) || isHeld(issue)) {
@@ -215,6 +236,14 @@ export class StallMonitor {
             const last = lastActivityMs(issue, await this.deps.worktreeActivityMs(issue));
             if (last > 0 && now - last > limitMs) {
               next.push(issue.id);
+            }
+          }
+          if (extraUsageUsd) {
+            // bw-stxq.4: noticed once; the figure is kept so the alert stays the one alert as spend grows.
+            const f = this.facts.get(issue.id) ?? {};
+            this.facts.set(issue.id, f);
+            if (f.extraUsd === undefined && !f.extraDismissed) {
+              f.extraUsd = await extraUsageUsd(issue);
             }
           }
           if (transcriptStat && (spendOn || enabled(noCommitMinutes))) {

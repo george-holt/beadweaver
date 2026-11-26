@@ -196,6 +196,7 @@ export class BeadPanel {
           peers: { baseline: peerBaselineOf(everyBead, issue.issueType, prefs.percentile, issue.id), prefs },
           ...this.why.state(issue),
           capacityCost: await this.why.capacityCost(issue),
+          readings: this.why.readings(),
         };
         fields = fieldsOf(issue);
       } catch (err) {

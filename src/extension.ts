@@ -46,7 +46,7 @@ import { peerBaselineOf } from './dispatch/estimate';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
-import { beadRunsOf, CapacityCost, capacityCostOf, isPlanOnly, planShareOf, typicalBeadCostUsd } from './dispatch/capacityCost';
+import { beadRunsOf, CapacityCost, capacityCostOf, usesPlanCapacity, planShareOf, typicalBeadCostUsd } from './dispatch/capacityCost';
 import { fileKeptRateStore, KEPT_RATE_FILE, resolveCapacityCost } from './dispatch/keptRate';
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
@@ -80,6 +80,7 @@ import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { lastAssistantText, transcriptPath } from './views/sessionOutput';
 import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
+import { extraUsageOfIssue } from './dispatch/extraUsage';
 import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
 import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
@@ -736,7 +737,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // real backend is available to read the bead and create its follow-up; otherwise it keeps the plain form.
     questionForm: (ask, questions) => {
       const backend = getRealBackend();
-      return AskFormPanel.show(ask, questions, backend ? { backend, capacityCost: (issue) => (isPlanOnly(issue) ? planCapacityCost() : Promise.resolve(undefined)) } : undefined, (id) => resolveBead(store, id));
+      return AskFormPanel.show(ask, questions, backend ? { backend, capacityCost: (issue) => (usesPlanCapacity(issue) ? planCapacityCost() : Promise.resolve(undefined)) } : undefined, (id) => resolveBead(store, id));
     },
     // bw-wubr: a permission ask's choices and session prefixes in the same tab, not a pick list and an input box.
     permissionForm: (ask, offer) => AskFormPanel.showPermission(ask, offer),
@@ -1133,6 +1134,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const baseline = peerBaselineOf(await source.getAll(), issue.issueType, undefined, issue.id);
       return baseline.judged ? baseline.medianUsd : undefined;
     },
+    // bw-stxq.4: one alert when a running bead's calls cross into extra usage (real money at API rates).
+    extraUsageUsd: async (issue) =>
+      extraUsageOfIssue(issue, capacityHistory?.readings(), whyReadsOf(issue, claudeConfigDir(), beadsFolder()?.uri.fsPath, transcriptFs, (text) => readCostTimeline(text)).costTimelines)?.shownUsd,
     runawayMultiple,
     runawayFloorUsd,
     noCommitMinutes,

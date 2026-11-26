@@ -6,7 +6,7 @@
 
 import { Issue } from '../backend/types';
 import type { CapacityReading } from '../dispatch/capacity';
-import { beadRunsOf, CapacityCost, capacityCostOf, isPlanOnly } from '../dispatch/capacityCost';
+import { beadRunsOf, CapacityCost, capacityCostOf, usesPlanCapacity } from '../dispatch/capacityCost';
 import { costExplanationOf, locateTurn, WhyReads } from '../dispatch/costExplanation';
 import { KeptRateStore, resolveCapacityCost } from '../dispatch/keptRate';
 import { ExplainCostResult } from '../dispatch/launcher';
@@ -47,7 +47,7 @@ export class WhyHost {
    * is wired and the readings cannot be read, which the Bill shows as "calibrating".
    */
   async capacityCost(issue: Issue): Promise<CapacityCost | undefined> {
-    if (!isPlanOnly(issue) || !this.deps) {
+    if (!usesPlanCapacity(issue) || !this.deps) {
       return undefined;
     }
     let learned: CapacityCost | undefined;
@@ -58,6 +58,15 @@ export class WhyHost {
       learned = undefined;
     }
     return this.deps.keptRate ? resolveCapacityCost(learned, this.deps.keptRate) : learned;
+  }
+
+  /** The kept capacity readings, for the Bill's extra usage row (bw-stxq.4); undefined when none are kept. */
+  readings(): readonly CapacityReading[] | undefined {
+    try {
+      return this.deps?.readings?.();
+    } catch {
+      return undefined;
+    }
   }
 
   state(issue: Issue): WhyState {
