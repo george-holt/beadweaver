@@ -5,6 +5,8 @@
  */
 
 import { Issue } from '../backend/types';
+import type { CapacityReading } from '../dispatch/capacity';
+import { beadRunsOf, CapacityCost, capacityCostOf, isPlanOnly } from '../dispatch/capacityCost';
 import { costExplanationOf, locateTurn, WhyReads } from '../dispatch/costExplanation';
 import { ExplainCostResult } from '../dispatch/launcher';
 import { ExplanationView } from './costExplanationHtml';
@@ -17,6 +19,10 @@ export interface WhyDeps {
   /** View output on one of the investigated transcripts, at a 1-based turn inside that file. */
   openTranscript(issue: Issue, session: string, turn: number): Promise<void>;
   report(message: string): void;
+  /** The capacity reading history (bw-hjrn.8); undefined when none is kept (a demo source). With `listIssues`, a plan-only Bill's shares are learned from it (bw-stxq.2). */
+  readings?(): readonly CapacityReading[] | undefined;
+  /** Every bead with a recorded run, the other side of the shares. */
+  listIssues?(): Promise<readonly Issue[]>;
 }
 
 /** What a panel's render merges into its state for the Why section. */
@@ -31,6 +37,19 @@ export class WhyHost {
   private refusal: string | undefined;
 
   constructor(private readonly deps: WhyDeps | undefined) {}
+
+  /** What a token costs in the week and the 5-hour window, for a plan-only Bill; undefined when it cannot be read, which the Bill shows as "not enough readings". */
+  async capacityCost(issue: Issue): Promise<CapacityCost | undefined> {
+    if (!isPlanOnly(issue) || !this.deps?.readings || !this.deps.listIssues) {
+      return undefined;
+    }
+    try {
+      const readings = this.deps.readings();
+      return readings ? capacityCostOf(readings, beadRunsOf(await this.deps.listIssues())) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 
   state(issue: Issue): WhyState {
     let reads: WhyReads = {};

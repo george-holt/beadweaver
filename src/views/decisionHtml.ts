@@ -2,6 +2,7 @@ import { Issue } from '../backend/types';
 import { mergeConfirmText } from './mergeReview';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
+import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows } from '../dispatch/capacityCost';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
@@ -47,6 +48,8 @@ export interface DecisionData {
   mediaFor?: (rel: string) => DecisionDemoItem | undefined;
   /** What the bead is waiting on the human to decide (bw-beyk, `decisionOf`); shown first on the Stuck screen. */
   decision?: Decision;
+  /** What the capacity history says a token costs in the week and the 5-hour window (bw-stxq.2); undefined with no readings kept. */
+  capacityCost?: CapacityCost;
   /** The branch this bead will land on, only when it is not the repo's default branch (bw-rjqy); shown beside the state word. */
   landsOn?: string;
 }
@@ -288,7 +291,7 @@ function overrideHtml(issue: Issue): string {
 /** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section.
  * Aligned label-value pairs, not a full-width table (rev-4 tokens): the bill is a handful of short
  * numbers, not tabular data. */
-export function billSection(issue: Issue): string {
+export function billSection(issue: Issue, capacityCost?: CapacityCost): string {
   const bill = billOf(issue);
   const rows: Array<[string, string]> = [];
   if (bill.wallClockMs !== undefined) {
@@ -300,7 +303,8 @@ export function billSection(issue: Issue): string {
   rows.push(['User interactions', String(bill.humanInteractions)]);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
-    rows.push(['Cost', usd(bill.usage.total_cost_usd)]);
+    // Plan-only (bw-stxq.2): the bead's share of the capacity it used, never a dollar charge.
+    rows.push(...(isPlanOnly(issue) ? planShareRows(tokens, capacityCost) : [['Cost', usd(bill.usage.total_cost_usd)] as [string, string]]));
     rows.push(['Tokens', tokens.toLocaleString()]);
   }
   const body = rows.map(([label, value]) => `<span class="bill-label">${esc(label)}</span><span class="bill-value">${esc(value)}</span>`).join('');
@@ -317,10 +321,10 @@ const LIST_PRICE_NOTE =
  */
 function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined): string {
   // The judgment (bw-uzkw.4) leads; the numbers below it are the same whether or not there is one.
-  return section('Why', `${explanationBlock(issue, explanation)}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries)}`);
+  return section('Why', `${explanationBlock(issue, explanation)}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries, isPlanOnly(issue))}`);
 }
 
-function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
+function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined, planOnly: boolean): string {
   const why = whyOf(timelines, firstCommitAt);
   if (why.kind === 'none') {
     return empty('No per-call cost data available.');
@@ -328,9 +332,9 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   if (why.kind === 'unreadable') {
     return `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`;
   }
-  const rows: string[] = [`<p>${esc(LIST_PRICE_NOTE)}</p>`];
+  const rows: string[] = [`<p>${esc(planOnly ? PLAN_PRICE_NOTE : LIST_PRICE_NOTE)}</p>`];
   if (why.totalUsd !== undefined) {
-    rows.push(`<p>Cumulative cost: ${esc(usd(why.totalUsd))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
+    rows.push(`<p>Cumulative cost${planOnly ? PLAN_PRICE_LABEL : ''}: ${esc(usd(why.totalUsd))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
     if (why.totalsDiffer) {
       rows.push(`<p>Reported ${esc(usd(why.reportedUsd as number))} vs. reconstructed ${esc(usd(why.reconstructedUsd))}</p>`);
     }
@@ -621,7 +625,7 @@ ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: sta
 ${customerValueSection(customerValue)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${checksSection(state.issue)}
-${billSection(state.issue)}
+${billSection(state.issue, state.capacityCost)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${criteriaSection(criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}

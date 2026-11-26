@@ -2976,6 +2976,16 @@ constraint on a Pro/Max plan, not list price -- the standing rule stated on the 
 itself (Anthropic's own docs call the session cost "isn't relevant for billing" there; bw-hjrn is
 the capacity-meters epic that models the window this section points at).
 
+**The Bill of a plan-only bead (bw-stxq.2).** A bead whose `billing_mode` is `plan` shows no dollar
+charge in the Bill, since the user paid none: it shows its **Share of the week** and **Share of the
+5-hour window**, its tokens at the rate `capacityCost.ts` learned from the capacity reading history
+(split by token share), each with its basis count ("about 4% (based on 5 beads)"). Below
+`MIN_CAPACITY_COST_SAMPLES` beads, or with no readings kept, the row reads "not enough readings",
+never a guessed share. The list-price figure survives only here in the Why section, as call
+evidence, labelled "at API rates, not what you pay". API and plan + extra usage Bills are unchanged by
+this rule (bw-stxq.8 and bw-stxq.4 own theirs). *(Not built: weighing the share against a per-model
+weekly window when that is the tighter limit.)*
+
 ### 15.1 Explain the cost: the judgment half (bw-uzkw.4)
 
 **Display.** When the bead carries a well-formed `cost_explanation`

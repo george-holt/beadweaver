@@ -195,6 +195,7 @@ export class BeadPanel {
           priceMultiplier: validPriceMultiplier(cfg.get('cost.priceMultiplier')),
           peers: { baseline: peerBaselineOf(everyBead, issue.issueType, prefs.percentile, issue.id), prefs },
           ...this.why.state(issue),
+          capacityCost: await this.why.capacityCost(issue),
         };
         fields = fieldsOf(issue);
       } catch (err) {

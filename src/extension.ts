@@ -1626,6 +1626,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     mtime: (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0,
   };
   const whyDeps: WhyDeps = {
+    readings: () => capacityHistory?.readings(),
+    listIssues: () => requireRealBackend().list(),
     reads: (issue) => whyReadsOf(issue, claudeConfigDir(), beadsFolder()?.uri.fsPath, transcriptFs, (text) => readCostTimeline(text)),
     explainCost: (id) => actions.explainCost(id),
     openTranscript: async (issue, session, turn) => {

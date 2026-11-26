@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
+import type { CapacityCost } from '../../../dispatch/capacityCost';
+import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { DecisionPanelState, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
 import { EXPLANATION } from './costExplanationFixture';
 
@@ -40,7 +41,36 @@ function timeline(entries: CostTimelineEntry[], aggregates: Partial<SessionAggre
   };
 }
 
-const buttonTags = (html: string): string[] => html.match(/<button[^>]*>/g) ?? [];
+suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
+  const usage = JSON.stringify({ total_cost_usd: 3.27, input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
+  const planIssue = (mode: string) => issue('bw-pl', { metadata: { billing_mode: mode, dispatch_usage: usage } });
+  const cost: CapacityCost = {
+    window: { basisCount: 4, perMillionTokens: 6, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
+    week: { basisCount: 4, perMillionTokens: 1.5, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
+  };
+  const parts = (html: string) => ({ bill: html.slice(html.indexOf('>Bill<'), html.indexOf('>Why<')), why: html.slice(html.indexOf('>Why<')) });
+
+  test('shows the shares and no dollar charge; the list-price figure is only in Why, labelled at API rates', () => {
+    const html = renderDecisionPanel(
+      { kind: 'ready', issue: planIssue('plan'), demoMedia: [], capacityCost: cost, costTimelines: [timeline([entry({ costUsd: 3.27 })])] },
+      undefined,
+    );
+    const { bill, why } = parts(html);
+    assert.ok(bill.includes('Share of the week') && bill.includes('about 3% (based on 4 beads)'), bill);
+    assert.ok(bill.includes('Share of the 5-hour window') && bill.includes('about 12% (based on 4 beads)'), bill);
+    assert.ok(!bill.includes('$3.27') && !bill.includes('Cost'), 'no dollar charge in the Bill');
+    assert.ok(why.includes('at API rates, not what you pay') && why.includes('$3.27'), why);
+  });
+
+  test('too few readings say "not enough readings"; a non-plan bead keeps its Cost row', () => {
+    const none = parts(renderDecisionPanel({ kind: 'ready', issue: planIssue('plan'), demoMedia: [] }, undefined)).bill;
+    assert.ok(none.includes('not enough readings'), none);
+    const other = parts(renderDecisionPanel({ kind: 'ready', issue: planIssue('api'), demoMedia: [] }, undefined)).bill;
+    assert.ok(other.includes('Cost') && other.includes('$3.27') && !other.includes('Share of the'), other);
+  });
+});
+
+const buttonTags =(html: string): string[] => html.match(/<button[^>]*>/g) ?? [];
 
 suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instead of label ids', () => {
   test('Ready to merge: Merge is the one primary button, every button carries a token class, and no raw status or dispatch label leaks through', () => {

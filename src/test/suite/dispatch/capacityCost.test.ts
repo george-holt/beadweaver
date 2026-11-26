@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import type { CapacityReading } from '../../../dispatch/capacity';
-import { BeadRun, beadRunsOf, capacityCostOf, capacityShareText } from '../../../dispatch/capacityCost';
+import { BeadRun, beadRunsOf, beadShareOf, beadShareText, capacityCostOf, capacityShareText, planShareRows } from '../../../dispatch/capacityCost';
 import { estimateOf } from '../../../dispatch/estimate';
 
 const WINDOW_RESET = '2026-10-20T23:00:00.000Z';
@@ -97,6 +97,21 @@ suite('capacityCost', () => {
   test('a run touching an interval only at its edge does not make it a bead interval', () => {
     // bw-c ends at 13:00 exactly, where the own-use interval 13-14 begins.
     assert.strictEqual(capacityCostOf(READINGS, RUNS).window.ownUseIntervals, 1);
+  });
+
+  test('a bead share is its tokens at the learned rate, and too few readings say so instead of a share (bw-stxq.2)', () => {
+    const cost = capacityCostOf(READINGS, RUNS);
+    // 3 window points per million tokens: a 2M-token bead is 6 points; 0.75 per million on the week: 1.5.
+    close(beadShareOf(2_000_000, cost.window).share, 6);
+    assert.strictEqual(beadShareText(beadShareOf(2_000_000, cost.window)), 'about 6% (based on 3 beads)');
+    assert.strictEqual(beadShareText(beadShareOf(100_000, cost.week)), 'under 1% (based on 3 beads)');
+    const few = capacityCostOf(READINGS, RUNS.slice(0, 2));
+    assert.strictEqual(beadShareOf(1_000_000, few.window).share, undefined);
+    assert.strictEqual(beadShareText(beadShareOf(1_000_000, few.window)), 'not enough readings (2 of 3 beads)');
+    assert.deepStrictEqual(planShareRows(1_000_000, undefined), [
+      ['Share of the week', 'not enough readings (0 of 3 beads)'],
+      ['Share of the 5-hour window', 'not enough readings (0 of 3 beads)'],
+    ]);
   });
 
   test('capacityShareText states the share with its basis', () => {

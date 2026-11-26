@@ -20,7 +20,7 @@
 import { Issue } from '../backend/types';
 import type { CapacityReading, DispatchUsage } from './capacity';
 import { billOf } from './bill';
-import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './conventions';
+import { META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './conventions';
 
 export type CapacityPeriod = 'window' | 'week';
 
@@ -137,6 +137,49 @@ function periodCost(readings: readonly CapacityReading[], runs: readonly BeadRun
 /** A typical bead's share of each period, learned from `readings` (oldest first) against `runs`; see the file comment. */
 export function capacityCostOf(readings: readonly CapacityReading[], runs: readonly BeadRun[], minSamples: number = MIN_CAPACITY_COST_SAMPLES): CapacityCost {
   return { window: periodCost(readings, runs, 'window', minSamples), week: periodCost(readings, runs, 'week', minSamples) };
+}
+
+/** A plan-only bead (bw-stxq.1's `billing_mode`): what it used is capacity, not a dollar charge. */
+export const isPlanOnly = (issue: Issue): boolean => issue.metadata?.[META_BILLING_MODE] === 'plan';
+
+/** Appended to a dollar figure's label in a plan-only bead's Why section (bw-stxq.2). */
+export const PLAN_PRICE_LABEL = ' at API rates, not what you pay';
+
+/** The Why section's note for a plan-only bead: the dollars are call evidence only. */
+export const PLAN_PRICE_NOTE =
+  'Dollar figures here are at API rates, not what you pay. On a Pro/Max plan a bead spends the 5-hour/7-day window (the capacity meters), shown in the Bill as its share.';
+
+/** One bead's attributed share of a period (bw-stxq.2): its tokens at the learned rate; `share` is undefined below the minimum sample count. */
+export interface BeadPeriodShare {
+  /** Utilization points (0-100 scale) the bead is attributed. */
+  share?: number;
+  /** How many beads the rate was learned from. */
+  basisCount: number;
+}
+
+/** The bead's share of a period: split by token share, i.e. its tokens times the period's utilization points per token. */
+export function beadShareOf(tokens: number, cost: PeriodCost): BeadPeriodShare {
+  return cost.perMillionTokens === undefined
+    ? { basisCount: cost.basisCount }
+    : { share: (cost.perMillionTokens * tokens) / 1_000_000, basisCount: cost.basisCount };
+}
+
+/** "about 4% (based on 5 beads)", "under 1% (...)", or "not enough readings (2 of 3 beads)". */
+export function beadShareText(s: BeadPeriodShare, minSamples: number = MIN_CAPACITY_COST_SAMPLES): string {
+  if (s.share === undefined) {
+    return `not enough readings (${s.basisCount} of ${minSamples} beads)`;
+  }
+  const pct = s.share < 1 ? 'under 1%' : `about ${Math.round(s.share)}%`;
+  return `${pct} (based on ${s.basisCount} bead${s.basisCount === 1 ? '' : 's'})`;
+}
+
+/** A plan-only bead's Bill rows (bw-stxq.2): its share of the week and of the 5-hour window, never a dollar charge. `cost` undefined (no readings kept) reads as not enough readings. */
+export function planShareRows(tokens: number, cost: CapacityCost | undefined): Array<[string, string]> {
+  const none: PeriodCost = { basisCount: 0, ownUse: 0, ownUseIntervals: 0 };
+  return [
+    ['Share of the week', beadShareText(beadShareOf(tokens, cost?.week ?? none))],
+    ['Share of the 5-hour window', beadShareText(beadShareOf(tokens, cost?.window ?? none))],
+  ];
 }
 
 /** "a typical bead uses about 4% of a window (based on 5 beads)", or "no basis yet (2 of 3 beads)" below the minimum. */

@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 import type { ResolvedBead } from '../../../views/beadMentions';
 import { BeadComment, Issue } from '../../../backend/types';
-import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
+import type { CapacityCost } from '../../../dispatch/capacityCost';
+import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
 import { DEFAULT_OUTLIER_PREFS, PeerBaseline } from '../../../dispatch/estimate';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
@@ -235,8 +236,39 @@ suite('renderBeadPanel', () => {
     assert.ok(dflt.includes('<th>Charge</th><td>$2.00</td>') && !dflt.includes('<th>Cost</th>'), 'a charge at list price by default');
     const scaled = renderBeadPanel({ kind: 'bead', issue: api, priceMultiplier: 0.5 });
     assert.ok(scaled.includes('<th>Charge</th><td>$1.00'), 'the multiplier is applied');
-    const plan = renderBeadPanel({ kind: 'bead', issue: issue({ metadata: { billing_mode: 'plan', dispatch_usage: JSON.stringify({ total_cost_usd: 2, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} }) } }), priceMultiplier: 0.5 });
-    assert.ok(plan.includes('<th>Cost</th><td>$2.00</td>'), 'a plan bead is untouched');
+    const bill = (html: string): string => html.slice(html.indexOf('<h2>Bill</h2>'), html.indexOf('<h2>Why</h2>'));
+    assert.ok(!bill(dflt).includes('Share of the'), 'an api bead shows no capacity share');
+    assert.ok(bill(scaled).includes('<th>Tokens</th>'), 'an api Bill keeps its rows');
+  });
+
+  const planCost = (perMillion: number, basisCount = 5): CapacityCost => ({
+    window: { basisCount, perMillionTokens: perMillion * 4, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
+    week: { basisCount, perMillionTokens: perMillion, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
+  });
+  const planUsage = JSON.stringify({ total_cost_usd: 3.27, input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
+  const planBead = (over: Partial<Issue> = {}) => issue({ metadata: { billing_mode: 'plan', dispatch_usage: planUsage }, ...over });
+  const billOf = (html: string): string => html.slice(html.indexOf('<h2>Bill</h2>'), html.indexOf('<h2>Why</h2>'));
+
+  test('a plan-only Bill shows the share of the week and of the 5-hour window, and no dollar charge (bw-stxq.2)', () => {
+    const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead(), priceMultiplier: 0.5, capacityCost: planCost(1.5) }));
+    assert.ok(bill.includes('<th>Share of the week</th><td>about 3% (based on 5 beads)</td>'), bill);
+    assert.ok(bill.includes('<th>Share of the 5-hour window</th><td>about 12% (based on 5 beads)</td>'), bill);
+    assert.ok(!bill.includes('$3.27') && !bill.includes('<th>Cost</th>') && !bill.includes('<th>Charge</th>'), 'no dollar figure in the Bill');
+  });
+
+  test('a plan-only bead with too few readings says "not enough readings" instead of a share (bw-stxq.2)', () => {
+    const few: CapacityCost = { window: { basisCount: 2, ownUse: 0, ownUseIntervals: 0 }, week: { basisCount: 2, ownUse: 0, ownUseIntervals: 0 } };
+    const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead(), capacityCost: few }));
+    assert.ok(bill.includes('<th>Share of the week</th><td>not enough readings (2 of 3 beads)</td>'), bill);
+    assert.ok(billOf(renderBeadPanel({ kind: 'bead', issue: planBead() })).includes('not enough readings'), 'no history at all');
+  });
+
+  test('the list-price figure sits only in Why, labelled "at API rates, not what you pay" (bw-stxq.2)', () => {
+    const html = renderBeadPanel({ kind: 'bead', issue: planBead(), capacityCost: planCost(1), costTimelines: [timeline([entry({ costUsd: 3.27 })])] });
+    const why = html.slice(html.indexOf('<h2>Why</h2>'));
+    assert.ok(why.includes('at API rates, not what you pay'), 'labelled');
+    assert.ok(why.includes('Cumulative cost at API rates, not what you pay: $'), 'the figure carries the label');
+    assert.ok(!html.slice(0, html.indexOf('<h2>Why</h2>')).includes('$3.27'), 'nowhere else');
   });
 
   const cost = (usd: number) => JSON.stringify({ total_cost_usd: usd, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });

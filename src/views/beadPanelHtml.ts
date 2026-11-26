@@ -1,6 +1,7 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudget';
+import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows } from '../dispatch/capacityCost';
 import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { costExplanationOf, META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { MIN_PEERS, OutlierPrefs, outlierOf, PeerBaseline } from '../dispatch/estimate';
@@ -48,6 +49,8 @@ export type BeadPanelState =
       priceMultiplier?: number;
       /** The bead's issue-type peers and the outlier thresholds (bw-stxq.6); undefined when nothing has read them. */
       peers?: PeerComparison;
+      /** What the capacity history says a token costs in the week and the 5-hour window (bw-stxq.2); undefined with no readings kept. */
+      capacityCost?: CapacityCost;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
@@ -235,7 +238,7 @@ function aiReviewSection(issue: Issue): string {
  * What a dispatched bead cost (bw-jmqz.3): wall-clock, retries, human interactions, tokens and dollars, each
  * shown only when `billOf` recorded it (human interactions is the exception: always shown, 0 when there were none).
  */
-function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison): string {
+function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison, capacityCost?: CapacityCost): string {
   const bill = billOf(issue);
   const rows: string[] = [];
   if (bill.wallClockMs !== undefined) {
@@ -247,7 +250,12 @@ function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison):
   rows.push(`<tr><th>User interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
-    if (issue.metadata?.[META_BILLING_MODE] === 'api') {
+    if (isPlanOnly(issue)) {
+      // Plan-only (bw-stxq.2): no dollar charge was paid; the bead's share of the capacity it used.
+      for (const [label, value] of planShareRows(tokens, capacityCost)) {
+        rows.push(`<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`);
+      }
+    } else if (issue.metadata?.[META_BILLING_MODE] === 'api') {
       // API billing (bw-stxq.8): the figure is a real charge, at the user's rate.
       const m = validPriceMultiplier(priceMultiplier);
       const note = m === 1 ? '' : ` <span class="muted">(list price ${esc(usd(bill.usage.total_cost_usd))} × ${esc(String(m))})</span>`;
@@ -256,8 +264,7 @@ function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison):
       rows.push(`<tr><th>Cost</th><td>${esc(usd(bill.usage.total_cost_usd))}</td></tr>`);
     }
     rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
-  }
-  const peerBlock = bill.usage && peers ? peerComparison(issue, bill.usage.total_cost_usd, peers, priceMultiplier) : { row: '', suggestion: '' };
+  }  const peerBlock = bill.usage && peers ? peerComparison(issue, bill.usage.total_cost_usd, peers, priceMultiplier) : { row: '', suggestion: '' };
   return section('Bill', `<table>${rows.join('')}${peerBlock.row}</table>${peerBlock.suggestion}`);
 }
 
@@ -298,10 +305,10 @@ const LIST_PRICE_NOTE =
  */
 function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined): string {
   // The judgment (bw-uzkw.4) leads; the numbers below it are the same whether or not there is one.
-  return section('Why', `${explanationBlock(issue, explanation, 'btn btn-secondary')}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries)}`);
+  return section('Why', `${explanationBlock(issue, explanation, 'btn btn-secondary')}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries, isPlanOnly(issue))}`);
 }
 
-function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
+function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined, planOnly: boolean): string {
   const why = whyOf(timelines, firstCommitAt);
   if (why.kind === 'none') {
     return empty('No per-call cost data available.');
@@ -309,9 +316,9 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   if (why.kind === 'unreadable') {
     return `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`;
   }
-  const rows: string[] = [`<p>${esc(LIST_PRICE_NOTE)}</p>`];
+  const rows: string[] = [`<p>${esc(planOnly ? PLAN_PRICE_NOTE : LIST_PRICE_NOTE)}</p>`];
   if (why.totalUsd !== undefined) {
-    rows.push(`<p>Cumulative cost: ${esc(usd(why.totalUsd))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
+    rows.push(`<p>Cumulative cost${planOnly ? PLAN_PRICE_LABEL : ''}: ${esc(usd(why.totalUsd))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
     if (why.totalsDiffer) {
       rows.push(`<p>Reported ${esc(usd(why.reportedUsd as number))} vs. reconstructed ${esc(usd(why.reconstructedUsd))}</p>`);
     }
@@ -383,6 +390,7 @@ function bead(
   epic: Issue | undefined,
   priceMultiplier?: number,
   peers?: PeerComparison,
+  capacityCost?: CapacityCost,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   const labels = userLabels(issue.labels);
@@ -398,7 +406,7 @@ ${commentsSection(comments)}
 ${handoffSection(issue, resolve)}
 ${verifySection(issue)}
 ${aiReviewSection(issue)}
-${billSection(issue, priceMultiplier, peers)}
+${billSection(issue, priceMultiplier, peers, capacityCost)}
 ${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${gatesSection(issue)}
 ${otherMetadata(issue)}`;
@@ -424,7 +432,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost)
       : state.kind === 'create'
         ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;

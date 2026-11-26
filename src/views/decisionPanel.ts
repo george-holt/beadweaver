@@ -221,7 +221,7 @@ export class DecisionPanel {
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
         const repoRoot = this.deps.repoRoot?.();
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, folderExists, mediaFor, decision: this.decision, ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue) };
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, folderExists, mediaFor, decision: this.decision, ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue) };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
