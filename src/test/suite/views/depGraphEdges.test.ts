@@ -8,7 +8,7 @@ import { complexFoldedFixture } from '../../fixtures/edges/complexScenarioFixtur
 import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
 import { GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from '../../../views/dispatchGraphModel';
 import { STUB_LABEL_LINE_H, StubLabelPlacement, clipToBox, edgeStubs, showsFullPath, stubLabelPlacement } from '../../../views/depGraphEdges';
-import { DrawnPiece, JUMP_R, depJumps, depPathsWithJumps, pathFor } from '../../../views/depGraphJumps';
+import { DrawnPiece, JUMP_R, depJumps, depPathsWithJumps, pathFor, roundedPathFor } from '../../../views/depGraphJumps';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
@@ -385,6 +385,59 @@ suite('depGraphEdges: DepBeadEdges webview layer (bw-gkqm.5)', () => {
   });
 });
 
+suite('depGraphEdges: cross-epic lines turn with rounded corners like in-epic lines (bw-pmgy)', () => {
+  const boxes: Box[] = [
+    { id: 'a', x: 0, y: 0, w: 100, h: 200 },
+    { id: 'b', x: 300, y: 0, w: 100, h: 200 },
+  ];
+  // Right-angle turns inside both boxes and in the gutter between them.
+  const bent: Pt[] = [{ x: 20, y: 40 }, { x: 60, y: 40 }, { x: 60, y: 120 }, { x: 200, y: 120 }, { x: 200, y: 160 }, { x: 340, y: 160 }];
+  const groupOf = (id: string): string => (id.startsWith('n1') ? 'a' : 'b');
+  const base = { groupBoxes: boxes, groupOf, dim: () => false, labelOf: (id: string) => id };
+  const paths = (props: Record<string, unknown>): string[] => [...render(h(loadDepBeadEdges().DepBeadEdges, { ...base, ...props })).matchAll(/<path[^>]* d="([^"]*)"/g)].map((m) => m[1]);
+  /** A bare right-angle turn: a straight run, then a straight run at 90 degrees, joined with no curve between. */
+  const squareTurn = (d: string): boolean => {
+    const steps = [...d.matchAll(/([MLC])([^MLC]*)/g)].map((m) => ({ cmd: m[1], end: m[2].trim().split(/[ ,]+/).map(Number).slice(-2) }));
+    return steps.some((s, i) => {
+      if (i < 2 || s.cmd !== 'L' || steps[i - 1].cmd !== 'L') {
+        return false;
+      }
+      const [a, b, c] = [steps[i - 2].end, steps[i - 1].end, s.end];
+      return (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) === 0;
+    });
+  };
+  const edge = { from: 'n1', to: 'n2', points: bent };
+
+  test('a cross-epic line drawn whole turns with quadratic-cubic corners, no bare M/L right angle', () => {
+    const ds = paths({ edges: [edge], revealed: () => true });
+    assert.strictEqual(ds.length, 1);
+    assert.ok(ds[0].includes('C'), ds[0]);
+    assert.ok(!squareTurn(ds[0]), ds[0]);
+  });
+
+  test('a cross-epic stub turns with rounded corners too', () => {
+    const ds = paths({ edges: [edge], revealed: () => false });
+    assert.strictEqual(ds.length, 2);
+    assert.ok(ds.some((d) => d.includes('C')), ds.join(' | '));
+    assert.ok(ds.every((d) => !squareTurn(d)), ds.join(' | '));
+  });
+
+  test('an implied line turns with rounded corners too', () => {
+    const ds = paths({ edges: [edge], revealed: () => true, implied: true });
+    assert.ok(ds[0].includes('C') && !squareTurn(ds[0]), ds[0]);
+  });
+
+  test('a corner never takes more than half of either run', () => {
+    const d = roundedPathFor([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 100 }]);
+    assert.strictEqual(d, 'M0 0 L10 0 C16.667 0 20 3.333 20 10 L20 100');
+  });
+
+  test('a straight line is unchanged: M then L, as pathFor draws it', () => {
+    const pts = [{ x: 0, y: 5 }, { x: 80, y: 5 }];
+    assert.strictEqual(roundedPathFor(pts), pathFor(pts));
+  });
+});
+
 suite('depGraphEdges: arc jumps where one edge crosses another (bw-gkqm.7)', () => {
   const H: DrawnPiece = { key: 'h', points: [{ x: 0, y: 50 }, { x: 100, y: 50 }] };
   const vAt = (x: number, key = `v${x}`): DrawnPiece => ({ key, points: [{ x, y: 0 }, { x, y: 100 }] });
@@ -425,8 +478,12 @@ suite('depGraphEdges: arc jumps where one edge crosses another (bw-gkqm.7)', () 
 
   test('no jump within JUMP_R of a bend of the horizontal run', () => {
     const bent: DrawnPiece = { key: 'h', points: [{ x: 0, y: 50 }, { x: 100, y: 50 }, { x: 100, y: 90 }] };
+    // The corner (bw-pmgy) rounds the last 20px of the run (half the 40px drop), so the straight run ends at x = 80:
+    // a crossing within JUMP_R of that end, or out on the curve itself, stays plain.
     assert.deepStrictEqual(depJumps([bent, vAt(96)]), []);
-    assert.deepStrictEqual(depJumps([bent, vAt(94)]), [{ keys: ['h'], axis: 'h', line: 50, lo: 89, hi: 99 }]);
+    assert.deepStrictEqual(depJumps([bent, vAt(94)]), []);
+    assert.deepStrictEqual(depJumps([bent, vAt(76)]), []);
+    assert.deepStrictEqual(depJumps([bent, vAt(74)]), [{ keys: ['h'], axis: 'h', line: 50, lo: 69, hi: 79 }]);
   });
 
   test('no jump within JUMP_R of an endpoint', () => {
@@ -475,8 +532,8 @@ suite('depGraphEdges: arc jumps on the dependency-view gallery fixture (bw-gkqm.
     assert.ok(!jumps.some((j) => j.keys.includes('bentA>bentB') || j.keys.includes('v3a>v3b')), JSON.stringify(jumps));
     const paths = depPathsWithJumps(pieces);
     assert.strictEqual(paths.get('h1a>h1b'), 'M 20 100 L 75 100 A 9 9 0 0 1 93 100 L 180 100');
-    assert.strictEqual(paths.get('bentA>bentB'), pathFor(f.edges[3].points));
-    assert.strictEqual(paths.get('v3a>v3b'), pathFor(f.edges[4].points));
+    assert.strictEqual(paths.get('bentA>bentB'), roundedPathFor(f.edges[3].points));
+    assert.strictEqual(paths.get('v3a>v3b'), roundedPathFor(f.edges[4].points));
   });
 
   test('AC2: DepBeadEdges draws through the jump function; revealing the skip-level edge adds exactly its crossing\'s arc, hiding it removes it', () => {

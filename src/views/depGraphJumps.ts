@@ -16,6 +16,7 @@
  * an edge on hover adds its jumps and hiding it removes them.
  */
 import type { Pt } from './dependencyLayout';
+import { DEFAULT_ROUTER_OPTIONS } from './depRouter';
 import { JUMP_R, Jump, Route, Seg, computeJumps, pathWithJumps } from './edgeJumps';
 
 export { JUMP_R };
@@ -62,13 +63,56 @@ function simplify(points: readonly Pt[]): Pt[] {
   return out;
 }
 
-function toRoute(points: readonly Pt[]): Route {
+/** Largest corner radius of a cross-epic line, the router's own (bw-pmgy), so it turns like an in-epic line. */
+const CORNER = DEFAULT_ROUTER_OPTIONS.corner;
+
+const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+const toward = (from: Pt, to: Pt, by: number): Pt => {
+  const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  return { x: r3(from.x + ((to.x - from.x) * by) / len), y: r3(from.y + ((to.y - from.y) * by) / len) };
+};
+
+/**
+ * `points` as straight runs joined by quadratic corners (bw-pmgy), each turn rounded up to {@link CORNER} but never
+ * past half of either run, like the router's output for an in-epic line. A run of two points is one straight line.
+ */
+function roundedSegments(points: readonly Pt[]): Seg[] {
   const pts = simplify(points);
   const segments: Seg[] = [];
+  let at = pts[0];
   for (let i = 1; i < pts.length; i++) {
-    segments.push({ p0: pts[i - 1], p1: pts[i - 1], p2: pts[i], p3: pts[i], flat: true });
+    const [b, next] = [pts[i], pts[i + 1]];
+    const r = next ? Math.min(CORNER, Math.hypot(b.x - at.x, b.y - at.y) / 2, Math.hypot(next.x - b.x, next.y - b.y) / 2) : 0;
+    const enter = r > 0 ? toward(b, at, r) : b;
+    if (enter.x !== at.x || enter.y !== at.y) {
+      segments.push({ p0: at, p1: at, p2: enter, p3: enter, flat: true });
+    }
+    if (r > 0) {
+      const leave = toward(b, next, r);
+      // A quadratic corner at `b` as the cubic that traces it.
+      const [c1, c2] = [toward(enter, b, (2 / 3) * Math.hypot(b.x - enter.x, b.y - enter.y)), toward(leave, b, (2 / 3) * Math.hypot(b.x - leave.x, b.y - leave.y))];
+      segments.push({ p0: enter, p1: c1, p2: c2, p3: leave, flat: false });
+      at = leave;
+    } else {
+      at = enter;
+    }
   }
-  return { segments, d: pathFor(points), end: pts[pts.length - 1] };
+  return segments;
+}
+
+/** SVG path data for a polyline with its corners rounded (bw-pmgy); straight where it never turns, so a line's `M`/`L` form is {@link pathFor}'s. */
+export function roundedPathFor(points: readonly Pt[]): string {
+  const segments = roundedSegments(points);
+  if (segments.length === 0) {
+    return pathFor(points);
+  }
+  return `M${segments[0].p0.x} ${segments[0].p0.y} ` + segments.map((s) => (s.flat ? `L${s.p3.x} ${s.p3.y}` : `C${s.p1.x} ${s.p1.y} ${s.p2.x} ${s.p2.y} ${s.p3.x} ${s.p3.y}`)).join(' ');
+}
+
+function toRoute(points: readonly Pt[]): Route {
+  const pts = simplify(points);
+  const segments = roundedSegments(points);
+  return { segments, d: roundedPathFor(points), end: pts[pts.length - 1] };
 }
 
 /** Whether `j`'s arc (x `lo`..`hi`, bowing up from y = `line` by its own radius), grown by {@link JUMP_R}, touches a suppression point or rect. */
