@@ -298,7 +298,7 @@ before it lights it. Then back to the Dispatch panel for section 6. **built**
 **Step (on "Working"):** See the Dispatch panel's Now tab, its Working column
 **Step (on "done"):** See Now's Done column: a landed bead with what it unblocked
 **Step (on "waiting for you"):** See Now's Needs You column
-**Step (on "they come to you"):** Open the question in its terminal
+**Step (on "they come to you"):** Right-click the asking piece's card under Needs the user and pick Show Session: the question opens in its terminal
 **Step (on "answer a single question"):** Type the answer: the session carries on
 
 **Screen (5:01–5:14):** the strip with **Awareness** lit, straight into the Dispatch panel on its **Now** tab (the first
@@ -311,8 +311,9 @@ time the film shows it: the launch showed the Dependencies graph), held: Working
 > watch: (beat 0.3) one place that says what every piece is doing. (beat 0.3) Working, (beat 0.2)
 > done, (beat 0.2) or waiting for you.
 
-**Screen (5:14–5:25):** an entry appears under Active Beads › Needs you. Click it; the question opens in the
-agent's own terminal; the answer is typed there; the session carries on. **built** (the session waits live on the answer)
+**Screen (5:14–5:25):** the asking piece's card appears on the Now board under Needs the user, the board shown at the
+window's whole width (no camera move, from the Dispatch panel's return). Right-click the card; its menu opens with Show
+Session in it; pick it; the question opens in the agent's own terminal; the answer is typed there; the session carries on. **built** (the session waits live on the answer)
 
 **Narration:**
 

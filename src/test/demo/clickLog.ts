@@ -90,6 +90,12 @@ async function measure(where: ClickTarget): Promise<Measured> {
   throw new Error(`clickLog: no webview matches ${where.webview}`);
 }
 
+/** Where `where`'s centre is in the workbench page, in CSS pixels: what a real mouse event over DevTools is aimed at (contextMenu.ts). */
+export async function pagePoint(where: ClickTarget): Promise<Point> {
+  const m = await measure(where);
+  return { x: m.frameOffset.x + m.rect.x + m.rect.width / 2, y: m.frameOffset.y + m.rect.y + m.rect.height / 2 };
+}
+
 export class ClickLog {
   private readonly clicks: Array<{ at: number; rect: Rect; label?: string; typed?: string }> = [];
   private readonly marks: Array<{ at: number; name: string }> = [];

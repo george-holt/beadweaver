@@ -47,6 +47,7 @@ import * as vscode from 'vscode';
 import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
 import { Region, regionOf } from './explainerRegions';
 import { ClickLog } from './clickLog';
+import { rightClickPick, screenshot } from './contextMenu';
 import { cardText, DRAWN_BEADS, FIT_GRAPH } from './depGraphStage';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
@@ -64,6 +65,8 @@ const { bd, hasLabel, show } = require(path.join(__dirname, '..', '..', '..', 's
   show(cwd: string, id: string): Promise<{ status: string; labels?: string[] }>;
 };
 
+/** The paint label logged when the Dispatch panel is back after the Gates page (sections457.js DISPATCH_BACK_PAINT). */
+const DISPATCH_BACK_PAINT = 'Dispatch panel back from Gates';
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const LOG = process.env.BW_SESSION_LOG ?? '';
@@ -210,7 +213,11 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // No window title in the picture (bw-dwuv): the window's title bar is the native one, outside the page and under the
     // recorded region, and the page draws none of its own (no title text, no File, Edit menu, no command center).
     evidence.titleBar = await inPage<boolean>(TITLE_BAR_HIDDEN);
-    assert.strictEqual(evidence.titleBar, true, 'the page draws no title bar: the window title is not in the picture');
+    assert.strictEqual(
+      evidence.titleBar,
+      true,
+      `the page draws no title bar: the window title is not in the picture; ${await inPage<string>(`JSON.stringify({ bar: document.querySelector('.part.titlebar')?.offsetHeight, menubar: document.querySelector('.menubar')?.offsetHeight, cc: document.querySelector('.command-center')?.offsetHeight, edh: /Extension Development Host/.test(document.body.innerText), cls: document.body.className })`)}`,
+    );
     await sleep(1500);
 
     const capture = maybeStartCapture(OUT);
@@ -362,6 +369,8 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor'); // setup: the beat is over (held); this only restores the panel the next beat reads
     await clicks.landed({ webview: DISPATCH, element: `document.querySelector('.tabs[role=tablist]')` }, 'Open Dispatch (back from Gates)', () => vscode.commands.executeCommand('beadweaver.openDispatch'));
     await until('the Dispatch panel after the Gates page', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
+    // Where the film widens to the window's whole width for the Now board (assemble.js, a frame `afterPaint` this label).
+    clicks.paintNow(DISPATCH_BACK_PAINT);
 
     // --- Awareness: one place that says what every piece is doing -- Working, done, waiting for you -- each lit as it
     // is named, on the Dispatch panel's Now tab (not the Graph; bw-jewa): its Working, Done and Needs You columns.
@@ -379,6 +388,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     assert.match(doneText, new RegExp(`\\b${LANDED}\\b`), `Done holds the landed spec bead:\n${doneText}`);
     assert.doesNotMatch(doneText, /unblocked|demo-outline/, `Done shows the landed bead alone:\n${doneText}`);
     evidence.nowDone = doneText;
+    await screenshot(path.join(OUT, 'now-board-whole.png')); // the board at the window's full width, its three columns whole
     await b.cue('working');
     evidence.awareWorking = await lightColumn('Working');
     await b.cue('done');
@@ -405,7 +415,10 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // The sidebar is closed (bw-vjme): the farewell bead's card on the Now board's Needs the user column, where Talk's pointer lands.
     evidence.waitingOnYou = await boardCard(`${ASK} in Needs the user`, ASK, 'Needs the user', 60_000);
     await b.cue('arrives');
-    await clicks.around({ webview: DISPATCH, element: nowCard(ASK, 'Needs the user') }, `Talk ${ASK}`, () => vscode.commands.executeCommand('beadweaver.showSessionBead', ASK));
+    // The user right-clicks the asking piece's card and picks Show Session from its menu (bw-ekvv): the terminal opens only
+    // after the pick. The helper asserts the item is on screen first and logs both clicks.
+    const menu = await rightClickPick(clicks, { webview: DISPATCH, element: nowCard(ASK, 'Needs the user') }, /Show Session$/, { rightClick: `Right-click ${ASK}`, pick: `Show Session ${ASK}` }, RECORD ? 1200 : 0, () => screenshot(path.join(OUT, 'menu-on-card.png')));
+    evidence.askMenu = menu.items;
     const question = /Type a number \(1-2\)/;
     let sessionScreen = '';
     await until(`${ASK}'s session and its question on screen`, async () => {
@@ -546,7 +559,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     evidence.lateCues = late;
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
-      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Sling epic', 'Confirm', 'Open Dispatch (after the launch)', `${DEP_LABEL} tab`, `Talk ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
+      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Sling epic', 'Confirm', 'Open Dispatch (after the launch)', `${DEP_LABEL} tab`, `Right-click ${ASK}`, `Show Session ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
       `Merge… ${MERGE}`, 'Merge',
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);

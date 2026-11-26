@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "width": 1600,
+  "height": 1000,
+  "clicks": [
+    {
+      "t": 2.23,
+      "rect": {
+        "x": 22,
+        "y": 523,
+        "width": 74,
+        "height": 24
+      },
+      "label": "Sling epic"
+    },
+    {
+      "t": 3.155,
+      "rect": {
+        "x": 22,
+        "y": 523,
+        "width": 74,
+        "height": 24
+      },
+      "label": "Confirm"
+    },
+    {
+      "t": 14.509,
+      "rect": {
+        "x": 22,
+        "y": 135,
+        "width": 1575,
+        "height": 30
+      },
+      "label": "Open Dispatch (after the launch)"
+    },
+    {
+      "t": 14.542,
+      "rect": {
+        "x": 149,
+        "y": 135,
+        "width": 111,
+        "height": 29
+      },
+      "label": "Dependencies tab"
+    },
+    {
+      "t": 16.807,
+      "rect": {
+        "x": 505,
+        "y": 8,
+        "width": 610,
+        "height": 26
+      },
+      "label": "Type >Beadweaver: Show Gates",
+      "typed": ">Beadweaver: Show Gates"
+    },
+    {
+      "t": 16.974,
+      "rect": {
+        "x": 504,
+        "y": 42,
+        "width": 612,
+        "height": 23
+      },
+      "label": "Beadweaver: Show Gates"
+    },
+    {
+      "t": 23.119,
+      "rect": {
+        "x": 22,
+        "y": 135,
+        "width": 1575,
+        "height": 30
+      },
+      "label": "Open Dispatch (back from Gates)"
+    },
+    {
+      "t": 121.403,
+      "rect": {
+        "x": 33,
+        "y": 372,
+        "width": 489,
+        "height": 137
+      },
+      "label": "Right-click demo-hello.3"
+    },
+    {
+      "t": 121.833,
+      "rect": {
+        "x": 282,
+        "y": 498,
+        "width": 320,
+        "height": 25
+      },
+      "label": "Show Session demo-hello.3"
+    },
+    {
+      "t": 122.701,
+      "rect": {
+        "x": 26,
+        "y": 626,
+        "width": 1572,
+        "height": 342
+      },
+      "label": "Type Just goodbye",
+      "typed": "Just goodbye"
+    },
+    {
+      "t": 180.548,
+      "rect": {
+        "x": 4,
+        "y": 583,
+        "width": 1610,
+        "height": 423
+      },
+      "label": "Close the panel"
+    },
+    {
+      "t": 181.632,
+      "rect": {
+        "x": 33,
+        "y": 479,
+        "width": 489,
+        "height": 137
+      },
+      "label": "Merge… demo-hello.1"
+    },
+    {
+      "t": 182.982,
+      "rect": {
+        "x": 24,
+        "y": 966,
+        "width": 70,
+        "height": 28
+      },
+      "label": "Merge"
+    }
+  ],
+  "paints": [
+    {
+      "label": "Sling epic: Start preview",
+      "t": 3.074
+    },
+    {
+      "label": "Dispatch panel back from Gates",
+      "t": 23.139
+    },
+    {
+      "label": "Decision screen: Merge pressed",
+      "t": 182.965
+    }
+  ]
+}

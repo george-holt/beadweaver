@@ -597,7 +597,7 @@ test('Boundaries: the agents running, then the gates diagram on "and its own cop
 
 test('the trust shot keeps the Gates page\'s left edge and the Merge gate\'s rows in view through the scroll (bw-rzpw)', () => {
   const part = a.BEAT_SOURCES.flat().find((x) => x.take === 'sections457' && x.mark === 'trust');
-  assert.strictEqual(part.frames.length, 1, 'one fixed framing: the camera does not follow the scroll away from the page');
+  assert.strictEqual(part.frames.filter((x) => x.afterPaint === undefined).length, 1, 'one fixed framing for the page: the camera does not follow the scroll away from the page');
   const [f] = part.frames;
   const half = 0.5 / f.z; // the visible half-width / half-height as a share of the screen
   assert.ok(f.x - half <= 0, `the view reaches the screen's left edge (the page's): x ${f.x}, z ${f.z}`);
@@ -1088,4 +1088,39 @@ test('rebaseCuts: a mark timed from its page\'s paint has its waits cut that muc
   assert.deepStrictEqual(a.rebaseCuts({ sling: [[19, 21]], ask: [[1, 2]] }, { sling: [[0, 3.5]] }, ['sling']), { sling: [[22.5, 24.5]], ask: [[1, 2]] });
   assert.deepStrictEqual(a.rebaseCuts({ sling: [[19, 21]] }, {}, ['sling']), { sling: [[19, 21]] }, 'no paint logged, nothing to rebase');
   assert.deepStrictEqual(a.rebaseCuts({ state: [[1, 2]] }, { state: [[0, 1.7]] }, ['sling']), { state: [[1, 2]] }, 'only the marks that count from their paint');
+});
+
+test("the Now board is shown at the window's whole width from the Dispatch panel's return until the question opens, the camera still (bw-ekvv)", () => {
+  const { stateAt } = require('./camera');
+  const { DISPATCH_BACK_PAINT } = require('./sections457');
+  assert.strictEqual(a.BEAT_SOURCES.flat().find((x) => x.take === 'sections457' && x.mark === 'trust').frames.at(-1).afterPaint, DISPATCH_BACK_PAINT, 'the film and the take name the same paint');
+  const back = 23; // the take logged the Dispatch panel back 3 s into the trust footage (marks: trust 20, aware 25)
+  const p = plan({ ...TAKES, sections457: { ...TAKES.sections457, paints: [{ label: DISPATCH_BACK_PAINT, t: back }] } });
+  const view = a.viewOf(true);
+  const canvas = a.canvasOf(3840, 1776, view.width / view.height);
+  const whole = canvas.width / (canvas.width - 2 * (canvas.left ?? 0));
+  const seg = (beat) => p.segments.filter((s) => s.beat === beat && s.take === 'sections457' && s.camera).at(-1);
+  const trust = seg(15);
+  assert.ok(stateAt(trust.camera, (back - trust.from) / 2).z > whole + 0.05, 'the Gates page is still framed in');
+  for (const t of [back - trust.from + 1, trust.to - trust.from]) assert.ok(near(stateAt(trust.camera, t).z, whole), `whole width after the return, ${t}s in: ${stateAt(trust.camera, t).z}`);
+  for (const beat of [16, 17]) {
+    const s = seg(beat);
+    // The ask beat's camera goes to the terminal on "You can answer" (glide included): the stretch before it is the one to hold still.
+    const { cueAt, wordTimes } = require('./cues');
+    const stillUntil = beat === 17 ? cueAt(wordTimes(beatOf(17).text, beatOf(17).duration), 'You can answer') - 1 : s.duration;
+    const states = [0, 0.25, 0.5, 0.75, 1].map((u) => stateAt(s.camera, u * stillUntil));
+    for (const k of states) assert.ok(near(k.z, whole) && near(k.cx, states[0].cx) && near(k.cy, states[0].cy), `beat ${beat}: the whole width, the camera still: ${JSON.stringify(k)}`);
+  }
+});
+
+test("the ask beat's frames: the whole width for the card, the menu and the pick, then the terminal where the answer is typed (bw-ekvv)", () => {
+  const part = a.BEAT_SOURCES.flat().find((x) => x.take === 'sections457' && x.mark === 'ask');
+  assert.ok(part.frames[0].z === 1 && part.frames[0].y === 0.5, 'the whole window: the card, its menu and the pick in frame');
+  assert.strictEqual(part.frames[1].on, 'You can answer', 'then the terminal');
+  assert.ok(part.frames[1].y > 0.6, 'the terminal is in the lower part of the window');
+  const { CUES } = require('./sections457');
+  const { cueAt, wordTimes } = require('./cues');
+  const b = beatOf(17);
+  const t = wordTimes(b.text, b.duration);
+  assert.ok(cueAt(t, CUES.ask.arrives) < cueAt(t, part.frames[1].on), 'the pick ("they come to you") comes before the camera goes to the terminal');
 });

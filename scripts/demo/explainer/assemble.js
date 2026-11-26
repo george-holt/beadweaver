@@ -301,6 +301,10 @@ const VERIFY_BOARD = { z: 1.4, x: 0.42, y: 0.36 };
 /** The plan's one question as /plan-epic prints it, and the words from which it fills the frame with the typed yes (bw-zpxm). */
 const PLAN_QUESTION = 'Create the epic and these 8 beads? (yes / no)';
 const PLAN_QUESTION_ON = 'Nothing starts until you say yes';
+/** The window's whole width, nothing cropped: the Now board's three columns whole (bw-ekvv). */
+const WHOLE_WIDTH = { z: 1, x: 0.5, y: 0.5 };
+/** The paint the take logs when the Dispatch panel is back after the Gates page (sections457.js DISPATCH_BACK_PAINT; assemble.test.js checks they agree). */
+const DISPATCH_BACK_PAINT = 'Dispatch panel back from Gates';
 /** The verify timelapse's length in seconds: the take's wait sped up to fit, a shorter one held on its last frame to the minimum. */
 const TIMELAPSE = { min: 6, max: 8 };
 
@@ -415,12 +419,15 @@ const BEAT_PARTS = [
     // The Gates page from its top, then scrolled to the Merge gate's policy and its lock (bw-rzpw): framed wide enough to keep
     // the page's left edge (x counts the sidebar's share, so it reaches the screen's left edge once clamped) and the gate's rows
     // (the take scrolls them to the upper part of the view) in it through the scroll.
-    { take: 'sections457', mark: 'trust', frames: [{ z: 1.3, x: 0.3, y: 0.5 }] },
+    // From the Dispatch panel's return (the take's paint mark) the window's whole width (bw-ekvv): the Now board's Done column
+    // was cut off and the camera panned at z 1.3 / 1.2 in take 19.
+    { take: 'sections457', mark: 'trust', frames: [{ z: 1.3, x: 0.3, y: 0.5 }, { afterPaint: DISPATCH_BACK_PAINT, ...WHOLE_WIDTH }] },
   ],
-  // Awareness: Working, done and waiting lit on the Now board; the question in its card, then the answer typed in the
-  // agent's terminal below.
-  [{ take: 'sections457', mark: 'aware', frames: [{ z: 1.2, x: 0.58, y: 0.42 }] }],
-  [{ take: 'sections457', mark: 'ask', frames: [{ z: 1.4, x: 0.42, y: 0.36 }, { on: 'You can answer', z: 1.4, x: 0.42, y: 0.68 }] }],
+  // Awareness: Working, done and waiting lit on the Now board, shown at the window's whole width with no camera move; the
+  // asking card right-clicked, Show Session picked from its menu, the question in its terminal, then the answer typed there.
+  // The whole width holds from the Dispatch panel's return until the question is opened; the camera then goes to the terminal.
+  [{ take: 'sections457', mark: 'aware', frames: [WHOLE_WIDTH] }],
+  [{ take: 'sections457', mark: 'ask', frames: [WHOLE_WIDTH, { on: 'You can answer', z: 1.4, x: 0.42, y: 0.68 }] }],
   // Steering: the piece under Ready to merge; on "Beadweaver rebuilds" the verify run, the board's wait while the piece is
   // Verifying, replayed as a timelapse of 6 to 8 seconds (`timelapse`, bw-uzuy); then its decision screen, from where the
   // take opened it (`afterCue`), its Checks, criteria and evidence. A small copy of the gates diagram sits in the corner
@@ -659,6 +666,20 @@ function leftEdgeView(f, canvas) {
   return { z: z0 / s, cx: left + (s * takeW) / 2 };
 }
 
+/**
+ * A frame reached `afterPaint` a take's paint mark (clicks.json's `paints`, label) is reached when the take logged it: `at` is
+ * seconds into the segment (`seg.from` is where the segment starts in the take, `seg.speed` how fast it plays). A frame whose
+ * paint was not logged, or lies outside the segment, is left out, so the camera keeps its last framing.
+ */
+function afterPaints(frames, paints, seg) {
+  return frames.flatMap((f) => {
+    if (f.afterPaint === undefined) return [f];
+    const paint = paints?.find((p) => p.label === f.afterPaint);
+    if (!paint || !(paint.t >= seg.from && paint.t <= seg.to)) return [];
+    return [{ ...f, at: (paint.t - seg.from) / (seg.speed > 1 ? seg.speed : 1) }];
+  });
+}
+
 /** Seconds a hand framing takes to glide to its next region. */
 const GLIDE = 0.8;
 
@@ -881,7 +902,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
           const r = f.region ? source.regions?.[f.region] : undefined;
           return r ? { ...f, ...regionFrame(r, { canvas, take, ...(f.margin !== undefined ? { margin: f.margin } : {}), ...(f.max !== undefined ? { max: f.max } : {}), ...(f.anchor ? { anchor: f.anchor } : {}) }) } : f;
         });
-        seg.camera = handFraming(frames, { b, elapsed, canvas, height: take.height, speed: seg.speed });
+        seg.camera = handFraming(afterPaints(frames, source.paints, seg), { b, elapsed, canvas, height: take.height, speed: seg.speed });
       }
       const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : p.toClipEnd ? Math.max(footage, need - elapsed) : footage;
       // A piece left with less than a frame (a wait cut whose next part's phrase is already spoken) is no piece: opened
@@ -1245,6 +1266,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
         }
       }
       takes[take].ends = endCaps(paints);
+      takes[take].paints = paints; // a hand frame can be reached at one (`afterPaint`, handFraming)
       for (const [mark, [[, to]]] of Object.entries(paintCuts(paints, takes[take].marks ?? {}))) log(`film: ${take} ${mark}: opens ${to.toFixed(1)}s in, once its page has painted`);
     }
     if (takes[take].cursor) {

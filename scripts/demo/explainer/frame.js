@@ -50,6 +50,12 @@ const FRAME_SETTINGS = {
   'workbench.activityBar.location': 'hidden',
   'window.titleBarStyle': 'native',
   'window.menuBarVisibility': 'toggle',
+  // A right-click menu is drawn by the page, not by Windows, so the take can read and click it and the film shows it
+  // (src/test/demo/contextMenu.ts, bw-ekvv): with the native bar the default is the native menu, outside the picture.
+  'window.menuStyle': 'custom',
+  // With the custom menu style VS Code also draws its own 43 px title bar in the page (the take's TITLE_BAR_HIDDEN check failed
+  // on it); `never` hides it again. Alone, with a custom title bar style, it did nothing on Windows (take 3, bw-dwuv).
+  'window.customTitleBarVisibility': 'never',
   'window.commandCenter': false,
   'workbench.layoutControl.enabled': false,
   'workbench.statusBar.visible': false,

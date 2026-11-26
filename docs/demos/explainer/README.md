@@ -334,8 +334,15 @@ captions sat on UI the viewer had to read, and the State and graph beats were fr
   scaled afterwards: `filmArgs` draws a take's camera at that size (`viewOf`) and pads the band beneath (`intoFrame`).
 - **The sidebar is closed and the activity bar hidden** for both screen takes (`closeSidebar` in each scenario, `FRAME_SETTINGS`).
   The sidebar rows sections457 used to light and click are the Now board's cards instead: Boundaries lights the three running root
-  cards on the Dependencies graph, and Talk and Merge… land their pointer on the bead's card in the Needs the user column
-  (`pointer-targets.js` refuses a sidebar target in the source and in a take's `clicks.json`).
+  cards on the Dependencies graph, and the right-click on the asking card (then Show Session) and Merge… land their pointer on the
+  bead's card in the Needs the user column (`pointer-targets.js` refuses a sidebar target in the source and in a take's `clicks.json`).
+- **A right-click menu is drawn by the page** (`window.menuStyle: custom` in `FRAME_SETTINGS`, bw-ekvv): with the native title bar the
+  default menu is Windows', outside the page, so the take could neither click it nor the film show it. `src/test/demo/contextMenu.ts
+  rightClickPick` right-clicks a target with real mouse events, asserts the menu shows the item, holds it, and picks it; each click is a
+  `clicks.json` entry. It never draws a stand-in: a menu that does not open fails the take. bw-ddse (Start Epic…) reuses it.
+- **The Now board is framed at the window's whole width** from the Dispatch panel's return after the Gates page (the take logs the paint
+  `Dispatch panel back from Gates`; a frame's `afterPaint` in `assemble.js`) through the ask beat's menu and pick; the camera then goes to
+  the terminal on "You can answer".
 - **State and the graph are framed on regions the take measures** (`explainerRegions.ts`, written to `sections23.json` as
   `regions`; `assemble.js regionFrame`): Description and Acceptance criteria for "This is State" (the view starts at the Description
   label, so Type to Size are off frame); the three root cards from "which work can start right away", then the whole plan on "wait

@@ -11,7 +11,7 @@
  *               page (bw-qkbm): the Ready to merge stage with its Approval, the Merge gate's effective policy with its
  *               Locked chip and "Edit this gate..." (the team policy is committed to main by landTeamPolicy).
  *   Awareness   the Dispatch panel's Now tab: Working, Done and Needs You lit as they are named; piece 3 (Say goodbye) under Active Beads > Waiting on
- *               you as a Question; Talk brings its session forward and the answer is typed there; it carries on.
+ *               you as a Question; a right-click on its card and Show Session bring its session forward and the answer is typed there; it carries on.
  *               (Since bw-eptd.7 a Lite session asks in its own terminal: the script's Ask form and Answer group are
  *               Gas City only, the human's call to film today's path, 2026-10-27.)
  *   Steering    piece 1 (Parse arguments) goes to Verifying, then Ready to merge; Merge... opens its decision screen on
@@ -49,11 +49,14 @@ const THIRD_ROOT = `${EPIC_ID}.2`;
 /**
  * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling epic (its
  * preview opening) and its Confirm, the Dispatch panel brought forward and its Dependencies tab after the launch, Show
- * Gates for the trust beat (typed into the palette, then its row picked: 2), Dispatch reopened after the Gates page, Talk
- * on the asking bead's row, the answer typed into its terminal, the panel closed, piece 1's row for Merge... (its decision
- * screen is what Steering shows of the verify), and Merge. The close films nothing.
+ * Gates for the trust beat (typed into the palette, then its row picked: 2), Dispatch reopened after the Gates page, the
+ * right-click on the asking bead's card and Show Session picked from its menu (2, bw-ekvv), the answer typed into its
+ * terminal, the panel closed, piece 1's row for Merge... (its decision screen is what Steering shows of the verify), and
+ * Merge. The close films nothing.
  */
-const SCRIPTED_CLICKS = 12;
+const SCRIPTED_CLICKS = 13;
+/** The paint the take logs when the Dispatch panel is back after the Gates page: the film shows the window whole from there (assemble.js). */
+const DISPATCH_BACK_PAINT = 'Dispatch panel back from Gates';
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts, as sections23.js CUES: the take waits for each
  * before its step. Draft 1.3's words. Steps that wait on a session (its question, its verify, the merge queue) cannot
@@ -82,7 +85,7 @@ const CUES = {
     waiting: 'waiting for you', // its Needs You column
   },
   ask: {
-    arrives: 'they come to you', // Talk: the question in its terminal
+    arrives: 'they come to you', // right-click the card, pick Show Session: the question in its terminal
     answer: 'answer a single question', // the answer typed
   },
   verify: {
@@ -321,4 +324,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { GATES_MIN, GATES_PLAN, checkGatesPage, runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };
+module.exports = { DISPATCH_BACK_PAINT, GATES_MIN, GATES_PLAN, checkGatesPage, runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };

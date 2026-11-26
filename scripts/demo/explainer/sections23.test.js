@@ -34,7 +34,9 @@ test('the take records with the window title bar and the status bar hidden (bw-m
     const settings = s.takeSettings({ record });
     assert.strictEqual(settings['window.titleBarStyle'], 'native', 'customTitleBarVisibility never did nothing on Windows (take 3)');
     assert.strictEqual(settings['window.menuBarVisibility'], 'toggle');
-    assert.strictEqual(settings['window.customTitleBarVisibility'], undefined);
+    // `never` hides the page's own bar that a custom menu style (window.menuStyle, bw-ekvv) would otherwise draw (43 px, in the picture) over the native one.
+    assert.strictEqual(settings['window.menuStyle'], 'custom');
+    assert.strictEqual(settings['window.customTitleBarVisibility'], 'never');
     assert.strictEqual(settings['workbench.statusBar.visible'], false);
     assert.strictEqual(settings['window.commandCenter'], false);
   }

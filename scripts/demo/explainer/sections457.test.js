@@ -16,6 +16,7 @@ test('the take records no activity bar beside the closed sidebar (bw-vjme)', () 
   for (const record of [true, false]) assert.strictEqual(s.takeSettings({ record })['workbench.activityBar.location'], 'hidden');
   for (const record of [true, false]) {
     const settings = s.takeSettings({ record });
+    assert.strictEqual(settings['window.menuStyle'], 'custom', 'a right-click menu is drawn in the page, so the take can read and click it and the film shows it (bw-ekvv)');
     assert.strictEqual(settings['window.titleBarStyle'], 'native', 'no window title in the picture: the native bar is under the recorded region (bw-dwuv)');
     assert.strictEqual(settings['window.menuBarVisibility'], 'toggle', 'no File, Edit menu (bw-dwuv, bw-eudp: "hidden" left it in the picture)');
     assert.strictEqual(settings['workbench.statusBar.visible'], false, 'no status-bar badge (bw-mxgh)');
@@ -154,9 +155,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 12);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 13);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 12/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 13/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
