@@ -150,6 +150,10 @@ function renderFixture(fixture, routerOptions = {}) {
       `<g><title>${esc(n.id)}</title><rect x="${n.x - W / 2}" y="${n.y - H / 2}" width="${W}" height="${H}" rx="4" fill="${COLOR.box}" stroke="${COLOR.boxStroke}"/>` +
       `<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="${COLOR.label}">${esc(fit(n.id, W))}</text></g>`,
   );
+  // A keep-out region (an epic header band, bw-qvsa) is drawn behind the lines, so a line through it shows.
+  const bands = (fixture.keepOut ?? []).map(
+    (k) => `<rect x="${k.left}" y="${k.top}" width="${k.right - k.left}" height="${k.bottom - k.top}" fill="#c0392b" fill-opacity="0.12" stroke="#c0392b" stroke-dasharray="4 3"><title>epic header band</title></rect>`,
+  );
   const lines = drawnPaths(routes).map((p) => {
     const stroke = p.kind === 'branch' ? COLOR.line : COLOR.shared;
     const name = p.kind === 'branch' ? `${p.source} -> ${p.target}` : `${p.kind} of ${p.target} (${p.members.length})`;
@@ -166,7 +170,7 @@ function renderFixture(fixture, routerOptions = {}) {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}">` +
     `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${COLOR.canvas}"/>` +
-    `${boxes.join('')}${lines.join('')}${heads.join('')}${dots.join('')}</svg>`;
+    `${bands.join('')}${boxes.join('')}${lines.join('')}${heads.join('')}${dots.join('')}</svg>`;
 
   return {
     name: fixture.name,

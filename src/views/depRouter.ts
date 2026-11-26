@@ -33,6 +33,9 @@ export interface RouterNode {
 export interface RouterGraph {
   nodes: readonly RouterNode[];
   edges: readonly (readonly [string, string])[];
+  /** Regions no line may run through (bw-qvsa): an epic box's header band, where the title sits. In graph
+   * coordinates before any widening; `routeAttempt` scales their x with the nodes. */
+  keepOut?: readonly { left: number; right: number; top: number; bottom: number }[];
 }
 
 /** Where a two-corner bend's vertical run sits between its two ends (the prototype's variations). */
@@ -145,6 +148,11 @@ interface Rect {
   right: number;
   top: number;
   bottom: number;
+}
+
+/** The graph's keep-out regions as obstacles, their x scaled like the nodes' by the widening `stretch`. */
+function keepOutRects(g: RouterGraph, stretch: number): Rect[] {
+  return (g.keepOut ?? []).map((k, i) => ({ id: `keep-out:${i}`, left: k.left * stretch, right: k.right * stretch, top: k.top, bottom: k.bottom }));
 }
 
 /**
@@ -435,6 +443,7 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
   stretch *= Math.pow(1.18, attempt);
   const nodes = g.nodes.map((n) => ({ id: n.id, x: n.x * stretch, y: n.y }));
   const index = new Map(nodes.map((n) => [n.id, n]));
+  const fixed = keepOutRects(g, stretch);
   const node = (id: string) => {
     const n = index.get(id);
     if (!n) throw new Error(`Edge end ${id} is not a node`);
@@ -449,7 +458,7 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
     const b = node(target);
     const s = { x: a.x + W / 2, y: a.y };
     const t = { x: b.x - W / 2 - 1.5, y: b.y };
-    const planning = nodes.map((n) => rectangle(n, ends(source, target)(n) ? 0 : guard));
+    const planning = [...nodes.map((n) => rectangle(n, ends(source, target)(n) ? 0 : guard)), ...fixed];
     const points = directPoints(s, t, o);
     return { s, t, planning, points, clear: points.slice(1).every((p, k) => segmentClear(points[k], p, planning)) };
   });
@@ -469,7 +478,7 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
   for (const [target, counts] of tally) landing.set(target, [...counts].sort((p, q) => q[1] - p[1] || p[0] - q[0])[0][0]);
   g.edges.forEach(([source, target], i) => {
     const isEnd = ends(source, target);
-    const obstacles = nodes.map((n) => rectangle(n, isEnd(n) ? 0 : pad + 0.8));
+    const obstacles = [...nodes.map((n) => rectangle(n, isEnd(n) ? 0 : pad + 0.8)), ...fixed];
     const { s, t, planning } = direct[i];
     let points = direct[i].points;
     if (!direct[i].clear) {
@@ -477,7 +486,7 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
       // Plan the detour with room for its corners (a corner is cut short wherever it would touch a card), falling
       // back to the bare guard when the wider search finds no route; and, when the target's other lines land
       // somewhere, aim for that vertical.
-      const roomy = nodes.map((n) => rectangle(n, isEnd(n) ? 0 : guard + DETOUR_ROOM));
+      const roomy = [...nodes.map((n) => rectangle(n, isEnd(n) ? 0 : guard + DETOUR_ROOM)), ...fixed];
       const start = { x: s.x + guard + 1, y: s.y };
       const landed = landing.get(target);
       const goals = landed === undefined ? [{ x: t.x - o.head - o.approach, y: t.y }] : [{ x: landed, y: t.y }, { x: t.x - o.head - o.approach, y: t.y }];
@@ -513,7 +522,7 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
     routes.push({ ...r, source, target, kind: 'branch', members: [i], bundled: false });
   });
   let bundled: Pick<DepRoutes, 'routes' | 'branches' | 'shared' | 'junctions' | 'rails' | 'bundleCount'> = { routes, branches: routes, shared: [], junctions: [], rails: [], bundleCount: 0 };
-  if (o.shared) bundled = bundleIncoming(g, nodes, routes, o);
+  if (o.shared) bundled = bundleIncoming(g, nodes, routes, o, fixed);
   const allPoints = bundled.routes.flatMap((r) => r.points);
   const bounds = {
     left: Math.min(...nodes.map((n) => n.x - W / 2), ...allPoints.map((p) => p.x)),
@@ -530,7 +539,7 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
  * corner, never within `laneSpacing` of another destination's rail over overlapping heights), routes each
  * dependency to that rail, and draws the rail and the stem into the target once, with its single arrowhead.
  */
-function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[], o: RouterOptions) {
+function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[], o: RouterOptions, fixed: readonly Rect[]) {
   const W = o.nodeWidth;
   const H = o.nodeHeight;
   const pad = o.clearance;
@@ -564,7 +573,7 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
       for (const value of delta ? [preferred - delta, preferred + delta] : [preferred])
         if (value >= minimum - 1e-6 && value <= maximum + 1e-6) distances.push(Math.max(minimum, Math.min(maximum, value)));
     distances.push(minimum, maximum);
-    const railObstacles = nodes.map((n) => rectangle(n, n.id === target ? 0 : guard));
+    const railObstacles = [...nodes.map((n) => rectangle(n, n.id === target ? 0 : guard)), ...fixed];
     const sources = edges.map((i) => node(g.edges[i][0]).y);
     let chosen: { x: number; sorted: { i: number; source: RouterNode }[]; top: number; bottom: number; reach: number } | null = null;
     for (const distance of distances) {
@@ -603,14 +612,14 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
       .map((join) => {
         const source = join.source;
         const s = { x: source.x + W / 2, y: source.y };
-        const planning = nodes.map((n) => rectangle(n, n.id === source.id ? 0 : guard));
-        const obstacles = nodes.map((n) => rectangle(n, n.id === source.id ? 0 : pad + 0.8));
+        const planning = [...nodes.map((n) => rectangle(n, n.id === source.id ? 0 : guard)), ...fixed];
+        const obstacles = [...nodes.map((n) => rectangle(n, n.id === source.id ? 0 : pad + 0.8)), ...fixed];
         const direct = { x: rail.x, y: s.y };
         let points: Pt[];
         if (s.y >= rail.top && s.y <= rail.bottom && segmentClear(s, direct, planning)) points = [s, direct];
         else {
           // Roomy first, so corners on the way keep a real radius; the bare guard if that finds no route.
-          const roomy = nodes.map((n) => rectangle(n, n.id === source.id ? 0 : guard + DETOUR_ROOM));
+          const roomy = [...nodes.map((n) => rectangle(n, n.id === source.id ? 0 : guard + DETOUR_ROOM)), ...fixed];
           const start = { x: s.x + guard + 1, y: s.y };
           const band = { low: rail.reach, high: rail.bottom };
           const path = orthogonalSearch(start, { x: rail.x, y: dest.y }, roomy, band) ?? orthogonalSearch(start, { x: rail.x, y: dest.y }, planning, { low: rail.top, high: rail.bottom });
@@ -678,7 +687,7 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
     const allBelow = endpoints.every((y) => y > dest.y + 1e-6);
     const rootY = allAbove ? Math.max(...endpoints) : allBelow ? Math.min(...endpoints) : dest.y;
     const rootStart = { x: rail.x, y: rootY };
-    const rootObstacles = nodes.map((n) => rectangle(n, n.id === target ? 0 : pad + 0.8));
+    const rootObstacles = [...nodes.map((n) => rectangle(n, n.id === target ? 0 : pad + 0.8)), ...fixed];
     const stem: RoutedPath = { ...safeSmooth(simplify([rootStart, { x: rail.x, y: dest.y }, tip]), o.corner, o.head, o.approach, rootObstacles, o.style), target, kind: 'stem', members: edges, bundled: false };
     shared.push(stem);
     const ticks = [...new Set([...endpoints, rootY])].sort((a, b) => a - b);

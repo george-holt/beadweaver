@@ -22,7 +22,7 @@ export interface DependencyLayoutModule {
   /** The beads level over the reduced edge set, implied lines routed apart (bw-pqwb). */
   layoutBeadsView: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[], viewportWidth?: number) => Promise<BeadsViewLayout<E>>;
   /** Each group's in-group lines through the dependency router (bw-trds.3). */
-  routeEpicEdges: (nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined) => EpicRoutes[];
+  routeEpicEdges: (nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined, groupBoxes?: readonly Box[]) => EpicRoutes[];
   /** The Graph view's canvas: packed epic boxes, each its dependencies then a grid of the rest, every line routed (bw-pter). */
   layoutGraphView: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]) => Promise<GraphViewLayout<E>>;
 }

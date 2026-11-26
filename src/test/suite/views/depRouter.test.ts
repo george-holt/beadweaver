@@ -25,10 +25,10 @@ const route = (f: RouteFixture) => routeDependencies(f, { nodeWidth: f.nodeWidth
 const check = (f: RouteFixture) => checkRoutes(f, route(f), { nodeWidth: f.nodeWidth, nodeHeight: f.nodeHeight });
 
 suite('depRouter: the Dependencies view router and its rule checks (bw-trds.1)', () => {
-  test('the fixtures are the six bw graphs, the bw-qazu detour shape and the synthetic high-fan-in graph, no ja-* data', () => {
+  test('the fixtures are the six bw graphs, the bw-qazu detour shape, the header-band shape (bw-qvsa) and the synthetic high-fan-in graph, no ja-* data', () => {
     assert.deepStrictEqual(
       FIXTURES.map((f) => f.name),
-      ['bw-biggest-cluster', 'bw-epic-bw-1wr', 'bw-epic-bw-hs8', 'bw-epic-bw-jegk', 'bw-epic-bw-rdcs', 'bw-epic-bw-zywh', 'detour-qazu-shape', 'synthetic-high-fan-in'],
+      ['bw-biggest-cluster', 'bw-epic-bw-1wr', 'bw-epic-bw-hs8', 'bw-epic-bw-jegk', 'bw-epic-bw-rdcs', 'bw-epic-bw-zywh', 'bw-header-band', 'detour-qazu-shape', 'synthetic-high-fan-in'],
     );
     const synthetic = FIXTURES.find((f) => f.name === 'synthetic-high-fan-in')!;
     const fanIn = Math.max(...synthetic.nodes.map((n) => synthetic.edges.filter(([, t]) => t === n.id).length));

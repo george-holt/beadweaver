@@ -1,0 +1,16 @@
+{
+ "name": "bw-header-band",
+ "provenance": "Hand-placed for bw-qvsa on the bw-qazu shape: blocker t3 two columns before its dependent x with a card (mid) in the column between, and a second row under all three so the short way round is over the top row, where an epic box's header (title) sits. keepOut is that header band (box top to box top + GROUP_PAD_TOP): the line must go round under the second row instead.",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "keepOut": [{ "left": 0, "right": 750, "top": 0, "bottom": 48 }],
+ "nodes": [
+  { "id": "t3", "x": 75, "y": 64 },
+  { "id": "mid", "x": 375, "y": 64 },
+  { "id": "x", "x": 675, "y": 64 },
+  { "id": "u0", "x": 75, "y": 112 },
+  { "id": "u1", "x": 375, "y": 112 },
+  { "id": "u2", "x": 675, "y": 112 }
+ ],
+ "edges": [["t3", "x"]]
+}

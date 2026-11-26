@@ -2600,6 +2600,14 @@ for a lit or cross-group line, with `vector-effect: non-scaling-stroke`. The rou
 has no room for its stem, which would move lines off the cards, so the layout places bead columns
 `COLUMN_GAP` (68px) apart, the 64.5px a stem needs plus slack, and a lone group's packed components 44px apart;
 a group the router would still widen is routed unbundled, and failing that drawn from its layout points.
+
+**An in-epic line never crosses the epic header (bw-qvsa).** The strip above an epic box's first row of cards
+(box top to box top + `GROUP_PAD_TOP`) carries its title, and used to be free space to the router, so a line from a
+blocker two columns back to its dependent climbed over the top row and ran through the title. `routeEpicEdges` now
+takes the layout's group boxes and hands the router that band as `keepOut` (`RouterGraph.keepOut`), an obstacle for
+every search, rail and stem; the box is found by the group's own cards, since a band's boxes share an epic id. The
+line goes under the last row instead. Both views call it, so both get it. The dep-route gallery fixture
+`bw-header-band` shows the shape with the band drawn.
 Selecting a bead (`state.selected`) lights the bead, its direct blockers and dependents, and the lines to them
 (1.8px), including any shared stem or rail one of those lines runs on, and dims every other bead and line
 (`directNeighbours`). A shared piece dims only when every line on it does. **Why direct only:** the human's spec

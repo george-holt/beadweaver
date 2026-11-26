@@ -360,7 +360,7 @@ export async function layoutGraphView<E extends LayoutEdge>(groups: readonly Lay
       const points = cross.points.get(i);
       return points ? { ...e, points } : e;
     }),
-    routes: routeEpicEdges(l.nodes, l.edges, groupOf),
+    routes: routeEpicEdges(l.nodes, l.edges, groupOf, l.groups),
     cross,
     implied: impliedLines,
   };
@@ -607,7 +607,12 @@ export interface EpicRoutes {
  * a fan-in's stem fits; the view draws the cards where the layout put them, so a group the router would widen is
  * routed again without bundling, and left out (drawn from its layout points) if even that would move a card.
  */
-export function routeEpicEdges(nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined): EpicRoutes[] {
+export function routeEpicEdges(
+  nodes: readonly Box[],
+  edges: readonly LayoutEdge[],
+  groupOf: (id: string) => string | undefined,
+  groupBoxes: readonly Box[] = [],
+): EpicRoutes[] {
   const inGroup = new Map<string, number[]>();
   edges.forEach((e, i) => {
     const group = groupOf(e.from);
@@ -616,9 +621,14 @@ export function routeEpicEdges(nodes: readonly Box[], edges: readonly LayoutEdge
   });
   const out: EpicRoutes[] = [];
   for (const [group, index] of inGroup) {
+    const own = nodes.filter((n) => groupOf(n.id) === group);
+    // The box holding this group's cards: its header band (the title) is no road for a line (bw-qvsa). A group's
+    // box id is not always its group key (a band's boxes share an epic id), so the box is found by its cards.
+    const box = groupBoxes.find((b) => own.length > 0 && own.every((n) => n.x >= b.x && n.x + n.w <= b.x + b.w && n.y >= b.y + GROUP_PAD_TOP && n.y + n.h <= b.y + b.h));
     const graph: RouterGraph = {
-      nodes: nodes.filter((n) => groupOf(n.id) === group).map((n) => ({ id: n.id, x: n.x + n.w / 2, y: n.y + n.h / 2 })),
+      nodes: own.map((n) => ({ id: n.id, x: n.x + n.w / 2, y: n.y + n.h / 2 })),
       edges: index.map((i): [string, string] => [edges[i].from, edges[i].to]),
+      ...(box ? { keepOut: [{ left: box.x, right: box.x + box.w, top: box.y, bottom: box.y + GROUP_PAD_TOP }] } : {}),
     };
     const routes = routeInPlace(graph);
     if (routes) out.push({ group, edges: index, routes });

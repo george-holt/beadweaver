@@ -173,7 +173,7 @@ export function DepGraph({
         // The ungrouped beads wrap at the pane's width as it is now (bw-tzap.4); panning or zooming does not re-flow them.
         const l = await mod.layoutBeadsView(g, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
         // An epic whose beads fall in several dependency groups has a box in each band: route each box on its own.
-        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`), chains: folded.chains };
+        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`, l.groups), chains: folded.chains };
       })
       .then((l) => {
         if (!cancelled) {

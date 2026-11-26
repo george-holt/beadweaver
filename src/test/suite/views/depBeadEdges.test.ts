@@ -4,7 +4,9 @@ import * as path from 'path';
 import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
 import { complexFoldedFixture } from '../../fixtures/edges/complexScenarioFixture';
-import { BEAD_NODE_H, BEAD_NODE_W, Box, EpicRoutes, Pt, layoutBeads, routeEpicEdges } from '../../../views/dependencyLayout';
+import { BEAD_NODE_H, BEAD_NODE_W, Box, EpicRoutes, GROUP_PAD_TOP, Pt, layoutBeads, layoutGraphView, routeEpicEdges } from '../../../views/dependencyLayout';
+
+import { routeDependencies } from '../../../views/depRouter';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
@@ -89,6 +91,71 @@ function tags(markup: string, tag: string): Record<string, string>[] {
 }
 
 const has = (cls: string | undefined, word: string): boolean => (cls ?? '').split(/\s+/).includes(word);
+
+/** The bw-qazu shape: a blocker (t3) two columns before its dependent (x), a card (mid) in the column between. */
+function headerBandShape() {
+  const groups = [{ id: 'e', title: 'e' }];
+  const beads = ['t3', 'mid', 'x', 'k', 'mm'].map((id) => ({ id, epic: 'e' }));
+  const edges = [['mm', 'mid'], ['mid', 'x'], ['t3', 'k'], ['t3', 'x']].map(([from, to]) => ({ from, to }));
+  return { groups, beads, edges };
+}
+
+/** Every 2px along each routed path in `routes`, and the header band (box top .. top + GROUP_PAD_TOP) it falls in, if any. */
+function samplesInHeader(routes: EpicRoutes[], boxes: readonly Box[]): { id: string; at: Pt }[] {
+  const hits: { id: string; at: Pt }[] = [];
+  for (const r of routes)
+    for (const path of [...r.routes.routes, ...r.routes.branches, ...r.routes.shared])
+      path.points.slice(1).forEach((b, k) => {
+        const a = path.points[k];
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
+        for (let i = 0; i <= n; i++) {
+          const at = { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n };
+          for (const box of boxes) if (at.x > box.x && at.x < box.x + box.w && at.y > box.y && at.y < box.y + GROUP_PAD_TOP) hits.push({ id: box.id, at });
+        }
+      });
+  return hits;
+}
+
+suite('depBeadEdges: in-epic lines keep out of the epic header (bw-qvsa)', () => {
+  test('Dependencies view: no in-epic routed path runs through the header band', async () => {
+    const { groups, beads, edges } = headerBandShape();
+    const l = await layoutBeads(groups, beads, edges);
+    const routes = routeEpicEdges(l.nodes, l.edges, () => 'e', l.groups);
+    assert.strictEqual(routes.reduce((n, r) => n + r.edges.length, 0), edges.length, 'every in-epic line is routed');
+    assert.deepStrictEqual(samplesInHeader(routes, l.groups).slice(0, 3), []);
+  });
+
+  test('the bw-qazu shape placed by hand (blocker, a card between, dependent, one row): the line leaves through the footer, never the header', () => {
+    const second = GROUP_PAD_TOP + BEAD_NODE_H + 16;
+    const pitch = BEAD_NODE_W + 68; // the layout's column gap (COLUMN_GAP) is not exported
+    const box: Box = { id: 'e', x: 0, y: 0, w: 40 + 2 * pitch + BEAD_NODE_W + 40, h: second + BEAD_NODE_H + 20 };
+    // A second row under all three leaves no corridor between the rows, so the short way round is over the top.
+    const nodes = [0, 1, 2].flatMap((c) => [card(['t3', 'mid', 'x'][c], 40 + c * pitch, GROUP_PAD_TOP), card(`u${c}`, 40 + c * pitch, second)]);
+    const edges = [{ from: 't3', to: 'x' }];
+    const without = routeEpicEdges(nodes, edges, () => 'e');
+    assert.ok(samplesInHeader(without, [box]).length > 0, 'precondition: unguarded, the router runs the line through the header band');
+    const routes = routeEpicEdges(nodes, edges, () => 'e', [box]);
+    assert.strictEqual(routes.length, 1, 'still routed, not left to layout points');
+    assert.deepStrictEqual(samplesInHeader(routes, [box]).slice(0, 3), []);
+  });
+
+  test('the dep-route gallery fixture bw-header-band: no routed path enters its keep-out band', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fixture = require(path.join(ROOT, 'src', 'test', 'fixtures', 'edges', 'bw-header-band.json'));
+    const routes = routeDependencies(fixture, { nodeWidth: fixture.nodeWidth, nodeHeight: fixture.nodeHeight });
+    const [band] = fixture.keepOut as { left: number; right: number; top: number; bottom: number }[];
+    const inside = routes.routes.flatMap((p) => p.points).filter((p) => p.x > band.left && p.x < band.right && p.y > band.top && p.y < band.bottom);
+    assert.deepStrictEqual(inside, []);
+    assert.ok(routes.routes.length === 1 && routes.routes[0].points.some((p) => p.y > 112 + fixture.nodeHeight / 2), 'the line goes round under the second row');
+  });
+
+  test('Graph view: no in-epic routed path runs through the header band', async () => {
+    const { groups, beads, edges } = headerBandShape();
+    const l = await layoutGraphView(groups, beads, edges);
+    assert.strictEqual(l.routes.reduce((n, r) => n + r.edges.length, 0), edges.length, 'every in-epic line is routed');
+    assert.deepStrictEqual(samplesInHeader(l.routes, l.groups).slice(0, 3), []);
+  });
+});
 
 suite('depBeadEdges: router output in the Dependencies view (bw-trds.3)', () => {
   test('routeEpicEdges: routes only in-group edges, keeps every card where the layout put it, and bundles both fan-ins', () => {
