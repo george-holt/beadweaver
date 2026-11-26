@@ -268,6 +268,8 @@ interface RigOptions {
   gate?: Promise<void>;
   /** Whether the recorded session wrote a transcript (bw-zhwy); absent leaves the chain's default (assume it did). */
   transcript?: boolean;
+  /** An injected per-session usage reader (bw-zasd); absent leaves the chain's transcript read. */
+  readUsage?: SessionEndChainDeps['readUsage'];
 }
 
 /** The chain over an in-memory bead store, with every notification, event, start and refresh recorded. */
@@ -326,6 +328,7 @@ function rig(issue: Issue, opts: RigOptions = {}) {
     requestRefresh: () => void out.refreshes++,
     log: () => undefined,
     ...(opts.transcript === undefined ? {} : { hasTranscript: () => opts.transcript as boolean }),
+    ...(opts.readUsage ? { readUsage: opts.readUsage } : {}),
     ...(ws === 'default' ? {} : { workspaceFor: () => (ws === 'none' ? undefined : ws) }),
   };
   return { chain: new SessionEndChain(deps), store, out };
@@ -647,6 +650,65 @@ suite('SessionEndChain.endSession: exit and usage records', () => {
     const usage = JSON.parse(String(issue.metadata?.[META_DISPATCH_USAGE]));
     assert.strictEqual(usage.total_cost_usd, 0.5);
     assert.strictEqual(usage.input_tokens, 10);
+  });
+
+  suite('dispatch_usage is cumulative across sessions (bw-zasd)', () => {
+    const SECOND = '99999999-2222-4333-8444-555555555555';
+    const spend = (usd: number, model = 'claude-x') => ({
+      total_cost_usd: usd,
+      input_tokens: usd * 10,
+      output_tokens: usd * 5,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      per_model: { [model]: { input_tokens: usd * 10, output_tokens: usd * 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cost_usd: usd } },
+    });
+    const recorded = (issue: Issue) => JSON.parse(String(issue.metadata?.[META_DISPATCH_USAGE]));
+
+    test('two sessions on one bead: total and per_model are the sum of both', async () => {
+      const bySession: Record<string, ReturnType<typeof spend> | undefined> = { [SESSION]: spend(1.5), [SECOND]: spend(2.25) };
+      const issue = endedBead({ git_worktree_path: 'C:/wt/cum' });
+      const { chain } = rig(issue, { root: ROOT, readUsage: (_w, s) => bySession[s] });
+      await chain.endSession('bw-a', {});
+      assert.strictEqual(recorded(issue).total_cost_usd, 1.5);
+      (issue.metadata as Record<string, unknown>).dispatch_session = SECOND;
+      await chain.endSession('bw-a', {});
+      const usage = recorded(issue);
+      assert.strictEqual(usage.total_cost_usd, 3.75);
+      assert.strictEqual(usage.input_tokens, 37.5);
+      assert.strictEqual(usage.per_model['claude-x'].cost_usd, 3.75);
+    });
+
+    test('a session with no usage adds nothing and leaves the record untouched', async () => {
+      const bySession: Record<string, ReturnType<typeof spend> | undefined> = { [SESSION]: spend(1), [SECOND]: undefined };
+      const issue = endedBead({ git_worktree_path: 'C:/wt/cum-none' });
+      const { chain } = rig(issue, { root: ROOT, readUsage: (_w, s) => bySession[s] });
+      await chain.endSession('bw-a', {});
+      const before = issue.metadata?.[META_DISPATCH_USAGE];
+      (issue.metadata as Record<string, unknown>).dispatch_session = SECOND;
+      await chain.endSession('bw-a', {});
+      assert.strictEqual(issue.metadata?.[META_DISPATCH_USAGE], before);
+    });
+
+    test('the same session recorded twice (its transcript grew) counts once', async () => {
+      let usd = 1;
+      const issue = endedBead({ git_worktree_path: 'C:/wt/cum-repeat' });
+      const { chain } = rig(issue, { root: ROOT, readUsage: () => spend(usd) });
+      await chain.endSession('bw-a', {});
+      usd = 1.75;
+      await chain.endSession('bw-a', {});
+      assert.strictEqual(recorded(issue).total_cost_usd, 1.75);
+    });
+
+    test('a record from before the change is not rewritten: the first new session adds to it', async () => {
+      const old = spend(10, 'claude-old');
+      const issue = endedBead({ git_worktree_path: 'C:/wt/cum-old', [META_DISPATCH_USAGE]: JSON.stringify(old) });
+      const { chain } = rig(issue, { root: ROOT, readUsage: () => spend(2, 'claude-new') });
+      await chain.endSession('bw-a', {});
+      const usage = recorded(issue);
+      assert.strictEqual(usage.total_cost_usd, 12);
+      assert.strictEqual(usage.per_model['claude-old'].cost_usd, 10);
+      assert.strictEqual(usage.per_model['claude-new'].cost_usd, 2);
+    });
   });
 
   test('a transcript with no cost-state line yet: no dispatch_usage written', async () => {

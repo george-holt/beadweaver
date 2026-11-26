@@ -11,7 +11,7 @@
 import * as fs from 'fs';
 import { Issue, IssueBackend, MessageResult } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
-import { usageFromTranscript } from './capacity';
+import { accumulateUsage, usageFromTranscript, type DispatchUsage } from './capacity';
 import { isDispatchLabel, isHeld, LABEL_RETRYING, LABEL_RUNNING, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_FAILURE_REASON, META_SESSION_LOG } from './conventions';
 import { boundReason, type EventSink } from './events';
 import { markWaiting } from './lifecycle';
@@ -45,6 +45,8 @@ export interface SessionEndChainDeps {
   openTerminal(beadId: string, command: string, cwd: string): void;
   /** Whether the recorded session ever wrote a transcript (bw-jrmm): a retry or merge-fix send is refused for one that did not. Absent: assume so. */
   hasTranscript?: TranscriptCheck;
+  /** One session's spend, from its transcript (bw-zasd: injectable for tests). Absent: read `<config dir>/projects/<worktree>/<session>.jsonl`. */
+  readUsage?(worktree: string, session: string): DispatchUsage | undefined;
   /** The cockpit event log (bw-vayz.3). */
   events: EventSink;
   notify: {
@@ -285,15 +287,20 @@ export class SessionEndChain {
           if (typeof worktree !== 'string' || worktree === '' || typeof session !== 'string' || session === '') {
             return;
           }
-          let text: string;
-          try {
-            text = fs.readFileSync(transcriptPath(claudeConfigDir(), worktree, session), 'utf8');
-          } catch {
-            return;
+          let usage: DispatchUsage | undefined;
+          if (this.deps.readUsage) {
+            usage = this.deps.readUsage(worktree, session);
+          } else {
+            try {
+              usage = usageFromTranscript(fs.readFileSync(transcriptPath(claudeConfigDir(), worktree, session), 'utf8'));
+            } catch {
+              return;
+            }
           }
-          const usage = usageFromTranscript(text);
           if (usage) {
-            await backend.setMetadata(i, META_DISPATCH_USAGE, JSON.stringify(usage));
+            // Cumulative across the bead's sessions (bw-zasd): this session's spend is added to what is recorded.
+            const existing = meta[META_DISPATCH_USAGE];
+            await backend.setMetadata(i, META_DISPATCH_USAGE, JSON.stringify(accumulateUsage(typeof existing === 'string' ? existing : undefined, session, usage)));
           }
         };
         const { pushError, recordError, usageError } = await finishSession(

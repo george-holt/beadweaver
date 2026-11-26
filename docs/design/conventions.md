@@ -224,7 +224,11 @@ only when it is stuck or a decision is theirs
   input/output/cache tokens, and a per-model breakdown. Written best-effort at session end from the last
   `cost-state` line in the session's own transcript ([sessionOutput.ts](../../src/views/sessionOutput.ts)
   `transcriptPath`); absent when the transcript has none yet, and a missing or unreadable transcript never
-  fails the session end. `billing_mode` — how the session is billed (bw-stxq.1,
+  fails the session end. **Cumulative across sessions** (bw-zasd): each session end adds that session's
+  spend to the recorded figure (`accumulateUsage`), so a relaunched bead shows the sum of all its sessions,
+  totals and `per_model` alike. `last_session` (`{id, usage}`) remembers the share added last so recording the
+  same session again replaces it rather than doubling it; a record from before this change has none and is
+  kept as it is, the first new session adding to it. `billing_mode` — how the session is billed (bw-stxq.1,
   [billingMode.ts](../../src/dispatch/billingMode.ts)): `plan`, `plan+extra` or `api`. Stamped in the launch
   claim write (and a queued bead's start) from the environment the session is launched into
   (`ANTHROPIC_API_KEY`, `apiKeyHelper`, `CLAUDE_CODE_USE_BEDROCK`/`VERTEX`/`FOUNDRY` → `api`; the environment wins,

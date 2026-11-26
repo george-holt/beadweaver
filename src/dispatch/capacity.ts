@@ -41,6 +41,65 @@ export interface DispatchUsage {
   per_model: Record<string, DispatchUsagePerModel>;
 }
 
+/**
+ * What `dispatch_usage` carries beyond `DispatchUsage` once it is cumulative (bw-zasd): the session whose spend was
+ * last added, and that spend, so recording the same session again (its transcript grew) replaces its own share
+ * rather than adding it twice. Absent on a record that predates the change.
+ */
+export interface DispatchUsageRecord extends DispatchUsage {
+  last_session?: { id: string; usage: DispatchUsage };
+}
+
+function addUsage(a: DispatchUsage, b: DispatchUsage, sign: 1 | -1): DispatchUsage {
+  const perModel: Record<string, DispatchUsagePerModel> = {};
+  for (const [model, m] of Object.entries(a.per_model)) {
+    perModel[model] = { ...m };
+  }
+  for (const [model, m] of Object.entries(b.per_model)) {
+    const p = perModel[model] ?? { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cost_usd: 0 };
+    perModel[model] = {
+      input_tokens: p.input_tokens + sign * m.input_tokens,
+      output_tokens: p.output_tokens + sign * m.output_tokens,
+      cache_read_input_tokens: p.cache_read_input_tokens + sign * m.cache_read_input_tokens,
+      cache_creation_input_tokens: p.cache_creation_input_tokens + sign * m.cache_creation_input_tokens,
+      cost_usd: p.cost_usd + sign * m.cost_usd,
+    };
+  }
+  return {
+    total_cost_usd: a.total_cost_usd + sign * b.total_cost_usd,
+    input_tokens: a.input_tokens + sign * b.input_tokens,
+    output_tokens: a.output_tokens + sign * b.output_tokens,
+    cache_read_input_tokens: a.cache_read_input_tokens + sign * b.cache_read_input_tokens,
+    cache_creation_input_tokens: a.cache_creation_input_tokens + sign * b.cache_creation_input_tokens,
+    per_model: perModel,
+  };
+}
+
+/**
+ * The bead's cumulative `dispatch_usage` after `sessionId`'s spend (`current`, that session's transcript total) is
+ * recorded over `existing` (the stored JSON string, if any). A record from before this change (no `last_session`) is
+ * kept whole and the session added to it; a repeat of the same session swaps its earlier share for the new one.
+ * An unparsable `existing` is treated as absent.
+ */
+export function accumulateUsage(existing: string | undefined, sessionId: string, current: DispatchUsage): DispatchUsageRecord {
+  let prior: DispatchUsageRecord | undefined;
+  try {
+    const parsed = existing === undefined || existing === '' ? undefined : (JSON.parse(existing) as DispatchUsageRecord | null);
+    if (parsed && typeof parsed === 'object' && typeof parsed.total_cost_usd === 'number' && typeof parsed.per_model === 'object' && parsed.per_model !== null) {
+      prior = parsed;
+    }
+  } catch {
+    prior = undefined;
+  }
+  const { last_session: last, ...rest } = prior ?? ({} as DispatchUsageRecord);
+  let base: DispatchUsage | undefined = prior === undefined ? undefined : (rest as DispatchUsage);
+  if (base && last && last.id === sessionId) {
+    base = addUsage(base, last.usage, -1);
+  }
+  const total = base ? addUsage(base, current, 1) : current;
+  return { ...total, last_session: { id: sessionId, usage: current } };
+}
+
 interface ModelUsageRaw {
   inputTokens?: number;
   outputTokens?: number;
