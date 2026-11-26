@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DEFAULT_ROUTER_OPTIONS, RouterGraph, routeDependencies } from '../../../views/depRouter';
+import { layoutBeads, routeEpicEdges } from '../../../views/dependencyLayout';
+import { DEFAULT_ROUTER_OPTIONS, RoutedPath, RouterGraph, routeDependencies } from '../../../views/depRouter';
 import { checkRoutes, drawnPaths } from '../../../views/depRouteChecks';
 
 const EDGES = path.resolve(__dirname, '../../../../src/test/fixtures/edges');
@@ -24,10 +25,10 @@ const route = (f: RouteFixture) => routeDependencies(f, { nodeWidth: f.nodeWidth
 const check = (f: RouteFixture) => checkRoutes(f, route(f), { nodeWidth: f.nodeWidth, nodeHeight: f.nodeHeight });
 
 suite('depRouter: the Dependencies view router and its rule checks (bw-trds.1)', () => {
-  test('the fixtures are the six bw graphs and the synthetic high-fan-in graph, no ja-* data', () => {
+  test('the fixtures are the six bw graphs, the bw-qazu detour shape and the synthetic high-fan-in graph, no ja-* data', () => {
     assert.deepStrictEqual(
       FIXTURES.map((f) => f.name),
-      ['bw-biggest-cluster', 'bw-epic-bw-1wr', 'bw-epic-bw-hs8', 'bw-epic-bw-jegk', 'bw-epic-bw-rdcs', 'bw-epic-bw-zywh', 'synthetic-high-fan-in'],
+      ['bw-biggest-cluster', 'bw-epic-bw-1wr', 'bw-epic-bw-hs8', 'bw-epic-bw-jegk', 'bw-epic-bw-rdcs', 'bw-epic-bw-zywh', 'detour-qazu-shape', 'synthetic-high-fan-in'],
     );
     const synthetic = FIXTURES.find((f) => f.name === 'synthetic-high-fan-in')!;
     const fanIn = Math.max(...synthetic.nodes.map((n) => synthetic.edges.filter(([, t]) => t === n.id).length));
@@ -150,6 +151,67 @@ suite('depRouter: the Dependencies view router and its rule checks (bw-trds.1)',
       // @ts-expect-error -- and no scale among its options
       const typeCheckOptions = () => routeDependencies(f, { scale: 2 });
       void typeCheckOptions;
+    });
+  });
+
+  suite('a line that detours round a card turns and lands like the lines beside it (bw-frkj)', () => {
+    const DETOURED = ['mmxu', 'thax.3'];
+    const MIN_RADIUS = 8;
+    const qazu = FIXTURES.find((x) => x.name === 'detour-qazu-shape')!;
+
+    /** The shorter arm of each quadratic corner of a drawn path: the radius the eye sees. */
+    const radii = (p: RoutedPath): number[] => p.pieces.flatMap((q) => (q.kind === 'Q' ? [Math.min(Math.hypot(q.a.x - q.b.x, q.a.y - q.b.y), Math.hypot(q.c.x - q.b.x, q.c.y - q.b.y))] : []));
+    /** Where a path's last vertical run sits: the x of the last two polyline points that share one. */
+    const finalVertical = (p: RoutedPath): number | undefined => {
+      for (let i = p.points.length - 1; i > 0; i--) if (Math.abs(p.points[i].x - p.points[i - 1].x) < 1e-6 && Math.abs(p.points[i].y - p.points[i - 1].y) > 1e-6) return p.points[i].x;
+      return undefined;
+    };
+    const intoXggx = (paths: RoutedPath[]) => paths.filter((p) => p.kind === 'branch' && p.target === 'xggx');
+
+    /** The shape as the Dependencies view lays it out and draws it: layoutBeads' placement, routeEpicEdges' lines. */
+    async function drawnByTheView() {
+      const beads = [...qazu.nodes.map((n) => ({ id: n.id, epic: 'e' })), { id: 'other', epic: 'f' }];
+      const edges = [...qazu.edges.map(([from, to]) => ({ from, to })), { from: 'thax.3', to: 'other' }];
+      const laid = await layoutBeads([{ id: 'e', title: 'E' }, { id: 'f', title: 'F' }], beads, edges);
+      const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
+      return { laid, routed: routeEpicEdges(laid.nodes, edges, (id) => epicOf.get(id)).find((r) => r.group === 'e')! };
+    }
+
+    test('the fixture is the placement layoutBeads gives the bw-qazu shape', async () => {
+      const { laid } = await drawnByTheView();
+      for (const n of qazu.nodes) {
+        const box = laid.nodes.find((b) => b.id === n.id)!;
+        assert.deepStrictEqual({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, { x: n.x, y: n.y }, n.id);
+      }
+    });
+
+    test('in the view, every corner of a detoured line has a radius of at least 8px, and the shape does detour', async () => {
+      const { routed } = await drawnByTheView();
+      assert.ok(routed.routes.detours >= 2, `detours ${routed.routes.detours}`);
+      const lines = drawnPaths(routed.routes).filter((p) => p.kind === 'branch' && p.target === 'xggx' && DETOURED.includes(p.source!));
+      assert.strictEqual(lines.length, 2);
+      for (const p of lines) assert.ok(radii(p).length >= 4 && radii(p).every((r) => r >= MIN_RADIUS), `${p.source}: ${radii(p).map((r) => r.toFixed(1))}`);
+    });
+
+    test('in the view, the lines to xggx share one final vertical run', async () => {
+      const { routed } = await drawnByTheView();
+      const xs = intoXggx(drawnPaths(routed.routes)).map(finalVertical).filter((x): x is number => x !== undefined);
+      assert.ok(xs.length >= 5, `${xs.length} lines have a final vertical run`);
+      assert.ok(Math.max(...xs) - Math.min(...xs) < 1e-6, `final verticals at ${[...new Set(xs.map((x) => x.toFixed(2)))]}`);
+    });
+
+    test('bundled, as the gallery draws it: every corner of a detoured line is at least 8px, and each rule check passes', () => {
+      const routes = route(qazu);
+      assert.ok(routes.detours >= 2);
+      const lines = drawnPaths(routes).filter((p) => p.kind === 'branch' && p.target === 'xggx' && DETOURED.includes(p.source!));
+      assert.strictEqual(lines.length, 2);
+      for (const p of lines) assert.ok(radii(p).every((r) => r >= MIN_RADIUS), `${p.source}: ${radii(p).map((r) => r.toFixed(1))}`);
+      assert.deepStrictEqual(check(qazu).violations, []);
+    });
+
+    test('bundled, the lines to xggx all end on its one merge rail', () => {
+      const lines = intoXggx(drawnPaths(route(qazu)));
+      assert.strictEqual(new Set(lines.map((p) => p.tip.x.toFixed(2))).size, 1);
     });
   });
 });

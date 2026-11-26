@@ -1,0 +1,28 @@
+{
+ "name": "detour-qazu-shape",
+ "provenance": "bw-frkj: the bw-qazu shape as layoutBeads placed it (one epic, 416 x 132 cards on a 68px column gap, 148px rows). dmyj and mmxu each block pwys and yqgh; feqw, pwys, thax.2, thax.3, yqgh and mmxu all block xggx. mmxu -> xggx and thax.3 -> xggx have a card in their way, so they detour; the lines beside them do not.",
+ "nodeWidth": 416,
+ "nodeHeight": 132,
+ "nodes": [
+  { "id": "dmyj", "x": 260, "y": 146 },
+  { "id": "mmxu", "x": 260, "y": 294 },
+  { "id": "thax.3", "x": 260, "y": 442 },
+  { "id": "feqw", "x": 744, "y": 146 },
+  { "id": "pwys", "x": 744, "y": 294 },
+  { "id": "thax.2", "x": 744, "y": 442 },
+  { "id": "yqgh", "x": 744, "y": 590 },
+  { "id": "xggx", "x": 1228, "y": 146 }
+ ],
+ "edges": [
+  ["dmyj", "pwys"],
+  ["dmyj", "yqgh"],
+  ["mmxu", "pwys"],
+  ["mmxu", "yqgh"],
+  ["feqw", "xggx"],
+  ["pwys", "xggx"],
+  ["thax.2", "xggx"],
+  ["thax.3", "xggx"],
+  ["yqgh", "xggx"],
+  ["mmxu", "xggx"]
+ ]
+}

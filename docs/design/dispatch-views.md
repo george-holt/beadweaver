@@ -919,6 +919,14 @@ word already say what state a bead is in. Instead:
   through one component, `DepBeadEdges` (`webview/dispatch/depBeadEdges.tsx`), so the same dependency looks the same
   in either. Crossings between drawn polylines get arcs (`depPathsWithJumps`). Every coordinate is graph space,
   computed once per change of the graph's structure, never per pan, zoom, hover or selection.
+  **A line that detours round a card** (its direct route would cross one) is planned with 10px more room around every
+  other card than a direct line needs, so its corners keep a real radius (at least 8px; planned only 13px out, the
+  curve's own 10.8px clearance cut them to 2.2px, bw-frkj), and falls back to the bare 13px when the roomier search
+  finds no route. Unbundled, it lands on the vertical its target's direct lines turn on, so lines into one bead come
+  in together rather than 12px apart; bundled, it joins the merge rail from above, as high as the run that clears
+  its row's cards, instead of at the rail's top end, 8px above the target. A shape whose two fan-ins share one column
+  gap (bw-qazu's `pwys` and `yqgh`: their rails need 18px apart, the 68px gap leaves 3.5px) widens past `stretch` 1,
+  so the view draws it unbundled; the dep-route gallery (`detour-qazu-shape`) draws it bundled, widened.
 - **Selection** lights exactly the selected bead's own lines (`direct`), as the Dependencies view has since bw-trds.3,
   and dims the rest; the cards keep their transitive on-path / downstream glow. **Critical path** colours the chain's
   lines (`.dep-edge.critical`; a shared stem when any edge it carries is on the chain) and outlines its cards.

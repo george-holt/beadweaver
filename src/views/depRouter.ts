@@ -147,6 +147,13 @@ interface Rect {
   bottom: number;
 }
 
+/**
+ * Extra room, beyond the guard, a detour is planned with around every box that is not one of its ends: it is what
+ * lets a corner on the detour keep a real radius, since safeSmooth shrinks a corner until its curve clears every
+ * box's clearance (10.8px), and a run planned only 13px out leaves a 2.2px corner (bw-frkj).
+ */
+const DETOUR_ROOM = 10;
+
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function overlapBox(a: Omit<Rect, 'id'>, b: Rect): boolean {
@@ -436,23 +443,58 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
   const routes: RoutedPath[] = [];
   let detours = 0;
   let tightened = 0;
-  g.edges.forEach(([source, target], i) => {
+  const ends = (source: string, target: string) => (n: RouterNode) => n.id === source || n.id === target;
+  const direct = g.edges.map(([source, target]) => {
     const a = node(source);
     const b = node(target);
-    const ends = (n: RouterNode) => n.id === source || n.id === target;
-    const obstacles = nodes.map((n) => rectangle(n, ends(n) ? 0 : pad + 0.8));
-    const planning = nodes.map((n) => rectangle(n, ends(n) ? 0 : guard));
     const s = { x: a.x + W / 2, y: a.y };
     const t = { x: b.x - W / 2 - 1.5, y: b.y };
-    let points = directPoints(s, t, o);
-    if (!points.slice(1).every((p, k) => segmentClear(points[k], p, planning))) {
+    const planning = nodes.map((n) => rectangle(n, ends(source, target)(n) ? 0 : guard));
+    const points = directPoints(s, t, o);
+    return { s, t, planning, points, clear: points.slice(1).every((p, k) => segmentClear(points[k], p, planning)) };
+  });
+  // Where each target's clear direct lines turn down or up into it: a detour to the same target lands there too,
+  // so lines to one bead come in together on one vertical rather than side by side (bw-frkj).
+  const landing = new Map<string, number>();
+  const tally = new Map<string, Map<number, number>>();
+  g.edges.forEach(([, target], i) => {
+    const { points, clear } = direct[i];
+    const k = points.length;
+    if (!clear || k < 4 || Math.abs(points[k - 2].x - points[k - 3].x) > 1e-6 || Math.abs(points[k - 2].y - points[k - 3].y) < 1e-6) return;
+    const x = +points[k - 2].x.toFixed(6);
+    const counts = tally.get(target) ?? new Map<number, number>();
+    counts.set(x, (counts.get(x) ?? 0) + 1);
+    tally.set(target, counts);
+  });
+  for (const [target, counts] of tally) landing.set(target, [...counts].sort((p, q) => q[1] - p[1] || p[0] - q[0])[0][0]);
+  g.edges.forEach(([source, target], i) => {
+    const isEnd = ends(source, target);
+    const obstacles = nodes.map((n) => rectangle(n, isEnd(n) ? 0 : pad + 0.8));
+    const { s, t, planning } = direct[i];
+    let points = direct[i].points;
+    if (!direct[i].clear) {
       detours++;
-      const middle = orthogonalSearch({ x: s.x + guard + 1, y: s.y }, { x: t.x - o.head - o.approach, y: t.y }, planning);
+      // Plan the detour with room for its corners (a corner is cut short wherever it would touch a card), falling
+      // back to the bare guard when the wider search finds no route; and, when the target's other lines land
+      // somewhere, aim for that vertical.
+      const roomy = nodes.map((n) => rectangle(n, isEnd(n) ? 0 : guard + DETOUR_ROOM));
+      const start = { x: s.x + guard + 1, y: s.y };
+      const landed = landing.get(target);
+      const goals = landed === undefined ? [{ x: t.x - o.head - o.approach, y: t.y }] : [{ x: landed, y: t.y }, { x: t.x - o.head - o.approach, y: t.y }];
+      let middle: Pt[] | null = null;
+      let aimed = false;
+      for (const goal of goals) {
+        for (const rectangles of [roomy, planning]) middle ??= orthogonalSearch(start, goal, rectangles);
+        if (middle) {
+          aimed = goal.x === landed;
+          break;
+        }
+      }
       if (!middle) throw new Error(`No clear route: ${source} → ${target}`);
       points = simplify([s, ...middle, t]);
       // Pull a detour's last vertical run back from the arrowhead, as far as half its neighbours allow.
       const k = points.length - 2;
-      if (k >= 2 && Math.abs(points[k].x - points[k - 1].x) < 1e-6) {
+      if (!aimed && k >= 2 && Math.abs(points[k].x - points[k - 1].x) < 1e-6) {
         const shift = Math.min(o.corner, Math.abs(points[k].y - points[k - 1].y) / 2, Math.abs(points[k - 1].x - points[k - 2].x) / 2);
         const moved = (value: number) => points.map((p, j) => (j === k || j === k - 1 ? { x: p.x - value, y: p.y } : p));
         let lo = 0;
@@ -524,11 +566,12 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
     distances.push(minimum, maximum);
     const railObstacles = nodes.map((n) => rectangle(n, n.id === target ? 0 : guard));
     const sources = edges.map((i) => node(g.edges[i][0]).y);
-    let chosen: { x: number; sorted: { i: number; source: RouterNode }[]; top: number; bottom: number } | null = null;
+    let chosen: { x: number; sorted: { i: number; source: RouterNode }[]; top: number; bottom: number; reach: number } | null = null;
     for (const distance of distances) {
       const x = tip.x - distance;
       let low = Math.min(dest.y, ...sources) - 8;
       let high = Math.max(dest.y, ...sources) + 8;
+      let floor = -Infinity;
       let blocked = false;
       for (const r of railObstacles)
         if (x > r.left - 0.5 && x - 4 < r.right + 0.5) {
@@ -536,13 +579,19 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
             blocked = true;
             break;
           }
-          if (r.bottom <= dest.y) low = Math.max(low, r.bottom + 0.5);
+          if (r.bottom <= dest.y) {
+            low = Math.max(low, r.bottom + 0.5);
+            floor = Math.max(floor, r.bottom + 0.5);
+          }
           if (r.top >= dest.y) high = Math.min(high, r.top - 0.5);
         }
       if (blocked || low > high) continue;
       if (reserved.some((r) => Math.abs(r.x - x) < o.laneSpacing - 1e-6 && low < r.bottom + 4 && high > r.top - 4)) continue;
       const sorted = edges.map((i) => ({ i, source: node(g.edges[i][0]) })).sort((a, b) => a.source.y - b.source.y || byId(a.source.id, b.source.id));
-      chosen = { x, sorted, top: low, bottom: high };
+      // How high a detour may join the rail: up to the run that clears the cards of the target's own row, so it
+      // can come straight down the rail and its last corner has room (bw-frkj), but never past a box in the corridor.
+      const reach = Math.max(floor, Math.min(low, dest.y - H / 2 - guard - DETOUR_ROOM));
+      chosen = { x, sorted, top: low, bottom: high, reach };
       break;
     }
     if (!chosen) throw new NeedsRoom('Shared merge rails need separate lanes');
@@ -560,7 +609,11 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
         let points: Pt[];
         if (s.y >= rail.top && s.y <= rail.bottom && segmentClear(s, direct, planning)) points = [s, direct];
         else {
-          const path = orthogonalSearch({ x: s.x + guard + 1, y: s.y }, { x: rail.x, y: dest.y }, planning, { low: rail.top, high: rail.bottom });
+          // Roomy first, so corners on the way keep a real radius; the bare guard if that finds no route.
+          const roomy = nodes.map((n) => rectangle(n, n.id === source.id ? 0 : guard + DETOUR_ROOM));
+          const start = { x: s.x + guard + 1, y: s.y };
+          const band = { low: rail.reach, high: rail.bottom };
+          const path = orthogonalSearch(start, { x: rail.x, y: dest.y }, roomy, band) ?? orthogonalSearch(start, { x: rail.x, y: dest.y }, planning, { low: rail.top, high: rail.bottom });
           if (!path) throw new Error(`No safe branch: ${source.id} -> ${target}`);
           path[path.length - 1].x = rail.x;
           points = simplify([s, ...path]);
