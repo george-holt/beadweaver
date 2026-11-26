@@ -164,6 +164,8 @@ export class DispatchStore {
     private readonly hasTranscript: TranscriptCheck = () => true,
     /** `Admission.isWaiting` (bw-szyr.2), read fresh each refresh: queued beads wait for headroom. Absent: no. */
     private readonly headroomWait: () => boolean = () => false,
+    /** `CapacityStore.history()` (bw-stxq.3), read fresh each refresh: the weekly statement is built from it. Absent: no statement. */
+    private readonly capacityReadings: () => readonly CapacityReading[] = () => [],
   ) {
     this.subscription = source.onDidChange(() => void this.refresh('issues changed'));
     sessions.onDidChange(() => void this.refresh('sessions changed'));
@@ -236,6 +238,7 @@ export class DispatchStore {
         verifyInFlight: this.verifyInFlight(),
         headroomWait: this.headroomWait(),
         capacity: this.capacity(),
+        capacityReadings: this.capacityReadings(),
         capacityUnavailable: this.capacityUnavailable(),
         unreachableBackends,
         city,

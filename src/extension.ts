@@ -1220,6 +1220,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     transcriptOnDisk(),
     () => admission.isWaiting(),
+    () => capacityStore.history(),
   );
   // bw-szyr.2: the queued rows say "waiting for headroom" the moment admission starts or stops holding starts back.
   context.subscriptions.push(admission.onWaitingChange(() => void store.refresh('headroom changed')));

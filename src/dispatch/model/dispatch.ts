@@ -13,7 +13,9 @@ import { deriveWaitReason, waitReasonContext } from '../waitReason';
 import { CapacityReading, CapacityUnavailable } from '../capacity';
 import { BillingMismatch, BillingMode, billingMismatch as billingMismatchOf } from '../billingMode';
 import { ApiBudgetView, ApiCostPrefs, DEFAULT_API_COST, apiSpendThisMonth, buildApiBudget, latestBillingMode } from '../apiBudget';
-import type { CapacityReserve } from '../capacityOutlook';
+import { CapacityReserve, DEFAULT_CAPACITY_RESERVE } from '../capacityOutlook';
+import { beadRunsOf } from '../capacityCost';
+import { CapacityStatement, buildCapacityStatement } from '../capacityStatement';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolOccupancy, poolUsage } from '../eligibility';
 import { verifyOwed } from '../reconcile';
@@ -113,6 +115,8 @@ export interface DispatchPrefs {
   rankWeights?: RankWeights;
   /** `beadweaver.cost.*` (bw-stxq.8): price multiplier and the optional API monthly budget. Optional so every existing literal compiles; defaults apply when unset. */
   apiCost?: ApiCostPrefs;
+  /** `beadweaver.capacity.planMonthlyPrice` (bw-stxq.3); absent when unset. */
+  planMonthlyPrice?: number;
 }
 
 /** The five weights of the WSJF score (bw-1wr.13, docs/design/dispatch-views.md §4.8), one per cost-of-delay term. */
@@ -239,6 +243,8 @@ export interface DispatchSnapshot {
   reconcileOffers?: ReadonlySet<string>;
   /** The latest capacity reading (bw-hjrn.1), independent of any bead's session. Absent means none yet. */
   capacity?: CapacityReading;
+  /** The kept capacity readings, oldest first (bw-stxq.3, `CapacityStore.history`): the weekly statement is built from them. Absent means none. */
+  capacityReadings?: readonly CapacityReading[];
   /** Why there is no capacity reading, when known (bw-hjrn.15, `CapacityStore.unavailable`). Absent means not known. */
   capacityUnavailable?: CapacityUnavailable;
   /**
@@ -1170,6 +1176,8 @@ export interface DispatchModel {
   billingMode?: BillingMode;
   /** API mode only: the budget meter, or the one-line hint when no budget is set. */
   apiBudget?: ApiBudgetView;
+  /** The weekly capacity statement (bw-stxq.3), outside API mode, once a week reading is kept. */
+  capacityStatement?: CapacityStatement;
 }
 
 export interface DeriveOptions {
@@ -1565,6 +1573,11 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ? {}
       : { billingMode, ...(billingMode === 'api' ? { apiBudget: buildApiBudget(apiCost, apiSpendThisMonth(allIssues, apiCost.priceMultiplier, snapshot.now), snapshot.now) } : {}) };
 
+  const statement =
+    billingMode === 'api' || !snapshot.capacityReadings?.length
+      ? undefined
+      : buildCapacityStatement(snapshot.capacityReadings, beadRunsOf(allIssues), (prefs.capacityReserve ?? DEFAULT_CAPACITY_RESERVE).weekPercent, prefs.planMonthlyPrice, snapshot.now);
+
   return {
     items,
     closedItems,
@@ -1587,6 +1600,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     },
     capacity: snapshot.capacity,
     ...apiFields,
+    ...(statement ? { capacityStatement: statement } : {}),
     ...(prefs.capacityReserve ? { capacityReserve: prefs.capacityReserve } : {}),
     ...(snapshot.capacityUnavailable ? { capacityUnavailable: snapshot.capacityUnavailable } : {}),
   };

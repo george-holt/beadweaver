@@ -7,6 +7,7 @@
 import { BackendChoice, readBackendSetting } from '../backend/backendSelection';
 import { CapacityReserve, DEFAULT_WEEK_RESERVE_PERCENT, DEFAULT_WINDOW_RESERVE_PERCENT } from './capacityOutlook';
 import { readApiCost } from './apiBudget';
+import { validPlanMonthlyPrice } from './capacityStatement';
 import { isPlanPool } from './conventions';
 import { DEFAULT_RANK_WEIGHTS, DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs, RANK_WEIGHT_PRESETS, RankPresetName, RankWeights } from './model/dispatch';
 
@@ -106,6 +107,7 @@ export function readPreferences(read: SettingReader): Preferences {
     capacityReserve: capacityReserve(read),
     rankWeights: readRankWeights(read),
     apiCost: readApiCost(read),
+    ...(planMonthlyPrice(read) !== undefined ? { planMonthlyPrice: planMonthlyPrice(read) } : {}),
   };
 }
 
@@ -192,6 +194,11 @@ export const DEFAULT_MERGE_FIX_RETRIES = 2;
 export function mergeFixRetries(read: SettingReader): number {
   const v = read('lite.mergeFixRetries');
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_MERGE_FIX_RETRIES;
+}
+
+/** `beadweaver.capacity.planMonthlyPrice` (bw-stxq.3): the plan's monthly price in dollars; undefined when unset (0 or invalid). */
+export function planMonthlyPrice(read: SettingReader): number | undefined {
+  return validPlanMonthlyPrice(read('capacity.planMonthlyPrice'));
 }
 
 /** A reserve percent from 0 up to (not including) 100; anything else falls back to its default. */

@@ -639,6 +639,12 @@
           "maximum": 99,
           "description": "The share of each 7-day week the user keeps for the user’s own use, in percent. Capacity warnings and asks treat the week as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
         },
+        "beadweaver.capacity.planMonthlyPrice": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "What the user's Claude plan costs per month, in dollars. Used only to show what a week's unused capacity equals, always labelled as dollars of the plan, never as a charge. 0 means not set: the weekly statement then shows capacity only."
+        },
         "beadweaver.cost.priceMultiplier": {
           "type": "number",
           "default": 1,

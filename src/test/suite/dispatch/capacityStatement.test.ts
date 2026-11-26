@@ -1,0 +1,100 @@
+import * as assert from 'assert';
+import type { CapacityReading } from '../../../dispatch/capacity';
+import type { BeadRun } from '../../../dispatch/capacityCost';
+import { PLAN_PRICE_PROMPT, buildCapacityStatement, validPlanMonthlyPrice, weekStatements, weeklyPlanPriceUsd } from '../../../dispatch/capacityStatement';
+import { planMonthlyPrice } from '../../../dispatch/preferences';
+
+const PREV_RESET = '2026-10-18T00:00:00.000Z';
+const WEEK_RESET = '2026-10-25T00:00:00.000Z';
+const NOW = Date.parse('2026-10-26T12:00:00.000Z');
+const at = (day: number, hour: number) => `2026-10-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00.000Z`;
+
+const reading = (day: number, hour: number, week: number, resetsAt: string): CapacityReading => ({ window: undefined, week: { utilization: week, resetsAt }, observedAt: at(day, hour), sessionId: 'probe' });
+const run = (id: string, fromHour: number, toHour: number): BeadRun => ({ id, startMs: Date.parse(at(20, fromHour)), endMs: Date.parse(at(20, toHour)), tokens: 1_000_000 });
+
+/** The previous week ends at 60% with no bead; the last week climbs 20 to 50: beads ran 10-12 (20 points), nobody 12-14 (10 points). */
+const READINGS = [
+  reading(15, 12, 60, PREV_RESET),
+  reading(20, 10, 20, WEEK_RESET),
+  reading(20, 11, 30, WEEK_RESET),
+  reading(20, 12, 40, WEEK_RESET),
+  reading(20, 13, 45, WEEK_RESET),
+  reading(20, 14, 50, WEEK_RESET),
+];
+const RUNS = [run('bw-a', 10, 12)];
+
+const close = (actual: number | undefined, expected: number): void => assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-9, `expected about ${expected}, got ${actual}`);
+
+suite('capacityStatement', () => {
+  test('the setting is read as a positive number; unset, zero or junk is unset', () => {
+    assert.strictEqual(planMonthlyPrice((k) => (k === 'capacity.planMonthlyPrice' ? 100 : undefined)), 100);
+    for (const bad of [undefined, 0, -5, NaN, '100', null]) {
+      assert.strictEqual(planMonthlyPrice(() => bad), undefined, String(bad));
+      assert.strictEqual(validPlanMonthlyPrice(bad), undefined, String(bad));
+    }
+  });
+
+  test('unset price: capacity only and exactly one prompt to set it', () => {
+    const s = buildCapacityStatement(READINGS, RUNS, 10, undefined, NOW)!;
+    assert.strictEqual(s.priceUnset, true);
+    assert.strictEqual(s.unusedUsd, undefined);
+    assert.strictEqual(s.monthToDateUsd, undefined);
+    assert.ok(!s.lines.some((l) => l.includes('$')), s.lines.join('\n'));
+    assert.strictEqual(s.lines.filter((l) => l === PLAN_PRICE_PROMPT).length, 1);
+    assert.match(PLAN_PRICE_PROMPT, /beadweaver\.capacity\.planMonthlyPrice/);
+  });
+
+  test('a set price shows no prompt', () => {
+    assert.ok(!buildCapacityStatement(READINGS, RUNS, 10, 100, NOW)!.lines.includes(PLAN_PRICE_PROMPT));
+  });
+
+  test('beads, other use, reserve and left unused sum to the week', () => {
+    const [prev, last] = weekStatements(READINGS, RUNS, 10, NOW);
+    for (const w of [prev, last]) {
+      close(w.beads + w.otherUse + w.reserve + w.leftUnused, 100);
+    }
+    close(last.beads, 20);
+    close(last.otherUse, 30);
+    close(last.reserve, 10);
+    close(last.leftUnused, 40);
+    close(prev.beads, 0);
+    close(prev.otherUse, 60);
+    close(prev.leftUnused, 30);
+  });
+
+  test('a week that ate into the reserve still sums to 100 with nothing left unused', () => {
+    const [w] = weekStatements([reading(20, 10, 96, WEEK_RESET)], [], 10, NOW);
+    close(w.reserve, 4);
+    close(w.leftUnused, 0);
+    close(w.beads + w.otherUse + w.reserve + w.leftUnused, 100);
+  });
+
+  test('left unused never includes the reserve, whatever the reserve is', () => {
+    for (const reserve of [0, 10, 25]) {
+      const [, last] = weekStatements(READINGS, RUNS, reserve, NOW);
+      close(last.leftUnused, 50 - reserve);
+      close(last.reserve, reserve);
+    }
+  });
+
+  test('dollars: unused share of the week times its price, and the complete weeks of the month summed', () => {
+    const weekly = weeklyPlanPriceUsd(100);
+    assert.ok(Math.abs(weekly - 23.01) < 0.01, `weekly ${weekly}`);
+    const s = buildCapacityStatement(READINGS, RUNS, 10, 100, NOW)!;
+    close(s.unusedUsd, 0.4 * weekly);
+    close(s.monthToDateUsd, (0.4 + 0.3) * weekly);
+    assert.ok(s.lines.some((l) => l.startsWith('You left 40% of last week unused, about $9.21 of your plan')), s.lines.join('\n'));
+  });
+
+  test('a week still running shows capacity only: no dollars, not in the month total', () => {
+    const s = buildCapacityStatement(READINGS.slice(1), RUNS, 10, 100, Date.parse('2026-10-22T00:00:00.000Z'))!;
+    assert.strictEqual(s.week.complete, false);
+    assert.strictEqual(s.unusedUsd, undefined);
+    assert.strictEqual(s.monthToDateUsd, undefined);
+    assert.ok(!s.lines.some((l) => l.includes('$')), s.lines.join('\n'));
+  });
+
+  test('no week reading: no statement', () => {
+    assert.strictEqual(buildCapacityStatement([], RUNS, 10, 100, NOW), undefined);
+  });
+});

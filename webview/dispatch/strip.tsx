@@ -75,7 +75,7 @@ function App() {
       </div>
     );
   }
-  const { stateBar, text, capacityMeters, capacityWarning, apiBudget } = message.view;
+  const { stateBar, text, capacityMeters, capacityWarning, apiBudget, capacityStatement } = message.view;
   // Beyond the open-panel row and the search box, no buttons: a bead starts from its own context menu in Active Beads or
   // All Issues (bw-zqwg).
   return (
@@ -88,6 +88,14 @@ function App() {
       <CapacityMeters meters={capacityMeters} apiBudget={apiBudget} />
       {/* The panel's own low-fuel row (bw-hjrn.9), same words, so a sidebar-only user sees it too. */}
       <CapacityWarningRow warning={capacityWarning} />
+      {/* The weekly statement (bw-stxq.3): capacity first; dollars only ever "of your plan". */}
+      {capacityStatement && (
+        <ul class="capacity-statement" aria-label="Weekly capacity statement">
+          {capacityStatement.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       {message.stale !== undefined && (
         <p class="note" role="status">
           Showing the last good read. {message.stale}
