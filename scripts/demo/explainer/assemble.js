@@ -1210,6 +1210,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
     const dir = path.join(takeDir, take);
     const file = path.join(dir, 'recording.mp4');
     if (!fs.existsSync(file)) throw new Error(`no ${take} take at ${file} (npm run demo:explainer -- --record)`);
+    require('./menu-strip').assertNoMenuStrip(file, { ffmpeg, ffprobe }); // bw-eudp: the page cannot see the native menu bar, the recording can
     const { video, duration } = probeMedia(ffprobe, file);
     const clicksFile = path.join(dir, 'clicks.json');
     takes[take] = { duration: duration || video.duration, cursor: fs.existsSync(clicksFile), marks: readMarks(dir), width: video.width, height: video.height };

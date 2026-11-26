@@ -40,11 +40,16 @@ const WINDOW_SHAPE = { heightPerWidth: TAKE_PICTURE.height / TAKE_PICTURE.width 
  * title bar, outside the page, with the menu hidden, and the recorder films only the client area under it (screen-helper.js
  * `fitClientArea`, the harness's `shape`). The native bar is never in a frame; the window is grown by its height so the
  * client area is exactly the picture.
+ *
+ * The menu is `toggle`, not `hidden` (bw-eudp): Electron draws the menu bar inside the client area, outside the page, and
+ * with `hidden` it was there in every frame (a white strip of File, Edit, Selection..., take 19) and took about 40 of the
+ * picture's 4K rows from the page (innerHeight 804 css px at 2.16 instead of 822); `toggle` hides it until Alt is pressed,
+ * which no take does. menu-strip.js checks the recording for it.
  */
 const FRAME_SETTINGS = {
   'workbench.activityBar.location': 'hidden',
   'window.titleBarStyle': 'native',
-  'window.menuBarVisibility': 'hidden',
+  'window.menuBarVisibility': 'toggle',
   'window.commandCenter': false,
   'workbench.layoutControl.enabled': false,
   'workbench.statusBar.visible': false,

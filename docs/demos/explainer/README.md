@@ -360,6 +360,22 @@ File, Edit menu (about 3:17 to 3:30). The pointer-log check (`pointer-targets.js
   Host" text. This runs in the dry run too (`npm run demo:explainer -- --section 2,3`, `-- --section 4,5,7`). A dry run is parked off screen and
   writes no `recording-meta.json`, so the recorded size is checked in a recorded take: its `recording-meta.json` and `window-placement.json` `clientRect`.
 
+**The menu strip (bw-eudp).** Take 4 to take 19 still showed a white strip of File, Edit, Selection, View, Go, Run, Terminal, Help
+along the top of every full-width shot, although both scenarios set `window.menuBarVisibility: hidden` and `TITLE_BAR_HIDDEN` passed.
+Why: Electron draws that menu bar *inside the client area* (`GetMenu` on the window is 0, `GetMenuBarInfo` finds none, and
+`GetClientRect` is unchanged by it), not as part of the page, so (1) the recorder, which films the client area, filmed it, and
+(2) the page-side check could not see it. The page showed it indirectly: `innerHeight` was 804 css px at a device pixel ratio of
+2.16 (1737 of the 1776 rows), the strip being the other ~40. `hidden` did not hide it on this VS Code; `window.menuBarVisibility:
+toggle` does (`innerHeight` 822, the whole 1776), and the menu comes back only on Alt, which no take presses (a take that sent Alt
+would show it again, and the check below would fail it). What removed it: `frame.js FRAME_SETTINGS`.
+
+The check looks at the recording, not the page: `scripts/demo/explainer/menu-strip.js` samples six frames across a recording and
+fails when the top rows of one are white (the strip on a dark screen). `assemble.js` runs it on each screen take before the take
+goes into a film; by hand, `node scripts/demo/explainer/menu-strip.js <take>/sections457/recording.mp4` (exit 1 with the strip).
+Run on the recordings: take-19 `sections457` and a `hidden` recording of this bead, strip at every sample; the `toggle` recording, none.
+`docs/demos/bw-eudp/` keeps a frame of each. `menu-strip.test.js` covers it with a fixture frame with the strip (refused) and one without.
+No explainer take sets `window.menuStyle` (bw-ddse, bw-ekvv: right-click menus); if one does, record it and run the check.
+
 ## Take 3: the rendered film (bw-kjyw)
 
 Recorded 2026-11-22 with `npm run demo:explainer -- --record --review` into `take-3/` (gitignored, as every take is): `film.mp4`

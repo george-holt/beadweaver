@@ -33,7 +33,7 @@ test('the take records with the window title bar and the status bar hidden (bw-m
   for (const record of [true, false]) {
     const settings = s.takeSettings({ record });
     assert.strictEqual(settings['window.titleBarStyle'], 'native', 'customTitleBarVisibility never did nothing on Windows (take 3)');
-    assert.strictEqual(settings['window.menuBarVisibility'], 'hidden');
+    assert.strictEqual(settings['window.menuBarVisibility'], 'toggle');
     assert.strictEqual(settings['window.customTitleBarVisibility'], undefined);
     assert.strictEqual(settings['workbench.statusBar.visible'], false);
     assert.strictEqual(settings['window.commandCenter'], false);
