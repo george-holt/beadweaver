@@ -75,10 +75,20 @@ function parseArgs(argv) {
   return a;
 }
 
-/** The next unused take-<n> folder under `demoDir`, starting at take-1. */
+/** True when `dir` holds a file anywhere below it: a folder of empty folders (a leftover film-work/) is no recording. */
+function holdsAFile(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).some((e) => (e.isDirectory() ? holdsAFile(path.join(dir, e.name)) : true));
+}
+
+/**
+ * The next unused take-<n> folder under `demoDir`, starting at take-1. A take folder with no file in it, however
+ * deep (only an empty film-work/ left by a run that died, bw-kvgr), is not a take and does not consume its number.
+ */
 function nextTake(demoDir = DEMO_DIR) {
   const nums = fs.existsSync(demoDir)
-    ? fs.readdirSync(demoDir, { withFileTypes: true }).filter((e) => e.isDirectory() && /^take-\d+$/.test(e.name)).map((e) => Number(e.name.slice(5)))
+    ? fs.readdirSync(demoDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && /^take-\d+$/.test(e.name) && holdsAFile(path.join(demoDir, e.name)))
+      .map((e) => Number(e.name.slice(5)))
     : [];
   return path.join(demoDir, `take-${nums.length ? Math.max(...nums) + 1 : 1}`);
 }
@@ -182,4 +192,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, parseSections, parseArgs, nextTake, dryPlan, writeReview };
+module.exports = { main, TAKES, record, parseSections, parseArgs, nextTake, dryPlan, writeReview };

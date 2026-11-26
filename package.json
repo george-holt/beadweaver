@@ -1755,6 +1755,7 @@
     "demo:align-voiceover": "node scripts/demo/explainer/align.js",
     "demo:dale": "npm run compile && npm run compile:tests && node scripts/demo/dale/run.js",
     "demo:explainer": "npm run compile && npm run compile:tests && node scripts/demo/explainer/run.js",
+    "demo:explainer-take": "npm run compile && npm run compile:tests && node scripts/demo/explainer/take.js",
     "demo:logo": "npm run compile && npm run compile:demo && node scripts/demo/run-logo-demo.js",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js",
     "spike:live-tui": "npm run compile && npm run compile:tests && node scripts/spike/live-tui/run.js"

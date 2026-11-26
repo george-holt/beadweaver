@@ -11,6 +11,22 @@ npm run demo:guide-read -- explainer --wav D:\OneDrive\Documents\VoiceOver\Expla
 npm run demo:narrate -- explainer
 ```
 
+## A new take in one command (bw-kvgr)
+
+```
+npm run demo:explainer-take             # reuse every input still current, regenerate what is stale or missing
+npm run demo:explainer-take -- --force  # regenerate every narration clip, word timing and slide first
+```
+
+Either builds a new `take-<n>/` holding `film.mp4`, `film-review.mp4`, `film-pacing.json` and `film-plan.json`, running
+narration, word timings, slides, the three screen takes, assembly and the review film in that order. It prints one line
+per input saying reused or regenerated and why: narration clips against `script.md` (the manifest's key), word timings
+against each clip's sha256 in `narration/words.json`, slides against the plan `script.md` gives `slides.json`. The screen
+takes are always filmed fresh (nothing records which app state a recording is current against); to reuse a recorded
+take, `npm run demo:explainer -- --assemble <take-dir> --review`. A failing step stops the run, names the step and
+removes the take folder it began; a take folder with no file in it never uses up a number. Record in the main checkout,
+not a bead worktree. The step plan is `planTake` in `scripts/demo/explainer/take.js`.
+
 ## Python for the take (bw-harn)
 
 The sections 4,5,7 take (`--section 4,5,7`) commits a working `hello.py` and `test_args.py` for piece 1 (Parse

@@ -231,11 +231,15 @@ test('defaultRun throws a clear error naming demo:tts-setup when the venv is mis
 /* ---------- CLI arg parsing / take resolution ---------- */
 
 test('parseArgs reads the demo, --take and --voice', () => {
-  assert.deepStrictEqual(narrate.parseArgs(['flagship', '--take', '2', '--voice', 'af_sky']), { demo: 'flagship', take: '2', voice: 'af_sky' });
+  assert.deepStrictEqual(narrate.parseArgs(['flagship', '--take', '2', '--voice', 'af_sky']), { demo: 'flagship', take: '2', voice: 'af_sky', force: false });
 });
 
 test('parseArgs defaults take and voice to null when not given', () => {
-  assert.deepStrictEqual(narrate.parseArgs(['flagship']), { demo: 'flagship', take: null, voice: null });
+  assert.deepStrictEqual(narrate.parseArgs(['flagship']), { demo: 'flagship', take: null, voice: null, force: false });
+});
+
+test('parseArgs reads --force: every clip is voiced again whatever the cache says (bw-kvgr)', () => {
+  assert.deepStrictEqual(narrate.parseArgs(['explainer', '--force']), { demo: 'explainer', take: null, voice: null, force: true });
 });
 
 test('latestTake picks the highest take-N directory', () => {

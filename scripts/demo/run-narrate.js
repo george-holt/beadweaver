@@ -274,10 +274,11 @@ function renderClips(requests, { run = defaultRun } = {}) {
 /* ---------- CLI ---------- */
 
 function parseArgs(argv) {
-  const args = { demo: null, take: null, voice: null };
+  const args = { demo: null, take: null, voice: null, force: false };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--take') args.take = argv[++i];
+    if (argv[i] === '--force') args.force = true;
+    else if (argv[i] === '--take') args.take = argv[++i];
     else if (argv[i] === '--voice') args.voice = argv[++i];
     else rest.push(argv[i]);
   }
@@ -313,14 +314,16 @@ function narrationTarget(demoDir, takeArg) {
   return { narrationDir: path.join(takeDir, 'narration'), videoPath };
 }
 
-function main(argv, log = console.log, demosDir = DEMOS_DIR, { run } = {}) {
-  const { demo, take: takeArg, voice: voiceOverride } = parseArgs(argv);
-  if (!demo) throw new Error('usage: demo:narrate -- <demo> [--take <n>] [--voice <name>]');
+/**
+ * A demo's narration against its script: the clips its beats call for and where they live, each beat carrying the
+ * file, cache key and parts it is voiced from. `stale` lists the beats whose clip is missing or was voiced from other
+ * text, voice or engine (the reason names which). Reads only; `main` and the one-command take (explainer/take.js) share it.
+ */
+function narrationState(demo, { take: takeArg = null, voice: voiceOverride = null, demosDir = DEMOS_DIR } = {}) {
   const demoDir = path.join(demosDir, demo);
   const scriptPath = path.join(demoDir, 'script.md');
   if (!fs.existsSync(scriptPath)) throw new Error(`no script.md for demo "${demo}": ${scriptPath}`);
   const { narrationDir, videoPath } = narrationTarget(demoDir, takeArg);
-
   const parsed = parseBeats(fs.readFileSync(scriptPath, 'utf8'));
   const voice = voiceOverride ?? parsed.voice ?? DEFAULT_VOICE;
   const beats = parsed.beats.map((b) => {
@@ -333,9 +336,21 @@ function main(argv, log = console.log, demosDir = DEMOS_DIR, { run } = {}) {
     };
   });
   if (beats.length === 0) throw new Error(`no Narration beats found in ${scriptPath}`);
-
   const manifest = loadManifest(narrationDir);
-  const toRender = clipsNeedingRender(beats, manifest, narrationDir);
+  const stale = clipsNeedingRender(beats, manifest, narrationDir).map((b) => ({
+    ...b,
+    reason: !fs.existsSync(path.join(narrationDir, b.file)) ? 'clip missing' : !manifest[b.file] ? 'not in manifest.json' : 'script.md text, voice or engine changed',
+  }));
+  return { demoDir, narrationDir, videoPath, voice, beats, manifest, stale };
+}
+
+function main(argv, log = console.log, demosDir = DEMOS_DIR, { run } = {}) {
+  const { demo, take: takeArg, voice: voiceOverride, force } = parseArgs(argv);
+  if (!demo) throw new Error('usage: demo:narrate -- <demo> [--take <n>] [--voice <name>] [--force]');
+  const { narrationDir, videoPath, voice, beats, manifest, stale } = narrationState(demo, { take: takeArg, voice: voiceOverride, demosDir });
+
+  // --force voices every clip again, whatever the cache says (the one-command take's --force, bw-kvgr).
+  const toRender = force ? beats : stale;
   log(`${beats.length} beat(s); ${toRender.length} clip(s) to render, ${beats.length - toRender.length} cache hit`);
 
   const rendered = renderClips(
@@ -378,6 +393,6 @@ if (require.main === module) {
 
 module.exports = {
   parseTimecode, kebab, parseBeats, speechParts, captionText, cacheKey, loadManifest, saveManifest, manifestPath,
-  clipsNeedingRender, timingReport, formatTimingReport, renderClips, defaultRun,
+  clipsNeedingRender, narrationState, timingReport, formatTimingReport, renderClips, defaultRun,
   parseArgs, latestTake, narrationTarget, main, DEFAULT_VOICE, ENGINE, BEAT_PAUSE_SECONDS,
 };

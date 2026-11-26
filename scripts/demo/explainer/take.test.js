@@ -1,0 +1,129 @@
+'use strict';
+// The one-command explainer take (bw-kvgr): the step order and the reuse-versus-regenerate decision are pure.
+const test = require('node:test');
+const assert = require('node:assert');
+const { planTake, describeStep, executeSteps, parseTakeArgs, STEP_ORDER } = require('./take');
+
+const clip = (file, current = true, reason = 'script.md text, voice or engine changed') => ({ file, current, ...(current ? {} : { reason }) });
+const current = {
+  clips: [clip('01-a.wav'), clip('02-b.wav')],
+  words: [{ file: '01-a.wav', current: true }, { file: '02-b.wav', current: true }],
+  slides: { current: true },
+  force: false,
+};
+const byId = (steps) => Object.fromEntries(steps.map((s) => [s.id, s]));
+
+test('every step runs in the order narration, word timings, slides, the three screen takes, assembly, review film', () => {
+  assert.deepStrictEqual(planTake(current).map((s) => s.id), ['narration', 'word-timings', 'slides', 'terminals', 'sections23', 'sections457', 'assemble', 'review']);
+  assert.deepStrictEqual(STEP_ORDER, planTake(current).map((s) => s.id));
+});
+
+test('all current: narration, word timings and slides are reused, the screen takes are recorded fresh', () => {
+  const s = byId(planTake(current));
+  assert.strictEqual(s.narration.action, 'reuse');
+  assert.strictEqual(s['word-timings'].action, 'reuse');
+  assert.strictEqual(s.slides.action, 'reuse');
+  for (const id of ['terminals', 'sections23', 'sections457']) assert.strictEqual(s[id].action, 'record');
+  assert.strictEqual(s.assemble.action, 'run');
+  assert.strictEqual(s.review.action, 'run');
+});
+
+test('one stale clip: only narration and that clip\'s word timings regenerate, and the line names the clip and why', () => {
+  const plan = planTake({
+    ...current,
+    clips: [clip('01-a.wav'), clip('02-b.wav', false, 'script.md text, voice or engine changed')],
+    words: [{ file: '01-a.wav', current: true }, { file: '02-b.wav', current: true }],
+  });
+  const s = byId(plan);
+  assert.strictEqual(s.narration.action, 'regenerate');
+  assert.deepStrictEqual(s.narration.files, ['02-b.wav']);
+  assert.match(describeStep(s.narration), /regenerated.*02-b\.wav.*script\.md text, voice or engine changed/);
+  // Its old words belong to the old clip, so they are stale although words.json still holds an entry.
+  assert.strictEqual(s['word-timings'].action, 'regenerate');
+  assert.deepStrictEqual(s['word-timings'].files, ['02-b.wav']);
+  assert.strictEqual(s.slides.action, 'reuse');
+  assert.match(describeStep(s.slides), /reused/);
+});
+
+test('a clip whose words.json entry no longer matches its bytes regenerates its timings only', () => {
+  const s = byId(planTake({ ...current, words: [{ file: '01-a.wav', current: false, reason: 'words.json sha256 differs from the clip' }, { file: '02-b.wav', current: true }] }));
+  assert.strictEqual(s.narration.action, 'reuse');
+  assert.strictEqual(s['word-timings'].action, 'regenerate');
+  assert.deepStrictEqual(s['word-timings'].files, ['01-a.wav']);
+  assert.match(describeStep(s['word-timings']), /01-a\.wav.*sha256/);
+});
+
+test('missing slides: slides regenerate with the reason, everything else is reused', () => {
+  const s = byId(planTake({ ...current, slides: { current: false, reason: 'slides.json missing' } }));
+  assert.strictEqual(s.slides.action, 'regenerate');
+  assert.match(describeStep(s.slides), /regenerated.*slides\.json missing/);
+  assert.strictEqual(s.narration.action, 'reuse');
+  assert.strictEqual(s['word-timings'].action, 'reuse');
+});
+
+test('--force regenerates every clip, every word timing and every slide, even when all are current', () => {
+  const s = byId(planTake({ ...current, force: true }));
+  assert.strictEqual(s.narration.action, 'regenerate');
+  assert.deepStrictEqual(s.narration.files, ['01-a.wav', '02-b.wav']);
+  assert.strictEqual(s['word-timings'].action, 'regenerate');
+  assert.deepStrictEqual(s['word-timings'].files, ['01-a.wav', '02-b.wav']);
+  assert.strictEqual(s.slides.action, 'regenerate');
+  assert.match(describeStep(s.narration), /--force/);
+  assert.strictEqual(s.terminals.action, 'record');
+});
+
+test('parseTakeArgs: no arguments is the default mode, --force is the one flag, --keep passes through, anything else is refused naming --assemble', () => {
+  assert.deepStrictEqual(parseTakeArgs([]), { force: false, keep: false });
+  assert.deepStrictEqual(parseTakeArgs(['--force', '--keep']), { force: true, keep: true });
+  assert.throws(() => parseTakeArgs(['--wat']), /--assemble <take-dir>/);
+});
+
+test('a failing step stops the run, names the step and runs nothing after it', async () => {
+  const ran = [];
+  const steps = planTake(current);
+  const runners = Object.fromEntries(STEP_ORDER.map((id) => [id, async () => {
+    ran.push(id);
+    if (id === 'sections23') throw new Error('the bead panel never lit');
+  }]));
+  await assert.rejects(executeSteps(steps, runners, () => {}), (e) => {
+    assert.strictEqual(e.step, 'sections23');
+    assert.match(e.message, /sections23.*the bead panel never lit/);
+    return true;
+  });
+  assert.deepStrictEqual(ran, ['narration', 'word-timings', 'slides', 'terminals', 'sections23']);
+});
+
+test('currentState reads the committed narration, word timings and slides without writing anything', () => {
+  const { currentState } = require('./take');
+  const s = currentState();
+  assert.ok(s.clips.length > 0);
+  assert.strictEqual(s.clips.length, s.words.length);
+  assert.strictEqual(typeof s.slides.current, 'boolean');
+  for (const c of [...s.clips, ...s.words]) assert.ok(c.current || c.reason, `${c.file} is stale with no reason`);
+  if (!s.slides.current) assert.ok(s.slides.reason);
+});
+
+test('slidesState: no slides.json is missing slides, a manifest equal to the plan with every png is current, any drift is stale', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { slidesState } = require('./take');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-slides-state-'));
+  const deps = { planSlides: () => 'plan', manifestOf: () => [{ id: 'a', file: '01-a.png' }], SCRIPT: __filename, slidesDir: dir };
+  try {
+    assert.deepStrictEqual(slidesState(deps), { current: false, reason: 'slides.json missing' });
+    fs.writeFileSync(path.join(dir, 'slides.json'), JSON.stringify({ slides: [{ id: 'a', file: '01-a.png' }] }));
+    assert.match(slidesState(deps).reason, /1 slide\(s\) missing/);
+    fs.writeFileSync(path.join(dir, '01-a.png'), 'x');
+    assert.deepStrictEqual(slidesState(deps), { current: true });
+    fs.writeFileSync(path.join(dir, 'slides.json'), JSON.stringify({ slides: [{ id: 'b', file: '01-a.png' }] }));
+    assert.match(slidesState(deps).reason, /other slides/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('executeSteps logs one line per input saying reused or regenerated and why', async () => {
+  const lines = [];
+  await executeSteps(planTake({ ...current, slides: { current: false, reason: 'slides.json missing' } }), Object.fromEntries(STEP_ORDER.map((id) => [id, async () => {}])), (l) => lines.push(l));
+  assert.ok(lines.some((l) => /^explainer take: narration reused/.test(l)));
+  assert.ok(lines.some((l) => /^explainer take: slides regenerated: slides\.json missing/.test(l)));
+});
