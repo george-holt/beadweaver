@@ -3,6 +3,7 @@ import type { ResolvedBead } from '../../../views/beadMentions';
 import { BeadComment, Issue } from '../../../backend/types';
 import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
+import { DEFAULT_OUTLIER_PREFS, PeerBaseline } from '../../../dispatch/estimate';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { EXPLANATION } from './costExplanationFixture';
 
@@ -236,6 +237,42 @@ suite('renderBeadPanel', () => {
     assert.ok(scaled.includes('<th>Charge</th><td>$1.00'), 'the multiplier is applied');
     const plan = renderBeadPanel({ kind: 'bead', issue: issue({ metadata: { billing_mode: 'plan', dispatch_usage: JSON.stringify({ total_cost_usd: 2, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} }) } }), priceMultiplier: 0.5 });
     assert.ok(plan.includes('<th>Cost</th><td>$2.00</td>'), 'a plan bead is untouched');
+  });
+
+  const cost = (usd: number) => JSON.stringify({ total_cost_usd: usd, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
+  const baseline = (over: Partial<PeerBaseline> = {}): PeerBaseline => ({ issueType: 'task', basisCount: 14, medianUsd: 2, percentileUsd: 5, percentile: 90, judged: true, ...over });
+  const withPeers = (usd: number, mode: string, peers: PeerBaseline, multiplier?: number) =>
+    renderBeadPanel({ kind: 'bead', issue: issue({ metadata: { billing_mode: mode, dispatch_usage: cost(usd) } }), peers: { baseline: peers, prefs: DEFAULT_OUTLIER_PREFS }, priceMultiplier: multiplier });
+
+  test('the Bill shows the multiple of the expected cost, in the multiple and not in dollars on a plan (bw-stxq.6)', () => {
+    const html = withPeers(4, 'plan', baseline());
+    assert.match(html, /<th>Against similar beads<\/th><td>2\.0× the usual task \(14 beads\)<\/td>/);
+    assert.ok(!html.includes('usually $'), 'no dollar figure for the usual cost on a plan');
+    assert.ok(!html.includes('btn-explain-outlier'), '2x is not an outlier: no suggestion');
+  });
+
+  test('an api Bill states the usual charge at the price multiplier next to the multiple', () => {
+    const html = withPeers(4, 'api', baseline(), 0.5);
+    assert.match(html, /2\.0× the usual task \(14 beads, usually \$1\.00\)/);
+  });
+
+  test('an outlier gets an Explain the cost suggestion that only posts when the user presses it', () => {
+    const html = withPeers(20, 'plan', baseline());
+    assert.match(html, /10\.0× the usual task/);
+    assert.ok(html.includes('id="btn-explain-outlier"') && html.includes('Explain the cost'), 'a button, not a launch');
+    assert.match(html, /far above similar beads/i);
+  });
+
+  test('below ten peers the figures are shown without a judgment or a suggestion', () => {
+    const html = withPeers(200, 'plan', baseline({ basisCount: 6, judged: false }));
+    assert.match(html, /too few similar beads to judge \(6; 10 needed\)/);
+    assert.ok(!html.includes('btn-explain-outlier') && !html.includes('far above'));
+  });
+
+  test('an outlier that already has an explanation gets no second suggestion', () => {
+    const i = issue({ metadata: { billing_mode: 'plan', dispatch_usage: cost(20), cost_explanation: JSON.stringify(EXPLANATION) } });
+    const html = renderBeadPanel({ kind: 'bead', issue: i, peers: { baseline: baseline(), prefs: DEFAULT_OUTLIER_PREFS } });
+    assert.ok(!html.includes('btn-explain-outlier'));
   });
 
   test('the beadPanel Bill section with no metadata or notes shows only human interactions, as 0, not undefined', () => {

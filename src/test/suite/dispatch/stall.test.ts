@@ -298,3 +298,88 @@ suite('dispatch/stall runaway (bw-jbnb.8)', () => {
     assert.deepStrictEqual([...h.monitor.runaway()], []);
   });
 });
+
+/** The runaway check relative to what similar beads cost (bw-stxq.6): no ceiling, an expected cost, a multiple and a floor. */
+function relativeHarness(over: Partial<StallDeps> & { mode?: string } = {}) {
+  const { mode, ...deps } = over;
+  const h = runawayHarness({ spendAlertUsd: () => 0, expectedUsd: async () => 2, runawayMultiple: () => 5, runawayFloorUsd: () => 3, ...deps });
+  if (mode) {
+    h.setIssues([{ ...running('a', 0), metadata: { dispatch_started_at: new Date(T0).toISOString(), billing_mode: mode } }]);
+  }
+  return h;
+}
+
+suite('dispatch/stall runaway relative to expected (bw-stxq.6)', () => {
+  test('fires at the multiple of the expected cost, with the expected cost and multiple in the alert', async () => {
+    const h = relativeHarness();
+    h.monitor.start();
+    h.spend(9.99, T0 + MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], [], 'under 5 x $2');
+    h.spend(10, T0 + 2 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual(h.monitor.runaway().get('a'), { kind: 'over-spend', usd: 10, limitUsd: 10, expectedUsd: 2, multiple: 5 });
+  });
+
+  test('the absolute floor wins when the multiple of a small expected cost is below it', async () => {
+    const h = relativeHarness({ expectedUsd: async () => 0.2 });
+    h.monitor.start();
+    h.spend(2.99, T0 + MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], [], '5 x $0.20 is $1, but the floor is $3');
+    h.spend(3, T0 + 2 * MIN);
+    await h.advance(1);
+    assert.strictEqual(h.monitor.runaway().get('a')?.kind, 'over-spend');
+  });
+
+  test('with no expected cost (fewer than ten peers) and no ceiling, spend alone raises nothing', async () => {
+    const h = relativeHarness({ expectedUsd: async () => undefined });
+    h.monitor.start();
+    h.spend(500, T0 + MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+  });
+
+  test('the same alert fires whether the week outlook is going-unused or running out: capacity is not an input', async () => {
+    // A quiet week (going-unused) used to make a runaway look free; the monitor takes no capacity reading at all.
+    const quiet = relativeHarness();
+    quiet.monitor.start();
+    quiet.spend(12, T0 + MIN);
+    await quiet.advance(1);
+    const busy = relativeHarness();
+    busy.monitor.start();
+    busy.spend(12, T0 + MIN);
+    await busy.advance(1);
+    assert.deepStrictEqual([...quiet.monitor.runaway()], [['a', { kind: 'over-spend', usd: 12, limitUsd: 10, expectedUsd: 2, multiple: 5 }]]);
+    assert.deepStrictEqual([...quiet.monitor.runaway()], [...busy.monitor.runaway()]);
+  });
+
+  test('spendAlertUsd stays a ceiling for real-money spend: it binds on api and plan+extra beads, not on a plan bead', async () => {
+    for (const [mode, fires] of [['api', true], ['plan+extra', true], ['plan', false]] as const) {
+      const h = relativeHarness({ mode, spendAlertUsd: () => 8, expectedUsd: async () => 100 });
+      h.monitor.start();
+      h.spend(8, T0 + MIN);
+      await h.advance(1);
+      assert.strictEqual(h.monitor.runaway().has('a'), fires, mode);
+      if (fires) {
+        assert.deepStrictEqual(h.monitor.runaway().get('a'), { kind: 'over-spend', usd: 8, limitUsd: 8 }, 'the ceiling, not the relative limit, is the one that fired');
+      }
+    }
+  });
+
+  test('the lower of the relative limit and the ceiling fires, and Dismiss still doubles what was shown', async () => {
+    const h = relativeHarness({ spendAlertUsd: () => 50 });
+    h.monitor.start();
+    h.spend(11, T0 + MIN);
+    await h.advance(1);
+    assert.deepStrictEqual(h.monitor.runaway().get('a'), { kind: 'over-spend', usd: 11, limitUsd: 10, expectedUsd: 2, multiple: 5 });
+    h.monitor.dismiss('a');
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+    h.spend(21.99, T0 + 2 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+    h.spend(22, T0 + 3 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual(h.monitor.runaway().get('a'), { kind: 'over-spend', usd: 22, limitUsd: 22 });
+  });
+});

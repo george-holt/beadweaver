@@ -2,7 +2,8 @@ import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudget';
 import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
-import { META_COST_EXPLANATION } from '../dispatch/costExplanation';
+import { costExplanationOf, META_COST_EXPLANATION } from '../dispatch/costExplanation';
+import { MIN_PEERS, OutlierPrefs, outlierOf, PeerBaseline } from '../dispatch/estimate';
 import { gateOverrideOf, META_GATE_OVERRIDE } from '../gates/writePolicy';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { META_AI_REVIEW, readAiReview } from '../dispatch/aiReview';
@@ -19,6 +20,12 @@ import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 import { pageStateScript } from './pageState';
 import { usd } from './money';
 import type { StateOf } from './issuesListHtml';
+
+/** What the Bill compares a bead's cost against (bw-stxq.6). */
+export interface PeerComparison {
+  baseline: PeerBaseline;
+  prefs: OutlierPrefs;
+}
 
 export type BeadPanelState =
   | {
@@ -39,6 +46,8 @@ export type BeadPanelState =
       epic?: Issue;
       /** `beadweaver.cost.priceMultiplier` (bw-stxq.8), applied to an API-billed bead's figure; 1 (list price) when absent. */
       priceMultiplier?: number;
+      /** The bead's issue-type peers and the outlier thresholds (bw-stxq.6); undefined when nothing has read them. */
+      peers?: PeerComparison;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
@@ -226,7 +235,7 @@ function aiReviewSection(issue: Issue): string {
  * What a dispatched bead cost (bw-jmqz.3): wall-clock, retries, human interactions, tokens and dollars, each
  * shown only when `billOf` recorded it (human interactions is the exception: always shown, 0 when there were none).
  */
-function billSection(issue: Issue, priceMultiplier = 1): string {
+function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison): string {
   const bill = billOf(issue);
   const rows: string[] = [];
   if (bill.wallClockMs !== undefined) {
@@ -248,7 +257,34 @@ function billSection(issue: Issue, priceMultiplier = 1): string {
     }
     rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
   }
-  return section('Bill', `<table>${rows.join('')}</table>`);
+  const peerBlock = bill.usage && peers ? peerComparison(issue, bill.usage.total_cost_usd, peers, priceMultiplier) : { row: '', suggestion: '' };
+  return section('Bill', `<table>${rows.join('')}${peerBlock.row}</table>${peerBlock.suggestion}`);
+}
+
+/**
+ * The bead's cost against its issue type's peers (bw-stxq.6): the multiple of the usual cost, shown as that multiple
+ * (a plan has no dollars to show), with the usual charge added in API billing. An outlier, with no explanation yet,
+ * gets a suggestion and a button to Explain the cost; nothing launches until the user presses it. Below the peer
+ * minimum the count is shown and nothing is judged.
+ */
+function peerComparison(issue: Issue, costUsd: number, { baseline, prefs }: PeerComparison, priceMultiplier: number): { row: string; suggestion: string } {
+  const none = { row: '', suggestion: '' };
+  if (baseline.basisCount === 0 || baseline.medianUsd === undefined) {
+    return none;
+  }
+  const verdict = outlierOf(costUsd, baseline, prefs);
+  if (!verdict) {
+    return { row: `<tr><th>Against similar beads</th><td>too few similar beads to judge (${esc(String(baseline.basisCount))}; ${MIN_PEERS} needed)</td></tr>`, suggestion: '' };
+  }
+  const usual = issue.metadata?.[META_BILLING_MODE] === 'api' ? `, usually ${usd(applyPriceMultiplier(baseline.medianUsd, validPriceMultiplier(priceMultiplier)))}` : '';
+  const row = `<tr><th>Against similar beads</th><td>${esc(verdict.multiple.toFixed(1))}× the usual ${esc(baseline.issueType)} (${esc(String(baseline.basisCount))} beads${esc(usual)})</td></tr>`;
+  if (!verdict.outlier || costExplanationOf(issue).kind === 'present') {
+    return { row, suggestion: '' };
+  }
+  return {
+    row,
+    suggestion: `<p class="problem">This is far above similar beads. <button type="button" id="btn-explain-outlier" class="btn btn-secondary" title="Launch an investigation session (/explain-cost) on this bead">Explain the cost</button></p>`,
+  };
 }
 
 const LIST_PRICE_NOTE =
@@ -346,6 +382,7 @@ function bead(
   knownLabels: readonly string[],
   epic: Issue | undefined,
   priceMultiplier?: number,
+  peers?: PeerComparison,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   const labels = userLabels(issue.labels);
@@ -361,7 +398,7 @@ ${commentsSection(comments)}
 ${handoffSection(issue, resolve)}
 ${verifySection(issue)}
 ${aiReviewSection(issue)}
-${billSection(issue, priceMultiplier)}
+${billSection(issue, priceMultiplier, peers)}
 ${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${gatesSection(issue)}
 ${otherMetadata(issue)}`;
@@ -387,7 +424,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers)
       : state.kind === 'create'
         ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;

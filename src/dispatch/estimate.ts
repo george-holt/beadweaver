@@ -85,6 +85,88 @@ export function measuredSizeOf(issues: readonly Issue[], epicId: string | undefi
   return cost === undefined ? DEFAULT_SIZE : sizeOfCost(cost);
 }
 
+/** Merged peers needed before a bead is judged against them: below this the figures are shown and nothing is called an outlier (bw-stxq.6). */
+export const MIN_PEERS = 10;
+
+/** `beadweaver.cost.outlierMedianMultiple` and `beadweaver.cost.outlierPercentile`: the two thresholds a bead must be above to be an outlier. */
+export interface OutlierPrefs {
+  medianMultiple: number;
+  percentile: number;
+}
+
+export const DEFAULT_OUTLIER_PREFS: OutlierPrefs = { medianMultiple: 3, percentile: 90 };
+
+/** Reads `cost.outlierMedianMultiple` and `cost.outlierPercentile` (keys under `beadweaver.`); anything not in range falls back to the default. */
+export function readOutlierPrefs(read: (key: string) => unknown): OutlierPrefs {
+  const m = read('cost.outlierMedianMultiple');
+  const p = read('cost.outlierPercentile');
+  return {
+    medianMultiple: typeof m === 'number' && Number.isFinite(m) && m > 1 ? m : DEFAULT_OUTLIER_PREFS.medianMultiple,
+    percentile: typeof p === 'number' && Number.isFinite(p) && p > 0 && p < 100 ? p : DEFAULT_OUTLIER_PREFS.percentile,
+  };
+}
+
+/** The nearest-rank percentile (1-100) of `values`; undefined when empty. */
+function percentileOf(values: readonly number[], p: number): number | undefined {
+  if (values.length === 0) {
+    return undefined;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length, Math.max(1, Math.ceil((p / 100) * sorted.length))) - 1]!;
+}
+
+/** What beads of one issue type usually cost: list-price dollars over the merged peers that recorded a bill. */
+export interface PeerBaseline {
+  issueType: string;
+  /** Peers the figures are drawn from. */
+  basisCount: number;
+  medianUsd?: number;
+  /** The `percentile`th percentile of the peers' cost. */
+  percentileUsd?: number;
+  percentile: number;
+  /** At least {@link MIN_PEERS} peers: only then may a bead be called an outlier. */
+  judged: boolean;
+}
+
+/**
+ * The peer baseline for `issueType` (bw-stxq.6): median and percentile over merged beads of that type with a recorded
+ * cost, leaving out `excludeId` (the bead being judged is not its own peer).
+ */
+export function peerBaselineOf(issues: readonly Issue[], issueType: string, percentile: number = DEFAULT_OUTLIER_PREFS.percentile, excludeId?: string): PeerBaseline {
+  const costs = defined(
+    issues.filter((i) => i.issueType === issueType && i.id !== excludeId && isMerged(i)).map((i) => billOf(i).usage?.total_cost_usd),
+  );
+  return {
+    issueType,
+    basisCount: costs.length,
+    medianUsd: median(costs),
+    percentileUsd: percentileOf(costs, percentile),
+    percentile,
+    judged: costs.length >= MIN_PEERS,
+  };
+}
+
+export interface OutlierVerdict {
+  /** The bead's cost as a multiple of the peers' median. */
+  multiple: number;
+  outlier: boolean;
+}
+
+/**
+ * How far `costUsd` is above its peers, or undefined when it cannot be judged (fewer than {@link MIN_PEERS} peers).
+ * An outlier is above both `medianMultiple` times the median and the percentile: a heavy-tailed type is not flagged for
+ * an ordinary tail bead.
+ */
+export function outlierOf(costUsd: number, baseline: PeerBaseline, prefs: OutlierPrefs): OutlierVerdict | undefined {
+  if (!baseline.judged || baseline.medianUsd === undefined || baseline.medianUsd <= 0 || baseline.percentileUsd === undefined) {
+    return undefined;
+  }
+  return {
+    multiple: costUsd / baseline.medianUsd,
+    outlier: costUsd > prefs.medianMultiple * baseline.medianUsd && costUsd > baseline.percentileUsd,
+  };
+}
+
 /** The estimate's basis, stated plainly: "based on 12 merged beads", or "no history yet" with none. */
 export function estimateBasisText(estimate: Estimate): string {
   return estimate.basisCount === 0 ? 'no history yet' : `based on ${estimate.basisCount} merged bead${estimate.basisCount === 1 ? '' : 's'}`;

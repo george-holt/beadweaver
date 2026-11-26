@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { validPriceMultiplier } from '../dispatch/apiBudget';
+import { peerBaselineOf, readOutlierPrefs } from '../dispatch/estimate';
 import { logWebviewMessage } from './verbLog';
 import { BackendError, CreateIssueInput, Issue, IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
@@ -158,9 +159,12 @@ export class BeadPanel {
     let state: BeadPanelState;
     let fields: BeadFormFields | undefined;
     // Every user label in the store, offered under the Labels field; a failed read just offers none (bw-mxvu).
+    // The same read is the peers' source for the Bill's comparison (bw-stxq.6).
+    let everyBead: Issue[] = [];
     const knownLabels = async (): Promise<string[]> => {
       try {
-        return knownLabelNames((await this.getBackend()?.list()) ?? []);
+        everyBead = (await this.getBackend()?.list()) ?? [];
+        return knownLabelNames(everyBead);
       } catch {
         return [];
       }
@@ -184,7 +188,14 @@ export class BeadPanel {
         ]);
         // The parent's judgments, shown as inherited when this bead has none (bw-1wr.16); a failed read shows none.
         const epic = issue.parent ? await backend.show(issue.parent).catch(() => undefined) : undefined;
-        state = { kind: 'bead', issue, comments, dependents, testRuns, knownLabels: known, epic, priceMultiplier: validPriceMultiplier(vscode.workspace.getConfiguration('beadweaver').get('cost.priceMultiplier')), ...this.why.state(issue) };
+        const cfg = vscode.workspace.getConfiguration('beadweaver');
+        const prefs = readOutlierPrefs((key) => cfg.get(key));
+        state = {
+          kind: 'bead', issue, comments, dependents, testRuns, knownLabels: known, epic,
+          priceMultiplier: validPriceMultiplier(cfg.get('cost.priceMultiplier')),
+          peers: { baseline: peerBaselineOf(everyBead, issue.issueType, prefs.percentile, issue.id), prefs },
+          ...this.why.state(issue),
+        };
         fields = fieldsOf(issue);
       } catch (err) {
         // `show` only ever asks bd for this one id, so a command-failed here means bd could not find

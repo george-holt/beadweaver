@@ -4,18 +4,27 @@
  * inbox. Clock, scheduler, bd and filesystem are injected; the real adapters are separate.
  *
  * The same tick also reads each running bead's live spend and last commit (bw-jbnb.8): a session
- * whose transcript cost reaches `spendAlertUsd`, or that keeps writing its transcript with no new
+ * whose transcript cost reaches a multiple of what similar beads cost (bw-stxq.6; `spendAlertUsd` stays a ceiling for
+ * real-money spend), or that keeps writing its transcript with no new
  * branch commit for `noCommitMinutes`, gets a runaway alert. Nothing is stopped automatically; the
  * human decides (Stop, or Dismiss, which raises that bead's own limit to twice what it showed).
  */
 
 import { Issue } from '../backend/types';
 import { usageFromTranscript } from './capacity';
-import { isHeld, LABEL_RUNNING, META_DISPATCH_STARTED_AT } from './conventions';
+import { isHeld, LABEL_RUNNING, META_BILLING_MODE, META_DISPATCH_STARTED_AT } from './conventions';
 
 /** A live warning on a running bead (bw-jbnb.8): its spend reached the limit, or it keeps going without committing. */
 export type RunawayAlert =
-  | { kind: 'over-spend'; /** The transcript's cumulative cost. */ usd: number; limitUsd: number }
+  | {
+      kind: 'over-spend';
+      /** The transcript's cumulative cost. */
+      usd: number;
+      limitUsd: number;
+      /** Present when the limit that fired is a multiple of what similar beads cost (bw-stxq.6): that expected cost and the multiple. */
+      expectedUsd?: number;
+      multiple?: number;
+    }
   | { kind: 'no-commit'; /** Minutes since the last branch commit (or the session's start). */ minutes: number; limitMinutes: number };
 
 export interface TranscriptStat {
@@ -35,6 +44,15 @@ export interface StallDeps {
   onChange(stalledIds: readonly string[]): void;
   /** `beadweaver.lite.spendAlertUsd`, read each tick; non-positive or non-finite (or absent) disables the over-spend check. */
   spendAlertUsd?(): number;
+  /**
+   * What a bead of this kind is expected to cost in list-price dollars (the peer median, estimate.ts); undefined with
+   * too few peers to say (bw-stxq.6). Read when a session's spend is read.
+   */
+  expectedUsd?(issue: Issue): Promise<number | undefined>;
+  /** `beadweaver.cost.runawayMultiple`, read each tick: the live spend that is this many times the expected cost raises the alert; non-positive or non-finite (or absent) disables the relative check. */
+  runawayMultiple?(): number;
+  /** `beadweaver.cost.runawayFloorUsd`, read each tick: the relative limit is never below this; absent means 0. */
+  runawayFloorUsd?(): number;
   /** `beadweaver.lite.noCommitMinutes`, read each tick; non-positive or non-finite (or absent) disables the no-commit check. */
   noCommitMinutes?(): number;
   /** Size and modification time of the bead's live session transcript, or undefined when it has none. */
@@ -65,22 +83,42 @@ interface RunawayFacts {
   sinceMs?: number;
   spendLimitUsd?: number;
   noCommitLimitMinutes?: number;
+  /** The expected cost of this kind of bead, when enough peers say (bw-stxq.6). */
+  expectedUsd?: number;
+  /** The bead is billed in real money (not plain `plan`), so the `spendAlertUsd` ceiling applies to it. */
+  realMoney?: boolean;
 }
 
 /** The limits read on the last tick, kept so a Dismiss between ticks can re-judge at once. */
 interface RunawayLimits {
   now: number;
   spendUsd: number;
+  multiple: number;
+  floorUsd: number;
   noCommitMinutes: number;
 }
 
 const enabled = (n: number): boolean => Number.isFinite(n) && n > 0;
 
+/**
+ * The spend limit for a bead (bw-stxq.6): the lower of a multiple of its expected cost (never below the absolute floor)
+ * and, for a bead billed in real money, the `spendAlertUsd` ceiling. Undefined when neither applies.
+ */
+function spendLimitOf(f: RunawayFacts, l: RunawayLimits): { limitUsd: number; expectedUsd?: number; multiple?: number } | undefined {
+  const ceiling = enabled(l.spendUsd) && f.realMoney !== false ? l.spendUsd : undefined;
+  const relative = f.expectedUsd !== undefined && enabled(l.multiple) ? Math.max(Number.isFinite(l.floorUsd) ? l.floorUsd : 0, l.multiple * f.expectedUsd) : undefined;
+  if (relative !== undefined && (ceiling === undefined || relative < ceiling)) {
+    return { limitUsd: relative, expectedUsd: f.expectedUsd, multiple: l.multiple };
+  }
+  return ceiling === undefined ? undefined : { limitUsd: ceiling };
+}
+
 /** Over-spend outranks no-commit: it is the one costing money right now. */
 function alertOf(f: RunawayFacts, l: RunawayLimits): RunawayAlert | undefined {
-  const limitUsd = f.spendLimitUsd ?? l.spendUsd;
-  if (enabled(l.spendUsd) && f.usd !== undefined && f.usd >= limitUsd) {
-    return { kind: 'over-spend', usd: f.usd, limitUsd };
+  const spend = spendLimitOf(f, l);
+  const limitUsd = f.spendLimitUsd ?? spend?.limitUsd;
+  if (spend && limitUsd !== undefined && f.usd !== undefined && f.usd >= limitUsd) {
+    return { kind: 'over-spend', usd: f.usd, limitUsd, ...(f.spendLimitUsd === undefined && spend.expectedUsd !== undefined ? { expectedUsd: spend.expectedUsd, multiple: spend.multiple } : {}) };
   }
   const limitMinutes = f.noCommitLimitMinutes ?? l.noCommitMinutes;
   if (enabled(l.noCommitMinutes) && f.sinceMs !== undefined && f.transcriptMs !== undefined) {
@@ -103,7 +141,7 @@ export class StallMonitor {
   private checking = false;
   private alerts: ReadonlyMap<string, RunawayAlert> = new Map();
   private readonly facts = new Map<string, RunawayFacts>();
-  private limits: RunawayLimits = { now: 0, spendUsd: NaN, noCommitMinutes: NaN };
+  private limits: RunawayLimits = { now: 0, spendUsd: NaN, multiple: NaN, floorUsd: 0, noCommitMinutes: NaN };
 
   constructor(private readonly deps: StallDeps) {}
 
@@ -158,11 +196,15 @@ export class StallMonitor {
       const limitMs = this.deps.stallAfterMinutes() * 60_000;
       const now = this.deps.now();
       const { transcriptStat, readTranscript, branchTipMs } = this.deps;
-      const spendUsd = transcriptStat && readTranscript ? this.deps.spendAlertUsd?.() ?? NaN : NaN;
+      const canReadSpend = transcriptStat !== undefined && readTranscript !== undefined;
+      const spendUsd = canReadSpend ? this.deps.spendAlertUsd?.() ?? NaN : NaN;
+      const multiple = canReadSpend && this.deps.expectedUsd ? this.deps.runawayMultiple?.() ?? NaN : NaN;
+      const floorUsd = this.deps.runawayFloorUsd?.() ?? 0;
+      const spendOn = enabled(spendUsd) || enabled(multiple);
       const noCommitMinutes = transcriptStat && branchTipMs ? this.deps.noCommitMinutes?.() ?? NaN : NaN;
       const next: string[] = [];
       const seen = new Set<string>();
-      if (enabled(limitMs) || enabled(spendUsd) || enabled(noCommitMinutes)) {
+      if (enabled(limitMs) || spendOn || enabled(noCommitMinutes)) {
         for (const issue of await this.deps.listRunning()) {
           // Hold (bw-eptd.5): a held bead is never flagged stalled -- nothing acts on it while held.
           if (!(issue.labels ?? []).includes(LABEL_RUNNING) || isHeld(issue)) {
@@ -175,12 +217,16 @@ export class StallMonitor {
               next.push(issue.id);
             }
           }
-          if (transcriptStat && (enabled(spendUsd) || enabled(noCommitMinutes))) {
+          if (transcriptStat && (spendOn || enabled(noCommitMinutes))) {
             const f = this.facts.get(issue.id) ?? {};
             this.facts.set(issue.id, f);
             const stat = await transcriptStat(issue);
             f.transcriptMs = stat?.mtimeMs;
-            if (stat && readTranscript && enabled(spendUsd) && stat.size !== f.size) {
+            if (spendOn) {
+              f.realMoney = issue.metadata?.[META_BILLING_MODE] !== 'plan';
+              f.expectedUsd = enabled(multiple) ? await this.deps.expectedUsd?.(issue) : undefined;
+            }
+            if (stat && readTranscript && spendOn && stat.size !== f.size) {
               const text = await readTranscript(issue);
               f.size = stat.size;
               f.usd = text === undefined ? undefined : usageFromTranscript(text)?.total_cost_usd;
@@ -202,7 +248,7 @@ export class StallMonitor {
           this.facts.delete(id); // left the running set: a later session starts with fresh limits
         }
       }
-      this.limits = { now, spendUsd, noCommitMinutes };
+      this.limits = { now, spendUsd, multiple, floorUsd, noCommitMinutes };
       this.publish(next, this.judge());
     } catch {
       // bd or the filesystem hiccuped: keep the previous answer rather than flapping the inbox.

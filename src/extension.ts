@@ -41,6 +41,8 @@ import { launchApprovalRows, type NeedsYouChild } from './views/needsYouModel';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
 import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
+import { validPriceMultiplier } from './dispatch/apiBudget';
+import { peerBaselineOf } from './dispatch/estimate';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
@@ -348,6 +350,21 @@ const DEFAULT_NO_COMMIT_MINUTES = 60;
 function spendAlertUsd(): number {
   const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('spendAlertUsd', DEFAULT_SPEND_ALERT_USD);
   return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : DEFAULT_SPEND_ALERT_USD;
+}
+
+const DEFAULT_RUNAWAY_MULTIPLE = 5;
+const DEFAULT_RUNAWAY_FLOOR_USD = 2;
+
+/** `beadweaver.cost.runawayMultiple` (bw-stxq.6), read each tick: live spend this many times the expected cost raises Over spend limit; 0 turns the relative alert off. */
+function runawayMultiple(): number {
+  const n = vscode.workspace.getConfiguration('beadweaver').get<number>('cost.runawayMultiple', DEFAULT_RUNAWAY_MULTIPLE);
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : DEFAULT_RUNAWAY_MULTIPLE;
+}
+
+/** `beadweaver.cost.runawayFloorUsd` (bw-stxq.6), read each tick: the relative alert never fires below this much list-price spend. */
+function runawayFloorUsd(): number {
+  const n = vscode.workspace.getConfiguration('beadweaver').get<number>('cost.runawayFloorUsd', DEFAULT_RUNAWAY_FLOOR_USD);
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : DEFAULT_RUNAWAY_FLOOR_USD;
 }
 
 /** `beadweaver.lite.noCommitMinutes` (bw-jbnb.8), read each tick; 0 turns the warning off, anything not a non-negative integer falls back to the default. */
@@ -1095,6 +1112,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
     // Runaway alerts (bw-jbnb.8): live spend and commits, on the same tick -- no watcher of their own.
     spendAlertUsd,
+    // bw-stxq.6: the alert is a multiple of what similar beads cost; spendAlertUsd is the ceiling for real money.
+    expectedUsd: async (issue) => {
+      const baseline = peerBaselineOf(await source.getAll(), issue.issueType, undefined, issue.id);
+      return baseline.judged ? baseline.medianUsd : undefined;
+    },
+    runawayMultiple,
+    runawayFloorUsd,
     noCommitMinutes,
     transcriptStat,
     readTranscript,
@@ -2405,6 +2429,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           listIssues: () => requireRealBackend().list(),
           preflight: () => requireLauncher().preflight(),
           cap: () => prefs().cap,
+          // bw-stxq.6: the expected cost in the unit this user is billed in.
+          costOptions: () => ({
+            billingMode: classifyBilling({ env: process.env, apiKeyHelper: claudeSettingsHaveApiKeyHelper(beadsFolder()?.uri.fsPath), reading: capacityStore.latest() }),
+            priceMultiplier: validPriceMultiplier(vscode.workspace.getConfiguration('beadweaver').get('cost.priceMultiplier')),
+            readings: capacityHistory?.readings(),
+          }),
           // Confirm's one sling (bw-xuhh AC8): the whole epic sling runs under a Window progress notification,
           // and each child's phase/outcome is relayed to whichever cockpit surface is open, same as any other sling.
           slingEpic: (id) =>

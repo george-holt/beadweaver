@@ -657,6 +657,31 @@
           "maximum": 99,
           "description": "API billing only: the share of the monthly budget kept back, in percent. The budget meter flags a projection past the budget less this reserve."
         },
+        "beadweaver.cost.outlierMedianMultiple": {
+          "type": "number",
+          "default": 3,
+          "exclusiveMinimum": 1,
+          "description": "A bead is an outlier only when its cost is above this multiple of the median of merged beads of its issue type and above the outlier percentile. Not judged below 10 such beads. Starting value, to calibrate."
+        },
+        "beadweaver.cost.outlierPercentile": {
+          "type": "number",
+          "default": 90,
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "The percentile of merged beads of the same issue type a bead must also be above to be an outlier. Starting value, to calibrate."
+        },
+        "beadweaver.cost.runawayMultiple": {
+          "type": "number",
+          "default": 5,
+          "minimum": 0,
+          "description": "A running bead whose live spend reaches this multiple of what similar beads cost (the median of its issue type, once there are 10 to compare) shows Over spend limit, in any billing mode and whether the week has capacity to spare or not. 0 turns the relative alert off."
+        },
+        "beadweaver.cost.runawayFloorUsd": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "description": "The relative over-spend alert never fires below this much list-price spend, so a cheap kind of bead is not flagged for pennies."
+        },
         "beadweaver.lite.sessionCommand": {
           "type": "string",
           "default": "",
@@ -823,7 +848,7 @@
           "type": "number",
           "default": 15,
           "minimum": 0,
-          "description": "US dollars of live session spend (read from the session's transcript on the stall timer's tick) at which a running bead shows Over spend limit in Needs the user. Nothing is stopped: Stop it, or Dismiss to be warned again at twice the amount. 0 turns the warning off."
+          "description": "A ceiling in US dollars of live session spend (read from the session's transcript on the stall timer's tick) at which a running bead billed in real money (API or extra usage) shows Over spend limit in Needs the user, whatever it is expected to cost. The usual alert is beadweaver.cost.runawayMultiple times the expected cost. Nothing is stopped: Stop it, or Dismiss to be warned again at twice the amount. 0 turns the ceiling off."
         },
         "beadweaver.lite.noCommitMinutes": {
           "type": "integer",

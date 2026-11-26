@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { estimateBasisText, estimateOf, measuredSizeOf, sizeOfCost } from '../../../dispatch/estimate';
+import { DEFAULT_OUTLIER_PREFS, MIN_PEERS, estimateBasisText, estimateOf, measuredSizeOf, outlierOf, peerBaselineOf, sizeOfCost } from '../../../dispatch/estimate';
 
 function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'Title', status: 'closed', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -91,5 +91,69 @@ suite('estimateBasisText', () => {
     assert.strictEqual(estimateBasisText({ basisCount: 0 }), 'no history yet');
     assert.strictEqual(estimateBasisText({ basisCount: 1 }), 'based on 1 merged bead');
     assert.strictEqual(estimateBasisText({ basisCount: 12 }), 'based on 12 merged beads');
+  });
+});
+
+const peer = (id: string, dollars: number, issueType = 'task'): Issue => ({ ...merged(id, 10, 0, dollars, 100), issueType });
+const peers = (costs: number[], issueType = 'task'): Issue[] => costs.map((c, i) => peer(`bw-p${i}`, c, issueType));
+
+suite('estimate: peer baseline by issue type (bw-stxq.6)', () => {
+  test('median, p90 and basis count over merged beads of the one issue type', () => {
+    const issues = [...peers([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), ...peers([500, 600], 'bug').map((p, i) => ({ ...p, id: `bw-b${i}` }))];
+    const b = peerBaselineOf(issues, 'task', 90);
+    assert.strictEqual(b.issueType, 'task');
+    assert.strictEqual(b.basisCount, 10);
+    assert.strictEqual(b.medianUsd, 5.5);
+    assert.strictEqual(b.percentileUsd, 9);
+    assert.strictEqual(b.judged, true);
+  });
+
+  test('below 10 peers the figures are shown but nothing is judged', () => {
+    assert.strictEqual(MIN_PEERS, 10);
+    const b = peerBaselineOf(peers([1, 2, 3, 4, 5, 6, 7, 8, 9]), 'task', 90);
+    assert.strictEqual(b.basisCount, 9);
+    assert.strictEqual(b.medianUsd, 5);
+    assert.strictEqual(b.judged, false);
+    assert.strictEqual(outlierOf(1000, b, DEFAULT_OUTLIER_PREFS), undefined, 'no verdict at all, not "not an outlier"');
+  });
+
+  test('a merged bead without a recorded cost, an unmerged bead and the bead itself are not peers', () => {
+    const noCost = issue({ id: 'bw-nc', metadata: { merged_commit: 'x' } });
+    const open = { ...peer('bw-open', 50), metadata: { dispatch_usage: JSON.stringify(usage(50, 1, 1)) } };
+    const b = peerBaselineOf([...peers([1, 2, 3]), noCost, open], 'task', 90, 'bw-p0');
+    assert.strictEqual(b.basisCount, 2);
+    assert.strictEqual(b.medianUsd, 2.5);
+  });
+
+  test('no peers: no figures', () => {
+    const b = peerBaselineOf([], 'epic', 90);
+    assert.deepStrictEqual(b, { issueType: 'epic', basisCount: 0, medianUsd: undefined, percentileUsd: undefined, percentile: 90, judged: false });
+  });
+});
+
+suite('estimate: outlier (bw-stxq.6)', () => {
+  test('an outlier only when above both the median multiple and the percentile', () => {
+    const b = peerBaselineOf(peers([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 'task', 90);
+    assert.strictEqual(DEFAULT_OUTLIER_PREFS.medianMultiple, 3);
+    assert.deepStrictEqual(outlierOf(16.5, b, DEFAULT_OUTLIER_PREFS), { multiple: 3, outlier: false }, 'exactly 3x is not above it');
+    assert.deepStrictEqual(outlierOf(17.5, b, DEFAULT_OUTLIER_PREFS), { multiple: 17.5 / 5.5, outlier: true });
+  });
+
+  test('above 3x the median but not above the p90 is not an outlier (a heavy-tailed type)', () => {
+    const b = peerBaselineOf(peers([1, 1, 1, 1, 1, 1, 1, 20, 20, 20]), 'task', 90);
+    assert.strictEqual(b.medianUsd, 1);
+    assert.strictEqual(b.percentileUsd, 20);
+    assert.strictEqual(outlierOf(5, b, DEFAULT_OUTLIER_PREFS)?.outlier, false);
+    assert.strictEqual(outlierOf(21, b, DEFAULT_OUTLIER_PREFS)?.outlier, true);
+  });
+
+  test('both thresholds come from the prefs passed (the settings)', () => {
+    const costs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const strict = outlierOf(12, peerBaselineOf(peers(costs), 'task', 90), { medianMultiple: 2, percentile: 90 });
+    assert.strictEqual(strict?.outlier, true, '12 > 2x5.5 and > p90 9');
+    const loose = outlierOf(12, peerBaselineOf(peers(costs), 'task', 99), { medianMultiple: 2, percentile: 99 });
+    assert.strictEqual(loose?.outlier, true, 'p99 is 10, 12 is above it');
+    const higherMultiple = outlierOf(12, peerBaselineOf(peers(costs), 'task', 90), { medianMultiple: 4, percentile: 90 });
+    assert.strictEqual(higherMultiple?.outlier, false, '12 is not above 4x5.5');
   });
 });

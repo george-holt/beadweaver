@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { BatchSlingResult } from '../../../dispatch/actions';
-import { SlingPreviewDeps, SlingPreviewPanel } from '../../../views/slingPreview';
+import { buildSlingPreview, SlingPreview, SlingPreviewDeps, SlingPreviewPanel } from '../../../views/slingPreview';
+import { renderSlingPreview } from '../../../views/slingPreviewHtml';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -92,5 +93,47 @@ suite('SlingPreviewPanel', () => {
     } finally {
       p.panel.dispose();
     }
+  });
+});
+
+suite('slingPreview expected cost in the billing mode unit (bw-stxq.6)', () => {
+  const period = (typicalShare: number | undefined) => ({ basisCount: typicalShare === undefined ? 1 : 5, typicalShare, ownUse: 0, ownUseIntervals: 0 });
+  const preview = (over: Partial<SlingPreview> = {}): SlingPreview => ({
+    epicId: 'bw-e',
+    epicTitle: 'Epic',
+    children: [],
+    reviewCount: 0,
+    cap: 2,
+    estimate: { basisCount: 12, medianDollars: 2, medianTokens: 1000, capacity: { window: period(4), week: period(0.4) } },
+    ...over,
+  });
+
+  test('a plan user sees the expected use as a share of the window and the week, not dollars', () => {
+    const html = renderSlingPreview(preview({ billingMode: 'plan' }));
+    assert.match(html, /<th>Expected use<\/th><td>about 4% of a window, under 1% of a week<\/td>/);
+    assert.ok(!html.includes('$2.00'), 'no dollar figure on the plan');
+  });
+
+  test('plan with extra usage keeps the share and says what past the plan costs', () => {
+    const html = renderSlingPreview(preview({ billingMode: 'plan+extra' }));
+    assert.match(html, /Expected use<\/th><td>about 4% of a window/);
+    assert.match(html, /past the plan[^<]*\$2\.00/);
+  });
+
+  test('an api user sees the expected charge, at their price multiplier', () => {
+    const html = renderSlingPreview(preview({ billingMode: 'api', priceMultiplier: 0.5 }));
+    assert.match(html, /<th>Expected charge<\/th><td>\$1\.00 <span class="muted">\(list price \$2\.00 × 0\.5\)<\/span><\/td>/);
+    assert.ok(!html.includes('Expected use'));
+  });
+
+  test('a plan with no capacity basis yet says so instead of inventing a share', () => {
+    const html = renderSlingPreview(preview({ billingMode: 'plan', estimate: { basisCount: 12, medianDollars: 2, capacity: { window: period(undefined), week: period(undefined) } } }));
+    assert.match(html, /Expected use<\/th><td>no basis yet/);
+  });
+
+  test('buildSlingPreview carries the mode and the multiplier it was given', () => {
+    const p = buildSlingPreview([epic(), task('bw-a')], 'bw-e', 2, { billingMode: 'api', priceMultiplier: 0.8 });
+    assert.strictEqual(p?.billingMode, 'api');
+    assert.strictEqual(p?.priceMultiplier, 0.8);
   });
 });

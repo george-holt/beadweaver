@@ -59,6 +59,6 @@ export function explanationBlock(issue: Issue, view: ExplanationView = {}, butto
 
 /** Page-script wiring for {@link explanationBlock} (nonce-tagged by the host page): the button and the cause links post, nothing else. */
 export const EXPLAIN_SCRIPT = `
-document.getElementById('btn-explain-cost')?.addEventListener('click', (ev) => { ev.currentTarget.disabled = true; vscode.postMessage({ type: 'explainCost' }); });
+for (const id of ['btn-explain-cost', 'btn-explain-outlier']) { document.getElementById(id)?.addEventListener('click', (ev) => { ev.currentTarget.disabled = true; vscode.postMessage({ type: 'explainCost' }); }); }
 document.querySelectorAll('.explain-cause').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); vscode.postMessage({ type: 'openCause', index: Number(a.getAttribute('data-cause')) }); }));
 `;

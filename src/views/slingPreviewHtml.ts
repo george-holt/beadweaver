@@ -1,4 +1,7 @@
+import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudget';
+import type { PeriodCost } from '../dispatch/capacityCost';
 import { estimateBasisText } from '../dispatch/estimate';
+import { usd } from './money';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, ZOOM_SOURCE } from './html';
 import { SlingPreview } from './slingPreview';
@@ -34,6 +37,34 @@ function medianRow(label: string, value: string | undefined): string {
   return value === undefined ? '' : `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`;
 }
 
+const share = (p: PeriodCost, name: string): string | undefined =>
+  p.typicalShare === undefined ? undefined : p.typicalShare < 1 ? `under 1% of a ${name}` : `about ${Math.round(p.typicalShare)}% of a ${name}`;
+
+/**
+ * The expected cost in the unit the user is billed in (bw-stxq.6): a share of the window and week on a plan (with what
+ * past the plan would cost in dollars when extra usage is on), a charge at the user's price multiplier on the API, and
+ * the plain list-price Cost row when the mode is not known.
+ */
+function expectedCostRow(preview: SlingPreview): string {
+  const e = preview.estimate;
+  const mode = preview.billingMode;
+  if (mode === 'api') {
+    if (e.medianDollars === undefined) {
+      return '';
+    }
+    const m = validPriceMultiplier(preview.priceMultiplier);
+    const note = m === 1 ? '' : ` <span class="muted">(list price ${esc(usd(e.medianDollars))} × ${esc(String(m))})</span>`;
+    return `<tr><th>Expected charge</th><td>${esc(usd(applyPriceMultiplier(e.medianDollars, m)))}${note}</td></tr>`;
+  }
+  if (mode === 'plan' || mode === 'plan+extra') {
+    const parts = e.capacity ? [share(e.capacity.window, 'window'), share(e.capacity.week, 'week')].filter((s): s is string => s !== undefined) : [];
+    const text = parts.length > 0 ? parts.join(', ') : 'no basis yet (too few beads have run to learn a share)';
+    const extra = mode === 'plan+extra' && e.medianDollars !== undefined ? ` <span class="muted">(past the plan it bills extra usage, about ${esc(usd(e.medianDollars))} at list price)</span>` : '';
+    return `<tr><th>Expected use</th><td>${esc(text)}${extra}</td></tr>`;
+  }
+  return medianRow('Cost', e.medianDollars !== undefined ? usd(e.medianDollars) : undefined);
+}
+
 /**
  * The Sling preview page: the epic's customer value, its children in start order by tier with each
  * one's [review] count and open blockers, the concurrency cap, and the estimate with its stated
@@ -48,7 +79,7 @@ export function renderSlingPreview(preview: SlingPreview, nonce?: string): strin
     medianRow('Wall-clock', e.medianWallClockMs !== undefined ? formatDuration(e.medianWallClockMs) : undefined),
     medianRow('Retries', e.medianRetries !== undefined ? String(e.medianRetries) : undefined),
     medianRow('Tokens', e.medianTokens !== undefined ? Math.round(e.medianTokens).toLocaleString() : undefined),
-    medianRow('Cost', e.medianDollars !== undefined ? `$${e.medianDollars.toFixed(2)}` : undefined),
+    expectedCostRow(preview),
   ].join('');
   const children = preview.children
     .map((c) => {

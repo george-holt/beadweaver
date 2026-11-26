@@ -2171,6 +2171,22 @@ computed from `billOf` (bw-jmqz.3). Confirm calls the existing `DispatchActions.
 disposes the tab without ever calling it. *Why the estimate always states its basis:* a median with no stated sample
 size invites reading it as a promise; `estimateOf` reports `basisCount` (0 is "no history yet", not a guessed number)
 precisely so the page can say "based on N merged beads" instead of implying more certainty than N data points support.
+**Built (bw-stxq.6): expected cost in the user's billing unit, and overspend against similar beads.** The preview's
+cost row follows `SlingPreview.billingMode`: a plan user reads **Expected use** (a share of the window and week,
+`capacityCost.ts`, "no basis yet" without one; with extra usage on, what past the plan costs at list price), an API user
+**Expected charge** (list price times `beadweaver.cost.priceMultiplier`), and an unknown mode the plain list-price Cost
+row. The peer baseline (`peerBaselineOf`, `estimate.ts`) is the median and the percentile of merged beads' recorded cost
+*by issue type*, with its count; below `MIN_PEERS` (10) the figures show and nothing is judged (`outlierOf` returns
+undefined, never "not an outlier"). A bead is an outlier only above **both** `beadweaver.cost.outlierMedianMultiple`
+times the median (3) **and** the `beadweaver.cost.outlierPercentile`th percentile (90): a heavy-tailed type is not
+flagged for its ordinary tail. The Bill shows the multiple of the usual cost (plus the usual charge in API billing); an
+outlier with no explanation yet gets "Explain the cost" as a button the user presses, never launched automatically.
+The runaway alert (`stall.ts`) follows the same baseline: Over spend limit fires at `beadweaver.cost.runawayMultiple`
+(5) times the expected cost, never below `beadweaver.cost.runawayFloorUsd`; `spendAlertUsd` stays a ceiling that binds
+only a bead billed in real money (not plain `plan`). With fewer than 10 peers there is no expectation, so only the ceiling
+can fire. *Why the alert does not read the week outlook:* a quiet, going-unused week made a runaway look free, and a
+runaway that wastes capacity the user would not otherwise use is still a runaway to find out about; capacity is not an
+input to the monitor, so the same spend alerts the same.
 **Built (bw-pbhb): Confirm queues the whole epic durably, in one write.** `slingEpic` no longer launches each child in
 extension-host memory (about 30 s a child, five bd writes each, lost with the host). It enqueues every slingable child
 with ONE `bd update id1…idN` (`IssueBackend.updateMany`, `Launcher.enqueueMany`, `src/dispatch/enqueue.ts`): label

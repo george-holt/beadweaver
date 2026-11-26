@@ -13,6 +13,8 @@ import { logWebviewMessage } from './verbLog';
 import { Issue } from '../backend/types';
 import { BatchSlingResult } from '../dispatch/actions';
 import { customerValueOf } from '../dispatch/conventions';
+import type { BillingMode } from '../dispatch/billingMode';
+import type { CapacityReading } from '../dispatch/capacity';
 import { Estimate, estimateOf } from '../dispatch/estimate';
 import { epicSlingIds, openBlockers } from '../dispatch/epicSling';
 import { reviewCriteriaOf } from '../dispatch/verify';
@@ -40,10 +42,22 @@ export interface SlingPreview {
   /** The concurrent-session cap (DispatchPrefs.cap); how many of `children` start at once versus queue. */
   cap: number;
   estimate: Estimate;
+  /** How a session started now is billed (bw-stxq.6): decides the unit the expected cost is shown in; undefined when unknown. */
+  billingMode?: BillingMode;
+  /** `beadweaver.cost.priceMultiplier`, applied to the expected charge in API billing; 1 when absent. */
+  priceMultiplier?: number;
+}
+
+/** What the preview needs to state the expected cost in the user's own unit (bw-stxq.6). */
+export interface SlingPreviewCostOptions {
+  billingMode?: BillingMode;
+  priceMultiplier?: number;
+  /** The capacity reading history, oldest first, for a plan user's expected share of the window and week. */
+  readings?: readonly CapacityReading[];
 }
 
 /** The preview Sling Epic shows before it launches anything; undefined when `epicId` names no known issue. */
-export function buildSlingPreview(all: readonly Issue[], epicId: string, cap: number): SlingPreview | undefined {
+export function buildSlingPreview(all: readonly Issue[], epicId: string, cap: number, cost: SlingPreviewCostOptions = {}): SlingPreview | undefined {
   const epic = all.find((i) => i.id === epicId);
   if (!epic) {
     return undefined;
@@ -65,7 +79,9 @@ export function buildSlingPreview(all: readonly Issue[], epicId: string, cap: nu
     children,
     reviewCount: children.reduce((n, c) => n + c.reviewCriteria, 0),
     cap,
-    estimate: estimateOf(all),
+    estimate: estimateOf(all, cost.readings),
+    ...(cost.billingMode ? { billingMode: cost.billingMode } : {}),
+    ...(cost.priceMultiplier !== undefined ? { priceMultiplier: cost.priceMultiplier } : {}),
   };
 }
 
@@ -83,6 +99,8 @@ export interface SlingPreviewDeps {
    * the preview: a message replaces the preview when one fails. Optional so a fixture exercising none of this need not implement it.
    */
   preflight?: () => Promise<string | undefined>;
+  /** The unit the expected cost is shown in (bw-stxq.6); absent means the plain list-price Cost row. Read when the preview is built. */
+  costOptions?: () => SlingPreviewCostOptions;
   /** After a confirm actually ran `slingEpic`, so the caller can report what was slung and refresh. */
   onConfirmed?: (epicId: string, results: BatchSlingResult[]) => void;
 }
@@ -134,7 +152,7 @@ export class SlingPreviewPanel {
   private async render(): Promise<void> {
     let text = '';
     try {
-      this.preview = buildSlingPreview(await this.deps.listIssues(), this.epicId, this.deps.cap());
+      this.preview = buildSlingPreview(await this.deps.listIssues(), this.epicId, this.deps.cap(), this.deps.costOptions?.());
       if (!this.preview) {
         text = `${this.epicId} is not a known epic.`;
       } else {
