@@ -462,6 +462,9 @@ test('npm test runner takes a slot before launching VS Code', () => {
   assert.ok(acquireAt < src.indexOf('await runTests('), 'the slot is taken before runTests');
   assert.ok(src.indexOf('slot.release()') > src.indexOf('await runTests('), 'and released after');
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  assert.match(pkg.scripts.test, /out\/test\/runTest\.js/);
+  // bw-nxhe: `npm test` is scripts/run-unit.js, whose host half launches out/test/runTest.js (the slot-taking runner).
+  assert.match(pkg.scripts.test, /scripts\/run-unit\.js/);
+  const unitRunner = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'run-unit.js'), 'utf8');
+  assert.match(unitRunner, /'out', 'test', 'runTest\.js'/, 'run-unit.js launches the runTest.js that takes the slot');
   assert.match(pkg.scripts['test:integration'], /scripts\/run-integration\.js/);
 });
