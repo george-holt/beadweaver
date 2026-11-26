@@ -1637,7 +1637,7 @@
     "promote": "node scripts/promote/promote.js",
     "compile:tests": "node scripts/clean-test-output.js && tsc -p ./ --outDir out",
     "watch": "node esbuild.js --watch",
-    "pretest": "npm run compile:tests && tsc -p webview && node esbuild.js",
+    "pretest": "npm run compile:tests && tsc -p webview && node esbuild.js && node scripts/kit/build-plugin.js",
     "pretest:integration": "npm run pretest",
     "pretest:all": "npm run pretest",
     "test": "node scripts/run-unit.js",
