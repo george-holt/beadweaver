@@ -62,9 +62,18 @@ suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
     assert.ok(why.includes('at API rates, not what you pay') && why.includes('$3.27'), why);
   });
 
-  test('too few readings say "not enough readings"; a non-plan bead keeps its Cost row', () => {
+  test('a stored share is what the Bill shows, even when the rate is different now (bw-erbt)', () => {
+    const stored = issue('bw-st', { metadata: { billing_mode: 'plan', dispatch_usage: usage, dispatch_plan_share: JSON.stringify({ week: { share: 9, basis: 7 }, window: { share: 30, basis: 7 } }) } });
+    const { bill } = parts(renderDecisionPanel({ kind: 'ready', issue: stored, demoMedia: [], capacityCost: cost }, undefined));
+    assert.ok(bill.includes('about 9% (based on 7 beads)') && bill.includes('about 30% (based on 7 beads)'), bill);
+    assert.ok(!bill.includes('about 3%'), 'not recomputed from the current rate');
+  });
+
+  test('no rate learned or kept reads "calibrating" on both rows; a non-plan bead keeps its Cost row', () => {
     const none = parts(renderDecisionPanel({ kind: 'ready', issue: planIssue('plan'), demoMedia: [] }, undefined)).bill;
-    assert.ok(none.includes('not enough readings'), none);
+    assert.ok(none.includes('Share of the week') && none.includes('Share of the 5-hour window'), none);
+    assert.strictEqual((none.match(/calibrating/g) ?? []).length, 2, none);
+    assert.ok(!none.includes('not enough readings'), none);
     const other = parts(renderDecisionPanel({ kind: 'ready', issue: planIssue('api'), demoMedia: [] }, undefined)).bill;
     assert.ok(other.includes('Cost') && other.includes('$3.27') && !other.includes('Share of the'), other);
   });

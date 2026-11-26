@@ -8,6 +8,7 @@ import { Issue } from '../backend/types';
 import type { CapacityReading } from '../dispatch/capacity';
 import { beadRunsOf, CapacityCost, capacityCostOf, isPlanOnly } from '../dispatch/capacityCost';
 import { costExplanationOf, locateTurn, WhyReads } from '../dispatch/costExplanation';
+import { KeptRateStore, resolveCapacityCost } from '../dispatch/keptRate';
 import { ExplainCostResult } from '../dispatch/launcher';
 import { ExplanationView } from './costExplanationHtml';
 
@@ -23,6 +24,8 @@ export interface WhyDeps {
   readings?(): readonly CapacityReading[] | undefined;
   /** Every bead with a recorded run, the other side of the shares. */
   listIssues?(): Promise<readonly Issue[]>;
+  /** The kept rate (bw-erbt): used when the readings give none, and updated when they do. Absent: no kept rate. */
+  keptRate?: KeptRateStore;
 }
 
 /** What a panel's render merges into its state for the Why section. */
@@ -38,17 +41,23 @@ export class WhyHost {
 
   constructor(private readonly deps: WhyDeps | undefined) {}
 
-  /** What a token costs in the week and the 5-hour window, for a plan-only Bill; undefined when it cannot be read, which the Bill shows as "not enough readings". */
+  /**
+   * What a token costs in the week and the 5-hour window, for a plan-only Bill: learned from the recent readings, with
+   * the kept rate (keptRate.ts, bw-erbt) standing in for a period they give none. Undefined only when no kept-rate store
+   * is wired and the readings cannot be read, which the Bill shows as "calibrating".
+   */
   async capacityCost(issue: Issue): Promise<CapacityCost | undefined> {
-    if (!isPlanOnly(issue) || !this.deps?.readings || !this.deps.listIssues) {
+    if (!isPlanOnly(issue) || !this.deps) {
       return undefined;
     }
+    let learned: CapacityCost | undefined;
     try {
-      const readings = this.deps.readings();
-      return readings ? capacityCostOf(readings, beadRunsOf(await this.deps.listIssues())) : undefined;
+      const readings = this.deps.readings?.();
+      learned = readings && this.deps.listIssues ? capacityCostOf(readings, beadRunsOf(await this.deps.listIssues())) : undefined;
     } catch {
-      return undefined;
+      learned = undefined;
     }
+    return this.deps.keptRate ? resolveCapacityCost(learned, this.deps.keptRate) : learned;
   }
 
   state(issue: Issue): WhyState {

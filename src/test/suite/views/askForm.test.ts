@@ -2,6 +2,8 @@ import * as assert from 'assert';
 import type { ResolvedBead } from '../../../views/beadMentions';
 import * as vscode from 'vscode';
 import { CreateIssueInput, Issue } from '../../../backend/types';
+import type { CapacityCost } from '../../../dispatch/capacityCost';
+import { billSection } from '../../../views/decisionHtml';
 import { SCOPE_OPTION_ADD, SCOPE_OPTION_DEFER, SCOPE_OPTION_DROP } from '../../../dispatch/conventions';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { ASK_FORM_VIEW_TYPE, AskFormPanel, ScopeAskDeps } from '../../../views/askFormPanel';
@@ -169,6 +171,25 @@ suite('scopeAsk: the Scope ask forks to the decision screen (bw-jmqz.6)', () => 
     assert.ok(html.includes(`value="${SCOPE_OPTION_DEFER}"`), 'Defer option');
     assert.ok(html.includes(`value="${SCOPE_OPTION_DROP}"`), 'Drop option');
     assert.ok(!html.includes('data-other'), 'no free-text Other field');
+  });
+
+  test('a plan bead\'s Bill shows the same share here as on the decision screen, and "calibrating" with no rate (bw-erbt)', async () => {
+    const usage = JSON.stringify({ total_cost_usd: 3.27, input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
+    const bead = fakeIssue('bw-s', { metadata: { billing_mode: 'plan', dispatch_usage: usage } });
+    const cost: CapacityCost = {
+      window: { basisCount: 4, perMillionTokens: 6, ownUse: 0, ownUseIntervals: 0 },
+      week: { basisCount: 4, perMillionTokens: 1.5, ownUse: 0, ownUseIntervals: 0 },
+    };
+    void AskFormPanel.show(scopeAsk(), scopeQuestions(), { ...scopeDeps(bead), capacityCost: async () => cost });
+    await new Promise((r) => setTimeout(r, 20));
+    const html = AskFormPanel.of(scopeAsk())!.panel.webview.html;
+    assert.ok(html.includes(billSection(bead, cost)), 'the very section the decision screen renders');
+    assert.ok(html.includes('about 3% (based on 4 beads)') && html.includes('about 12% (based on 4 beads)'), 'a stated percentage');
+    assert.ok(!html.includes('not enough readings'));
+    AskFormPanel.disposeAll();
+    void AskFormPanel.show(scopeAsk(), scopeQuestions(), scopeDeps(bead));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual((AskFormPanel.of(scopeAsk())!.panel.webview.html.match(/calibrating/g) ?? []).length, 2);
   });
 
   test('any other ask -- wrong header, or not the fixed three options -- keeps the plain form, even with deps given', async () => {

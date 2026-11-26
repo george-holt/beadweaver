@@ -256,11 +256,40 @@ suite('renderBeadPanel', () => {
     assert.ok(!bill.includes('$3.27') && !bill.includes('<th>Cost</th>') && !bill.includes('<th>Charge</th>'), 'no dollar figure in the Bill');
   });
 
-  test('a plan-only bead with too few readings says "not enough readings" instead of a share (bw-stxq.2)', () => {
+  test('a plan bead with a rate learned earlier (few beads lately) shows a percentage, not a gap (bw-erbt)', () => {
+    // What WhyHost hands over after keptRate.ts filled the period: a rate, with the basis it was learned from.
+    const kept: CapacityCost = { window: { basisCount: 6, perMillionTokens: 2, ownUse: 0, ownUseIntervals: 0 }, week: { basisCount: 6, perMillionTokens: 0.5, ownUse: 0, ownUseIntervals: 0 } };
+    const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead(), capacityCost: kept }));
+    assert.ok(bill.includes('<th>Share of the week</th><td>about 1% (based on 6 beads)</td>'), bill);
+    assert.ok(bill.includes('<th>Share of the 5-hour window</th><td>about 4% (based on 6 beads)</td>'), bill);
+  });
+
+  test('before any rate is learned both share rows read "calibrating" and the Bill never says "not enough readings" (bw-erbt)', () => {
     const few: CapacityCost = { window: { basisCount: 2, ownUse: 0, ownUseIntervals: 0 }, week: { basisCount: 2, ownUse: 0, ownUseIntervals: 0 } };
-    const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead(), capacityCost: few }));
-    assert.ok(bill.includes('<th>Share of the week</th><td>not enough readings (2 of 3 beads)</td>'), bill);
-    assert.ok(billOf(renderBeadPanel({ kind: 'bead', issue: planBead() })).includes('not enough readings'), 'no history at all');
+    for (const capacityCost of [few, undefined]) {
+      const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead(), capacityCost }));
+      assert.ok(bill.includes('<th>Share of the week</th><td>calibrating</td>'), bill);
+      assert.ok(bill.includes('<th>Share of the 5-hour window</th><td>calibrating</td>'), bill);
+      assert.ok(!bill.includes('not enough readings'), bill);
+    }
+  });
+
+  test('a finished bead keeps the share stored at handoff when the rate changes; one with none is computed from the current rate (bw-erbt)', () => {
+    const stored = JSON.stringify({ week: { share: 2, basis: 4 }, window: { share: 8, basis: 4 } });
+    const finished = planBead({ metadata: { billing_mode: 'plan', dispatch_usage: planUsage, dispatch_plan_share: stored } });
+    for (const rate of [1.5, 10]) {
+      const bill = billOf(renderBeadPanel({ kind: 'bead', issue: finished, capacityCost: planCost(rate) }));
+      assert.ok(bill.includes('<th>Share of the week</th><td>about 2% (based on 4 beads)</td>'), bill);
+      assert.ok(bill.includes('<th>Share of the 5-hour window</th><td>about 8% (based on 4 beads)</td>'), bill);
+    }
+    const older = billOf(renderBeadPanel({ kind: 'bead', issue: planBead(), capacityCost: planCost(10) }));
+    assert.ok(older.includes('<th>Share of the week</th><td>about 20% (based on 5 beads)</td>'), older);
+  });
+
+  test('an api bead shows the dollar Charge and no share rows, for the mode set on the bead (bw-erbt)', () => {
+    const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead({ metadata: { billing_mode: 'api', dispatch_usage: planUsage } }), capacityCost: planCost(1.5) }));
+    assert.ok(bill.includes('<th>Charge</th><td>$3.27</td>'), bill);
+    assert.ok(!bill.includes('Share of the') && !bill.includes('calibrating'), bill);
   });
 
   test('the list-price figure sits only in Why, labelled "at API rates, not what you pay" (bw-stxq.2)', () => {

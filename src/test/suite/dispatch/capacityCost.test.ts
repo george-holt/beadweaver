@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import type { CapacityReading } from '../../../dispatch/capacity';
-import { BeadRun, beadRunsOf, beadShareOf, beadShareText, capacityCostOf, capacityShareText, planShareRows } from '../../../dispatch/capacityCost';
+import { BeadRun, beadRunsOf, beadShareOf, beadShareText, capacityCostOf, capacityShareText, planShareOf, planShareRows, storedPlanShareOf } from '../../../dispatch/capacityCost';
 import { estimateOf } from '../../../dispatch/estimate';
 
 const WINDOW_RESET = '2026-10-20T23:00:00.000Z';
@@ -107,11 +107,36 @@ suite('capacityCost', () => {
     assert.strictEqual(beadShareText(beadShareOf(100_000, cost.week)), 'under 1% (based on 3 beads)');
     const few = capacityCostOf(READINGS, RUNS.slice(0, 2));
     assert.strictEqual(beadShareOf(1_000_000, few.window).share, undefined);
-    assert.strictEqual(beadShareText(beadShareOf(1_000_000, few.window)), 'not enough readings (2 of 3 beads)');
+    assert.strictEqual(beadShareText(beadShareOf(1_000_000, few.window)), 'calibrating');
     assert.deepStrictEqual(planShareRows(1_000_000, undefined), [
-      ['Share of the week', 'not enough readings (0 of 3 beads)'],
-      ['Share of the 5-hour window', 'not enough readings (0 of 3 beads)'],
+      ['Share of the week', 'calibrating'],
+      ['Share of the 5-hour window', 'calibrating'],
     ]);
+  });
+
+  test('a stored share is shown as stored whatever the rate is now; a period without one falls back to the current rate (bw-erbt)', () => {
+    const cost = capacityCostOf(READINGS, RUNS);
+    const stored = { week: { share: 7, basis: 9 } };
+    assert.deepStrictEqual(planShareRows(1_000_000, cost, stored), [
+      ['Share of the week', 'about 7% (based on 9 beads)'],
+      ['Share of the 5-hour window', 'about 3% (based on 3 beads)'],
+    ]);
+  });
+
+  test('planShareOf stores each period that has a rate and nothing when neither does (bw-erbt)', () => {
+    const cost = capacityCostOf(READINGS, RUNS);
+    assert.deepStrictEqual(planShareOf(2_000_000, cost), { week: { share: 1.5, basis: 3 }, window: { share: 6, basis: 3 } });
+    assert.strictEqual(planShareOf(2_000_000, capacityCostOf(READINGS, RUNS.slice(0, 2))), undefined);
+    const weekOnly = { window: capacityCostOf(READINGS, RUNS.slice(0, 2)).window, week: cost.week };
+    assert.deepStrictEqual(Object.keys(planShareOf(1_000_000, weekOnly) ?? {}), ['week']);
+  });
+
+  test('storedPlanShareOf reads the JSON and ignores absent or malformed values (bw-erbt)', () => {
+    const withMeta = (v: unknown) => ({ id: 'bw-x', metadata: { dispatch_plan_share: v } }) as unknown as Issue;
+    assert.deepStrictEqual(storedPlanShareOf(withMeta('{"week":{"share":4.2,"basis":5},"window":{"share":1,"basis":5}}')), { week: { share: 4.2, basis: 5 }, window: { share: 1, basis: 5 } });
+    assert.strictEqual(storedPlanShareOf(withMeta(undefined)), undefined);
+    assert.strictEqual(storedPlanShareOf(withMeta('{nope')), undefined);
+    assert.strictEqual(storedPlanShareOf(withMeta('{"week":{"share":"x"}}')), undefined);
   });
 
   test('capacityShareText states the share with its basis', () => {

@@ -2,7 +2,7 @@ import { Issue } from '../backend/types';
 import { mergeConfirmText } from './mergeReview';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
-import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows } from '../dispatch/capacityCost';
+import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf } from '../dispatch/capacityCost';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
@@ -304,7 +304,7 @@ export function billSection(issue: Issue, capacityCost?: CapacityCost): string {
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
     // Plan-only (bw-stxq.2): the bead's share of the capacity it used, never a dollar charge.
-    rows.push(...(isPlanOnly(issue) ? planShareRows(tokens, capacityCost) : [['Cost', usd(bill.usage.total_cost_usd)] as [string, string]]));
+    rows.push(...(isPlanOnly(issue) ? planShareRows(tokens, capacityCost, storedPlanShareOf(issue)) : [['Cost', usd(bill.usage.total_cost_usd)] as [string, string]]));
     rows.push(['Tokens', tokens.toLocaleString()]);
   }
   const body = rows.map(([label, value]) => `<span class="bill-label">${esc(label)}</span><span class="bill-value">${esc(value)}</span>`).join('');

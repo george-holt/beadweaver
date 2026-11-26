@@ -78,7 +78,7 @@ judgments and the check result).
 `stack_rank`, `rank_value`, `rank_flywheel`, `rank_size`, `judged_at`, `judged_children`, `footprint`,
 `closeout_report`, `cost_explanation` (planning and durable reports).
 
-`dispatch_usage` (the cost total and its per-model breakdown, one JSON string kept whole; see "How a journal key is written and read").
+`dispatch_usage` (the cost total and its per-model breakdown, one JSON string kept whole; see "How a journal key is written and read"), `dispatch_plan_share` (a finished plan bead's share of the week and window, one JSON string fixed at session end, bw-erbt).
 
 `gas_city_bead`, `bw_origin`, `gc.work_outcome`, `gc.session_id`, `gc.claimed_at`, `gc.routed_to` (the Gas City
 bridge; the pack owns them).

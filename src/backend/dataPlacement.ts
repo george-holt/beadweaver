@@ -100,6 +100,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   cost_explanation: bead('a durable outcome'),
   // Cost and measurements
   dispatch_usage: bead('one JSON string: the cost total and the per-model breakdown are read together, so it stays whole on the bead (bw-puau)'),
+  dispatch_plan_share: bead('one JSON string: a finished bead\'s share of the week and the 5-hour window, fixed at handoff so a later rate never rewrites it (bw-erbt)'),
   dispatch_exit_code: journal('what happened at one session end; rewritten at every end'),
   dispatch_session_log: journal('where one session end\'s output was saved; rewritten at every end'),
   first_commit_at: journal('a measurement taken once at merge'),

@@ -228,7 +228,12 @@ only when it is stuck or a decision is theirs
   spend to the recorded figure (`accumulateUsage`), so a relaunched bead shows the sum of all its sessions,
   totals and `per_model` alike. `last_session` (`{id, usage}`) remembers the share added last so recording the
   same session again replaces it rather than doubling it; a record from before this change has none and is
-  kept as it is, the first new session adding to it. `billing_mode` — how the session is billed (bw-stxq.1,
+  kept as it is, the first new session adding to it. `dispatch_plan_share` — a `plan` or `plan+extra` bead's
+  share of the capacity it used (bw-erbt): JSON `{"week": {"share": 4.2, "basis": 5}, "window": {...}}`
+  (meter points on the 0-100 scale, and how many beads the rate was learned from; a period with no rate yet
+  is absent), written beside `dispatch_usage` at session end from the learned or kept rate of that moment and
+  not rewritten by a later rate; absent on a bead finished earlier, which the Bill computes instead
+  ([dispatch-views.md](dispatch-views.md) "The Bill of a plan-only bead"). `billing_mode` — how the session is billed (bw-stxq.1,
   [billingMode.ts](../../src/dispatch/billingMode.ts)): `plan`, `plan+extra` or `api`. Stamped in the launch
   claim write (and a queued bead's start) from the environment the session is launched into
   (`ANTHROPIC_API_KEY`, `apiKeyHelper`, `CLAUDE_CODE_USE_BEDROCK`/`VERTEX`/`FOUNDRY` → `api`; the environment wins,

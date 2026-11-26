@@ -12,7 +12,8 @@ import * as fs from 'fs';
 import { Issue, IssueBackend, MessageResult } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { accumulateUsage, usageFromTranscript, type DispatchUsage } from './capacity';
-import { isDispatchLabel, isHeld, LABEL_RETRYING, LABEL_RUNNING, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_FAILURE_REASON, META_SESSION_LOG } from './conventions';
+import { isDispatchLabel, isHeld, LABEL_RETRYING, LABEL_RUNNING, LABEL_WAITING, META_BILLING_MODE, META_DISPATCH_USAGE, META_EXIT_CODE, META_FAILURE_REASON, META_PLAN_SHARE, META_SESSION_LOG } from './conventions';
+import { StoredPlanShare, totalTokens } from './capacityCost';
 import { boundReason, type EventSink } from './events';
 import { markWaiting } from './lifecycle';
 import { gitQueueGit } from './mergeGit';
@@ -47,6 +48,11 @@ export interface SessionEndChainDeps {
   hasTranscript?: TranscriptCheck;
   /** One session's spend, from its transcript (bw-zasd: injectable for tests). Absent: read `<config dir>/projects/<worktree>/<session>.jsonl`. */
   readUsage?(worktree: string, session: string): DispatchUsage | undefined;
+  /**
+   * The share of the week and of the 5-hour window a plan or plan+extra bead of `tokens` used, at the current learned
+   * or kept rate (bw-erbt); undefined when no rate has ever been learned. Stored beside `dispatch_usage`. Absent: not stored.
+   */
+  planShare?(tokens: number): Promise<StoredPlanShare | undefined>;
   /** The cockpit event log (bw-vayz.3). */
   events: EventSink;
   notify: {
@@ -300,7 +306,15 @@ export class SessionEndChain {
           if (usage) {
             // Cumulative across the bead's sessions (bw-zasd): this session's spend is added to what is recorded.
             const existing = meta[META_DISPATCH_USAGE];
-            await backend.setMetadata(i, META_DISPATCH_USAGE, JSON.stringify(accumulateUsage(typeof existing === 'string' ? existing : undefined, session, usage)));
+            const total = accumulateUsage(typeof existing === 'string' ? existing : undefined, session, usage);
+            await backend.setMetadata(i, META_DISPATCH_USAGE, JSON.stringify(total));
+            // The plan share (bw-erbt) is fixed here, at the rate of this moment, so a later rate never rewrites it.
+            if (this.deps.planShare && (meta[META_BILLING_MODE] === 'plan' || meta[META_BILLING_MODE] === 'plan+extra')) {
+              const share = await this.deps.planShare(totalTokens(total));
+              if (share) {
+                await backend.setMetadata(i, META_PLAN_SHARE, JSON.stringify(share));
+              }
+            }
           }
         };
         const { pushError, recordError, usageError } = await finishSession(

@@ -15,6 +15,7 @@ const ALLOWED: Record<string, string> = {
   'dispatch/commandShadow.ts': 'a command file, a few KB',
   'dispatch/folderTrust.ts': 'one small settings file',
   'dispatch/installCommands.ts': 'the kit\'s own command files, copied at install',
+  'dispatch/keptRate.ts': 'kept-rate.json: two numbers per period, rewritten only when a new rate is learned (bw-erbt)',
   'dispatch/sessionActivity.ts': 'the injected file-system port\'s signature, read by a per-session watcher over small status files',
   'dispatch/sessionEndChain.ts': 'a finished session\'s transcript, read once as its session ends (not on a render)',
   'dispatch/stableScripts.ts': 'the extension\'s own scripts, copied at activation',

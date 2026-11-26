@@ -2987,9 +2987,28 @@ the capacity-meters epic that models the window this section points at).
 **The Bill of a plan-only bead (bw-stxq.2).** A bead whose `billing_mode` is `plan` shows no dollar
 charge in the Bill, since the user paid none: it shows its **Share of the week** and **Share of the
 5-hour window**, its tokens at the rate `capacityCost.ts` learned from the capacity reading history
-(split by token share), each with its basis count ("about 4% (based on 5 beads)"). Below
-`MIN_CAPACITY_COST_SAMPLES` beads, or with no readings kept, the row reads "not enough readings",
-never a guessed share. The list-price figure survives only here in the Why section, as call
+(split by token share), each with its basis count ("about 4% (based on 5 beads)"). The share is a
+guide, not an account (bw-erbt): it is the bead's tokens times a rate, as a share of the period's
+maximum (meter points on the 0-100 scale).
+
+*The kept rate.* Whenever `periodCost` learns a rate from `MIN_CAPACITY_COST_SAMPLES` or more beads,
+[keptRate.ts](../../src/dispatch/keptRate.ts) keeps it, per period, in `kept-rate.json` in the
+extension's global storage beside `capacity-history.jsonl` (per VS Code profile). When the recent
+readings give no rate (a new project or machine, a quiet week, the demo workspace, which keeps no
+history) the kept one stands in, so the Bill has a figure most of the time. A newer learned rate
+always replaces it: that is how a plan or limit change is followed, with no detection of the change
+(a rate of zero, the meter not moving, is shown but never kept). A take gets its figure from a
+seeded `kept-rate.json`, not from readings.
+
+*The stored share.* At the session end that records `dispatch_usage` (`SessionEndChain.endSession`),
+a `plan` or `plan+extra` bead also gets `dispatch_plan_share`: its share of the week and of the
+5-hour window at that moment's rate. The Bill shows the stored figure; a later rate (a plan change)
+never rewrites a finished bead's. A bead finished before bw-erbt has none stored and is computed from
+the current rate when shown. The bead panel, the decision screen and the Scope ask screen show the
+same figure (the same `billSection`, with the same resolved rate).
+
+*Calibrating.* With no rate ever learned and none kept, and no stored share, each row reads
+"calibrating". "not enough readings" is not a Bill state. The list-price figure survives only here in the Why section, as call
 evidence, labelled "at API rates, not what you pay". API and plan + extra usage Bills are unchanged by
 this rule (bw-stxq.8 and bw-stxq.4 own theirs). *(Not built: weighing the share against a per-model
 weekly window when that is the tighter limit.)*

@@ -1,7 +1,8 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { logWebviewMessage } from './verbLog';
-import { IssueBackend } from '../backend/types';
+import { Issue, IssueBackend } from '../backend/types';
+import type { CapacityCost } from '../dispatch/capacityCost';
 import { customerValueFor, isScopeAskQuestion, SCOPE_ASK_OPTIONS, SCOPE_OPTION_ADD, SCOPE_OPTION_DEFER, SCOPE_OPTION_DROP } from '../dispatch/conventions';
 import { createFollowUp, FollowUpBackend } from '../dispatch/followUp';
 import { PendingAsk } from '../dispatch/permissionBroker';
@@ -23,6 +24,8 @@ type Check = (message: { type?: unknown; [k: string]: unknown }) => CheckResult 
 /** What the Scope ask screen (bw-jmqz.6) needs: the bead (and its epic) it reads, and the follow-up it may create. */
 export interface ScopeAskDeps {
   backend: Pick<IssueBackend, 'show'> & FollowUpBackend;
+  /** The rate behind a plan bead's Bill shares (WhyHost.capacityCost, bw-erbt), so this screen shows the figure the decision screen does. Absent: no rate. */
+  capacityCost?(issue: Issue): Promise<CapacityCost | undefined>;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -74,9 +77,10 @@ export class AskFormPanel {
     const issue = await deps.backend.show(ask.beadId);
     const epic = issue.parent ? await deps.backend.show(issue.parent).catch(() => undefined) : undefined;
     const customerValue = customerValueFor(issue, epic);
+    const capacityCost = await deps.capacityCost?.(issue).catch(() => undefined);
     return AskFormPanel.openFor(
       ask,
-      (nonce) => renderScopeAsk(ask, question, issue, customerValue, nonce),
+      (nonce) => renderScopeAsk(ask, question, issue, customerValue, nonce, capacityCost),
       async (m) => {
         const choice = typeof m.choice === 'string' ? m.choice : undefined;
         if (choice === SCOPE_OPTION_ADD || choice === SCOPE_OPTION_DROP) {

@@ -1,7 +1,7 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudget';
-import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows } from '../dispatch/capacityCost';
+import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf } from '../dispatch/capacityCost';
 import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { costExplanationOf, META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { MIN_PEERS, OutlierPrefs, outlierOf, PeerBaseline } from '../dispatch/estimate';
@@ -252,7 +252,7 @@ function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison, 
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
     if (isPlanOnly(issue)) {
       // Plan-only (bw-stxq.2): no dollar charge was paid; the bead's share of the capacity it used.
-      for (const [label, value] of planShareRows(tokens, capacityCost)) {
+      for (const [label, value] of planShareRows(tokens, capacityCost, storedPlanShareOf(issue))) {
         rows.push(`<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`);
       }
     } else if (issue.metadata?.[META_BILLING_MODE] === 'api') {

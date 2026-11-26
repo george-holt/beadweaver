@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue, MessageResult } from '../../../backend/types';
-import { META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from '../../../dispatch/conventions';
+import { META_DISPATCH_USAGE, META_EXIT_CODE, META_PLAN_SHARE, META_SESSION_LOG } from '../../../dispatch/conventions';
 import type { BeadEvent } from '../../../dispatch/events';
 import { SessionEndChain, SessionEndChainDeps } from '../../../dispatch/sessionEndChain';
 import type { VerifyWorkspace } from '../../../dispatch/verify';
@@ -270,6 +270,8 @@ interface RigOptions {
   transcript?: boolean;
   /** An injected per-session usage reader (bw-zasd); absent leaves the chain's transcript read. */
   readUsage?: SessionEndChainDeps['readUsage'];
+  /** An injected plan-share reader (bw-erbt). */
+  planShare?: SessionEndChainDeps['planShare'];
 }
 
 /** The chain over an in-memory bead store, with every notification, event, start and refresh recorded. */
@@ -329,6 +331,7 @@ function rig(issue: Issue, opts: RigOptions = {}) {
     log: () => undefined,
     ...(opts.transcript === undefined ? {} : { hasTranscript: () => opts.transcript as boolean }),
     ...(opts.readUsage ? { readUsage: opts.readUsage } : {}),
+    ...(opts.planShare ? { planShare: opts.planShare } : {}),
     ...(ws === 'default' ? {} : { workspaceFor: () => (ws === 'none' ? undefined : ws) }),
   };
   return { chain: new SessionEndChain(deps), store, out };
@@ -708,6 +711,58 @@ suite('SessionEndChain.endSession: exit and usage records', () => {
       assert.strictEqual(usage.total_cost_usd, 12);
       assert.strictEqual(usage.per_model['claude-old'].cost_usd, 10);
       assert.strictEqual(usage.per_model['claude-new'].cost_usd, 2);
+    });
+  });
+
+  suite('the plan share is stored beside dispatch_usage (bw-erbt)', () => {
+    const usage = { total_cost_usd: 1, input_tokens: 1_000_000, output_tokens: 500_000, cache_read_input_tokens: 400_000, cache_creation_input_tokens: 100_000, per_model: {} };
+    const share = { week: { share: 4.2, basis: 5 }, window: { share: 1, basis: 5 } };
+    const stored = (issue: Issue) => issue.metadata?.[META_PLAN_SHARE];
+
+    for (const mode of ['plan', 'plan+extra']) {
+      test(`a ${mode} bead's share, worked out from its total tokens, is written with its usage`, async () => {
+        const seen: number[] = [];
+        const issue = endedBead({ git_worktree_path: `C:/wt/share-${mode}`, billing_mode: mode });
+        const { chain, out } = rig(issue, { root: ROOT, readUsage: () => usage, planShare: async (tokens) => (seen.push(tokens), share) });
+        await chain.endSession('bw-a', {});
+        assert.deepStrictEqual(out.warnings, []);
+        assert.deepStrictEqual(seen, [2_000_000], 'all four token kinds of the cumulative usage');
+        assert.deepStrictEqual(JSON.parse(String(stored(issue))), share);
+      });
+    }
+
+    test('an api bead, or one with no mode, gets no stored share and the rate is not even asked for', async () => {
+      for (const meta of [{ billing_mode: 'api' }, {}]) {
+        let asked = 0;
+        const issue = endedBead({ git_worktree_path: 'C:/wt/share-none', ...meta });
+        const { chain } = rig(issue, { root: ROOT, readUsage: () => usage, planShare: async () => (asked++, share) });
+        await chain.endSession('bw-a', {});
+        assert.strictEqual(stored(issue), undefined);
+        assert.strictEqual(asked, 0);
+      }
+    });
+
+    test('no rate yet (nothing to store) leaves the bead without a stored share, so the Bill computes it later', async () => {
+      const issue = endedBead({ git_worktree_path: 'C:/wt/share-cal', billing_mode: 'plan' });
+      const { chain } = rig(issue, { root: ROOT, readUsage: () => usage, planShare: async () => undefined });
+      await chain.endSession('bw-a', {});
+      assert.strictEqual(stored(issue), undefined);
+      assert.ok(issue.metadata?.[META_DISPATCH_USAGE], 'the usage is still recorded');
+    });
+
+    test('a failing rate read never costs the bead its usage record: one warning, usage written', async () => {
+      const issue = endedBead({ git_worktree_path: 'C:/wt/share-fail', billing_mode: 'plan' });
+      const { chain, out } = rig(issue, {
+        root: ROOT,
+        readUsage: () => usage,
+        planShare: async () => {
+          throw new Error('history unreadable');
+        },
+      });
+      await chain.endSession('bw-a', {});
+      assert.ok(issue.metadata?.[META_DISPATCH_USAGE]);
+      assert.strictEqual(stored(issue), undefined);
+      assert.strictEqual(out.warnings.length, 1);
     });
   });
 

@@ -20,7 +20,7 @@
 import { Issue } from '../backend/types';
 import type { CapacityReading, DispatchUsage } from './capacity';
 import { billOf } from './bill';
-import { META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './conventions';
+import { META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_PLAN_SHARE } from './conventions';
 
 export type CapacityPeriod = 'window' | 'week';
 
@@ -164,21 +164,70 @@ export function beadShareOf(tokens: number, cost: PeriodCost): BeadPeriodShare {
     : { share: (cost.perMillionTokens * tokens) / 1_000_000, basisCount: cost.basisCount };
 }
 
-/** "about 4% (based on 5 beads)", "under 1% (...)", or "not enough readings (2 of 3 beads)". */
-export function beadShareText(s: BeadPeriodShare, minSamples: number = MIN_CAPACITY_COST_SAMPLES): string {
+/** "about 4% (based on 5 beads)", "under 1% (...)", or "calibrating" when no rate has ever been learned or kept (bw-erbt). */
+export function beadShareText(s: BeadPeriodShare): string {
   if (s.share === undefined) {
-    return `not enough readings (${s.basisCount} of ${minSamples} beads)`;
+    return 'calibrating';
   }
   const pct = s.share < 1 ? 'under 1%' : `about ${Math.round(s.share)}%`;
   return `${pct} (based on ${s.basisCount} bead${s.basisCount === 1 ? '' : 's'})`;
 }
 
-/** A plan-only bead's Bill rows (bw-stxq.2): its share of the week and of the 5-hour window, never a dollar charge. `cost` undefined (no readings kept) reads as not enough readings. */
-export function planShareRows(tokens: number, cost: CapacityCost | undefined): Array<[string, string]> {
+/** A bead that spends plan capacity (bw-stxq.1's `billing_mode`): `plan` or `plan+extra`. Its share is stored at handoff (bw-erbt). */
+export const usesPlanCapacity = (issue: Issue): boolean => issue.metadata?.[META_BILLING_MODE] === 'plan' || issue.metadata?.[META_BILLING_MODE] === 'plan+extra';
+
+/** The bead's share of each period, stored as `dispatch_plan_share` JSON; a period with no rate has no entry. */
+export type StoredPlanShare = Partial<Record<CapacityPeriod, { share: number; basis: number }>>;
+
+/** The share to store for a bead of `tokens`, from the resolved cost (keptRate.ts); undefined when neither period has a rate yet. */
+export function planShareOf(tokens: number, cost: CapacityCost): StoredPlanShare | undefined {
+  const stored: StoredPlanShare = {};
+  for (const p of ['week', 'window'] as const) {
+    const s = beadShareOf(tokens, cost[p]);
+    if (s.share !== undefined) {
+      stored[p] = { share: s.share, basis: s.basisCount };
+    }
+  }
+  return Object.keys(stored).length === 0 ? undefined : stored;
+}
+
+/** The stored share on a bead (`dispatch_plan_share`); undefined when absent or malformed (a bead finished before bw-erbt). */
+export function storedPlanShareOf(issue: Issue): StoredPlanShare | undefined {
+  let v: unknown = issue.metadata?.[META_PLAN_SHARE];
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  }
+  if (typeof v !== 'object' || v === null) {
+    return undefined;
+  }
+  const out: StoredPlanShare = {};
+  for (const p of ['week', 'window'] as const) {
+    const e = (v as Record<string, { share?: unknown; basis?: unknown } | undefined>)[p];
+    if (e && typeof e.share === 'number' && Number.isFinite(e.share) && typeof e.basis === 'number') {
+      out[p] = { share: e.share, basis: e.basis };
+    }
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
+/**
+ * A plan-only bead's Bill rows (bw-stxq.2, bw-erbt): its share of the week and of the 5-hour window, never a dollar
+ * charge. A stored share (set at handoff) is shown as it was, whatever the rate is now; otherwise the share is the
+ * bead's tokens at the current (learned or kept) rate, and "calibrating" while no rate has ever been learned.
+ */
+export function planShareRows(tokens: number, cost: CapacityCost | undefined, stored?: StoredPlanShare): Array<[string, string]> {
   const none: PeriodCost = { basisCount: 0, ownUse: 0, ownUseIntervals: 0 };
+  const text = (p: CapacityPeriod): string => {
+    const s = stored?.[p];
+    return beadShareText(s ? { share: s.share, basisCount: s.basis } : beadShareOf(tokens, cost?.[p] ?? none));
+  };
   return [
-    ['Share of the week', beadShareText(beadShareOf(tokens, cost?.week ?? none))],
-    ['Share of the 5-hour window', beadShareText(beadShareOf(tokens, cost?.window ?? none))],
+    ['Share of the week', text('week')],
+    ['Share of the 5-hour window', text('window')],
   ];
 }
 

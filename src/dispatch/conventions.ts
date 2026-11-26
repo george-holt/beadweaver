@@ -651,6 +651,15 @@ export const META_DISPATCH_USAGE = 'dispatch_usage';
  */
 export const META_BILLING_MODE = 'billing_mode';
 
+/**
+ * metadata key holding a plan or plan+extra bead's share of the capacity it used (bw-erbt): JSON
+ * `{"week": {"share": 4.2, "basis": 5}, "window": {...}}`, meter points (0-100 scale) and the number of beads the rate
+ * was learned from; a period with no rate yet is absent. Written at session end beside `dispatch_usage`, from the
+ * rate then (learned or kept, dispatch/keptRate.ts), and never rewritten by a later rate. Absent on a bead finished
+ * before bw-erbt, which the Bill computes from the current rate instead.
+ */
+export const META_PLAN_SHARE = 'dispatch_plan_share';
+
 /** The `main` sha a bead was `dispatch-parked` against (bw-eptd.9): main's own tests were already failing the
  * same way, so parking is this sha's doing, not the bead's. Set when `LABEL_PARKED` is added; stale once the
  * bead leaves it (readers key off the label, not this metadata's absence). */

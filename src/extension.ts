@@ -46,7 +46,8 @@ import { peerBaselineOf } from './dispatch/estimate';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
-import { beadRunsOf, capacityCostOf, typicalBeadCostUsd } from './dispatch/capacityCost';
+import { beadRunsOf, CapacityCost, capacityCostOf, isPlanOnly, planShareOf, typicalBeadCostUsd } from './dispatch/capacityCost';
+import { fileKeptRateStore, KEPT_RATE_FILE, resolveCapacityCost } from './dispatch/keptRate';
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
@@ -612,6 +613,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     message: (id, text) => terminals.message(id, text),
     openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
     hasTranscript: transcriptOnDisk(),
+    // bw-erbt: a plan bead's share of the week and window, fixed when its spend is recorded.
+    planShare: async (tokens) => planShareOf(tokens, await planCapacityCost()),
     events,
     notify: {
       info: (m) => void vscode.window.showInformationMessage(m),
@@ -733,7 +736,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // real backend is available to read the bead and create its follow-up; otherwise it keeps the plain form.
     questionForm: (ask, questions) => {
       const backend = getRealBackend();
-      return AskFormPanel.show(ask, questions, backend ? { backend } : undefined, (id) => resolveBead(store, id));
+      return AskFormPanel.show(ask, questions, backend ? { backend, capacityCost: (issue) => (isPlanOnly(issue) ? planCapacityCost() : Promise.resolve(undefined)) } : undefined, (id) => resolveBead(store, id));
     },
     // bw-wubr: a permission ask's choices and session prefixes in the same tab, not a pick list and an input box.
     permissionForm: (ask, offer) => AskFormPanel.showPermission(ask, offer),
@@ -984,6 +987,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const capacityHistory = capacityHistoryFor(capacity, () =>
     new CapacityHistory(nodeCapacityHistoryFile(path.join(context.globalStorageUri.fsPath, CAPACITY_HISTORY_FILE)), undefined, (message) => output.appendLine(message)),
   );
+  // The last learned capacity rate (bw-erbt), beside the history. Unlike the history it is read in a demo too, so a take gets its figure from a seeded kept rate.
+  const keptRateStore = fileKeptRateStore(path.join(context.globalStorageUri.fsPath, KEPT_RATE_FILE));
+  /** The week's and window's rate now: learned from the readings when they give one (and kept), else the kept one. */
+  const planCapacityCost = async (): Promise<CapacityCost> => {
+    let learned: CapacityCost | undefined;
+    try {
+      const readings = capacityHistory?.readings();
+      learned = readings ? capacityCostOf(readings, beadRunsOf(await requireRealBackend().list())) : undefined;
+    } catch {
+      learned = undefined;
+    }
+    return resolveCapacityCost(learned, keptRateStore);
+  };
   const capacityStore = new CapacityStore(capacity.source, capacityHistory, () => (claudeNotFound ? 'claude-not-found' : undefined));
   // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
   const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
@@ -1627,6 +1643,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     mtime: (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0,
   };
   const whyDeps: WhyDeps = {
+    keptRate: keptRateStore,
     readings: () => capacityHistory?.readings(),
     listIssues: () => requireRealBackend().list(),
     reads: (issue) => whyReadsOf(issue, claudeConfigDir(), beadsFolder()?.uri.fsPath, transcriptFs, (text) => readCostTimeline(text)),

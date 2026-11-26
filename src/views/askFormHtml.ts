@@ -1,4 +1,5 @@
 import { Issue } from '../backend/types';
+import type { CapacityCost } from '../dispatch/capacityCost';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { billSection, customerValueSection } from './decisionHtml';
 import { AskQuestion, PermissionOffer } from './askPrompt';
@@ -126,7 +127,7 @@ const SCOPE_SCRIPT = `
  * that class re-derives its state from the bead's dispatch label on every change event, which has no "mid-work ask
  * pending" state to key off of).
  */
-export function renderScopeAsk(ask: PendingAsk, question: AskQuestion, issue: Issue, customerValue: string | undefined, nonce: string): string {
+export function renderScopeAsk(ask: PendingAsk, question: AskQuestion, issue: Issue, customerValue: string | undefined, nonce: string, capacityCost?: CapacityCost): string {
   const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';`;
   const options = question.options
     .map(
@@ -144,7 +145,7 @@ export function renderScopeAsk(ask: PendingAsk, question: AskQuestion, issue: Is
 <h1>${esc(ask.beadId)} found more scope</h1>
 <p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the question stays under Needs the user.</p>
 ${customerValueSection(customerValue)}
-${billSection(issue)}
+${billSection(issue, capacityCost)}
 <form id="form">
 <fieldset><legend>${esc(question.question)}</legend>${options}</fieldset>
 <div id="error" role="alert"></div>
