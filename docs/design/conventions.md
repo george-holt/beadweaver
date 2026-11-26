@@ -592,6 +592,16 @@ and counts toward the bead. `estimateOf(issues, readings)` carries it as `capaci
 history; `capacityShareText` states it ("a typical bead uses about 4% of a window (based on 5
 beads)"). The capacity gate (bw-yjdk.4, below) reads it; bw-hjrn.13 is its other consumer.
 
+**Extra usage: a second ask at the limit itself (bw-stxq.5).** When the plan's `extra_usage.is_enabled`
+is true and starting one more bead would cross 100% of a period (used + typical share over it, or already
+at it, or with no cost basis the projection alone reaching it), `decideGate` raises a separate ask after
+the reserve one: "would go past the <period> limit into extra usage ... about $X for the first bead"
+(the part of the bead's share over 100%, times the median `total_cost_usd` of beads with usage,
+`typicalBeadCostUsd`; "not known yet" below three such beads). Its answer key is
+`extra-<period>:<resetISO>`, so it is asked once per period and expires at that reset like the reserve
+answer. No answer means the bead stays queued with the same `window:`/`week:` wait reason. Extra
+usage off or absent: no such ask.
+
 **The capacity gate: the queue asks before it would run out (bw-yjdk.4).** Before the wait queue starts
 a queued bead, `decideGate` (`src/dispatch/capacityGate.ts`, pure) checks each period's outlook plus
 the bead's typical share: if starting one more would push a period past `100 - reserve` before it

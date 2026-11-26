@@ -243,8 +243,9 @@ class FakeGate implements WaitQueueGate {
     const window = { utilization: this.used, resetsAt: new Date(NOW + WINDOW_DURATION_MS / 2).toISOString() };
     const reading: CapacityReading = { window, week: undefined, observedAt: new Date(NOW).toISOString(), sessionId: 'probe' };
     const cost: CapacityCost = { window: this.share === undefined ? noBasis : { ...noBasis, basisCount: 5, typicalShare: this.share }, week: noBasis };
-    return { outlook: capacityOutlook(reading, RESERVE, this.now), cost, now: this.now, answers: this.answers };
+    return { outlook: capacityOutlook(reading, RESERVE, this.now), cost, now: this.now, answers: this.answers, ...(this.extra ? { extra: this.extra } : {}) };
   }
+  extra: { enabled: boolean; typicalBeadCost?: number; currency?: string } | undefined;
   async hold(id: string, reason: string) {
     this.holds.push({ id, reason });
   }
@@ -259,6 +260,45 @@ class FakeGate implements WaitQueueGate {
   }
 }
 const resetISO = new Date(NOW + WINDOW_DURATION_MS / 2).toISOString();
+
+suite('WaitQueue extra-usage gate (bw-stxq.5)', () => {
+  const two = () => [queued('bw-a', '2026-01-01T00:00:00Z'), queued('bw-b', '2026-01-02T00:00:00Z')];
+  const reserveKey = gateKey('window', Date.parse(resetISO));
+
+  test('AC2: with no answer to the extra-usage ask, nothing starts and every bead stays queued with the window: reason', async () => {
+    const beads = two();
+    const launcher = new FakeLauncher(beads);
+    const gate = new FakeGate(30, 80); // 30 + 80 crosses 100
+    gate.extra = { enabled: true, typicalBeadCost: 4, currency: 'USD' };
+    gate.answers[reserveKey] = { choice: 'continue' }; // the reserve is answered; only extra usage is left to ask
+    const outcomes = await new WaitQueue({ launcher, maxSessions: () => 5, gate }).process(beads);
+    assert.deepStrictEqual(launcher.started, []);
+    assert.strictEqual(gate.asks.length, 1, 'one ask, not one per bead');
+    assert.match(gate.asks[0].text, /extra usage/);
+    assert.strictEqual(gate.asks[0].key, `extra-${reserveKey}`);
+    assert.deepStrictEqual(gate.holds, [
+      { id: 'bw-a', reason: `window:${resetISO}` },
+      { id: 'bw-b', reason: `window:${resetISO}` },
+    ]);
+    assert.deepStrictEqual(outcomes.map((o) => o.kind), ['asked', 'held', 'held']);
+  });
+
+  test('answered Continue: the beads start; with extra usage off the reserve answer alone is enough', async () => {
+    const beads = two();
+    const gate = new FakeGate(30, 80);
+    gate.extra = { enabled: true, typicalBeadCost: 4 };
+    gate.answers[reserveKey] = { choice: 'continue' };
+    gate.answers[`extra-${reserveKey}`] = { choice: 'continue' };
+    const answered = await new WaitQueue({ launcher: new FakeLauncher(beads), maxSessions: () => 5, gate }).process(beads);
+    assert.deepStrictEqual(answered.map((o) => o.kind), ['started', 'started']);
+
+    const off = new FakeGate(30, 80);
+    off.answers[reserveKey] = { choice: 'continue' };
+    const offBeads = two();
+    const outcomes = await new WaitQueue({ launcher: new FakeLauncher(offBeads), maxSessions: () => 5, gate: off }).process(offBeads);
+    assert.deepStrictEqual(outcomes.map((o) => o.kind), ['started', 'started']);
+  });
+});
 
 suite('WaitQueue capacity gate (bw-yjdk.4)', () => {
   const two = () => [queued('bw-a', '2026-01-01T00:00:00Z'), queued('bw-b', '2026-01-02T00:00:00Z')];

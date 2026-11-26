@@ -44,7 +44,7 @@ import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
-import { beadRunsOf, capacityCostOf } from './dispatch/capacityCost';
+import { beadRunsOf, capacityCostOf, typicalBeadCostUsd } from './dispatch/capacityCost';
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
@@ -1502,6 +1502,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           ...(readings ? { cost: capacityCostOf(readings, beadRunsOf(issues)) } : {}),
           now,
           answers: capacityGateAnswers(now),
+          // bw-stxq.5: with extra usage on, a start past the limit bills beyond the plan; the ask names the estimate.
+          ...(reading.extraUsage?.isEnabled
+            ? { extra: { enabled: true, typicalBeadCost: typicalBeadCostUsd(issues), currency: 'USD' } }
+            : {}),
         };
       },
       hold: (id, reason) => requireRealBackend().setMetadata(id, META_DISPATCH_WAIT_REASON, reason),

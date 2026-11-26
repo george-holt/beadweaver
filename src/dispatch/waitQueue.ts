@@ -75,7 +75,7 @@ export interface WaitQueueOverlap {
 /** What the wait queue needs to gate on capacity; extension.ts supplies the reading, cost and persisted answers. */
 export interface WaitQueueGate {
   /** Read fresh each pass; undefined (no reading yet) means nothing to gate on. */
-  input(issues: readonly Issue[]): Pick<GateInput, 'outlook' | 'cost' | 'now' | 'answers'> | undefined;
+  input(issues: readonly Issue[]): Pick<GateInput, 'outlook' | 'cost' | 'now' | 'answers' | 'extra'> | undefined;
   /** Record the wait reason on a bead the gate holds (`window:<resetISO>` / `week:<resetISO>`). */
   hold(id: string, reason: string): Promise<void>;
   /** The pass would go over and nobody has answered: raise exactly one ask (replaces any earlier one for the same key). */

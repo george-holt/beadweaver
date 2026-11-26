@@ -106,3 +106,56 @@ suite('capacityGate (bw-yjdk.4)', () => {
     assert.strictEqual(d.kind === 'ask' && d.ask.period, 'week');
   });
 });
+
+suite('capacityGate: extra usage (bw-stxq.5)', () => {
+  const EXTRA = { enabled: true, typicalBeadCost: 4, currency: 'USD' };
+  /** A window half through at 30% used; the reserve ask for it is already answered Continue, so only the extra-usage ask is left. */
+  const extraGate = (share: number | undefined, extra: typeof EXTRA | undefined, answers: Record<string, GateAnswer> = {}) =>
+    decideGate({
+      outlook: capacityOutlook(reading({ window: period(30, 0.5, WINDOW_DURATION_MS) }), RESERVE, NOW),
+      cost: costOf(share),
+      now: NOW,
+      answers: { [windowKey()]: { choice: 'continue' }, ...answers },
+      waiting: 2,
+      ...(extra ? { extra } : {}),
+    });
+  const extraKey = () => `extra-${windowKey()}`;
+
+  test('AC1: crossing the limit with extra usage on asks, naming the estimated extra cost, once per period', () => {
+    const d = extraGate(80, EXTRA); // 30 + 80 = 110: a tenth of the bead (10 of 80 points) is extra, 1/8 of $4.00
+    assert.strictEqual(d.kind, 'ask');
+    if (d.kind === 'ask') {
+      assert.strictEqual(d.ask.key, extraKey());
+      assert.strictEqual(d.ask.period, 'window');
+      assert.match(d.ask.text, /extra usage/i);
+      assert.match(d.ask.text, /about \$0\.50/);
+    }
+    // Answered for this period: it does not ask again.
+    assert.deepStrictEqual(extraGate(80, EXTRA, { [extraKey()]: { choice: 'continue' } }), { kind: 'start' });
+  });
+
+  test('AC1: the answer lasts until the period resets: a new reset time asks again', () => {
+    const lastPeriod = `extra-${gateKey('window', NOW - 1000)}`;
+    assert.strictEqual(extraGate(80, EXTRA, { [lastPeriod]: { choice: 'continue' } }).kind, 'ask');
+  });
+
+  test('extra usage off, or not crossing the limit: no extra-usage ask', () => {
+    assert.deepStrictEqual(extraGate(80, undefined), { kind: 'start' });
+    assert.deepStrictEqual(extraGate(80, { ...EXTRA, enabled: false }), { kind: 'start' });
+    assert.deepStrictEqual(extraGate(60, EXTRA), { kind: 'start' }); // 90: past the reserve, not past the limit
+  });
+
+  test('a bead with no cost basis or no typical dollar cost still asks, and says the cost is not known', () => {
+    const noDollars = extraGate(80, { ...EXTRA, typicalBeadCost: undefined as never });
+    assert.strictEqual(noDollars.kind, 'ask');
+    if (noDollars.kind === 'ask') {
+      assert.match(noDollars.ask.text, /cost is not known/);
+    }
+  });
+
+  test('Hold until reset holds with the period reset as the wait reason; Continue just this one starts and spends', () => {
+    assert.deepStrictEqual(extraGate(80, EXTRA, { [extraKey()]: { choice: 'hold' } }), { kind: 'hold', reason: `window:${windowKey().slice('window:'.length)}` });
+    assert.deepStrictEqual(extraGate(80, EXTRA, { [extraKey()]: { choice: 'continue-one' } }), { kind: 'start', spend: extraKey() });
+    assert.strictEqual(extraGate(80, EXTRA, { [extraKey()]: { choice: 'continue-one', spent: true } }).kind, 'ask');
+  });
+});

@@ -54,6 +54,15 @@ export function beadRunsOf(issues: readonly Issue[]): BeadRun[] {
   return runs;
 }
 
+/** What a typical bead cost in dollars (bw-stxq.5): the median `total_cost_usd` of the beads that have a `dispatch_usage`; undefined below the minimum sample count. */
+export function typicalBeadCostUsd(issues: readonly Issue[], minSamples: number = MIN_CAPACITY_COST_SAMPLES): number | undefined {
+  const costs = issues.flatMap((i) => {
+    const usd = billOf(i).usage?.total_cost_usd;
+    return usd !== undefined && usd > 0 ? [usd] : [];
+  });
+  return costs.length < minSamples ? undefined : median(costs);
+}
+
 export interface PeriodCost {
   /** How many beads the share below was learned from. */
   basisCount: number;

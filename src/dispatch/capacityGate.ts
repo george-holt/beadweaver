@@ -56,6 +56,8 @@ export interface GateInput {
   waiting: number;
   /** Beads this pass already started: the reading is older than they are, so they count against it. */
   startedThisPass?: number;
+  /** Extra usage (bw-stxq.5): enabled on the plan, and what a typical bead costs in money. Absent or disabled: no extra-usage ask. */
+  extra?: { enabled: boolean; /** Major units of `currency`. */ typicalBeadCost?: number; currency?: string };
 }
 
 const NAMES: Record<CapacityPeriod, string> = { window: 'window', week: 'week' };
@@ -80,6 +82,52 @@ function overBy(p: PeriodOutlook, share: number | undefined, now: number, starte
     return 'projection';
   }
   return undefined;
+}
+
+/** The answer key of the extra-usage ask (bw-stxq.5): the same period and reset as `gateKey`, so it expires at the same moment. */
+export function extraGateKey(period: CapacityPeriod, resetsAtMs: number): string {
+  return `extra-${gateKey(period, resetsAtMs)}`;
+}
+
+/**
+ * Would starting one more bead cross this period's limit itself (100%, not the reserve)? `fraction` is how much of that
+ * bead would be extra usage (0-1), undefined when the projection alone says so and the bead's share is not known.
+ */
+function extraCrossing(p: PeriodOutlook, share: number | undefined, now: number, startedThisPass: number): { fraction?: number } | undefined {
+  if (p.resetsAt <= now) {
+    return undefined;
+  }
+  const used = p.used + startedThisPass * (share ?? 0);
+  if (used >= 100) {
+    return { fraction: 1 };
+  }
+  if (share !== undefined && share > 0 && used + share > 100) {
+    return { fraction: Math.min(1, (used + share - 100) / share) };
+  }
+  return share === undefined && p.runsOutAt !== undefined ? {} : undefined;
+}
+
+function moneyText(amount: number, currency: string | undefined): string {
+  const fixed = amount.toFixed(2);
+  return currency === undefined || currency === 'USD' ? `$${fixed}` : `${fixed} ${currency}`;
+}
+
+function extraAskFor(period: CapacityPeriod, p: PeriodOutlook, fraction: number | undefined, input: GateInput): CapacityAsk {
+  const n = Math.max(1, input.waiting);
+  const next = n === 1 ? 'the next bead' : `the next ${n}`;
+  const typical = input.extra?.typicalBeadCost;
+  const known = fraction !== undefined && typical !== undefined;
+  const estimate = known
+    ? `The estimated extra cost is about ${moneyText(fraction * typical, input.extra?.currency)} for the first bead.`
+    : 'What it would cost is not known yet: the cost is not known until beads have run on this plan.';
+  return {
+    period,
+    key: extraGateKey(period, p.resetsAt),
+    resetISO: new Date(p.resetsAt).toISOString(),
+    waiting: n,
+    costUnknown: !known,
+    text: `Starting ${next} would go past the ${NAMES[period]} limit into extra usage, which bills beyond the plan. ${estimate} Continue / Continue just this one / Hold until reset`,
+  };
 }
 
 function askFor(period: CapacityPeriod, p: PeriodOutlook, over: 'already' | 'cost' | 'projection', input: GateInput, costUnknown: boolean): CapacityAsk {
@@ -116,28 +164,39 @@ export function decideGate(input: GateInput): GateDecision {
   ];
   let holdReason: string | undefined;
   let spend: string | undefined;
+  /** Apply the answer under `key` (if any) to this ask: the ask to raise, or nothing (a hold or spend is recorded). */
+  const settle = (period: CapacityPeriod, p: PeriodOutlook, key: string, ask: () => CapacityAsk): CapacityAsk | undefined => {
+    const answer = input.answers[key];
+    // An exhausted "just this one" asks again rather than holding silently (it is the answer that ran out, not a no).
+    if (!answer || (answer.choice === 'continue-one' && answer.spent)) {
+      return ask();
+    }
+    if (answer.choice === 'hold') {
+      holdReason ??= waitReasonBudget(period, new Date(p.resetsAt).toISOString());
+    } else if (answer.choice === 'continue-one') {
+      spend ??= key;
+    }
+    return undefined;
+  };
   for (const [period, p] of periods) {
     if (!p) {
       continue;
     }
     const share = input.cost?.[period].typicalShare;
     const over = overBy(p, share, input.now, started);
-    if (!over) {
-      continue;
-    }
-    const key = gateKey(period, p.resetsAt);
-    const answer = input.answers[key];
-    if (!answer) {
-      return { kind: 'ask', ask: askFor(period, p, over, input, share === undefined) };
-    }
-    if (answer.choice === 'hold' || (answer.choice === 'continue-one' && answer.spent)) {
-      // An exhausted "just this one" asks again rather than holding silently (it is the answer that ran out, not a no).
-      if (answer.choice === 'continue-one') {
-        return { kind: 'ask', ask: askFor(period, p, over, input, share === undefined) };
+    if (over) {
+      const ask = settle(period, p, gateKey(period, p.resetsAt), () => askFor(period, p, over, input, share === undefined));
+      if (ask) {
+        return { kind: 'ask', ask };
       }
-      holdReason ??= waitReasonBudget(period, key.slice(period.length + 1));
-    } else if (answer.choice === 'continue-one') {
-      spend = key;
+    }
+    // bw-stxq.5: crossing the limit itself, with extra usage on, is the moment a start begins costing new money.
+    const extra = input.extra?.enabled ? extraCrossing(p, share, input.now, started) : undefined;
+    if (extra) {
+      const ask = settle(period, p, extraGateKey(period, p.resetsAt), () => extraAskFor(period, p, extra.fraction, input));
+      if (ask) {
+        return { kind: 'ask', ask };
+      }
     }
   }
   if (holdReason !== undefined) {
