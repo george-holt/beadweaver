@@ -35,6 +35,8 @@ export interface DemoCapacityStep {
   atSeconds: number;
   window: DemoCapacityWindow | undefined;
   week: DemoCapacityWindow | undefined;
+  /** Whether extra usage is switched on, as the probe's `extra_usage.is_enabled` says it; undefined is a reading that does not carry the field (bw-qwwa). */
+  extraUsageEnabled?: boolean;
 }
 
 function toDemoWindow(raw: unknown, where: string): DemoCapacityWindow | undefined {
@@ -60,12 +62,21 @@ export function parseDemoCapacity(text: string): DemoCapacityStep[] {
   }
   return raws
     .map((raw, n): DemoCapacityStep => {
-      const s = raw as { atSeconds?: unknown; window?: unknown; week?: unknown };
+      const s = raw as { atSeconds?: unknown; window?: unknown; week?: unknown; extraUsage?: unknown };
       const where = doc.steps === undefined ? 'the reading' : `step ${n + 1}`;
       if (s.atSeconds !== undefined && (typeof s.atSeconds !== 'number' || s.atSeconds < 0)) {
         throw new Error(`${where}: "atSeconds" must be a non-negative number`);
       }
-      return { atSeconds: (s.atSeconds as number | undefined) ?? 0, window: toDemoWindow(s.window, `${where}: "window"`), week: toDemoWindow(s.week, `${where}: "week"`) };
+      const enabled = (s.extraUsage as { isEnabled?: unknown } | undefined | null)?.isEnabled;
+      if (s.extraUsage !== undefined && s.extraUsage !== null && typeof enabled !== 'boolean') {
+        throw new Error(`${where}: "extraUsage" needs a boolean "isEnabled"`);
+      }
+      return {
+        atSeconds: (s.atSeconds as number | undefined) ?? 0,
+        window: toDemoWindow(s.window, `${where}: "window"`),
+        week: toDemoWindow(s.week, `${where}: "week"`),
+        ...(typeof enabled === 'boolean' ? { extraUsageEnabled: enabled } : {}),
+      };
     })
     .sort((a, b) => a.atSeconds - b.atSeconds);
 }
@@ -79,7 +90,13 @@ export function demoCapacitySource(steps: readonly DemoCapacityStep[], now: () =
     const t = now();
     const elapsedS = (t.getTime() - start) / 1000;
     const step = [...steps].reverse().find((s) => s.atSeconds <= elapsedS) ?? steps[0];
-    return { window: at(step.window), week: at(step.week), observedAt: t.toISOString(), sessionId: 'demo' };
+    return {
+      window: at(step.window),
+      week: at(step.week),
+      observedAt: t.toISOString(),
+      sessionId: 'demo',
+      ...(step.extraUsageEnabled === undefined ? {} : { extraUsage: { isEnabled: step.extraUsageEnabled, monthlyLimit: undefined, usedCredits: undefined, utilization: undefined, currency: undefined } }),
+    };
   };
 }
 

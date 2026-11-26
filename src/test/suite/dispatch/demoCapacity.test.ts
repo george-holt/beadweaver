@@ -125,6 +125,19 @@ suite('capacitySourceFromEnv: a set reading replaces the probe (bw-tgnf AC2, AC5
     assert.strictEqual(buildCapacityMeters(store.latest(), START.getTime())[0].usedLabel, 'No reading');
   });
 
+  test('"extraUsage": {"isEnabled": false} reaches the reading, so billing classifies as plan and not plan+extra; absent it carries no field (bw-qwwa)', async () => {
+    const read = async (doc: object): Promise<CapacityReading> => {
+      const store = new CapacityStore(demoCapacitySource(parseDemoCapacity(JSON.stringify(doc)), () => START));
+      await store.refresh();
+      return store.latest()!;
+    };
+    const week = { utilization: 10, resetsInMinutes: 60 };
+    assert.strictEqual((await read({ week, extraUsage: { isEnabled: false } })).extraUsage?.isEnabled, false);
+    assert.strictEqual((await read({ week, extraUsage: { isEnabled: true } })).extraUsage?.isEnabled, true);
+    assert.strictEqual((await read({ week })).extraUsage, undefined);
+    assert.throws(() => parseDemoCapacity(JSON.stringify({ week, extraUsage: { isEnabled: 'no' } })), /extraUsage/);
+  });
+
   test('an unreadable or malformed override never falls back to the live probe: it warns and shows no reading', async () => {
     for (const read of [() => { throw new Error('ENOENT'); }, () => '{not json', () => JSON.stringify({ window: { utilization: 'lots', resetsInMinutes: 5 } })]) {
       const live = countingLive(LIVE);

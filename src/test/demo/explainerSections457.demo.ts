@@ -28,7 +28,7 @@
  *   Steering    the README bead Ready to merge on "nobody takes its word"; its verify log on "Beadweaver rebuilds"; its
  *               bead panel's acceptance criteria evidence lit on "evidence for every criterion", its Verify record
  *               (integrity, 5 of 5) on "tick its own boxes". Merge... opens its decision screen: the Customer value lit
- *               on "Then it tells you", the Bill (non-zero) on "what the work cost", the buttons on "judge for
+ *               on "Then it tells you", the Bill (the shares of the week and of the 5-hour window) on "what the work cost", the buttons on "judge for
  *               yourself", Reject with reason... on "send it back"; Merge on "You're steering"; "queued for merge".
  *   close       the Dispatch panel once the merge lands, closed with a merged_commit: the README bead under Active
  *               Beads > Done, the farewell bead Working, .2 Blocked behind it.
@@ -162,7 +162,7 @@ const parsed = (v: unknown): Record<string, unknown> => (typeof v === 'string' ?
 suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, the verify log, the decision screen, Merge, the close (bw-zdzd.5, bw-zdzd.9)', function () {
   this.timeout(15 * 60_000);
 
-  test('three beads Working, a question answered, a verify of 5 of 5, a non-zero Bill, the merge closed with its commit', async () => {
+  test('three beads Working, a question answered, a verify of 5 of 5, a plan Bill of two shares, the merge closed with its commit', async () => {
     assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && THIRD && README && ANSWER && ANSWER_KEY && HOLDS.sling && HOLDS.parallel && HOLDS.aware, 'run through scripts/demo/explainer/run.js --section 4,5,7');
     if (process.env.BW_EXPLAINER_FORCE_FAIL === '1') {
       // bw-ybjy: a take forced to fail at its first pane wait, to show its folder holds the failure and the pane it read.
@@ -539,8 +539,13 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // Its own heading, the epic description's "Customer value:" paragraph under it.
     assert.match(screen, /Customer value\s+someone at a terminal is greeted/, `the decision screen shows the epic's Customer value:\n${screen}`);
     assert.match(screen, /\(5 of 5\)/, `the decision screen's Checks read 5 of 5:\n${screen}`);
-    const cost = /Cost\s*\$(\d+\.\d\d)/.exec(screen);
-    assert.ok(cost && Number(cost[1]) > 0, `the Bill's total is non-zero:\n${screen}`);
+    // The film shows the plan-only Bill (bw-qwwa): the share of the week and of the 5-hour window, each a percentage, no dollars.
+    // The take sets plan billing and a kept rate itself (sections457.js planBillingEnv, seedKeptRate), so these are the rows.
+    const billText = await inWebview<string>(decisionScreen, `document.querySelector('.bill')?.innerText ?? ''`);
+    const weekShare = /Share of the week\s*(about \d+%|under 1%)/.exec(billText);
+    const windowShare = /Share of the 5-hour window\s*(about \d+%|under 1%)/.exec(billText);
+    assert.ok(weekShare && windowShare, `the Bill shows the share of the week and of the 5-hour window as percentages:\n${billText}`);
+    assert.ok(!/\$/.test(billText), `no dollar figure in the Bill:\n${billText}`);
     const criteria = screen.slice(screen.indexOf('Acceptance criteria'));
     // Piece 1 (Say hello) has the one criterion, no [review]: that one is piece 4's, which waits on pieces 2 and 3.
     assert.ok(/#1\s/.test(criteria) && !/\[review\]/.test(criteria), `the decision screen lists the criterion of ${MERGE}:\n${criteria}`);
@@ -549,7 +554,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     const buttons = (await inWebview<string[]>(decisionScreen, `[...document.querySelectorAll('button[id^=btn-]')].map((b) => b.textContent.trim())`)).slice(-2);
     assert.deepStrictEqual(buttons, DECISION_BUTTONS, 'the decision screen offers Merge and Reject with reason...');
     evidence.decisionScreen = screen;
-    evidence.billCost = `$${cost[1]}`;
+    evidence.billShare = { week: weekShare[1], window: windowShare[1], text: billText };
     evidence.decisionButtons = buttons;
     // Each part of the screen lit as the narration names it: what was assembled, the cost, the question, the way back.
     const light = (element: string): Promise<boolean> => inWebview<boolean>(decisionScreen, `(() => { const e = ${element}; return e ? ${HIGHLIGHT}(e) : false; })()`);
@@ -557,6 +562,9 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     assert.ok(await light(`[...document.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Customer value')?.nextElementSibling`), 'the Customer value to light');
     await b.cue('cost');
     assert.ok(await light(`document.querySelector('.bill')`), 'the Bill to light');
+    await inWebview<boolean>(decisionScreen, `(() => { document.querySelector('.bill').scrollIntoView({ block: 'center' }); return true; })()`);
+    await sleep(400);
+    await screenshot(path.join(OUT, 'decision-bill.png')); // bw-qwwa: the Bill the film shows, kept with the bead
     await b.cue('asks');
     assert.ok(await light(`document.getElementById('btn-merge').parentElement`), 'the decision buttons to light');
     await b.cue('back');

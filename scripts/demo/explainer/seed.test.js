@@ -15,7 +15,8 @@ const { execFileSync } = require('node:child_process');
 
 const { BD } = require('../../seed-bw-demo.js');
 const { tempWorkspace } = require('../../temp-workspace.js');
-const { createExplainerWorkspace, writeExplainerProfile, readGlobalState, POLICY_ACK_KEY, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, LANDED_BEAD, SEEDED_USAGE } = require('./seed.js');
+const { createExplainerWorkspace, writeExplainerProfile, readGlobalState, POLICY_ACK_KEY, EPIC_ID, MERGE_BEAD, ASK_BEAD, README_BEAD, LANDED_BEAD, SEEDED_USAGE, BILLING_MODE } = require('./seed.js');
+const { KEPT_RATE } = require('./sections457.js');
 
 const bdJson = (cwd, ...args) => JSON.parse(execFileSync(BD, [...args, '--json'], { cwd, encoding: 'utf8' }));
 
@@ -97,17 +98,23 @@ test('the explainer profile caps sessions at 3 (one per root of the plan: Sling 
   assert.strictEqual(readGlobalState(profile)[POLICY_ACK_KEY], true);
 });
 
-test('the decision screen for the bead the film merges shows a non-zero token and dollar total in its Bill', () => {
+test('the bead the film merges is plan-billed, and its Bill is the plan-only rows: two shares at the seeded kept rate, the tokens, no dollar Cost (bw-qwwa)', () => {
   const { billSection } = loadDecisionHtml();
   // The decision screen's Issue is bd show's JSON through bdBackend.ts toIssue, which passes metadata and notes --
   // all the Bill reads (src/dispatch/bill.ts billOf) -- through unchanged.
   const issue = bdJson(ws.path, 'show', MERGE_BEAD)[0];
-  const html = billSection(issue);
+  assert.strictEqual(issue.metadata.billing_mode, BILLING_MODE, 'the bead has a billing mode');
+  assert.strictEqual(BILLING_MODE, 'plan', 'the film shows the plan-only Bill');
+  // The cost the take's kept rate resolves to (keptRate.ts resolveCapacityCost with no learned rate): the seeded rate per period.
+  const cost = Object.fromEntries(['week', 'window'].map((p) => [p, { basisCount: KEPT_RATE[p].basisCount, ownUse: 0, ownUseIntervals: 0, perMillionTokens: KEPT_RATE[p].perMillionTokens }]));
+  const html = billSection(issue, cost);
 
-  const cost = /<span class="bill-label">Cost<\/span><span class="bill-value">\$([\d.]+)<\/span>/.exec(html);
-  const tokens = /<span class="bill-label">Tokens<\/span><span class="bill-value">([\d,]+)<\/span>/.exec(html);
-  assert.ok(cost && tokens, `the Bill has Cost and Tokens rows: ${html}`);
-  assert.ok(Number(cost[1]) > 0, `dollars ${cost[1]}`);
-  assert.ok(Number(tokens[1].replace(/,/g, '')) > 0, `tokens ${tokens[1]}`);
-  assert.strictEqual(cost[1], SEEDED_USAGE.total_cost_usd.toFixed(2), 'the dollars are the seeded ones');
+  const rows = [...html.matchAll(/<span class="bill-label">([^<]*)<\/span><span class="bill-value">([^<]*)<\/span>/g)].map((m) => [m[1], m[2]]);
+  const tokens = SEEDED_USAGE.input_tokens + SEEDED_USAGE.output_tokens + SEEDED_USAGE.cache_read_input_tokens + SEEDED_USAGE.cache_creation_input_tokens;
+  assert.deepStrictEqual(rows.filter(([label]) => /^(Share|Cost|Tokens)/.test(label)), [
+    ['Share of the week', 'about 4% (based on 5 beads)'],
+    ['Share of the 5-hour window', 'about 6% (based on 5 beads)'],
+    ['Tokens', tokens.toLocaleString()],
+  ]);
+  assert.ok(tokens > 0 && !/\$/.test(html), `no dollar figure in the Bill: ${html}`);
 });

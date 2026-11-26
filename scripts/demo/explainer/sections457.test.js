@@ -265,3 +265,45 @@ test('the trust beat films the Gates page: a team policy with a lock is committe
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// bw-qwwa AC1: the take sets plan billing and a kept rate itself, whatever account records it.
+test('the take sets plan billing and a seeded rate itself: extra usage off, no API route in the launch environment, the rate kept in its own profile (bw-qwwa AC1)', () => {
+  const Module = require('node:module');
+  const root = path.join(__dirname, '..', '..', '..');
+  const load = (file) => {
+    const { outputFiles } = require('esbuild').buildSync({ entryPoints: [path.join(root, 'src', 'dispatch', file)], bundle: true, platform: 'node', format: 'cjs', target: 'node20', write: false });
+    const m = new Module(path.join(root, `${file}.bundle.js`));
+    m.paths = Module._nodeModulePaths(root);
+    m._compile(outputFiles[0].text, m.id);
+    return m.exports;
+  };
+  const { classifyBilling } = load('billingMode.ts');
+  const { parseDemoCapacity, demoCapacitySource } = load('demoCapacity.ts');
+  const { parseKeptRate } = load('keptRate.ts');
+
+  // The capacity reading the take is given: extra usage off.
+  const steps = parseDemoCapacity(fs.readFileSync(s.DEMO_CAPACITY, 'utf8'));
+  assert.strictEqual(steps[0].extraUsageEnabled, false, 'capacity.json says extra usage is off');
+  return demoCapacitySource(steps)().then((reading) => {
+    // The recorder's own environment names every route that would bill the take per token; the take blanks each.
+    const hostile = Object.fromEntries(s.API_ROUTE_VARIABLES.map((n) => [n, '1']));
+    assert.strictEqual(classifyBilling({ env: hostile, reading }), 'api', 'left in the environment, a key or provider switch makes the take api-billed');
+    const launched = { ...hostile, ...s.planBillingEnv() };
+    assert.deepStrictEqual(Object.keys(s.planBillingEnv()).sort(), [...s.API_ROUTE_VARIABLES].sort(), 'every API route is cleared');
+    assert.strictEqual(classifyBilling({ env: launched, reading }), 'plan', 'with them cleared, the reading with extra usage off is plan billing');
+    const withExtra = { ...reading, extraUsage: { ...reading.extraUsage, isEnabled: true } };
+    assert.strictEqual(classifyBilling({ env: launched, reading: withExtra }), 'plan+extra', 'extra usage on would be plan+extra: the flag is what keeps it plan');
+  }).then(() => {
+    // The kept rate, in the take's own profile's global storage, read by the extension's own parser.
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-explainer457-rate-'));
+    try {
+      s.seedKeptRate(profile);
+      assert.ok(s.keptRateFile(profile).startsWith(profile), 'inside the take\'s profile, not the recorder\'s');
+      assert.ok(s.keptRateFile(profile).endsWith(path.join('User', 'globalStorage', 'george-holt.beadweaver', 'kept-rate.json')));
+      const kept = parseKeptRate(fs.readFileSync(s.keptRateFile(profile), 'utf8'));
+      assert.ok(kept.week.perMillionTokens > 0 && kept.window.perMillionTokens > 0, 'a rate for each period');
+    } finally {
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
+  });
+});

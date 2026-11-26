@@ -41,6 +41,30 @@ const DEMO_CAPACITY = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'e
 const { tempWorkspace } = require('../../temp-workspace.js');
 
 /**
+ * The take's own billing conditions (bw-qwwa), so the Bill the film shows does not depend on the account that records it.
+ * Plan billing is what classifyBilling (src/dispatch/billingMode.ts) says for no API route in the launch environment and a
+ * capacity reading with extra usage off: capacity.json carries `extraUsage.isEnabled: false`, and these variables are blanked
+ * (an empty key or switch counts as unset, and an empty value overrides the recorder's own in the host's environment).
+ */
+const API_ROUTE_VARIABLES = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'];
+const planBillingEnv = () => Object.fromEntries(API_ROUTE_VARIABLES.map((name) => [name, '']));
+
+/**
+ * The kept capacity rate (src/dispatch/keptRate.ts), seeded directly: a trend of readings is not built at take time. The merged
+ * bead's 459,570 tokens (seed.js SEEDED_USAGE) at these rates are 4.0 points of the week and 6.0 of the 5-hour window.
+ */
+const KEPT_RATE = {
+  week: { perMillionTokens: 8.7, basisCount: 5, learnedAt: '2026-11-01T00:00:00.000Z' },
+  window: { perMillionTokens: 13, basisCount: 5, learnedAt: '2026-11-01T00:00:00.000Z' },
+};
+/** Where the extension reads it: the global storage of the take's own profile (`--user-data-dir`), never the recorder's. */
+const keptRateFile = (profile) => path.join(profile, 'User', 'globalStorage', 'george-holt.beadweaver', 'kept-rate.json');
+function seedKeptRate(profile) {
+  fs.mkdirSync(path.dirname(keptRateFile(profile)), { recursive: true });
+  fs.writeFileSync(keptRateFile(profile), JSON.stringify(KEPT_RATE, null, 2));
+}
+
+/**
  * Piece 3 (Say goodbye) asks and stays Working to the end, and so does piece 2 (Greetings by language), the third root; piece 4
  * (Greet by name) waits on piece 1 alone, which is merged, and stays Working once it starts; pieces 5 to 8 wait on pieces
  * that never finish (5 on 2, 6 on 3, 7 on 6, 8 on 7), so the README ([review]) never runs in the film.
@@ -296,7 +320,10 @@ async function runSections457(argv) {
   await runPromoScenario({
     demoScript: 'explainerSections457.demo.js',
     seed: seedSections457,
-    env: (seeded) => ({
+    env: (seeded, { profile }) => {
+      seedKeptRate(profile);
+      return {
+      ...planBillingEnv(),
       BEADWEAVER_HOME: seeded.home,
       CLAUDE_CONFIG_DIR: seeded.claudeConfig,
       BW_EXPLAINER_EPIC: EPIC_ID,
@@ -315,7 +342,8 @@ async function runSections457(argv) {
       BW_EXPLAINER_CUES: JSON.stringify(beatCues()),
       BW_EXPLAINER_CUE_PHRASES: JSON.stringify(CUES),
       ...sessionEnv({ record: args.record, holds }),
-    }),
+      };
+    },
     settings: takeSettings(args, sessionCommandSettings),
     shape: WINDOW_SHAPE,
     out,
@@ -328,4 +356,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { DISPATCH_BACK_PAINT, GATES_MIN, GATES_PLAN, checkGatesPage, runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };
+module.exports = { API_ROUTE_VARIABLES, DEMO_CAPACITY, KEPT_RATE, planBillingEnv, keptRateFile, seedKeptRate, DISPATCH_BACK_PAINT, GATES_MIN, GATES_PLAN, checkGatesPage, runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };

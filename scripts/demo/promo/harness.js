@@ -178,7 +178,8 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
   assertNoSessionCommandOverride(demo);
   commitDispatchCommand(demo);
   const seeded = seed ? seed(demo) : undefined;
-  const resolvedEnv = typeof env === 'function' ? env(seeded) : env;
+  // The second argument is where the run's own profile is, for a take that seeds a file in its global storage (bw-qwwa).
+  const resolvedEnv = typeof env === 'function' ? env(seeded, { profile: run.profile }) : env;
   const sessionLog = path.join(out, 'session.log');
   fs.rmSync(sessionLog, { force: true });
   // Where screen-helper.js records how the window was placed (IsZoomed, rects): capture-all.js's maximized check.

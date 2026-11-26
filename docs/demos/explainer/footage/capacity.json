@@ -1,4 +1,5 @@
 {
   "window": { "utilization": 34, "resetsInMinutes": 150 },
-  "week": { "utilization": 48, "resetsInMinutes": 3000 }
+  "week": { "utilization": 48, "resetsInMinutes": 3000 },
+  "extraUsage": { "isEnabled": false }
 }

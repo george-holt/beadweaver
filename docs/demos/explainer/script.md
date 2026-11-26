@@ -357,10 +357,14 @@ during the timelapse, the **Merge gate** on the decision screen, through "You're
 
 **Screen (5:44–6:10):** the decision screen (`Merge…` opened it on "Beadweaver rebuilds") from its top: Customer value, the
 Bill and Why, then Merge / Reject with
-reason... (Accept and defer appears only for a `[review]` criterion, which piece 1 has none of). Hold on the Bill. Click **Merge**; "queued for merge"; the bar moves
+reason... (Accept and defer appears only for a `[review]` criterion, which piece 1 has none of). Hold on the Bill: a plan
+user's, with **Share of the week** and **Share of the 5-hour window** as percentages ("about 4%", "about 6%", each "based on 5
+beads"), the tokens, and no dollar figure. Click **Merge**; "queued for merge"; the bar moves
 it to Merged. **built** (`src/views/decisionHtml.ts`, `src/views/decisionPanel.ts`,
-`src/dispatch/mergeQueue.ts`). *Recording note: scripted demo sessions record no cost, so the
-Bill shows zeros; this take needs real or seeded cost data.*
+`src/dispatch/mergeQueue.ts`). *Recording note: scripted demo sessions record no cost, so the take seeds it
+(`scripts/demo/explainer/seed.js`: the bead's usage and `billing_mode: plan`) and sets its own plan billing and kept rate
+(`sections457.js`: a capacity reading with extra usage off, no API key or provider switch, `kept-rate.json` in its own
+profile), so the Bill is the same whichever account records it.*
 
 **Narration:**
 

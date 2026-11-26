@@ -43,6 +43,9 @@ const SEEDED_USAGE = {
   per_model: { [MODEL]: PER_MODEL },
 };
 
+/** The merged bead's billing mode (src/dispatch/billingMode.ts): the film's Bill is a plan user's. */
+const BILLING_MODE = 'plan';
+
 const bd = (cwd, ...args) => execFileSync(BD, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 /**
@@ -66,6 +69,9 @@ function seedExplainer(dir) {
   const seeded = spec.importEpic(dir);
   // A JSON string, as a session end writes it (sessionEndChain.ts recordUsage); bd merges it into the bead's metadata.
   bd(dir, 'update', MERGE_BEAD, '--set-metadata', `dispatch_usage=${JSON.stringify(SEEDED_USAGE)}`);
+  // The film shows the plan-only Bill (bw-qwwa): its two shares, not a dollar Cost. A launch records the mode as classifyBilling
+  // says it (the take sets plan billing, sections457.js); the seed names it so the bead is plan-only whatever launches it.
+  bd(dir, 'update', MERGE_BEAD, '--set-metadata', `billing_mode=${BILLING_MODE}`);
   seedLanded(dir);
   return { ...seeded, mergeBead: MERGE_BEAD };
 }
@@ -95,6 +101,7 @@ module.exports = {
   README_BEAD,
   LANDED_BEAD,
   SEEDED_USAGE,
+  BILLING_MODE,
 };
 
 if (require.main === module) {
