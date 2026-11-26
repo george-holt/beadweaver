@@ -9,8 +9,8 @@
  * a session's own pace (its question, its verify, the merge queue) is only started in time.
  *
  *   Sling epic  `Beadweaver: Start Epic…` and its preview's Confirm on "launch the whole epic", once instead of
- *               slinging twice: no terminal opens, pieces 1, 2 and 3 Working, the other five Blocked (the bar's Blocked
- *               segment lit on "the other five wait").
+ *               slinging twice: no terminal opens, pieces 1, 2 and 3 Working, the other five Queued (dispatch-queued, waiting
+ *               for their blockers to close; bw-gzbt).
  *   Boundaries  The three under Active Beads > Working lit on "its own branch" (the handover beat; the film cuts to the
  *               gates diagram soon after). Then the trust beat, whose footage the film shows from "You can set up your
  *               rules" (the diagram carries "can build, but can't merge"): Show Gates there, the Merge gate's "Edit this
@@ -145,7 +145,7 @@ async function metadataOf(id: string): Promise<Record<string, unknown>> {
 }
 const parsed = (v: unknown): Record<string, unknown> => (typeof v === 'string' ? (JSON.parse(v) as Record<string, unknown>) : ((v ?? {}) as Record<string, unknown>));
 
-suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask, the verify log, the decision screen, Merge, the close (bw-zdzd.5, bw-zdzd.9)', function () {
+suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, the verify log, the decision screen, Merge, the close (bw-zdzd.5, bw-zdzd.9)', function () {
   this.timeout(15 * 60_000);
 
   test('three beads Working, a question answered, a verify of 5 of 5, a non-zero Bill, the merge closed with its commit', async () => {
@@ -241,9 +241,9 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     // the five that wait, so the board appears as it is, not as the queued write left it (8 Queued). The wait is the app's
     // own; the film cuts it (assemble.js waitCuts). It is the same state the next beat's hold asserts.
     await until('all three ready pieces running after the launch', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
-    await until("the epic's bar with three Working and five waiting after the launch", async () => {
+    await until("the epic's bar with three Working and five Queued after the launch", async () => {
       const now = await bar();
-      return count(now, 'working') === 3 && count(now, 'blocked') + count(now, 'queued') === 5;
+      return count(now, 'working') === 3 && count(now, 'queued') === 5 && count(now, 'blocked') === 0; // Sling epic records every waiting piece dispatch-queued (bw-gzbt)
     }, 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });
@@ -276,9 +276,9 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     clicks.mark('parallel');
     b = beat('parallel');
     await until('all three ready pieces running', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
-    await until("the epic's bar with three Working and five Blocked", async () => {
+    await until("the epic's bar with three Working and five Queued", async () => {
       const b = await bar();
-      return count(b, 'working') === 3 && count(b, 'blocked') + count(b, 'queued') === 5; // Sling epic queues the five that wait
+      return count(b, 'working') === 3 && count(b, 'queued') === 5 && count(b, 'blocked') === 0; // Sling epic queues the five that wait; the bar settles on Queued (bw-gzbt)
     }, 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });
@@ -292,7 +292,11 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     // The sidebar is closed (bw-vjme): the three roots are shown on the Dependencies graph the panel is on, their cards lit.
     const rootCard = (id: string): string => `document.querySelector('.dep-canvas button[data-id=${JSON.stringify(id)}]')`;
     for (const root of [ASK, MERGE, THIRD]) assert.ok(await inDispatchPanel<boolean>(`!!${rootCard(root)}`), `${root}'s card on the Dependencies graph`);
-    for (const waiting of [BLOCKED, README]) assert.ok(!(await hasLabel(DEMO, waiting, 'dispatch-running')), `${waiting} stays blocked behind the pieces it waits on`);
+    for (const waiting of [BLOCKED, README]) {
+      assert.ok(!(await hasLabel(DEMO, waiting, 'dispatch-running')), `${waiting} is not running: it waits on the pieces it depends on`);
+      assert.ok(await hasLabel(DEMO, waiting, 'dispatch-queued'), `${waiting} carries dispatch-queued, its blockers still open`);
+      assert.notStrictEqual((await show(DEMO, waiting)).status, 'closed', `${waiting} is still open`);
+    }
     await b.cue('branch');
     evidence.workingLit = await inDispatchPanel<boolean>(`[${[ASK, MERGE, THIRD].map(rootCard).join(', ')}].every((c) => c && ${HIGHLIGHT}(c))`);
     await b.held(HOLDS.parallel);

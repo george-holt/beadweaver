@@ -46,7 +46,9 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
   assert.match(demo, /3 ready, 5 blocked/, 'three Ready (the roots; nothing outside the epic is open, bw-rzbq) and five Blocked before; the same five Blocked after');
   assert.match(demo, /\/\\b3 working\\b\/i/, 'the bar reads 3 Working once the pieces have started');
-  assert.match(demo, /count\(b, 'working'\) === 3 && count\(b, 'blocked'\) \+ count\(b, 'queued'\) === 5/, 'three Working and the five that wait (Blocked or queued) after Sling epic');
+  assert.match(demo, /count\(b, 'working'\) === 3 && count\(b, 'queued'\) === 5 && count\(b, 'blocked'\) === 0/, 'three Working and the five that wait Queued, none Blocked, after Sling epic (bw-gzbt)');
+  assert.match(demo, /hasLabel\(DEMO, waiting, 'dispatch-queued'\)/, 'the waiting pieces carry dispatch-queued with their blockers open (bw-gzbt)');
+  assert.ok(!/Sling twice/.test(demo), 'no title says Sling twice (bw-gzbt)');
 });
 
 test('the launch beat: the clock restarts on the preview\'s paint, Confirm comes after it, and the board waits for 3 working (bw-tuhx AC1, AC4)', () => {
@@ -61,7 +63,7 @@ test('the launch beat: the clock restarts on the preview\'s paint, Confirm comes
   assert.ok(at('b.rebase()') < at("b.cue('confirm')"), 'Confirm is timed from the rebased clock');
   assert.ok(at("b.cue('confirm')") < at('after the launch\', async'), 'the launch settles after Confirm');
   // The board is brought forward only once the bar reads 3 working with the five that wait.
-  assert.ok(at("the epic's bar with three Working and five waiting after the launch") < at("b.cue('updates')"), 'the wait for 3 working comes before the board');
+  assert.ok(at("the epic's bar with three Working and five Queued after the launch") < at("b.cue('updates')"), 'the wait for 3 working comes before the board');
   assert.ok(at("b.cue('updates')") < at("'Open Dispatch (after the launch)'"), 'the board comes forward on its cue');
   assert.match(demo, /evidence\.barOnBoard[^\n]*\n[^\n]*\/\\b3 working\\b\/i/, 'asserted when the board appears');
   assert.match(demo, /regions\.list = await regionOf\(confirmPage/, 'the list of pieces is measured for the film\'s framing');

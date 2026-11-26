@@ -111,7 +111,7 @@ are a scripted session in the style of `scripts/demo/dale/plan-chat.js` (`script
 agent, so every take films the same questions and the same spec. The demo app has eight pieces: three roots, 1 Parse arguments, 2 Greetings by language and
 3 Say goodbye; a diamond, 4 Greet by name (waits on 1) and 5 Choose a language (waits on 1 and 2), both feeding 6 Tests for
 every command (waits on 3, 4 and 5); then 7 Package it and 8 README shows every command **[review]**, in a chain. After Sling
-epic, 1, 2 and 3 are Working and the other five are Blocked. Piece 3 is the one that asks its question in section 6.*
+epic, 1, 2 and 3 are Working and the other five are Queued (waiting for their blockers to close). Piece 3 is the one that asks its question in section 6.*
 
 **Step (on "Your ideas come first"):** Type the request into a Claude Code session
 **Step (on "help find gaps"):** See the agent's clarifying questions open
@@ -232,7 +232,7 @@ five Blocked pieces show by their own states as the narration names them. **buil
 **Screen (3:56–4:25):** **Sling epic** (`Beadweaver: Start Epic…`, its preview, **Confirm**), played at the speed it runs. No
 terminal opens. On "the page updates as each agent begins" the Dispatch panel comes forward on the **Dependencies** graph
 the viewer saw drawn, not the Now board (that waits for Awareness): pieces 1, 2 and 3's cards change from Ready to running
-as each agent begins; the other five stay Blocked.
+as each agent begins; the other five stay Queued.
 **built** (Sling epic, `src/dispatch/epicSling.ts`; hidden sessions; concurrency cap `beadweaver.lite.maxSessions`)
 
 **Narration:**
@@ -250,7 +250,7 @@ as each agent begins; the other five stay Blocked.
 
 **UserStory:** As an engineer, I want several agents working at once without them trampling each other or my rules.
 
-**Step (on "Running in parallel"):** See the Dispatch panel: pieces 1, 2 and 3 Working, the other five Blocked
+**Step (on "Running in parallel"):** See the Dispatch panel: pieces 1, 2 and 3 Working, the other five Queued
 **Step (on "its own branch"):** See the three pieces under Active Beads › Working
 **Step (on "and its own copy"):** See the gates flow diagram: the bead's branch leaving the main line
 **Step (on "The other boundary"):** See the diagram again: the gates the user approves and the checks Beadweaver runs
@@ -260,7 +260,7 @@ as each agent begins; the other five stay Blocked.
 
 **Screen (4:25–4:37):** the strip with **Boundaries** lit, straight into the three agents Sling epic started, already
 working: the Dispatch panel, pieces 1, 2 and 3 Working on the bar and under Active Beads › Working, the other five
-Blocked. On "and its own copy of the code" the gates flow diagram comes up (below), its branch line drawn leaving main.
+Queued. On "and its own copy of the code" the gates flow diagram comes up (below), its branch line drawn leaving main.
 **built**
 (launcher; hidden sessions, bw-eptd.2; concurrency cap `beadweaver.lite.maxSessions`)
 
