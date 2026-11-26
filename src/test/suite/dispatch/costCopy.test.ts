@@ -23,6 +23,15 @@ suite('costCopy', () => {
     }
   });
 
+  test('no rendered line addresses the user as "You" (bw-yhzq)', () => {
+    for (const price of [undefined, 100]) {
+      const s = buildCapacityStatement([reading(10, 20), reading(14, 50)], [], 10, price, NOW)!;
+      for (const l of s.lines) {
+        assert.ok(!/\bYou\b/.test(l), l);
+      }
+    }
+  });
+
   test('without a price the statement has no dollar sign at all', () => {
     const s = buildCapacityStatement([reading(10, 20), reading(14, 50)], [], 10, undefined, NOW)!;
     assert.ok(!s.lines.join('\n').includes('$'));

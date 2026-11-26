@@ -38,6 +38,7 @@ function load(file: string): any {
 
 const { CapacityMeters, CapacityWarningRow } = load('capacityMeter.tsx');
 const { LedgerRow } = load('components.tsx');
+const { CapacityStatementRow, restoreStatementOpen } = load('capacityStatement.tsx');
 
 const reading = (utilization: number, remainingMs: number) => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
 const CAPACITY: CapacityReading = {
@@ -103,6 +104,70 @@ suite('the sidebar strip page: capacity meters (bw-hjrn.16)', () => {
       const strip = render(h(CapacityMeters, { meters }));
       assert.ok(ledgerHtml(meters).includes(strip), 'the ledger row contains the strip’s meter markup verbatim');
     }
+  });
+});
+
+suite('the sidebar strip page: the weekly statement as a disclosure row (bw-yhzq)', () => {
+  const STATEMENT = { row: 'Last week: 66% unused · about $15 of your plan', detail: ['5% beads · 24% other use · 5% reserve', 'This month: about $40 of your plan unused'] };
+  const html = (open: boolean, statement = STATEMENT) => render(h(CapacityStatementRow, { statement, open, onToggle: () => {} }));
+
+  test('starts collapsed: one button row with a chevron and the week and unused percent, no list', () => {
+    const out = html(false);
+    assert.match(out, /<button[^>]*class="capacity-statement-row"/);
+    assert.match(out, /codicon-chevron-right/);
+    assert.ok(out.includes('Last week: 66% unused'), out);
+    assert.doesNotMatch(out, /<ul|<li/);
+  });
+
+  test('the row states its open state for screen readers and names what it controls', () => {
+    assert.match(html(false), /aria-expanded="false"/);
+    assert.match(html(true), /aria-expanded="true"/);
+    assert.match(html(true), /aria-controls="capacity-statement-detail"/);
+  });
+
+  test('the row is a native button, so Enter and Space activate it as well as the pointer; click calls onToggle', () => {
+    let toggled = 0;
+    const vnode = CapacityStatementRow({ statement: STATEMENT, open: false, onToggle: () => toggled++ }) as any;
+    const button = vnode.props.children[0];
+    assert.strictEqual(button.type, 'button');
+    button.props.onClick();
+    assert.strictEqual(toggled, 1);
+  });
+
+  test('with a price the collapsed row ends the dollars "of your plan", in whole dollars', () => {
+    const out = html(false);
+    assert.ok(out.includes('about $15 of your plan'), out);
+    assert.doesNotMatch(out, /\$\d+\.\d\d/);
+  });
+
+  test('with no price the collapsed row is the percent only and the prompt shows only when opened', () => {
+    const noPrice = { row: 'Last week: 66% unused', detail: ['5% beads · 24% other use · 5% reserve', 'Set beadweaver.capacity.planMonthlyPrice to see the unused share as dollars of your plan.'] };
+    assert.doesNotMatch(html(false, noPrice), /\$|Set beadweaver/);
+    assert.ok(html(true, noPrice).includes('Set beadweaver.capacity.planMonthlyPrice'));
+  });
+
+  test('opened it adds exactly the two detail lines, and neither repeats the row’s percent or dollars', () => {
+    const out = html(true);
+    assert.strictEqual((out.match(/<li/g) ?? []).length, 2);
+    assert.match(out, /codicon-chevron-down/);
+    assert.ok(out.includes('5% beads · 24% other use · 5% reserve'));
+    assert.ok(out.includes('This month: about $40 of your plan unused'));
+    assert.strictEqual((out.match(/66% unused/g) ?? []).length, 1, 'the unused percent once');
+    assert.strictEqual((out.match(/\$15\b/g) ?? []).length, 1, 'the unused dollars once');
+  });
+
+  test('the open choice comes back from persisted state; anything else is collapsed', () => {
+    assert.strictEqual(restoreStatementOpen(true), true);
+    for (const bad of [undefined, false, 'true', 1, null, {}]) {
+      assert.strictEqual(restoreStatementOpen(bad), false, String(bad));
+    }
+  });
+
+  test('strip.tsx renders the row from its view, persists the choice in webview state and starts from it', () => {
+    const strip = fs.readFileSync(path.join(PAGE, 'strip.tsx'), 'utf8');
+    assert.match(strip, /<CapacityStatementRow statement=\{capacityStatement\} open=\{statementOpen\} onToggle=\{toggleStatement\} \/>/);
+    assert.match(strip, /restoreStatementOpen\(\(vscode\.getState\(\)/);
+    assert.match(strip, /vscode\.setState\(\{[^}]*statementOpen: next/);
   });
 });
 

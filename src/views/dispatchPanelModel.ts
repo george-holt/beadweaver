@@ -427,8 +427,8 @@ export interface DispatchView {
   capacityWarning?: CapacityWarning;
   /** API billing only (bw-stxq.8): the monthly budget meter, or the one-line hint when no budget is set. Replaces the capacity meters. */
   apiBudget?: ApiBudgetView;
-  /** The weekly capacity statement's lines (bw-stxq.3, capacityStatement.ts): beads, other use, reserve, left unused, and dollars only "of your plan". Absent until a week reading is kept, and in API mode. */
-  capacityStatement?: string[];
+  /** The weekly capacity statement (bw-stxq.3, bw-yhzq; capacityStatement.ts): the collapsed `row` and the `detail` lines shown when opened; dollars only "of your plan". Absent until a week reading is kept, and in API mode. */
+  capacityStatement?: { row: string; detail: string[] };
   /** The ledger row's pools chip beyond Sessions (bw-hjrn.4, rule 4): `model.ledger.pools`, unchanged. Empty when no extra pool is configured. */
   pools: PoolCount[];
   epics: EpicRow[];
@@ -799,7 +799,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     capacityMeters: apiMode ? [] : buildCapacityMeters(model.capacity, now, reserve, model.capacityUnavailable),
     ...(lowFuel && !apiMode ? { capacityWarning: lowFuel } : {}),
     ...(apiMode && model.apiBudget ? { apiBudget: model.apiBudget } : {}),
-    ...(!apiMode && model.capacityStatement ? { capacityStatement: model.capacityStatement.lines } : {}),
+    ...(!apiMode && model.capacityStatement ? { capacityStatement: { row: model.capacityStatement.row, detail: model.capacityStatement.detail } } : {}),
     pools: ledger.pools,
     epics,
     focusEpicId: focus,

@@ -109,7 +109,31 @@ suite('capacityStatement', () => {
     const s = buildCapacityStatement(READINGS, RUNS, 10, 100, NOW)!;
     close(s.unusedUsd, 0.4 * weekly);
     close(s.monthToDateUsd, (0.4 + 0.3) * weekly);
-    assert.ok(s.lines.some((l) => l.startsWith('You left 40% of last week unused, about $9.21 of your plan')), s.lines.join('\n'));
+    assert.strictEqual(s.row, 'Last week: 40% unused · about $9 of your plan');
+  });
+
+  test('opened, the statement adds exactly two lines; the unused percent and dollars are said once, in the row (bw-yhzq)', () => {
+    const s = buildCapacityStatement(READINGS, RUNS, 10, 100, NOW)!;
+    assert.deepStrictEqual(s.detail, ['20% beads · 30% other use · 10% reserve', 'This month: about $16 of your plan unused']);
+    assert.deepStrictEqual(s.lines, [s.row, ...s.detail]);
+    for (const l of s.detail) {
+      assert.ok(!/40% unused|\$9\b/.test(l), l);
+      assert.ok(!/^You\b/.test(l), l);
+    }
+    assert.ok(!s.row.includes('You'));
+  });
+
+  test('no price: the row is the percent only and the set-price prompt is an opened line, not in the row (bw-yhzq)', () => {
+    const s = buildCapacityStatement(READINGS, RUNS, 10, undefined, NOW)!;
+    assert.strictEqual(s.row, 'Last week: 40% unused');
+    assert.ok(!s.row.includes('$'));
+    assert.deepStrictEqual(s.detail, ['20% beads · 30% other use · 10% reserve', PLAN_PRICE_PROMPT]);
+  });
+
+  test('a running week: the row shows the percent so far and no dollars, even with a price (bw-yhzq)', () => {
+    const s = buildCapacityStatement(READINGS.slice(1), RUNS, 10, 100, Date.parse('2026-10-22T00:00:00.000Z'))!;
+    assert.strictEqual(s.row, 'This week so far: 40% unused');
+    assert.ok(!s.row.includes('$'));
   });
 
   test('a week still running shows capacity only: no dollars, not in the month total', () => {
@@ -135,13 +159,13 @@ suite('capacityStatement', () => {
   test('the statement shows Beadweaver itself as a separate line from other use (bw-stxq.7)', () => {
     const s = buildCapacityStatement(READINGS, RUNS, 10, undefined, NOW, 0.25)!;
     assert.ok(s.lines.some((l) => /^Beadweaver itself: 5%/.test(l)), s.lines.join('\n'));
-    assert.match(s.lines[0]!, /15% beads, 30% other use/);
+    assert.match(s.detail[0]!, /15% beads · 30% other use/);
   });
 
   test('with no Beadweaver share measured there is no such line and the beads share is unchanged', () => {
     const s = buildCapacityStatement(READINGS, RUNS, 10, undefined, NOW)!;
     assert.ok(!s.lines.some((l) => /Beadweaver itself/.test(l)));
     assert.strictEqual(s.week.beadweaver, 0);
-    assert.match(s.lines[0]!, /20% beads/);
+    assert.match(s.detail[0]!, /20% beads/);
   });
 });

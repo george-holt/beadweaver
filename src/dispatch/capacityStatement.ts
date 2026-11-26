@@ -10,6 +10,7 @@
  *   into the reserve it shrinks to what was left.
  * - **Left unused**: what is neither used nor reserve. Never includes the reserve.
  *
+ * Shown as one collapsed row (the week's unused percent and, with a price, its dollars) that opens to two lines (bw-yhzq).
  * Dollars appear only on left unused: its share times the weekly plan price (`beadweaver.capacity.planMonthlyPrice`,
  * the usage response carries neither plan nor price), and every dollar string says "of your plan": it is not a charge.
  * A complete week (its reset has passed) carries the dollars and counts toward the month-to-date total; the week still
@@ -104,7 +105,11 @@ export interface CapacityStatement {
   priceUnset: boolean;
   /** Extra usage this month, in real dollars, from the latest reading with extra usage switched on (bw-stxq.4). */
   extraUsage?: ExtraUsageMonth;
-  /** The rendered lines (see `statementLines`). */
+  /** The always-visible collapsed row (see `statementRow`). */
+  row: string;
+  /** The lines shown when opened (see `statementDetail`). */
+  detail: string[];
+  /** Row then detail: every rendered line. */
   lines: string[];
 }
 
@@ -128,33 +133,41 @@ export function extraUsageMonthOf(readings: readonly CapacityReading[]): ExtraUs
 
 const money = (n: number): string => `$${n.toFixed(2)}`;
 const pct = (n: number): string => `${Math.round(n)}%`;
-const usd = (n: number): string => `$${n.toFixed(2)} of your plan`;
 
-/** The rendered lines. Every dollar figure in them ends "of your plan". */
-export function statementLines(s: Omit<CapacityStatement, 'lines'>): string[] {
+/** Whole dollars: these are estimates already labelled "about". */
+const wholeUsd = (n: number): string => `$${Math.round(n)} of your plan`;
+
+/**
+ * The collapsed row (bw-yhzq): the week and its unused percent, plus the unused dollars when the week is complete and a
+ * price is set. The one place the week's unused share is said; nothing opened repeats it.
+ */
+export function statementRow(s: Omit<CapacityStatement, 'lines' | 'row' | 'detail'>): string {
   const w = s.week;
-  const name = w.complete ? 'last week' : 'this week';
-  const soFar = w.complete ? '' : ' so far';
-  const lines = [`${w.complete ? 'Last week' : 'This week so far'}: ${pct(w.beads)} beads, ${pct(w.otherUse)} other use, ${pct(w.reserve)} reserve, ${pct(w.leftUnused)} left unused`];
+  const head = `${w.complete ? 'Last week' : 'This week so far'}: ${pct(w.leftUnused)} unused`;
+  return s.unusedUsd !== undefined ? `${head} · about ${wholeUsd(s.unusedUsd)}` : head;
+}
+
+/**
+ * The lines shown when the row is opened: the beads / other use / reserve percents, the month-to-date unused dollars,
+ * then (only when they apply) Beadweaver itself, extra usage and the set-price prompt. Every plan dollar ends "of your plan".
+ */
+export function statementDetail(s: Omit<CapacityStatement, 'lines' | 'row' | 'detail'>): string[] {
+  const w = s.week;
+  const detail = [`${pct(w.beads)} beads · ${pct(w.otherUse)} other use · ${pct(w.reserve)} reserve`];
   if (w.beadweaver > 0) {
-    lines.push(`Beadweaver itself: ${pct(w.beadweaver)} (its session overhead, close-out agents and cost explanations), counted apart from the beads' own work`);
-  }
-  if (s.unusedUsd !== undefined) {
-    lines.push(`You left ${pct(w.leftUnused)} of ${name} unused, about ${usd(s.unusedUsd)}`);
-  } else {
-    lines.push(`You left ${pct(w.leftUnused)} of ${name} unused${soFar}`);
+    detail.push(`Beadweaver itself: ${pct(w.beadweaver)} (its session overhead, close-out agents and cost explanations), counted apart from the beads' own work`);
   }
   if (s.monthToDateUsd !== undefined) {
-    lines.push(`This month so far, about ${usd(s.monthToDateUsd)} left unused`);
+    detail.push(`This month: about ${wholeUsd(s.monthToDateUsd)} unused`);
   }
   if (s.extraUsage) {
     // Real money, not a share of the plan: the one dollar line here that is a charge.
-    lines.push(`Extra usage this month: ${money(s.extraUsage.usedUsd)} ${s.extraUsage.limitUsd === undefined ? '(no cap)' : `of your ${money(s.extraUsage.limitUsd)} monthly limit`} (${SDK_UNIT_NOTE})`);
+    detail.push(`Extra usage this month: ${money(s.extraUsage.usedUsd)} ${s.extraUsage.limitUsd === undefined ? '(no cap)' : `of your ${money(s.extraUsage.limitUsd)} monthly limit`} (${SDK_UNIT_NOTE})`);
   }
   if (s.priceUnset) {
-    lines.push(PLAN_PRICE_PROMPT);
+    detail.push(PLAN_PRICE_PROMPT);
   }
-  return lines;
+  return detail;
 }
 
 /**
@@ -177,7 +190,7 @@ export function buildCapacityStatement(
   }
   const price = validPlanMonthlyPrice(planMonthlyUsd);
   const extraUsage = extraUsageMonthOf(readings);
-  const base: Omit<CapacityStatement, 'lines'> = { week, priceUnset: price === undefined, ...(extraUsage ? { extraUsage } : {}) };
+  const base: Omit<CapacityStatement, 'lines' | 'row' | 'detail'> ={ week, priceUnset: price === undefined, ...(extraUsage ? { extraUsage } : {}) };
   if (price !== undefined) {
     const weekly = weeklyPlanPriceUsd(price);
     const d = new Date(now);
@@ -194,6 +207,8 @@ export function buildCapacityStatement(
   return finish(base);
 }
 
-function finish(s: Omit<CapacityStatement, 'lines'>): CapacityStatement {
-  return { ...s, lines: statementLines(s) };
+function finish(s: Omit<CapacityStatement, 'lines' | 'row' | 'detail'>): CapacityStatement {
+  const row = statementRow(s);
+  const detail = statementDetail(s);
+  return { ...s, row, detail, lines: [row, ...detail] };
 }

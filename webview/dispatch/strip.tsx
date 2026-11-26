@@ -3,10 +3,11 @@ import { useEffect, useState } from 'preact/hooks';
 import type { StripHostMessage } from '../../src/views/dispatchStripModel';
 import { StateBar } from './stateBar';
 import { CapacityMeters, CapacityWarningRow } from './capacityMeter';
+import { CapacityStatementRow, restoreStatementOpen } from './capacityStatement';
 import { VIEW_ENTRIES } from '../../src/views/viewsTree';
 import './strip.css';
 
-declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
+declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getState(): unknown; setState(state: unknown): void };
 
 const vscode = acquireVsCodeApi();
 
@@ -49,6 +50,13 @@ function ViewButtons() {
 
 function App() {
   const [message, setMessage] = useState<StripHostMessage | undefined>();
+  // The statement starts collapsed; the choice survives the view being rebuilt (webview state, bw-yhzq).
+  const [statementOpen, setStatementOpen] = useState<boolean>(() => restoreStatementOpen((vscode.getState() as { statementOpen?: unknown } | undefined)?.statementOpen));
+  const toggleStatement = () => {
+    const next = !statementOpen;
+    setStatementOpen(next);
+    vscode.setState({ ...(vscode.getState() as object | undefined), statementOpen: next });
+  };
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<StripHostMessage>) => setMessage(e.data);
@@ -89,13 +97,7 @@ function App() {
       {/* The panel's own low-fuel row (bw-hjrn.9), same words, so a sidebar-only user sees it too. */}
       <CapacityWarningRow warning={capacityWarning} />
       {/* The weekly statement (bw-stxq.3): capacity first; dollars only ever "of your plan". */}
-      {capacityStatement && (
-        <ul class="capacity-statement" aria-label="Weekly capacity statement">
-          {capacityStatement.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
+      {capacityStatement && <CapacityStatementRow statement={capacityStatement} open={statementOpen} onToggle={toggleStatement} />}
       {message.stale !== undefined && (
         <p class="note" role="status">
           Showing the last good read. {message.stale}

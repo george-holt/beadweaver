@@ -1093,13 +1093,22 @@ word already say what state a bead is in. Instead:
   `buildDispatchView`'s `capacityWarning`, rendered by the same `CapacityWarningRow`, so a sidebar-only user
   sees the warning in the panel's words without opening it. Its one button is **Open** (the Dispatch panel).
   Under the warning, the **weekly capacity statement** (bw-stxq.3; `capacityStatement.ts`,
-  `DispatchView.capacityStatement`/`StripView.capacityStatement`, plan mode only): for the latest complete 7-day week (else
-  the running one) the lines *beads*, *other use* (total minus beads), *reserve* (`weekReservePercent`, neutral) and
-  *left unused* (never the reserve) sum to 100%. Dollars appear only on left unused: its share times the weekly plan
-  price (`beadweaver.capacity.planMonthlyPrice` / (365/12/7); the usage response carries neither plan nor price), always
-  "of your plan", never a charge, plus a month-to-date total of the month's complete weeks. A running week shows no
-  dollars. With the price unset it shows capacity only and one prompt to set it. Built from `CapacityStore.history()`
-  (about 8 days, so one past week); the Beadweaver-itself line is the own-use child's (bw-stxq.7).
+  `DispatchView.capacityStatement`/`StripView.capacityStatement` as `{ row, detail }`, plan mode only; bw-yhzq made it a
+  disclosure row; the strip only, the Dispatch panel's webview does not render it): for the latest complete 7-day week
+  (else the running one) *beads*, *other use* (total minus beads), *reserve* (`weekReservePercent`, neutral) and *left
+  unused* (never the reserve) sum to 100%.
+  **Collapsed (the default)** it is one muted caption row under the meters (`webview/dispatch/capacityStatement.tsx`,
+  description-foreground colour, no bullets, no border, a chevron as the only affordance): "Last week: 66% unused · about
+  $15 of your plan" (a running week: "This week so far: 66% unused", never dollars; no price: the percent only). The whole
+  row is one `<button>` with `aria-expanded`, so pointer, Enter and Space open and close it. Dollars appear only on left
+  unused: its share times the weekly plan price (`beadweaver.capacity.planMonthlyPrice` / (365/12/7); the usage response
+  carries neither plan nor price), in whole dollars, always "of your plan", never a charge.
+  **Opened** it adds two lines and no repeat of the row: "5% beads · 24% other use · 5% reserve" and "This month: about
+  $40 of your plan unused" (the month's complete weeks), then only when they apply the Beadweaver-itself line (bw-stxq.7),
+  the extra-usage line (bw-stxq.4) and, with the price unset, the one prompt to set it. No line says "You".
+  **Remembered:** the open/closed choice is the strip webview's own state (`vscode.getState`/`setState`, key
+  `statementOpen`), so it comes back when the view is rebuilt; anything but `true` reads as closed.
+  Built from `CapacityStore.history()` (about 8 days, so one past week).
   It has no Start button (bw-zqwg removed the one that started the queue's top bead): a bead starts from
   its own context menu in Active Beads or All Issues (**Start Bead…**, **Start & Show**), and the queue's #1
   is still *Beadweaver: Start Next Eligible Bead* in the palette.

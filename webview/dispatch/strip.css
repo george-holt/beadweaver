@@ -246,9 +246,34 @@ button:focus-visible {
   font-size: 16px;
 }
 
+/* The weekly statement (bw-yhzq): one muted caption row, chevron the only affordance; no bullets, no border. */
 .capacity-statement {
   margin: 4px 0;
-  padding-left: 16px;
   font-size: 0.9em;
-  opacity: 0.85;
+  color: var(--vscode-descriptionForeground);
+}
+
+.capacity-statement-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.capacity-statement-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.capacity-statement-detail {
+  margin: 2px 0 0;
+  padding-left: 20px;
+  list-style: none;
 }
