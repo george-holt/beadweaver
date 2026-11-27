@@ -81,6 +81,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   red_main_test: bead('state of a red-main bead'),
   red_main_commit: bead('state of a red-main bead'),
   red_main_since: bead('state of a red-main bead'),
+  red_main_tier: bead('state of a red-main bead'),
   culprit_commit: bead('state of a red-main bead'),
   culprit_bead: bead('state of a red-main bead'),
   reverts_commit: bead('state of a revert bead'),

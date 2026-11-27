@@ -12,7 +12,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { IssueBackend } from '../backend/types';
-import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './conventions';
+import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST, META_RED_TIER } from './conventions';
 
 /** What the last runs left: the tip each one ran on, and the last tip that ran green. */
 export interface IntervalState {
@@ -103,6 +103,8 @@ export interface IntervalChecksDeps {
   run(sha: string, commands: readonly string[]): Promise<IntervalRun>;
   /** Files or updates one bead per title; `since` is the last green tip, when there was one. */
   file(titles: readonly string[], sha: string, since: string | undefined): Promise<void>;
+  /** Called with every finished run, green or red, before filing (bw-xbqv: closes the red-main beads the run shows fixed). */
+  settle?(run: IntervalRun, sha: string): Promise<void>;
   state: IntervalStateStore;
   now(): number;
 }
@@ -126,16 +128,44 @@ export function failureTitles(run: IntervalRun): string[] {
 }
 
 // check-main-health.js's metadata keys (defined in conventions.ts, which the browser-bundled reconcile.ts can import).
-export { META_RED_COMMIT, META_RED_SINCE, META_RED_TEST };
+export { META_RED_COMMIT, META_RED_SINCE, META_RED_TEST, META_RED_TIER };
 
 export type RedMainBackend = Pick<IssueBackend, 'list' | 'create' | 'setMetadata'>;
+export type CloseRedMainBackend = Pick<IssueBackend, 'list' | 'close'>;
+
+/**
+ * bw-xbqv: a run of validation `ctx.tier` shows an open red-main bead of that tier fixed when its test is not among the
+ * run's failures, so the bead is closed, the reason naming the run (tier, source, commit). Beads of another tier, beads
+ * with no tier stamp (filed before this) and closed beads are left alone. A command that failed without naming a test
+ * proves nothing about any test, so nothing closes then. Returns the ids closed.
+ */
+export async function closeFixedRedMain(
+  backend: CloseRedMainBackend,
+  run: IntervalRun,
+  ctx: { tier: string; source: string; sha: string },
+): Promise<string[]> {
+  if (run.failingTests.length === 0 && run.failedCommands.length > 0) {
+    return [];
+  }
+  const failing = new Set(run.failingTests);
+  const closed: string[] = [];
+  for (const bead of (await backend.list()).filter((i) => i.status !== 'closed')) {
+    const test = bead.metadata?.[META_RED_TEST];
+    if (typeof test !== 'string' || bead.metadata?.[META_RED_TIER] !== ctx.tier || failing.has(test)) {
+      continue;
+    }
+    await backend.close(bead.id, `"${test}" passed on main: ${ctx.tier} run (${ctx.source}) at commit ${ctx.sha}`);
+    closed.push(bead.id);
+  }
+  return closed;
+}
 
 /**
  * For each title, the open bead already carrying `red_main_test=<title>` has its commit (and range) moved to
  * `sha`; otherwise one bead is created and stamped. Closed beads are not reused: a test that fails again after
  * its bead closed is a new regression.
  */
-export async function fileRedMain(backend: RedMainBackend, titles: readonly string[], sha: string, since: string | undefined): Promise<void> {
+export async function fileRedMain(backend: RedMainBackend, titles: readonly string[], sha: string, since: string | undefined, tier?: string): Promise<void> {
   const open = (await backend.list()).filter((i) => i.status !== 'closed');
   for (const title of titles) {
     const existing = open.find((i) => i.metadata?.[META_RED_TEST] === title);
@@ -154,6 +184,9 @@ export async function fileRedMain(backend: RedMainBackend, titles: readonly stri
       await backend.setMetadata(id, META_RED_TEST, title);
     }
     await backend.setMetadata(id, META_RED_COMMIT, sha);
+    if (tier) {
+      await backend.setMetadata(id, META_RED_TIER, tier);
+    }
     if (since) {
       await backend.setMetadata(id, META_RED_SINCE, since);
     }
@@ -217,7 +250,9 @@ export class IntervalChecks {
       }
       // Recorded before the run, so a run that throws (or a host that dies mid-run) is not retried every tick.
       await this.deps.state.set({ ...state, lastRunSha: sha, lastCheckAt: now });
-      const titles = failureTitles(await this.deps.run(sha, commands));
+      const result = await this.deps.run(sha, commands);
+      const titles = failureTitles(result);
+      await this.deps.settle?.(result, sha);
       if (titles.length === 0) {
         await this.deps.state.set({ ...state, lastRunSha: sha, lastCheckAt: now, lastGreenSha: sha });
         return { kind: 'green', sha };

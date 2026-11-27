@@ -241,6 +241,8 @@ export interface ValidationsDeps {
   run(sha: string, v: Validation, source: string): Promise<IntervalRun>;
   /** Files or updates one red-main bead per title (the same key interval checks use) and responds to it. */
   file(titles: readonly string[], sha: string, since: string | undefined, v: Validation): Promise<void>;
+  /** Every finished run of `v`, green or red (bw-xbqv): closes the red-main beads of `v` the run shows fixed. */
+  settle?(run: IntervalRun, sha: string, v: Validation, source: string): Promise<void>;
   /** A condition's check command: its exit code. */
   check(command: string): Promise<number>;
   /** One state store per validation name. */
@@ -298,6 +300,7 @@ export class Validations {
         mainTip: () => this.deps.mainTip(),
         run: (sha) => this.deps.run(sha, v, 'interval'),
         file: (titles, sha, since) => this.deps.file(titles, sha, since, v),
+        settle: (run, sha) => this.deps.settle?.(run, sha, v, 'interval') ?? Promise.resolve(),
         state: this.deps.state(v.name),
         now: () => this.deps.now(),
       });
@@ -340,7 +343,9 @@ export class Validations {
       }
       // Recorded before the run, so a run that throws is not retried every tick.
       await store.set({ ...state, lastRunSha: sha, lastCheckAt: this.deps.now() });
-      const titles = failureTitles(await this.deps.run(sha, v, source));
+      const result = await this.deps.run(sha, v, source);
+      const titles = failureTitles(result);
+      await this.deps.settle?.(result, sha, v, source);
       if (titles.length === 0) {
         await store.set({ ...state, lastRunSha: sha, lastCheckAt: this.deps.now(), lastGreenSha: sha });
         return { name: v.name, kind: 'green', sha };

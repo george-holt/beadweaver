@@ -10,6 +10,9 @@ import {
   fixForwardRedMain,
   fileIntervalStateStore,
   fileRedMain,
+  closeFixedRedMain,
+  CloseRedMainBackend,
+  META_RED_TIER,
   IntervalChecks,
   IntervalRun,
   IntervalState,
@@ -223,6 +226,85 @@ suite('fileRedMain (bw-ebra)', () => {
     await fileRedMain(b, ['t1'], 'c', undefined);
     assert.strictEqual(created.length, 1);
     assert.match(created[0].description ?? '', /no green run recorded yet/);
+  });
+});
+
+suite('closeFixedRedMain (bw-xbqv)', () => {
+  const issue = (id: string, status: string, metadata: Record<string, unknown>): Issue => ({ id, title: id, status, priority: 2, issueType: 'bug', labels: [], dependencies: [], metadata });
+  function backend(issues: Issue[]) {
+    const closed: [string, string][] = [];
+    const b: CloseRedMainBackend = { list: async () => issues, close: async (id, reason) => void closed.push([id, reason]) };
+    return { b, closed };
+  }
+  const ctx = { tier: 'scripts', source: 'interval', sha: 'abc1234' };
+
+  test('a green run of the tier closes the open red-main bead of that tier, naming tier, source and commit', async () => {
+    const { b, closed } = backend([issue('bw-red', 'open', { [META_RED_TEST]: 't1', [META_RED_TIER]: 'scripts' })]);
+    assert.deepStrictEqual(await closeFixedRedMain(b, { failingTests: [], failedCommands: [] }, ctx), ['bw-red']);
+    assert.strictEqual(closed.length, 1);
+    assert.strictEqual(closed[0][0], 'bw-red');
+    assert.match(closed[0][1], /scripts/);
+    assert.match(closed[0][1], /interval/);
+    assert.match(closed[0][1], /abc1234/);
+  });
+
+  test('a bead whose test still fails in the run stays open; one that no longer fails closes', async () => {
+    const { b, closed } = backend([
+      issue('bw-still', 'open', { [META_RED_TEST]: 't1', [META_RED_TIER]: 'scripts' }),
+      issue('bw-fixed', 'open', { [META_RED_TEST]: 't2', [META_RED_TIER]: 'scripts' }),
+    ]);
+    await closeFixedRedMain(b, { failingTests: ['t1'], failedCommands: ['npm run test:scripts'] }, ctx);
+    assert.deepStrictEqual(closed.map((c) => c[0]), ['bw-fixed']);
+  });
+
+  test('a bead of another tier, an unstamped bead, and a closed bead are left alone', async () => {
+    const { b, closed } = backend([
+      issue('bw-other', 'open', { [META_RED_TEST]: 't1', [META_RED_TIER]: 'integration' }),
+      issue('bw-legacy', 'open', { [META_RED_TEST]: 't1' }),
+      issue('bw-done', 'closed', { [META_RED_TEST]: 't1', [META_RED_TIER]: 'scripts' }),
+    ]);
+    await closeFixedRedMain(b, { failingTests: [], failedCommands: [] }, ctx);
+    assert.deepStrictEqual(closed, []);
+  });
+
+  test('a command that failed without naming a test proves nothing: nothing closes', async () => {
+    const { b, closed } = backend([issue('bw-red', 'open', { [META_RED_TEST]: 't1', [META_RED_TIER]: 'scripts' })]);
+    await closeFixedRedMain(b, { failingTests: [], failedCommands: ['npm run compile'] }, ctx);
+    assert.deepStrictEqual(closed, []);
+  });
+
+  test('fileRedMain stamps the tier on the bead it files or updates', async () => {
+    const meta: [string, string, string][] = [];
+    const b: RedMainBackend = {
+      list: async () => [issue('bw-old', 'open', { [META_RED_TEST]: 't2' })],
+      create: async (input) => ({ id: 'bw-new', title: input.title, status: 'open', priority: 2, issueType: 'bug', labels: [], dependencies: [] }),
+      setMetadata: async (id, k, v) => void meta.push([id, k, v]),
+    };
+    await fileRedMain(b, ['t1', 't2'], 'b', 'a', 'scripts');
+    assert.ok(meta.some((m) => m[0] === 'bw-new' && m[1] === META_RED_TIER && m[2] === 'scripts'));
+    assert.ok(meta.some((m) => m[0] === 'bw-old' && m[1] === META_RED_TIER && m[2] === 'scripts'));
+  });
+
+  test('IntervalChecks hands every finished run to settle, green or red', async () => {
+    const settled: [IntervalRun, string][] = [];
+    const runs: IntervalRun[] = [{ failingTests: [], failedCommands: [] }, { failingTests: ['t1'], failedCommands: ['x'] }];
+    let tip = 'a';
+    let clock = 0;
+    const checks = new IntervalChecks({
+      commands: () => ['x'],
+      intervalMinutes: () => 30,
+      mainTip: async () => tip,
+      run: async () => runs.shift() as IntervalRun,
+      file: async () => undefined,
+      settle: async (run, sha) => void settled.push([run, sha]),
+      state: { get: async () => ({}), set: async () => undefined },
+      now: () => clock,
+    });
+    await checks.tick();
+    tip = 'b';
+    clock += 31 * MIN;
+    await checks.tick();
+    assert.deepStrictEqual(settled.map((s) => s[1]), ['a', 'b']);
   });
 });
 

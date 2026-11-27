@@ -125,7 +125,7 @@ import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gi
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
-import { fileIntervalStateStore, fileRedMain, intervalGreen } from './dispatch/intervalChecks';
+import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, intervalGreen } from './dispatch/intervalChecks';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -2041,7 +2041,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }),
     file: async (titles, sha, since, v) => {
       const backend = requireRealBackend();
-      await fileRedMain(backend, titles, sha, since);
+      await fileRedMain(backend, titles, sha, since, v.name);
       // bw-zwmx.1: with a range, find the commit that broke each test and record it (and its bead) on the red-main bead.
       const repo = validationRepo();
       if (repo && since) {
@@ -2053,6 +2053,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           { backend, git: gitRevertGit(repo), worktreeDir: (id) => path.join(repo, '.beads', 'worktrees', id).split(path.sep).join('/'), now: () => new Date() },
           titles,
         );
+      }
+    },
+    // bw-xbqv: a run that no longer fails a red-main bead's test closes that bead.
+    settle: async (run, sha, v, source) => {
+      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha });
+      if (closed.length > 0) {
+        output.appendLine(`validation ${v.name} (${source}): closed fixed red-main beads ${closed.join(', ')}`);
       }
     },
     // The interval alias keeps the file bw-ebra wrote, so a project's last-run state survives the move to the table.

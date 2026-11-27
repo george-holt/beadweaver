@@ -2518,6 +2518,11 @@ decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/inter
   green tip, where a bisect starts. An open bead with that `red_main_test` is updated, not duplicated. This is
   the same key `scripts/dispatch/check-main-health.js` (bw-auda.4) uses, so a failure either one finds is
   filed once. A closed bead is not reused, because failing again is a new regression.
+- **Closing it when it passes (bw-xbqv).** The bead also records `red_main_tier`, the validation that filed it.
+  Every finished run of that validation (`closeFixedRedMain`, [intervalChecks.ts](../../src/dispatch/intervalChecks.ts))
+  closes each open bead of its tier whose test is not among the run's failures, the reason naming the tier, source
+  and commit. A run where a command failed without naming a test closes nothing. Beads filed before the stamp, and
+  shadow runs (which report no test names), do not close beads.
 - **Who broke it (bw-zwmx.1).** When a red bead has `red_main_since`, [culprit.ts](../../src/dispatch/culprit.ts)
   binary-searches the first-parent commits in `(red_main_since, red_main_commit]`, running the same
   `intervalCommands` in a clean checkout at each step; a step is bad iff the test's title is in
