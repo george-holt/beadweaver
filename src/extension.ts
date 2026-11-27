@@ -1263,7 +1263,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Merge and Verify now have a completed mark: the model refresh that resolves their pending mark (bw-pjwd.8).
   context.subscriptions.push(store.onDidChange(() => catalogueLatency?.snapshot()));
   // The next snapshot is what confirms or contradicts what a view showed of a state action (bw-pjwd.5); an unreadable one says nothing.
-  context.subscriptions.push(store.onDidChange(() => (store.model ? stateLatency.snapshot(modelReader(store.model.items)) : undefined)));
+  context.subscriptions.push(store.onDidChange(() => (store.model ? stateLatency.snapshot(modelReader(store.model.items), store.modelReadStartedAt) : undefined)));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
   bindSessionShown(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
   // Resolve Label Conflict…/Confirm Merged…/Answer-Deny Session's Ask (webview menus, bw-eazq.2): the same

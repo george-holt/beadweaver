@@ -76,8 +76,14 @@ export async function rig(opts: RigOptions = {}) {
   backend.seed(bead('bw-a'));
   const live = new Set<string>();
   const listeners: Array<() => void> = [];
+  // `stale.on`: the bd read the store gets began before the click and still shows the bead as it was (bw-gyke.3).
+  const stale = { on: false, startedAt: 0, issues: [] as readonly Issue[] };
   const store = new DispatchStore(
-    { get: () => backend.list(), onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }) },
+    {
+      get: async () => (stale.on ? stale.issues : backend.list()),
+      readStartedAt: () => (stale.on ? stale.startedAt : Date.now()),
+      onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }),
+    },
     { liveSessions: () => [...live], onDidChange: () => undefined },
     () => PREFS,
   );
@@ -92,7 +98,7 @@ export async function rig(opts: RigOptions = {}) {
   setPaintListener((e) => state.onPaint(e.panel, e.digest));
   const subs: vscode.Disposable[] = [
     store.onDidChange(() => pending.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)),
-    store.onDidChange(() => (store.model ? state.snapshot(modelReader(store.model.items)) : undefined)),
+    store.onDidChange(() => (store.model ? state.snapshot(modelReader(store.model.items), store.modelReadStartedAt) : undefined)),
   ];
 
   // The views.
@@ -285,6 +291,16 @@ export async function rig(opts: RigOptions = {}) {
     backend,
     store,
     samples,
+    pending,
+    /** From now on the store's bd read is the one that began just before this call, and shows the beads as they are now. */
+    freezeRead: async () => {
+      stale.issues = await backend.list();
+      stale.startedAt = Date.now();
+      stale.on = true;
+    },
+    thawRead: () => {
+      stale.on = false;
+    },
     activeBeads,
     recorder,
     command,

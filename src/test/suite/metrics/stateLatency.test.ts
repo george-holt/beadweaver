@@ -183,4 +183,24 @@ suite('sling latency (bw-pjwd.5)', function () {
     assert.ok(s.marks.perceived.shownMs !== undefined || s.views.some((v) => v.perceivedMs !== undefined), 'the optimistic content was shown');
     assert.ok(s.marks.actual.contradictedMs !== undefined);
   });
+
+  test('bw-gyke.3 AC1+AC2: a Start whose write came back is not contradicted by a bd read that began before the click; every view still shows it starting, and the next read confirms it', async () => {
+    r = await rig();
+    r.expandNoEpic();
+    await sleep(100);
+    // The store's bd read began before the click and shows bw-a as it was: Ready.
+    await r.freezeRead();
+    await sleep(5);
+    await r.command('launchBead')({ id: 'bw-a' });
+    await sleep(600);
+    assert.strictEqual(r.samples.length, 0, `the stale read must not end the sample: ${JSON.stringify(r.samples[0])}`);
+    assert.strictEqual(r.store.model?.items.find((i) => i.id === 'bw-a')?.state, 'ready', 'the stale read is what the model holds');
+    assert.strictEqual(r.pending.get('bw-a')?.action, 'sling', 'the bead is still shown as Starting, not as Ready');
+    // The next read began after the write and holds the bead running: that one confirms it.
+    r.thawRead();
+    await r.store.refresh();
+    await until('the sling sample', () => r!.samples.length === 1);
+    assert.strictEqual(r.samples[0].outcome, 'ok', JSON.stringify(r.samples[0]));
+    assert.strictEqual(r.pending.get('bw-a'), undefined);
+  });
 });

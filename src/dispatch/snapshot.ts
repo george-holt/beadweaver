@@ -52,6 +52,8 @@ export class SnapshotSource implements vscode.Disposable {
 
   private state: State | undefined;
   private stateHash: string | undefined;
+  /** When the read that produced `state` began (wall clock, bw-gyke.3): `get()` after a write may still serve a read older than the write. */
+  private stateReadStartedAt: number | undefined;
   /** Bumped on every change; a lazily read ready set is only valid for the version it was read at. */
   private version = 0;
   private ready: { version: number; promise: Promise<Issue[]> } | undefined;
@@ -78,6 +80,11 @@ export class SnapshotSource implements vscode.Disposable {
   /** Whether there is anything to read (a folder is open). */
   available(): boolean {
     return this.getReader() !== undefined;
+  }
+
+  /** When the read behind the current snapshot began (ms, wall clock); undefined before the first read. */
+  readStartedAt(): number | undefined {
+    return this.stateReadStartedAt;
   }
 
   /** The latest snapshot's beads; the first pull reads, later pulls are free. Rejects with the last read's error. */
@@ -251,6 +258,7 @@ export class SnapshotSource implements vscode.Disposable {
   private async readOnce(): Promise<void> {
     const confirming = this.confirmingNext;
     this.confirmingNext = false;
+    const startedAt = Date.now();
     let next: State;
     let nextHash: string;
     try {
@@ -274,8 +282,11 @@ export class SnapshotSource implements vscode.Disposable {
     }
     this.confirmedNothing = confirming && nextHash === this.stateHash;
     if (nextHash === this.stateHash) {
+      // Same content, later read: a read that began after the write confirms what it holds, so the stamp moves up.
+      this.stateReadStartedAt = startedAt;
       return;
     }
+    this.stateReadStartedAt = startedAt;
     this.state = next;
     this.stateHash = nextHash;
     this.version++;

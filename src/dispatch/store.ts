@@ -50,6 +50,8 @@ export interface StoreSource {
   get(): Promise<readonly Issue[]>;
   /** The closed beads `get()` leaves out, for Landed alone (bw-mmqk). Absent: `get()` is all there is. */
   getClosed?(): Promise<readonly Issue[]>;
+  /** When (ms, wall clock) the bd read behind `get()`'s current answer began (bw-gyke.3). Absent: unknown. */
+  readStartedAt?(): number | undefined;
   onDidChange(cb: () => void): Unsubscribe;
 }
 
@@ -80,6 +82,8 @@ export class DispatchStore {
   model: DispatchModel | undefined;
   /** Derived from the same snapshot as `model`, in the same refresh; unset exactly when `model` is. */
   planning: PlanningModel | undefined;
+  /** When the read behind `model` began (ms, wall clock): a read begun before an action's write came back is older than what the action's result already told Beadweaver (bw-gyke.3). */
+  modelReadStartedAt: number | undefined;
   /** Why the last read failed; unset when it succeeded. */
   error: unknown;
   selectedBeadId: string | undefined;
@@ -192,6 +196,7 @@ export class DispatchStore {
 
   private async doRefresh(): Promise<void> {
     const seq = ++this.seq;
+    let readStartedAt: number | undefined;
     let model: DispatchModel | undefined;
     let planning: PlanningModel | undefined;
     let error: unknown;
@@ -209,6 +214,8 @@ export class DispatchStore {
         cityRead ? cityRead.then((v): readonly Issue[] | undefined => v, () => undefined) : Promise.resolve(undefined),
         reachableRead ? reachableRead.then((v) => v, () => false) : Promise.resolve(undefined),
       ]);
+      // `get()` hands back the latest landed read, which may have begun before an action's write (bw-gyke.3): note when.
+      readStartedAt = this.source.readStartedAt?.();
       const files = attributeSessions(this.claude?.sessions() ?? [], issues, { now: this.now() }, (s) => sessionAskedFromDisk(s));
       const liveSessions = liveSessionIds(this.sessions.liveSessions(), files.live);
       const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
@@ -264,6 +271,7 @@ export class DispatchStore {
       return;
     }
     this.model = model;
+    this.modelReadStartedAt = readStartedAt;
     this.planning = planning;
     this.error = error;
     // A bead inside its start grace shows in-session; re-derive when the window ends so a lost session surfaces (bw-aakp).

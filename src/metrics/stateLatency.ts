@@ -100,6 +100,8 @@ export function parseStateDigest(raw: unknown): StateDigest | undefined {
 /** The part of a state sample the commands drive. */
 export class StateSample {
   private settled = false;
+  /** When the write came back ok (ms, wall clock). */
+  private settledAt = 0;
 
   /** @internal */
   constructor(
@@ -117,6 +119,7 @@ export class StateSample {
   finish(ok: boolean, reason?: string): void {
     if (ok) {
       this.settled = true;
+      this.settledAt = Date.now();
     } else {
       this.sample.fail(reason ?? 'failed');
     }
@@ -125,6 +128,11 @@ export class StateSample {
   /** @internal The write has come back ok and so the next snapshot is the confirmation. */
   get awaitingSnapshot(): boolean {
     return this.settled && this.sample.open;
+  }
+
+  /** @internal A read that began before the write came back is older than the action's result: it never overrules it (bw-gyke.3). */
+  olderThanResult(readStartedAt: number | undefined): boolean {
+    return readStartedAt !== undefined && readStartedAt < this.settledAt;
   }
 }
 
@@ -213,9 +221,11 @@ export class StateLatency {
    * this snapshot does not hold the action's result: the optimistic state was wrong (`reverted`). A Sling whose snapshot
    * shows a running session gets its completed mark.
    */
-  snapshot(read: StateReader): void {
+  snapshot(read: StateReader, readStartedAt?: number): void {
     for (const s of [...this.samples]) {
-      if (s.awaitingSnapshot && s.sample.shownSomewhere && !confirms(s.action, read(s.beadId))) {
+      // The rule (bw-gyke.3): only the action's own result or failure ends a pending state. A bd read that began before the
+      // write came back is older than what Beadweaver already knows, so it cannot contradict it; the next read can.
+      if (s.awaitingSnapshot && !s.olderThanResult(readStartedAt) && s.sample.shownSomewhere && !confirms(s.action, read(s.beadId))) {
         s.sample.contradicted(`the snapshot after ${s.action} does not hold the new state`);
       }
     }
