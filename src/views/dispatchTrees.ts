@@ -6,6 +6,7 @@ import { DispatchStore } from '../dispatch/store';
 import { activeBeadRowId, ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
+import { pendingLabel, sortScopeKey } from '../dispatch/pendingActions';
 import { activeBeadsNeedsYouRows, AskNode, CAPACITY_ASK_ROW_ID, GUARD_FRICTION_ROW_ID, NeedsYouChild } from './needsYouModel';
 import type { CapacityAsk } from '../dispatch/capacityGate';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
@@ -101,7 +102,9 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     if (isEpic(node)) {
       const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Collapsed);
       item.id = node.id;
-      item.description = node.description;
+      const sorting = this.pending?.get(sortScopeKey(node.id));
+      const sortFailure = this.pending?.failureFor(sortScopeKey(node.id));
+      item.description = sorting ? `${pendingLabel(sorting)} ${node.description ?? ''}`.trim() : sortFailure ? `Not sorted: ${sortFailure} · ${node.description ?? ''}` : node.description;
       item.tooltip = node.tooltip;
       item.contextValue = rowContextValue(this.store.model, node, askingIds(this.asks), true);
       item.iconPath = new vscode.ThemeIcon(this.store.focusEpicId === node.id ? 'target' : 'layers');
@@ -149,7 +152,10 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       this.bands = bands;
       const noEpic = noEpicBeadNodes(model, this.pending, this.currentFilter);
       const top: EpicsTreeNode[] = noEpic.length > 0 ? [...bands, { kind: 'noEpic', id: 'noEpic', label: 'No epic', children: noEpic }] : bands;
-      return top.length > 0 ? top : [{ message: isIssueFilterActive(this.currentFilter) ? 'No beads match the filters.' : 'No open epics.' }];
+      const body: EpicsTreeNode[] = top.length > 0 ? top : [{ message: isIssueFilterActive(this.currentFilter) ? 'No beads match the filters.' : 'No open epics.' }];
+      // Sort by score on the epics (bw-gyke.2): a list-wide action, so the list itself says what it is doing.
+      const sortRow = this.sortRow('epics');
+      return sortRow ? [sortRow, ...body] : body;
     }
     if (isBand(node)) {
       return node.epics;
@@ -165,6 +171,17 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     }
     // A bead row (bw-eazq.4): its own Waiting on / Unblocks children, built only now that it is expanded.
     return 'id' in node && this.showDependencies() ? dependencyNodes(model, node.id) : [];
+  }
+
+  /** The top row while the epics are being sorted, or why the last sort changed nothing (the old order stays). */
+  private sortRow(scope: string): { message: string } | undefined {
+    const key = sortScopeKey(scope);
+    const entry = this.pending?.get(key);
+    if (entry) {
+      return { message: `${pendingLabel(entry)} by priority then score` };
+    }
+    const failure = this.pending?.failureFor(key);
+    return failure ? { message: `Not sorted: ${failure} (the order is unchanged)` } : undefined;
   }
 
   /** Only an epic's parent is needed: `reveal` of an epic walks up to its band. */

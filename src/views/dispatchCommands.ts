@@ -14,7 +14,7 @@ import {
 } from '../dispatch/conventions';
 import type { AgentSlingOutcome } from '../dispatch/agentSling';
 import { slingEpicSummary } from '../dispatch/epicSling';
-import { PendingActionKind, PendingActions } from '../dispatch/pendingActions';
+import { PendingActionKind, PendingActions, sortScopeKey } from '../dispatch/pendingActions';
 import { toggledRankSetting, withProjectRankMode } from '../dispatch/preferences';
 import { isStealth } from '../backend/stealth';
 import { beadweaverHome, projectName, readProjectSettings, writeProjectValue } from '../settings/projectSettings';
@@ -886,13 +886,39 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         }
         scope = chosen.id;
       }
-      await run('Not sorted:', scope ?? 'epics', async () => {
-        const r = await actions.sortByScore(scope);
-        if (r.ok) {
-          void vscode.window.setStatusBarMessage(`Sorted ${r.sorted.length} by priority then score`, 3000);
+      // bw-gyke.2: the list says Sorting the instant the command fires (a list-wide mark keyed by scope), and keeps
+      // the old order -- with the reason -- if the sort fails. A second ask for the same list while one runs is dropped.
+      const key = sortScopeKey(scope);
+      if (!pendingActions.start(key, 'sort')) {
+        return;
+      }
+      const status = vscode.window.setStatusBarMessage('Sorting by priority then score…');
+      let ok = false;
+      try {
+        await run(
+          'Not sorted:',
+          scope ?? 'epics',
+          async () => {
+            const r = await actions.sortByScore(scope);
+            if (r.ok) {
+              void vscode.window.setStatusBarMessage(`Sorted ${r.sorted.length} by priority then score`, 3000);
+            }
+            return r.ok ? { ok: true } : { ok: false, message: r.message };
+          },
+          (result, error) => {
+            ok = result?.ok === true;
+            if (!ok) {
+              pendingActions.fail(key, result?.ok === false ? result.message ?? '' : error ?? '');
+            }
+          },
+        );
+        if (ok) {
+          await deps.store.refresh(); // the mark clears only once the new order is what the list shows
         }
-        return r.ok ? { ok: true } : { ok: false, message: r.message };
-      });
+      } finally {
+        status.dispose();
+        pendingActions.finish(key);
+      }
     }),
     reg('focusEpic', async (arg?: BeadArg) => {
       const id = await pickEpic(arg, 'Focus which epic?');

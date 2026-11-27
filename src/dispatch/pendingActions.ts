@@ -11,7 +11,14 @@
 import { boundReason } from './events';
 import type { BeadEvent, EventSink, StoredEvent } from './events';
 
-export type PendingActionKind = 'sling' | 'merge' | 'verify' | 'retry';
+export type PendingActionKind = 'sling' | 'merge' | 'verify' | 'retry' | 'sort';
+
+/**
+ * The registry key of a Sort by score (bw-gyke.2): it acts on a list, not one bead, so its mark is keyed by the
+ * scope it sorts -- `sort:epics` for the epics themselves, `sort:<epic id>` for one epic's beads. A bead id never
+ * starts with `sort:`, so the two key spaces cannot meet.
+ */
+export const sortScopeKey = (scope?: string): string => `sort:${scope ?? 'epics'}`;
 
 export interface PendingActionEntry {
   readonly action: PendingActionKind;
@@ -26,6 +33,7 @@ export const PENDING_WORD: Record<PendingActionKind, string> = {
   merge: 'Merging',
   verify: 'Verifying',
   retry: 'Retrying',
+  sort: 'Sorting',
 };
 
 /** The dispatch state(s) an action is "pending from": once a freshly read model shows the bead's state is no
@@ -36,6 +44,8 @@ export const PENDING_FROM_STATES: Record<PendingActionKind, readonly string[]> =
   merge: ['awaiting-merge'],
   verify: ['session-lost', 'retrying'],
   retry: ['failed'],
+  // A sort has no bead state to watch: its command clears it (`finish`/`fail`), never a model refresh.
+  sort: [],
 };
 
 /** "Merging…", or "Merging… <phase>" once a phase is known. */
@@ -80,6 +90,9 @@ export class PendingActions {
   }
 
   private journal(id: string, event: BeadEvent): void {
+    if (id.startsWith('sort:')) {
+      return; // a list-wide sort mark is no bead's: it has no journal, and nothing to restore after a reload
+    }
     void this.events?.record(id, event);
   }
 
@@ -120,6 +133,13 @@ export class PendingActions {
     }
     this.entries.set(id, { ...entry, phase });
     this.fire();
+  }
+
+  /** A sort that succeeded: its own command clears the mark once the new order is read back (see `resolveAgainst`). */
+  finish(id: string): void {
+    if (this.entries.delete(id)) {
+      this.fire();
+    }
   }
 
   has(id: string): boolean {
@@ -164,6 +184,9 @@ export class PendingActions {
   resolveAgainst(stateOf: (id: string) => string | undefined): void {
     let changed = false;
     for (const [id, entry] of this.entries) {
+      if (entry.action === 'sort') {
+        continue; // a list-wide mark with no bead behind it: a refresh mid-sort must not clear it
+      }
       const state = stateOf(id);
       if (state === undefined || !PENDING_FROM_STATES[entry.action].includes(state)) {
         this.entries.delete(id);
@@ -172,7 +195,7 @@ export class PendingActions {
       }
     }
     for (const id of this.failures.keys()) {
-      if (stateOf(id) === undefined) {
+      if (stateOf(id) === undefined && !id.startsWith('sort:')) {
         this.failures.delete(id);
         changed = true;
       }

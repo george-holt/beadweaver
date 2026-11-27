@@ -121,6 +121,7 @@ suite('PendingActions (bw-tjvp): the shared host-side pending-mark registry', ()
       merge: ['awaiting-merge'],
       verify: ['session-lost', 'retrying'],
       retry: ['failed'],
+      sort: [], // a list-wide mark with no bead state behind it: its command clears it (bw-gyke.2)
     });
   });
 });

@@ -7,6 +7,7 @@ import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore } from '../../../dispatch/store';
 import { CommandDeps, registerDispatchCommands } from '../../../views/dispatchCommands';
+import { epicsTree } from '../../../views/dispatchTrees';
 import { DecisionPanel } from '../../../views/decisionPanel';
 import { bead } from '../dispatch/model/fixture';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -235,5 +236,63 @@ suite('registerDispatchCommands: pending actions generalized past sling (bw-tjvp
     } finally {
       panel.panel.dispose();
     }
+  });
+});
+
+/** `setMetadata` waits on `gate` (a slow backend), then throws `failWith` when set (a failing one). */
+class SlowSortBackend extends FakeIssueBackend {
+  gate: Promise<void> | undefined;
+  failWith: Error | undefined;
+  async setMetadata(id: string, key: string, value: string): Promise<void> {
+    await this.gate;
+    if (this.failWith) {
+      throw this.failWith;
+    }
+    return super.setMetadata(id, key, value);
+  }
+}
+
+suite('registerDispatchCommands: Sort by score says Sorting at once (bw-gyke.2)', () => {
+  const issues = () => [
+    bead('bw-ea', { issueType: 'epic', priority: 1, metadata: { stack_rank: 'b' } }),
+    bead('bw-eb', { issueType: 'epic', priority: 0, metadata: { stack_rank: 'c' } }),
+  ];
+  /** What the Epics list shows now: its first row's text. */
+  const firstRow = (h: Awaited<ReturnType<typeof harness>>) => {
+    const row = epicsTree(h.store, h.pending).getChildren()[0] as { message?: string };
+    return row.message;
+  };
+
+  test('AC1: the list shows Sorting within 100 ms of the command, and the new order once the backend returns', async () => {
+    const backend = new SlowSortBackend();
+    let release!: () => void;
+    backend.gate = new Promise<void>((r) => (release = r));
+    const h = await harness(issues(), { backend });
+    const before = Date.now();
+    const sorting = h.run('beadweaver.sortByScore')('epics') as Promise<void>;
+    await sleep();
+    assert.ok(Date.now() - before < 100, 'the mark was drawn well inside 100 ms');
+    assert.match(firstRow(h) ?? '', /^Sorting… by priority then score/, 'the list says Sorting while the backend is still working');
+    release();
+    await sorting;
+    assert.notStrictEqual(firstRow(h)?.startsWith('Sorting'), true, 'the Sorting row is gone once done');
+    assert.strictEqual(h.pending.has('sort:epics'), false);
+    const ranks = async (id: string) => (await backend.show(id)).metadata?.stack_rank as string;
+    assert.ok((await ranks('bw-eb')) < (await ranks('bw-ea')), 'the new order (P0 epic first) is in the store');
+  });
+
+  test('AC2: a failing backend leaves the old order and the list says why', async () => {
+    const backend = new SlowSortBackend();
+    backend.failWith = new Error('bd is unreachable');
+    const h = await harness(issues(), { backend });
+    const restore = stub('showErrorMessage', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.sortByScore')('epics');
+    } finally {
+      restore();
+    }
+    assert.match(firstRow(h) ?? '', /^Not sorted: .*bd is unreachable.*unchanged/, 'the list names the reason');
+    assert.strictEqual(h.pending.has('sort:epics'), false, 'no Sorting mark is left behind');
+    assert.deepStrictEqual([(await backend.show('bw-ea')).metadata?.stack_rank, (await backend.show('bw-eb')).metadata?.stack_rank], ['b', 'c'], 'the old order stands');
   });
 });
