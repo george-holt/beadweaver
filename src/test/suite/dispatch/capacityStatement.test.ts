@@ -23,7 +23,9 @@ const READINGS = [
 ];
 const RUNS = [run('bw-a', 10, 12)];
 
-const close = (actual: number | undefined, expected: number): void => assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-9, `expected about ${expected}, got ${actual}`);
+const close = (actual: number | undefined, expected: number): void => {
+  assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-9, `expected about ${expected}, got ${actual}`);
+};
 
 suite('capacityStatement', () => {
   const withExtra = (monthlyLimit: number | undefined, usedCredits: number | undefined, isEnabled = true): CapacityReading[] => [

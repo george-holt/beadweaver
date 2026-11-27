@@ -7,7 +7,9 @@ const derive = (issues: ReturnType<typeof bead>[], prefs: DispatchPrefs = PREFS)
 const scoreOf = (issues: ReturnType<typeof bead>[], id: string, prefs?: DispatchPrefs) => derive(issues, prefs).items.find((i) => i.id === id)!.score!;
 const epic = (meta: Record<string, unknown> = {}) => bead('bw-e', { issueType: 'epic', metadata: meta });
 const child = (id: string, meta: Record<string, unknown> = {}, over = {}) => bead(id, { parent: 'bw-e', metadata: meta, ...over });
-const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+const near = (actual: number, expected: number): void => {
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+};
 
 suite('WSJF score formula (bw-1wr.14)', () => {
   test('WSJF: judged inputs follow (w_v*value + w_f*flywheel + w_u*log2(1+unblocks) + w_e*inflight + w_a*age) / size', () => {
