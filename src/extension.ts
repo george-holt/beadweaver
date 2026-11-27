@@ -1259,7 +1259,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   }
   catalogueLatency = new CatalogueLatency(actionLatency, (id) => pendingActions.get(id)?.action, undefined, new Set(ACTION_CATALOGUE.filter((e) => !e.withId).map((e) => e.command)));
   setCatalogueLatency(catalogueLatency);
-  context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)));
+  // A pending Start also moves the bead to Working in the store's own model (bw-gyke.1), so it resolves against the state the bead store shows.
+  store.attachPending(pendingActions);
+  context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.observedState(id))));
   // Merge and Verify now have a completed mark: the model refresh that resolves their pending mark (bw-pjwd.8).
   context.subscriptions.push(store.onDidChange(() => catalogueLatency?.snapshot()));
   // The next snapshot is what confirms or contradicts what a view showed of a state action (bw-pjwd.5); an unreadable one says nothing.

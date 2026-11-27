@@ -3,8 +3,9 @@
  * command, tree and webview so a bead's row is acknowledged at once wherever it is drawn, generalizing
  * bw-xuhh's sling-only in-flight `Set` (`src/views/dispatchCommands.ts`) into one map keyed by bead id, each
  * entry naming which action is running and (once known) its phase. Never written to the store
- * (docs/design/dispatch-views.md "Pending actions"): a view reads it to decorate a row still shown in its
- * last observed group, never to guess a future one.
+ * (docs/design/dispatch-views.md "Pending actions"). A pending Start moves the bead to Working on every view
+ * at once (bw-gyke.1): `DispatchStore.attachPending` derives the model as if the bead were already running,
+ * and a view reads this registry only for the word ("Starting…").
  */
 
 import { boundReason } from './events';
@@ -127,6 +128,11 @@ export class PendingActions {
 
   get(id: string): PendingActionEntry | undefined {
     return this.entries.get(id);
+  }
+
+  /** The ids with an action of this kind in flight right now. */
+  idsOf(action: PendingActionKind): string[] {
+    return [...this.entries].filter(([, e]) => e.action === action).map(([id]) => id);
   }
 
   failureFor(id: string): string | undefined {

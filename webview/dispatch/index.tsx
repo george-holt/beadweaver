@@ -199,7 +199,16 @@ function App() {
       }
       if (m.type === 'model') {
         setFailures((f) => pruneToKnownIds(f, new Set(m.view.ids)) as FailureMap);
-        setPending((p) => resolvePending(p, m.view.beads, PENDING_FROM_STATES.sling));
+        // A bead the host already shows as started (`starting`) keeps its "Starting…" until the launch ends (bw-gyke.1):
+        // it is in Working, so its state no longer says "ready", and the host's flag stands in for the old state.
+        setPending((p) =>
+          m.view.beads
+            .filter((b) => b.starting)
+            .reduce(
+              (acc, b) => adoptPending(acc, b.id, ''),
+              resolvePending<string>(p, m.view.beads.map((b) => ({ id: b.id, state: b.starting ? 'ready' : b.state })), PENDING_FROM_STATES.sling),
+            ),
+        );
       }
       staleRef.current = m.type === 'model' && m.stale !== undefined;
       setMessage(m);

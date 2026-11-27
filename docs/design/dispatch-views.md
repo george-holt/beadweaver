@@ -1755,10 +1755,17 @@ next refresh moved it (or didn't). bw-tjvp generalizes the mechanism past sling 
   startedAt, phase?}`, generalizing bw-xuhh's sling-only `Set` in `registerDispatchCommands`
   (`src/views/dispatchCommands.ts`) -- fed by every command that changes a bead's state (Start, Merge, Verify
   now, Retry) and read by every view (the native trees and the webviews);
-- a row with a pending mark renders in its *last observed* group with the pending word, not in a guessed future
-  group -- nothing is moved optimistically, so there is nothing to roll back if the action refuses;
+- a pending bead moves to Working on every surface at once, worded for what is being done ("Starting…"), and the
+  counts follow ([decision](../decisions.md#a-bead-shows-whose-hands-it-is-in-the-instant-that-changes-2026-11-27-bw-gyke)).
+  The request is a fact Beadweaver holds before the bead store does, so this is accurate, not optimistic; it
+  replaces the earlier rule that a pending row stayed in its last observed group, which left the group and the
+  counts saying the bead still needed the user after the user had acted. Built for Start (bw-gyke.1):
+  `DispatchStore.attachPending` derives the one model every view reads as if the bead were already running
+  (`in-session`, using a slot, flagged `starting`), so the sidebar tree, the strip, the status bar and the Dispatch
+  panel agree on group and counts by construction; the registry supplies only the word. Merge, Verify now and
+  Retry move the same way as later children of bw-gyke land them;
 - the mark clears only when a refresh shows the bead's state has actually left the states the action started
-  it from (`PENDING_FROM_STATES`: sling leaves `ready` or `waiting` (bw-vddu), merge leaves `awaiting-merge`, verify leaves
+  it from, read from what the bead store itself shows (`DispatchStore.observedState`, not the overlay) (`PENDING_FROM_STATES`: sling leaves `ready` or `waiting` (bw-vddu), merge leaves `awaiting-merge`, verify leaves
   `session-lost`/`retrying`, retry leaves `failed`), or the action reports failure (shown in place) -- never on
   a timer. The action always reports done in a `finally`;
 - a repeat of the same action on a bead already pending is dropped at the registry (one enforcement point, as

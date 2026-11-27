@@ -684,6 +684,15 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** scripts/metrics/thresholds.json latency.* entries, scripts/metrics/latency.js, scripts/bench/latency.js.
 **Revisit if.** Real-use p95 sits well above a budget for reasons the product accepts.
 
+## A bead shows whose hands it is in, the instant that changes (2026-11-27, bw-gyke)
+
+**Rule.** Once the user confirms an action, every surface showing the bead moves it to Working within 100 ms and names what is being done, never the outcome, and only the action's own result or failure ends that.
+**Why.** The user, 2026-11-27: the biggest issue throughout the product is that it does not immediately register the intent of the user. The request is a fact Beadweaver holds before the store does, so showing it is accurate, not optimistic.
+**Rejected.** Keeping the bead in its last observed group with only a changed word (bw-tjvp): the counts and the group keep saying the bead needs the user after the user has acted. Showing the outcome at once: that would claim something not yet true. Writing the intent to the bead: too chatty for the store (bw-kxaq).
+**Kind.** outside constraint
+**Applies to.** Every state-changing verb and every view that shows a bead: the sidebar trees and strip, the status bar, the Dispatch panel, the Beads List, the decision screen, the bead panel.
+**Revisit if.** Users report that a bead in Working that then fails is more confusing than one that never moved.
+
 ## Cross-epic edges are labelled stubs at rest; the full path shows on hover or selection (2026-10-19, bw-gkqm)
 
 **Rule.** In the lanes graph and the Dependencies view, an edge between beads in different epics is drawn at rest as a short labelled stub at each end ("-> doc3 · Documentation"); the full path is drawn only while either end is hovered or on the selection path.

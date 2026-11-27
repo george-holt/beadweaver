@@ -470,7 +470,8 @@ suite('the Dispatch page: pending sling marks the webview state synchronously, b
   });
 
   test("index.tsx: a pending sling resolves against sling's own from-states, so one on a waiting bead survives the next model (bw-vddu)", () => {
-    assert.match(src('index.tsx'), /resolvePending\(p, m\.view\.beads, PENDING_FROM_STATES\.sling\)/);
+    // bw-gyke.1: a row the host flags `starting` stands in as "ready", so its mark survives the Working state it is shown in.
+    assert.match(src('index.tsx'), /resolvePending<string>\(p, m\.view\.beads\.map\(\(b\) => \(\{ id: b\.id, state: b\.starting \? 'ready' : b\.state \}\)\), PENDING_FROM_STATES\.sling\)/);
   });
 
   test("index.tsx: BeadGraph and BeadList both receive index.tsx's own sling (never a raw postMessage) as their sling handler", () => {

@@ -16,7 +16,8 @@ import { liveSessionIds } from './slots';
 import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, waitingLabelOf } from './conventions';
 import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
-import { DispatchModel, DispatchPrefs, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
+import type { PendingActions } from './pendingActions';
+import { DispatchModel, DispatchPrefs, DispatchSnapshot, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
 import type { SessionObservation } from './sessionEvents';
 import { RunawayAlert } from './stall';
@@ -97,6 +98,11 @@ export class DispatchStore {
   private readonly listeners: Array<() => void> = [];
   private readonly subscription: Unsubscribe;
   private seq = 0;
+  /** The last read, before any pending Start is overlaid on it (bw-gyke.1). */
+  private baseSnapshot: DispatchSnapshot | undefined;
+  private pendingStarts: PendingActions | undefined;
+  /** The beads the model currently shows as started only because a Start is pending. */
+  private shownStarts: ReadonlySet<string> = new Set();
   private disposed = false;
   private graceTimer: Unsubscribe | undefined;
   private eventTimer: Unsubscribe | undefined;
@@ -199,6 +205,7 @@ export class DispatchStore {
     let readStartedAt: number | undefined;
     let model: DispatchModel | undefined;
     let planning: PlanningModel | undefined;
+    let base: DispatchSnapshot | undefined;
     let error: unknown;
     let graceLeft = Infinity;
     let liveEvents = false;
@@ -256,9 +263,12 @@ export class DispatchStore {
         testProgress,
         now: this.now(),
       };
-      const derived = traceSync('deriveDispatch', 'state', { issues: issues.length }, () => deriveDispatch(snapshot, this.prefs()));
+      base = snapshot;
+      const shown = this.withPendingStarts(snapshot);
+      const derived = traceSync('deriveDispatch', 'state', { issues: issues.length }, () => deriveDispatch(shown, this.prefs()));
+      this.markStarting(derived);
       model = derived;
-      planning = traceSync('derivePlanning', 'state', undefined, () => derivePlanning(snapshot, derived));
+      planning = traceSync('derivePlanning', 'state', undefined, () => derivePlanning(shown, derived));
       // Also re-derive when an idle session's grace ends, so a stopped one surfaces without another file change (bw-dxyw).
       graceLeft = Math.min(files.idleLeftMs, ...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));
       if (city) {
@@ -273,6 +283,7 @@ export class DispatchStore {
     this.model = model;
     this.modelReadStartedAt = readStartedAt;
     this.planning = planning;
+    this.baseSnapshot = base;
     this.error = error;
     // A bead inside its start grace shows in-session; re-derive when the window ends so a lost session surfaces (bw-aakp).
     this.graceTimer?.dispose();
@@ -287,6 +298,69 @@ export class DispatchStore {
       }
     }
     this.fire();
+  }
+
+  /**
+   * A pending Start moves the bead to Working at once (bw-gyke.1, docs/design/dispatch-views.md "Pending actions").
+   * The request is a fact Beadweaver holds before the bead store does, so every view reads one model derived as if
+   * the bead were already running: the tree, strip, status bar and panel then agree on the group and on every count
+   * by construction. Only the action's own result or failure ends it: the registry resolves it against
+   * `observedState`, so a read that began before the click never overrules it.
+   */
+  attachPending(pending: PendingActions): void {
+    this.pendingStarts = pending;
+    pending.onDidChange(() => {
+      const now = new Set(pending.idsOf('sling'));
+      if (now.size === this.shownStarts.size && [...now].every((id) => this.shownStarts.has(id))) {
+        return;
+      }
+      this.rederive();
+    });
+  }
+
+  /**
+   * The state the bead store itself shows, for the registry to resolve a pending mark against: a bead still shown as
+   * starting is "ready" (the state a Start leaves), never the Working the overlay derived for it.
+   */
+  observedState(id: string): string | undefined {
+    return this.shownStarts.has(id) ? 'ready' : this.model?.items.find((i) => i.id === id)?.state;
+  }
+
+  /** The last read, with each pending Start's bead patched to look started (the patched ids land in `shownStarts`). */
+  private withPendingStarts(snapshot: DispatchSnapshot): DispatchSnapshot {
+    const wanted = new Set(this.pendingStarts?.idsOf('sling') ?? []);
+    const shown = new Set<string>();
+    const issues = snapshot.issues.map((i) => {
+      if (!wanted.has(i.id) || i.status === 'closed' || (i.labels ?? []).includes(LABEL_RUNNING)) {
+        return i;
+      }
+      shown.add(i.id);
+      return { ...i, labels: [...(i.labels ?? []), LABEL_RUNNING] };
+    });
+    this.shownStarts = shown;
+    return shown.size === 0 ? snapshot : { ...snapshot, issues, liveSessions: new Set([...snapshot.liveSessions, ...shown]) };
+  }
+
+  /** Re-derives from the last read plus the pending Starts, synchronously: the answer to a click cannot wait for `bd`. */
+  private rederive(): void {
+    const base = this.baseSnapshot;
+    if (!base || this.disposed) {
+      return;
+    }
+    const shown = this.withPendingStarts(base);
+    const derived = traceSync('deriveDispatch', 'state', { issues: base.issues.length }, () => deriveDispatch(shown, this.prefs()));
+    this.markStarting(derived);
+    this.model = derived;
+    this.planning = derivePlanning(shown, derived);
+    this.fire();
+  }
+
+  private markStarting(model: DispatchModel): void {
+    for (const i of model.items) {
+      if (this.shownStarts.has(i.id)) {
+        i.starting = true;
+      }
+    }
   }
 
   /**

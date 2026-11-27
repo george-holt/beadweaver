@@ -844,6 +844,8 @@ export interface Fixing {
 
 export interface DispatchItem {
   id: string;
+  /** Set by the store, never by `deriveDispatch`: a Start is pending, so this item is in Working (`in-session`) ahead of the bead store (bw-gyke.1). */
+  starting?: true;
   title: string;
   issueType: string;
   /** The bead's own priority (0 most urgent). */

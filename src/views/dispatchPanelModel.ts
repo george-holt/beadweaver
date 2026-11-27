@@ -215,6 +215,8 @@ export function mentionSegments(text: string, model: DispatchModel, selfId: stri
 
 export interface BeadRow {
   id: string;
+  /** A Start is pending: the row is in Working already and the page keeps "Starting…" on it until the launch ends (bw-gyke.1). */
+  starting?: true;
   title: string;
   state: DispatchState;
   stateLabel: string;
@@ -735,6 +737,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const beads = model.items.map(
     (i): BeadRow => ({
       id: i.id,
+      ...(i.starting ? { starting: true as const } : {}),
       title: i.title,
       state: i.state,
       stateLabel: stateLabelOf(i.state, i.onHold, i.waitingReason),
