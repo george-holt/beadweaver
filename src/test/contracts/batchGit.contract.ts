@@ -110,6 +110,28 @@ export const batchGitScenarios: BatchScenario[] = [
     },
   },
   {
+    title: 'a squash that touches kit/ is followed by a kit reinstall commit, so the landed tip passes install.js --check; a squash that does not adds none (bw-wnaz)',
+    run: async (w) => {
+      w.installKitTooling();
+      const k = w.makeBead('bw-k', 'kit/hooks/new-guard.js', 'guard v2');
+      const n = w.makeBead('bw-n', 'n.txt');
+      const staging = await w.batchGit.stage(await baseOf(w));
+      const rk = await staging.squash(k.branch, 'Title (bw-k)');
+      const rn = await staging.squash(n.branch, 'Title (bw-n)');
+      await staging.dispose();
+      assert.ok(rk.ok && rn.ok, JSON.stringify([rk, rn]));
+      assert.ok(rk.kitCommit !== undefined, 'a reinstall commit was made');
+      assert.strictEqual(w.parentOf(rk.kitCommit), rk.commit, 'the reinstall sits directly on the squash');
+      assert.strictEqual(rn.kitCommit, undefined, 'a squash that does not touch kit/ runs no install');
+      assert.strictEqual(w.parentOf(rn.commit), rk.kitCommit, 'the next squash stacks on the reinstall');
+      const land = await w.batchGit.landChain(rn.commit);
+      assert.deepStrictEqual(land, { ok: true, pushed: true });
+      assert.strictEqual(w.mainFile('.claude/kit/hooks/new-guard.js'), 'guard v2');
+      const check = w.kitCheck();
+      assert.ok(check.ok, check.output);
+    },
+  },
+  {
     title: 'run checks the chain\'s current tip, each command once, in order, reporting each exit code',
     run: async (w) => {
       const good = w.makeBead('bw-a', 'a.txt');

@@ -424,33 +424,8 @@ export function gitQueueGit(
         }
       }
 
-      /**
-       * bw-jbnb.4 (QueueGit.land's own doc): a squash that changed `kit/`, in a tree that has the kit's installer,
-       * gets the kit installed and committed on top, then must pass `--check`. Run with the host's own binary in
-       * node mode, so it needs no `node` on PATH. `kitCommit` is undefined when nothing needed installing.
-       */
-      async function reinstallKit(commit: string, subject: string): Promise<{ ok: true; kitCommit?: string } | { ok: false; reason: string }> {
-        const changed = await run(dir, ['diff', '--name-only', `${commit}^`, commit, '--', 'kit/']);
-        if (changed.code !== 0) {
-          return { ok: false, reason: `listing the squash's kit/ changes failed: ${changed.stderr || `exit ${changed.code}`}` };
-        }
-        if (changed.stdout === '' || !(await exists(path.join(dir, KIT_INSTALL_SCRIPT)))) {
-          return { ok: true };
-        }
-        const install = await runNode(dir, [KIT_INSTALL_SCRIPT, '.']);
-        if (install.code !== 0) {
-          return { ok: false, reason: `node ${KIT_INSTALL_SCRIPT} exited ${install.code}: ${install.output}` };
-        }
-        await must(dir, ['add', '-A']);
-        if ((await run(dir, ['diff', '--cached', '--quiet'])).code !== 0) {
-          await must(dir, ['commit', '-q', '-m', `Reinstall the kit after ${subject}`]);
-        }
-        const check = await runNode(dir, [KIT_INSTALL_SCRIPT, '.', '--check']);
-        if (check.code !== 0) {
-          return { ok: false, reason: `node ${KIT_INSTALL_SCRIPT} --check still reports drift after the reinstall: ${check.output}` };
-        }
-        const head = await must(dir, ['rev-parse', 'HEAD']);
-        return head === commit ? { ok: true } : { ok: true, kitCommit: head };
+      function reinstallKit(commit: string, subject: string): Promise<KitReinstall> {
+        return reinstallKitIn(dir, commit, subject);
       }
     },
 
@@ -817,6 +792,38 @@ export function gitRevertGit(repo: string, mainRef: string = resolveMainRef(repo
   };
 }
 
+type KitReinstall = { ok: true; kitCommit?: string } | { ok: false; reason: string };
+
+/**
+ * bw-jbnb.4 (QueueGit.land's own doc), shared with the batch staging squash (bw-wnaz): a squash `commit` at HEAD of
+ * `dir` that changed `kit/`, in a tree that has the kit's installer, gets the kit installed and committed on top,
+ * then must pass `--check`. Run with the host's own binary in node mode, so it needs no `node` on PATH.
+ * `kitCommit` is undefined when nothing needed installing.
+ */
+async function reinstallKitIn(dir: string, commit: string, subject: string): Promise<KitReinstall> {
+  const changed = await run(dir, ['diff', '--name-only', `${commit}^`, commit, '--', 'kit/']);
+  if (changed.code !== 0) {
+    return { ok: false, reason: `listing the squash's kit/ changes failed: ${changed.stderr || `exit ${changed.code}`}` };
+  }
+  if (changed.stdout === '' || !(await exists(path.join(dir, KIT_INSTALL_SCRIPT)))) {
+    return { ok: true };
+  }
+  const install = await runNode(dir, [KIT_INSTALL_SCRIPT, '.']);
+  if (install.code !== 0) {
+    return { ok: false, reason: `node ${KIT_INSTALL_SCRIPT} exited ${install.code}: ${install.output}` };
+  }
+  await must(dir, ['add', '-A']);
+  if ((await run(dir, ['diff', '--cached', '--quiet'])).code !== 0) {
+    await must(dir, ['commit', '-q', '-m', `Reinstall the kit after ${subject}`]);
+  }
+  const check = await runNode(dir, [KIT_INSTALL_SCRIPT, '.', '--check']);
+  if (check.code !== 0) {
+    return { ok: false, reason: `node ${KIT_INSTALL_SCRIPT} --check still reports drift after the reinstall: ${check.output}` };
+  }
+  const head = await must(dir, ['rev-parse', 'HEAD']);
+  return head === commit ? { ok: true } : { ok: true, kitCommit: head };
+}
+
 /** A detached staging worktree at `base` under `tmpDir` (bw-bqxx): squashes chain onto its HEAD, checks run in it. */
 async function gitStaging(repo: string, tmpDir: string, base: string, strategy: LandStrategy): Promise<BatchStaging> {
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-batch-'));
@@ -844,7 +851,16 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
           ? { ok: false, reason: `${strategy} of ${branch} onto the batch conflicts: ${committed.output}` }
           : { ok: false, reason: `${branch} adds nothing on top of the current batch` };
       }
-      return { ok: true, commit: await must(dir, ['rev-parse', 'HEAD']) };
+      const commit = await must(dir, ['rev-parse', 'HEAD']);
+      // bw-wnaz: as the single land does, a kit/ change is installed and committed on top of its own squash, so the
+      // chain tip (what the checks run on, and what lands) carries the installed kit and a promote finds it in place.
+      const kit = await reinstallKitIn(dir, commit, message.split('\n')[0]);
+      if (!kit.ok) {
+        await run(dir, ['reset', '--hard', head]);
+        await run(dir, ['clean', '-fdx']);
+        return { ok: false, reason: kit.reason };
+      }
+      return kit.kitCommit === undefined ? { ok: true, commit } : { ok: true, commit, kitCommit: kit.kitCommit };
     },
 
     async run(commands, env, timeoutMs) {

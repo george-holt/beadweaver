@@ -440,8 +440,17 @@ export class FakeRepo implements LocalMainContractWorld {
           if (sameFiles(merged.files, this.files(tip))) {
             return { ok: false, reason: `${branch} adds nothing on top of the current batch` };
           }
-          tip = this.commit([tip], merged.files, message);
-          return { ok: true, commit: tip };
+          const baseFiles = this.files(tip);
+          const installer = merged.files.get(KIT_INSTALL_SCRIPT);
+          const touchesKit = [...new Set([...baseFiles.keys(), ...merged.files.keys()])].some((f) => f.startsWith('kit/') && baseFiles.get(f) !== merged.files.get(f));
+          if (touchesKit && installer !== undefined && installer.startsWith('FAIL:')) {
+            return { ok: false, reason: `node ${KIT_INSTALL_SCRIPT} exited 1:${installer.slice('FAIL:'.length)}` };
+          }
+          const commit = this.commit([tip], merged.files, message);
+          // bw-wnaz: a kit/ change is reinstalled in a commit on top of its own squash, as the real staging does.
+          const kitCommit = touchesKit && installer !== undefined ? this.commit([commit], this.installKit(merged.files, commit), `Reinstall the kit after ${message.split('\n')[0]}`) : undefined;
+          tip = kitCommit ?? commit;
+          return { ok: true, commit, ...(kitCommit === undefined ? {} : { kitCommit }) };
         },
         // Same env the real adapter's runCommand gives every check command: the persistent test cache, then the caller's.
         run: async (commands, env) => {

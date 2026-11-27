@@ -257,8 +257,21 @@ function main() {
   const eventErr = recordSessionEvent(beadId, 'started', cwd);
   const eventMsg = eventErr ? `\nCould not record the session-started event (the claim stands): ${eventErr}` : '';
 
+  // bw-kakc: a removal/replacement bead is told which tests mention what it names; never fails the claim.
+  let removalMsg = '';
+  try {
+    const { removalWarning, TEST_FILE } = require('./lib/test-integrity.js');
+    const tracked = require('node:child_process').spawnSync('git', ['-C', cwd, 'ls-files'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const files = String(tracked.stdout || '').split(/\r?\n/).filter((p) => TEST_FILE.test(p)).slice(0, 1500)
+      .map((p) => ({ path: p, text: require('node:fs').readFileSync(require('node:path').join(cwd, p), 'utf8') }));
+    const w = removalWarning(bead, files);
+    removalMsg = w ? `\nWarning: ${w}` : '';
+  } catch {
+    // advisory only
+  }
+
   process.stdout.write(
-    `Claimed ${beadId} and stamped session ownership (claude_session_id=${sessionId}).${workspaceMsg}${sweepMsg}${eventMsg}\n`
+    `Claimed ${beadId} and stamped session ownership (claude_session_id=${sessionId}).${workspaceMsg}${sweepMsg}${eventMsg}${removalMsg}\n`
   );
 }
 

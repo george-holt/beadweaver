@@ -24,7 +24,8 @@ import { touchesPaths } from './shadowRuns';
 import { checkBead, CommandPaths, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import { RunTag, runLogEnv } from './verifyWorkspace';
 
-export type SquashResult = { ok: true; commit: string } | { ok: false; reason: string };
+/** `commit` is the squash itself; `kitCommit` (bw-wnaz) is the kit reinstall commit on top of it, present exactly when the squash touched `kit/`: the chain's tip is then `kitCommit`. */
+export type SquashResult = { ok: true; commit: string; kitCommit?: string } | { ok: false; reason: string };
 
 /** One temporary staging chain (bw-nnwt): candidates squashed onto it in turn, the checks run once against its tip. */
 export interface BatchStaging {
@@ -110,12 +111,12 @@ export function batchRunTag(landed: readonly { id: string }[], env?: Readonly<Re
 async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly Candidate[]): Promise<BuildResult> {
   const staging = await ctx.git.stage(base);
   try {
-    const landed: { id: string; commit: string }[] = [];
+    const landed: { id: string; commit: string; tip: string }[] = [];
     const excluded: { id: string; reason: string }[] = [];
     for (const c of candidates) {
       const r = await staging.squash(c.branch, c.message);
       if (r.ok) {
-        landed.push({ id: c.id, commit: r.commit });
+        landed.push({ id: c.id, commit: r.commit, tip: r.kitCommit ?? r.commit });
       } else {
         excluded.push({ id: c.id, reason: r.reason });
       }
@@ -124,18 +125,18 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
       return { tip: base, landed, excluded, passed: true, detail: 'nothing to check: every candidate was excluded before the batch check' };
     }
     if (ctx.commands.length === 0) {
-      return { tip: landed[landed.length - 1].commit, landed, excluded, passed: false, detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified' };
+      return { tip: landed[landed.length - 1].tip, landed, excluded, passed: false, detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified' };
     }
     const landedIds = new Set(landed.map((l) => l.id));
     const selected = selectCommands(ctx.commands, ctx.commandPaths, candidates.filter((c) => landedIds.has(c.id)).flatMap((c) => c.changed));
     if (selected.length === 0) {
-      return { tip: landed[landed.length - 1].commit, landed, excluded, passed: true, detail: 'no command selected by the changed paths' };
+      return { tip: landed[landed.length - 1].tip, landed, excluded, passed: true, detail: 'no command selected by the changed paths' };
     }
     // bw-eawb: the run lines these commands append name every bead in this (sub-)batch, so a failure is attributable.
     const runs = await staging.run(selected, runLogEnv(batchRunTag(landed, ctx.env)), ctx.timeoutMs);
     const failed = runs.filter((r) => r.exitCode !== 0);
     return {
-      tip: landed[landed.length - 1].commit,
+      tip: landed[landed.length - 1].tip,
       landed,
       excluded,
       passed: failed.length === 0,
