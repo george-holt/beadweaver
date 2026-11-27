@@ -25,6 +25,7 @@ const GIT_ID = ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost']
 const SHIPPED_COMMANDS_SOURCE = path.join(__dirname, '..', '.claude', 'commands');
 const SHIPPED_COMMAND_NAMES = ['bw-dispatch'];
 const WATCHDOG = path.join(__dirname, 'demo-watchdog.js');
+const { reapOrphans, OWNER_FILE } = require('./demo-watchdog.js');
 
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
@@ -60,10 +61,13 @@ const STORES = ['embedded', 'server'];
  *
  * `watch` (bw-tzrz, default on): a detached watchdog (demo-watchdog.js) does what cleanup() does if this process is
  * killed before cleanup() runs, since a kill runs no exit handler and left Dolt servers listening for days. A caller
- * that keeps the workspace past its own exit (createDemoRun's --keep) passes `watch: false`.
+ * that keeps the workspace past its own exit (createDemoRun's --keep) passes `watch: false`. A watched root also
+ * records its owner in owner.pid, and every call first reaps roots whose owner is dead (bw-qsgz): on Windows a Job
+ * Object kills the watchdog with its owner while the self-daemonizing Dolt server survives.
  */
 function createDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = true } = {}) {
   if (!STORES.includes(store)) throw new Error(`unknown store ${store}; expected one of ${STORES.join(', ')}`);
+  reapOrphans(BD); // bw-qsgz: runs whose watchdog died with them (Windows Job Objects) leave a live Dolt server behind
   const runId = crypto.randomBytes(4).toString('hex');
   const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
   const dir = path.join(root, 'bw-demo');
@@ -72,6 +76,8 @@ function createDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = t
     try { sh(dir, BD, ['dolt', 'stop']); } catch { /* already gone: nothing holds the directory */ }
   };
   fs.mkdirSync(root, { recursive: true });
+  // Only a watched root names its owner: a kept one (watch: false) is meant to outlive this process, so no sweep reaps it.
+  if (watch) fs.writeFileSync(path.join(root, OWNER_FILE), String(process.pid));
   const watchdog = watch
     ? spawn(process.execPath, [WATCHDOG, String(process.pid), root, dir, BD], { detached: true, stdio: 'ignore', windowsHide: true })
     : undefined;

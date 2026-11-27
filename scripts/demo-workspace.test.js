@@ -124,6 +124,50 @@ test('the watchdog removes a run directory its dead owner left behind, with no s
   assert.ok(!fs.existsSync(root), 'the run directory is removed');
 });
 
+// bw-qsgz: on Windows the test runner's Job Object kills the watchdog with its owner, but dolt sql-server
+// daemonizes out of the job and survives -- so the next createDemoWorkspace reaps what the watchdog could not.
+const deadPid = () => Number(require('node:child_process').spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' }).stdout.trim());
+
+test('the next createDemoWorkspace stops the Dolt server and removes the workspace of a run whose owner died with its watchdog (bw-qsgz)', async () => {
+  // watch: false stands in for a watchdog the Job Object killed; owner.pid then names a dead owner.
+  const orphan = createDemoWorkspace({ store: 'server', watch: false });
+  const pid = serverPid(orphan.path);
+  let next;
+  try {
+    assert.ok(pid && running(pid), 'a server process is running for the orphaned workspace');
+    fs.writeFileSync(path.join(orphan.root, 'owner.pid'), String(deadPid()));
+    next = createDemoWorkspace();
+    for (let i = 0; i < 40 && running(pid); i++) await new Promise((r) => setTimeout(r, 250));
+    assert.ok(!running(pid), 'the orphan\'s server is stopped');
+    assert.ok(!fs.existsSync(orphan.root), 'the orphan\'s run directory is removed');
+    assert.strictEqual(fs.readFileSync(path.join(next.root, 'owner.pid'), 'utf8').trim(), String(process.pid), 'a watched workspace names its owner');
+  } finally {
+    next?.cleanup();
+    if (running(pid)) process.kill(pid);
+    for (let i = 0; i < 40 && running(pid); i++) await new Promise((r) => setTimeout(r, 250));
+    try { fs.rmSync(orphan.root, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch { /* the assertions above say why */ }
+  }
+});
+
+test('createDemoWorkspace leaves alone a workspace whose owner is alive, and one kept on purpose with no owner.pid (bw-qsgz)', () => {
+  const os = require('node:os');
+  const live = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-reaper-live-'));
+  const kept = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-reaper-kept-'));
+  fs.writeFileSync(path.join(live, 'owner.pid'), String(process.pid));
+  fs.mkdirSync(path.join(kept, 'bw-demo'));
+  let ws;
+  try {
+    ws = createDemoWorkspace({ watch: false });
+    assert.ok(fs.existsSync(live), 'a live owner\'s workspace is kept');
+    assert.ok(fs.existsSync(path.join(kept, 'bw-demo')), 'a workspace with no owner.pid is kept');
+    assert.ok(!fs.existsSync(path.join(ws.root, 'owner.pid')), 'an unwatched (--keep) workspace names no owner, so no later run reaps it');
+  } finally {
+    ws?.cleanup();
+    fs.rmSync(live, { recursive: true, force: true });
+    fs.rmSync(kept, { recursive: true, force: true });
+  }
+});
+
 test('createDemoWorkspace defaults to the embedded store (other demos unchanged, bw-tvbc)', () => {
   const ws = createDemoWorkspace();
   try {

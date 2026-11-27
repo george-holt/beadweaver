@@ -989,6 +989,12 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   watchdog only after a successful removal, so it also mops up the run directory that about 1 cleanup in 20 cannot
   remove on Windows (EBUSY on `bw-demo`, with or without the watchdog; measured 2026-10-30). `--keep` starts none.
   Tests: `node --test scripts/demo-workspace.test.js` (a killed owner, and a dead owner's leftover directory).
+- **...and every new one reaps the orphans its watchdog missed** (bw-qsgz): on Windows the test runner's Job Object
+  kills the watchdog together with its owner, while `dolt sql-server` daemonizes out of the job and survives. So a
+  watched run root records its owner in `owner.pid`, and each `createDemoWorkspace` call first sweeps
+  `%TEMP%/bw-demo-*`: a root whose owner is dead has its Dolt server stopped and is removed (the watchdog's own
+  `reap`). A root with no `owner.pid` (`--keep`, an older root, one still being created) is never touched. Orphans
+  survive only until the next demo workspace is made (~50 MB each). Tests: the two bw-qsgz tests in the same file.
 - **`npm run test:kit` gives its files a per-run temp dir** (bw-tzrz): `kit/test/run-all.js` points the files'
   `TEMP`/`TMP`/`TMPDIR` at one `bw-kit-run-*` folder and removes it when the run ends, since most kit test files
   never remove their own sandboxes (`rid-*`, `no-progress-*`, `bd-ws-test-*` had piled up by the hundred). Test:
