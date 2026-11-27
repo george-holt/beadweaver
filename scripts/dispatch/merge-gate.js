@@ -140,6 +140,12 @@ function pushTouchesMain(args, targetBranch) {
   if (refs.length === 0) return true;
   return refs.some((r) => {
     const dst = strip(r).replace(/^\+/, '').split(':').pop();
+    // A wildcard destination (`refs/heads/*`) pushes every matching branch: it can move main if the glob matches it.
+    if (dst.includes('*')) {
+      const glob = new RegExp(`^${dst.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+      const names = ['main', 'master', ...(targetBranch ? [targetBranch] : [])];
+      if (names.some((n) => glob.test(n) || glob.test(`refs/heads/${n}`))) return true;
+    }
     // The repo's recorded target branch (bw-rjqy) is guarded as main is.
     return dst === 'HEAD' || /^(refs\/heads\/)?(main|master)$/.test(dst) || (!!targetBranch && (dst === targetBranch || dst === `refs/heads/${targetBranch}`));
   });

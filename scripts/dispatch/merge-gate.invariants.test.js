@@ -180,6 +180,9 @@ const PUSHES = [
   { args: ['origin', 'feature/main'], touches: false, why: 'branch merely containing "main"' },
   { args: ['origin', 'mainline'], touches: false, why: 'branch with main as a prefix' },
   { args: ['origin', 'bead/bw-abcd:refs/heads/bead/bw-abcd'], touches: false, why: 'explicit bead refspec' },
+  { args: ['origin', 'refs/heads/bead/*:refs/heads/bead/*'], touches: false, why: 'wildcard confined to bead/*' },
+  { args: ['origin', 'refs/heads/*:refs/heads/*'], touches: true, why: 'wildcard over every branch' },
+  { args: ['origin', 'refs/heads/m*:refs/heads/m*'], touches: true, why: 'wildcard glob matching main' },
 ];
 
 test('pushTouchesMain(): is true exactly when main/master could move, for every push argument shape', () => {
@@ -200,10 +203,8 @@ test('pushTouchesMain(): flags may appear anywhere without changing the answer',
   }
 });
 
-// Known gap (bw-jztx.7 finding): a wildcard refspec pushes every matching branch, main included, but the destination
-// `refs/heads/*` is not the literal main/master the check looks for. Filed as a bug bead; `todo` keeps this visible
-// without failing the suite until it is fixed (then drop `todo` and the test enforces it).
-test('pushTouchesMain(): a wildcard refspec can move main', { todo: 'wildcard refspec bypass, filed from bw-jztx.7' }, () => {
+// A wildcard refspec pushes every matching branch, main included (bw-jztx.7 finding, fixed bw-ntyh).
+test('pushTouchesMain(): a wildcard refspec can move main', () => {
   assert.strictEqual(pushTouchesMain(['origin', 'refs/heads/*:refs/heads/*']), true);
   assert.strictEqual(pushTouchesMain(['origin', '+refs/heads/*:refs/heads/*']), true);
   assert.strictEqual(pushTouchesMain(['origin', '--prune', 'refs/heads/*:refs/heads/*']), true);
