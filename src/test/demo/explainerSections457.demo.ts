@@ -461,7 +461,15 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await until(`${ASK}'s session and its question on screen`, async () => {
       sessionScreen = (await terminalTexts()).find((t) => question.test(t)) ?? '';
       return sessionScreen !== '' && (await terminalPanelVisible());
-    }, 60_000);
+    }, 60_000).catch(async (err: Error) => {
+      // The wait needs both the panel on screen and a terminal showing the question; say which was missing (bw-crxk).
+      const panel = await terminalPanelVisible().catch(() => false);
+      const texts = await terminalTexts().catch((e: Error) => [`(could not read the terminals: ${e.message})`]);
+      const shot = path.join(OUT, 'question-timeout.png');
+      const saved = await screenshot(shot).then(() => shot, (e: Error) => `(no screenshot: ${e.message})`);
+      const shown = texts.map((t, i) => `terminal ${i + 1}: ${JSON.stringify(t.slice(-400))}`).join('; ') || 'no terminal on screen';
+      throw new Error(`${err.message}; the terminal panel was ${panel ? 'on screen' : 'NOT on screen'}; no terminal showed ${String(question)} (${texts.length} terminal(s): ${shown}); screenshot ${saved}`);
+    });
     assert.match(sessionScreen, new RegExp(`\\d\\. ${ANSWER}`), `the question offers ${ANSWER}:\n${sessionScreen}`);
     evidence.sessionQuestion = sessionScreen;
     const session = vscode.window.terminals.find((t) => t.name === `bead ${ASK}`);

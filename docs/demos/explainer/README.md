@@ -24,7 +24,11 @@ per input saying reused or regenerated and why: narration clips against `script.
 against each clip's sha256 in `narration/words.json`, slides against the plan `script.md` gives `slides.json`. The screen
 takes are always filmed fresh (nothing records which app state a recording is current against); to reuse a recorded
 take, `npm run demo:explainer -- --assemble <take-dir> --review`. A failing step stops the run, names the step and
-removes the take folder it began; a take folder with no file in it never uses up a number. Record in the main checkout,
+keeps the take folder it began as `take-failed-<n>/` (logs, screenshots, recordings; the error names it and the
+`--assemble` command to assemble its recordings again without filming, bw-crxk). It is not `take-<digits>`, so the failed
+take uses up no number: the next take is `take-<n>` again. A take folder with no file in it is removed. A time-out
+waiting for the agent's question says whether the terminal panel was on screen, what each terminal showed, and names
+`question-timeout.png`. Record in the main checkout,
 not a bead worktree. The step plan is `planTake` in `scripts/demo/explainer/take.js`.
 
 ## Python for the take (bw-harn)

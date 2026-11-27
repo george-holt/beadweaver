@@ -192,4 +192,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, TAKES, record, parseSections, parseArgs, nextTake, dryPlan, writeReview };
+module.exports = { main, TAKES, record, parseSections, parseArgs, nextTake, holdsAFile, dryPlan, writeReview };

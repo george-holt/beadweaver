@@ -15,8 +15,9 @@
  * state a recording is current against. To reuse a recorded take, assemble it again with
  * `npm run demo:explainer -- --assemble <take-dir> [--review]`.
  *
- * A step that fails stops the run, exits non-zero naming the step, and removes the take folder it began, so the next
- * run takes the same number.
+ * A step that fails stops the run and exits non-zero naming the step. The take folder it began is kept, renamed
+ * take-failed-<n>/ (logs, screenshots, recordings; the message names it and the `--assemble` command), so the next run
+ * takes the same number <n> (bw-crxk).
  */
 
 const fs = require('node:fs');
@@ -129,6 +130,45 @@ function slidesState({ planSlides, manifestOf, SCRIPT, slidesDir }) {
 /** What a finished take holds. */
 const OUTPUTS = ['film.mp4', 'film-review.mp4', 'film-pacing.json', 'film-plan.json'];
 
+/**
+ * A failed take's folder, kept for diagnosis and a later `--assemble` (bw-crxk). It moves to `take-failed-<n>/` beside it:
+ * that name is not `take-<digits>`, so `nextTake` skips it and the next take takes the number this one began with, and
+ * the `.gitignore` glob for takes still covers it. A folder holding no file (a run that died before filming) is removed.
+ * Returns the kept folder, or undefined when nothing was kept.
+ */
+function keepFailedTake(take) {
+  if (!fs.existsSync(take)) return undefined;
+  if (!require('./run').holdsAFile(take)) {
+    fs.rmSync(take, { recursive: true, force: true });
+    return undefined;
+  }
+  const parent = path.dirname(take);
+  const n = path.basename(take).replace(/^take-/, '');
+  let kept = path.join(parent, `take-failed-${n}`);
+  for (let i = 2; fs.existsSync(kept); i++) kept = path.join(parent, `take-failed-${n}-${i}`);
+  fs.renameSync(take, kept);
+  return kept;
+}
+
+/**
+ * Runs `steps` into `take`; on a failure keeps the take's files (keepFailedTake) and rethrows the error saying where and
+ * how to assemble them again. Throws too when a finished run lacks one of OUTPUTS.
+ */
+async function runTake({ steps, runners, take, log = console.log }) {
+  try {
+    await executeSteps(steps, runners, log);
+    const missing = OUTPUTS.filter((f) => !fs.existsSync(path.join(take, f)));
+    if (missing.length) throw Object.assign(new Error(`take finished without ${missing.join(', ')}`), { step: 'assemble' });
+  } catch (err) {
+    const kept = keepFailedTake(take);
+    if (kept) {
+      err.kept = kept;
+      err.message += `\nthe failed take's logs, screenshots and recordings are kept in ${kept}\nto assemble the recordings again without filming: npm run demo:explainer -- --assemble ${kept}`;
+    }
+    throw err;
+  }
+}
+
 async function main(argv) {
   const args = parseTakeArgs(argv);
   const run = require('./run');
@@ -151,15 +191,7 @@ async function main(argv) {
     assemble: async () => { await require('./assemble').assemble(take); },
     review: () => run.writeReview(take),
   };
-  try {
-    await executeSteps(steps, runners, console.log);
-    const missing = OUTPUTS.filter((f) => !fs.existsSync(path.join(take, f)));
-    if (missing.length) throw Object.assign(new Error(`take finished without ${missing.join(', ')}`), { step: 'assemble' });
-  } catch (err) {
-    // A folder this run began must not consume the next take number.
-    fs.rmSync(take, { recursive: true, force: true });
-    throw err;
-  }
+  await runTake({ steps, runners, take });
   console.log(`explainer take: wrote ${take} (${OUTPUTS.join(', ')})`);
   return take;
 }
@@ -171,4 +203,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { STEP_ORDER, OUTPUTS, planTake, describeStep, executeSteps, parseTakeArgs, currentState, slidesState, main };
+module.exports = { STEP_ORDER, OUTPUTS, planTake, describeStep, executeSteps, parseTakeArgs, currentState, slidesState, keepFailedTake, runTake, main };

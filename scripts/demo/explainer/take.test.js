@@ -127,3 +127,56 @@ test('executeSteps logs one line per input saying reused or regenerated and why'
   assert.ok(lines.some((l) => /^explainer take: narration reused/.test(l)));
   assert.ok(lines.some((l) => /^explainer take: slides regenerated: slides\.json missing/.test(l)));
 });
+
+function demoDirWith(files) {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-failedtake-'));
+  for (const [rel, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), body);
+  }
+  return dir;
+}
+
+test('a failed take keeps its logs and recordings in take-failed-<n>, the message names it, and the next take gets the same number (bw-crxk)', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { runTake } = require('./take');
+  const { nextTake } = require('./run');
+  const dir = demoDirWith({ 'take-3/sections457/console.log': 'log', 'take-3/terminals/part.mp4': 'x', 'take-2/film.mp4': 'x' });
+  try {
+    const take = nextTake(dir);
+    assert.strictEqual(take, path.join(dir, 'take-4'));
+    const runners = Object.fromEntries(STEP_ORDER.map((id) => [id, async () => {
+      if (id === 'sections23') { fs.mkdirSync(path.join(take, 'sections23'), { recursive: true }); fs.writeFileSync(path.join(take, 'sections23', 'console.log'), 'kept'); }
+      if (id === 'assemble') throw new Error('the check failed');
+    }]));
+    await assert.rejects(runTake({ steps: planTake(current), runners, take, log: () => {} }), (e) => {
+      const kept = path.join(dir, 'take-failed-4');
+      assert.strictEqual(e.kept, kept);
+      assert.match(e.message, /step assemble failed: the check failed/);
+      assert.ok(e.message.includes(kept), e.message);
+      assert.ok(e.message.includes(`--assemble ${kept}`), e.message);
+      return true;
+    });
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'take-failed-4', 'sections23', 'console.log'), 'utf8'), 'kept');
+    assert.strictEqual(fs.existsSync(path.join(dir, 'take-4')), false);
+    assert.strictEqual(nextTake(dir), path.join(dir, 'take-4'), 'the failed take did not use up take-4');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('keepFailedTake: a folder with no file is removed, and a second failure of the same number gets its own folder', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { keepFailedTake } = require('./take');
+  const dir = demoDirWith({ 'take-1/a.log': 'x', 'take-failed-1/b.log': 'y' });
+  try {
+    assert.strictEqual(keepFailedTake(path.join(dir, 'take-1')), path.join(dir, 'take-failed-1-2'));
+    fs.mkdirSync(path.join(dir, 'take-2', 'film-work'), { recursive: true });
+    assert.strictEqual(keepFailedTake(path.join(dir, 'take-2')), undefined);
+    assert.strictEqual(fs.existsSync(path.join(dir, 'take-2')), false);
+    assert.strictEqual(keepFailedTake(path.join(dir, 'take-9')), undefined);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
