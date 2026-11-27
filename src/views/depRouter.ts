@@ -52,6 +52,11 @@ export interface RouterOptions {
   clearance: number;
   /** Merge each fan-in (a bead with more than one dependency) into one shared stem and arrowhead. */
   shared: boolean;
+  /**
+   * Never move a node (bw-fwdx): no widening, and a fan-in whose stem or rail has no room stays as its separate
+   * lines while every other fan-in keeps its shared stem. Off, such a fan-in widens the whole graph instead.
+   */
+  inPlace: boolean;
   style: BendStyle;
   /** The least distance between merge rails of different destinations. */
   laneSpacing: number;
@@ -66,6 +71,7 @@ export const DEFAULT_ROUTER_OPTIONS: Readonly<RouterOptions> = Object.freeze({
   approach: 18,
   clearance: 10,
   shared: true,
+  inPlace: false,
   style: 'center',
   laneSpacing: 18,
   head: 8,
@@ -410,7 +416,7 @@ export function routeDependencies(graph: RouterGraph, options: Partial<RouterOpt
     try {
       return routeAttempt(graph, o, attempt);
     } catch (error) {
-      if (!(error instanceof NeedsRoom) || attempt >= 8) throw error;
+      if (!(error instanceof NeedsRoom) || attempt >= 8 || o.inPlace) throw error;
     }
   }
 }
@@ -432,11 +438,11 @@ function routeAttempt(g: RouterGraph, o: RouterOptions, attempt: number): DepRou
     for (const b of g.nodes) {
       const dx = b.x - a.x;
       if (dx > 1e-6 && Math.abs(a.y - b.y) < H / 2 + guard) {
-        const length = o.shared && incoming[b.id] > 1 ? stemMinimum + guard + 4 : o.head + o.approach + guard + 2;
+        const length = o.shared && !o.inPlace && incoming[b.id] > 1 ? stemMinimum + guard + 4 : o.head + o.approach + guard + 2;
         stretch = Math.max(stretch, (W + 1.5 + length) / dx);
       }
     }
-  if (o.shared) {
+  if (o.shared && !o.inPlace) {
     const lookup = new Map(g.nodes.map((n) => [n.id, n]));
     for (const [source, target] of g.edges) if (incoming[target] > 1) stretch = Math.max(stretch, (W + 1.5 + stemMinimum + guard + 12) / (lookup.get(target)!.x - lookup.get(source)!.x));
   }
@@ -558,6 +564,7 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
     groups.get(target)!.push(i);
   });
   const ordered = [...groups.entries()].filter(([, edges]) => edges.length > 1).sort((a, b) => node(a[0]).x - node(b[0]).x || node(a[0]).y - node(b[0]).y || byId(a[0], b[0]));
+  let bundledCount = 0;
   for (const [target, edges] of ordered) {
     const dest = node(target);
     const tip = { x: dest.x - W / 2 - 1.5, y: dest.y };
@@ -566,7 +573,10 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
     let maximum = Infinity;
     for (const i of edges) maximum = Math.min(maximum, tip.x - (node(g.edges[i][0]).x + W / 2) - guard - 12);
     for (const n of nodes) if (n.id !== target && n.x < dest.x && Math.abs(n.y - dest.y) < H / 2 + guard) maximum = Math.min(maximum, tip.x - (n.x + W / 2) - guard - 4);
-    if (maximum < minimum - 1e-5) throw new NeedsRoom('Shared stem needs more horizontal room');
+    if (maximum < minimum - 1e-5) {
+      if (o.inPlace) continue;
+      throw new NeedsRoom('Shared stem needs more horizontal room');
+    }
     const preferred = Math.min(maximum, wanted);
     const distances: number[] = [];
     for (let delta = 0; delta <= maximum - minimum + 12; delta += 6)
@@ -603,7 +613,11 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
       chosen = { x, sorted, top: low, bottom: high, reach };
       break;
     }
-    if (!chosen) throw new NeedsRoom('Shared merge rails need separate lanes');
+    if (!chosen) {
+      if (o.inPlace) continue;
+      throw new NeedsRoom('Shared merge rails need separate lanes');
+    }
+    bundledCount++;
     const rail = chosen;
     reserved.push({ x: rail.x, top: rail.top, bottom: rail.bottom, target });
     // Search to the clear rail, rather than to a fixed joining height: prefer reaching the shared rail early,
@@ -712,7 +726,7 @@ function bundleIncoming(g: RouterGraph, nodes: RouterNode[], routes: RoutedPath[
       };
     }
   }
-  return { branches, routes: logical, shared, junctions, rails: reserved, bundleCount: ordered.length };
+  return { branches, routes: logical, shared, junctions, rails: reserved, bundleCount: bundledCount };
 }
 
 /** A piece as straight segments: lines as they are, curves sampled about every 5px (at least 4 steps). */

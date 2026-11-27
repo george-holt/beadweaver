@@ -190,7 +190,9 @@ suite('depRouter: the Dependencies view router and its rule checks (bw-trds.1)',
       assert.ok(routed.routes.detours >= 2, `detours ${routed.routes.detours}`);
       const lines = drawnPaths(routed.routes).filter((p) => p.kind === 'branch' && p.target === 'xggx' && DETOURED.includes(p.source!));
       assert.strictEqual(lines.length, 2);
-      for (const p of lines) assert.ok(radii(p).length >= 4 && radii(p).every((r) => r >= MIN_RADIUS), `${p.source}: ${radii(p).map((r) => r.toFixed(1))}`);
+      // A bundled line ends on the shared rail, so it has fewer corners than an unbundled one (bw-fwdx): every
+      // corner it does have still meets the radius, and it turns at least three times round the card.
+      for (const p of lines) assert.ok(radii(p).length >= 3 && radii(p).every((r) => r >= MIN_RADIUS), `${p.source}: ${radii(p).map((r) => r.toFixed(1))}`);
     });
 
     test('in the view, the lines to xggx share one final vertical run', async () => {

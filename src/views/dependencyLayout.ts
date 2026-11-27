@@ -637,9 +637,10 @@ export function routeEpicEdges(
 }
 
 function routeInPlace(graph: RouterGraph): DepRoutes | undefined {
+  // inPlace: a fan-in without room loses its own stem only, not every stem of the group (bw-fwdx).
   for (const shared of [true, false]) {
     try {
-      const routes = routeDependencies(graph, { nodeWidth: BEAD_NODE_W, nodeHeight: BEAD_NODE_H, shared });
+      const routes = routeDependencies(graph, { nodeWidth: BEAD_NODE_W, nodeHeight: BEAD_NODE_H, shared, inPlace: true });
       if (routes.stretch === 1) return routes;
     } catch {
       // No clear route for some line: try unbundled, then leave the group to its layout points.

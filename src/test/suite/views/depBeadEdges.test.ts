@@ -267,6 +267,34 @@ suite('depBeadEdges: router output in the Dependencies view (bw-trds.3)', () => 
     assert.deepStrictEqual([...directNeighbours(undefined, edges).blockers], []);
   });
 
+  test('bw-fwdx: neighbouring fan-ins at the layout pitch keep their shared stems, in place', () => {
+    // bw-qazu's shape: dmyj and mmxu each block pwys and yqgh; feqw, pwys, thax.2, thax.3 and yqgh block xggx.
+    const rows = 330;
+    const nodes: Box[] = [
+      card('dmyj', 0, 0),
+      card('mmxu', 0, rows * 4),
+      card('feqw', 484, 0),
+      card('pwys', 484, rows),
+      card('thax.2', 484, rows * 2),
+      card('thax.3', 484, rows * 3),
+      card('yqgh', 484, rows * 4),
+      card('xggx', 968, rows * 2),
+    ];
+    const pairs: [string, string][] = [
+      ['dmyj', 'pwys'], ['dmyj', 'yqgh'], ['mmxu', 'pwys'], ['mmxu', 'yqgh'],
+      ['feqw', 'xggx'], ['pwys', 'xggx'], ['thax.2', 'xggx'], ['thax.3', 'xggx'], ['yqgh', 'xggx'],
+    ];
+    const edges = pairs.map(([from, to]) => ({ from, to, points: [] as Pt[] }));
+    const [r] = routeEpicEdges(nodes, edges, () => 'a');
+    assert.ok(r, 'the epic routes in place');
+    assert.strictEqual(r.routes.stretch, 1, 'no card moves');
+    assert.ok(r.routes.bundleCount >= 2, `bundleCount ${r.routes.bundleCount}`);
+    const stems = r.routes.shared.filter((p) => p.kind === 'stem').map((p) => p.target).sort();
+    assert.deepStrictEqual(stems, ['pwys', 'xggx'], 'the fan-ins with room keep their stems');
+    const heads = [...r.routes.branches, ...r.routes.shared].filter((p) => p.head > 0).map((p) => p.target);
+    for (const t of stems) assert.strictEqual(heads.filter((h) => h === t).length, 1, `${t}: one arrowhead`);
+  });
+
   test('routeEpicEdges on the complex fixture: every box routes in place, one arrowhead per routed destination', async () => {
     const { groups, beads, edges } = complexFoldedFixture();
     const layout = await layoutBeads(groups, beads, edges);
