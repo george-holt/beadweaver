@@ -171,7 +171,7 @@ function parseLayer(text: string, label: string, warnings: string[]): unknown {
 /** `.beadweaver/settings.json` as the landed ref holds it; undefined when the ref or the file is absent. One local git call, no network. */
 export function showRepoSettings(repoRoot: string, mainRef: string = resolveMainRef(repoRoot)): string | undefined {
   try {
-    return execFileSync('git', ['show', `refs/beadweaver/${mainRef}:${REPO_SETTINGS_FILE}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 });
+    return execFileSync('git', ['show', `refs/beadweaver/${mainRef}:${REPO_SETTINGS_FILE}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, windowsHide: true });
   } catch {
     return undefined;
   }
