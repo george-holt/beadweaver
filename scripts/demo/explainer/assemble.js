@@ -417,7 +417,7 @@ const BEAT_PARTS = [
       { region: 'menu', z: 1.6, x: 0.3, y: 0.3 },
       { on: 'because we planned it that way', region: 'list', z: 1.6, x: 0.42, y: 0.4 },
       { on: 'a cap on how many run at once', region: 'buttons', z: 1.6, x: 0.42, y: 0.7 },
-      { on: 'and running agents come out', z: 1.2, x: 0.58, y: 0.45 },
+      { on: 'and running agents come out', glide: 0, lead: 1, z: 1.2, x: 0.58, y: 0.4 }, // the take types into the palette just before this cue (about 0.5 s), so the camera is on the board's framing from a second ahead, not still on the buttons // y high enough that the palette's input (top centre, typing Open Dispatch) is whole in frame (bw-gjwg)
     ],
   }],
   // Boundaries: the agents Sling epic started, already working (framed by the follow camera from the take's own pointer:
@@ -436,7 +436,7 @@ const BEAT_PARTS = [
     // (the take scrolls them to the upper part of the view) in it through the scroll.
     // From the Dispatch panel's return (the take's paint mark) the window's whole width (bw-ekvv): the Now board's Done column
     // was cut off and the camera panned at z 1.3 / 1.2 in take 19.
-    { take: 'sections457', mark: 'trust', frames: [{ z: 1.3, x: 0.3, y: 0.5 }, { afterPaint: DISPATCH_BACK_PAINT, ...WHOLE_WIDTH }] },
+    { take: 'sections457', mark: 'trust', frames: [{ z: 1.3, x: 0.3, y: 0.35 }, { afterPaint: DISPATCH_BACK_PAINT, ...WHOLE_WIDTH }] },
   ],
   // Awareness: Working, done and waiting lit on the Now board, shown at the window's whole width with no camera move; the
   // asking card right-clicked, Show Session picked from its menu, the question in its terminal, then the answer typed there.
@@ -713,11 +713,16 @@ function handFraming(frames, { b, elapsed, canvas, height, speed }) {
   const times = wordTimes(b.text, b.duration);
   const k = speed > 1 ? speed : 1;
   const region = (f) => ({ ...leftEdgeView(f, canvas), cy: canvas.top + f.y * height });
-  const path = [{ t: -1, ...region(frames[0]) }];
-  for (const f of frames.slice(1)) {
+  // `lead`: seconds before its words the frame is reached, for a step the take starts just ahead of its cue (bw-gjwg).
+  const reached = (f) => (f.at !== undefined ? f.at : cueAt(times, f.on) - (f.lead ?? 0) - elapsed) * k;
+  // A segment that starts after some frames' words (a later piece of a cut mark) opens on the last of them, not gliding through
+  // each from the first: the take acts at the segment's start, so the camera must already be where it frames that.
+  const passed = frames.reduce((last, f, i) => (i > 0 && reached(f) <= 0 ? i : last), 0);
+  const path = [{ t: -1, ...region(frames[passed]) }];
+  for (const f of frames.slice(passed + 1)) {
     // Reached on its words (`on`), or `at` seconds into the segment; `glide` seconds getting there (GLIDE by default).
     const glide = f.glide ?? GLIDE;
-    const at = Math.max(glide, (f.at !== undefined ? f.at : cueAt(times, f.on) - elapsed) * k);
+    const at = Math.max(glide, reached(f));
     path.push({ ...path.at(-1), t: at - glide }, { t: at, ...region(f) });
   }
   path.push({ ...path.at(-1), t: 1e6 });
@@ -1334,6 +1339,9 @@ async function assemble(takeDir, { log = console.log } = {}) {
   return { out, plan, checked };
 }
 
+/** How far into a field, in recorded pixels, typed text is taken to start (bw-gjwg). */
+const TYPED_INSET = 120;
+
 /** Where a pointer target falls in the film: the follow-camera segment showing its take at that time, else null. */
 function targetInFilm(plan, take, t) {
   const seg = plan.segments.find((s) => s.take === take && s.camera && !s.over && t >= s.from && t < s.to);
@@ -1365,9 +1373,12 @@ function actionsOutOfView({ plan, takes, sizes }) {
       const canvas = canvasOf(sizes[take].width, sizes[take].height, view.width / view.height);
       const s = stateAt(seg.camera, c.t - seg.from);
       const [w, h] = [canvas.width / s.z, canvas.height / s.z];
-      const [x, y] = [canvas.left + c.rect.x + c.rect.width / 2, canvas.top + c.rect.y + c.rect.height / 2];
+      // A click lands at its target's centre; typed text lands where the field's text starts, at its left, not at the centre of
+      // a field that spans the window (bw-gjwg: a terminal's centre sat just past a view that showed the whole typed line).
+      const at = c.typed !== undefined ? Math.min(c.rect.width / 2, TYPED_INSET) : c.rect.width / 2;
+      const [x, y] = [canvas.left + c.rect.x + at, canvas.top + c.rect.y + c.rect.height / 2];
       const inside = x >= s.cx - w / 2 && x <= s.cx + w / 2 && y >= s.cy - h / 2 && y <= s.cy + h / 2;
-      if (!inside) out.push(entry);
+      if (!inside) out.push({ ...entry, at: [x, y].map(Math.round), view: [s.cx - w / 2, s.cy - h / 2, s.cx + w / 2, s.cy + h / 2].map(Math.round) });
     }
   }
   return { out, unfilmed };
@@ -1376,7 +1387,7 @@ function actionsOutOfView({ plan, takes, sizes }) {
 /** Throws, naming each, when `actionsOutOfView` finds a logged action the film does not show in frame. */
 function assertActionsInView(args) {
   const { out, unfilmed } = actionsOutOfView(args);
-  if (out.length) throw new Error(`user actions out of the camera's view while they happen: ${out.map((a) => `${a.take} "${a.label}" at ${a.t.toFixed(1)}s`).join(', ')}`);
+  if (out.length) throw new Error(`user actions out of the camera's view while they happen: ${out.map((a) => `${a.take} "${a.label}" at ${a.t.toFixed(1)}s (lands at ${a.at}, camera shows ${a.view} as left,top,right,bottom)`).join(', ')}`);
   return { unfilmed };
 }
 

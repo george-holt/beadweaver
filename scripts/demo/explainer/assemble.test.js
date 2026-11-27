@@ -1179,6 +1179,21 @@ test("the ask beat's frames: the whole width for the card, the menu and the pick
   assert.ok(cueAt(t, CUES.ask.arrives) < cueAt(t, part.frames[1].on), 'the pick ("they come to you") comes before the camera goes to the terminal');
 });
 
+test('a piece that starts after a frame\'s words opens on that frame, and a frame with a lead is reached ahead of its words (bw-gjwg)', () => {
+  const b = { text: 'one two three four five six seven eight', duration: 8 };
+  const canvas = a.canvasOf(3840, 1776, 1920 / 888);
+  const frames = [{ z: 1.6, x: 0.3, y: 0.3 }, { on: 'three', z: 1.6, x: 0.3, y: 0.7 }, { on: 'six', glide: 0, lead: 1, z: 1.2, x: 0.5, y: 0.4 }];
+  const at = (f) => a.handFraming([frames[0], f], { b, elapsed: 0, canvas, height: 1776, speed: 1 }).at(-2).t;
+  const whole = a.handFraming(frames, { b, elapsed: 0, canvas, height: 1776, speed: 1 });
+  const late = a.handFraming(frames, { b, elapsed: 3.5, canvas, height: 1776, speed: 1 });
+  // From the start, each later frame is a glide away; a piece starting after "three" opens on it, with nothing to glide through.
+  assert.ok(whole.length > 4, 'from the start the camera moves through the frames');
+  assert.strictEqual(late[0].cy, 0.7 * 1776, 'the piece opens on the frame whose words are behind it');
+  assert.ok(late.every((p) => p.t < 0 || p.t > 0 || p.cy === 0.7 * 1776 || p.cy === 0.4 * 1776), 'and moves no further than the frame still to come');
+  // The lead: "six" is the sixth word, so the frame lands before its start, not at it.
+  assert.ok(at(frames[2]) < at({ ...frames[2], lead: 0 }), 'a frame with a lead is reached before its words');
+});
+
 test("every logged user action is in the camera's view at its film time; one out of view is reported by name (bw-baqd)", () => {
   const view = a.viewOf(true);
   const canvas = a.canvasOf(3840, 1776, view.width / view.height);
@@ -1195,6 +1210,17 @@ test("every logged user action is in the camera's view at its film time; one out
   assert.deepStrictEqual(r.unfilmed.map((x) => x.label), ['Open Dispatch (setup)']);
   assert.throws(() => a.assertActionsInView({ plan: { segments: [seg] }, takes: { t: { targets: [outOfView] } }, sizes }), /Show Session bw-x/);
   assert.deepStrictEqual(a.assertActionsInView({ plan: { segments: [seg] }, takes: { t: { targets: [inView] } }, sizes }), { unfilmed: [] });
+  // Typed text lands at its field's left (bw-gjwg): a terminal wider than the view, its text start in frame, is in view; a typed
+  // line whose start is outside the frame still stops the film, named.
+  const wide = { t: 2, label: 'Type /plan-epic', typed: '/plan-epic', rect: { x: 54, y: 900, width: 3741, height: 100 } };
+  const left = { ...centred, cx: canvas.width / 4 };
+  const leftSeg = { ...seg, camera: [{ t: 0, ...left }, { t: 10, ...left }] };
+  const wideClick = { ...wide, typed: undefined, label: 'wide click' };
+  delete wideClick.typed;
+  assert.deepStrictEqual(a.actionsOutOfView({ plan: { segments: [leftSeg] }, takes: { t: { targets: [wide] } }, sizes }).out, [], 'typed text in a field wider than the view: its start is in frame');
+  assert.deepStrictEqual(a.actionsOutOfView({ plan: { segments: [leftSeg] }, takes: { t: { targets: [wideClick] } }, sizes }).out.map((x) => x.label), ['wide click'], 'a click is still judged at the field centre');
+  const typedOut = { t: 4, label: 'Type yes', typed: 'yes', rect: { x: 10, y: 10, width: 800, height: 40 } };
+  assert.throws(() => a.assertActionsInView({ plan: { segments: [seg] }, takes: { t: { targets: [typedOut] } }, sizes }), /Type yes/);
   const whole = { ...seg, camera: undefined };
   assert.deepStrictEqual(a.actionsOutOfView({ plan: { segments: [whole] }, takes: { t: { targets: [outOfView] } }, sizes }).out, [], 'a segment with no follow camera shows the whole recording');
 });
