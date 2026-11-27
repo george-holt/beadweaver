@@ -1822,6 +1822,33 @@ decision screen's Failed/Stuck view):
    accessibility (the row's label/description change is what a screen reader re-announces); no bespoke
    `aria-live` region of their own.
 
+**A pending action survives a window reload (bw-gyke.5).** The registry is in memory, so a reload during a Start
+used to snap the bead back to Ready with nothing to say what had been asked. The bead journal
+(`<beads dir>/bw-events/<id>.jsonl`, [data-placement.md](data-placement.md)) now holds it, never an extra write to
+the bead (bw-kxaq: bead writes are for information valuable in the longer term):
+
+- `PendingActions.start` appends a `request {action}` line the instant the user's confirmation registers the
+  action; the action's own end appends a `result {action, ok, reason?}` line: `fail` writes `ok: false` with the
+  reason (bounded like a `state` event's), and the model refresh that resolves a success (`resolveAgainst`) writes
+  `ok: true`. Each line carries its time (`at`), so the journal reads asked, then done or failed with the reason.
+  Both kinds are `journal` in `src/backend/dataPlacement.ts`; the write goes through `EventLog.record`, in the
+  background, so the click waits for nothing.
+- At activation (`extension.ts`), `openActionsInJournal` (`src/dispatch/pendingJournal.ts`) reads every bead's
+  journal, and a journal whose newest `request`/`result` line is a request is a pending action:
+  `PendingActions.restore` marks it pending again, without a second request line. The first model refresh then
+  resolves it against the bead's own state like any other (so a Start that did land clears at once).
+- A restored action whose bead never leaves its "from" state stays pending: a request that never gets a result is
+  bounded by bw-gyke.6, not here.
+
+**Does a second window on the same repo notice? No (established bw-gyke.5; fixing it is not in that bead).** Two
+reasons, both from the code. The workspace watcher (`BEADS_WATCH_GLOBS`, `src/dispatch/beadsWatch.ts:10`) is
+`.beads/*` and `.beads/embeddeddolt/**`: `.beads/*` matches the `bw-events` directory being created, but not a
+line appended to a file inside it, so a journal write raises no event in the other window. And the registry is read
+from the journal only once, at activation: a window opened after the request restores it, a window already open
+never re-reads, so it learns of the action only from the bead's own state change (the label the action's result
+writes), as before this bead. Closing the gap needs a watcher on `.beads/bw-events/*.jsonl` and a re-read of the
+changed bead's journal into the registry.
+
 Pure logic lives in `src/dispatch/pendingActions.ts` (the shared host-side registry, used by commands,
 `decisionPanel.ts` and both native trees), `src/views/pendingSling.ts` (a webview's own local pending-map
 transitions) and `src/dispatch/slingProgress.ts` (the host-side webview broadcast), all tested directly rather

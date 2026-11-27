@@ -110,6 +110,8 @@ bridge; the pack owns them).
 | `decision-pick` | `journal` | |
 | `decision-detail` | `journal` | |
 | `decision-discuss` | `journal` | |
+| `request` | `journal` | the user confirmed an action; a request with no later `result` is a pending action, restored at activation (bw-gyke.5) |
+| `result` | `journal` | what came of a request, done or failed with the reason |
 
 The event routing is `isLocalEvent` (`src/backend/localEvents.ts`); the test checks it agrees with this table.
 

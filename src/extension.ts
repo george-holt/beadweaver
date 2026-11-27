@@ -154,6 +154,7 @@ import { registerDispatchStatus } from './views/dispatchStatus';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
+import { openActionsInJournal } from './dispatch/pendingJournal';
 import { gitBranchDiff } from './dispatch/branchDiff';
 import { diffIfAwaitingMerge } from './views/beadMenuActions';
 import { openBeadWorktree } from './dispatch/openWorktree';
@@ -1249,7 +1250,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on
   // every tree and webview; resolved against the model's own state on every refresh (AC4) -- never a timer.
-  const pendingActions = new PendingActions();
+  const pendingActions = new PendingActions(events);
+  // bw-gyke.5: an action the window reload interrupted (a journal that ends in a request) is pending again; the first
+  // model refresh then resolves it against the bead's own state like any other.
+  const journalRoot = beadsFolder()?.uri.fsPath;
+  if (journalRoot) {
+    pendingActions.restore(openActionsInJournal(journalRoot));
+  }
   catalogueLatency = new CatalogueLatency(actionLatency, (id) => pendingActions.get(id)?.action, undefined, new Set(ACTION_CATALOGUE.filter((e) => !e.withId).map((e) => e.command)));
   setCatalogueLatency(catalogueLatency);
   context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)));

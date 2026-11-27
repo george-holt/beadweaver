@@ -80,6 +80,10 @@ export type BeadEvent =
   | { kind: 'decision-detail' }
   /** The human asked the session to restate the decision before choosing (bw-beyk). */
   | { kind: 'decision-discuss' }
+  /** The user confirmed a state-changing action (bw-gyke.5): `action` is a `PendingActionKind`. A request with no later `result` is a pending action a window reload restores. */
+  | { kind: 'request'; action: string }
+  /** What came of the action `request` asked for (bw-gyke.5): `ok: false` carries the `reason` shown to the user, bounded like a `state` event's. */
+  | { kind: 'result'; action: string; ok: boolean; reason?: string }
   /**
    * A session's lifecycle (bw-sheg). `since` (went-quiet, active-again): when the quiet began (the last output) or
    * the output that ended it -- the event itself is written when the change is noticed, up to a refresh later.
@@ -101,7 +105,7 @@ export type BeadEvent =
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
 /** Every event kind, once; the type check below fails when a `BeadEvent` kind is missing from it, and the data placement table (dataPlacement.ts, bw-turs) needs a home for each. */
-export const EVENT_KINDS = ['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session', 'decision-pick', 'decision-detail', 'decision-discuss'] as const satisfies readonly BeadEvent['kind'][];
+export const EVENT_KINDS = ['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session', 'decision-pick', 'decision-detail', 'decision-discuss', 'request', 'result'] as const satisfies readonly BeadEvent['kind'][];
 
 /** Compile-time only: `never` when every `BeadEvent` kind is in `EVENT_KINDS`. */
 export type UnlistedEventKind = Exclude<BeadEvent['kind'], (typeof EVENT_KINDS)[number]>;
@@ -154,6 +158,12 @@ export function parseEvent(text: string): StoredEvent | undefined {
     return undefined;
   }
   if (b.kind === 'session' && (!SESSION_EDGES.has(b.edge as SessionEdge) || (b.source !== 'dispatcher' && b.source !== 'manual'))) {
+    return undefined;
+  }
+  if ((b.kind === 'request' || b.kind === 'result') && typeof b.action !== 'string') {
+    return undefined;
+  }
+  if (b.kind === 'result' && typeof b.ok !== 'boolean') {
     return undefined;
   }
   if (b.kind === 'state' && !STATE_SOURCES.has(b.source as string)) {

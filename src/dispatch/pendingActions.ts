@@ -7,6 +7,9 @@
  * last observed group, never to guess a future one.
  */
 
+import { boundReason } from './events';
+import type { BeadEvent, EventSink, StoredEvent } from './events';
+
 export type PendingActionKind = 'sling' | 'merge' | 'verify' | 'retry';
 
 export interface PendingActionEntry {
@@ -40,10 +43,44 @@ export function pendingLabel(entry: PendingActionEntry): string {
   return entry.phase ? `${word} ${entry.phase}` : word;
 }
 
+/**
+ * The pending actions a bead journal says are still open (bw-gyke.5): the newest `request`/`result` line decides, so
+ * a journal that ends in a request is one action the window reload interrupted. `events` is one bead's, any order.
+ */
+export function pendingFromJournal(events: readonly StoredEvent[]): { action: PendingActionKind; at: string } | undefined {
+  const lines = events.filter((e) => e.kind === 'request' || e.kind === 'result').sort((a, b) => a.at.localeCompare(b.at));
+  const last = lines[lines.length - 1];
+  if (last?.kind !== 'request' || !(last.action in PENDING_WORD)) {
+    return undefined;
+  }
+  return { action: last.action as PendingActionKind, at: last.at };
+}
+
 export class PendingActions {
   private readonly entries = new Map<string, PendingActionEntry>();
   private readonly failures = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
+
+  /** `events`: where a request and its result are journaled (never the bead). Unset, nothing is written. */
+  constructor(private readonly events?: EventSink) {}
+
+  /** Restores actions a reload interrupted, from `pendingFromJournal`, without writing a second request line. */
+  restore(open: readonly { id: string; action: PendingActionKind; at: string }[]): void {
+    let changed = false;
+    for (const { id, action, at } of open) {
+      if (!this.entries.has(id)) {
+        this.entries.set(id, { action, startedAt: Date.parse(at) || Date.now() });
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.fire();
+    }
+  }
+
+  private journal(id: string, event: BeadEvent): void {
+    void this.events?.record(id, event);
+  }
 
   onDidChange(fn: () => void): { dispose(): void } {
     this.listeners.add(fn);
@@ -68,6 +105,7 @@ export class PendingActions {
     }
     this.entries.set(id, { action, startedAt: Date.now() });
     this.failures.delete(id);
+    this.journal(id, { kind: 'request', action });
     this.fire();
     return true;
   }
@@ -100,10 +138,14 @@ export class PendingActions {
    * existing toast. A no-op for an id that was not pending (defence in depth: a stray call after the mark was
    * already dropped some other way). */
   fail(id: string, message: string): void {
-    if (!this.entries.delete(id)) {
+    const entry = this.entries.get(id);
+    if (!entry) {
       return;
     }
+    this.entries.delete(id);
     this.failures.set(id, message);
+    const reason = boundReason(message);
+    this.journal(id, { kind: 'result', action: entry.action, ok: false, ...(reason ? { reason } : {}) });
     this.fire();
   }
 
@@ -119,6 +161,7 @@ export class PendingActions {
       const state = stateOf(id);
       if (state === undefined || !PENDING_FROM_STATES[entry.action].includes(state)) {
         this.entries.delete(id);
+        this.journal(id, { kind: 'result', action: entry.action, ok: true });
         changed = true;
       }
     }

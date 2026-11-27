@@ -10,7 +10,9 @@ import { METADATA_PLACEMENT } from './dataPlacement';
 interface JournalWriter {
   beadsDirOf(root: string): string;
   eventFile(beadsDir: string, id: string): string;
+  journalDir(beadsDir: string): string;
   appendEvent(beadsDir: string, id: string, text: string): void;
+  MEASUREMENTS_SUFFIX: string;
   recordMeasurement(beadsDir: string, id: string, key: string, value: string | null, at?: string): void;
 }
 

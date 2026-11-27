@@ -11,6 +11,7 @@
  * (kit/hooks/lib/journal-reader.js) are the one implementation, shared with the kit hooks and the metrics scripts (bw-puau).
  */
 
+import * as fs from 'fs';
 import { reader, writer } from './journal';
 import type { BeadComment } from './types';
 
@@ -81,6 +82,18 @@ export function beadsDirOf(root: string): string {
 /** Appends one event's text as a line. Throws on a filesystem error so the caller can log it like a failed comment write. */
 export function appendLocalEvent(root: string, id: string, text: string): void {
   writer.appendEvent(beadsDirOf(root), id, text);
+}
+
+/** The ids that have an event log under the repo at `root`; none (never an error) when there is no journal directory. */
+export function localEventIds(root: string): string[] {
+  try {
+    return fs
+      .readdirSync(writer.journalDir(beadsDirOf(root)))
+      .filter((f) => f.endsWith('.jsonl') && !f.endsWith(writer.MEASUREMENTS_SUFFIX))
+      .map((f) => f.slice(0, -'.jsonl'.length));
+  } catch {
+    return [];
+  }
 }
 
 /** Bead `id`'s local events as comments, oldest first; none (never an error) when there is no file. */
