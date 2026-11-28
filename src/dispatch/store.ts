@@ -13,7 +13,7 @@ import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { liveSessionIds } from './slots';
-import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, waitingLabelOf } from './conventions';
+import { LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, waitingLabelOf } from './conventions';
 import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
 import type { PendingActions } from './pendingActions';
@@ -103,6 +103,8 @@ export class DispatchStore {
   private pendingStarts: PendingActions | undefined;
   /** The beads the model currently shows as started only because a Start is pending. */
   private shownStarts: ReadonlySet<string> = new Set();
+  /** The beads the model currently shows as merging only because a Merge is pending (bw-gyke.8). */
+  private shownMerges: ReadonlySet<string> = new Set();
   private disposed = false;
   private graceTimer: Unsubscribe | undefined;
   private eventTimer: Unsubscribe | undefined;
@@ -310,8 +312,9 @@ export class DispatchStore {
   attachPending(pending: PendingActions): void {
     this.pendingStarts = pending;
     pending.onDidChange(() => {
-      const now = new Set(pending.idsOf('sling'));
-      if (now.size === this.shownStarts.size && [...now].every((id) => this.shownStarts.has(id))) {
+      // Only a change in which beads are pending a Start or a Merge needs a re-derive (bw-gyke.1, bw-gyke.8).
+      const same = (now: string[], shown: ReadonlySet<string>) => now.length === shown.size && now.every((id) => shown.has(id));
+      if (same(pending.idsOf('sling'), this.shownStarts) && same(pending.idsOf('merge'), this.shownMerges)) {
         return;
       }
       this.rederive();
@@ -323,22 +326,37 @@ export class DispatchStore {
    * starting is "ready" (the state a Start leaves), never the Working the overlay derived for it.
    */
   observedState(id: string): string | undefined {
+    if (this.shownMerges.has(id)) {
+      return 'awaiting-merge'; // the state a Merge leaves, never the Merging the overlay derived (bw-gyke.8)
+    }
     return this.shownStarts.has(id) ? 'ready' : this.model?.items.find((i) => i.id === id)?.state;
   }
 
   /** The last read, with each pending Start's bead patched to look started (the patched ids land in `shownStarts`). */
   private withPendingStarts(snapshot: DispatchSnapshot): DispatchSnapshot {
     const wanted = new Set(this.pendingStarts?.idsOf('sling') ?? []);
+    const merging = new Set(this.pendingStarts?.idsOf('merge') ?? []);
     const shown = new Set<string>();
+    const shownMerges = new Set<string>();
     const issues = snapshot.issues.map((i) => {
-      if (!wanted.has(i.id) || i.status === 'closed' || (i.labels ?? []).includes(LABEL_RUNNING)) {
+      const labels = i.labels ?? [];
+      if (i.status === 'closed') {
+        return i;
+      }
+      // A pending Merge: the bead leaves Ready to merge for Merging, as the merge queue's own first write will (bw-gyke.8).
+      if (merging.has(i.id) && labels.includes(LABEL_NEEDS_MERGE)) {
+        shownMerges.add(i.id);
+        return { ...i, labels: [...labels.filter((l) => l !== LABEL_NEEDS_MERGE), LABEL_MERGING] };
+      }
+      if (!wanted.has(i.id) || labels.includes(LABEL_RUNNING)) {
         return i;
       }
       shown.add(i.id);
-      return { ...i, labels: [...(i.labels ?? []), LABEL_RUNNING] };
+      return { ...i, labels: [...labels, LABEL_RUNNING] };
     });
     this.shownStarts = shown;
-    return shown.size === 0 ? snapshot : { ...snapshot, issues, liveSessions: new Set([...snapshot.liveSessions, ...shown]) };
+    this.shownMerges = shownMerges;
+    return shown.size === 0 && shownMerges.size === 0 ? snapshot : { ...snapshot, issues, liveSessions: new Set([...snapshot.liveSessions, ...shown]) };
   }
 
   /** Re-derives from the last read plus the pending Starts, synchronously: the answer to a click cannot wait for `bd`. */
