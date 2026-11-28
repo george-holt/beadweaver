@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, BdRunner, execBd } from './backend/bdBackend';
+import { killAllBd } from './backend/bdProcess';
 import { BdServeSupervisor, cliActor, serveRunner } from './backend/bdServe';
 import { configureTrace, traceAsync } from './metrics/trace';
 import { setSpanValidation } from './metrics/tracing';
@@ -2770,6 +2771,7 @@ let flushEvents: (() => Promise<void>) | undefined;
 let eventLoop: EventLoopRecorder | undefined;
 
 export function deactivate(): Promise<void> | undefined {
+  killAllBd(); // bw-myye: no bd child outlives the extension host
   const events = flushEvents?.();
   const loop = eventLoop?.stop();
   return events && loop ? Promise.all([events, loop]).then(() => undefined) : (events ?? loop);

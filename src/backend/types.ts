@@ -236,6 +236,8 @@ export type BackendErrorKind =
   | 'bd-missing'
   | 'no-workspace'
   | 'command-failed'
+  // A bd call gave no result within its deadline and was killed with its process tree (bw-myye)
+  | 'timeout'
   | 'bad-output'
   // Storage-mode failures, mapped from bd's stderr (bw-srza)
   | 'access-denied'

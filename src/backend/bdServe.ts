@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as path from 'path';
 import type { BdRunner, EnvProvider } from './bdBackend';
+import { invalidateReads, isReadCall } from './bdProcess';
 
 /**
  * A long-lived `bd serve` per workspace, and a runner that sends the hot bd calls to it (bw-bjfw, bw-bjsp
@@ -285,6 +286,11 @@ export function serveRunner(sup: BdServeSupervisor, fallback: BdRunner, enabled:
           // A write that may have reached serve must not be repeated through the CLI (a comment would double).
           if (e instanceof ServeUnavailable && e.sent && isWrite(args)) {
             throw Object.assign(new Error(`bd ${args[0]}: ${e.message}`), { stderr: e.message, stdout: '' });
+          }
+        } finally {
+          // bw-myye: a write serve carried never passes the CLI runner, so it drops the shared CLI reads itself.
+          if (!isReadCall(args, stdin)) {
+            invalidateReads();
           }
         }
       }

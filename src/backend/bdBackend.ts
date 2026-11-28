@@ -1,5 +1,6 @@
-import { execFile, spawnSync } from 'child_process';
-import { isTracing, traceAsync, traceInstant } from '../metrics/trace';
+import { spawnSync } from 'child_process';
+import { BD_TIMEOUT_CODE, coalesceRead, spawnBdProcess } from './bdProcess';
+import { isTracing, traceAsync } from '../metrics/trace';
 import { randomInt } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -887,6 +888,9 @@ export class BdBackend implements IssueBackend {
     if (e.code === 'ENOENT' || e.code === WINDOWS_COMMAND_NOT_FOUND) {
       return new BackendError('bd-missing', 'The bd CLI was not found on PATH');
     }
+    if (e.code === BD_TIMEOUT_CODE) {
+      return new BackendError('timeout', `bd ${args.join(' ')} failed: ${e.message}`);
+    }
     if (e.stderr?.includes('PROJECT IDENTITY MISMATCH')) {
       const dbId = /database project ID:\s*(\S+)/i.exec(e.stderr)?.[1];
       return new BackendError(
@@ -943,7 +947,10 @@ export class BdBackend implements IssueBackend {
 export const execBd: BdRunner = async (args, cwd, stdin, env) => {
   const began = Date.now();
   try {
-    return await traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32', issuedBy: issuedBy() }, () => spawnBd(args, cwd, stdin, env));
+    // bw-myye: a deadline with a tree kill, and one shared process per identical read still in flight.
+    return await coalesceRead(args, cwd, stdin, env, () =>
+      traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32', issuedBy: issuedBy() }, () => spawnBdProcess(args, cwd, stdin, env)),
+    );
   } finally {
     // bw-szyr.2: admission reads the latest bd latencies (failed calls count: a failing slow store is a busy one).
     recordBdLatency(Date.now() - began);
@@ -962,16 +969,6 @@ function issuedBy(): string[] | undefined {
   const own = /bdBackend|metrics[\\/]trac/;
   return frames.filter((f) => !own.test(f)).slice(0, 8).map((f) => f.trim().replace(/^at /, ''));
 }
-
-const spawnBd: BdRunner = (args, cwd, stdin, env) =>
-  new Promise((resolve, reject) => {
-    const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', windowsHide: true, env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
-      err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout }),
-    );
-    // bw-qvwf: the OS pid, so a bd.exe that never exits can be matched to its span (an instant under it).
-    traceInstant('bd spawned', 'bd', { pid: child.pid });
-    child.stdin?.end(stdin ?? '');
-  });
 
 interface RawIssue {
   id: string;
