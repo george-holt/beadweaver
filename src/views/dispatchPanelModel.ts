@@ -434,10 +434,8 @@ export interface DispatchView {
   /** The ledger row's pools chip beyond Sessions (bw-hjrn.4, rule 4): `model.ledger.pools`, unchanged. Empty when no extra pool is configured. */
   pools: PoolCount[];
   epics: EpicRow[];
-  /** The epic the cockpit is focused on (the store's `focusEpicId`), if it is still an open epic. */
-  focusEpicId?: string;
   beads: BeadRow[];
-  /** The canvas: a lane per epic then No epic, or the focused epic alone, with the selected bead's unblock path. */
+  /** The canvas: a lane per epic then No epic, with the selected bead's unblock path. */
   lanes: LanesView;
   /** Set while the Graph is scoped to one bead and its one hop (the Now tab's Show in graph, bw-vkgh.3): `lanes` holds exactly `ids`. */
   graphScope?: GraphScope;
@@ -715,8 +713,8 @@ const EMPTY_NOW_VIEW: NowView = {
   cards: {},
 };
 
-/** `graphScope` (Show in graph, bw-vkgh.3) replaces the epic focus for the canvas while it is set. */
-export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string, now: number = Date.now(), nowView: NowView = EMPTY_NOW_VIEW, graphScope?: GraphScope): DispatchView {
+/** `graphScope` (Show in graph, bw-vkgh.3) narrows the canvas to one bead's neighbourhood while it is set; otherwise every epic is drawn. */
+export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, now: number = Date.now(), nowView: NowView = EMPTY_NOW_VIEW, graphScope?: GraphScope): DispatchView {
   const { ledger } = model;
   const items = new Map(model.items.map((i) => [i.id, i]));
   const waiting = model.items.filter((i) => i.state === 'waiting');
@@ -778,7 +776,6 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     },
   );
 
-  const focus = epics.some((e) => e.id === focusEpicId) ? focusEpicId : undefined;
   const idle = Math.max(0, ledger.cap - ledger.slotsUsed);
   const heldNoSession = HATCHED.reduce((n, s) => n + ledger.byState[s], 0);
   const dependencies = buildDependencyView(model);
@@ -805,9 +802,8 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     ...(!apiMode && model.capacityStatement ? { capacityStatement: { row: model.capacityStatement.row, detail: model.capacityStatement.detail } } : {}),
     pools: ledger.pools,
     epics,
-    focusEpicId: focus,
     beads,
-    lanes: graphScope ? buildLanesView(model, { scopeIds: graphScope.ids, selectedId }) : buildLanesView(model, { scopeEpicId: focus, selectedId }),
+    lanes: buildLanesView(model, graphScope ? { scopeIds: graphScope.ids, selectedId } : { selectedId }),
     ...(graphScope ? { graphScope } : {}),
     dependencies,
     matrix: buildMatrixView(dependencies),

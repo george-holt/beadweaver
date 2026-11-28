@@ -1,7 +1,7 @@
 /**
  * Live-window check of Show Bead… landing on the bead's card in the Dispatch graph (bw-twjg), against a real VS Code
  * Extension Development Host over an isolated bw-demo, driven like verify-bead-graph.ts. It checks what no unit test
- * reaches: the page switches from the Beads list to the graph, a graph focused on another epic moves to the bead's epic, the
+ * reaches: the page switches from the Beads list to the graph, every epic stays drawn, the
  * card ends up selected, focused and inside the viewport, Peek stays closed, no record tab opens, and showing the
  * already-selected bead again after panning away scrolls back to it.
  *
@@ -52,8 +52,8 @@ function within(a: Rect, b: Rect): boolean {
 suite('Show Bead… lands on the bead in the Dispatch graph (bw-twjg)', function () {
   this.timeout(240_000);
   let view: WebView;
-  /** The epic the graph is focused on first, and a bead in another epic's lane, drawn far down that lane. */
-  let focusEpic: string;
+  /** The first epic with open beads, and a bead in another epic's lane, drawn far down that lane. */
+  let firstEpic: string;
   let target: string;
   let targetEpic: string;
 
@@ -95,24 +95,22 @@ suite('Show Bead… lands on the bead in the Dispatch graph (bw-twjg)', function
       });`);
     const withCards = lanes.filter((l) => l.epic !== null && l.cards.length > 0);
     assert.ok(withCards.length >= 2, `the demo has two epics with open beads (${JSON.stringify(lanes.map((l) => [l.epic, l.cards.length]))})`);
-    focusEpic = withCards[0].epic!;
+    firstEpic = withCards[0].epic!;
     const other = withCards[withCards.length - 1];
     target = other.cards[other.cards.length - 1];
     targetEpic = other.epic!;
-    console.log(`  focus ${focusEpic}; target ${target} in ${targetEpic}`);
+    console.log(`  first epic ${firstEpic}; target ${target} in ${targetEpic}`);
   });
 
   suiteTeardown(async function () {
     await view?.switchBack();
   });
 
-  test('from the list, focused on another epic: the graph opens on the bead\'s epic with its card selected, in view and focused; no Peek, no record', async function () {
-    await (await view.findWebElement(By.css(`button.epic-open[aria-label="Open ${focusEpic} on its own"]`))).click();
-    await sleep(SETTLE);
+  test('from the list: the graph opens with every epic drawn and the bead\'s card selected, in view and focused; no Peek, no record', async function () {
     await (await view.findWebElement(By.xpath(".//div[@class='views']//button[normalize-space(text())='Beads']"))).click();
     await sleep(SETTLE);
     assert.strictEqual((await view.findWebElements(By.css('main.graph'))).length, 0, 'the list is showing before the search');
-    await screenshot('01-before-list-focused');
+    await screenshot('01-before-list');
 
     await showBead(target);
     await screenshot('02-landed');
@@ -125,7 +123,7 @@ suite('Show Bead… lands on the bead in the Dispatch graph (bw-twjg)', function
     const drawn = await driver().executeScript<string[]>(
       "return [...document.querySelectorAll('.dep-box[data-vscode-context]')].map((h) => JSON.parse(h.getAttribute('data-vscode-context')).id)",
     );
-    assert.deepStrictEqual(drawn, [targetEpic], `the graph moved from ${focusEpic} to the bead's own epic`);
+    assert.ok(drawn.length >= 2 && drawn.includes(targetEpic) && drawn.includes(firstEpic), `every epic is still drawn, ${firstEpic} and ${targetEpic} among them (drawn: ${drawn.join(', ')})`);
 
     await view.switchBack();
     const titles = await new EditorView().getOpenEditorTitles();

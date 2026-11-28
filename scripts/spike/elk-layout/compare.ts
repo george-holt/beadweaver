@@ -229,8 +229,10 @@ async function main() {
   const model = deriveDispatch({ issues: issues(), liveSessions: new Set(), now: NOW }, PREFS);
   const rows: object[] = [];
   let html = '<!doctype html><meta charset="utf-8"><title>ELK spike</title><body style="font-family:sans-serif;background:#f4f4f4">';
+  const all = buildLanesView(model, {});
   for (const epic of model.epics) {
-    const view = buildLanesView(model, { scopeEpicId: epic.id });
+    // One epic's lane at a time (the product no longer narrows the graph to one epic, bw-dmsk).
+    const view = { ...all, lanes: all.lanes.filter((l) => l.id === epic.id) };
     if (view.lanes.length === 0 || view.lanes[0].columns.flat().length + view.lanes[0].plan.length === 0) continue;
     const [a, b] = [today(view), await elkLayout(view)];
     const [ma, mb] = [metrics(a), metrics(b)];

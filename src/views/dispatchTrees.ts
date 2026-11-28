@@ -58,7 +58,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly subscription: { dispose(): void };
-  /** Handed to the tree last time, so `Focus Epic…` can reveal the object the tree holds. */
+  /** Handed to the tree last time, so Show Bead… can reveal an epic the object the tree holds. */
   private bands: EpicBand[] = [];
   private currentFilter: IssueFilter;
 
@@ -107,7 +107,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       item.description = sorting ? `${pendingLabel(sorting)} ${node.description ?? ''}`.trim() : sortFailure ? `Not sorted: ${sortFailure} · ${node.description ?? ''}` : node.description;
       item.tooltip = node.tooltip;
       item.contextValue = rowContextValue(this.store.model, node, askingIds(this.asks), true);
-      item.iconPath = new vscode.ThemeIcon(this.store.focusEpicId === node.id ? 'target' : 'layers');
+      item.iconPath = new vscode.ThemeIcon('layers');
       return item;
     }
     if (isNoEpic(node)) {

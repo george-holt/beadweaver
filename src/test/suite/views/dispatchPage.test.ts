@@ -118,18 +118,10 @@ suite('the real Dispatch page reports its errors (bw-eekz)', function () {
       h.store.select(all[n % all.length].id);
       await sleep(150);
     }
-    // A round trip the page answers only once it has handled everything sent before it: an epic spotlight
-    // makes it post focusEpic. Then a beat for the render that follows, whose errors would post after it.
-    let focused = false;
-    const handle = panel.handleMessage.bind(panel);
-    panel.handleMessage = async (m: unknown) => {
-      if ((m as { type?: unknown } | null)?.type === 'focusEpic') {
-        focused = true;
-      }
-      return handle(m);
-    };
+    // A round trip the page answers only once it has handled everything sent before it: an epic spotlight,
+    // then a probe of its viewport. Then a beat for the render that follows, whose errors would post after it.
     panel.spotlight({ epic: h.store.model!.epics[0].id });
-    await until('the round trip', () => focused);
+    await panel.probeView();
     await sleep(500);
     assert.deepStrictEqual(lines, []);
     assert.strictEqual(webviewErrors.count(), 0);

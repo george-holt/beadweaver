@@ -172,9 +172,7 @@ function App() {
             setPinned(m.group);
           }
           if (m.epic !== undefined) {
-            // An epic spotlight is for the all-epics graph: leave a single-epic focus first.
             setEpicSpot(m.epic);
-            vscode.postMessage({ type: 'focusEpic', id: undefined });
           }
         }
         return;
@@ -242,10 +240,8 @@ function App() {
     return <p class="note">{message.text}</p>;
   }
   const { view } = message;
-  const { focusEpicId } = view;
-  // Spotlighting an epic is for the all-epics graph; a single-epic view has nothing to pick between.
   const spotlighting = centre === 'graph';
-  const spotEpic = focusEpicId === undefined && spotlighting && view.epics.some((e) => e.id === epicSpot) ? epicSpot : undefined;
+  const spotEpic = spotlighting && view.epics.some((e) => e.id === epicSpot) ? epicSpot : undefined;
   const spotGroup = shownGroup(pinned, hover);
   const clearSpotlight = () => {
     setPinned(undefined);
@@ -352,7 +348,6 @@ function App() {
             <BeadList
               beads={view.beads}
               epics={view.epics}
-              focusEpicId={focusEpicId}
               selected={view.selected}
               onSelect={select}
               onAction={(kind, id) => (kind === 'sling' ? sling(id) : vscode.postMessage({ type: 'action', kind, id }))}

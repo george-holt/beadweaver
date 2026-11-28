@@ -359,7 +359,7 @@ suite('Beads issues from VS Code demo', function () {
     await step(
       'Find an epic',
       '08-show-bead-epic',
-      `The Dispatch sidebar's search button ("Show Bead…") now offers open epics beside the work beads. \`${EPIC_ID}\` reads "Epic · P1 · …" in words, with a layers icon as a second cue; picking it focuses the graph on it and reveals it in the Epics tree, like Focus Epic.`,
+      `The Dispatch sidebar's search button ("Show Bead…") now offers open epics beside the work beads. \`${EPIC_ID}\` reads "Epic · P1 · …" in words, with a layers icon as a second cue; picking it reveals it in the Epics tree.`,
     );
     const listed = await quickInputText('.quick-input-list');
     assert.ok(listed.includes(EPIC_ID) && listed.includes('Epic'), `the epic is listed and labelled: ${listed}`);

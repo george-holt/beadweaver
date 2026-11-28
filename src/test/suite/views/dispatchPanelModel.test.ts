@@ -415,31 +415,17 @@ suite('buildDispatchView: bead column', () => {
   });
 });
 
-suite('buildDispatchView: epic focus', () => {
-  test('the focused epic is carried only while it is an open epic of the model', () => {
-    assert.strictEqual(buildDispatchView(model(), undefined, 'bw-e1').focusEpicId, 'bw-e1');
-    assert.strictEqual(buildDispatchView(model(), undefined, 'bw-nope').focusEpicId, undefined);
-    assert.strictEqual(buildDispatchView(model(), undefined, 'bw-run').focusEpicId, undefined, 'a bead is not an epic');
-    assert.strictEqual(buildDispatchView(model(), undefined).focusEpicId, undefined);
-  });
-});
-
 suite('buildDispatchView: lanes', () => {
   test('the canvas is every epic by default, with the selected unblock path', () => {
     const m = model();
-    const v = buildDispatchView(m, 'bw-xblk', undefined);
+    const v = buildDispatchView(m, 'bw-xblk');
     assert.deepStrictEqual(v.lanes.lanes.map((l) => l.id).slice(0, -1), m.epics.map((e) => e.id));
     assert.deepStrictEqual(v.lanes.path, ['bw-r2']);
   });
 
-  test('a focused epic is the single-epic view: one lane', () => {
-    const v = buildDispatchView(model(), undefined, 'bw-e2');
-    assert.deepStrictEqual(v.lanes.lanes.map((l) => l.id), ['bw-e2']);
-  });
-
-  test('a focus that is not an open epic falls back to every epic', () => {
-    const v = buildDispatchView(model(), undefined, 'bw-nope');
-    assert.strictEqual(v.focusEpicId, undefined);
+  test('the view carries no epic focus and draws more than one lane (bw-dmsk)', () => {
+    const v = buildDispatchView(model(), undefined);
+    assert.ok(!(['focus', 'EpicId'].join('') in v), 'no epic-focus field');
     assert.ok(v.lanes.lanes.length > 1);
   });
 });
@@ -669,7 +655,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
 
   test('values come only from the snapshot\'s capacity reading: window then week, in order', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING() }, PREFS);
-    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.label, 'Window');
     assert.strictEqual(windowMeter.usedPct, 46);
     assert.strictEqual(windowMeter.usedLabel, '46% used');
@@ -681,7 +667,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
 
   test('with no reading, a meter says so in words instead of showing a 0% bar', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-    for (const meter of buildDispatchView(m, undefined, undefined, NOW).capacityMeters) {
+    for (const meter of buildDispatchView(m, undefined, NOW).capacityMeters) {
       assert.strictEqual(meter.hasReading, false);
       assert.strictEqual(meter.usedLabel, 'No reading');
       assert.strictEqual(meter.usedPct, 0);
@@ -692,7 +678,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
 
   test('claude not found (bw-hjrn.15): each meter names the reason and the next step, not a bare "No reading"', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacityUnavailable: 'claude-not-found' }, PREFS);
-    for (const meter of buildDispatchView(m, undefined, undefined, NOW).capacityMeters) {
+    for (const meter of buildDispatchView(m, undefined, NOW).capacityMeters) {
       assert.strictEqual(meter.hasReading, false);
       assert.strictEqual(meter.usedLabel, 'claude not found');
       assert.strictEqual(meter.usedPct, 0);
@@ -703,13 +689,13 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
 
   test('a real reading wins over a stale not-found reason', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING(), capacityUnavailable: 'claude-not-found' }, PREFS);
-    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [windowMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.usedLabel, '46% used');
   });
 
   test('a window missing from an otherwise-present reading also says so, not 0%', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: { ...READING(), week: undefined } }, PREFS);
-    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.hasReading, true);
     assert.strictEqual(weekMeter.hasReading, false);
     assert.strictEqual(weekMeter.usedLabel, 'No reading');
@@ -720,7 +706,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
       { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(3, WINDOW_DURATION_MS * 0.96) }) }, // 4% elapsed
       PREFS,
     );
-    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [windowMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.hasReading, true);
     assert.strictEqual(windowMeter.usedPct, 3);
     assert.strictEqual(windowMeter.projection, undefined);
@@ -732,7 +718,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
       { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(46, WINDOW_DURATION_MS * 0.5) }) }, // 50% elapsed
       PREFS,
     );
-    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [windowMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.projection?.over, false);
     assert.strictEqual(windowMeter.projection?.pct, 92); // round(46 / 0.5) = 92
     assert.strictEqual(windowMeter.projection?.label, '92% at reset');
@@ -741,7 +727,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
       { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(96, WINDOW_DURATION_MS * 0.5) }) },
       PREFS,
     );
-    const [satMeter] = buildDispatchView(saturated, undefined, undefined, NOW).capacityMeters;
+    const [satMeter] = buildDispatchView(saturated, undefined, NOW).capacityMeters;
     assert.strictEqual(satMeter.projection?.over, true, 'round(96 / 0.5) = 192 > 100');
     assert.strictEqual(satMeter.projection?.pct, 100, 'the bar position is capped at 100 even though p is unclamped');
   });
@@ -752,7 +738,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
       { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(80, WINDOW_DURATION_MS * 0.5) }) },
       PREFS,
     );
-    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [windowMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.projection?.over, true);
     assert.strictEqual(windowMeter.projection?.pct, 100);
     assert.strictEqual(windowMeter.projection?.label, `runs out in ${formatPaceDuration(WINDOW_DURATION_MS * 0.125)}`);
@@ -765,7 +751,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
       { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(46, remainingMs) }) },
       PREFS,
     );
-    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [windowMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     const resetDate = new Date(NOW + remainingMs);
     const clock = `${String(resetDate.getHours()).padStart(2, '0')}:${String(resetDate.getMinutes()).padStart(2, '0')}`;
     assert.strictEqual(windowMeter.tooltip, `5-hour window · 46% used · resets ${clock} (in 2h 30m) · on pace for 92%`);
@@ -776,7 +762,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
       { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ week: windowReading(80, WEEK_DURATION_MS * 0.5) }) },
       PREFS,
     );
-    const [, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const [, weekMeter] = buildDispatchView(m, undefined, NOW).capacityMeters;
     assert.match(weekMeter.tooltip, /^7-day window · 80% used/);
     assert.match(weekMeter.tooltip, /running out in /);
   });
@@ -791,7 +777,7 @@ suite('the low-fuel warning and the reserve zone (bw-hjrn.9)', () => {
     sessionId: 'probe-1',
   });
   const viewOf = (capacity: ReturnType<typeof reading> | undefined, over: Partial<DispatchPrefs> = {}) =>
-    buildDispatchView(deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity }, { ...PREFS, ...over }), undefined, undefined, NOW);
+    buildDispatchView(deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity }, { ...PREFS, ...over }), undefined, NOW);
 
   // Each outlook state, both at once, and no reading: the row's text in the panel, and that it is needsYouModel's own value.
   for (const [name, capacity, text] of [
@@ -834,7 +820,6 @@ suite('the low-fuel warning and the reserve zone (bw-hjrn.9)', () => {
     const apiIssue = bead('bw-api', { status: 'closed', metadata: { billing_mode: 'api', dispatch_started_at: '2026-10-02T00:00:00Z' } });
     const view = buildDispatchView(
       deriveDispatch({ issues: [...syntheticIssues(), apiIssue], liveSessions: LIVE_SESSIONS, now: NOW, capacity: reading(95, 95) }, PREFS),
-      undefined,
       undefined,
       NOW,
     );

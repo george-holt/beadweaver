@@ -148,7 +148,6 @@ const GROUPS: Array<{ title: string; of: (b: BeadRow) => boolean }> = [
 export function BeadList({
   beads,
   epics,
-  focusEpicId,
   selected,
   onSelect,
   onAction,
@@ -159,7 +158,6 @@ export function BeadList({
 }: {
   beads: BeadRow[];
   epics: EpicRow[];
-  focusEpicId?: string;
   selected?: BeadColumn;
   onSelect: Select;
   onAction: (kind: ActionKind, id: string) => void;
@@ -176,7 +174,6 @@ export function BeadList({
   // An expanded row low on the page would open its detail off-screen: bring it into view.
   useEffect(() => detailRef.current?.scrollIntoView({ block: 'nearest' }), [selectedId]);
   const stripeOf = new Map(epics.map((e) => [e.id, e]));
-  const shown = beads.filter((b) => focusEpicId === undefined || b.epicId === focusEpicId);
   const [dragId, setDragId] = useState<string | undefined>(undefined);
   const [drop, setDrop] = useState<Neighbours | undefined>(undefined);
   // This render's row elements, read back by this render's drag handlers.
@@ -192,7 +189,7 @@ export function BeadList({
   return (
     <main class="beads">
       {GROUPS.map((g) => {
-        const rows = shown
+        const rows = beads
           .filter(g.of)
           .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || compareStackRank(a.stackRank, b.stackRank) || a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : 1));
         const dragged = dragId !== undefined ? rows.find((r) => r.id === dragId) : undefined;
@@ -323,7 +320,7 @@ export function BeadList({
           </section>
         );
       })}
-      {shown.length === 0 && <p class="note">No beads{focusEpicId ? ' in this epic' : ''}.</p>}
+      {beads.length === 0 && <p class="note">No beads.</p>}
     </main>
   );
 }

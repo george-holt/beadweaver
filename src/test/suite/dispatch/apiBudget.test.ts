@@ -9,7 +9,7 @@ const apiBead = (id: string, usd: number, startedAt = '2026-10-02T00:00:00Z') =>
   bead(id, { status: 'closed', metadata: { billing_mode: 'api', dispatch_started_at: startedAt, dispatch_usage: USAGE(usd) } });
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 8, gateLabels: [], staleAfterDays: 5, waitAlertMinutes: 30, retryBudget: 1, mergeFixBudget: 2 } as DispatchPrefs;
 const viewOf = (issues = [apiBead('bw-a', 2), apiBead('bw-b', 3)], over: Partial<DispatchPrefs> = {}) =>
-  buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over }), undefined, undefined, NOW);
+  buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over }), undefined, NOW);
 
 suite('apiBudget', () => {
   test('settings: multiplier defaults to 1, a bad one is list price, a budget must be positive', () => {

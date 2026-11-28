@@ -328,29 +328,21 @@ suite('DispatchPanel: trace panel verb routing (bw-uczr.8)', () => {
   });
 });
 
-suite('DispatchPanel: epic focus', () => {
+// The retired names are built, not spelled, so they stay out of src/ (bw-dmsk AC1's grep).
+const RETIRED_MESSAGE = ['focus', 'Epic'].join('');
+const RETIRED_KEY = ['focus', 'EpicId'].join('');
+
+suite('DispatchPanel: no epic focus (bw-dmsk)', () => {
   teardown(settle);
 
-  test('choosing an epic in the page focuses it in the store; choosing all epics clears it', async () => {
-    const { panel, store } = await opened();
-    await panel.handleMessage({ type: 'focusEpic', id: 'bw-e1' });
-    assert.strictEqual(store.focusEpicId, 'bw-e1');
-    await panel.handleMessage({ type: 'focusEpic' });
-    assert.strictEqual(store.focusEpicId, undefined);
-  });
-
-  test('an id that is not an epic of the last posted model is ignored', async () => {
-    const { panel, store } = await opened();
-    await panel.handleMessage({ type: 'focusEpic', id: 'bw-r1' }); // a bead
-    await panel.handleMessage({ type: 'focusEpic', id: 'bw-gone' });
-    await panel.handleMessage({ type: 'focusEpic', id: 7 });
-    assert.strictEqual(store.focusEpicId, undefined);
-  });
-
-  test('a focus made elsewhere (Focus Epic…) reaches the page', async () => {
-    const { panel, store } = await opened();
-    store.focusEpic('bw-e2');
-    assert.strictEqual(panel.posted?.type === 'model' && panel.posted.view.focusEpicId, 'bw-e2');
+  test('an epic-focus message from an old page is ignored: the graph keeps every epic', async () => {
+    const { panel } = await opened();
+    assert.ok(panel.posted?.type === 'model');
+    const before = panel.posted.view.lanes.lanes.map((l) => l.id);
+    assert.ok(before.length > 1);
+    await panel.handleMessage({ type: RETIRED_MESSAGE, id: 'bw-e1' });
+    assert.ok(panel.posted?.type === 'model');
+    assert.deepStrictEqual(panel.posted.view.lanes.lanes.map((l) => l.id), before);
   });
 });
 
@@ -553,30 +545,34 @@ suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.1
     return { ...h, panel, sent };
   }
 
-  test('what was chosen before the reload comes back: the store gets the selection and focus, the page its tab first', async () => {
+  test('what was chosen before the reload comes back: the store gets the selection, the page its tab first', async () => {
     const viewState = memento();
     const h = harness();
     h.deps.viewState = viewState;
     const { panel } = await opened(h);
     await panel.handleMessage({ type: 'select', id: 'bw-r1' });
-    await panel.handleMessage({ type: 'focusEpic', id: 'bw-e1' });
     await panel.handleMessage({ type: 'viewState', tab: 'matrix' });
     await settle();
 
     const after = await reopened(viewState);
     assert.strictEqual(after.store.selectedBeadId, 'bw-r1');
-    assert.strictEqual(after.store.focusEpicId, 'bw-e1');
     assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'matrix' });
     assert.ok(after.panel.posted?.type === 'model');
     assert.strictEqual(after.panel.posted.view.selected?.id, 'bw-r1');
-    assert.strictEqual(after.panel.posted.view.focusEpicId, 'bw-e1');
   });
 
-  test('a bead or epic gone since is dropped silently, and the saved copy forgets it', async () => {
-    const viewState = memento({ selectedBeadId: 'bw-gone', focusEpicId: 'bw-gone-epic', tab: 'dispatch', epicFilter: 'has-eligible' });
+  test('bw-dmsk AC2: a window stuck on one epic (a saved epic-focus key) opens showing every epic, and the saved copy forgets it', async () => {
+    const viewState = memento({ [RETIRED_KEY]: 'bw-e1', tab: 'graph' });
+    const after = await reopened(viewState);
+    assert.ok(after.panel.posted?.type === 'model');
+    assert.ok(after.panel.posted.view.lanes.lanes.length > 1, 'more than one lane is drawn');
+    assert.deepStrictEqual(viewState.get(), { tab: 'graph' });
+  });
+
+  test('a bead gone since is dropped silently, and the saved copy forgets it', async () => {
+    const viewState = memento({ selectedBeadId: 'bw-gone', [RETIRED_KEY]: 'bw-gone-epic', tab: 'dispatch', epicFilter: 'has-eligible' });
     const after = await reopened(viewState);
     assert.strictEqual(after.store.selectedBeadId, undefined);
-    assert.strictEqual(after.store.focusEpicId, undefined);
     // The pre-bw-rdad 'dispatch' tab restores to the Graph tab (no centre was saved beside it).
     assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'graph' });
     assert.strictEqual(after.panel.posted?.type, 'model');

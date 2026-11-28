@@ -79,7 +79,7 @@ suite('queue fold (bw-szyr.5)', () => {
 
   test('panel queue: the Dispatch panel lists every queued bead grouped by epic, with its wait reason, next starter lowest', () => {
     const model = modelOf();
-    const view = buildDispatchView(model, undefined, undefined);
+    const view = buildDispatchView(model, undefined);
     assert.strictEqual(view.queue.total, EPICS * PER_EPIC);
     assert.strictEqual(view.queue.groups.length, EPICS);
     const rows = view.queue.groups.flatMap((g) => g.rows);
@@ -94,7 +94,6 @@ suite('queue fold (bw-szyr.5)', () => {
     const blocked = buildDispatchView(
       modelOf({ issues: [bead('bw-blk'), held('bw-w', 'dispatch-queued', { dependencies: [{ dependsOnId: 'bw-blk', type: 'blocks' }], metadata: { dispatch_wait_reason: 'blocked' } })], live: new Set() }),
       undefined,
-      undefined,
     );
     assert.strictEqual(blocked.queue.groups[0].rows[0].waitReason, 'bw-blk to land');
   });
@@ -107,7 +106,7 @@ suite('queue fold (bw-szyr.5)', () => {
     const queued = model.items.filter((i) => i.state === 'queued');
     const fold = foldQueue(queued);
     const folded = new Set(fold.folds.flatMap((f) => f.ids));
-    const view = buildDispatchView(model, undefined, undefined);
+    const view = buildDispatchView(model, undefined);
     const panelFolded = new Set(view.queue.groups.flatMap((g) => g.rows).filter((r) => r.folded).map((r) => r.id));
     const panelShown = new Set(view.queue.groups.flatMap((g) => g.rows).filter((r) => !r.folded).map((r) => r.id));
     assert.deepStrictEqual([...panelFolded].sort(), [...folded].sort(), 'the panel marks exactly the beads the sidebar folds');

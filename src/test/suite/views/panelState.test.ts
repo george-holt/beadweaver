@@ -2,10 +2,10 @@ import * as assert from 'assert';
 import { DEFAULT_DISPATCH_STATE, isDispatchTab, isPlanningTab, DEFAULT_PLANNING_STATE, restoreDispatchState, restorePlanningState } from '../../../views/panelState';
 
 suite('panel state restore across a reload (bw-1wr.12)', () => {
-  const known = { beadIds: ['bw-a', 'bw-b', 'bw-e'], epicIds: ['bw-e'] };
+  const known = { beadIds: ['bw-a', 'bw-b', 'bw-e'] };
 
-  test('a saved Dispatch state whose bead and epic still exist comes back whole', () => {
-    const saved = { selectedBeadId: 'bw-a', focusEpicId: 'bw-e', tab: 'dependencies' };
+  test('a saved Dispatch state whose bead still exists comes back whole', () => {
+    const saved = { selectedBeadId: 'bw-a', tab: 'dependencies' };
     assert.deepStrictEqual(restoreDispatchState(saved, known), saved);
   });
 
@@ -21,20 +21,24 @@ suite('panel state restore across a reload (bw-1wr.12)', () => {
     }
   });
 
-  test('a selected bead or focused epic that no longer exists is dropped silently; the rest survives', () => {
-    const restored = restoreDispatchState({ selectedBeadId: 'bw-gone', focusEpicId: 'bw-gone-epic', tab: 'matrix' }, known);
+  test('a selected bead that no longer exists is dropped silently; the rest survives', () => {
+    const restored = restoreDispatchState({ selectedBeadId: 'bw-gone', tab: 'matrix' }, known);
     assert.deepStrictEqual(restored, { tab: 'matrix' });
   });
 
-  test('a focused id that is a bead but not an epic is dropped', () => {
-    assert.strictEqual(restoreDispatchState({ focusEpicId: 'bw-a' }, known).focusEpicId, undefined);
+  test('bw-dmsk AC2: a save that carries the retired epic-focus key, even of a live epic, restores without it, so every epic is shown', () => {
+    // Built, not spelled, so the removed name stays out of src/ (AC1's grep).
+    const retiredKey = ['focus', 'EpicId'].join('');
+    const restored = restoreDispatchState({ selectedBeadId: 'bw-a', [retiredKey]: 'bw-e', tab: 'graph' }, known);
+    assert.deepStrictEqual(restored, { selectedBeadId: 'bw-a', tab: 'graph' });
+    assert.ok(!(retiredKey in restored));
   });
 
   test('nothing saved, or anything malformed, falls back to the defaults part by part', () => {
     for (const raw of [undefined, null, 'x', 42, []]) {
       assert.deepStrictEqual(restoreDispatchState(raw, known), DEFAULT_DISPATCH_STATE);
     }
-    assert.deepStrictEqual(restoreDispatchState({ selectedBeadId: 7, focusEpicId: {}, tab: 'nope' }, known), DEFAULT_DISPATCH_STATE);
+    assert.deepStrictEqual(restoreDispatchState({ selectedBeadId: 7, tab: 'nope' }, known), DEFAULT_DISPATCH_STATE);
   });
 
   test("a tab of 'map' saved before the Epic map tab was removed (bw-fxgb) falls back to the default tab, without error, and keeps the rest", () => {

@@ -35,7 +35,7 @@ const h = hyper as (...args: any[]) => unknown;
 suite('Now tab: a Needs You row carries its bead\'s context menu (bw-jpbr AC4)', () => {
   const issues = [bead('bw-w', { status: 'in_progress', labels: ['dispatch-running'], metadata: { claude_session_id: 's-w' } })];
   const model = deriveDispatch({ issues, liveSessions: new Set(['bw-w']), terminalSessions: new Set(['bw-w']), waitingSessions: new Set(['bw-w']), now: NOW }, PREFS);
-  const view = buildDispatchView(model, undefined, undefined, NOW, buildNowView(model, undefined));
+  const view = buildDispatchView(model, undefined, NOW, buildNowView(model, undefined));
 
   const tab = (nowView: typeof view.nowView): string =>
     render(h(NowTab, { nowView, upNext: [], onSelect: () => undefined, onPeek: () => undefined, onShowInGraph: () => undefined, onSling: () => undefined, onOpenPlanner: () => undefined, pending: {}, failures: {} }));

@@ -249,7 +249,7 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
       [...(byView.get('beadweaver.activeBeads') ?? [])].sort(),
       [...new Set([...shared, 'beadweaver.approveLaunchBead', 'beadweaver.capacityAskContinue', 'beadweaver.capacityAskContinueOne', 'beadweaver.capacityAskHold', 'beadweaver.deleteOriginBranchAnyway', 'beadweaver.dismissRunawayBead', 'beadweaver.fileGuardFrictionBeads', 'beadweaver.forgetCleanup', 'beadweaver.retryCleanup', 'beadweaver.revertBead', 'beadweaver.reviewDidntWorkBead', 'beadweaver.reviewDoneBead', 'beadweaver.showGuardFrictionReport', 'beadweaver.verifyNowBead'])].sort(),
     );
-    assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.focusEpic', 'beadweaver.reopenIssue', 'beadweaver.setEpicPriority'])].sort());
+    assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.reopenIssue', 'beadweaver.setEpicPriority'])].sort());
   });
 
   test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session, bw-eptd.7 removed Input needed…/Send back…/Connect… and added Verify now)', () => {

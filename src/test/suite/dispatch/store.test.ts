@@ -210,17 +210,6 @@ suite('DispatchStore', () => {
     assert.strictEqual(changes(), 2);
   });
 
-  test('focusEpic shares one focused epic id and fires only when it changes', async () => {
-    const { store, changes } = make();
-    store.focusEpic('bw-e1');
-    store.focusEpic('bw-e1');
-    assert.strictEqual(store.focusEpicId, 'bw-e1');
-    assert.strictEqual(changes(), 1);
-    store.focusEpic(undefined);
-    assert.strictEqual(store.focusEpicId, undefined);
-    assert.strictEqual(changes(), 2);
-  });
-
   test('epicBaselineMap captures each epic\'s priority the first time it is seen, and keeps it through later priority changes', async () => {
     const { source, store } = make();
     await store.refresh();

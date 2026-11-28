@@ -89,8 +89,6 @@ export class DispatchStore {
   /** Why the last read failed; unset when it succeeded. */
   error: unknown;
   selectedBeadId: string | undefined;
-  /** The epic the cockpit is focused on (Focus Epic…); unset shows every epic. */
-  focusEpicId: string | undefined;
 
   /** Each epic's priority as first observed this session: Reset to suggested (bw-1wr.8) undoes picker moves back to this. */
   private readonly epicBaseline = new Map<string, number>();
@@ -502,13 +500,6 @@ export class DispatchStore {
   select(id: string | undefined): void {
     if (id !== this.selectedBeadId) {
       this.selectedBeadId = id;
-      this.fire();
-    }
-  }
-
-  focusEpic(id: string | undefined): void {
-    if (id !== this.focusEpicId) {
-      this.focusEpicId = id;
       this.fire();
     }
   }

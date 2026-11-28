@@ -58,8 +58,10 @@ line, like the row's done count, reads 0 there.)* The series is drawn from each 
   created.
 - A bead with no usable date counts on the last day, so it is never dropped from the totals.
 
-Clicking a row focuses that epic (`DispatchStore.focusEpic`, the same shared focus the Epics tree
-and the Dispatch panel's epic picker use) and opens the Dispatch panel already on its bead graph.
+Clicking a row opens the Dispatch panel already on its bead graph, which always shows every epic: epic focus
+(`DispatchStore.focusEpic`, a graph filtered to one epic) was removed in bw-dmsk, because a window could be left
+stuck on one epic with nothing to undo it. The row selects and reveals nothing else (bw-dmsk's decision: the click
+is navigation to the graph, and the epic is found there, or spotlighted from its lane head).
 That second part — not just opening Dispatch, but landing on the graph tab — needed a small
 one-shot message the Dispatch panel did not have before this bead: `HostMessage`'s `showGraph`
 variant (`dispatchPanelModel.ts`), sent by `DispatchPanel.requestGraph()` (immediately if the page

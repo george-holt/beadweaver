@@ -25,7 +25,7 @@ const CARD_ACTIONS: readonly string[] = ['showSession', 'mergeReview', 'viewDeci
 /** The page's messages that name a verb or a bead (bw-estf): logged as received when `beadweaver.log.verbs` is on. */
 const VERB_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'select', 'showInGraph', 'sling', 'cardAction', 'openDetails', 'action', 'traceVerb', 'reorder',
-  'focusEpic', 'openPlanner', 'showBead', 'createIssue', 'sortByScore',
+  'openPlanner', 'showBead', 'createIssue', 'sortByScore',
 ]);
 
 export interface DispatchPanelDeps {
@@ -194,7 +194,7 @@ export class DispatchPanel {
     if (this.deps.store.model && !this.restored) {
       this.restore(this.deps.store.model);
     }
-    const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
+    const { model, error, selectedBeadId } = this.deps.store;
     let fresh: HostMessage | undefined;
     if (model) {
       // Show in graph (bw-vkgh.3): the scope is re-read from each model, so it follows the bead's one hop as
@@ -204,7 +204,7 @@ export class DispatchPanel {
         this.graphScopeId = undefined;
       }
       const graphScope = hop ? { id: hop.id, ids: neighbourhoodIds(hop) } : undefined;
-      fresh = { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId, this.deps.asks?.pending()), graphScope) };
+      fresh = { type: 'model', view: buildDispatchView(model, selectedBeadId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId, this.deps.asks?.pending()), graphScope) };
     }
     // Only a change is posted (bw-mysd.2); a failed read keeps the last good model on the page, marked stale.
     const message = this.gate.next(
@@ -252,14 +252,11 @@ export class DispatchPanel {
     if (!this.deps.viewState) {
       return;
     }
-    const known = buildDispatchView(model, undefined, undefined);
-    const saved = restoreDispatchState(this.deps.viewState.get(), { beadIds: known.ids, epicIds: known.epics.map((e) => e.id) });
+    const known = buildDispatchView(model, undefined);
+    const saved = restoreDispatchState(this.deps.viewState.get(), { beadIds: known.ids });
     this.pageView = { tab: saved.tab };
     void this.paint.post({ type: 'restoreView', ...this.pageView } satisfies HostMessage);
-    // Each fires the store, which re-posts: `restored` is already set, so that post sends the model.
-    if (this.deps.store.focusEpicId === undefined && saved.focusEpicId !== undefined) {
-      this.deps.store.focusEpic(saved.focusEpicId);
-    }
+    // The select fires the store, which re-posts: `restored` is already set, so that post sends the model.
     if (this.deps.store.selectedBeadId === undefined && saved.selectedBeadId !== undefined) {
       this.deps.store.select(saved.selectedBeadId);
     }
@@ -269,10 +266,9 @@ export class DispatchPanel {
     if (!this.restored) {
       return;
     }
-    const { selectedBeadId, focusEpicId } = this.deps.store;
+    const { selectedBeadId } = this.deps.store;
     this.deps.viewState?.set({
       ...(selectedBeadId !== undefined && { selectedBeadId }),
-      ...(focusEpicId !== undefined && { focusEpicId }),
       ...this.pageView,
     });
   }
@@ -350,15 +346,6 @@ export class DispatchPanel {
       return;
     }
     const view = this.postedView;
-    if (m.type === 'focusEpic') {
-      // No id means every epic; an id must be an epic of the model last posted. Either ends a Show in graph scope.
-      if (view && (m.id === undefined || (typeof m.id === 'string' && view.epics.some((e) => e.id === m.id)))) {
-        this.graphScopeId = undefined;
-        this.deps.store.focusEpic(m.id);
-        this.post();
-      }
-      return;
-    }
     if (m.type === 'clearGraphScope') {
       this.graphScopeId = undefined;
       this.post();

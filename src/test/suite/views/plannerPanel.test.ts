@@ -106,22 +106,21 @@ suite('PlannerPanel', () => {
     assert.deepStrictEqual(executed, [{ command: 'beadweaver.startBatch', args: [[b, a]] }]);
   });
 
-  test('clicking a planner card selects the bead and focuses its epic', async () => {
+  test('clicking a planner card selects the bead and reveals it; the graph keeps showing every epic (bw-dmsk)', async () => {
     const { panel, store, revealed } = await opened();
     await panel.handleMessage({ type: 'planSelect', id: 'bw-r1' });
     assert.strictEqual(store.selectedBeadId, 'bw-r1');
-    assert.strictEqual(store.focusEpicId, 'bw-e1');
     assert.deepStrictEqual(revealed, ['bw-r1']);
     await panel.handleMessage({ type: 'planSelect', id: 'bw-x1' });
-    assert.strictEqual(store.focusEpicId, 'bw-e2');
+    assert.strictEqual(store.selectedBeadId, 'bw-x1');
+    assert.ok(panel.posted?.type === 'model');
+    assert.ok(panel.posted.view.lanes.lanes.length > 1, 'more than one epic lane is drawn');
   });
 
-  test('a planner click on a bead with no epic selects it and leaves the epic focus alone; an unposted id or malformed message does nothing', async () => {
+  test('a planner click on a bead with no epic selects it; an unposted id or malformed message does nothing', async () => {
     const { panel, store } = await opened();
-    store.focusEpic('bw-e1');
     await panel.handleMessage({ type: 'planSelect', id: 'bw-def' }); // deferred, no parent
     assert.strictEqual(store.selectedBeadId, 'bw-def');
-    assert.strictEqual(store.focusEpicId, 'bw-e1');
     await panel.handleMessage({ type: 'planSelect', id: 'bw-nope' });
     await panel.handleMessage(null);
     await panel.handleMessage('x');

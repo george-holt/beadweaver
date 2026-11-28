@@ -805,12 +805,12 @@ const FLIGHT_VISIBLE_ORDER: readonly (VisibleGroup | undefined)[] = ['waitingOnY
 const ATTENTION_ORDER: Record<Attention, number> = { act: 0, glance: 1, ignore: 2 };
 
 /**
- * rev-4 §2 for the whole store: one lane per epic in epic order, then No epic. `scopeEpicId` narrows
- * it to one lane (the single-epic view). Done cards ride along on each lane; the page decides whether
- * to show them. Edges are drawn only between beads both on the canvas.
+ * rev-4 §2 for the whole store: one lane per epic in epic order, then No epic; never narrowed to one epic
+ * (bw-dmsk). Done cards ride along on each lane; the page decides whether to show them. Edges are drawn
+ * only between beads both on the canvas.
  */
-export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: string; scopeIds?: readonly string[]; selectedId?: string }): LanesView {
-  const { scopeEpicId, selectedId } = opts;
+export function buildLanesView(model: DispatchModel, opts: { scopeIds?: readonly string[]; selectedId?: string }): LanesView {
+  const { selectedId } = opts;
   // Show in graph (bw-vkgh.3): only these beads, each in its own epic's lane; no done cards.
   const scopeIds = opts.scopeIds !== undefined ? new Set(opts.scopeIds) : undefined;
   const inScope = (id: string): boolean => scopeIds === undefined || scopeIds.has(id);
@@ -824,7 +824,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
   const downstream = downstreamOf(selectedId, items);
   const onDownstream = new Set(downstream);
 
-  const laneIds = [...model.epics.map((e) => e.id), NO_EPIC_LANE].filter((id) => scopeEpicId === undefined || id === scopeEpicId);
+  const laneIds = [...model.epics.map((e) => e.id), NO_EPIC_LANE];
   const rowOf = new Map<string, number>();
   const edgesAll: GraphEdge[] = [];
   const critical = new Set<string>();
@@ -868,7 +868,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     const laneEdges: GraphEdge[] = [];
     for (const i of [...own].sort(byId)) {
       for (const from of [...i.unmet].sort()) {
-        if (items.has(from) && (scopeEpicId === undefined || ids.has(from)) && inScope(from)) {
+        if (items.has(from) && inScope(from)) {
           const fromLaneId = laneOf(items.get(from)!.epicId);
           const cross = fromLaneId !== laneId;
           laneEdges.push({

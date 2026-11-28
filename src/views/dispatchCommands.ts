@@ -21,7 +21,7 @@ import { beadweaverHome, projectName, readProjectSettings, writeProjectValue } f
 import { DispatchStore } from '../dispatch/store';
 import { moveNeighbours } from '../dispatch/model/epicReorder';
 import type { HideSessionResult, ShowSessionResult } from '../dispatch/launcher';
-import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
+import { sessionFor, spotlightFor, staleReason } from './beadMenuActions';
 import { describeArg, logVerb, registerLoggedCommand, VerbLog } from './verbLog';
 import { resolveBead } from './beadMentions';
 import type { SpotlightRequest } from './dispatchPanelModel';
@@ -140,36 +140,25 @@ export const idOf = (arg: BeadArg): string | undefined => {
 };
 
 /**
- * Show Bead… (bw-twjg): select the bead, focus the graph on an epic that draws its card, reveal it in its tree and
- * show it on the graph. Not the bead's record: its verbs are on the card.
+ * Show Bead… (bw-twjg): select the bead, reveal it in its tree and show it on the graph, which always draws every
+ * epic (bw-dmsk removed epic focus). Not the bead's record: its verbs are on the card.
  */
 export async function showBeadOnGraph(
-  deps: { store: Pick<DispatchStore, 'model' | 'focusEpicId' | 'select' | 'focusEpic'> } & Pick<CommandDeps, 'reveal' | 'showOnGraph'>,
+  deps: { store: Pick<DispatchStore, 'select'> } & Pick<CommandDeps, 'reveal' | 'showOnGraph'>,
   id: string,
 ): Promise<void> {
-  const { store } = deps;
-  store.focusEpic(graphFocusFor(store.model, store.focusEpicId, id));
-  store.select(id);
+  deps.store.select(id);
   await deps.reveal(id);
   deps.showOnGraph(id);
 }
 
-/** Focus Epic…: focus the graph on the epic and reveal it in the Epics tree. */
-export async function focusEpicOnGraph(
-  deps: { store: Pick<DispatchStore, 'focusEpic'> } & Pick<CommandDeps, 'revealEpic'>,
-  id: string,
-): Promise<void> {
-  deps.store.focusEpic(id);
-  await deps.revealEpic(id);
-}
-
-/** Show Bead…'s choice (bw-etzv): an open epic has no card, so it gets Focus Epic's treatment; anything else is shown on the graph. */
+/** Show Bead…'s choice (bw-etzv): an open epic has no card, so it is revealed in the Epics tree; anything else is shown on the graph. */
 export async function showBeadOrEpic(
-  deps: { store: Pick<DispatchStore, 'model' | 'focusEpicId' | 'select' | 'focusEpic'> } & Pick<CommandDeps, 'reveal' | 'revealEpic' | 'showOnGraph'>,
+  deps: { store: Pick<DispatchStore, 'model' | 'select'> } & Pick<CommandDeps, 'reveal' | 'revealEpic' | 'showOnGraph'>,
   id: string,
 ): Promise<void> {
   if (deps.store.model?.epics.some((e) => e.id === id)) {
-    await focusEpicOnGraph(deps, id);
+    await deps.revealEpic(id);
   } else {
     await showBeadOnGraph(deps, id);
   }
@@ -920,12 +909,6 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       } finally {
         status.dispose();
         pendingActions.finish(key);
-      }
-    }),
-    reg('focusEpic', async (arg?: BeadArg) => {
-      const id = await pickEpic(arg, 'Focus which epic?');
-      if (id) {
-        await focusEpicOnGraph(deps, id);
       }
     }),
     reg('toggleRankingMode', async () => {

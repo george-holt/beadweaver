@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
+import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { PLANNING_VIEW_TYPE, PlanningPanel, PlanningPanelDeps } from '../../../views/planningPanel';
 import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -110,18 +111,17 @@ suite('PlanningPanel', () => {
     assert.strictEqual(panel.posted?.type === 'model' && panel.posted.view.includeClosed, false);
   });
 
-  test('clicking an epic focuses it in the store and opens Dispatch on the graph', async () => {
+  test('clicking an epic opens Dispatch on the graph, which keeps showing every epic (bw-dmsk)', async () => {
     const { panel, store, executed } = await opened();
     const id = store.planning!.epics.find((e) => !e.closed)!.id!;
     await panel.handleMessage({ type: 'openEpic', id });
-    assert.strictEqual(store.focusEpicId, id);
     assert.deepStrictEqual(executed, [{ command: 'beadweaver.showDispatchGraph', args: [] }]);
+    assert.ok(buildDispatchView(store.model!, store.selectedBeadId).lanes.lanes.length > 1, 'more than one epic lane is drawn');
   });
 
   test('an id not in the last posted model is ignored', async () => {
-    const { panel, store, executed } = await opened();
+    const { panel, executed } = await opened();
     await panel.handleMessage({ type: 'openEpic', id: 'bw-not-an-epic' });
-    assert.strictEqual(store.focusEpicId, undefined);
     assert.deepStrictEqual(executed, []);
   });
 

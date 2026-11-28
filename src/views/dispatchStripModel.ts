@@ -39,7 +39,7 @@ export type StripHostMessage = { type: 'strip'; view: StripView; stale?: string 
 
 /** `now` is injectable for tests; the meters' time-left and projection are read at render time, like the panel's. */
 export function buildStripView(model: DispatchModel, now: number = Date.now(), need: number = activeBeadsNeedsYouCount(model)): StripView {
-  const { stateBar, slots, capacityMeters, capacityWarning, apiBudget, capacityStatement } = buildDispatchView(model, undefined, undefined, now);
+  const { stateBar, slots, capacityMeters, capacityWarning, apiBudget, capacityStatement } = buildDispatchView(model, undefined, now);
   const ready = stateBar.find((s) => s.group === 'ready')!.count;
   const current: StripCurrentPhase[] = model.items
     .filter((i) => i.currentPhase !== undefined)

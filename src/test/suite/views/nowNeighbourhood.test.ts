@@ -133,17 +133,13 @@ suite('nowNeighbourhood: Show in graph scopes the Graph to the bead and its one 
       assert.ok(sent.some((m) => (m as { type: string }).type === 'showGraph'), 'the page is sent to the Graph');
     });
 
-    test('clearGraphScope, or focusing an epic, returns the Graph to every bead', async () => {
+    test('clearGraphScope returns the Graph to every bead', async () => {
       const { panel } = await opened();
       await panel.handleMessage({ type: 'showInGraph', id: 'bw-mid' });
       await panel.handleMessage({ type: 'clearGraphScope' });
-      let view = panel.posted?.type === 'model' ? panel.posted.view : undefined;
+      const view = panel.posted?.type === 'model' ? panel.posted.view : undefined;
       assert.strictEqual(view?.graphScope, undefined);
       assert.ok(cardIds(view!.lanes).includes('bw-other'));
-      await panel.handleMessage({ type: 'showInGraph', id: 'bw-mid' });
-      await panel.handleMessage({ type: 'focusEpic', id: undefined });
-      view = panel.posted?.type === 'model' ? panel.posted.view : undefined;
-      assert.strictEqual(view?.graphScope, undefined);
     });
 
     test('showInGraph for an id not in the posted model is ignored', async () => {

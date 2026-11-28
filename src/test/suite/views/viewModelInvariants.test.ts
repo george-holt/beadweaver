@@ -22,7 +22,7 @@ suite('view-model invariants over every generated dispatch item (bw-jztx.8)', ()
   const idsOf = (m: DispatchModel, pick: (i: DispatchItem) => boolean): string[] => m.items.filter(pick).map((i) => i.id);
 
   // Computed once for the whole file, timed below: the view builders over all 32 models.
-  const views = runs.map((r) => ({ run: r, panel: buildDispatchView(r.model, undefined, undefined, NOW) }));
+  const views = runs.map((r) => ({ run: r, panel: buildDispatchView(r.model, undefined, NOW) }));
 
   const setupMs = performance.now() - started;
 

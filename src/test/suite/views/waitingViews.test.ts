@@ -81,7 +81,7 @@ suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
 
   test('the Dispatch panel: the bead rows and the inspector say "Waiting on you · <reason>"', () => {
     for (const c of CASES) {
-      const view = buildDispatchView(m, c.id, undefined, NOW);
+      const view = buildDispatchView(m, c.id, NOW);
       assert.strictEqual(view.beads.find((b) => b.id === c.id)?.stateLabel, c.word, c.id);
       assert.strictEqual(view.selected?.stateLabel, c.word, c.id);
     }

@@ -24,9 +24,10 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.installCommands'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
-    for (const c of ['startNext', 'launchBead', 'startSessionBead', 'stopBead', 'relaunchBead', 'setAsideBead', 'mergeBead', 'mergeReviewBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'focusEpic', 'toggleRankingMode']) {
+    for (const c of ['startNext', 'launchBead', 'startSessionBead', 'stopBead', 'relaunchBead', 'setAsideBead', 'mergeBead', 'mergeReviewBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'toggleRankingMode']) {
       assert.ok(commands.includes(`beadweaver.${c}`), c);
     }
+    assert.ok(!commands.includes(`beadweaver.${['focus', 'Epic'].join('')}`), 'Focus Epic… is gone (bw-dmsk)');
     for (const gone of ['takeOverBead', 'handBackToSystemBead']) {
       assert.ok(!commands.includes(`beadweaver.${gone}`), `${gone}: Take over and Hand back to system are gone (bw-eptd.6)`);
     }

@@ -664,11 +664,9 @@ suite('buildLanesView: rev-4 §2 lanes and columns', () => {
     assert.deepStrictEqual(e.plan.map((c) => c.id), ['bw-gate']);
   });
 
-  test('lanes run in epic order, then No epic last; a scope shows just its one lane', () => {
+  test('lanes run in epic order, then No epic last; every epic is always drawn (bw-dmsk)', () => {
     const m = withGate();
     assert.deepStrictEqual(buildLanesView(m, {}).lanes.map((l) => l.id), ['bw-e', 'none']);
-    assert.deepStrictEqual(buildLanesView(m, { scopeEpicId: 'bw-e' }).lanes.map((l) => l.id), ['bw-e']);
-    assert.deepStrictEqual(buildLanesView(m, { scopeEpicId: 'none' }).lanes.map((l) => l.id), ['none']);
   });
 
   test('every open bead appears on the canvas exactly once, in the shipped fixture too', () => {

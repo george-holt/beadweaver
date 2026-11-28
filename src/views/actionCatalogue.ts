@@ -96,7 +96,6 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // bw-jktu: Revert… on a Done row (a closed bead); the handler refuses one that was never merged.
   { kind: 'revertBead', command: 'beadweaver.revertBead', withId: true, surfaces: ['sidebar'], states: ['merged'] },
   { kind: 'setEpicPriority', command: 'beadweaver.setEpicPriority', withId: true, surfaces: ['sidebar'] },
-  { kind: 'focusEpic', command: 'beadweaver.focusEpic', withId: true, surfaces: ['sidebar'] },
   // The guard-friction row's verbs (bw-vzgs.8): a Needs you row that is not a bead, so it has no panel row.
   { kind: 'showGuardFrictionReport', command: 'beadweaver.showGuardFrictionReport', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
   { kind: 'fileGuardFrictionBeads', command: 'beadweaver.fileGuardFrictionBeads', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
@@ -152,7 +151,6 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.moveEpicUp', reason: 'panel-only: reorders the Graph lanes from their heads; the sidebar Epics tree has no drag-and-drop to match' },
   { command: 'beadweaver.moveEpicDown', reason: 'panel-only: reorders the Graph lanes from their heads; the sidebar Epics tree has no drag-and-drop to match' },
   { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder of its epic rows, not this command' },
-  { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic row click / Spotlight epic, not this command' },
   { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.capacityAskContinue', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },

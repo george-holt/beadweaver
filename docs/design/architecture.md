@@ -615,7 +615,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
 - **Epic map (bw-bhmc.10; removed, bw-fxgb: the tab, `view.epicMap` and the epic filter no longer exist).** A **Dispatch | Epic map** tab above the centre. `view.epicMap` (`EpicCard[]`) is built in
   `dispatchPanelModel.ts` from the model; the page only draws it and filters with `filterEpicCards`. Cross-epic
   edges are the model's unmet `blocks` edges between open beads of two different open epics. A card click
-  focuses the epic and shows it in the Graph.
+  focused the epic and showed it in the Graph (epic focus itself was removed, bw-dmsk).
 - **Centre:** a **Beads | Graph** toggle (page-local, kept with `getState`/`setState`). Graph is the bead graph
   below.
 - **Slot planner (bw-bhmc.9, own view since bw-ywxu):** `webview/dispatch/planner.tsx`, rendered by its own page
@@ -635,7 +635,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   held only by two members together is in neither OPENS, so it is not listed). **Your queue is the release
   valve** lists `view.planner.valve`: the held cards ranked by their OPENS count ("frees N", the bead panel's
   figure), ties in the held cards' order. A slot card, held card, table row or either list's entry posts
-  `planSelect`: the host selects the bead and focuses its epic (no change when it has none). No file-overlap
+  `planSelect`: the host selects and reveals the bead; the graph keeps showing every epic (the epic focus this used to set was removed, bw-dmsk). No file-overlap
   checks (footprints are shelved).
 - *(not built)*: epic map (.10), sidebar strip (.11); Open diff opens the inbox, the only place the diff flow lives.
 
@@ -675,13 +675,13 @@ is page-local state, not posted (§bw-1wr.7). The page is [webview/dispatch/grap
   smallest chain, since nodes are scanned in id order and a strictly-greater length is required to
   replace the current best. Real epics are small (§13: the largest is 18 beads), so this does not
   memoize.
-- **No epic.** With no epic focused the graph is the beads that belong to none, grouped by type and paged
+- **No epic.** (Epic focus no longer exists, bw-dmsk: this section and Show done below describe the single-epic view, which is not built.) In that view the graph is the beads that belong to none, grouped by type and paged
   `NO_EPIC_PAGE` (24) at a time with Show more; the selected bead and its path are always shown. No edges are drawn
   there, and there is no critical path (`criticalPath` is always empty in this scope). The largest real
   store has 101 such beads ([dispatch-views.md §12](dispatch-views.md)). *(not built)*: keyboard
   navigation of tiles, pan/zoom, closed beads.
   there. The largest real store has 101 such beads ([dispatch-views.md §12](dispatch-views.md)).
-- **Show done (bw-1wr.7).** A checkbox beside the capstone, shown only when the focused epic has closed work
+- **Show done (bw-1wr.7).** A checkbox beside the capstone, shown only when the epic has closed work
   items; page-local, defaults off. Off: the in-flight tier ends with the single `done` summary tile, exactly as
   before. On: `DispatchModel.closedItems` (every closed work item's own `blocks` deps, open or closed) feeds
   `GraphTier.doneTiles`, one real `state: 'closed'` tile per closed bead, with the `blocks` edges between two

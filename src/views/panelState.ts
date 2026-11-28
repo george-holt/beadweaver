@@ -1,6 +1,6 @@
 /**
  * Pure rules for the Dispatch and Planning panels' state across a window reload (bw-1wr.12): what each
- * panel keeps (the selection, the epic focus, the tab and the filters) and how a saved copy is read back.
+ * panel keeps (the selection, the tab and the filters) and how a saved copy is read back.
  * The host keeps the saved copy in workspaceState (the webview's own `setState` does not outlive the panel,
  * which a reload closes); a saved copy is untrusted, so it is checked part by part, and a bead or epic that
  * no longer exists is dropped silently rather than shown as a stale selection.
@@ -21,7 +21,6 @@ const SORT_KEYS: readonly string[] = ['priority', 'percentDone', 'lastActivity']
 
 export interface DispatchPanelState {
   selectedBeadId?: string;
-  focusEpicId?: string;
   tab: DispatchTab;
 }
 
@@ -45,16 +44,18 @@ const knownId = (v: unknown, ids: readonly string[]): string | undefined => (typ
 export const isDispatchTab = (v: unknown): v is DispatchTab => typeof v === 'string' && DISPATCH_TABS.includes(v);
 export const isPlanningTab = (v: unknown): v is PlanningTab => typeof v === 'string' && PLANNING_TABS.includes(v);
 
-/** A saved Dispatch state read back against the current model: `beadIds` are the beads it shows, `epicIds` its epics. */
-export function restoreDispatchState(raw: unknown, known: { beadIds: readonly string[]; epicIds: readonly string[] }): DispatchPanelState {
+/**
+ * A saved Dispatch state read back against the current model: `beadIds` are the beads it shows. The epic-focus
+ * key an older save carries is ignored (only known parts are copied), so a window that was stuck on one epic opens showing all of them (bw-dmsk).
+ */
+export function restoreDispatchState(raw: unknown, known: { beadIds: readonly string[] }): DispatchPanelState {
   const o = record(raw);
   const state: DispatchPanelState = {
     // A pre-bw-rdad save is tab 'dispatch' plus the centre it showed.
     tab: restoreTab(o.tab, o.centre, DEFAULT_DISPATCH_STATE.tab),
   };
   const selectedBeadId = knownId(o.selectedBeadId, known.beadIds);
-  const focusEpicId = knownId(o.focusEpicId, known.epicIds);
-  return { ...(selectedBeadId !== undefined && { selectedBeadId }), ...(focusEpicId !== undefined && { focusEpicId }), ...state };
+  return { ...(selectedBeadId !== undefined && { selectedBeadId }), ...state };
 }
 
 /** A saved Planning state read back against the current model: `itemIds` are the work items Goal-back can target. */

@@ -69,7 +69,7 @@ suite('buildStripView: the capacity meters (bw-hjrn.16, the panel ledger row\'s 
     test(`${name}: the same meters, order and fields as buildDispatchView for the same model and time`, () => {
       const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity }, PREFS);
       const strip = buildStripView(m, NOW);
-      assert.deepStrictEqual(strip.capacityMeters, buildDispatchView(m, undefined, undefined, NOW).capacityMeters);
+      assert.deepStrictEqual(strip.capacityMeters, buildDispatchView(m, undefined, NOW).capacityMeters);
       assert.deepStrictEqual(
         strip.capacityMeters.map((c) => c.label),
         ['Window', 'Week'],
@@ -97,7 +97,7 @@ suite('buildStripView: the low-fuel warning next to the meters (bw-hjrn.9)', () 
       const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: c }, PREFS);
       const strip = buildStripView(m, NOW);
       assert.ok(strip.capacityWarning, 'a warning shows in the sidebar without opening the panel');
-      assert.deepStrictEqual(strip.capacityWarning, buildDispatchView(m, undefined, undefined, NOW).capacityWarning);
+      assert.deepStrictEqual(strip.capacityWarning, buildDispatchView(m, undefined, NOW).capacityWarning);
     });
   }
 

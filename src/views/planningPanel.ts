@@ -230,7 +230,6 @@ export class PlanningPanel {
       const id = (m as { id?: unknown }).id;
       const view = this.posted?.type === 'model' ? this.posted.view : undefined;
       if (view && typeof id === 'string' && view.ids.includes(id)) {
-        this.deps.store.focusEpic(id);
         await this.deps.execute('beadweaver.showDispatchGraph');
       }
     }

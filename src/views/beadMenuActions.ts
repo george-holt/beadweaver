@@ -66,25 +66,6 @@ export function spotlightFor(
   return item.epicId !== undefined ? { ok: true, request: { epic: item.epicId } } : { ok: false, message: `${id} has no epic to spotlight` };
 }
 
-/**
- * The epic focus Show Bead… needs so the bead's card is drawn on the graph (bw-twjg): unchanged when every epic is
- * drawn or the focus is already its lane; else its epic (an epic: itself), or every epic for a bead in the No epic
- * lane. A bead not on the board, or no model yet, leaves the focus alone.
- */
-export function graphFocusFor(model: MenuModel | undefined, focus: string | undefined, id: string): string | undefined {
-  if (!model || focus === undefined) {
-    return focus;
-  }
-  if (model.epics.some((e) => e.id === id)) {
-    return id;
-  }
-  const item = model.items.find((i) => i.id === id);
-  if (!item) {
-    return focus;
-  }
-  return model.epics.some((e) => e.id === item.epicId) ? item.epicId : undefined;
-}
-
 /** The session id to copy: the one the bead records in the model now. */
 export function sessionFor(model: MenuModel | undefined, id: string): { ok: true; session: string } | { ok: false; message: string } {
   if (!model) {

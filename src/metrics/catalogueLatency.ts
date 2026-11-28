@@ -90,7 +90,6 @@ export const LATENCY_DEFINITIONS: Readonly<Record<string, LatencyDefinition>> = 
   'beadweaver.peekBead': form(['dispatch']),
   'beadweaver.spotlightEpic': form(['dispatch']),
   'beadweaver.spotlightState': form(['dispatch']),
-  'beadweaver.focusEpic': form(['epics', 'dispatch']),
 
   // External: arrival is the editor or terminal opened. No budget until measured.
   'beadweaver.showSessionBead': external(),

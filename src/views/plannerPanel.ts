@@ -93,10 +93,10 @@ export class PlannerPanel {
     if (!this.ready) {
       return;
     }
-    const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
+    const { model, error, selectedBeadId } = this.deps.store;
     // Only a change is posted, and a failed read keeps the last good model on the page, marked stale (bw-mysd.2).
     const message = this.gate.next(
-      model ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId) } : undefined,
+      model ? { type: 'model', view: buildDispatchView(model, selectedBeadId) } : undefined,
       error,
       messageFor,
       (text) => ({ type: 'message', text }),
@@ -126,11 +126,7 @@ export class PlannerPanel {
     }
     // A slot card, held card or table row: it names a bead, and only the model last posted says which exist.
     if (m.type === 'planSelect' && view && typeof m.id === 'string' && view.ids.includes(m.id)) {
-      // Select the bead and move the cockpit's focus to its epic, when it has one.
-      const epicId = view.beads.find((b) => b.id === m.id)?.epicId;
-      if (epicId !== undefined) {
-        this.deps.store.focusEpic(epicId);
-      }
+      // Select the bead; the graph keeps showing every epic.
       this.deps.store.select(m.id);
       await this.deps.reveal(m.id);
     }

@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { gitBranchDiff } from '../../../dispatch/branchDiff';
-import { diffIfAwaitingMerge, graphFocusFor, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
+import { diffIfAwaitingMerge, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, labels: string[], metadata?: Record<string, unknown>): Issue => ({
@@ -100,44 +100,5 @@ suite('the context menu\'s Spotlight epic, Spotlight state and Copy session ID r
     assert.deepStrictEqual(sessionFor(model, 'bw-a'), { ok: true, session: 's-1' });
     assert.deepStrictEqual(sessionFor(model, 'bw-b'), { ok: false, message: 'bw-b records no session' });
     assert.deepStrictEqual(sessionFor(model, 'bw-x'), { ok: false, message: 'bw-x records no session' });
-  });
-});
-
-suite('Show Bead… keeps the bead on the graph: the epic focus it needs (bw-twjg)', () => {
-  const model = {
-    epics: [{ id: 'bw-ep' }, { id: 'bw-eq' }],
-    items: [
-      { id: 'bw-a', epicId: 'bw-ep', group: 'ready' as const },
-      { id: 'bw-c', epicId: 'bw-eq', group: 'ready' as const },
-      { id: 'bw-b', group: 'you' as const },
-      // An epic the model does not list (closed): the bead is drawn in the No epic lane.
-      { id: 'bw-d', epicId: 'bw-gone', group: 'ready' as const },
-    ],
-  };
-
-  test('no focus (every epic drawn) stays unfocused', () => {
-    assert.strictEqual(graphFocusFor(model, undefined, 'bw-a'), undefined);
-  });
-
-  test("focused on the bead's own epic: the focus is kept", () => {
-    assert.strictEqual(graphFocusFor(model, 'bw-ep', 'bw-a'), 'bw-ep');
-  });
-
-  test("focused on another epic: moves to the bead's epic", () => {
-    assert.strictEqual(graphFocusFor(model, 'bw-eq', 'bw-a'), 'bw-ep');
-  });
-
-  test('a bead with no epic, or whose epic is not open, is in the No epic lane: the focus is cleared', () => {
-    assert.strictEqual(graphFocusFor(model, 'bw-ep', 'bw-b'), undefined);
-    assert.strictEqual(graphFocusFor(model, 'bw-ep', 'bw-d'), undefined);
-  });
-
-  test('an epic itself focuses that epic', () => {
-    assert.strictEqual(graphFocusFor(model, 'bw-eq', 'bw-ep'), 'bw-ep');
-  });
-
-  test('a bead not on the board, or no model yet, leaves the focus as it is', () => {
-    assert.strictEqual(graphFocusFor(model, 'bw-ep', 'bw-x'), 'bw-ep');
-    assert.strictEqual(graphFocusFor(undefined, 'bw-ep', 'bw-a'), 'bw-ep');
   });
 });

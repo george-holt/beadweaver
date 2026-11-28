@@ -706,8 +706,8 @@ is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction ro
 - **Why there is no epic column (bw-qsau, human direction 2026-11-15).** Every epic showed twice in the panel: in a
   left-hand column and as a lane or group in the Graph and Dependencies. Epics now show only as graph lanes and
   groups, with the centre taking the full width. What the column did lives elsewhere: reordering is on the lane
-  heads (bw-jxpx), spotlighting an epic is the epic context menu's `beadweaver.spotlightEpic`, and focusing an epic
-  is the sidebar Epics tree (the store's `focusEpicId`). Removing it also ends bw-jkgc's cause (dispatch-layout failed
+  heads (bw-jxpx) and spotlighting an epic is the epic context menu's `beadweaver.spotlightEpic`. (Focusing an epic
+  was the sidebar Epics tree's, and was itself removed in bw-dmsk: the graph always draws every epic.) Removing it also ends bw-jkgc's cause (dispatch-layout failed
   at 1920x1080 because the panel sat under the width where the column and the Graph both drew).
 - **Colour is never the only signal.** Every state or category also carries a non-colour channel visible
   without hover: a word, an icon, a shape or border style, a pattern, or position. Tooltips do not count; motion
@@ -941,8 +941,8 @@ word already say what state a bead is in. Instead:
   `depGraphJumps.ts`. The bullets below that describe columns, lanes, the band and the lanes router's edges
   (bw-vczt.5 through bw-gkqm.8) are kept as the record of that design, not as what is built.
 
-- **Canvas.** All epics at once, as above. Clicking an epic row opens one
-  epic on its own (`focusEpic`); "All epics" returns. Each row's filter button (a keyboard-reachable
+- **Canvas.** All epics at once, as above, always: there is no single-epic view (epic focus was removed, bw-dmsk;
+  an old save that carries one opens on every epic). Each row's filter button (a keyboard-reachable
   toggle labelled "Spotlight <id> in the graph") spotlights that epic in the all-epics graph instead (bw-hanx;
   there is no arrow button). The canvas is as wide as its packing, `--canvas`
   background, in a box **as tall as the whole scaled graph** (bw-gptn). The page under the ledger and tabs scrolls
@@ -1351,8 +1351,7 @@ word already say what state a bead is in. Instead:
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never
   moves; the Needs planning band dims unless the state is plan or empty and its epic matches; other chips drop to .45 and
-  Clear spotlight appears while active. In the Beads list, or in a single-epic view, an epic row click still focuses the
-  epic as before (the arrow opens it on its own). Epic rows show a mini proportional 7-state bar on their second line
+  Clear spotlight appears while active. Epic rows show a mini proportional 7-state bar on their second line
   (bw-reme.5): the shared `StateBar` (`mini`) fed `EpicRow.stateBar`, the epic's open items counted per group in the
   panel bar's order (the counts sum to the epic's open items). It sits beside, not inside, the row's title button;
   its segments pin and preview the same page-wide state group as the ledger bar, and its labels follow the same fit
@@ -1410,8 +1409,8 @@ word already say what state a bead is in. Instead:
 - **Show Bead… lands on the graph (bw-twjg).** The search (palette, the views' toolbar button, the panel's Go to bead button) selects the
   bead, reveals it in its tree and opens Dispatch on the graph with its card scrolled into view and focused; it no longer
   opens the bead's record, and Peek stays closed (human, 2026-10-10). The verbs are the card's: its context menu, S,
-  Enter for the record. A graph focused on another epic moves to the bead's own epic, or to every epic for a No epic bead,
-  so the card is drawn (`graphFocusFor`). The page is sent a one-shot `reveal` nudge, counted so that re-showing the
+  Enter for the record. Every epic is always drawn, so the card is always there to land on (bw-dmsk removed the epic
+  focus, and with it `graphFocusFor`, which moved a focused graph to the bead's epic). The page is sent a one-shot `reveal` nudge, counted so that re-showing the
   bead already selected still scrolls to it, and acted on once the card is laid out (`revealDue`).
 - **A bead id on the clipboard is offered first (bw-reme.10).** When Go to bead opens its picker without a bead (the panel's
   magnifying glass, the palette or the toolbar button; all three run `beadweaver.showBead`), the extension host reads
@@ -1602,7 +1601,7 @@ reach it today -- and replaces the Dispatch panel's former local `COMMAND` table
 look up their command there, by the same `kind` `VERB_TABLE` uses. `PARITY_ALLOW_LIST` names the entries missing
 a surface, each with a reason: a "gap: `<bead id>`" for one a later bead closes (bw-eazq's own gap list), or a
 different reason for one that stays one-surface on purpose (Peek and Spotlight are graph-canvas features; Set
-Epic Priority and Focus Epic already have a panel equivalent through a different mechanism).
+Epic Priority already has a panel equivalent through a different mechanism).
 `actionCatalogue.test.ts` reads package.json's `webview/context` and `view/item/context` menus and fails,
 naming the command, when one is reachable from only one surface and not on the allow-list (bw-eazq, "Two
 complete surfaces"). An allow-list reason other than a "gap:" names no bead (tested, bw-cmmw): the four
@@ -1619,8 +1618,8 @@ what right-clicking the same bead in the graph offers (`BEAD_MENU`, `menuFor`), 
 therefore never widen or narrow a verb: a failed bead offers the same verbs as a Needs you row, an All Issues row or a
 graph card. What stays keyed on the row kind (`^kind;`): the inline icons (Verify now's among them, on an ended Needs you row; its
 right-click entry is a shared verb on every open bead since bw-eptd.11) and the guard-friction row's two verbs (not a bead; its row
-carries no facts, so no bead verb matches it). Set Epic Priority and Focus Epic stay sidebar-only inline icons on an
-epic row. `actionCatalogue.test.ts`'s parity suite evaluates every entry for both trees, every state (closed
+carries no facts, so no bead verb matches it). Set Epic Priority stays a sidebar-only inline icon on an
+epic row (Focus Epic's was removed, bw-dmsk). `actionCatalogue.test.ts`'s parity suite evaluates every entry for both trees, every state (closed
 included) and every combination of the ten flags against `menuForFacts`, and checks that the rows both trees build
 carry their own bead's facts.
 
@@ -1908,7 +1907,7 @@ A boolean setting, **off by default**, shown in Settings under Beadweaver. When 
 line to the Beadweaver output channel (`src/views/verbLog.ts`); the setting is read live (`onDidChangeConfiguration`),
 so no reload. Off, nothing is formatted or written.
 
-- **Which paths**: `pick` (every Start / Stop / Merge / ... verb), Show Bead…'s and Focus Epic…'s pickers
+- **Which paths**: `pick` (every Start / Stop / Merge / ... verb), Show Bead…'s picker
   (`dispatchCommands.ts`), Act on Bead… (`beadVerbPicker.ts`), and at the webview boundary every verb message the
   Dispatch page posts (`DispatchPanel.handleMessage`), as received and before any check can drop it.
 - **A `pick` line**: `[verb] <command> pick=<kind> arg=<shape> exit=<exit> resolved=<id|->`. `exit` is `given` (the arg
@@ -2116,7 +2115,7 @@ layer-2 design inside the bead that builds it.
 | **SessionRegistry** | `bead ‹id›` terminals: open, focus, list live ids, re-associate by name on activation, emit change and session-ended | extracted from `VsCodeTerminals` in `extension.ts` | `src/dispatch/sessions.ts` |
 | **SnapshotSource** | on watcher / registry / safety-poll change: one `list --all` + registry → one `Snapshot`. Single-flight with a trailing read, defer-not-drop, publish only on change (§13). Replaces the per-panel reads and the stall monitor's own `list` | new, takes over `IssuesTreeProvider`'s watcher | `src/dispatch/snapshot.ts` |
 | **Preferences** | rank mode, weights, cap, gate labels, stale days. Settings only. Epic order is not stored here: it is the epics' bd priority (Q11) | new | `src/dispatch/preferences.ts` |
-| **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `focusEpicId`, `batch[]`). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
+| **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `batch[]`; the epic focus it once held was removed in bw-dmsk). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
 | **DispatchActions** | sling(ids[]) via `Launcher` (per-bead result), attach (`takeOver`), relaunch, hand back, answer (`answerQuestion`), reorder epic. The only writer | new, over built pieces | `src/dispatch/actions.ts` |
 | **Sidebar trees** | Needs you, Sessions, Queue, Epics. TreeItem label + description + codicon, `ThemeColor` for state icons, inline actions, `getParent` so Show Bead… can `reveal` | new | `src/views/dispatchTrees.ts` |
 | **Status bar + badge** | `$(pulse) n need the user` (bw-hjrn.16: the Window/Week percentages bw-hjrn.2 added moved to the sidebar strip's meters, and stay in the tooltip; was `n/cap · n held` before bw-hjrn.2), warning background when the window is projected to go unused at this pace while ready work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
@@ -2135,7 +2134,7 @@ the commands (Start Next, Start Bead…, Attach, Relaunch, Hand Back, Show Bead�
 `Launcher.relaunch`; the Queue tab is retired ([architecture.md](architecture.md#queue-and-sessions-trees-bw-bhmc4-first-built-as-the-queue-tab-bw-1vx4),
 [decision](../decisions/archive/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)).
 **Built (bw-bhmc.6):** the Epics tree (priority bands, epics in epic order, each expanding to its open beads),
-Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
+Set Epic Priority…, Focus Epic… (removed, bw-dmsk) and Toggle Ranking Mode
 ([decision](../decisions/archive/product.md#epics-tree-bands-the-description-symbols-focus-and-the-rank-toggle-2026-10-06-bw-bhmc6)).
 **Built (bw-nzzt.3):** the Epics tree is retitled **All Issues** (its view id stays `beadweaver.epics`, so a
 user's layout -- size, position, collapsed state -- survives the rename), and gains a "No epic" node, last among
@@ -3007,7 +3006,7 @@ accessibility of the graph; notification policy; Gas City session source; metric
 performance budget at 1000+ beads. (Epic picker drag-reorder is built: bw-1wr.8, §9.)
 
 **Built (bw-1wr.12): panel state across a window reload.** The Dispatch panel keeps the shared
-selection, the epic focus, its tab (Now / Dispatch); the
+selection and its tab (Now / Dispatch; the epic focus it once kept was removed in bw-dmsk, and a save that carries one is read back without it); the
 Planning panel keeps its tab, Include closed, the sort and the Goal-back target. The host keeps
 them in `workspaceState` (`beadweaver.dispatch.viewState`, `beadweaver.planning.viewState`),
 not the page's own `vscode.setState`: there is no `WebviewPanelSerializer`, so a reload closes
