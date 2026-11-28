@@ -34,6 +34,27 @@ suite('tracing (bw-rsyh)', () => {
     assert.strictEqual(outer.parentSpanContext, undefined);
   });
 
+  test('bw-qvwf: a begin event names the span that issued it, so a call that never ends can be traced to its caller', async () => {
+    const events: { name: string; ph: string; id?: string; args?: Record<string, unknown> }[] = [];
+    startTracing({ sink: { write: (e) => events.push(e) }, memory: true });
+    await traceAsync('refresh', 'c', { trigger: 't' }, async () => {
+      await tick(2);
+      await traceAsync('bd comments', 'bd', { args: ['comments', 'x'] }, async () => {
+        traceInstant('bd spawned', 'bd', { pid: 42 });
+        await tick(2);
+      });
+    });
+    const refresh = events.find((e) => e.name === 'refresh' && e.ph === 'b');
+    const call = events.find((e) => e.name === 'bd comments' && e.ph === 'b');
+    const spawned = events.find((e) => e.name === 'bd spawned');
+    assert.deepStrictEqual(refresh?.args, { trigger: 't' }, 'a root span has no parent');
+    assert.strictEqual(call?.args?.parent, refresh?.id);
+    assert.strictEqual(call?.args?.parentName, 'refresh');
+    assert.deepStrictEqual(call?.args?.args, ['comments', 'x'], 'its own args are kept');
+    assert.strictEqual(spawned?.args?.parent, call?.id, 'the pid instant sits under the call it belongs to');
+    assert.strictEqual(spawned?.args?.pid, 42);
+  });
+
   test('two concurrent traceAsync calls get distinct traceIds and no parent link', async () => {
     startTracing({ memory: true });
     await Promise.all([traceAsync('a', 'c', undefined, () => tick(10)), traceAsync('b', 'c', undefined, () => tick(5))]);

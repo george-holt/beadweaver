@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from 'child_process';
-import { traceAsync } from '../metrics/trace';
+import { isTracing, traceAsync, traceInstant } from '../metrics/trace';
 import { randomInt } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -943,18 +943,33 @@ export class BdBackend implements IssueBackend {
 export const execBd: BdRunner = async (args, cwd, stdin, env) => {
   const began = Date.now();
   try {
-    return await traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32' }, () => spawnBd(args, cwd, stdin, env));
+    return await traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32', issuedBy: issuedBy() }, () => spawnBd(args, cwd, stdin, env));
   } finally {
     // bw-szyr.2: admission reads the latest bd latencies (failed calls count: a failing slow store is a busy one).
     recordBdLatency(Date.now() - began);
   }
 };
 
+/**
+ * The call site of a traced `bd` call (bw-qvwf): the first frames outside this file and the tracer, as `file:line`
+ * strings, so a trace says which code issued a call that never returned. Undefined while tracing is off (no stack is built).
+ */
+function issuedBy(): string[] | undefined {
+  if (!isTracing()) {
+    return undefined;
+  }
+  const frames = (new Error().stack ?? '').split('\n').slice(1);
+  const own = /bdBackend|metrics[\\/]trac/;
+  return frames.filter((f) => !own.test(f)).slice(0, 8).map((f) => f.trim().replace(/^at /, ''));
+}
+
 const spawnBd: BdRunner = (args, cwd, stdin, env) =>
   new Promise((resolve, reject) => {
     const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', windowsHide: true, env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
       err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout }),
     );
+    // bw-qvwf: the OS pid, so a bd.exe that never exits can be matched to its span (an instant under it).
+    traceInstant('bd spawned', 'bd', { pid: child.pid });
     child.stdin?.end(stdin ?? '');
   });
 

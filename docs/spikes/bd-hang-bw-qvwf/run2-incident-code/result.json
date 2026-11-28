@@ -1,0 +1,29 @@
+{
+  "reason": "cap",
+  "maxHung": 162,
+  "captures": [
+    {
+      "label": "1-oldest",
+      "pid": 84776,
+      "steps": [
+        "threads",
+        "handles",
+        "locks",
+        "holders",
+        "dump"
+      ]
+    },
+    {
+      "label": "2-later",
+      "pid": 84776,
+      "steps": [
+        "threads",
+        "handles",
+        "locks",
+        "holders"
+      ]
+    }
+  ],
+  "leftBehind": [],
+  "seenBd": 392
+}

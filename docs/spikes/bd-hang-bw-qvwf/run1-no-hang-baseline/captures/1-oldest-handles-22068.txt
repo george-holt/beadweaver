@@ -1,0 +1,352 @@
+    4: File          \Device\ConDrv
+    8: Event         
+    C: Event         
+   10: Key           HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options
+   14: WaitCompletionPacket 
+   18: IRTimer       
+   1C: TpWorkerFactory 
+   20: IoCompletion  
+   24: IRTimer       
+   28: WaitCompletionPacket 
+   2C: Event         
+   30: WaitCompletionPacket 
+   34: Event         
+   38: WaitCompletionPacket 
+   3C: <Unknown type> 
+   40: <Unknown type> 
+   44: <Unknown type> 
+   48: <Unknown type> 
+   4C: <Unknown type> 
+   50: Directory     \KnownDlls
+   54: Event         
+   58: Event         
+   5C: File          ~\AppData\Local\Temp\bw-demo-23349400\bw-demo
+   60: SchedulerSharedData 
+   64: Thread        bd.exe(22068): 222736
+   68: IRTimer       
+   6C: ALPC Port     
+   70: File          \Device\ConDrv
+   74: <Unknown type> 
+   78: <Unknown type> 
+   7C: Mutant        \Sessions\1\BaseNamedObjects\SM0:22068:304:WilStaging_02
+   80: Directory     \Sessions\1\BaseNamedObjects
+   84: Semaphore     \Sessions\1\BaseNamedObjects\SM0:22068:304:WilStaging_02_p0
+   88: Semaphore     \Sessions\1\BaseNamedObjects\SM0:22068:304:WilStaging_02_p0h
+   8C: <Unknown type> 
+   90: <Unknown type> 
+   94: <Unknown type> 
+   98: IoCompletion  
+   9C: TpWorkerFactory 
+   A0: IRTimer       
+   A4: WaitCompletionPacket 
+   A8: IRTimer       
+   AC: WaitCompletionPacket 
+   B0: Key           HKLM\SYSTEM\ControlSet001\Control\Nls\Sorting\Versions
+   B4: <Unknown type> 
+   B8: <Unknown type> 
+   BC: File          \Device\CNG
+   C0: Key           HKLM
+   C4: Mutant        
+   C8: <Unknown type> 
+   CC: <Unknown type> 
+   D0: ALPC Port     
+   D4: IoCompletion  
+   D8: TpWorkerFactory 
+   DC: IRTimer       
+   E0: WaitCompletionPacket 
+   E4: IRTimer       
+   E8: WaitCompletionPacket 
+   EC: Thread        bd.exe(22068): 184776
+   F0: IRTimer       
+   F4: IRTimer       
+   F8: WaitCompletionPacket 
+   FC: Thread        bd.exe(22068): 221828
+  100: IRTimer       
+  104: IRTimer       
+  108: WaitCompletionPacket 
+  10C: Thread        bd.exe(22068): 77484
+  110: IRTimer       
+  114: IRTimer       
+  118: WaitCompletionPacket 
+  11C: Event         
+  120: Event         
+  124: IRTimer       
+  128: WaitCompletionPacket 
+  12C: Event         
+  130: Event         
+  134: Event         
+  138: Event         
+  13C: Event         
+  140: Thread        bd.exe(22068): 226084
+  144: IRTimer       
+  148: IRTimer       
+  14C: WaitCompletionPacket 
+  150: Event         
+  154: Event         
+  158: Thread        bd.exe(22068): 222476
+  15C: IRTimer       
+  160: IRTimer       
+  164: WaitCompletionPacket 
+  168: Event         
+  16C: Event         
+  170: Thread        bd.exe(22068): 223808
+  174: Thread        bd.exe(22068): 205792
+  178: Event         
+  17C: Key           HKLM\SOFTWARE\Microsoft\EnterpriseCertificates\TrustedPeople
+  180: <Unknown type> 
+  184: <Unknown type> 
+  188: <Unknown type> 
+  18C: <Unknown type> 
+  190: Event         
+  194: IoCompletion  
+  198: WindowStation \Sessions\1\Windows\WindowStations\WinSta0
+  19C: Desktop       \Default
+  1A0: WindowStation \Sessions\1\Windows\WindowStations\WinSta0
+  1A4: IRTimer       
+  1A8: Thread        bd.exe(22068): 171232
+  1AC: IRTimer       
+  1B0: IRTimer       
+  1B4: WaitCompletionPacket 
+  1B8: Thread        bd.exe(22068): 232612
+  1BC: IRTimer       
+  1C0: IRTimer       
+  1C4: WaitCompletionPacket 
+  1C8: Thread        bd.exe(22068): 211444
+  1CC: IRTimer       
+  1D0: WaitCompletionPacket 
+  1D4: Event         
+  1D8: Event         
+  1DC: IRTimer       
+  1E0: IRTimer       
+  1E4: WaitCompletionPacket 
+  1E8: IRTimer       
+  1EC: Event         
+  1F0: Event         
+  1F4: IRTimer       
+  1F8: WaitCompletionPacket 
+  1FC: Event         
+  200: Event         
+  204: Event         
+  208: Event         
+  20C: Event         
+  210: Event         
+  214: Event         
+  218: Event         
+  21C: Event         
+  220: Thread        bd.exe(22068): 69040
+  224: IRTimer       
+  228: IRTimer       
+  22C: WaitCompletionPacket 
+  230: Event         
+  234: Key           HKCU\Software\Microsoft\SystemCertificates\SmartCardRoot
+  238: Thread        bd.exe(22068): 223808
+  23C: IoCompletion  
+  240: Thread        bd.exe(22068): 215384
+  244: <Unknown type> 
+  248: <Unknown type> 
+  24C: <Unknown type> 
+  250: <Unknown type> 
+  254: <Unknown type> 
+  258: Thread        bd.exe(22068): 184776
+  25C: Event         
+  260: Key           HKLM\SYSTEM\ControlSet001\Services\WinSock2\Parameters\Protocol_Catalog9
+  264: Event         
+  268: Key           HKLM\SYSTEM\ControlSet001\Services\WinSock2\Parameters\NameSpace_Catalog5
+  26C: Key           HKLM\SYSTEM\ControlSet001\Control\Session Manager
+  270: File          \Device\Nsi
+  274: <Unknown type> 
+  278: IRTimer       
+  27C: File          ~\.beads\eventsData\eventkit.lock
+  280: Event         
+  284: IRTimer       
+  288: WaitCompletionPacket 
+  28C: Thread        bd.exe(22068): 220896
+  290: IRTimer       
+  294: IRTimer       
+  298: WaitCompletionPacket 
+  29C: Event         
+  2A0: Event         
+  2A4: Key           HKCU
+  2A8: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\trust
+  2AC: File          ~\.beads\eventsData
+  2B0: Semaphore     
+  2B4: <Unknown type> 
+  2B8: Thread        bd.exe(22068): 218520
+  2BC: IRTimer       
+  2C0: IRTimer       
+  2C4: WaitCompletionPacket 
+  2C8: Event         
+  2CC: Event         
+  2D0: <Unknown type> 
+  2D4: Event         
+  2D8: File          \Device\Null
+  2DC: <Unknown type> 
+  2E0: <Unknown type> 
+  2E4: <Unknown type> 
+  2E8: Event         
+  2EC: Thread        bd.exe(22068): 223808
+  2F0: ALPC Port     
+  2F4: <Unknown type> 
+  2F8: <Unknown type> 
+  2FC: <Unknown type> 
+  300: <Unknown type> 
+  304: ALPC Port     
+  308: <Unknown type> 
+  30C: Key           HKLM\SYSTEM\ControlSet001\Control\Nls\Sorting\Ids
+  310: <Unknown type> 
+  314: <Unknown type> 
+  318: File          \Device\Null
+  31C: <Unknown type> 
+  320: <Unknown type> 
+  324: File          \Device\Null
+  328: Key           HKLM\SYSTEM\ControlSet001\Services\Tcpip\Parameters\Interfaces
+  32C: Key           HKLM\SYSTEM\ControlSet001\Services\Tcpip6\Parameters\Interfaces
+  330: ALPC Port     
+  334: <Unknown type> 
+  338: Event         
+  33C: ALPC Port     
+  340: ALPC Port     
+  344: File          \Device\Afd
+  348: <Unknown type> 
+  34C: <Unknown type> 
+  350: <Unknown type> 
+  354: Event         
+  358: Thread        bd.exe(22068): 69040
+  35C: <Unknown type> 
+  360: Key           HKLM\SYSTEM\ControlSet001\Services\crypt32
+  364: Event         
+  368: WaitCompletionPacket 
+  36C: IoCompletion  
+  370: TpWorkerFactory 
+  374: IRTimer       
+  378: WaitCompletionPacket 
+  37C: IRTimer       
+  380: WaitCompletionPacket 
+  384: Key           HKLM\SOFTWARE\Microsoft\Cryptography\OID\EncodingType 0\CertDllCreateCertificateChainEngine\Config
+  388: Key           HKCU\Software\Microsoft\SystemCertificates\CA
+  38C: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\CA
+  390: Key           HKU
+  394: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\Disallowed
+  398: Key           HKCU
+  39C: Key           HKCU\Software\Microsoft\SystemCertificates\Root
+  3A0: Key           HKCU
+  3A4: <Unknown type> 
+  3A8: Key           HKLM\SOFTWARE\Microsoft\EnterpriseCertificates\CA
+  3AC: <Unknown type> 
+  3B0: Key           HKCU\Software\Microsoft\SystemCertificates\Disallowed
+  3B4: Key           HKLM\SOFTWARE\Microsoft\EnterpriseCertificates\Disallowed
+  3B8: Key           HKCU
+  3BC: <Unknown type> 
+  3C0: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\AuthRoot
+  3C4: <Unknown type> 
+  3C8: <Unknown type> 
+  3CC: <Unknown type> 
+  3D0: <Unknown type> 
+  3D4: <Unknown type> 
+  3D8: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT
+  3DC: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\TrustedPeople
+  3E0: File          \Device\KsecDD
+  3E4: Key           HKCU\Software\Microsoft\SystemCertificates\trust
+  3E8: Key           HKLM\SOFTWARE\Microsoft\EnterpriseCertificates\Trust
+  3EC: Event         
+  3F0: Event         
+  3F4: Key           HKLM\SOFTWARE\Microsoft\EnterpriseCertificates\Root
+  3F8: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\SmartCardRoot
+  3FC: Key           HKCU\Software\Microsoft\SystemCertificates\TrustedPeople
+  404: Event         
+  408: WaitCompletionPacket 
+  40C: Event         
+  410: Event         
+  414: WaitCompletionPacket 
+  418: Event         
+  41C: Event         
+  420: WaitCompletionPacket 
+  424: Event         
+  428: Event         
+  42C: Event         
+  430: <Unknown type> 
+  434: <Unknown type> 
+  438: <Unknown type> 
+  43C: Event         
+  440: Key           HKLM\SOFTWARE\Policies\Microsoft\SystemCertificates
+  444: WaitCompletionPacket 
+  448: Event         
+  44C: Event         
+  450: WaitCompletionPacket 
+  454: Event         
+  458: Event         
+  45C: WaitCompletionPacket 
+  460: Event         
+  464: Event         
+  468: WaitCompletionPacket 
+  46C: Event         
+  470: Event         
+  474: WaitCompletionPacket 
+  478: Event         
+  47C: Event         
+  480: Event         
+  484: Event         
+  488: WaitCompletionPacket 
+  48C: Key           HKCU\Software\Policies\Microsoft\SystemCertificates
+  490: Event         
+  494: Event         
+  498: WaitCompletionPacket 
+  49C: Event         
+  4A0: Event         
+  4A4: Event         
+  4A8: WaitCompletionPacket 
+  4AC: Event         
+  4B0: Event         
+  4B4: WaitCompletionPacket 
+  4B8: Event         
+  4BC: Event         
+  4C0: Event         
+  4C4: WaitCompletionPacket 
+  4C8: Event         
+  4CC: Event         
+  4D0: Event         
+  4D4: WaitCompletionPacket 
+  4D8: Event         
+  4DC: Event         
+  4E0: WaitCompletionPacket 
+  4E4: Event         
+  4E8: Event         
+  4EC: Event         
+  4F0: WaitCompletionPacket 
+  4F4: Event         
+  4F8: Event         
+  4FC: Event         
+  500: WaitCompletionPacket 
+  504: Event         
+  508: Event         
+  50C: WaitCompletionPacket 
+  510: Event         
+  514: Event         
+  518: Event         
+  51C: WaitCompletionPacket 
+  520: Event         
+  524: Event         
+  528: Event         
+  52C: WaitCompletionPacket 
+  530: Event         
+  534: File          C:\Windows\System32\en-US\crypt32.dll.mui
+  538: <Unknown type> 
+  53C: <Unknown type> 
+  540: <Unknown type> 
+  544: <Unknown type> 
+  548: Semaphore     
+  54C: Semaphore     
+  550: Event         
+  554: File          \Device\KsecDD
+  558: WaitCompletionPacket 
+  55C: Key           HKLM\SOFTWARE\Microsoft\Cryptography\OID\EncodingType 0\CertDllCreateCertificateChainEngine\Config
+  560: Event         
+  564: WaitCompletionPacket 
+  568: Key           HKLM\SOFTWARE\Microsoft\SystemCertificates\AuthRoot\AutoUpdate
+  56C: Event         
+  570: WaitCompletionPacket 
+  574: Event         
+  578: Thread        bd.exe(22068): 218520
+  57C: <Unknown type> 
+  580: Thread        bd.exe(22068): 222736
+  584: Event         

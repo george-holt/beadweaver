@@ -57,6 +57,14 @@ interface SpanState {
   args?: TraceArgs;
   endArgs?: TraceArgs;
   startUs: number;
+  /** The span that was active when this one started (bw-qvwf): what issued it. Absent for a root. */
+  parentId?: string;
+  parentName?: string;
+}
+
+/** A span's args with the span that issued it, so a trace answers "what called this" (bw-qvwf). */
+function withParent(s: SpanState): TraceArgs | undefined {
+  return s.parentId === undefined ? s.args : { ...s.args, parent: s.parentId, parentName: s.parentName };
 }
 
 const SYNC_TID = 1;
@@ -93,7 +101,7 @@ class ChromeTraceProcessor implements SpanProcessor {
   /** Called by `startSpan` once the span's state is recorded (the SDK's own onStart runs before that). */
   begin(span: Span, s: SpanState): void {
     if (s.kind === 'async') {
-      this.emit({ name: s.name, cat: s.cat, ph: 'b', ts: s.startUs, tid: ASYNC_TID, id: span.spanContext().spanId, args: s.args });
+      this.emit({ name: s.name, cat: s.cat, ph: 'b', ts: s.startUs, tid: ASYNC_TID, id: span.spanContext().spanId, args: withParent(s) });
     }
   }
 
@@ -108,9 +116,9 @@ class ChromeTraceProcessor implements SpanProcessor {
     if (s.kind === 'async') {
       this.emit({ name: s.name, cat: s.cat, ph: 'e', ts: nowUs(), tid: ASYNC_TID, id: span.spanContext().spanId, args: s.endArgs });
     } else if (s.kind === 'sync') {
-      this.emit({ name: s.name, cat: s.cat, ph: 'X', ts: s.startUs, dur: nowUs() - s.startUs, tid: SYNC_TID, args: s.args });
+      this.emit({ name: s.name, cat: s.cat, ph: 'X', ts: s.startUs, dur: nowUs() - s.startUs, tid: SYNC_TID, args: withParent(s) });
     } else {
-      this.emit({ name: s.name, cat: s.cat, ph: 'i', ts: s.startUs, tid: SYNC_TID, s: 't', args: s.args });
+      this.emit({ name: s.name, cat: s.cat, ph: 'i', ts: s.startUs, tid: SYNC_TID, s: 't', args: withParent(s) });
     }
   }
 
@@ -418,7 +426,8 @@ function safeJson(v: unknown): string {
 /** Starts a span as a child of whatever span is active, or as a new root. Caller must have checked `isTracing()`. */
 export function startSpan(name: string, cat: string, args: TraceArgs | undefined, kind: SpanKind): Span {
   const span = tracer!.startSpan(name, { attributes: toAttributes(cat, args) }, context.active());
-  const s: SpanState = { kind, name, cat, args, startUs: nowUs() };
+  const parent = trace.getSpan(context.active());
+  const s: SpanState = { kind, name, cat, args, startUs: nowUs(), parentId: parent?.spanContext().spanId, parentName: parent ? states.get(parent)?.name : undefined };
   states.set(span, s);
   phases.begin(span, s);
   chrome?.begin(span, s);

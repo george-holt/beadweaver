@@ -1,0 +1,207 @@
+    4: <Unknown type> \Device\ConDrv
+    8: <Unknown type> 
+    C: <Unknown type> 
+   10: <Unknown type> \REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options
+   14: <Unknown type> 
+   18: <Unknown type> 
+   1C: <Unknown type> 
+   20: <Unknown type> 
+   24: <Unknown type> 
+   28: <Unknown type> 
+   2C: <Unknown type> 
+   30: <Unknown type> 
+   34: <Unknown type> 
+   38: <Unknown type> 
+   3C: <Unknown type> 
+   40: <Unknown type> 
+   44: <Unknown type> 
+   48: <Unknown type> 
+   4C: <Unknown type> 
+   50: <Unknown type> \KnownDlls
+   54: <Unknown type> 
+   58: <Unknown type> 
+   5C: <Unknown type> ~\AppData\Local\Temp\bw-demo-43ba85c3\bw-demo
+   60: <Unknown type> 
+   64: <Unknown type> 
+   68: <Unknown type> 
+   6C: <Unknown type> 
+   70: <Unknown type> \Device\ConDrv
+   74: <Unknown type> 
+   78: <Unknown type> 
+   7C: <Unknown type> \Sessions\1\BaseNamedObjects\SM0:84776:304:WilStaging_02
+   80: <Unknown type> \Sessions\1\BaseNamedObjects
+   84: <Unknown type> \Sessions\1\BaseNamedObjects\SM0:84776:304:WilStaging_02_p0
+   88: <Unknown type> \Sessions\1\BaseNamedObjects\SM0:84776:304:WilStaging_02_p0h
+   8C: <Unknown type> 
+   90: <Unknown type> 
+   94: <Unknown type> 
+   98: <Unknown type> 
+   9C: <Unknown type> 
+   A0: <Unknown type> 
+   A4: <Unknown type> 
+   A8: <Unknown type> 
+   AC: <Unknown type> \REGISTRY\MACHINE\SYSTEM\ControlSet001\Control\Nls\Sorting\Versions
+   B0: <Unknown type> 
+   B4: <Unknown type> 
+   B8: <Unknown type> \Device\CNG
+   BC: <Unknown type> \REGISTRY\MACHINE
+   C0: <Unknown type> 
+   C4: <Unknown type> 
+   C8: <Unknown type> 
+   CC: <Unknown type> 
+   D0: <Unknown type> 
+   D4: <Unknown type> 
+   D8: <Unknown type> 
+   DC: <Unknown type> 
+   E0: <Unknown type> 
+   E4: <Unknown type> 
+   E8: <Unknown type> 
+   EC: <Unknown type> 
+   F0: <Unknown type> 
+   F4: <Unknown type> 
+   F8: <Unknown type> 
+   FC: <Unknown type> 
+  100: <Unknown type> 
+  104: <Unknown type> 
+  108: <Unknown type> 
+  10C: <Unknown type> 
+  110: <Unknown type> 
+  114: <Unknown type> 
+  118: <Unknown type> 
+  11C: <Unknown type> 
+  120: <Unknown type> 
+  124: <Unknown type> 
+  128: <Unknown type> 
+  12C: <Unknown type> 
+  130: <Unknown type> 
+  134: <Unknown type> 
+  138: <Unknown type> 
+  13C: <Unknown type> 
+  140: <Unknown type> 
+  144: <Unknown type> 
+  148: <Unknown type> 
+  14C: <Unknown type> 
+  150: <Unknown type> 
+  154: <Unknown type> 
+  158: <Unknown type> 
+  15C: <Unknown type> 
+  160: <Unknown type> 
+  164: <Unknown type> 
+  168: <Unknown type> 
+  16C: <Unknown type> 
+  170: <Unknown type> 
+  174: <Unknown type> 
+  178: <Unknown type> 
+  17C: <Unknown type> 
+  180: <Unknown type> 
+  184: <Unknown type> 
+  188: <Unknown type> 
+  18C: <Unknown type> 
+  190: <Unknown type> 
+  194: <Unknown type> 
+  198: <Unknown type> 
+  19C: <Unknown type> 
+  1A0: <Unknown type> \Sessions\1\Windows\WindowStations\WinSta0
+  1A4: <Unknown type> \Default
+  1A8: <Unknown type> \Sessions\1\Windows\WindowStations\WinSta0
+  1AC: <Unknown type> 
+  1B0: <Unknown type> 
+  1B4: <Unknown type> 
+  1B8: <Unknown type> 
+  1BC: <Unknown type> 
+  1C0: <Unknown type> 
+  1C4: <Unknown type> 
+  1C8: <Unknown type> 
+  1CC: <Unknown type> 
+  1D0: <Unknown type> 
+  1D4: <Unknown type> 
+  1D8: <Unknown type> 
+  1DC: <Unknown type> 
+  1E0: <Unknown type> 
+  1E4: <Unknown type> 
+  1E8: <Unknown type> 
+  1EC: <Unknown type> 
+  1F0: <Unknown type> 
+  1F4: <Unknown type> 
+  1F8: <Unknown type> 
+  1FC: <Unknown type> 
+  200: <Unknown type> 
+  204: <Unknown type> 
+  208: <Unknown type> 
+  20C: <Unknown type> 
+  218: <Unknown type> 
+  21C: <Unknown type> 
+  220: <Unknown type> 
+  224: <Unknown type> 
+  228: <Unknown type> 
+  22C: <Unknown type> 
+  230: <Unknown type> 
+  234: <Unknown type> 
+  238: <Unknown type> 
+  23C: <Unknown type> 
+  240: <Unknown type> 
+  244: <Unknown type> 
+  248: <Unknown type> 
+  24C: <Unknown type> 
+  250: <Unknown type> 
+  254: <Unknown type> 
+  258: <Unknown type> 
+  25C: <Unknown type> 
+  260: <Unknown type> 
+  264: <Unknown type> 
+  268: <Unknown type> \REGISTRY\MACHINE\SYSTEM\ControlSet001\Services\WinSock2\Parameters\Protocol_Catalog9
+  26C: <Unknown type> 
+  270: <Unknown type> \REGISTRY\MACHINE\SYSTEM\ControlSet001\Services\WinSock2\Parameters\NameSpace_Catalog5
+  274: <Unknown type> \REGISTRY\MACHINE\SYSTEM\ControlSet001\Control\Session Manager
+  278: <Unknown type> ~\AppData\Local\Temp\bw-demo-43ba85c3\bw-demo\.beads\embeddeddolt.gate.lock
+  27C: <Unknown type> 
+  280: <Unknown type> 
+  288: <Unknown type> 
+  28C: <Unknown type> 
+  294: <Unknown type> 
+  298: <Unknown type> 
+  29C: <Unknown type> \Device\NamedPipe\uv\20-17844
+  2A0: <Unknown type> \Device\NamedPipe\uv\21-17844
+  2A4: <Unknown type> 
+  2A8: <Unknown type> 
+  2AC: <Unknown type> 
+  2B0: <Unknown type> 
+  2B4: <Unknown type> 
+  2B8: <Unknown type> 
+  2BC: <Unknown type> 
+  2C0: <Unknown type> 
+  2CC: <Unknown type> \Device\NamedPipe\
+  2D4: <Unknown type> ~\AppData\Local\Temp\bw-demo-43ba85c3\bw-demo\.beads.gate.lock
+  2F0: <Unknown type> 
+  2F4: <Unknown type> 
+  2F8: <Unknown type> 
+  300: <Unknown type> 
+  304: <Unknown type> \REGISTRY\USER\S-1-5-21-213250994-2696648841-4055510192-1001\Software\Microsoft\Windows NT\CurrentVersion
+  308: <Unknown type> 
+  310: <Unknown type> \Device\Null
+  320: <Unknown type> 
+  324: <Unknown type> 
+  328: <Unknown type> 
+  32C: <Unknown type> 
+  330: <Unknown type> 
+  334: <Unknown type> 
+  34C: <Unknown type> 
+  350: <Unknown type> 
+  354: <Unknown type> 
+  358: <Unknown type> 
+  35C: <Unknown type> 
+  37C: <Unknown type> 
+  380: <Unknown type> 
+  384: <Unknown type> 
+  388: <Unknown type> 
+  390: <Unknown type> 
+  394: <Unknown type> 
+  50C: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\extHostTelemetry.log
+  524: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\exthost.log
+  584: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\vscode.github-authentication\GitHub Authentication.log
+  5B0: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\george-holt.beadweaver\Beadweaver.log
+  5C8: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\vscode.json-language-features\JSON Language Server.log
+  69C: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\vscode.github\GitHub.log
+  80C: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\vscode.git\Git.log
+  83C: <Unknown type> ~\AppData\Local\Temp\bw-evtx-run-IcK4Lv\profile\logs\20261127T171250\window1\exthost\TypeScriptTeam.jsts-chat-features\JSTS Chat Features.log
+  C60: <Unknown type> \Device\NamedPipe\LOCAL\mojo.119468.175036.14674796078717886626

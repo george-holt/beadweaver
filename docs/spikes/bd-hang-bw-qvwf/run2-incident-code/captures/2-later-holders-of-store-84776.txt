@@ -1,0 +1,4 @@
+bd.exe             pid: 222500 type: File           2A0: ~\AppData\Local\Temp\bw-demo-43ba85c3\bw-demo\.beads.gate.lock
+bd.exe             pid: 222500 type: File           304: ~\AppData\Local\Temp\bw-demo-43ba85c3\bw-demo\.beads\embeddeddolt.gate.lock
+bd.exe             pid: 253672 type: File           234: ~\AppData\Local\Temp\bw-demo-43ba85c3\bw-demo\.beads.gate.lock
+bd.exe             pid: 253672 type: File           2B4: ~\AppData\Local\Temp\bw-demo-43ba85c3\bw-demo\.beads\embeddeddolt.gate.lock

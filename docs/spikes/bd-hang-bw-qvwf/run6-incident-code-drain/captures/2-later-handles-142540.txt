@@ -1,0 +1,195 @@
+    4: File          \Device\ConDrv
+    8: Event         
+    C: Event         
+   10: Key           HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options
+   14: WaitCompletionPacket 
+   18: IRTimer       
+   1C: TpWorkerFactory 
+   20: IoCompletion  
+   24: IRTimer       
+   28: WaitCompletionPacket 
+   2C: Event         
+   30: WaitCompletionPacket 
+   34: Event         
+   38: WaitCompletionPacket 
+   3C: <Unknown type> 
+   40: <Unknown type> 
+   44: <Unknown type> 
+   48: <Unknown type> 
+   4C: <Unknown type> 
+   50: Directory     \KnownDlls
+   54: Event         
+   58: Event         
+   5C: File          ~\AppData\Local\Temp\bw-demo-2e8ba61d\bw-demo
+   60: SchedulerSharedData 
+   64: File          \Device\ConDrv
+   68: <Unknown type> 
+   6C: ALPC Port     
+   70: <Unknown type> 
+   74: Mutant        \Sessions\1\BaseNamedObjects\SM0:142540:304:WilStaging_02
+   78: Directory     \Sessions\1\BaseNamedObjects
+   7C: Semaphore     \Sessions\1\BaseNamedObjects\SM0:142540:304:WilStaging_02_p0
+   80: Semaphore     \Sessions\1\BaseNamedObjects\SM0:142540:304:WilStaging_02_p0h
+   84: <Unknown type> 
+   88: <Unknown type> 
+   8C: <Unknown type> 
+   90: IoCompletion  
+   94: TpWorkerFactory 
+   98: IRTimer       
+   9C: WaitCompletionPacket 
+   A0: IRTimer       
+   A4: WaitCompletionPacket 
+   A8: Event         
+   AC: Key           HKLM\SYSTEM\ControlSet001\Control\Nls\Sorting\Versions
+   B0: <Unknown type> 
+   B4: <Unknown type> 
+   B8: File          \Device\CNG
+   BC: Key           HKLM
+   C0: Mutant        
+   C4: <Unknown type> 
+   C8: <Unknown type> 
+   CC: ALPC Port     
+   D0: IoCompletion  
+   D4: TpWorkerFactory 
+   D8: IRTimer       
+   DC: WaitCompletionPacket 
+   E0: IRTimer       
+   E4: WaitCompletionPacket 
+   E8: Thread        bd.exe(142540): 79096
+   EC: IRTimer       
+   F0: IRTimer       
+   F4: WaitCompletionPacket 
+   F8: Thread        bd.exe(142540): 112188
+   FC: IRTimer       
+  100: IRTimer       
+  104: WaitCompletionPacket 
+  108: Event         
+  10C: Event         
+  110: Thread        bd.exe(142540): 144092
+  114: IRTimer       
+  118: IRTimer       
+  11C: WaitCompletionPacket 
+  120: Event         
+  124: Event         
+  128: Thread        bd.exe(142540): 122380
+  12C: IRTimer       
+  130: IRTimer       
+  134: WaitCompletionPacket 
+  138: Event         
+  13C: Event         
+  140: Thread        bd.exe(142540): 154856
+  144: IRTimer       
+  148: IRTimer       
+  14C: WaitCompletionPacket 
+  150: Event         
+  154: Event         
+  158: <Unknown type> 
+  15C: <Unknown type> 
+  160: <Unknown type> 
+  164: <Unknown type> 
+  168: Event         
+  16C: IoCompletion  
+  170: WindowStation \Sessions\1\Windows\WindowStations\WinSta0
+  174: Desktop       \Default
+  178: WindowStation \Sessions\1\Windows\WindowStations\WinSta0
+  17C: IRTimer       
+  180: Thread        bd.exe(142540): 233532
+  184: IRTimer       
+  188: IRTimer       
+  18C: WaitCompletionPacket 
+  190: Event         
+  194: Event         
+  198: Thread        bd.exe(142540): 144736
+  19C: IRTimer       
+  1A0: IRTimer       
+  1A4: WaitCompletionPacket 
+  1A8: Thread        bd.exe(142540): 206940
+  1AC: IRTimer       
+  1B0: IRTimer       
+  1B4: WaitCompletionPacket 
+  1B8: Thread        bd.exe(142540): 5028
+  1BC: IRTimer       
+  1C0: IRTimer       
+  1C4: WaitCompletionPacket 
+  1C8: Event         
+  1CC: Event         
+  1D0: Event         
+  1D4: Event         
+  1D8: Event         
+  1DC: Thread        bd.exe(142540): 277208
+  1E0: IRTimer       
+  1E4: IRTimer       
+  1E8: WaitCompletionPacket 
+  1EC: Event         
+  1F0: Thread        bd.exe(142540): 258924
+  1F4: IRTimer       
+  1F8: IRTimer       
+  1FC: WaitCompletionPacket 
+  200: IRTimer       
+  204: IRTimer       
+  208: Event         
+  20C: Event         
+  214: WaitCompletionPacket 
+  218: Thread        bd.exe(142540): 134260
+  21C: IRTimer       
+  220: WaitCompletionPacket 
+  224: Event         
+  228: Event         
+  22C: Event         
+  230: Event         
+  234: Thread        bd.exe(142540): 148508
+  238: IRTimer       
+  23C: Thread        bd.exe(142540): 140552
+  240: IRTimer       
+  244: IRTimer       
+  248: WaitCompletionPacket 
+  250: Event         
+  254: Event         
+  258: Event         
+  25C: Event         
+  260: <Unknown type> 
+  264: <Unknown type> 
+  268: <Unknown type> 
+  26C: <Unknown type> 
+  270: <Unknown type> 
+  274: Thread        bd.exe(142540): 79096
+  278: Event         
+  27C: Key           HKLM\SYSTEM\ControlSet001\Services\WinSock2\Parameters\Protocol_Catalog9
+  280: Event         
+  284: Key           HKLM\SYSTEM\ControlSet001\Services\WinSock2\Parameters\NameSpace_Catalog5
+  288: Key           HKLM\SYSTEM\ControlSet001\Control\Session Manager
+  28C: WaitCompletionPacket 
+  298: IRTimer       
+  29C: Thread        bd.exe(142540): 46256
+  2A0: File          
+  2A4: File          \Device\NamedPipe\uv\32-81960
+  2A8: File          \Device\NamedPipe\uv\37-81960
+  2AC: IRTimer       
+  2B0: IRTimer       
+  2B4: WaitCompletionPacket 
+  2B8: Event         
+  2BC: Event         
+  2C0: IoCompletion  
+  2C8: Thread        bd.exe(142540): 190204
+  2CC: Event         
+  2D4: File          \Device\NamedPipe\
+  2D8: Event         
+  2E4: File          ~\AppData\Local\Temp\bw-demo-2e8ba61d\bw-demo\.beads.gate.lock
+  2F4: <Unknown type> 
+  2F8: <Unknown type> 
+  2FC: <Unknown type> 
+  304: File          ~\AppData\Local\Temp\bw-demo-2e8ba61d\bw-demo\.beads\embeddeddolt.gate.lock
+  310: <Unknown type> 
+  314: Key           HKCU\Software\Microsoft\Windows NT\CurrentVersion
+  31C: Event         
+  320: File          \Device\Null
+  324: Event         
+  52C: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\extHostTelemetry.log
+  548: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\exthost.log
+  5C4: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\vscode.github\GitHub.log
+  68C: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\vscode.github-authentication\GitHub Authentication.log
+  690: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\vscode.json-language-features\JSON Language Server.log
+  6B0: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\TypeScriptTeam.jsts-chat-features\JSTS Chat Features.log
+  72C: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\vscode.git\Git.log
+  C58: File          ~\AppData\Local\Temp\bw-evtx-run-Y5Ltno\profile\logs\20261127T174406\window1\exthost\george-holt.beadweaver\Beadweaver.log
+  F20: File          \Device\NamedPipe\LOCAL\mojo.205576.153724.2434896112679646380

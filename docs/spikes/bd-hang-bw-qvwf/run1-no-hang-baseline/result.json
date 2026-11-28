@@ -1,0 +1,19 @@
+{
+  "reason": "finished",
+  "maxHung": 1,
+  "captures": [
+    {
+      "label": "1-oldest",
+      "pid": 22068,
+      "steps": [
+        "threads",
+        "handles",
+        "locks",
+        "holders",
+        "dump"
+      ]
+    }
+  ],
+  "leftBehind": [],
+  "seenBd": 55
+}

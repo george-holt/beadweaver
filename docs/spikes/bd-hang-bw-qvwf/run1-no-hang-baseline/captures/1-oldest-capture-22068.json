@@ -1,0 +1,196 @@
+{
+  "label": "1-oldest",
+  "pid": 22068,
+  "at": "2026-11-28T01:00:59.743Z",
+  "steps": {
+    "threads": [
+      {
+        "id": 184776,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 31.25
+      },
+      {
+        "id": 212660,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 221828,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 77484,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 15.625
+      },
+      {
+        "id": 222736,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 15.625
+      },
+      {
+        "id": 226084,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 222476,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 194840,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 241640,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 171232,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 232612,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 223808,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 211444,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 205792,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 69040,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 215384,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 220896,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 218520,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 220832,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      }
+    ],
+    "handles": {
+      "exit": 0,
+      "lines": 353
+    },
+    "locks": [
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-23349400\\bw-demo\\.beads.gate.lock",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "ok",
+        "openExclusive": "ok"
+      },
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-23349400\\bw-demo\\.beads\\embeddeddolt.gate.lock",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "ok",
+        "openExclusive": "ok"
+      },
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-23349400\\bw-demo\\.beads\\embeddeddolt\\.lock",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "ok",
+        "openExclusive": "ok"
+      },
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-23349400\\bw-demo\\.beads\\embeddeddolt\\demo\\.dolt\\noms\\LOCK",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "ok",
+        "openExclusive": "ok"
+      }
+    ],
+    "holders": {
+      "exit": 1,
+      "lines": 2,
+      "error": "Command failed: handle.exe -accepteula -nobanner ~\\AppData\\Local\\Temp\\bw-demo-23349400\\bw-demo\\.beads\n"
+    },
+    "dump": {
+      "exit": 4294967294,
+      "file": "~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\run1\\captures\\1-oldest-bd-22068.dmp",
+      "bytes": 0,
+      "error": "Command failed: procdump.exe -accepteula -ma 22068 ~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\run1\\captures\\1-oldest-bd-22068.dmp\n"
+    }
+  },
+  "chain": [
+    {
+      "pid": 22068,
+      "ppid": 60212,
+      "name": "bd.exe",
+      "cmd": "c:\\nvm\\v22.21.1\\node_modules\\@beads\\bd\\bin\\bd.exe send-metrics",
+      "startedAt": "2026-11-28T01:00:38.167Z"
+    }
+  ]
+}

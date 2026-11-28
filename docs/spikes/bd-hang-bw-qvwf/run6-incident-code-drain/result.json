@@ -1,0 +1,45 @@
+{
+  "reason": "cap",
+  "maxHung": 16,
+  "captures": [
+    {
+      "label": "1-oldest",
+      "pid": 225060,
+      "steps": [
+        "threads",
+        "handles",
+        "locks",
+        "holders",
+        "dump"
+      ]
+    },
+    {
+      "label": "2-later",
+      "pid": 142540,
+      "steps": [
+        "threads",
+        "handles",
+        "locks",
+        "holders"
+      ]
+    }
+  ],
+  "drain": [
+    {
+      "afterFreezeSeconds": 0,
+      "alive": 1,
+      "byCall": {
+        "dolt push": 1
+      },
+      "oldestAgeS": 5
+    },
+    {
+      "afterFreezeSeconds": 30,
+      "alive": 0,
+      "byCall": {},
+      "oldestAgeS": 0
+    }
+  ],
+  "leftBehind": [],
+  "seenBd": 466
+}

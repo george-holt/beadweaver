@@ -1,0 +1,315 @@
+{
+  "label": "2-later",
+  "pid": 84776,
+  "at": "2026-11-28T01:13:34.201Z",
+  "steps": {
+    "threads": [
+      {
+        "id": 226376,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 109.375
+      },
+      {
+        "id": 129776,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 151912,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 31.25
+      },
+      {
+        "id": 177212,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 159608,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 15.625
+      },
+      {
+        "id": 38540,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 13976,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 78672,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 216736,
+        "state": "Wait",
+        "wait": "EventPairLow",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 136768,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 31.25
+      },
+      {
+        "id": 99548,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 112320,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 79868,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 192856,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 167376,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 37784,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 15.625
+      },
+      {
+        "id": 196132,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 156264,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 280148,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 98816,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      },
+      {
+        "id": 60484,
+        "state": "Wait",
+        "wait": "UserRequest",
+        "startAddr": "0",
+        "cpu": 0
+      }
+    ],
+    "handles": {
+      "exit": 0,
+      "lines": 208
+    },
+    "locks": [
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo\\.beads.gate.lock",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "ok",
+        "openExclusive": "Exception calling \"Open\" with \"4\" argument(s): \"The process cannot access the file '~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo\\.beads.gate.lock' because it is being used by another process.\""
+      },
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo\\.beads\\embeddeddolt.gate.lock",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "ok",
+        "openExclusive": "Exception calling \"Open\" with \"4\" argument(s): \"The process cannot access the file '~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo\\.beads\\embeddeddolt.gate.lock' because it is being used by another process.\""
+      },
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo\\.beads\\embeddeddolt\\.lock",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "ok",
+        "openExclusive": "ok"
+      },
+      {
+        "file": "~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo\\.beads\\embeddeddolt\\demo\\.dolt\\noms\\LOCK",
+        "exists": true,
+        "openSharedRead": "ok",
+        "readByte": "Exception calling \"Read\" with \"3\" argument(s): \"The process cannot access the file because another process has locked a portion of the file.\r\n\"",
+        "openExclusive": "Exception calling \"Open\" with \"4\" argument(s): \"The process cannot access the file '~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo\\.beads\\embeddeddolt\\demo\\.dolt\\noms\\LOCK' because it is being used by another process.\""
+      }
+    ],
+    "holders": {
+      "exit": 0,
+      "lines": 5
+    }
+  },
+  "chain": [
+    {
+      "pid": 84776,
+      "ppid": 228932,
+      "name": "bd.exe",
+      "cmd": "c:\\nvm\\v22.21.1\\node_modules\\@beads\\bd\\bin\\bd.exe comments demo-plan --json",
+      "startedAt": "2026-11-28T01:13:03.867Z"
+    },
+    {
+      "pid": 228932,
+      "ppid": 125600,
+      "name": "node.exe",
+      "cmd": "\"C:\\nvm\\nodejs\\\\node.exe\"   \"C:\\nvm\\nodejs\\\\node_modules\\@beads\\bd\\bin\\bd.js\" comments demo-plan --json",
+      "startedAt": "2026-11-28T01:13:03.837Z"
+    },
+    {
+      "pid": 125600,
+      "ppid": 17844,
+      "name": "cmd.exe",
+      "cmd": "C:\\WINDOWS\\system32\\cmd.exe /d /s /c \"bd comments demo-plan --json\"",
+      "startedAt": "2026-11-28T01:13:03.810Z"
+    },
+    {
+      "pid": 17844,
+      "ppid": 119468,
+      "name": "Code.exe",
+      "cmd": "\"Z:\\beadweaver\\.vscode-test\\vscode-win32-x64-archive-1.148.0\\Code.exe\" --type=utility --utility-sub-type=node.mojom.NodeService --lang=en-US --service-sandbox-type=none --no-sandbox --dns-result-order=ipv4first --experimental-network-inspection --expose-gc --inspect-port=0 --video-capture-use-gpu-memory-buffer --user-data-dir=\"~\\AppData\\Local\\Temp\\bw-evtx-run-IcK4Lv\\profile\" --standard-schemes=vscode-webview,vscode-file --secure-schemes=vscode-webview,vscode-file,vscode-remote-resource,vscode-managed-remote-resource --cors-schemes=vscode-webview,vscode-file,vscode-remote-resource,vscode-managed-remote-resource --fetch-schemes=vscode-webview,vscode-file,vscode-remote-resource,vscode-managed-remote-resource --service-worker-schemes=vscode-webview --code-cache-schemes=vscode-webview,vscode-file --field-trial-handle=1836,i,11475174757098879758,13871641229942749788,262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports,EarlyEstablishGpuChannel,EstablishGpuChannelAsync,PdfUseShowSaveFilePicker,UpdateCompositorMemoryPolicyOnScreenChange --disable-features=CalculateNativeWinOcclusion,DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1840,i,12543512313766789828,1652313430259386639,4 --trace-process-track-uuid=3190708993808206286 --mojo-platform-channel-handle=3168 /prefetch:14",
+      "startedAt": "2026-11-28T01:12:51.921Z"
+    },
+    {
+      "pid": 119468,
+      "ppid": 278300,
+      "name": "Code.exe",
+      "cmd": "\"Z:\\beadweaver\\.vscode-test\\vscode-win32-x64-archive-1.148.0\\Code.exe\"  ~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo --user-data-dir ~\\AppData\\Local\\Temp\\bw-evtx-run-IcK4Lv\\profile --remote-debugging-port=57308 --disable-workspace-trust --no-sandbox --disable-gpu-sandbox --disable-updates --skip-welcome --skip-release-notes --disable-workspace-trust --extensionTestsPath=~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\exact\\out\\test\\demo\\index --extensionDevelopmentPath=~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\exact --extensions-dir=~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\exact\\.vscode-test\\extensions",
+      "startedAt": "2026-11-28T01:12:50.618Z"
+    },
+    {
+      "pid": 278300,
+      "ppid": 180860,
+      "name": "cmd.exe",
+      "cmd": "C:\\WINDOWS\\system32\\cmd.exe /d /s /c \"\"Z:\\beadweaver\\.vscode-test\\vscode-win32-x64-archive-1.148.0\\Code.exe\" ~\\AppData\\Local\\Temp\\bw-demo-43ba85c3\\bw-demo --user-data-dir ~\\AppData\\Local\\Temp\\bw-evtx-run-IcK4Lv\\profile --remote-debugging-port=57308 --disable-workspace-trust --no-sandbox --disable-gpu-sandbox --disable-updates --skip-welcome --skip-release-notes --disable-workspace-trust --extensionTestsPath=~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\exact\\out\\test\\demo\\index --extensionDevelopmentPath=~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\exact --extensions-dir=~\\AppData\\Local\\Temp\\claude\\bff23338367a2611\\f6e96560-0da5-45e3-b5ab-19b0a5818fbc\\scratchpad\\exact\\.vscode-test\\extensions\"",
+      "startedAt": "2026-11-28T01:12:50.605Z"
+    },
+    {
+      "pid": 180860,
+      "ppid": 180648,
+      "name": "node.exe",
+      "cmd": "node  scripts/diagnostics/bd-hang/run-repro.js --cost --out ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/run2 --seconds 300",
+      "startedAt": "2026-11-28T01:10:39.432Z"
+    },
+    {
+      "pid": 180648,
+      "ppid": 237456,
+      "name": "cmd.exe",
+      "cmd": "\"cmd.exe\" /C node scripts/diagnostics/bd-hang/run-repro.js --cost --out ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/run2 --seconds 300",
+      "startedAt": "2026-11-28T01:10:39.420Z"
+    },
+    {
+      "pid": 237456,
+      "ppid": 96564,
+      "name": "node.exe",
+      "cmd": "\"C:\\Program Files\\Volta\\node.exe\" scripts/diagnostics/bd-hang/run-repro.js --cost --out ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/run2 --seconds 300",
+      "startedAt": "2026-11-28T01:10:39.299Z"
+    },
+    {
+      "pid": 96564,
+      "ppid": 54972,
+      "name": "bash.exe",
+      "cmd": "\"C:\\Program Files\\Git\\bin\\..\\usr\\bin\\bash.exe\" -c \"source ~/.claude/shell-snapshots/snapshot-bash-1795826982341-747t4t.sh 2>/dev/null || true && export TEMP='~\\AppData\\Local\\Temp' TMP='~\\AppData\\Local\\Temp' && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { eval 'cd ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/exact && node scripts/diagnostics/bd-hang/run-repro.js --cost --out ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/run2 --seconds 300 > ../run2.log 2>&1; echo exit $?' < /dev/null; } && pwd -P >| ~/AppData/Local/Temp/claude-7757-cwd\"",
+      "startedAt": "2026-11-28T01:10:39.289Z"
+    },
+    {
+      "pid": 54972,
+      "ppid": 144984,
+      "name": "bash.exe",
+      "cmd": "\"C:\\Program Files\\Git\\bin\\..\\usr\\bin\\bash.exe\" -c \"source ~/.claude/shell-snapshots/snapshot-bash-1795826982341-747t4t.sh 2>/dev/null || true && export TEMP='~\\AppData\\Local\\Temp' TMP='~\\AppData\\Local\\Temp' && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { eval 'cd ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/exact && node scripts/diagnostics/bd-hang/run-repro.js --cost --out ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/run2 --seconds 300 > ../run2.log 2>&1; echo exit $?' < /dev/null; } && pwd -P >| ~/AppData/Local/Temp/claude-7757-cwd\"",
+      "startedAt": "2026-11-28T01:10:39.255Z"
+    },
+    {
+      "pid": 144984,
+      "ppid": 103968,
+      "name": "bash.exe",
+      "cmd": "\"C:\\Program Files\\Git\\bin\\bash.exe\" -c \"source ~/.claude/shell-snapshots/snapshot-bash-1795826982341-747t4t.sh 2>/dev/null || true && export TEMP='~\\AppData\\Local\\Temp' TMP='~\\AppData\\Local\\Temp' && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { eval 'cd ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/exact && node scripts/diagnostics/bd-hang/run-repro.js --cost --out ~/AppData/Local/Temp/claude/bff23338367a2611/f6e96560-0da5-45e3-b5ab-19b0a5818fbc/scratchpad/run2 --seconds 300 > ../run2.log 2>&1; echo exit $?' < /dev/null; } && pwd -P >| ~/AppData/Local/Temp/claude-7757-cwd\"",
+      "startedAt": "2026-11-28T01:10:39.248Z"
+    },
+    {
+      "pid": 103968,
+      "ppid": 109252,
+      "name": "claude.exe",
+      "cmd": "\"C:\\nvm\\nodejs\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe\" --permission-mode auto --allowedTools Read Glob Grep Edit(./**) \"Bash(git status:*)\" \"PowerShell(git status:*)\" \"Bash(git diff:*)\" \"PowerShell(git diff:*)\" \"Bash(git log:*)\" \"PowerShell(git log:*)\" \"Bash(git show:*)\" \"PowerShell(git show:*)\" \"Bash(git branch:*)\" \"PowerShell(git branch:*)\" \"Bash(git rev-parse:*)\" \"PowerShell(git rev-parse:*)\" \"Bash(git add:*)\" \"PowerShell(git add:*)\" \"Bash(git commit:*)\" \"PowerShell(git commit:*)\" \"Bash(git -c core.editor=true merge --continue)\" \"PowerShell(git -c core.editor=true merge --continue)\" \"Bash(bd show:*)\" \"PowerShell(bd show:*)\" \"Bash(bd list:*)\" \"PowerShell(bd list:*)\" \"Bash(bd ready:*)\" \"PowerShell(bd ready:*)\" \"Bash(node scripts/dispatch/handoff.js:*)\" \"PowerShell(node scripts/dispatch/handoff.js:*)\" \"Bash(node ~/AppData/Roaming/Code/User/globalStorage/george-holt.beadweaver/dispatch-scripts/scripts/dispatch/handoff.js:*)\" \"PowerShell(node ~/AppData/Roaming/Code/User/globalStorage/george-holt.beadweaver/dispatch-scripts/scripts/dispatch/handoff.js:*)\" \"Bash(node ~/AppData/Roaming/Code/User/globalStorage/george-holt.beadweaver/dispatch-scripts/scripts/dispatch/phase.js:*)\" \"PowerShell(node ~/AppData/Roaming/Code/User/globalStorage/george-holt.beadweaver/dispatch-scripts/scripts/dispatch/phase.js:*)\" Bash(npm) PowerShell(npm) \"Bash(npm *)\" \"PowerShell(npm *)\" \"Bash(node --test)\" \"PowerShell(node --test)\" \"Bash(node --test *)\" \"PowerShell(node --test *)\" \"Bash(npm run compile)\" \"PowerShell(npm run compile)\" \"Bash(npm run compile *)\" \"PowerShell(npm run compile *)\" \"Bash(npm test)\" \"PowerShell(npm test)\" \"Bash(npm test *)\" \"PowerShell(npm test *)\" \"Bash(node scripts/clean-install/run.js)\" \"PowerShell(node scripts/clean-install/run.js)\" \"Bash(node scripts/clean-install/run.js *)\" \"PowerShell(node scripts/clean-install/run.js *)\" --disallowedTools \"Bash(git push:*)\" \"PowerShell(git push:*)\" \"Bash(git merge:*)\" \"PowerShell(git merge:*)\" \"Bash(bd close:*)\" \"PowerShell(bd close:*)\" \"Bash(sed -i:*)\" \"PowerShell(sed -i:*)\" \"Bash(perl -i:*)\" \"PowerShell(perl -i:*)\" \"Bash(node -:*)\" \"PowerShell(node -:*)\" \"Bash(python -:*)\" \"PowerShell(python -:*)\" --setting-sources project,local --settings ~/AppData/Roaming/Code/User/globalStorage/george-holt.beadweaver/isolation.json --plugin-dir ~/.vscode/extensions/george-holt.beadweaver-0.1.1486/plugin --model sonnet --session-id f6e96560-0da5-45e3-b5ab-19b0a5818fbc \"/beadweaver-kit:bw-dispatch bw-qvwf ~/AppData/Roaming/Code/User/globalStorage/george-holt.beadweaver/dispatch-scripts/scripts/dispatch/handoff.js\"",
+      "startedAt": "2026-11-28T00:49:36.531Z"
+    },
+    {
+      "pid": 109252,
+      "ppid": 23948,
+      "name": "pwsh.exe",
+      "cmd": "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -noexit -command \"try { . \\\"~\\AppData\\Local\\Programs\\Microsoft VS Code\\661626d0e7\\resources\\app\\out\\vs\\workbench\\contrib\\terminal\\common\\scripts\\shellIntegration.ps1\\\" } catch {}\"",
+      "startedAt": "2026-11-28T00:49:35.015Z"
+    },
+    {
+      "pid": 23948,
+      "ppid": 13388,
+      "name": "Code.exe",
+      "cmd": "\"~\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe\" --type=utility --utility-sub-type=node.mojom.NodeService --lang=en-US --service-sandbox-type=none --video-capture-use-gpu-memory-buffer --user-data-dir=\"~\\AppData\\Roaming\\Code\" --standard-schemes=vscode-webview,vscode-file --enable-sandbox --secure-schemes=vscode-webview,vscode-file,vscode-remote-resource,vscode-managed-remote-resource --cors-schemes=vscode-webview,vscode-file,vscode-remote-resource,vscode-managed-remote-resource --fetch-schemes=vscode-webview,vscode-file,vscode-remote-resource,vscode-managed-remote-resource --service-worker-schemes=vscode-webview --code-cache-schemes=vscode-webview,vscode-file --field-trial-handle=1784,i,5240689578615846436,11030434746714861098,262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports,EarlyEstablishGpuChannel,EstablishGpuChannelAsync,PdfUseShowSaveFilePicker,UpdateCompositorMemoryPolicyOnScreenChange --disable-features=CalculateNativeWinOcclusion,DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1792,i,13616749275161089930,16777504793503539997,4 --trace-process-track-uuid=3190708994745248135 --mojo-platform-channel-handle=4888 /prefetch:14",
+      "startedAt": "2026-11-27T20:53:24.772Z"
+    },
+    {
+      "pid": 13388,
+      "ppid": 3776,
+      "name": "Code.exe",
+      "cmd": "\"~\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe\" ",
+      "startedAt": "2026-11-27T20:53:21.501Z"
+    },
+    {
+      "pid": 3776,
+      "ppid": 6420,
+      "name": "explorer.exe",
+      "cmd": "C:\\WINDOWS\\Explorer.EXE",
+      "startedAt": "2026-11-27T20:53:00.091Z"
+    }
+  ]
+}
