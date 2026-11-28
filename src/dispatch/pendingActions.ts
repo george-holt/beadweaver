@@ -24,6 +24,29 @@ export interface PendingActionEntry {
   readonly action: PendingActionKind;
   readonly startedAt: number;
   readonly phase?: string;
+  /** When the action last reported (its start, or its latest phase): the clock `PENDING_LIMIT_MS` is measured from (bw-gyke.6). */
+  readonly reportedAt?: number;
+}
+
+/**
+ * How long a pending action may go without reporting (its start or a phase) before it is taken to have never
+ * finished (bw-gyke.6). Not a measured p95: the latency log held no completed-duration distribution for these
+ * kinds, only an outlier (a Start open for 2 hours, bw-qwwa). Each is set well above the slowest honest run of
+ * that kind (sling: worktree creation and a dependency repair; merge and verify: a check run), so a limit only
+ * fires on an action that has stopped, and a phase report restarts it.
+ */
+export const PENDING_LIMIT_MS: Record<PendingActionKind, number> = {
+  sling: 3 * 60_000,
+  merge: 10 * 60_000,
+  verify: 15 * 60_000,
+  retry: 3 * 60_000,
+  sort: 2 * 60_000,
+};
+
+/** An action that exceeded its limit: shown under Needs you, saying it did not finish. */
+export interface TimedOutAction {
+  readonly action: PendingActionKind;
+  readonly message: string;
 }
 
 /** The word shown on a pending row (the Active Beads/All Issues table's own state words, reused so "Merging"
@@ -70,17 +93,24 @@ export function pendingFromJournal(events: readonly StoredEvent[]): { action: Pe
 export class PendingActions {
   private readonly entries = new Map<string, PendingActionEntry>();
   private readonly failures = new Map<string, string>();
+  private readonly timedOutMap = new Map<string, TimedOutAction>();
   private readonly listeners = new Set<() => void>();
 
-  /** `events`: where a request and its result are journaled (never the bead). Unset, nothing is written. */
-  constructor(private readonly events?: EventSink) {}
+  /** `events`: where a request and its result are journaled (never the bead). Unset, nothing is written.
+   * `now` and `limits` are for the timeout (bw-gyke.6): a test injects a clock. */
+  constructor(
+    private readonly events?: EventSink,
+    private readonly now: () => number = Date.now,
+    private readonly limits: Record<PendingActionKind, number> = PENDING_LIMIT_MS,
+  ) {}
 
   /** Restores actions a reload interrupted, from `pendingFromJournal`, without writing a second request line. */
   restore(open: readonly { id: string; action: PendingActionKind; at: string }[]): void {
     let changed = false;
     for (const { id, action, at } of open) {
       if (!this.entries.has(id)) {
-        this.entries.set(id, { action, startedAt: Date.parse(at) || Date.now() });
+        const startedAt = Date.parse(at) || this.now();
+        this.entries.set(id, { action, startedAt, reportedAt: startedAt });
         changed = true;
       }
     }
@@ -94,6 +124,39 @@ export class PendingActions {
       return; // a list-wide sort mark is no bead's: it has no journal, and nothing to restore after a reload
     }
     void this.events?.record(id, event);
+  }
+
+  /** Every action that timed out and has not been superseded by a fresh attempt, with its id. */
+  timedOut(): ReadonlyMap<string, TimedOutAction> {
+    return this.timedOutMap;
+  }
+
+  /**
+   * Ends every pending mark whose last report is older than its kind's limit (bw-gyke.6): the mark is dropped and
+   * the bead is recorded as timed out, which the Needs you list shows as "did not finish". Called on a timer by
+   * the extension; the clock is injected so a test needs no real wait.
+   */
+  expire(): void {
+    const at = this.now();
+    let changed = false;
+    for (const [id, entry] of this.entries) {
+      if (at - (entry.reportedAt ?? entry.startedAt) >= this.limits[entry.action]) {
+        this.entries.delete(id);
+        const message = `${PENDING_WORD[entry.action]} did not finish: no report for ${Math.round(this.limits[entry.action] / 60_000)} minutes`;
+        if (entry.action === 'sort') {
+          // A list-wide mark has no bead to list under Needs you: it ends as the failure its own control shows.
+          this.failures.set(id, message);
+        } else {
+          this.timedOutMap.set(id, { action: entry.action, message });
+        }
+        // Close the journaled request, or a reload would restore this mark as pending again (bw-gyke.5).
+        this.journal(id, { kind: 'result', action: entry.action, ok: false, reason: boundReason(message) ?? message });
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.fire();
+    }
   }
 
   onDidChange(fn: () => void): { dispose(): void } {
@@ -117,8 +180,10 @@ export class PendingActions {
     if (this.entries.has(id)) {
       return false;
     }
-    this.entries.set(id, { action, startedAt: Date.now() });
+    const at = this.now();
+    this.entries.set(id, { action, startedAt: at, reportedAt: at });
     this.failures.delete(id);
+    this.timedOutMap.delete(id);
     this.journal(id, { kind: 'request', action });
     this.fire();
     return true;
@@ -131,7 +196,7 @@ export class PendingActions {
     if (!entry) {
       return;
     }
-    this.entries.set(id, { ...entry, phase });
+    this.entries.set(id, { ...entry, phase, reportedAt: this.now() });
     this.fire();
   }
 
@@ -197,6 +262,12 @@ export class PendingActions {
     for (const id of this.failures.keys()) {
       if (stateOf(id) === undefined && !id.startsWith('sort:')) {
         this.failures.delete(id);
+        changed = true;
+      }
+    }
+    for (const id of this.timedOutMap.keys()) {
+      if (stateOf(id) === undefined) {
+        this.timedOutMap.delete(id);
         changed = true;
       }
     }

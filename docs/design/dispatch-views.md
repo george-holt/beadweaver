@@ -1825,6 +1825,16 @@ decision screen's Failed/Stuck view):
    id's own `slingDone`/model-resolve lands) and disable it for the duration; the VS Code commands run inside
    `vscode.window.withProgress` (Window location), so the same phase text also reaches the status bar when the
    pane itself is hidden.
+   **A bound on a mark (bw-gyke.6).** A mark that never resolves would show "Starting…" forever (a Start sat
+   open 2 hours in the latency log, bw-qwwa; a crash can leave a request with no result). Each kind has a limit
+   measured from its *last report* -- its start or its latest `setPhase` -- in `PENDING_LIMIT_MS`
+   (`pendingActions.ts`): sling 3 min, retry 3 min, merge 10 min, verify 15 min, sort 2 min (a list-wide sort has no bead, so it ends as its inline failure, not a Needs-you row). A timer in `extension.ts` calls
+   `PendingActions.expire()` every 10 s; an expired mark is dropped and the bead is listed under Needs you
+   ("Did not finish", `timedOutActionRows`, `needsyou.action-timeout`, no verbs) until a fresh attempt or the
+   bead leaving the model clears it. *Why these numbers:* the latency log held no completed-duration distribution
+   for these kinds (only the 2 h outlier), so they are not a measured p95; each sits well above the slowest honest
+   run of its kind (worktree creation plus a dependency repair; a check run) so only a stopped action trips it.
+   Revisit them when the log records completed durations.
 5. **Announced for assistive tech.** Each webview surface keeps one `aria-live="polite"` region
    (`role="status"`) that says "Starting `<id>`[: phase]" as it starts, then "`<id>` started" / "`<id>` queued" /
    "`<id>` not slung: `<reason>`" once it ends (`announceSlingStart`/`announceSlingDone`, `pendingSling.ts`);

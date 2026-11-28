@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { PENDING_FROM_STATES, pendingLabel, PendingActions } from '../../../dispatch/pendingActions';
+import { PENDING_FROM_STATES, PENDING_LIMIT_MS, pendingLabel, PendingActions } from '../../../dispatch/pendingActions';
+import { timedOutActionRows } from '../../../views/needsYouModel';
 
 suite('PendingActions (bw-tjvp): the shared host-side pending-mark registry', () => {
   test('AC3/AC5: start() marks an id pending the instant it fires, and a repeat for the same id is dropped', () => {
@@ -107,6 +108,41 @@ suite('PendingActions (bw-tjvp): the shared host-side pending-mark registry', ()
     sub.dispose();
     p.start('bw-c', 'merge');
     assert.strictEqual(fires, 5, 'disposed: no further notifications');
+  });
+
+  test('bw-gyke.6 AC1: an action that never reports past its limit ends and is listed under Needs you as not finished', () => {
+    let clock = 1_000;
+    const p = new PendingActions(undefined, () => clock);
+    p.start('bw-a', 'sling');
+    clock += PENDING_LIMIT_MS.sling - 1;
+    p.expire();
+    assert.ok(p.has('bw-a'), 'one ms short of the limit: still pending');
+    clock += 1;
+    p.expire();
+    assert.strictEqual(p.has('bw-a'), false, 'the mark ends at the limit');
+    assert.match(p.timedOut().get('bw-a')?.message ?? '', /did not finish/);
+    const rows = timedOutActionRows(p.timedOut(), [{ id: 'bw-a', title: 'Thing', priority: 2 }]);
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(rows[0].id, 'bw-a');
+    assert.match(rows[0].description, /Did not finish/);
+    assert.match(rows[0].tooltip, /did not finish/);
+    p.start('bw-a', 'sling');
+    assert.strictEqual(p.timedOut().size, 0, 'a fresh attempt supersedes the timeout');
+  });
+
+  test('bw-gyke.6 AC2: an action still reporting phases is not timed out', () => {
+    let clock = 0;
+    const p = new PendingActions(undefined, () => clock);
+    p.start('bw-a', 'sling');
+    clock += PENDING_LIMIT_MS.sling - 1;
+    p.setPhase('bw-a', 'Creating worktree');
+    clock += PENDING_LIMIT_MS.sling - 1;
+    p.expire();
+    assert.ok(p.has('bw-a'), 'the phase report restarted the limit');
+    assert.strictEqual(p.timedOut().size, 0);
+    clock += 1;
+    p.expire();
+    assert.strictEqual(p.has('bw-a'), false, 'but silence after the last report still times out');
   });
 
   test('pendingLabel: the word alone, or with the phase appended once known', () => {

@@ -37,7 +37,7 @@ import { launchHoldReader, launchHoldReaderAsync } from './gates/launchGate';
 import { mergeGateReader } from './gates/mergeGate';
 import { worktreeReviewer } from './dispatch/aiReviewRun';
 import { checkEligibility } from './dispatch/eligibility';
-import { launchApprovalRows, type NeedsYouChild } from './views/needsYouModel';
+import { launchApprovalRows, timedOutActionRows, type NeedsYouChild } from './views/needsYouModel';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
 import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
@@ -2177,7 +2177,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   });
   context.subscriptions.push(store.onDidChange(() => void refreshLaunchRows().catch(() => undefined)));
-  const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert, undefined, () => capacityAsk, () => launchRows);
+  // bw-gyke.6: a pending action that stops reporting is ended by a timer and listed under Needs you as not finished.
+  const needsYouExtraRows = (): NeedsYouChild[] => [...launchRows, ...timedOutActionRows(pendingActions.timedOut(), store.model?.items)];
+  const expiryTimer = setInterval(() => pendingActions.expire(), 10_000);
+  context.subscriptions.push({ dispose: () => clearInterval(expiryTimer) });
+  context.subscriptions.push(pendingActions.onDidChange(() => stateChanged.fire()));
+  const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert, undefined, () => capacityAsk, needsYouExtraRows);
   // The native trees report a row's arrival to the state samples (bw-pjwd.3, bw-pjwd.5): a proxy, never forced.
   const treeModelContent = () => stateDigestFor(treeModelReader(() => store.model, pendingActions));
   const activeBeadsObserved = new LatencyTreeProvider<Parameters<typeof activeBeadsProvider.getTreeItem>[0], vscode.TreeItem>(activeBeadsProvider, actionLatency, 'activeBeads', treeRowDigest(() => store.model, pendingActions), treeModelContent);
@@ -2324,7 +2329,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
       reveal,
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: () => launchRows,
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: needsYouExtraRows,
     // The sidebar search box (bw-fffn): one match opens through Show Bead…, several ask, none says so.
     search: (text) =>
       runBeadSearch(text, {
@@ -2365,7 +2370,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       asks: cityAsks,
       friction: () => guardFrictionAlert,
       capacityAsk: () => capacityAsk,
-      launchRows: () => launchRows,
+      launchRows: needsYouExtraRows,
       setBadge: (badge) => (activeBeadsView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       // A session waiting on the human (bw-eptd.2) offers Show session on its notification.

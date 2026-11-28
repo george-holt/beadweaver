@@ -397,6 +397,29 @@ export function launchApprovalNode(issue: Pick<Issue, 'id' | 'title' | 'priority
   };
 }
 
+/**
+ * A bead whose action never reported within its limit (bw-gyke.6): a Needs-you row saying the action did not
+ * finish. Built from the registry's timed-out record and the model's item, so it reads like any bead row; its
+ * context value matches no menu, so no verb is offered that would act on a half-finished action.
+ */
+export function timedOutActionRows(
+  timedOut: ReadonlyMap<string, { message: string }>,
+  items: readonly Pick<DispatchItem, 'id' | 'title' | 'priority'>[] = [],
+): NeedsYouChild[] {
+  return [...timedOut].map(([id, t]) => {
+    const item = items.find((i) => i.id === id);
+    return {
+      id,
+      label: item ? `${id} ${item.title}` : id,
+      description: `Did not finish${item ? ` · P${item.priority}` : ''}`,
+      tooltip: `${id}: ${t.message}. Check its state before trying again; starting the action again clears this.`,
+      contextValue: 'needsyou.action-timeout',
+      icon: 'warning',
+      color: 'charts.orange',
+    };
+  });
+}
+
 /** The word a held-for-launch row shows after "Waiting on you · ". */
 export const LAUNCH_APPROVAL_WORD = 'Launch approval';
 
