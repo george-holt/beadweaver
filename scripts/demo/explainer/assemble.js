@@ -304,6 +304,12 @@ const VERIFY_BOARD = { z: 1.4, x: 0.42, y: 0.36 };
 /** The plan's one question as /plan-epic prints it, and the words from which it fills the frame with the typed yes (bw-zpxm). */
 const PLAN_QUESTION = 'Create the epic and these 8 beads? (yes / no)';
 const PLAN_QUESTION_ON = 'Nothing starts until you say yes';
+/**
+ * The words from which the question counts as being on screen for its viewer minimum: the plan has printed by then and the
+ * question sits at the window's bottom, under the README piece. Counting from PLAN_QUESTION_ON left the beat 1.5 s past its
+ * narration, a silence gaps.js refuses (bound 0.8 s, bw-txry).
+ */
+const PLAN_QUESTION_READ_FROM = 'including the line you just added';
 /** The window's whole width, nothing cropped: the Now board's three columns whole (bw-ekvv). */
 const WHOLE_WIDTH = { z: 1, x: 0.5, y: 0.5 };
 /** The paint the take logs when the Dispatch panel is back after the Gates page (sections457.js DISPATCH_BACK_PAINT; assemble.test.js checks they agree). */
@@ -379,12 +385,12 @@ const BEAT_PARTS = [
   [{
     take: 'sections23',
     mark: 'plan',
-    holdAfter: { on: PLAN_QUESTION_ON, screen: PLAN_QUESTION },
+    holdAfter: { on: PLAN_QUESTION_READ_FROM, screen: PLAN_QUESTION },
     frames: [
-      { z: 2, x: 0.25, y: 0.6 }, // the prompt line, typed at 0.65 down the window, and the line above it
+      { z: 1.9, x: 0.25, y: 0.6 }, // the prompt line, typed at 0.65 down the window, and the line above it
       { on: 'an epic, broken into eight pieces', z: 1, x: 0.5, y: 0.5 }, // the whole width: every line from its first character (bw-gkpj)
       { on: 'the line you just added', z: 1.6, x: 0.45, y: 0.75 },
-      { on: PLAN_QUESTION_ON, z: 2, x: 0.25, y: 0.75 }, // the question and the yes under it, at the window's bottom
+      { on: PLAN_QUESTION_ON, z: 1.9, x: 0.25, y: 0.75 }, // the question and the yes under it, at the window's bottom
     ],
   }],
   // The bead panel framed on its Description and Acceptance criteria alone, as the take measured them (`region` 'state',
@@ -847,9 +853,24 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
           retimed = { duration: shown, speed: footage > shown ? round(footage / shown) : 1, source: footage, hold: Math.max(0, round(shown - footage)) };
           if (retimed.speed !== 1) seg.speed = retimed.speed;
           seg.timelapse = true;
+          seg.sourceSeconds = footage;
         }
         // Pacing by the viewer (bw-jtrb): a marked take's last stretch is held, played faster or trimmed to fit
         // max(the narration's need, the viewer's minimum) -- retime's rule, README "Pacing by the viewer".
+        // The timelapse's room assumed a glance at the screen after it (viewerMinimum of one element); when that screen needs
+        // longer (its own pointer entries), the beat would run past its narration, a silence gaps.js refuses. Take the excess
+        // back from the timelapse, never below TIMELAPSE.min (bw-txry).
+        const over = last ? elapsed + viewer - need : 0;
+        const timelapse = over > 0.05 ? segments.findLast((s) => s.beat === b.index && s.timelapse) : undefined;
+        if (timelapse) {
+          const cut = Math.min(over, timelapse.duration - TIMELAPSE.min);
+          if (cut > 0) {
+            const speed = Math.round((timelapse.sourceSeconds / (timelapse.duration - cut)) * 1000) / 1000;
+            Object.assign(timelapse, { duration: timelapse.duration - cut, speed: speed > 1 ? speed : undefined });
+            start -= cut;
+            elapsed -= cut;
+          }
+        }
         if (last && p.mark && !p.pushIn) {
           const r = retime({ footage, need: need - elapsed, viewer });
           to = from + r.source;

@@ -858,7 +858,9 @@ test("the plan's question and the typed yes fill the frame from \"Nothing starts
   const { seg, viewAt, cue } = planBeatView();
   const on = cue('Nothing starts until you say yes');
   const minimum = viewerMinimum({ words: require('./pacing').countWords('Create the epic and these 8 beads? (yes / no)'), elements: 1 });
-  assert.ok(seg.duration - on + 1e-6 >= minimum, `the question stays up ${(seg.duration - on).toFixed(2)}s from its words, the viewer minimum is ${minimum}s`);
+  // The question is on screen from the plan's last lines (gaps.js allows no longer a silence after the narration, bw-txry).
+  const readFrom = cue('including the line you just added');
+  assert.ok(seg.duration - readFrom + 1e-6 >= minimum, `the question stays up ${(seg.duration - readFrom).toFixed(2)}s from the plan's last lines, the viewer minimum is ${minimum}s`);
   // The question, the yes under it and the epic's read-back, at the bottom of the window as the take draws them.
   const question = { left: 0.02, right: 0.22, top: 0.89, bottom: 0.97 };
   for (let t = on; t <= seg.duration; t += 0.1) {
@@ -866,7 +868,7 @@ test("the plan's question and the typed yes fill the frame from \"Nothing starts
     assert.ok(inView(v, question),`the question is in frame ${(t - on).toFixed(1)}s after its words: ${JSON.stringify(v)}`);
     assert.ok(v.z >= 1.6, `and large: ${v.z}x`);
   }
-  assert.strictEqual(a.BEAT_SOURCES[9][0].holdAfter.on, 'Nothing starts until you say yes', 'the hold is named on those words');
+  assert.strictEqual(a.BEAT_SOURCES[9][0].holdAfter.on, 'including the line you just added', 'the hold counts from the plan\'s last lines, where the question is already on screen');
 });
 
 test('the plan beat\'s footage is filmed long enough for the question to be held: no frozen frame (bw-zpxm)', () => {

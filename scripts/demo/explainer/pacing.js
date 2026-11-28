@@ -20,7 +20,9 @@ const HOLD_PER_ELEMENT = 0.8;
 const MIN_SEGMENT = 1.5;
 /** The fastest a take's wait is played (a wait longer than this is trimmed from its end), and the slack before speeding. */
 const MAX_SPEEDUP = 3;
-const SLACK = 1;
+// A footage overrun left as it is shows as silence after the narration, which gaps.js bounds at 0.8 s (about 0.7 s is the clips' own
+// tail), so the slack is a tenth of a second, not a second: a take that ran 1.5 s long failed the gap bound (take-5, bw-txry).
+const SLACK = 0.1;
 
 const round = (t) => Math.round(t * 1000) / 1000;
 

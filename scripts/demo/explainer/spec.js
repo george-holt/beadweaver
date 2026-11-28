@@ -190,6 +190,10 @@ const bd = (cwd, ...args) => execFileSync(BD, args, { cwd, encoding: 'utf8', std
 function clearBeads(dir) {
   const existing = JSON.parse(bd(dir, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
   if (existing.length) bd(dir, 'delete', ...existing, '--cascade', '--force');
+  // bd's passive export lags the delete, so the fixture's rows could still sit in issues.jsonl when the extension starts; its
+  // store-empty guard (storageProfile.ts checkNotEmpty) then refuses the take. The store is empty, so the export is too (bw-txry).
+  const exported = path.join(dir, '.beads', 'issues.jsonl');
+  if (fs.existsSync(exported)) fs.writeFileSync(exported, '');
 }
 
 /** The epic and its eight open children as `bd import` rows: a piece's design and notes go in when it has them. */

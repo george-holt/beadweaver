@@ -40,7 +40,8 @@ test('retime holds the frame where the app is faster than the beat needs', () =>
 });
 
 test('retime leaves footage within the slack of its target as it is', () => {
-  assert.deepEqual(P.retime({ footage: 8.5, need: 8, viewer: 2 }), { duration: 8.5, speed: 1, source: 8.5, hold: 0 });
+  assert.deepEqual(P.retime({ footage: 8.05, need: 8, viewer: 2 }), { duration: 8.05, speed: 1, source: 8.05, hold: 0 });
+  assert.ok(P.retime({ footage: 8.5, need: 8, viewer: 2 }).speed > 1, 'a longer overrun is played faster, so no silence follows the narration (gaps.js)');
 });
 
 test('retime speeds a long wait, and trims what speeding to MAX_SPEEDUP cannot fit', () => {

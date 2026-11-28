@@ -455,6 +455,39 @@ Known, for the judge of AC1: Intent and Dispatch shots show a thin white menu ba
 03, 08, 12). It is not a window title and was not in the review's list. The Dispatch shots (06, 08, 12) also crop the right edge of
 the board (the Week meter, the Done column), which the review's "left side" point does not cover.
 
+## Take 5: the rendered film (bw-txry)
+
+Recorded 2026-11-28 with `npm run demo:explainer -- --record --review` into `take-5/` (gitignored; the folder number counts every
+run, failed ones included, and by chance matches epic bw-eayu's take 5): `film.mp4` (5:34, 20 beats) and `film-review.mp4` (8
+sections, 34 steps). `docs/demos/bw-txry/` keeps a frame at each point of the user's 2026-11-24 review of take-19, at `take-5` film times:
+
+| Review point | Frame |
+|---|---|
+| `/plan-epic` typed at the prompt, large and readable | `01-plan-epic-typed.png` (155 s) |
+| "Create the epic and these 8 beads? (yes / no)" and the typed yes | `02-create-question-and-yes.png` (166 s) |
+| The epic's ⋯ menu open, Start Epic… first | `03-epic-menu-open.png` (199 s), `04-start-epic-picked.png` (201 s) |
+| The Start preview's buttons, Confirm | `05-start-preview-buttons-confirm.png` (210 s) |
+| The Now board at full width, no pan, after the Gates page | `06-now-board-full-width.png` (253 s) |
+| The card right-clicked, Show Session picked, then the terminal | `07-card-right-clicked-show-session.png` (262 s, mid-dissolve into the beat), `08-terminal-after-show-session.png` (266 s) |
+| No File, Edit menu strip | none of the eight frames shows one |
+
+Checked: `node scripts/demo/explainer/gaps.js take-5/film.mp4` exit 0; `node scripts/demo/explainer/loudness.js take-5/film.mp4` exit 0
+(-14.1 LUFS, true peak -1.5 dBTP).
+
+**What this take needed beyond the siblings' fixes** (the first assembly refused the take, and the take itself failed twice):
+- `assertActionsInView` named four typed actions outside the camera: `/plan-epic` and `yes` (the plan frames sat 5 px short of the terminal
+  line's centre: z 2 is now 1.9), and Open Dispatch typed into the palette after Confirm and after the Gates page (the camera was framed
+  low for the board). A piece that starts after a wait cut now opens on the last frame whose words were already spoken (`handFraming`), and
+  the Sling beat has a frame on the Confirm words wide enough for Confirm and the palette.
+- `gaps.js` failed two in-section silences of about 1.9 s. The plan question's read-time now counts from "including the line you just
+  added", where the question is already on screen (it was counted from "Nothing starts until you say yes", past the narration). The Steering
+  verify beat's timelapse gives back what the decision screen's own viewer minimum needs (never below 6 s). `pacing.js SLACK` is 0.1 s,
+  not 1 s: a take that ran 1.5 s long left that as silence.
+- The sections 2-3 take was refused by the extension's store-empty guard: `spec.js clearBeads` emptied the store but left the fixture's
+  100 rows in `.beads/issues.jsonl`. It now empties the export too.
+- Takes 1 and 2 were unusable: other VS Code windows (two Extension Development Hosts, bw-demo) sat over the recorded screen from the
+  Gates page on. Close them first, as "Recording hazards" above says.
+
 ## The film's rule: the user acts through a control they have, in frame (epic bw-eayu)
 
 Every action the user takes in the film is done through a control a user has, and that control is in frame while it happens: a
