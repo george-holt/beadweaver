@@ -53,6 +53,7 @@ import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
 import { releaseHold as rederiveReleaseHold } from './reconcile';
 import { recheckOutcome, verifyNowDecision } from './verifyNow';
+import type { VerifyNowFacts } from './verifyNow';
 import { criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { afterMergeStepsOf, DispatchItem, DispatchModel, EpicSummary, sessionPresenceOf } from './model/dispatch';
@@ -165,6 +166,11 @@ export interface ActionsDeps {
   ui: ActionsUi;
   /** The latest model; undefined before the first read. */
   model: () => DispatchModel | undefined;
+  /**
+   * What `verifyNowDecision` reads of a bead: the model's item as it was before a pending Verify now showed it Verifying
+   * (`DispatchStore.verifyFactsOf`, bw-gyke.9). Absent: the item of `model`.
+   */
+  verifyFacts?: (id: string) => VerifyNowFacts | undefined;
   /** Verify a bead (the same path as a session's end, with its retry): Release hold and Verify now call it. */
   verify: (id: string) => Promise<void>;
   /**
@@ -851,7 +857,7 @@ export class DispatchActions {
   async verifyNow(id: string): Promise<VerifyNowResult> {
     const prompted = this.promptedNow(id);
     const before = await this.deps.backend.show(id);
-    const d = verifyNowDecision(before, this.deps.model()?.items.find((i) => i.id === id));
+    const d = verifyNowDecision(before, (this.deps.verifyFacts ?? ((i) => this.deps.model()?.items.find((x) => x.id === i)))(id));
     switch (d.kind) {
       case 'working':
         return { verified: false, reason: 'session-working', message: d.reason };

@@ -65,7 +65,7 @@ suite('a pending action is journaled and survives a reload (bw-gyke.5)', () => {
   test('AC1: an action that has a result is not restored, and a later request after a result is', async () => {
     const r = rig();
     r.registry.start('bw-done', 'verify');
-    r.registry.resolveAgainst(() => 'verifying');
+    r.registry.finish('bw-done'); // a Verify now ends on its run's result, not on a state (bw-gyke.9)
     r.registry.start('bw-failed', 'merge');
     r.registry.fail('bw-failed', 'bw-failed changed before it could be merged');
     r.registry.start('bw-again', 'merge');

@@ -13,10 +13,11 @@ import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { liveSessionIds } from './slots';
-import { LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, waitingLabelOf } from './conventions';
+import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, waitingLabelOf } from './conventions';
 import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
 import type { PendingActions } from './pendingActions';
+import type { VerifyNowFacts } from './verifyNow';
 import { DispatchModel, DispatchPrefs, DispatchSnapshot, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
 import type { SessionObservation } from './sessionEvents';
@@ -105,6 +106,9 @@ export class DispatchStore {
   private shownStarts: ReadonlySet<string> = new Set();
   /** The beads the model currently shows as merging only because a Merge is pending (bw-gyke.8). */
   private shownMerges: ReadonlySet<string> = new Set();
+  /** The beads the model currently shows as verifying only because a Verify now is pending (bw-gyke.9), and the model before that overlay. */
+  private shownVerifies: ReadonlySet<string> = new Set();
+  private plainModel: DispatchModel | undefined;
   private disposed = false;
   private graceTimer: Unsubscribe | undefined;
   private eventTimer: Unsubscribe | undefined;
@@ -266,9 +270,7 @@ export class DispatchStore {
         now: this.now(),
       };
       base = snapshot;
-      const shown = this.withPendingStarts(snapshot);
-      const derived = traceSync('deriveDispatch', 'state', { issues: issues.length }, () => deriveDispatch(shown, this.prefs()));
-      this.markStarting(derived);
+      const { shown, model: derived } = this.withPending(snapshot);
       model = derived;
       planning = traceSync('derivePlanning', 'state', undefined, () => derivePlanning(shown, derived));
       // Also re-derive when an idle session's grace ends, so a stopped one surfaces without another file change (bw-dxyw).
@@ -312,13 +314,22 @@ export class DispatchStore {
   attachPending(pending: PendingActions): void {
     this.pendingStarts = pending;
     pending.onDidChange(() => {
-      // Only a change in which beads are pending a Start or a Merge needs a re-derive (bw-gyke.1, bw-gyke.8).
-      const same = (now: string[], shown: ReadonlySet<string>) => now.length === shown.size && now.every((id) => shown.has(id));
-      if (same(pending.idsOf('sling'), this.shownStarts) && same(pending.idsOf('merge'), this.shownMerges)) {
+      // Only a change in which beads are pending a Start, a Merge or a Verify needs a re-derive (bw-gyke.1, .8, .9).
+      const same = (now: readonly string[], shown: ReadonlySet<string>) => now.length === shown.size && now.every((id) => shown.has(id));
+      if (same(pending.idsOf('sling'), this.shownStarts) && same(pending.idsOf('merge'), this.shownMerges) && same(pending.idsOf('verify'), this.shownVerifies)) {
         return;
       }
       this.rederive();
     });
+  }
+
+  /**
+   * A pending Verify now reads Verifying (under Working) whatever state the bead started in (bw-gyke.9): the same overlay
+   * as a pending Start, so every view agrees. The bead's own facts (its state, a session waiting) are the ones read
+   * before the overlay, because `verifyNowDecision` must decide on them, not on the Verifying it was just shown as.
+   */
+  verifyFactsOf(id: string): VerifyNowFacts | undefined {
+    return (this.shownVerifies.has(id) ? this.plainModel : this.model)?.items.find((i) => i.id === id);
   }
 
   /**
@@ -329,7 +340,28 @@ export class DispatchStore {
     if (this.shownMerges.has(id)) {
       return 'awaiting-merge'; // the state a Merge leaves, never the Merging the overlay derived (bw-gyke.8)
     }
-    return this.shownStarts.has(id) ? 'ready' : this.model?.items.find((i) => i.id === id)?.state;
+    return this.shownStarts.has(id) ? 'ready' : this.verifyFactsOf(id)?.state;
+  }
+
+  /** The last read with every pending overlay: Starts look started, Verifies look verifying. `plainModel` is the model before the Verifies. */
+  private withPending(snapshot: DispatchSnapshot): { shown: DispatchSnapshot; model: DispatchModel } {
+    const started = this.withPendingStarts(snapshot);
+    const wanted = new Set(this.pendingStarts?.idsOf('verify') ?? []);
+    const shownIds = new Set<string>();
+    const issues = started.issues.map((i) => {
+      if (!wanted.has(i.id) || i.status === 'closed' || (i.labels ?? []).includes(LABEL_VERIFYING)) {
+        return i;
+      }
+      shownIds.add(i.id);
+      // Swapped, not added: two dispatch-* labels read as a label conflict (Needs the user), not as Verifying.
+      return { ...i, labels: [...(i.labels ?? []).filter((l) => !isDispatchLabel(l)), LABEL_VERIFYING] };
+    });
+    this.shownVerifies = shownIds;
+    this.plainModel = shownIds.size === 0 ? undefined : traceSync('deriveDispatch', 'state', { issues: started.issues.length }, () => deriveDispatch(started, this.prefs()));
+    const shown = shownIds.size === 0 ? started : { ...started, issues };
+    const model = traceSync('deriveDispatch', 'state', { issues: issues.length }, () => deriveDispatch(shown, this.prefs()));
+    this.markStarting(model);
+    return { shown, model };
   }
 
   /** The last read, with each pending Start's bead patched to look started (the patched ids land in `shownStarts`). */
@@ -365,9 +397,7 @@ export class DispatchStore {
     if (!base || this.disposed) {
       return;
     }
-    const shown = this.withPendingStarts(base);
-    const derived = traceSync('deriveDispatch', 'state', { issues: base.issues.length }, () => deriveDispatch(shown, this.prefs()));
-    this.markStarting(derived);
+    const { shown, model: derived } = this.withPending(base);
     this.model = derived;
     this.planning = derivePlanning(shown, derived);
     this.fire();

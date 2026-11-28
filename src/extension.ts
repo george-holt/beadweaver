@@ -1622,6 +1622,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     backend: freshBackend(),
     ui: vscodeActionsUi,
     model: () => store.model,
+    verifyFacts: (id) => store.verifyFactsOf(id),
     verify: endSession,
     // bw-eptd.7: Verify now on a bead waiting on you or ready to merge re-checks it as it stands, with no session.
     recheck: (id) => sessionEndChain.recheck(id),

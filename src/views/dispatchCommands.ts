@@ -625,6 +625,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           } else if (r.message) {
             void vscode.window.showInformationMessage(r.message);
           }
+          // The run reported: only now does the Verifying mark end (a refusal above already ended it with its reason).
+          pendingActions.finish(id);
           return { ok: true };
         },
         (result, error) => {

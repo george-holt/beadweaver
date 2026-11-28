@@ -1765,8 +1765,12 @@ next refresh moved it (or didn't). bw-tjvp generalizes the mechanism past sling 
   panel agree on group and counts by construction; the registry supplies only the word. Merge (bw-gyke.8) is the
   same overlay: a pending Merge, from the command or the decision screen's Merge button (the mark is made when
   Merge is chosen, never when the screen opens), derives a Ready-to-merge bead as `dispatch-merging`, so it leaves
-  Needs you for Working, worded Merging, and every count follows. Verify now and Retry move the same way as later
-  children of bw-gyke land them;
+  Needs you for Working, worded Merging, and every count follows. Verify now (bw-gyke.9) does the same whatever
+  state the bead started in: the model swaps the bead's dispatch label for `dispatch-verifying`, and
+  `PendingActions.resolveAgainst` leaves a Verify now this window is running alone, because the verb is offered on
+  every bead and so no list of start states can say when it is done: only the run's result (`finish`) or failure
+  (`fail`, whose reason stays on the row) ends it. `DispatchStore.verifyFactsOf` gives `verifyNowDecision` the bead
+  as it was before the overlay. Retry moves the same way as a later child of bw-gyke lands it;
 - the mark clears only when a refresh shows the bead's state has actually left the states the action started
   it from, read from what the bead store itself shows (`DispatchStore.observedState`, not the overlay) (`PENDING_FROM_STATES`: sling leaves `ready` or `waiting` (bw-vddu), merge leaves `awaiting-merge`, verify leaves
   `session-lost`/`retrying`, retry leaves `failed`), or the action reports failure (shown in place) -- never on

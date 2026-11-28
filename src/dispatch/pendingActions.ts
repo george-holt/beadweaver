@@ -93,6 +93,8 @@ export function pendingFromJournal(events: readonly StoredEvent[]): { action: Pe
 export class PendingActions {
   private readonly entries = new Map<string, PendingActionEntry>();
   private readonly failures = new Map<string, string>();
+  /** Ids whose action was started by a command in this window (`start`), as opposed to restored from the journal. */
+  private readonly running = new Set<string>();
   private readonly timedOutMap = new Map<string, TimedOutAction>();
   private readonly listeners = new Set<() => void>();
 
@@ -142,6 +144,7 @@ export class PendingActions {
     for (const [id, entry] of this.entries) {
       if (at - (entry.reportedAt ?? entry.startedAt) >= this.limits[entry.action]) {
         this.entries.delete(id);
+        this.running.delete(id);
         const message = `${PENDING_WORD[entry.action]} did not finish: no report for ${Math.round(this.limits[entry.action] / 60_000)} minutes`;
         if (entry.action === 'sort') {
           // A list-wide mark has no bead to list under Needs you: it ends as the failure its own control shows.
@@ -182,6 +185,7 @@ export class PendingActions {
     }
     const at = this.now();
     this.entries.set(id, { action, startedAt: at, reportedAt: at });
+    this.running.add(id);
     this.failures.delete(id);
     this.timedOutMap.delete(id);
     this.journal(id, { kind: 'request', action });
@@ -198,13 +202,6 @@ export class PendingActions {
     }
     this.entries.set(id, { ...entry, phase, reportedAt: this.now() });
     this.fire();
-  }
-
-  /** A sort that succeeded: its own command clears the mark once the new order is read back (see `resolveAgainst`). */
-  finish(id: string): void {
-    if (this.entries.delete(id)) {
-      this.fire();
-    }
   }
 
   has(id: string): boolean {
@@ -234,9 +231,26 @@ export class PendingActions {
       return;
     }
     this.entries.delete(id);
+    this.running.delete(id);
     this.failures.set(id, message);
     const reason = boundReason(message);
     this.journal(id, { kind: 'result', action: entry.action, ok: false, ...(reason ? { reason } : {}) });
+    this.fire();
+  }
+
+  /**
+   * The run itself reported: ends a mark `resolveAgainst` leaves to its running command -- a Verify now (bw-gyke.9), or a
+   * sort that succeeded, whose command clears it once the new order is read back (a `sort:` mark is never journaled).
+   * A no-op for an id that is not pending, or whose mark `fail` already ended.
+   */
+  finish(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) {
+      return;
+    }
+    this.entries.delete(id);
+    this.running.delete(id);
+    this.journal(id, { kind: 'result', action: entry.action, ok: true });
     this.fire();
   }
 
@@ -251,6 +265,12 @@ export class PendingActions {
     for (const [id, entry] of this.entries) {
       if (entry.action === 'sort') {
         continue; // a list-wide mark with no bead behind it: a refresh mid-sort must not clear it
+      }
+      // A Verify now this window is running ends on its own result (`finish`/`fail`), never on a state it is offered from:
+      // the verb is offered on every bead, so no state list can say when it is done (bw-gyke.9). One a reload restored
+      // has no command waiting, so it resolves by state like the rest.
+      if (entry.action === 'verify' && this.running.has(id)) {
+        continue;
       }
       const state = stateOf(id);
       if (state === undefined || !PENDING_FROM_STATES[entry.action].includes(state)) {
