@@ -502,6 +502,41 @@ suite('watchBeadsFolder', () => {
     }
   });
 
+  test("ignores the files bd's own reads change in the store's noms folder, but not a real write's export (bw-ehkh)", () => {
+    const base = vscode.Uri.file(path.join(os.tmpdir(), 'bw-watch-reads'));
+    const watchers: ReturnType<typeof fakeWatcher>[] = [];
+    const seen: string[] = [];
+    const watch = watchBeadsFolder(
+      base,
+      (uri) => seen.push(uri.fsPath.replace(/\\/g, '/')),
+      () => {
+        const w = fakeWatcher();
+        watchers.push(w);
+        return w;
+      },
+    );
+    try {
+      const noms = (name: string) => vscode.Uri.file(path.join(base.fsPath, '.beads', 'embeddeddolt', 'demo', '.dolt', 'noms', name));
+      // What a plain bd read changes (bw-qvwf): none of these is a reason to refresh.
+      for (const name of ['journal.idx', 'manifest', 'nbs_manifest_2510877070', 'v'.repeat(32)]) {
+        watchers[1].fireChange(noms(name));
+      }
+      assert.strictEqual(seen.length, 0, 'own-read store churn is not delivered');
+
+      // A write from outside also rewrites the export and last-touched under `.beads/*`: that refreshes.
+      watchers[0].fireChange(vscode.Uri.file(path.join(base.fsPath, '.beads', 'issues.jsonl')));
+      watchers[0].fireChange(vscode.Uri.file(path.join(base.fsPath, '.beads', 'last-touched')));
+      // Anything else under the store (a gc'd table file in oldgen) still counts.
+      watchers[1].fireCreate(vscode.Uri.file(path.join(base.fsPath, '.beads', 'embeddeddolt', 'demo', '.dolt', 'noms', 'oldgen', 'abc123')));
+      assert.deepStrictEqual(
+        seen.map((p) => p.split('/.beads/')[1]),
+        ['issues.jsonl', 'last-touched', 'embeddeddolt/demo/.dolt/noms/oldgen/abc123'],
+      );
+    } finally {
+      watch.dispose();
+    }
+  });
+
   test('with no factory injected, falls back to a real vscode.FileSystemWatcher', () => {
     const base = vscode.Uri.file(path.join(os.tmpdir(), 'bw-watch-default'));
     const watch = watchBeadsFolder(base, () => {
