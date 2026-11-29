@@ -27,6 +27,7 @@
   --fs-meta: 12px;
   --fs-body: 13px;
   --fs-title: 15px;
+  --fs-icon: 16px; /* toolbar codicon glyph size (.view-button .codicon) */
   --fw-regular: 400;
   --fw-semibold: 600;
   /* radii and spacing */
@@ -243,7 +244,7 @@ button:focus-visible {
 }
 
 .view-button .codicon {
-  font-size: 16px;
+  font-size: var(--fs-icon);
 }
 
 /* The weekly statement (bw-yhzq): one muted caption row, chevron the only affordance; no bullets, no border. */
