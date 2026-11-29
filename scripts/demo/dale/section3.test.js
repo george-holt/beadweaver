@@ -42,7 +42,7 @@ test('the gate check passes a correct farewell(), and a change with no farewell.
 
 test("BW_FAKE_OUTPUT replaces a bead's scripted file with the one it names; other beads keep scripted/<id>.md", () => {
   const env = { BW_FAKE_OUTPUT: JSON.stringify(s3.sessionOutputs('demo-farewell.1')) };
-  assert.deepStrictEqual(sessionOutput('demo-farewell.1', { title: 't' }, env), { rel: 'farewell.py', content: s3.BROKEN_FAREWELL });
+  assert.deepStrictEqual(sessionOutput('demo-farewell.1', { title: 't' }, env), { rel: 'farewell.py', content: s3.BROKEN_FAREWELL, also: [] });
   assert.strictEqual(sessionOutput('demo-farewell.3', { title: 't' }, env).rel, path.join('scripted', 'demo-farewell.3.md'));
 });
 
