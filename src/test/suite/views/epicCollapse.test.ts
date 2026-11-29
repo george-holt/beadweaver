@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { collapseAllRule, collapseEpics,collapsedEpicOf, collapsedId, restoreCollapsedEpics, toggleCollapsed } from '../../../views/epicCollapse';
+import { collapseAllRule, collapseEpics,collapsedEpicOf, collapsedId, restoreCollapsedEpics, revealNeeds, toggleCollapsed } from '../../../views/epicCollapse';
 
 // Two epics and a loose bead: a1 -> a2 inside A; a1 -> b1 and a2 -> b1 across; b1 -> b2 inside B; b2 -> c1 to C.
 const beads = [
@@ -63,6 +63,18 @@ suite('epicCollapse (bw-tujc)', () => {
     assert.deepStrictEqual(restoreCollapsedEpics(undefined), []);
     assert.deepStrictEqual(toggleCollapsed(['A'], 'B'), ['A', 'B']);
     assert.deepStrictEqual(toggleCollapsed(['A', 'B'], 'A'), ['B']);
+  });
+
+  test('revealNeeds (bw-umqu): a bead in a collapsed lane opens that lane; a closed one also needs Show done', () => {
+    const card = (id: string) => ({ id });
+    const lane = (id: string, open: string[], done: string[] = []) => ({ id, columns: [open.map(card), [], [], []], plan: [], doneCards: done.map(card) }) as never;
+    const lanes = [lane('A', ['a1']), lane('B', ['b1'], ['b9'])];
+    assert.deepStrictEqual(revealNeeds(lanes, 'a1', ['A', 'B']), { collapsed: ['B'], showDone: false });
+    assert.deepStrictEqual(revealNeeds(lanes, 'b9', ['A', 'B']), { collapsed: ['A'], showDone: true });
+    assert.deepStrictEqual(revealNeeds(lanes, 'b9', []), { collapsed: [], showDone: true });
+    const open = ['B'];
+    assert.strictEqual(revealNeeds(lanes, 'a1', open).collapsed, open, 'nothing to open: the same list comes back');
+    assert.deepStrictEqual(revealNeeds(lanes, 'nope', ['A']), { collapsed: ['A'], showDone: false });
   });
 
   test('collapse all (bw-wxtv): from a mixed state it collapses every epic, with the Collapse all label and icon', () => {

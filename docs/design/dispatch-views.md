@@ -1409,9 +1409,19 @@ word already say what state a bead is in. Instead:
 - **Show Bead… lands on the graph (bw-twjg).** The search (palette, the views' toolbar button, the panel's Go to bead button) selects the
   bead, reveals it in its tree and opens Dispatch on the graph with its card scrolled into view and focused; it no longer
   opens the bead's record, and Peek stays closed (human, 2026-10-10). The verbs are the card's: its context menu, S,
-  Enter for the record. Every epic is always drawn, so the card is always there to land on (bw-dmsk removed the epic
-  focus, and with it `graphFocusFor`, which moved a focused graph to the bead's epic). The page is sent a one-shot `reveal` nudge, counted so that re-showing the
+  Enter for the record. Every epic is always drawn, but **an epic may be drawn collapsed** (bw-tujc) and **closed beads
+  are drawn only with Show done**, so the card is not always there to land on (bw-umqu). The page is sent a one-shot `reveal` nudge, counted so that re-showing the
   bead already selected still scrolls to it, and acted on once the card is laid out (`revealDue`).
+  **Nothing hides the bead it lands on (bw-umqu).** Before the card is awaited, the page removes the bead's lane from the
+  shared collapsed list (`revealNeeds`, `epicCollapse.ts`; Graph and Dependencies read one list, so both open) and the Graph
+  turns Show done on for a closed bead. The same runs for the *selected* bead whenever a Graph or Dependencies view is
+  switched to, so a bead selected anywhere (a tree, another view) is open, in view and focused on arrival. A folded chain
+  never hides it (selected beads are never folded). Why the Graph waits for the layout: a view mounted with a selection has no
+  card positions yet, so the scroll-and-focus effect runs once per selection when the card first exists (`landedOn`).
+  The Dependencies view used to keep a selection of its own that a view switch dropped; it now takes the page's selection
+  (`selectedId`), reports a card picked in it (`onSelectBead`), and scrolls to and focuses the selected card once drawn.
+  The trees need nothing: `TreeView.reveal` expands the ancestors of the row it selects (Active Beads' Done group
+  included). Tested by `dispatchPage.test.ts` "Show Bead… and view switches keep the selected bead in view".
 - **A bead id on the clipboard is offered first (bw-reme.10).** When Go to bead opens its picker without a bead (the panel's
   magnifying glass, the palette or the toolbar button; all three run `beadweaver.showBead`), the extension host reads
   the clipboard once (`vscode.env.clipboard.readText()`; not from the webview, which would need permission and focus) and

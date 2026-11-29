@@ -16,7 +16,7 @@ import { MoreActions, openNativeMenu } from '../shared/MoreActions';
 import { type CardKind, type CardProgress, ELAPSED_KINDS, KIND_SHAPE, liveNameOf, metaLineOf, progressOf, progressText } from '../../src/views/cardAnatomy';
 import { CollapseAllToggle, type EpicBox, EpicBoxView, type Fold, type Move } from './epicBox';
 import { type Neighbours, dropNeighbours, moveNeighbours } from '../../src/dispatch/model/epicReorder';
-import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
+import { collapseEpics, collapsedEpicOf, revealNeeds } from '../../src/views/epicCollapse';
 import {
   ACTIVITY_GLYPH_ICON,
   CARD_H,
@@ -635,13 +635,19 @@ function Canvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, fits]);
 
+  // The selected bead's card is brought on screen and focused once per selection, as soon as it is laid out (bw-umqu): a
+  // view switched to with a bead already selected has no layout yet when this first runs, so it waits for the cards.
+  const landedOn = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (selected && size.w > 0) {
+    if (!selected) {
+      landedOn.current = undefined;
+    } else if (size.w > 0 && layout.cards.has(selected) && landedOn.current !== selected) {
+      landedOn.current = selected;
       scrollToCard(selected);
       setFocusedId(selected);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
+  }, [selected, size.w, layout.cards.has(selected ?? '')]);
 
   useEffect(() => {
     if (focusedId !== undefined) {
@@ -1003,6 +1009,13 @@ export function BeadGraph({
   const [showDone, setShowDone] = useState(false);
   // Fit is in the header, the camera in the canvas: each press counts up and the canvas fits on the change.
   const [fits, setFits] = useState(0);
+  // bw-umqu: a closed bead Show Bead… names, or the selected one, turns Show done on so its card is drawn.
+  useEffect(() => {
+    if (!showDone && [reveal.request?.id, selected?.id].some((id) => id !== undefined && revealNeeds(lanes.lanes, id, []).showDone)) {
+      setShowDone(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal.request?.n, selected?.id]);
   const hasClosed = lanes.lanes.some((l) => l.doneCards.length > 0);
   const empty = lanes.lanes.every((l) => l.columns.every((c) => c.length === 0) && l.plan.length === 0 && (!showDone || l.doneCards.length === 0));
   return (

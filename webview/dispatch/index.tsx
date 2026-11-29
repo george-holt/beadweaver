@@ -6,7 +6,7 @@ import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { Centre, DISPATCH_TAB_LIST, type DispatchTab, opensFocusOnEnter, tabAfterKey } from '../../src/views/centreView';
 import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';
 import { BeadList, LedgerRow } from './components';
-import { restoreCollapsedEpics, toggleCollapsed } from '../../src/views/epicCollapse';
+import { restoreCollapsedEpics, revealNeeds, toggleCollapsed } from '../../src/views/epicCollapse';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
@@ -231,6 +231,23 @@ function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [centre, hasSelection]);
 
+  // bw-umqu: a bead Show Bead… names, or the selected one when a view is switched to, is never left inside a collapsed epic.
+  const lanesNow = message?.type === 'model' ? message.view.lanes.lanes : undefined;
+  const wantedId = message?.type === 'model' ? message.view.selected?.id : undefined;
+  useEffect(() => {
+    if (!lanesNow || (centre !== 'graph' && centre !== 'dependencies') || tab === 'now') {
+      return;
+    }
+    for (const id of [wantedId, revealRequest?.id]) {
+      const need = id !== undefined ? revealNeeds(lanesNow, id, collapsedEpics) : undefined;
+      if (need && need.collapsed !== collapsedEpics) {
+        setEpicsCollapsed(need.collapsed);
+        return;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, wantedId, revealRequest?.n, lanesNow !== undefined]);
+
   // Selection and the epic focus are shared with the trees, so the host owns both; the page only asks.
   const select = (id: string) => vscode.postMessage({ type: 'select', id });
   if (!message) {
@@ -362,7 +379,7 @@ function App() {
             </>
           ) : centre === 'dependencies' ? (
             <>
-            <DepGraph epics={view.epics} dependencies={view.dependencies} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} onSetCollapsed={setEpicsCollapsed} />
+            <DepGraph epics={view.epics} dependencies={view.dependencies} selectedId={view.selected?.id} onSelectBead={select} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} onSetCollapsed={setEpicsCollapsed} />
             </>
           ) : centre === 'matrix' ? (
             <>

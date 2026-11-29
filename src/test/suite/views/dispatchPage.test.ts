@@ -231,6 +231,68 @@ suite('Dispatch page: graph keeps your place (bw-mysd.4)', function () {
   });
 });
 
+suite('Dispatch page: Show Bead… and view switches keep the selected bead in view (bw-umqu)', function () {
+  this.timeout(90000);
+  teardown(async () => {
+    DispatchPanel.current?.panel.dispose();
+    webviewErrors.clear();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await sleep(50);
+  });
+
+  /** Polls until the page's focused card is `id`; the last probe's focus is the failure message. */
+  async function focusedOn(panel: DispatchPanel, id: string, what: string): Promise<void> {
+    let probe = await panel.probeView();
+    for (let n = 0; n < 120 && probe.focus?.dataId !== id; n++) {
+      await sleep(100);
+      probe = await panel.probeView();
+    }
+    assert.strictEqual(probe.focus?.dataId, id, `${what}: focus is ${JSON.stringify(probe.focus)}`);
+  }
+
+  /** The graph drawn, then every epic collapsed with the toolbar toggle. */
+  async function collapsedGraph() {
+    const opened = await openPage();
+    opened.panel.showCentre('graph');
+    let probe = await opened.panel.probeView();
+    for (let n = 0; n < 100 && probe.graph === null; n++) {
+      await sleep(100);
+      probe = await opened.panel.probeView();
+    }
+    await sleep(500);
+    await opened.panel.probeView({ click: '.fold-toggle[data-action="collapse"]' });
+    await sleep(800);
+    const after = await opened.panel.probeView();
+    assert.strictEqual(after.focus?.dataId ?? '', '', 'premise: nothing is focused while every epic is collapsed');
+    return opened;
+  }
+
+  test('AC1: Show Bead… on a bead inside a collapsed epic opens the epic and focuses its card (Graph)', async () => {
+    const { panel, store } = await collapsedGraph();
+    store.select('bw-x1');
+    panel.reveal('bw-x1');
+    await focusedOn(panel, 'bw-x1', 'the Graph, epic bw-e2 was collapsed');
+  });
+
+  test('AC1: the same on the Dependencies view, which shares the collapsed list', async () => {
+    const { panel, store } = await collapsedGraph();
+    store.select('bw-x1');
+    panel.showCentre('dependencies');
+    await focusedOn(panel, 'bw-x1', 'Dependencies, epic bw-e2 was collapsed');
+  });
+
+  test('AC2: switching Graph, Dependencies and Graph again keeps the selected bead focused', async () => {
+    const { panel, store } = await openPage();
+    store.select('bw-x1');
+    panel.showCentre('graph');
+    await focusedOn(panel, 'bw-x1', 'Graph');
+    panel.showCentre('dependencies');
+    await focusedOn(panel, 'bw-x1', 'Dependencies after Graph');
+    panel.showCentre('graph');
+    await focusedOn(panel, 'bw-x1', 'Graph after Dependencies');
+  });
+});
+
 suite('Dispatch page: no epic column on any centre tab (bw-qsau)', function () {
   this.timeout(90000);
   teardown(async () => {

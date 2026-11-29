@@ -119,7 +119,13 @@ export function DepGraph({
   collapsed = NO_COLLAPSED,
   onToggleCollapse,
   onSetCollapsed,
+  selectedId,
+  onSelectBead,
 }: {
+  /** The page's selected bead (bw-umqu): shared across the views, so a switch to this one keeps it selected, in view and focused. */
+  selectedId?: string;
+  /** A bead picked here becomes the page's selection. */
+  onSelectBead?: (id: string) => void;
   epics: EpicRow[];
   dependencies: DependencyView;
   /** A previously saved view state, of any age: restored to the beads level, the only one (`restoreDepViewState`). */
@@ -193,6 +199,30 @@ export function DepGraph({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selected, beadsKey, expanded]);
+
+  // bw-umqu: the page's selection is this view's selection too, and its card is brought into view and focused once it is
+  // drawn (after a view switch or Show Bead…), then left alone so a later layout keeps the reader's place.
+  const focusedFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (selectedId !== undefined && state.selected !== selectedId) {
+      dispatch({ type: 'select', id: selectedId });
+    }
+    if (selectedId === undefined) {
+      focusedFor.current = undefined;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+  useEffect(() => {
+    if (selectedId === undefined || focusedFor.current === selectedId || typeof beadsLayout !== 'object') {
+      return;
+    }
+    const card = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('.dep-canvas .card[data-id]') ?? []).find((c) => c.dataset.id === selectedId);
+    if (card) {
+      focusedFor.current = selectedId;
+      card.scrollIntoView?.({ block: 'center', inline: 'center' });
+      card.focus();
+    }
+  }, [selectedId, beadsLayout]);
 
   // The new layout is in the DOM and not yet painted: scroll so the anchor bead is where it was.
   useLayoutEffect(() => {
@@ -369,7 +399,12 @@ export function DepGraph({
                   now={now}
                   dim={!litBead(node.id)}
                   marks={{ onPath: onPathSet.has(node.id), onDownstream: onDownstreamSet.has(node.id), selected: state.selected === node.id }}
-                  onSelect={() => dispatch({ type: 'select', id: node.id })}
+                  onSelect={() => {
+                    dispatch({ type: 'select', id: node.id });
+                    if (state.selected !== node.id) {
+                      onSelectBead?.(node.id);
+                    }
+                  }}
                   onHover={setHoveredNode}
                 />
               )

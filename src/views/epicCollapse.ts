@@ -24,6 +24,25 @@ export function toggleCollapsed(list: readonly string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
 
+/** The slice of a graph lane `revealNeeds` reads. */
+export interface RevealLane {
+  id: string;
+  columns: readonly (readonly { id: string }[])[];
+  plan: readonly { id: string }[];
+  doneCards: readonly { id: string }[];
+}
+
+/**
+ * What Show Bead… / a view switch must undo for bead `id` to be drawn (bw-umqu): its lane leaves `collapsed` (the same list
+ * back when it was not in it), and a closed bead needs Show done. A bead in no lane changes nothing.
+ */
+export function revealNeeds(lanes: readonly RevealLane[], id: string, collapsed: readonly string[]): { collapsed: string[]; showDone: boolean } {
+  const lane = lanes.find((l) => l.doneCards.some((c) => c.id === id) || l.plan.some((c) => c.id === id) || l.columns.some((col) => col.some((c) => c.id === id)));
+  const showDone = lane?.doneCards.some((c) => c.id === id) ?? false;
+  const list = collapsed as string[];
+  return { collapsed: lane && collapsed.includes(lane.id) ? collapsed.filter((x) => x !== lane.id) : list, showDone };
+}
+
 /** What the Collapse all / Expand all toolbar toggle does from the current state (bw-wxtv). */
 export interface CollapseAll {
   action: 'collapse' | 'expand';
