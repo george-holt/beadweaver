@@ -217,6 +217,8 @@ export interface BeadRow {
   id: string;
   /** A Start is pending: the row is in Working already and the page keeps "Starting…" on it until the launch ends (bw-gyke.1). */
   starting?: true;
+  /** The user's last action on the bead failed, and why ("Start failed: …"); the bead is under Needs you until a new attempt (bw-gyke.4). */
+  failure?: string;
   title: string;
   state: DispatchState;
   stateLabel: string;
@@ -736,6 +738,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     (i): BeadRow => ({
       id: i.id,
       ...(i.starting ? { starting: true as const } : {}),
+      ...(i.actionFailed && i.why !== undefined ? { failure: i.why } : {}),
       title: i.title,
       state: i.state,
       stateLabel: stateLabelOf(i.state, i.onHold, i.waitingReason),
@@ -874,6 +877,10 @@ function peekRef(id: string, items: ReadonlyMap<string, DispatchItem>): PeekRef 
 }
 
 function reasonOf(i: DispatchItem, rank: number | undefined): string {
+  // The user's last action on the bead failed (bw-gyke.4): say that first, whatever state the bead is otherwise in.
+  if (i.actionFailed && i.why !== undefined) {
+    return i.why;
+  }
   switch (i.state) {
     case 'ready':
       return `Eligible: #${rank} in the queue`;

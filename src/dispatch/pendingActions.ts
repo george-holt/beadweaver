@@ -71,6 +71,14 @@ export const PENDING_FROM_STATES: Record<PendingActionKind, readonly string[]> =
   sort: [],
 };
 
+const FAILED_VERB: Record<PendingActionKind, string> = { sling: 'Start', merge: 'Merge', verify: 'Verify now', retry: 'Retry', sort: 'Sort' };
+
+/** "Start failed: <reason>", the line every surface shows for a bead whose action failed (bw-gyke.4). */
+export function failureText(action: PendingActionKind, message: string): string {
+  const reason = message.trim();
+  return reason === '' ? `${FAILED_VERB[action]} failed` : `${FAILED_VERB[action]} failed: ${reason}`;
+}
+
 /** "Merging…", or "Merging… <phase>" once a phase is known. */
 export function pendingLabel(entry: PendingActionEntry): string {
   const word = `${PENDING_WORD[entry.action]}…`;
@@ -92,7 +100,8 @@ export function pendingFromJournal(events: readonly StoredEvent[]): { action: Pe
 
 export class PendingActions {
   private readonly entries = new Map<string, PendingActionEntry>();
-  private readonly failures = new Map<string, string>();
+  /** `state`: the bead-store state seen at the first refresh after the failure; a later change ends the failure. */
+  private readonly failures = new Map<string, { action: PendingActionKind; message: string; state?: string }>();
   /** Ids whose action was started by a command in this window (`start`), as opposed to restored from the journal. */
   private readonly running = new Set<string>();
   private readonly timedOutMap = new Map<string, TimedOutAction>();
@@ -148,7 +157,7 @@ export class PendingActions {
         const message = `${PENDING_WORD[entry.action]} did not finish: no report for ${Math.round(this.limits[entry.action] / 60_000)} minutes`;
         if (entry.action === 'sort') {
           // A list-wide mark has no bead to list under Needs you: it ends as the failure its own control shows.
-          this.failures.set(id, message);
+          this.failures.set(id, { action: entry.action, message });
         } else {
           this.timedOutMap.set(id, { action: entry.action, message });
         }
@@ -218,7 +227,28 @@ export class PendingActions {
   }
 
   failureFor(id: string): string | undefined {
-    return this.failures.get(id);
+    return this.failures.get(id)?.message;
+  }
+
+  /**
+   * What the last failed action on `id` was and why (bw-gyke.4): the model puts the bead under Needs you with this
+   * until a new attempt or `dismiss`, and every surface reads the same text from the model.
+   */
+  failedAction(id: string): { action: PendingActionKind; message: string; text: string } | undefined {
+    const f = this.failures.get(id);
+    return f && { action: f.action, message: f.message, text: failureText(f.action, f.message) };
+  }
+
+  /** The ids with a failed action (of any kind) still on them. */
+  failedIds(): string[] {
+    return [...this.failures.keys()].filter((id) => !id.startsWith('sort:'));
+  }
+
+  /** The user sets the failure aside without retrying: the bead goes back to where the bead store has it. */
+  dismiss(id: string): void {
+    if (this.failures.delete(id)) {
+      this.fire();
+    }
   }
 
   /** AC4/AC6: the action reported failure -- clears the pending mark right away (never waits for a model
@@ -232,7 +262,7 @@ export class PendingActions {
     }
     this.entries.delete(id);
     this.running.delete(id);
-    this.failures.set(id, message);
+    this.failures.set(id, { action: entry.action, message });
     const reason = boundReason(message);
     this.journal(id, { kind: 'result', action: entry.action, ok: false, ...(reason ? { reason } : {}) });
     this.fire();
@@ -279,10 +309,19 @@ export class PendingActions {
         changed = true;
       }
     }
-    for (const id of this.failures.keys()) {
-      if (stateOf(id) === undefined && !id.startsWith('sort:')) {
+    // A failure stays until a new attempt or a dismiss (bw-gyke.4), however many refreshes pass; it goes early only
+    // when the bead store itself moved the bead on from where the action started (or no longer lists it). A list-wide
+    // sort failure has no bead behind it and stays until its own control clears it.
+    for (const [id, f] of this.failures) {
+      if (id.startsWith('sort:')) {
+        continue;
+      }
+      const state = stateOf(id);
+      if (state === undefined || (f.state !== undefined && f.state !== state)) {
         this.failures.delete(id);
         changed = true;
+      } else if (f.state === undefined) {
+        f.state = state;
       }
     }
     for (const id of this.timedOutMap.keys()) {

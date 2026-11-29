@@ -13,7 +13,7 @@ import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { liveSessionIds } from './slots';
-import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, waitingLabelOf } from './conventions';
+import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, waitingLabelOf } from './conventions';
 import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
 import type { PendingActions } from './pendingActions';
@@ -27,7 +27,7 @@ import { sessionAskedFromDisk } from './sessionAsked';
 
 /** Labels a bead's current phase/step events (bw-ajwn.6) are worth reading for: a live session reporting its own
  * phase, or the system observing a verify/merge step -- the rest never carry either kind today. */
-const EVENT_LABELS: ReadonlySet<string> = new Set([LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING]);
+const EVENT_LABELS: ReadonlySet<string> =new Set([LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING]);
 
 /**
  * How often the store re-derives while any bead carries an `EVENT_LABELS` label (bw-ajwn.9). A phase report is a bead
@@ -102,6 +102,10 @@ export class DispatchStore {
   private pendingStarts: PendingActions | undefined;
   /** The beads the model currently shows as started only because a Start is pending. */
   private shownStarts: ReadonlySet<string> = new Set();
+  /** The beads the model shows as waiting on the user only because their Start failed (bw-gyke.4). */
+  private shownFailedStarts: ReadonlySet<string> = new Set();
+  /** Every failed action the model shows, by bead id, with the text it carries. */
+  private shownFailures: ReadonlyMap<string, string> = new Map();
   /** The beads the model currently shows as merging only because a Merge is pending (bw-gyke.8). */
   private shownMerges: ReadonlySet<string> = new Set();
   /** The beads the model currently shows as verifying only because a Verify now is pending (bw-gyke.9), and the model before that overlay. */
@@ -312,13 +316,19 @@ export class DispatchStore {
   attachPending(pending: PendingActions): void {
     this.pendingStarts = pending;
     pending.onDidChange(() => {
-      // Only a change in which beads are pending a Start, a Merge or a Verify needs a re-derive (bw-gyke.1, .8, .9).
+      // Only a change in which beads are pending a Start, a Merge or a Verify, or in the failures shown, needs a re-derive (bw-gyke.1, .8, .9, .4).
       const same = (now: readonly string[], shown: ReadonlySet<string>) => now.length === shown.size && now.every((id) => shown.has(id));
-      if (same(pending.idsOf('sling'), this.shownStarts) && same(pending.idsOf('merge'), this.shownMerges) && same(pending.idsOf('verify'), this.shownVerifies)) {
+      if (same(pending.idsOf('sling'), this.shownStarts) && same(pending.idsOf('merge'), this.shownMerges) && same(pending.idsOf('verify'), this.shownVerifies) && this.failuresUnchanged(pending)) {
         return;
       }
       this.rederive();
     });
+  }
+
+  /** Whether the failures the model shows are still the registry's (bw-gyke.4): the ids and their text, in any order. */
+  private failuresUnchanged(pending: PendingActions): boolean {
+    const ids = pending.failedIds();
+    return ids.length === this.shownFailures.size && ids.every((id) => this.shownFailures.get(id) === pending.failedAction(id)?.text);
   }
 
   /**
@@ -338,7 +348,7 @@ export class DispatchStore {
     if (this.shownMerges.has(id)) {
       return 'awaiting-merge'; // the state a Merge leaves, never the Merging the overlay derived (bw-gyke.8)
     }
-    return this.shownStarts.has(id) ? 'ready' : this.verifyFactsOf(id)?.state;
+    return this.shownStarts.has(id) || this.shownFailedStarts.has(id) ? 'ready' : this.verifyFactsOf(id)?.state;
   }
 
   /** The last read with every pending overlay: Starts look started, Verifies look verifying. `plainModel` is the model before the Verifies. */
@@ -362,12 +372,18 @@ export class DispatchStore {
     return { shown, model };
   }
 
-  /** The last read, with each pending Start's bead patched to look started (the patched ids land in `shownStarts`). */
+  /**
+   * The last read, with each pending Start's bead patched to look started (the patched ids land in `shownStarts`), and
+   * each bead whose Start failed patched to wait on the user (bw-gyke.4): the bead store still says Ready, but the
+   * failure is the user's move again, so it belongs under Needs you, with the reason, until a new attempt or a dismiss.
+   */
   private withPendingStarts(snapshot: DispatchSnapshot): DispatchSnapshot {
     const wanted = new Set(this.pendingStarts?.idsOf('sling') ?? []);
+    const failedStarts = new Set(this.pendingStarts?.failedIds() ?? []);
     const merging = new Set(this.pendingStarts?.idsOf('merge') ?? []);
     const shown = new Set<string>();
     const shownMerges = new Set<string>();
+    const shownFailed = new Set<string>();
     const issues = snapshot.issues.map((i) => {
       const labels = i.labels ?? [];
       if (i.status === 'closed') {
@@ -378,15 +394,23 @@ export class DispatchStore {
         shownMerges.add(i.id);
         return { ...i, labels: [...labels.filter((l) => l !== LABEL_NEEDS_MERGE), LABEL_MERGING] };
       }
-      if (!wanted.has(i.id) || labels.includes(LABEL_RUNNING)) {
-        return i;
+      if (wanted.has(i.id) && !labels.includes(LABEL_RUNNING)) {
+        shown.add(i.id);
+        return { ...i, labels: [...labels, LABEL_RUNNING] };
       }
-      shown.add(i.id);
-      return { ...i, labels: [...labels, LABEL_RUNNING] };
+      // A failed action on a bead the store still has with no dispatch label (a Start, or a Verify now on a Ready one) is
+      // the user's move again; a bead with a dispatch label is already in the group its own state gives it, and only
+      // carries the reason (`markStarting`).
+      if (failedStarts.has(i.id) && !wanted.has(i.id) && !labels.some(isDispatchLabel)) {
+        shownFailed.add(i.id);
+        return { ...i, labels: [...labels, LABEL_WAITING] };
+      }
+      return i;
     });
     this.shownStarts = shown;
     this.shownMerges = shownMerges;
-    return shown.size === 0 && shownMerges.size === 0 ? snapshot : { ...snapshot, issues, liveSessions: new Set([...snapshot.liveSessions, ...shown]) };
+    this.shownFailedStarts = shownFailed;
+    return shown.size === 0 && shownMerges.size === 0 && shownFailed.size === 0 ? snapshot : { ...snapshot, issues, liveSessions: new Set([...snapshot.liveSessions, ...shown]) };
   }
 
   /** Re-derives from the last read plus the pending Starts, synchronously: the answer to a click cannot wait for `bd`. */
@@ -402,11 +426,20 @@ export class DispatchStore {
   }
 
   private markStarting(model: DispatchModel): void {
+    const failures = new Map<string, string>();
     for (const i of model.items) {
       if (this.shownStarts.has(i.id)) {
         i.starting = true;
       }
+      // The reason rides on the item, so the tree, the strip's list, the panel's row and the decision screen all say it (bw-gyke.4).
+      const failed = this.pendingStarts?.failedAction(i.id);
+      if (failed) {
+        i.why = failed.text;
+        i.actionFailed = true;
+        failures.set(i.id, failed.text);
+      }
     }
+    this.shownFailures = failures;
   }
 
   /**

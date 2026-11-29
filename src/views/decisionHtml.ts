@@ -48,6 +48,8 @@ export interface DecisionData {
    * evidence root; undefined otherwise, and the path is then shown as text. Undefined: no media load at all.
    */
   mediaFor?: (rel: string) => DecisionDemoItem | undefined;
+  /** The user's last action on this bead failed, and why (bw-gyke.4): shown under the header until a new attempt or a dismiss. */
+  actionFailure?: string;
   /** What the bead is waiting on the human to decide (bw-beyk, `decisionOf`); shown first on the Stuck screen. */
   decision?: Decision;
   /** What the capacity history says a token costs in the week and the 5-hour window (bw-stxq.2); undefined with no readings kept. */
@@ -627,6 +629,7 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
       ? `<p class="muted">${esc(state.text)}</p>`
       : `${CHANGED_BANNER}
 ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undefined)}
+${state.actionFailure ? `<p class="problem" role="alert">${esc(state.actionFailure)}</p>` : ''}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
 ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists })}
 ${customerValueSection(customerValue)}

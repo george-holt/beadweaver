@@ -180,7 +180,7 @@ suite('Start is acknowledged at once on every surface (bw-gyke.1)', () => {
     await launching;
   });
 
-  test('a refused Start puts the bead back under Ready: the overlay ends with the action', async () => {
+  test('a refused Start ends the Working overlay; the bead then waits on the user with the reason (bw-gyke.4)', async () => {
     const h = await harness(ISSUES());
     const launching = h.run('beadweaver.launchBead')('bw-a');
     await sleep();
@@ -189,7 +189,9 @@ suite('Start is acknowledged at once on every surface (bw-gyke.1)', () => {
     await launching;
     await sleep();
     assert.strictEqual(h.pending.has('bw-a'), false);
-    assert.strictEqual(h.store.model!.ledger.byState.ready, 2, 'back in Ready once the action itself failed');
+    assert.strictEqual(h.store.model!.ledger.byState.ready, 1, 'not Ready: the failure is the user\'s move again');
+    assert.ok(h.store.model!.needsYou.some((e) => e.id === 'bw-a'));
+    assert.strictEqual(h.store.model!.ledger.slotsUsed, 0, 'and it holds no slot');
   });
 
   test('a bd read that began before the click does not end the pending state', async () => {

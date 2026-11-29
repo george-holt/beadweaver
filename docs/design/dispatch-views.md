@@ -1770,6 +1770,13 @@ next refresh moved it (or didn't). bw-tjvp generalizes the mechanism past sling 
   every bead and so no list of start states can say when it is done: only the run's result (`finish`) or failure
   (`fail`, whose reason stays on the row) ends it. `DispatchStore.verifyFactsOf` gives `verifyNowDecision` the bead
   as it was before the overlay. Retry moves the same way as a later child of bw-gyke lands it;
+- a failed action is a new event, not a rollback (bw-gyke.4): the bead goes under Needs you with "<Verb> failed:
+  <reason>" on every surface and stays there across refreshes until a new attempt (which clears it) or
+  `PendingActions.dismiss`, or until the bead store itself moves the bead on. A bead with no dispatch label (a
+  failed Start, or Verify now on a Ready bead) is shown as waiting on the user (`DispatchStore.withPendingStarts`);
+  one already in its own Needs-you group (Ready to merge, Session lost) keeps its state and carries the reason
+  (`DispatchItem.actionFailed`, `why`; `BeadRow.failure`; the decision screen's banner). No dismiss verb is in the
+  UI yet;
 - the mark clears only when a refresh shows the bead's state has actually left the states the action started
   it from, read from what the bead store itself shows (`DispatchStore.observedState`, not the overlay) (`PENDING_FROM_STATES`: sling leaves `ready` or `waiting` (bw-vddu), merge leaves `awaiting-merge`, verify leaves
   `session-lost`/`retrying`, retry leaves `failed`), or the action reports failure (shown in place) -- never on

@@ -208,8 +208,12 @@ export class DecisionPanel {
       const issue = await reader.show(this.id);
       const labels = issue.labels ?? [];
       const kind = labels.includes(LABEL_NEEDS_MERGE) ? 'ready' : isFailureWait(issue) ? 'failed' : undefined;
+      const actionFailure = this.pendingActions.failedAction(this.id)?.text;
       if (kind === undefined) {
-        state = { kind: 'message', text: `${this.id} is not awaiting a decision: it is neither ready to merge nor waiting on the user for a failure.` };
+        state = {
+          kind: 'message',
+          text: `${this.id} is not awaiting a decision: it is neither ready to merge nor waiting on the user for a failure.${actionFailure ? ` ${actionFailure}.` : ''}`,
+        };
       } else {
         const epic = issue.parent ? await reader.show(issue.parent).catch(() => undefined) : undefined;
         customerValue = customerValueFor(issue, epic);
@@ -221,7 +225,7 @@ export class DecisionPanel {
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
         const repoRoot = this.deps.repoRoot?.();
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, folderExists, mediaFor, decision: this.decision, ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };

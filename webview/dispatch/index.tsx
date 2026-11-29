@@ -240,6 +240,9 @@ function App() {
     return <p class="note">{message.text}</p>;
   }
   const { view } = message;
+  // A failure the host holds (bw-gyke.4) shows beside the ones this page saw itself, on every list, card and strip.
+  const hostFailures = view.beads.filter((b) => b.failure !== undefined);
+  const shownFailures: FailureMap = hostFailures.length === 0 ? failures : { ...failures, ...Object.fromEntries(hostFailures.map((b) => [b.id, b.failure!])) };
   const spotlighting = centre === 'graph';
   const spotEpic = spotlighting && view.epics.some((e) => e.id === epicSpot) ? epicSpot : undefined;
   const spotGroup = shownGroup(pinned, hover);
@@ -316,7 +319,7 @@ function App() {
           onSling={sling}
           onOpenPlanner={() => vscode.postMessage({ type: 'openPlanner' })}
           pending={pending}
-          failures={failures}
+          failures={shownFailures}
         />
       ) : (
       <>
@@ -336,7 +339,7 @@ function App() {
               peekRequest={peekRequest}
               reveal={{ request: revealRequest, handled: revealHandled, done: setRevealHandled }}
               pending={pending}
-              failures={failures}
+              failures={shownFailures}
               onAction={(id, kind) => vscode.postMessage({ type: 'cardAction', id, kind })}
               collapsed={collapsedEpics}
               onToggleCollapse={toggleEpicCollapsed}
@@ -354,7 +357,7 @@ function App() {
               onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
               onReorder={(id, to) => vscode.postMessage({ type: 'reorder', id, ...to })}
               pending={pending}
-              failures={failures}
+              failures={shownFailures}
             />
             </>
           ) : centre === 'dependencies' ? (

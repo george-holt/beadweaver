@@ -846,6 +846,8 @@ export interface DispatchItem {
   id: string;
   /** Set by the store, never by `deriveDispatch`: a Start is pending, so this item is in Working (`in-session`) ahead of the bead store (bw-gyke.1). */
   starting?: true;
+  /** Set by the store, never by `deriveDispatch`: the user's last action on this bead failed; `why` says what and why (bw-gyke.4). */
+  actionFailed?: true;
   title: string;
   issueType: string;
   /** The bead's own priority (0 most urgent). */
