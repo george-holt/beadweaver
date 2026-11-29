@@ -146,15 +146,90 @@ export const localMainScenarios: LocalMainScenario[] = [
     },
   },
   {
-    title: 'Update main over this port: a checkout with changes is refused, the paths named, nothing moved',
+    title: 'Update main over this port: a checkout with changes the land would overwrite is refused, the paths named, nothing moved',
     run: async (w) => {
       const before = w.localMainSha();
-      await land(w, 'bw-a', 'a.txt');
+      await land(w, 'bw-a', 'root', 'theirs');
       w.dirtyMainCheckout('root', 'mine');
       const r = await updateMain(w.mainGit, 'main');
       assert.strictEqual(r.kind, 'refused-dirty');
       assert.deepStrictEqual(r.kind === 'refused-dirty' ? r.paths : [], ['root']);
       assert.strictEqual(w.localMainSha(), before);
+    },
+  },
+  {
+    title: 'Update main over this port: changed and untracked files the land does not touch do not stop it, and stay as they were (bw-dpkj AC1)',
+    run: async (w) => {
+      const landed = await land(w, 'bw-a', 'a.txt');
+      w.dirtyMainCheckout('root', 'mine');
+      w.makeStray('notes.md');
+      assert.deepStrictEqual(await readLocalMainBehind(w.mainGit), { behind: 1, checkout: (await w.mainGit.checkout())?.path, dirtyPaths: [] }, 'nothing blocks');
+      assert.deepStrictEqual((await updateMain(w.mainGit, 'main')).kind, 'updated');
+      assert.strictEqual(w.localMainSha(), landed);
+      assert.strictEqual(w.checkoutFile('root'), 'mine');
+      assert.strictEqual(w.strayExists('notes.md'), true);
+    },
+  },
+  {
+    title: 'Update main over this port: a changed file the land also changes is refused, named alone, with the other changes left out of it (bw-dpkj AC1)',
+    run: async (w) => {
+      const before = w.localMainSha();
+      await land(w, 'bw-r', 'root', 'theirs');
+      w.dirtyMainCheckout('root', 'mine');
+      w.makeStray('notes.md');
+      const r = await updateMain(w.mainGit, 'main');
+      assert.strictEqual(r.kind, 'refused-dirty');
+      assert.deepStrictEqual(r.kind === 'refused-dirty' ? r.paths : [], ['root']);
+      assert.strictEqual(w.localMainSha(), before);
+      assert.strictEqual(w.checkoutFile('root'), 'mine');
+    },
+  },
+  {
+    title: 'Update main over this port: an untracked file the land adds with other content is refused and kept (bw-dpkj AC1)',
+    run: async (w) => {
+      const before = w.localMainSha();
+      await land(w, 'bw-a', 'a.txt', 'theirs');
+      w.makeStray('a.txt', 'mine');
+      const r = await updateMain(w.mainGit, 'main');
+      assert.deepStrictEqual(r.kind === 'refused-dirty' ? r.paths : r, ['a.txt']);
+      assert.strictEqual(w.localMainSha(), before);
+      assert.strictEqual(w.checkoutFile('a.txt'), 'mine');
+    },
+  },
+  {
+    title: 'Update main over this port: a changed file byte-identical to the incoming version does not stop it (bw-dpkj AC2)',
+    run: async (w) => {
+      const landed = await land(w, 'bw-r', 'root', 'theirs');
+      w.dirtyMainCheckout('root', 'theirs');
+      assert.deepStrictEqual((await readLocalMainBehind(w.mainGit))?.dirtyPaths, []);
+      assert.deepStrictEqual((await updateMain(w.mainGit, 'main')).kind, 'updated');
+      assert.strictEqual(w.localMainSha(), landed);
+      assert.strictEqual(w.checkoutFile('root'), 'theirs');
+    },
+  },
+  {
+    title: 'Update main over this port: an untracked file byte-identical to one the land adds does not stop it (bw-dpkj AC2)',
+    run: async (w) => {
+      const landed = await land(w, 'bw-a', 'a.txt', 'theirs');
+      w.makeStray('a.txt', 'theirs');
+      assert.deepStrictEqual((await updateMain(w.mainGit, 'main')).kind, 'updated');
+      assert.strictEqual(w.localMainSha(), landed);
+      assert.strictEqual(w.checkoutFile('a.txt'), 'theirs');
+    },
+  },
+  {
+    title: 'Update main over this port: identical copies are no excuse for overwriting a different one landed beside them (bw-dpkj AC1, AC2)',
+    run: async (w) => {
+      const before = w.localMainSha();
+      const { branch } = w.makeBead('bw-two', 'a.txt', 'theirs');
+      w.commitBranch(branch, 'b.txt', 'theirs-b');
+      assert.ok((await w.git.land(branch, 'Two files')).ok);
+      w.makeStray('a.txt', 'theirs');
+      w.makeStray('b.txt', 'mine');
+      const r = await updateMain(w.mainGit, 'main');
+      assert.deepStrictEqual(r.kind === 'refused-dirty' ? r.paths : r, ['b.txt']);
+      assert.strictEqual(w.localMainSha(), before);
+      assert.strictEqual(w.checkoutFile('b.txt'), 'mine');
     },
   },
   {

@@ -67,8 +67,8 @@ export interface ContractWorld {
   checkOutInMain(branch: string): void;
   /** The human switches the main checkout back to `main`. */
   checkOutMainBranch(): void;
-  /** An untracked file in the main checkout; `strayExists` reads it back. */
-  makeStray(file: string): void;
+  /** An untracked file in the main checkout (with `content`, bw-dpkj); `strayExists` reads it back. */
+  makeStray(file: string, content?: string): void;
   strayExists(file: string): boolean;
   /** From now on origin refuses pushes to main. */
   rejectPushesToMain(): void;

@@ -208,7 +208,7 @@ export function realWorld(): LocalMainContractWorld {
     },
     checkOutInMain: (branch) => void git(repo, 'checkout', '-q', branch),
     checkOutMainBranch: () => void git(repo, 'checkout', '-q', 'main'),
-    makeStray: (file) => fs.writeFileSync(path.join(repo, file), 'untracked in the main checkout'),
+    makeStray: (file, content = 'untracked in the main checkout') => fs.writeFileSync(path.join(repo, file), content),
     strayExists: (file) => fs.existsSync(path.join(repo, file)),
     rejectPushesToMain() {
       const hook = path.join(origin, 'hooks', 'pre-receive');

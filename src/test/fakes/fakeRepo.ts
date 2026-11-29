@@ -70,7 +70,8 @@ export class FakeRepo implements LocalMainContractWorld {
   private readonly remoteBranches = new Map<string, string>();
   private readonly worktrees = new Map<string, Worktree>();
   private readonly folders = new Set<string>();
-  private readonly strays = new Set<string>();
+  /** Untracked files in the main checkout, with their content (bw-dpkj). */
+  private readonly strays = new Map<string, string>();
   /** The branch the main checkout has checked out (bw-axzc.3), and the path the real adapter's message would name. */
   private mainCheckoutBranch = 'main';
   private readonly mainCheckoutPath = '/fake/main-checkout';
@@ -102,7 +103,28 @@ export class FakeRepo implements LocalMainContractWorld {
     },
     isAncestor: async (ancestor, of) => this.ancestors(of).has(ancestor),
     checkout: async () =>
-      this.mainCheckoutBranch === 'main' ? { path: this.mainCheckoutPath, dirtyPaths: [...this.dirtyCheckout.keys(), ...this.strays].sort() } : undefined,
+      this.mainCheckoutBranch === 'main' ? { path: this.mainCheckoutPath, dirtyPaths: [...this.dirtyCheckout.keys(), ...this.strays.keys()].sort() } : undefined,
+    classifyDirty: async (_path, dirtyPaths, to) => {
+      const from = this.files(this.localMain);
+      const next = this.files(to);
+      const blocking: string[] = [];
+      const identical: string[] = [];
+      for (const f of dirtyPaths) {
+        const here = this.dirtyCheckout.get(f) ?? this.strays.get(f);
+        const incoming = this.dirtyCheckout.has(f) ? from.get(f) !== next.get(f) : next.has(f);
+        if (incoming) {
+          (next.has(f) && here === next.get(f) ? identical : blocking).push(f);
+        }
+      }
+      return { blocking, identical };
+    },
+    discardIdentical: async (_path, paths) => {
+      for (const f of paths) {
+        this.dirtyCheckout.delete(f);
+        this.strays.delete(f);
+      }
+      return { ok: true };
+    },
     fastForwardCheckout: async (_path, to) => {
       if (this.mainCheckoutBranch !== 'main') {
         return { ok: false, reason: 'fast-forward of main failed: main is not checked out' };
@@ -110,7 +132,7 @@ export class FakeRepo implements LocalMainContractWorld {
       // git refuses to overwrite a changed tracked file, or an untracked file the new commit carries
       const from = this.files(this.localMain);
       const next = this.files(to);
-      const clash = [...this.dirtyCheckout.keys()].filter((f) => from.get(f) !== next.get(f)).concat([...this.strays].filter((f) => next.has(f)));
+      const clash = [...this.dirtyCheckout.keys()].filter((f) => from.get(f) !== next.get(f)).concat([...this.strays.keys()].filter((f) => next.has(f)));
       if (clash.length > 0) {
         return { ok: false, reason: `fast-forward of main failed: your local changes to ${clash.join(', ')} would be overwritten` };
       }
@@ -600,7 +622,7 @@ export class FakeRepo implements LocalMainContractWorld {
   branchTip = (branch: string): string => this.branches.get(branch) ?? '';
   mainFile = (file: string): string | undefined => this.files(this.ref).get(file);
   checkoutFile = (file: string): string | undefined =>
-    this.dirtyCheckout.get(file) ?? this.files(this.localMain).get(file) ?? (this.strays.has(file) ? 'untracked in the main checkout' : undefined);
+    this.dirtyCheckout.get(file) ?? this.files(this.localMain).get(file) ?? this.strays.get(file);
   localBranchExists = (branch: string): boolean => this.branches.has(branch);
   remoteBranchExists = (branch: string): boolean => this.remoteBranches.has(branch);
   folderExists = (dir: string): boolean => this.folders.has(dir);
@@ -618,7 +640,7 @@ export class FakeRepo implements LocalMainContractWorld {
   };
   checkOutInMain = (branch: string): void => void (this.mainCheckoutBranch = branch);
   checkOutMainBranch = (): void => void (this.mainCheckoutBranch = 'main');
-  makeStray = (file: string): void => void this.strays.add(file);
+  makeStray = (file: string, content = 'untracked in the main checkout'): void => void this.strays.set(file, content);
   strayExists = (file: string): boolean => this.strays.has(file);
   /** Pretends a verify run already left logs for `id` (bw-fgum), so a test can assert `removeVerifyLogs` clears them. */
   makeVerifyLog = (id: string): void => void this.verifyLogs.add(id);

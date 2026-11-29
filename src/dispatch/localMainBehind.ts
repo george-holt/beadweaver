@@ -16,13 +16,22 @@ export interface LocalMainBehind {
   behind: number;
   /** Where `main` is checked out, when it is; Update main fast-forwards through that checkout. */
   checkout?: string;
-  /** Dirty paths in that checkout: what makes Update main refuse. Empty when `main` is not checked out or is clean. */
+  /**
+   * Changed paths in that checkout that Update main would overwrite (bw-dpkj): what makes it refuse. Changes to files the
+   * landed commits do not touch, and copies identical to the landed version, are not here. Empty when `main` is not
+   * checked out or nothing is in the way.
+   */
   dirtyPaths: string[];
   /** Set (with `behind` 0) when git failed reading this (bw-yqxu): the state is unknown, not level. */
   error?: string;
 }
 
 const lines = (s: string): string[] => s.split('\n').filter((l) => l !== '');
+
+/** Which of the checkout's changes the move to `to` would overwrite, and which are copies of what it brings (bw-dpkj). */
+async function classifyCheckout(git: LocalMainGit, checkout: MainCheckout, to: string): Promise<{ blocking: string[]; identical: string[] }> {
+  return checkout.dirtyPaths.length === 0 ? { blocking: [], identical: [] } : git.classifyDirty(checkout.path, checkout.dirtyPaths, to);
+}
 
 /** A step that either happened or says why not. */
 export type Step = { ok: true } | { ok: false; reason: string };
@@ -45,6 +54,15 @@ export interface LocalMainGit {
   isAncestor(ancestor: string, of: string): Promise<boolean>;
   /** The working tree `main` is checked out in and its changes, undefined when no worktree has it checked out. */
   checkout(): Promise<MainCheckout | undefined>;
+  /**
+   * Which of the checkout's changed paths the move to `to` bears on (bw-dpkj): `blocking` ones are touched by the incoming
+   * commits and differ from the incoming version, so the move would overwrite them; `identical` ones are touched but
+   * byte-identical to the incoming version (a kit install got there first), so nothing is lost by replacing them. A path
+   * the incoming commits do not touch is in neither list.
+   */
+  classifyDirty(checkoutPath: string, dirtyPaths: string[], to: string): Promise<{ blocking: string[]; identical: string[] }>;
+  /** Puts the `identical` paths back to what `main` has (tracked) or removes them (untracked), so the fast-forward can write them. */
+  discardIdentical(checkoutPath: string, paths: string[]): Promise<Step>;
   /** Fast-forwards the checked-out `main` to `to` through its working tree; refused, changing nothing, when that would overwrite changes. */
   fastForwardCheckout(checkoutPath: string, to: string): Promise<Step>;
   /** Moves local `main` to `to` only if it is still at `expectedOld` (compare-and-swap); for a `main` nothing has checked out. */
@@ -87,6 +105,31 @@ export function gitLocalMainGit(run: GitRunner, repo: string, mainRef: string): 
       }
       return { path: checkoutPath, dirtyPaths: parseDirtyPaths(status.stdout) };
     },
+    async classifyDirty(checkoutPath, dirtyPaths, to) {
+      const diff = await run(checkoutPath, ['diff', '--name-only', '-z', `refs/heads/${mainRef}`, to]);
+      if (diff.code !== 0) {
+        throw new Error(`git diff failed in ${checkoutPath}: ${diff.stderr || `exit ${diff.code}`}`);
+      }
+      const incoming = new Set(diff.stdout.split('\0').filter((p) => p !== ''));
+      const blocking: string[] = [];
+      const identical: string[] = [];
+      for (const p of dirtyPaths.filter((d) => incoming.has(d))) {
+        const theirs = await run(checkoutPath, ['rev-parse', '--verify', '--quiet', `${to}:${p}`]);
+        const mine = await run(checkoutPath, ['hash-object', '--', p]); // through the same filters git applies on checkin
+        (theirs.code === 0 && mine.code === 0 && theirs.stdout === mine.stdout ? identical : blocking).push(p);
+      }
+      return { blocking, identical };
+    },
+    async discardIdentical(checkoutPath, paths) {
+      for (const p of paths) {
+        const tracked = (await run(checkoutPath, ['ls-files', '--error-unmatch', '--', p])).code === 0;
+        const r = await run(checkoutPath, tracked ? ['checkout', 'HEAD', '--', p] : ['clean', '-f', '--', p]);
+        if (r.code !== 0) {
+          return { ok: false, reason: `could not discard ${p}, which is identical to what landed: ${r.stderr || `exit ${r.code}`}` };
+        }
+      }
+      return { ok: true };
+    },
     async fastForwardCheckout(checkoutPath, to) {
       const r = await run(checkoutPath, ['merge', '--ff-only', to]);
       return r.code === 0 ? { ok: true } : { ok: false, reason: `fast-forward of ${mainRef} failed: ${r.stderr || r.stdout || `exit ${r.code}`}` };
@@ -112,7 +155,9 @@ export async function readLocalMainBehind(git: LocalMainGit, log?: (message: str
       return undefined;
     }
     const checkout = await git.checkout();
-    return { behind, ...(checkout ? { checkout: checkout.path } : {}), dirtyPaths: checkout?.dirtyPaths ?? [] };
+    const landed = await git.landedTip();
+    const blocking = checkout && landed ? (await classifyCheckout(git, checkout, landed)).blocking : [];
+    return { behind, ...(checkout ? { checkout: checkout.path } : {}), dirtyPaths: blocking };
   } catch (e) {
     // bw-yqxu: a git failure is not "level": it is logged and carried as `error` so the status bar can say it could not tell.
     const error = e instanceof Error ? e.message : String(e);
@@ -149,7 +194,7 @@ export type UpdateMain =
   | { kind: 'level' }
   /** `main` was fast-forwarded `from` -> `to`; `via` says how (the checkout, or the ref alone when nothing has it checked out). */
   | { kind: 'updated'; from: string; to: string; via: 'merge' | 'update-ref' }
-  /** `main` is checked out with changes: it is left exactly as it was, and the dirty paths are named. */
+  /** `main` is checked out with changes the update would overwrite: it is left exactly as it was, and those paths are named. */
   | { kind: 'refused-dirty'; paths: string[]; checkout: string }
   /** `main` has commits the ref lacks, so it cannot be fast-forwarded. */
   | { kind: 'diverged'; main: string; landed: string }
@@ -181,8 +226,15 @@ export async function updateMain(git: LocalMainGit, mainRef: string): Promise<Up
     const moved = await git.moveMain(landed, main);
     return moved.ok ? { kind: 'updated', from: main, to: landed, via: 'update-ref' } : { kind: 'failed', reason: moved.reason };
   }
-  if (checkout.dirtyPaths.length > 0) {
-    return { kind: 'refused-dirty', paths: checkout.dirtyPaths, checkout: checkout.path };
+  const { blocking, identical } = await classifyCheckout(git, checkout, landed);
+  if (blocking.length > 0) {
+    return { kind: 'refused-dirty', paths: blocking, checkout: checkout.path };
+  }
+  if (identical.length > 0) {
+    const discarded = await git.discardIdentical(checkout.path, identical);
+    if (!discarded.ok) {
+      return { kind: 'failed', reason: discarded.reason };
+    }
   }
   const moved = await git.fastForwardCheckout(checkout.path, landed);
   return moved.ok ? { kind: 'updated', from: main, to: landed, via: 'merge' } : { kind: 'failed', reason: moved.reason };

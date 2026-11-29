@@ -195,13 +195,18 @@ bw-bzhd retired it. Commits that belong to no bead take a bead and the queue lik
 
 The cockpit shows, from local data only, "your `main` is N commits behind what has landed" with two actions:
 
-- *Update main*: enabled only when `main` is checked out in a clean working tree (or not checked out at all);
-  it fast-forwards `main` to the ref. Refused otherwise, with the dirty paths named. This is today's best-effort
-  fast-forward, moved from the land path to a verb the user presses.
+- *Update main*: fast-forwards `main` to the ref. Refused only when `main` is checked out with a changed or untracked
+  file that the incoming commits also touch and whose content differs from the incoming version; those paths are
+  named. A change to a file the incoming commits do not touch never blocks it and is left as it was. A changed or
+  untracked file that is byte-identical to the incoming version (a kit install writes the landed `.claude/kit` files
+  into the checkout before `main` catches up) is discarded and rewritten by the fast-forward, which loses nothing
+  (bw-dpkj). This is today's best-effort fast-forward, moved from the land path to a verb the user presses.
+  *Why not refuse on any change:* the old rule (bw-ktag) refused whenever `git status` listed anything, which
+  stranded `main` behind over work in progress the update never touched; git itself only refuses to overwrite.
 - Otherwise: the ordinary advice, "`git pull`" when origin carries it, which it does after every accepted push.
 
 After each land, if `main` is behind the ref, a one-time notification (bw-yqxu) names the commit count and the
-dirty files that would make Update main refuse, with an *Update main* button. When git fails reading how far
+changed files that would make Update main refuse (those it would overwrite), with an *Update main* button. When git fails reading how far
 `main` is behind, the failure is logged to the output channel and the status bar shows a warning segment
 ("main unread"), never silence.
 
