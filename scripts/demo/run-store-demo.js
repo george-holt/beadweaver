@@ -25,6 +25,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
 const { BD } = require('../seed-bw-demo');
 const store = require('../metrics/store.js');
@@ -184,7 +185,7 @@ async function main() {
 
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, 'screenshots'), { recursive: true });
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-store-demo-'));
+  const scratch = tempWorkspace('bw-store-demo-');
 
   const run = await createDemoRun({ demo: args.demo, keep: args.keep, label: 'demo:store' });
   let failed = null;
@@ -277,7 +278,7 @@ async function main() {
     failed = err;
   } finally {
     run.cleanup();
-    fs.rmSync(scratch, { recursive: true, force: true });
+    removeTempWorkspace(scratch);
   }
   if (failed) throw failed;
   console.log(`Store demo written to ${path.relative(ROOT, out)}`);
