@@ -1,0 +1,114 @@
+[
+  {
+    "scene": "start",
+    "step": "at the click",
+    "msAfterClick": 1937,
+    "sidebar": "demo-start Add hello | Starting… · session live",
+    "statusBar": "7 need the user",
+    "panel": "demo-start · Running Add hello Working steps unknown"
+  },
+  {
+    "scene": "start",
+    "step": "after",
+    "msAfterClick": 57281,
+    "sidebar": "demo-start Add hello | Ready to merge · P0",
+    "statusBar": "8 need the user",
+    "panel": "demo-start · Ready to merge 0m Add hello Add hello: a scripted bead for the bw-gyke.7 demo. Touches new files only. ✓ Verify passed · 0m ago"
+  },
+  {
+    "scene": "merge",
+    "step": "before",
+    "msAfterClick": 1709,
+    "sidebar": "demo-merge Add goodbye | Ready to merge · P0",
+    "statusBar": "8 need the user",
+    "panel": "demo-merge · Ready to merge 2m Add goodbye Add goodbye: a scripted bead for the bw-gyke.7 demo. Touches new files only. ✓ Verify passed · 2m ago"
+  },
+  {
+    "scene": "merge",
+    "step": "at the click",
+    "msAfterClick": 2166,
+    "sidebar": "demo-merge Add goodbye | Merging…",
+    "statusBar": "7 need the user",
+    "panel": "demo-merge · Running Add goodbye Merging steps unknown"
+  },
+  {
+    "scene": "merge",
+    "step": "after",
+    "msAfterClick": 23029,
+    "sidebar": "demo-merge Add goodbye | Merging…",
+    "statusBar": "7 need the user",
+    "panel": "demo-merge · Running Add goodbye Merging steps unknown"
+  },
+  {
+    "scene": "verify",
+    "step": "at the click",
+    "msAfterClick": 1953,
+    "sidebar": "demo-verify Add welcome | Verifying… · session ended",
+    "statusBar": "6 need the user · \n 1 behind main",
+    "panel": "demo-verify · Running Add welcome Verifying · starting steps unknown"
+  },
+  {
+    "scene": "verify",
+    "step": "after",
+    "msAfterClick": 22577,
+    "sidebar": "demo-verify Add welcome | Verifying… · session ended",
+    "statusBar": "6 need the user · \n 1 behind main",
+    "panel": "demo-verify · Running Add welcome Verifying steps unknown"
+  },
+  {
+    "scene": "close",
+    "step": "backed out",
+    "msAfterClick": 3714,
+    "sidebar": "demo-close Add farewell | Ready to merge · P0",
+    "statusBar": "7 need the user · \n 1 behind main",
+    "panel": "demo-close · Ready to merge 2m Add farewell Add farewell: a scripted bead for the bw-gyke.7 demo. Touches new files only. ✓ Verify passed · 2m ago"
+  },
+  {
+    "scene": "close",
+    "step": "at the confirm",
+    "msAfterClick": 3393,
+    "sidebar": "demo-close Add farewell | Closing…",
+    "statusBar": "6 need the user · \n 1 behind main",
+    "panel": "demo-close · Done Add farewell now"
+  },
+  {
+    "scene": "close",
+    "step": "after",
+    "msAfterClick": 18183,
+    "sidebar": "demo-close Add farewell | Closing…",
+    "statusBar": "6 need the user · \n 1 behind main",
+    "panel": "demo-close · Done Add farewell now"
+  },
+  {
+    "scene": "failed start",
+    "step": "at the click",
+    "msAfterClick": 4538,
+    "sidebar": "(no row for demo-fail)",
+    "statusBar": "6 need the user · \n 1 behind main",
+    "panel": "demo-fail · Running Add salute Working steps unknown"
+  },
+  {
+    "scene": "failed start",
+    "step": "after",
+    "msAfterClick": 18649,
+    "sidebar": "(no row for demo-fail)",
+    "statusBar": "7 need the user · \n 1 behind main",
+    "panel": "demo-fail · Waiting on the user · Checks failed 4m Add salute Add salute: a scripted bead for the bw-gyke.7 demo. Touches new files only. Agent is asking"
+  },
+  {
+    "scene": "reload",
+    "step": "after reload",
+    "msAfterClick": 32775,
+    "sidebar": "demo-reload Add greeting | Starting… · session live",
+    "statusBar": "6 need the user · \n 1 behind main",
+    "panel": "demo-reload · Running Add greeting Working steps unknown"
+  },
+  {
+    "scene": "reload",
+    "step": "after",
+    "msAfterClick": 130463,
+    "sidebar": "demo-reload Add greeting | Starting… · session live",
+    "statusBar": "6 need the user · \n 1 behind main",
+    "panel": "demo-reload · Running Add greeting Working steps unknown"
+  }
+]

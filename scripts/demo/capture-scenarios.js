@@ -28,6 +28,16 @@ const SCENARIOS = {
     prepare: ['compile:demo'],
     scratchHome: true,
   },
+  // bw-gyke.7: every action is acknowledged at once. `slowBd` puts a `bd` that is slow to write first on PATH (slow-bd.js), switched on
+  // by the script per click through the flag file it names in BW_SLOW_BD_FLAG; `captureSettings` hands sessions off at once and
+  // replaces the verify check with one that passes, so Merge and Verify now have a real bead to act on.
+  'actions-acknowledged': {
+    script: 'out/demo/capture-bw-gyke-7.js',
+    out: 'docs/demos/bw-gyke.7',
+    prepare: ['compile:demo'],
+    slowBd: true,
+    captureSettings: { linger: 0, verifyCommands: ['node -e "process.exit(0)"'] },
+  },
   // bw-uvke.16: the epic's demo. Dispatches three scripted beads through the extension host (not extest), so it has its own
   // runner; that runner makes its own scratch BEADWEAVER_HOME and writes docs/demos/bw-uvke/ (README.md, screenshots/, recording.mp4).
   'gates-demo': {

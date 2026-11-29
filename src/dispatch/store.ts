@@ -109,6 +109,8 @@ export class DispatchStore {
   private shownFailures: ReadonlyMap<string, string> = new Map();
   /** The beads the model currently shows as merging only because a Merge is pending (bw-gyke.8). */
   private shownMerges: ReadonlySet<string> = new Set();
+  /** The beads the model currently shows as closed only because a Close is pending (bw-gyke.7). */
+  private shownCloses: ReadonlySet<string> = new Set();
   /** The beads the model currently shows as verifying only because a Verify now is pending (bw-gyke.9), and the model before that overlay. */
   private shownVerifies: ReadonlySet<string> = new Set();
   private plainModel: DispatchModel | undefined;
@@ -319,7 +321,7 @@ export class DispatchStore {
     pending.onDidChange(() => {
       // Only a change in which beads are pending a Start, a Merge or a Verify, or in the failures shown, needs a re-derive (bw-gyke.1, .8, .9, .4).
       const same = (now: readonly string[], shown: ReadonlySet<string>) => now.length === shown.size && now.every((id) => shown.has(id));
-      if (same(pending.idsOf('sling'), this.shownStarts) && same(pending.idsOf('merge'), this.shownMerges) && same(pending.idsOf('verify'), this.shownVerifies) && this.failuresUnchanged(pending)) {
+      if (same(pending.idsOf('sling'), this.shownStarts) && same(pending.idsOf('merge'), this.shownMerges) && same(pending.idsOf('verify'), this.shownVerifies) && same(pending.idsOf('close'), this.shownCloses) && this.failuresUnchanged(pending)) {
         return;
       }
       this.rederive();
@@ -349,6 +351,11 @@ export class DispatchStore {
     if (action === 'release') {
       // A hold is an overlay on the bead's state (bw-gyke.10): Release hold is pending until the bead stops carrying it.
       return this.model?.items.find((i) => i.id === id)?.onHold ? HELD_STATE : undefined;
+    }
+    if (action === 'close') {
+      // The store's own read, before the Closed overlay (bw-gyke.7): a pending Close is open until the store says it is closed.
+      const issue = this.baseSnapshot?.issues.find((i) => i.id === id);
+      return issue && issue.status !== 'closed' ? 'ready' : undefined;
     }
     if (this.shownMerges.has(id)) {
       return 'awaiting-merge'; // the state a Merge leaves, never the Merging the overlay derived (bw-gyke.8)
@@ -389,10 +396,17 @@ export class DispatchStore {
     const shown = new Set<string>();
     const shownMerges = new Set<string>();
     const shownFailed = new Set<string>();
+    const closing = new Set(this.pendingStarts?.idsOf('close') ?? []);
+    const shownCloses = new Set<string>();
     const issues = snapshot.issues.map((i) => {
       const labels = i.labels ?? [];
       if (i.status === 'closed') {
         return i;
+      }
+      // A pending Close: the bead leaves its group for Done at once, on every view and in every count, as the write will (bw-gyke.7).
+      if (closing.has(i.id)) {
+        shownCloses.add(i.id);
+        return { ...i, status: 'closed' as const, closedAt: new Date(this.now()).toISOString(), labels: labels.filter((l) => !isDispatchLabel(l)) };
       }
       // A pending Merge: the bead leaves Ready to merge for Merging, as the merge queue's own first write will (bw-gyke.8).
       if (merging.has(i.id) && labels.includes(LABEL_NEEDS_MERGE)) {
@@ -415,7 +429,8 @@ export class DispatchStore {
     this.shownStarts = shown;
     this.shownMerges = shownMerges;
     this.shownFailedStarts = shownFailed;
-    return shown.size === 0 && shownMerges.size === 0 && shownFailed.size === 0 ? snapshot : { ...snapshot, issues, liveSessions: new Set([...snapshot.liveSessions, ...shown]) };
+    this.shownCloses = shownCloses;
+    return shown.size === 0 && shownMerges.size === 0 && shownFailed.size === 0 && shownCloses.size === 0 ? snapshot : { ...snapshot, issues, liveSessions: new Set([...snapshot.liveSessions, ...shown]) };
   }
 
   /** Re-derives from the last read plus the pending Starts, synchronously: the answer to a click cannot wait for `bd`. */

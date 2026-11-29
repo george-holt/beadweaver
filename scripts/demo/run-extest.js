@@ -25,6 +25,7 @@ const { appendRun } = require('../test-log.js');
 const { settle } = require('../quarantine.js');
 const { takeSlot } = require('../take-slot.js');
 const { takeScenario } = require('./capture-scenarios.js');
+const { installSlowBd } = require('./slow-bd.js');
 const { tempWorkspace } = require('../temp-workspace.js');
 const { resolveVscodeTestCache } = require('../vscode-test-cache.js');
 const { templateUsable, saveChromedriver, assembleFromCache, withOffline } = require('./extest-template.js');
@@ -166,6 +167,7 @@ function main() {
   };
   const label = take('--label');
   let script = take('--script');
+  let captureOpts; // a scenario's own capture settings (bw-gyke.7)
   // bw-mjzh.11: `npm run demo:capture -- main-authority` swaps in another capture script, its output folder and its builds.
   const picked = takeScenario(argv);
   if (picked.scenario?.runner) {
@@ -182,6 +184,14 @@ function main() {
     script = picked.scenario.script;
     // bw-uvke.5: a scenario that seeds settings gets a scratch BEADWEAVER_HOME, never the real ~/.beadweaver (removed at exit).
     if (picked.scenario.scratchHome) process.env.BEADWEAVER_HOME = tempWorkspace('bw-gates-demo-');
+    // bw-gyke.7: a `bd` that is slow to write, first on PATH for the extension host and the script alike; the script switches it on per click.
+    if (picked.scenario.slowBd) {
+      const shim = installSlowBd(path.join(tempWorkspace('bw-slow-bd-'), 'bin'));
+      process.env.PATH = `${shim}${path.delimiter}${process.env.PATH}`;
+      process.env.BW_REAL_BD = require('../seed-bw-demo.js').BD;
+      process.env.BW_SLOW_BD_FLAG = path.join(path.dirname(shim), 'slow-flag');
+    }
+    if (picked.scenario.captureSettings) captureOpts = picked.scenario.captureSettings;
     for (const step of picked.scenario.prepare) {
       const r = spawnSync(`npm run ${step}`, { stdio: 'inherit', shell: true, cwd: ROOT });
       if (r.status !== 0) throw new Error(`npm run ${step} failed (${r.status}) preparing the ${picked.scenario.name} scenario`);
@@ -200,10 +210,10 @@ function main() {
   const args = parseRunArgs(argv);
 
   // bw-unfy.10: a slot before the workspace and VS Code are built (every demo:capture*, the e2e shadow tier); released at exit.
-  return takeSlot({ cwd: ROOT }).then(() => start(args, { label, script, settings, scenario, stage, capture }));
+  return takeSlot({ cwd: ROOT }).then(() => start(args, { label, script, settings, scenario, stage, capture, captureOpts }));
 }
 
-function start(args, { label, script, settings, scenario, stage, capture }) {
+function start(args, { label, script, settings, scenario, stage, capture, captureOpts }) {
   const started = Date.now();
   return createDemoRun({ demo: args.demo, keep: args.keep, scenario, label }).then((run) => {
     let outcome;
@@ -219,7 +229,7 @@ function start(args, { label, script, settings, scenario, stage, capture }) {
         const logDir = path.join(path.dirname(run.storage), 'session-logs');
         fs.mkdirSync(logDir, { recursive: true });
         settings = path.join(path.dirname(run.storage), 'capture-settings.json');
-        fs.writeFileSync(settings, JSON.stringify(require('./capture-settings.js').buildCaptureSettings(ROOT, logDir), null, 2));
+        fs.writeFileSync(settings, JSON.stringify(require('./capture-settings.js').buildCaptureSettings(ROOT, logDir, captureOpts), null, 2));
       }
       console.log(`${label}: workspace ${run.demo}, storage ${run.storage}`);
       outcome = classifyExtest(label, runExtest([

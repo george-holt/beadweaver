@@ -316,6 +316,22 @@ export class PendingActions {
     }
   }
 
+  /**
+   * The user did not go ahead (bw-gyke.7): a mark started at the click, before the command knew whether it would have to ask
+   * first, is dropped without a failure. The journal closes the request so a reload does not bring it back. A no-op for an id
+   * that is not pending.
+   */
+  cancel(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) {
+      return;
+    }
+    this.entries.delete(id);
+    this.running.delete(id);
+    this.journal(id, { kind: 'result', action: entry.action, ok: false, reason: 'not confirmed' });
+    this.fire();
+  }
+
   /** AC4/AC6: the action reported failure -- clears the pending mark right away (never waits for a model
    * refresh, since nothing changed) and records the reason for the row to show inline, alongside the
    * existing toast. A no-op for an id that was not pending (defence in depth: a stray call after the mark was

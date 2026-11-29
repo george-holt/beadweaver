@@ -317,11 +317,13 @@ function landedWindowLabel(windowMs: number): string {
 }
 
 /** One closed bead in the Landed node: close time, and how many beads it unblocked. */
-function landedBeadNode(l: LandedBead): BeadNode {
+function landedBeadNode(l: LandedBead, pending?: PendingView): BeadNode {
+  // A pending Close shows its bead in Done at once (bw-gyke.7), still saying "Closing…" until the store has it closed.
+  const entry = pending?.get(l.id);
   return {
     id: l.id,
     label: `${l.id} ${l.title}`,
-    description: `Closed ${l.age} · unblocked ${l.unblocked.length}`,
+    description: entry ? pendingLabel(entry) : `Closed ${l.age} · unblocked ${l.unblocked.length}`,
     tooltip: `${l.id}: ${l.title}\nClosed ${l.age}${l.unblocked.length > 0 ? `\nUnblocked ${l.unblocked.join(', ')}` : ''}`,
     contextValue: 'bead.landed',
     icon: 'check',
@@ -333,7 +335,7 @@ function landedBeadNode(l: LandedBead): BeadNode {
  * bw-vkgh.2): last in order, undefined when the landed model is empty -- `dispatchTrees.ts` shows 'Done (0)'
  * in its place (bw-nzzt.6), since a closed bead is never a `DispatchItem`.
  */
-export function landedNode(model: DispatchModel): LandedNode | undefined {
+export function landedNode(model: DispatchModel, pending?: PendingView): LandedNode | undefined {
   if (model.landed.length === 0) {
     return undefined;
   }
@@ -342,7 +344,7 @@ export function landedNode(model: DispatchModel): LandedNode | undefined {
     id: 'active.done',
     label: `${VISIBLE_GROUP_LABEL.done} (${landedWindowLabel(DEFAULT_LANDED_WINDOW_MS)})`,
     icon: LANDED_NODE_ICON,
-    children: model.landed.map(landedBeadNode),
+    children: model.landed.map((l) => landedBeadNode(l, pending)),
   };
 }
 
@@ -371,7 +373,7 @@ function cleanupDoneNode(i: DispatchItem, pending?: PendingView): BeadNode {
  */
 export function doneNode(model: DispatchModel, pending?: PendingView): LandedNode {
   const cleanups = model.items.filter((i) => activeBeadsGroupOf(i) === 'done').map((i) => cleanupDoneNode(i, pending));
-  const children = [...cleanups, ...(landedNode(model)?.children ?? [])];
+  const children = [...cleanups, ...(landedNode(model, pending)?.children ?? [])];
   return {
     kind: 'landed',
     id: 'active.done',

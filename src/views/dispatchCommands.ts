@@ -357,8 +357,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
    * refresh to resolve (`pendingActions.resolveAgainst`, extension.ts) -- the command never clears it itself.
    * A repeat call while `id` is already pending is dropped outright (AC5).
    */
-  const runPending = async <R extends { ok: boolean; message?: string }>(action: PendingActionKind, what: string, id: string, act: () => Promise<R>): Promise<void> => {
-    if (!pendingActions.start(id, action)) {
+  const runPending = async <R extends { ok: boolean; message?: string }>(action: PendingActionKind, what: string, id: string, act: () => Promise<R>, started = false): Promise<void> => {
+    if (!started && !pendingActions.start(id, action)) {
       return;
     }
     await run(what, id, act, (result, error) => {
@@ -724,9 +724,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (!id) {
         return;
       }
+      // The mark starts at the click, not after the read below, which asks bd and can take seconds (bw-gyke.7); a bead that has to
+      // ask the user first has it taken back, since nothing is running while a prompt is open.
+      if (!pendingActions.start(id, 'merge')) {
+        return;
+      }
       // Merge with override (bw-eptd.4): on a bead waiting with checks-failed, which failed checks to override and why.
       const failed = await actions.overridableChecks(id).catch(() => [] as string[]);
       if (failed.length > 0) {
+        pendingActions.cancel(id);
         const chosen = await vscode.window.showQuickPick(
           failed.map((name) => ({ label: name, picked: false })),
           { canPickMany: true, title: `Merge ${id} with override`, placeHolder: 'Which failed checks to override? The merge and every other check still run.' },
@@ -748,10 +754,16 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
         return;
       }
-      await runPending('merge', 'Not merged:', id, async () => {
-        const r = await actions.merge(id);
-        return r.queued ? { ok: true } : { ok: false, message: r.message };
-      });
+      await runPending(
+        'merge',
+        'Not merged:',
+        id,
+        async () => {
+          const r = await actions.merge(id);
+          return r.queued ? { ok: true } : { ok: false, message: r.message };
+        },
+        true,
+      );
     }),
     reg('mergeReviewBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'review', 'Review and merge which bead?');
