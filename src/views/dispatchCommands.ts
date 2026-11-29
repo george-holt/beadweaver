@@ -589,7 +589,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('relaunchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'relaunch', 'Relaunch which bead?');
       if (id) {
-        await run('Not relaunched:', id, async () => {
+        await runPending('relaunch', 'Not relaunched:', id, async () => {
           const r = await actions.relaunch(id);
           return r.launched ? { ok: true } : { ok: false, message: r.message };
         });
@@ -628,16 +628,27 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('setAsideBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'setAside', 'Set aside which bead?');
       if (id) {
-        await run('Not set aside:', id, async () => {
-          const r = await actions.setAside(id);
-          if (r.setAside) {
-            void vscode.window.showInformationMessage(
-              r.kind === 'later' ? `${id} deferred; its branch and worktree are kept.` : `${id} closed as won't do; its branch and worktree are kept, unmerged.`,
-            );
-            return { ok: true };
-          }
-          return r.reason === 'cancelled' ? { ok: true } : { ok: false, message: r.message };
-        });
+        // The mark starts once the prompts are answered (`onConfirmed`), so backing out of the workflow changes nothing (bw-gyke.10).
+        let marked = false;
+        await run(
+          'Not set aside:',
+          id,
+          async () => {
+            const r = await actions.setAside(id, () => (marked = pendingActions.start(id, 'setAside')));
+            if (r.setAside) {
+              void vscode.window.showInformationMessage(
+                r.kind === 'later' ? `${id} deferred; its branch and worktree are kept.` : `${id} closed as won't do; its branch and worktree are kept, unmerged.`,
+              );
+              return { ok: true };
+            }
+            return r.reason === 'cancelled' ? { ok: true } : { ok: false, message: r.message };
+          },
+          (result, error) => {
+            if (marked && result?.ok !== true) {
+              pendingActions.fail(id, result?.ok === false ? result.message ?? '' : error ?? '');
+            }
+          },
+        );
       }
     }),
     reg('holdBead', async (arg?: BeadArg) => {
@@ -651,10 +662,18 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('releaseHoldBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'releaseHold', 'Release hold on which bead?');
-      if (id) {
+      if (id && pendingActions.start(id, 'release')) {
         await timedState('releaseHold', 'Not released:', id, async () => {
-          const r = await actions.releaseHold(id);
-          return r.released ? { ok: true } : { ok: false, message: r.message };
+          try {
+            const r = await actions.releaseHold(id);
+            if (!r.released) {
+              pendingActions.fail(id, r.message);
+            }
+            return r.released ? { ok: true } : { ok: false, message: r.message };
+          } catch (err) {
+            pendingActions.fail(id, (err as Error).message);
+            throw err;
+          }
         });
       }
     }),

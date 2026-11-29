@@ -94,8 +94,9 @@ export class IssueActions {
     return this.write(issue, `Change ${issue.id}'s assignee`, () => this.deps.backend.setAssignee(issue.id, assignee));
   }
 
-  close(issue: Issue, reason: string): Promise<WriteResult> {
-    return this.write(issue, `Close ${issue.id}`, () => this.deps.backend.close(issue.id, reason));
+  /** `onConfirmed` runs once every prompt is answered and the write is about to start (bw-gyke.10); false drops the write as cancelled. */
+  close(issue: Issue, reason: string, onConfirmed?: () => boolean): Promise<WriteResult> {
+    return this.write(issue, `Close ${issue.id}`, () => this.deps.backend.close(issue.id, reason), onConfirmed);
   }
 
   /**
@@ -287,9 +288,12 @@ export class IssueActions {
    * The scope guard (bw-1vx.6 AC10, docs/decisions/process.md): a bead a live Claude session still
    * owns is warned about, not refused — a human may need to override a stuck or misbehaving session.
    */
-  private async write(issue: Issue, verb: string, act: () => Promise<void>): Promise<WriteResult> {
+  private async write(issue: Issue, verb: string, act: () => Promise<void>, onConfirmed?: () => boolean): Promise<WriteResult> {
     const session = claudeSessionOf(issue);
     if (session && !(await this.deps.ui.confirm(`${issue.id} is claimed by a live Claude session (${session}). ${verb} anyway?`))) {
+      return { ok: false, reason: 'cancelled' };
+    }
+    if (onConfirmed && !onConfirmed()) {
       return { ok: false, reason: 'cancelled' };
     }
     try {

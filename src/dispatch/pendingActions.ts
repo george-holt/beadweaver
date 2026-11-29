@@ -11,7 +11,7 @@
 import { boundReason } from './events';
 import type { BeadEvent, EventSink, StoredEvent } from './events';
 
-export type PendingActionKind = 'sling' | 'merge' | 'verify' | 'retry' | 'sort';
+export type PendingActionKind = 'sling' | 'merge' | 'verify' | 'retry' | 'sort' | 'close' | 'setAside' | 'release' | 'relaunch' | 'retryCleanup' | 'deleteBranch';
 
 /**
  * The registry key of a Sort by score (bw-gyke.2): it acts on a list, not one bead, so its mark is keyed by the
@@ -41,6 +41,13 @@ export const PENDING_LIMIT_MS: Record<PendingActionKind, number> = {
   verify: 15 * 60_000,
   retry: 3 * 60_000,
   sort: 2 * 60_000,
+  // bw-gyke.10: each is one bd write or one git cleanup; a minute or two covers the slowest recorded (Close 6.9 s), a hung one still surfaces.
+  close: 2 * 60_000,
+  setAside: 2 * 60_000,
+  release: 3 * 60_000, // may run a verify when the hold is released
+  relaunch: 3 * 60_000,
+  retryCleanup: 3 * 60_000,
+  deleteBranch: 3 * 60_000,
 };
 
 /** An action that exceeded its limit: shown under Needs you, saying it did not finish. */
@@ -57,7 +64,25 @@ export const PENDING_WORD: Record<PendingActionKind, string> = {
   verify: 'Verifying',
   retry: 'Retrying',
   sort: 'Sorting',
+  close: 'Closing',
+  setAside: 'Setting aside',
+  release: 'Releasing',
+  relaunch: 'Relaunching',
+  retryCleanup: 'Retrying cleanup',
+  deleteBranch: 'Deleting branch',
 };
+
+/** The one state `release` (Release hold) is pending from: `DispatchStore.observedState` answers it for that action only,
+ * since a hold is an overlay on a bead's state, not a state of its own. */
+export const HELD_STATE = 'held';
+
+/** Every state a bead can be in while open: what Close is pending from (a closed bead is not listed, or only as `cleanup-pending`).
+ * Spelled out here, not derived from `STATES`, because the webview bundle imports this module (`PENDING_FROM_STATES.sling`);
+ * a test pins it to `STATES` (bw-gyke.10). */
+export const OPEN_STATES: readonly string[] = [
+  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'review', 'yours', 'outside', 'queued',
+  'retrying', 'verifying', 'merging', 'pr-open', 'parked', 'deferred', 'waiting', 'gated', 'ready',
+];
 
 /** The dispatch state(s) an action is "pending from": once a freshly read model shows the bead's state is no
  * longer one of these (or does not list the bead at all), the action's own result is already visible and its
@@ -69,14 +94,54 @@ export const PENDING_FROM_STATES: Record<PendingActionKind, readonly string[]> =
   retry: ['failed'],
   // A sort has no bead state to watch: its command clears it (`finish`/`fail`), never a model refresh.
   sort: [],
+  close: OPEN_STATES,
+  // The states Set aside… is offered in (actionCatalogue.ts); the bead ends deferred or closed, neither of them these.
+  setAside: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying'],
+  release: [HELD_STATE],
+  relaunch: ['session-lost'],
+  retryCleanup: ['cleanup-pending'],
+  deleteBranch: ['cleanup-pending'],
 };
 
-const FAILED_VERB: Record<PendingActionKind, string> = { sling: 'Start', merge: 'Merge', verify: 'Verify now', retry: 'Retry', sort: 'Sort' };
+const FAILED_VERB: Record<PendingActionKind, string> = {
+  sling: 'Start',
+  merge: 'Merge',
+  verify: 'Verify now',
+  retry: 'Retry',
+  sort: 'Sort',
+  close: 'Close',
+  setAside: 'Set aside',
+  release: 'Release hold',
+  relaunch: 'Relaunch',
+  retryCleanup: 'Retry cleanup',
+  deleteBranch: 'Delete origin branch',
+};
 
 /** "Start failed: <reason>", the line every surface shows for a bead whose action failed (bw-gyke.4). */
 export function failureText(action: PendingActionKind, message: string): string {
   const reason = message.trim();
   return reason === '' ? `${FAILED_VERB[action]} failed` : `${FAILED_VERB[action]} failed: ${reason}`;
+}
+
+/**
+ * Runs `act` under a pending mark (bw-gyke.10): starts `action` for `id`, and when `act` throws or answers `ok: false` clears
+ * the mark with the reason (the row shows it inline). A success is left for `resolveAgainst`, as for every other action.
+ * Returns `undefined` without running `act` when `id` already has an action in flight.
+ */
+export async function withPending<R extends { ok: boolean; message?: string }>(pending: PendingActions, id: string, action: PendingActionKind, act: () => Promise<R>): Promise<R | undefined> {
+  if (!pending.start(id, action)) {
+    return undefined;
+  }
+  try {
+    const result = await act();
+    if (!result.ok) {
+      pending.fail(id, result.message ?? '');
+    }
+    return result;
+  } catch (err) {
+    pending.fail(id, err instanceof Error ? err.message : String(err));
+    throw err;
+  }
 }
 
 /** "Merging…", or "Merging… <phase>" once a phase is known. */
@@ -290,7 +355,7 @@ export class PendingActions {
    * clear a success. Also drops an inline failure for a bead the model no longer lists. Called once per
    * model refresh (`extension.ts`), not by commands themselves.
    */
-  resolveAgainst(stateOf: (id: string) => string | undefined): void {
+  resolveAgainst(stateOf: (id: string, action?: PendingActionKind) => string | undefined): void {
     let changed = false;
     for (const [id, entry] of this.entries) {
       if (entry.action === 'sort') {
@@ -302,7 +367,7 @@ export class PendingActions {
       if (entry.action === 'verify' && this.running.has(id)) {
         continue;
       }
-      const state = stateOf(id);
+      const state = stateOf(id, entry.action);
       if (state === undefined || !PENDING_FROM_STATES[entry.action].includes(state)) {
         this.entries.delete(id);
         this.journal(id, { kind: 'result', action: entry.action, ok: true });

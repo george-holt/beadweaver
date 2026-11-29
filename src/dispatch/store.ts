@@ -16,7 +16,8 @@ import { liveSessionIds } from './slots';
 import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, waitingLabelOf } from './conventions';
 import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
-import type { PendingActions } from './pendingActions';
+import { HELD_STATE } from './pendingActions';
+import type { PendingActionKind, PendingActions } from './pendingActions';
 import type { VerifyNowFacts } from './verifyNow';
 import { DispatchModel, DispatchPrefs, DispatchSnapshot, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
@@ -344,7 +345,11 @@ export class DispatchStore {
    * The state the bead store itself shows, for the registry to resolve a pending mark against: a bead still shown as
    * starting is "ready" (the state a Start leaves), never the Working the overlay derived for it.
    */
-  observedState(id: string): string | undefined {
+  observedState(id: string, action?: PendingActionKind): string | undefined {
+    if (action === 'release') {
+      // A hold is an overlay on the bead's state (bw-gyke.10): Release hold is pending until the bead stops carrying it.
+      return this.model?.items.find((i) => i.id === id)?.onHold ? HELD_STATE : undefined;
+    }
     if (this.shownMerges.has(id)) {
       return 'awaiting-merge'; // the state a Merge leaves, never the Merging the overlay derived (bw-gyke.8)
     }

@@ -916,7 +916,7 @@ export class DispatchActions {
    * bead is never left `open`, so nothing returns to the queue to be slung again. The bead's branch and worktree are NOT
    * deleted (they may hold unmerged work); a note on the bead says where they are. Reads the bead back and throws on a mismatch.
    */
-  async setAside(id: string): Promise<SetAsideResult> {
+  async setAside(id: string, onConfirmed?: () => boolean): Promise<SetAsideResult> {
     const { backend, ui } = this.deps;
     const prompted = this.promptedNow(id);
     const before = await backend.show(id);
@@ -940,6 +940,10 @@ export class DispatchActions {
     const why = choice.kind === 'never' ? choice.reason.trim() : '';
     if (never && why === '') {
       return { setAside: false, reason: 'reason-required', message: 'Never wanted needs a reason: it becomes the close reason' };
+    }
+    // The choice is made and valid: the caller's pending mark starts here, never while the prompt is open (bw-gyke.10).
+    if (onConfirmed && !onConfirmed()) {
+      return { setAside: false, reason: 'cancelled', message: `${id} already has an action in progress` };
     }
 
     const meta = before.metadata ?? {};

@@ -11,6 +11,7 @@
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { IssueActions } from './issueActions';
+import type { PendingActions } from '../dispatch/pendingActions';
 import { messageFor } from './backendMessages';
 import { timedCommand } from '../metrics/catalogueLatency';
 import { registerLoggedCommand } from './verbLog';
@@ -34,6 +35,8 @@ export interface IssueCommandDeps {
   openBead(id: string): void;
   /** Opens the bead panel in create mode; `parentLocked` is New Child Bead…'s pre-filled, un-editable parent (bw-yzwf.8/.11). */
   openCreateForm(options: { parent?: string; parentLocked?: boolean }): void;
+  /** The shared pending-actions registry: Close marks its bead pending once confirmed (bw-gyke.10). Optional so a fixture need not supply one. */
+  pending?: PendingActions;
 }
 
 export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable[] {
@@ -123,7 +126,14 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       if (reason === undefined) {
         return;
       }
-      reportWriteResult(issue.id, await actions.close(issue, reason));
+      // The pending mark starts once the reason is given (and any live-session confirm answered), never while a prompt is open (bw-gyke.10).
+      const pending = deps.pending;
+      let marked = false;
+      const result = await actions.close(issue, reason, pending && (() => (marked = pending.start(issue.id, 'close'))));
+      if (marked && !result.ok) {
+        pending?.fail(issue.id, result.reason === 'error' ? result.message : 'not closed');
+      }
+      reportWriteResult(issue.id, result);
     }),
     reg('undeferIssue', async (arg?: IssueArg) => {
       const backend = requireBackend();

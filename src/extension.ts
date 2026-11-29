@@ -150,7 +150,7 @@ import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthC
 import { configuredRepositoryPath, initializeBeadsStealth, isStealth, originUrlOf, outsideStoreDir, repoMode, beadsTracked, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
-import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
+import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
@@ -1262,7 +1262,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   setCatalogueLatency(catalogueLatency);
   // A pending Start also moves the bead to Working in the store's own model (bw-gyke.1), so it resolves against the state the bead store shows.
   store.attachPending(pendingActions);
-  context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.observedState(id))));
+  context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id, action) => store.observedState(id, action))));
   // Merge and Verify now have a completed mark: the model refresh that resolves their pending mark (bw-pjwd.8).
   context.subscriptions.push(store.onDidChange(() => catalogueLatency?.snapshot()));
   // The next snapshot is what confirms or contradicts what a view showed of a state action (bw-pjwd.5); an unreadable one says nothing.
@@ -1979,27 +1979,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       source.requestRefresh();
     }),
   );
-  const retryCleanup = retryCleanupHandler({
-    retryCleanup: (id) => mergeQueue.retryCleanup(id),
+  // bw-gyke.10: both mark the bead pending at once (Delete only once its modal is confirmed).
+  const cleanup = cleanupHandlers({
+    queue: mergeQueue,
+    pending: pendingActions,
+    // Deletes commits origin holds that nothing local has: ask first.
+    confirmDelete: async (id) =>
+      (await vscode.window.showWarningMessage(`Delete origin's bead branch for ${id}? It holds commits nothing local has and none that reached main.`, { modal: true }, 'Delete origin branch')) !== undefined,
     info: (m) => void vscode.window.showInformationMessage(m),
     warn: (m) => void vscode.window.showWarningMessage(m),
     refresh: () => source.requestRefresh(),
   });
-  context.subscriptions.push(registerTimed('beadweaver.retryCleanup', (arg?: Parameters<typeof idOf>[0]) => retryCleanup(idOf(arg))));
+  context.subscriptions.push(registerTimed('beadweaver.retryCleanup', (arg?: Parameters<typeof idOf>[0]) => cleanup.retryCleanup(idOf(arg))));
   // bw-mjzh.5 (R9): the two verbs on a Needs You row whose cleanup ended terminal.
-  const deleteOriginAnyway = retryCleanupHandler({
-    retryCleanup: async (id) => {
-      // Deletes commits origin holds that nothing local has: ask first.
-      const ok = await vscode.window.showWarningMessage(`Delete origin's bead branch for ${id}? It holds commits nothing local has and none that reached main.`, { modal: true }, 'Delete origin branch');
-      if (ok === undefined) {
-        throw new Error('cancelled; nothing deleted');
-      }
-      await mergeQueue.deleteOriginBranchAnyway(id);
-    },
-    info: (m) => void vscode.window.showInformationMessage(m),
-    warn: (m) => void vscode.window.showWarningMessage(m),
-    refresh: () => source.requestRefresh(),
-  });
+  const deleteOriginAnyway = cleanup.deleteOriginBranchAnyway;
   const forgetCleanup = retryCleanupHandler({
     retryCleanup: (id) => mergeQueue.forgetCleanup(id),
     info: (m) => void vscode.window.showInformationMessage(m),
@@ -2510,7 +2503,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     sessionOutputs,
     // bw-suxd.4: bead ids in a session's output document link to Act on Bead… (docs/design/bead-mentions.md).
     registerSessionOutputLinks(store),
-    ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions, openBead, openCreateForm }),
+    ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions, openBead, openCreateForm, pending: pendingActions }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(rebind),
     vscode.workspace.onDidChangeConfiguration((e) => {

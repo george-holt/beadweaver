@@ -3,6 +3,7 @@ import { Issue } from '../backend/types';
 import { canRevert, HumanRevertResult, revertReasonPrefill } from '../dispatch/autoRevert';
 import { VISIBLE_GROUP_LABEL } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
+import { PendingActions, withPending } from '../dispatch/pendingActions';
 import { activeBeadRowId, ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
@@ -522,6 +523,41 @@ export function retryCleanupHandler(deps: { retryCleanup(id: string): Promise<vo
       deps.warn(`${id}: cleanup not done: ${err instanceof Error ? err.message : String(err)}`);
     }
     deps.refresh();
+  };
+}
+
+/**
+ * The Retry cleanup and Delete origin branch anyway handlers (bw-gyke.10), with their pending marks: each marks its bead
+ * pending the moment the work starts (for Delete, once its modal is confirmed, so cancelling it changes nothing), a throw
+ * clears the mark with its reason, and a success is left for the next model read to resolve.
+ */
+export function cleanupHandlers(deps: {
+  queue: { retryCleanup(id: string): Promise<void>; deleteOriginBranchAnyway(id: string): Promise<void> };
+  pending: PendingActions;
+  /** Asks before origin's branch is deleted; false is a cancel. */
+  confirmDelete(id: string): Promise<boolean>;
+  info(message: string): void;
+  warn(message: string): void;
+  refresh(): void;
+}) {
+  const marked = async (id: string, action: 'retryCleanup' | 'deleteBranch', act: () => Promise<void>): Promise<void> => {
+    const ran = await withPending(deps.pending, id, action, async () => (await act(), { ok: true }));
+    if (ran === undefined) {
+      throw new Error('another action is already running on this bead');
+    }
+  };
+  const io = { info: deps.info, warn: deps.warn, refresh: deps.refresh };
+  return {
+    retryCleanup: retryCleanupHandler({ ...io, retryCleanup: (id) => marked(id, 'retryCleanup', () => deps.queue.retryCleanup(id)) }),
+    deleteOriginBranchAnyway: retryCleanupHandler({
+      ...io,
+      retryCleanup: async (id) => {
+        if (!(await deps.confirmDelete(id))) {
+          throw new Error('cancelled; nothing deleted');
+        }
+        await marked(id, 'deleteBranch', () => deps.queue.deleteOriginBranchAnyway(id));
+      },
+    }),
   };
 }
 

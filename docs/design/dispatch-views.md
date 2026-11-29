@@ -1747,6 +1747,15 @@ exists for Merge, Verify now and Retry, and for the Active Beads/All Issues tree
 at all -- a row acted on there simply sat still, indistinguishable from one nothing had happened to, until the
 next refresh moved it (or didn't). bw-tjvp generalizes the mechanism past sling and past the webviews.
 
+**Six more verbs (bw-gyke.10).** Close ("Closing…"), Set aside ("Setting aside…"), Release hold ("Releasing…"),
+Relaunch ("Relaunching…"), Retry cleanup ("Retrying cleanup…") and Delete origin branch anyway ("Deleting
+branch…") each mark their bead pending at the confirming step, never while a prompt or form is open: Close and
+Set aside start the mark through an `onConfirmed` hook the action calls after the user's last answer, so backing
+out changes nothing. Release hold is pending until the bead stops carrying the hold (`observedState` answers `held`
+for that kind), Close until the bead is no longer listed as open. `src/views/pendingCommands.ts` maps command to
+kind; the build check in `pendingVerbs.test.ts` fails, naming the command, for a cataloged writing command that is
+neither mapped nor on the shrink-only `NO_PENDING_YET` list.
+
 **The source of truth (the constraint).** The bd/git store stays the only truth. A pending mark is an
 *overlay*, never written to the store:
 
