@@ -3,10 +3,23 @@
 /**
  * The generated `--settings` file: exclude the user's `~/.claude/CLAUDE.md`, which `--setting-sources project,local`
  * alone still loads (V5). Only the absolute forward-slash form matched; `~/...` and backslashes did not.
+ * `userSettingsText` is the user's own `<config dir>/settings.json`: its `tui` (the renderer, e.g. `fullscreen`) is
+ * carried over, since `--setting-sources project,local` drops it and it changes only how the session draws (bw-rxvd).
+ * Nothing else from that file is read; an unreadable file or an odd value carries nothing.
  */
-export function isolationSettingsJson(homedir: string): string {
+export function isolationSettingsJson(homedir: string, userSettingsText?: string): string {
   const home = homedir.replace(/\\/g, '/').replace(/\/+$/, '');
-  return JSON.stringify({ claudeMdExcludes: [`${home}/.claude/CLAUDE.md`] }, null, 2);
+  const tui = userTui(userSettingsText);
+  return JSON.stringify({ claudeMdExcludes: [`${home}/.claude/CLAUDE.md`], ...(tui === undefined ? {} : { tui }) }, null, 2);
+}
+
+function userTui(text: string | undefined): string | undefined {
+  try {
+    const tui = (JSON.parse(text ?? '') as { tui?: unknown } | null)?.tui;
+    return typeof tui === 'string' && /^[a-z][a-z-]*$/.test(tui) ? tui : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

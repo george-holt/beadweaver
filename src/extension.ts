@@ -726,7 +726,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const isolationSettingsFile = (): string => {
     const file = path.join(context.globalStorageUri.fsPath, 'isolation.json');
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, isolationSettingsJson(os.homedir()));
+    // The user's own settings, read only for their `tui` renderer (bw-rxvd); a missing file carries nothing.
+    let userSettings: string | undefined;
+    try {
+      userSettings = fs.readFileSync(path.join(claudeConfigDir(), 'settings.json'), 'utf8');
+    } catch {
+      userSettings = undefined;
+    }
+    fs.writeFileSync(file, isolationSettingsJson(os.homedir(), userSettings));
     return file.split(path.sep).join('/');
   };
   /** The extension's own plugin/, built from kit/ (bw-jhhv.1); undefined in a dev checkout that has not run the plugin build. */
