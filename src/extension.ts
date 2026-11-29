@@ -37,6 +37,7 @@ import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/act
 import { launchHoldReader, launchHoldReaderAsync } from './gates/launchGate';
 import { mergeGateReader } from './gates/mergeGate';
 import { worktreeReviewer } from './dispatch/aiReviewRun';
+import { worktreeRemovalJudge } from './dispatch/removalJudge';
 import { checkEligibility } from './dispatch/eligibility';
 import { launchApprovalRows, timedOutActionRows, type NeedsYouChild } from './views/needsYouModel';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
@@ -638,6 +639,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const folder = beadsFolder()?.uri.fsPath;
       return folder ? mergeGateReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder }, worktreeReviewer()) : undefined;
     },
+    // bw-xrxu: a removed test no tests_touched entry matches goes to an independent read-only model before it fails test-integrity.
+    judgeRemoval: () => worktreeRemovalJudge(),
     // bw-dfsv.4: in Stealth, verify also checks the branch for anything that shows Beads or Beadweaver.
     stealth: () => {
       const repoRoot = beadsFolder()?.uri.fsPath;

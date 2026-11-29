@@ -133,6 +133,16 @@ Not required for ordinary implementation beads whose acceptance criteria are
 tests. There the test suite *is* the independent pass: it shares no context
 with the session's reasoning, and it either passes or it does not.
 
+**One automated use, outside these classes (bw-xrxu).** Verify's test-integrity check sends a test removed
+from a surviving test file, that no `tests_touched` entry matches by name or path, to a read-only
+independent model instead of failing it on the naming technicality. It is a narrow, mechanical
+delegation, not a new trigger class: the model is shown the removed and added lines, the acceptance
+criteria and the handoff, and passes the removal only with a reason and a citation (a criterion that
+requires it, or the replacement test). Skip/`.only` markers and deleted test files are never delegated,
+and an unavailable or unsure judge fails the removal as before. The verdict and citation are recorded on
+the bead's `verify` record. Residual: the judge can be wrong in the way the author was
+([conventions](design/conventions.md#verify), "Independent judge of an unmatched removal").
+
 The pass is spawned as the `independent-check` agent, or run by a fresh
 session given the same brief. Expect minutes, on perhaps one bead in five.
 

@@ -8,7 +8,7 @@
 
 const assert = require('assert');
 const path = require('path');
-const { integrityProblems, removalWarning, parseDiff } = require(path.join(__dirname, '..', 'hooks', 'lib', 'test-integrity'));
+const { integrityProblems, unmatchedRemovals, removalWarning, parseDiff } = require(path.join(__dirname, '..', 'hooks', 'lib', 'test-integrity'));
 
 let failed = 0;
 function test(name, fn) {
@@ -88,6 +88,23 @@ test('removalWarning names the tests mentioning an identifier a removal bead nam
 
 test('removalWarning is silent for a bead that removes nothing', () => {
   assert.strictEqual(removalWarning({ title: 'Add `fooBar` badge', description: 'new' }, [{ path: F, text: 'fooBar' }]), '');
+});
+
+test('unmatchedRemovals lists the removed tests no entry matches, never a deleted file or a skip marker (bw-xrxu)', () => {
+  const removed = [{ path: F, text: "  test('rule one', () => {});" }, { path: F, text: "  test('rule two', () => {});" }];
+  const touched = [{ test: 'rule two', reason: 'moved' }];
+  assert.deepStrictEqual(unmatchedRemovals({ changed: [], added: [], removed, touched }), [{ path: F, name: 'rule one' }]);
+  assert.deepStrictEqual(unmatchedRemovals({ changed: [{ path: F, status: 'deleted' }], added: [], removed, touched: [] }), []);
+  assert.deepStrictEqual(unmatchedRemovals({ changed: [], added: [{ path: F, text: "  it.skip('x', () => {});" }], removed: [], touched: [] }), []);
+});
+
+test('accepted removals are skipped by integrityProblems; a marker or a deleted file is never accepted (bw-xrxu)', () => {
+  const removed = [{ path: F, text: "  test('rule one', () => {});" }];
+  assert.strictEqual(integrityProblems({ changed: [], added: [], removed, touched: [] }).length > 0, true);
+  assert.deepStrictEqual(integrityProblems({ changed: [], added: [], removed, touched: [], accepted: [{ path: F, name: 'rule one' }] }), []);
+  const skip = [{ path: F, text: "  it.skip('x', () => {});" }];
+  assert.ok(integrityProblems({ changed: [], added: skip, touched: [], accepted: [{ path: F, name: 'x' }] }).length > 0);
+  assert.ok(integrityProblems({ changed: [{ path: F, status: 'deleted' }], added: [], touched: [], accepted: [{ path: F, name: 'x' }] }).length > 0);
 });
 
 process.exit(failed === 0 ? 0 : 1);

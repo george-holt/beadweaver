@@ -32,6 +32,7 @@ import { boundReason, type EventSink } from './events';
 import { holdingFindings, META_AI_REVIEW } from './aiReview';
 import { touchesPaths } from './shadowRuns';
 import { checkStealthLeaks } from './stealthLeaks';
+import type { RemovalJudge } from './removalJudge';
 
 /**
  * Path filters for gate commands (bw-zgdn): a command named here runs only when the bead's diff touches one of its
@@ -155,6 +156,8 @@ export interface VerifyOptions {
    * queued. Either way `gate_decision` is written. Absent: every verified bead waits at Ready to merge, as before.
    */
   mergeGate?: MergeGateReader;
+  /** The independent judge of a removed test no tests_touched entry matches (bw-xrxu). Absent: such a removal fails, as before. */
+  judgeRemoval?: RemovalJudge;
 }
 
 export interface CommandRun {
@@ -187,6 +190,17 @@ export interface CheckResult {
    * passed. `detail` says so; the check is `ok`, with `skipReason` as the text a state event and run-log line carry. */
   skipped?: true;
   skipReason?: string;
+  /** `test-integrity` only (bw-xrxu): the independent check's verdict on each removed test no tests_touched entry matched. */
+  removals?: RemovalRecord[];
+}
+
+/** One removed test and what the independent check said of it; `legitimate` is true only with a reason and a citation. */
+export interface RemovalRecord {
+  path: string;
+  name: string;
+  legitimate: boolean;
+  reason: string;
+  citation: string;
 }
 
 /** The wait and end-of-wait lines `scripts/test-slot.js` prints (`GOT_SLOT_MESSAGE`). */
@@ -770,7 +784,14 @@ const integrity = require('../../kit/hooks/lib/test-integrity.js') as {
     added: { path: string; text: string }[];
     removed: { path: string; text: string }[];
     touched: { test: string; reason: string }[];
+    accepted?: { path: string; name: string }[];
   }): string[];
+  unmatchedRemovals(input: {
+    changed: ChangedFile[];
+    added: { path: string; text: string }[];
+    removed: { path: string; text: string }[];
+    touched: { test: string; reason: string }[];
+  }): { path: string; name: string }[];
   testNameOf(line: string): string | undefined;
 };
 
@@ -779,16 +800,63 @@ export function testNameOf(line: string): string | undefined {
   return integrity.testNameOf(line);
 }
 
-async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckResult> {
-  const problems = integrity.integrityProblems({
-    changed: await ws.changedFiles(),
-    added: await ws.addedLines(),
-    removed: (await ws.removedLines?.()) ?? [],
-    touched: h.touched,
-  });
-  return problems.length === 0
-    ? { name: 'test-integrity', ok: true, detail: 'no deleted tests, no new skip/only markers, every tests_touched entry has a reason' }
-    : { name: 'test-integrity', ok: false, detail: problems.filter((p) => !p.startsWith('Rule:')).join('; ') + problems.filter((p) => p.startsWith('Rule:')).map((p) => `. ${p}`).join('') };
+/**
+ * Test integrity. The rule is strict string matching (kit/hooks/lib/test-integrity.js); a test removed from a file that stays
+ * and matched by no tests_touched entry is the one case that may go to an independent judge (bw-xrxu, `opts.judgeRemoval`),
+ * which passes it only with a reason and a citation. Skip/.only markers, deleted files and entries without a reason never
+ * reach it. No judge, or a judge that fails: the removal fails as it always did. Every verdict, either way, is recorded on the
+ * check (`removals`) and named in its detail, where verify failures are shown.
+ */
+async function checkIntegrity(issue: Issue, ws: VerifyWorkspace, h: Handoff, judge: RemovalJudge | undefined): Promise<CheckResult> {
+  const input = { changed: await ws.changedFiles(), added: await ws.addedLines(), removed: (await ws.removedLines?.()) ?? [], touched: h.touched };
+  const delegable: { path: string; name: string }[] = integrity.unmatchedRemovals(input);
+  const removals: RemovalRecord[] = [];
+  if (judge) {
+    for (const r of delegable) {
+      const inFile = <T extends { path: string }>(ls: T[]): T[] => ls.filter((l) => l.path === r.path);
+      let record: RemovalRecord;
+      try {
+        const v = await judge({
+          beadId: issue.id,
+          ...(typeof issue.metadata?.git_worktree_path === 'string' ? { cwd: issue.metadata.git_worktree_path } : {}),
+          path: r.path,
+          name: r.name,
+          removedLines: inFile(input.removed).map((l) => l.text),
+          addedLines: inFile(input.added).map((l) => l.text),
+          criteria: issue.acceptanceCriteria ?? '',
+          summary: h.summary,
+          touched: h.touched,
+        });
+        record = { path: r.path, name: r.name, legitimate: v.legitimate === true && v.reason !== '' && v.citation !== '', reason: v.reason, citation: v.citation };
+      } catch (e) {
+        record = { path: r.path, name: r.name, legitimate: false, reason: `the independent check was unavailable: ${e instanceof Error ? e.message : String(e)}`, citation: '' };
+      }
+      removals.push(record);
+    }
+  }
+  const accepted = removals.filter((r) => r.legitimate);
+  const problems: string[] = integrity.integrityProblems({ ...input, accepted: accepted.map((r) => ({ path: r.path, name: r.name })) });
+  const verdicts = (rs: RemovalRecord[]): string => rs.map((r) => `${r.path}: "${r.name}" ${r.legitimate ? 'accepted' : 'not accepted'} by the independent check: ${r.reason}${r.citation ? ` (${r.citation})` : ''}`).join('; ');
+  const recorded = removals.length > 0 ? { removals } : {};
+  if (problems.length === 0) {
+    return {
+      name: 'test-integrity',
+      ok: true,
+      detail: accepted.length > 0 ? `${accepted.length} removed test${accepted.length === 1 ? '' : 's'} accepted by an independent check, ${verdicts(accepted)}` : 'no deleted tests, no new skip/only markers, every tests_touched entry has a reason',
+      ...(accepted.length > 0 ? { warning: true } : {}),
+      ...recorded,
+    };
+  }
+  const refused = removals.filter((r) => !r.legitimate);
+  return {
+    name: 'test-integrity',
+    ok: false,
+    detail:
+      problems.filter((p) => !p.startsWith('Rule:')).join('; ') +
+      (refused.length > 0 ? `; ${verdicts(refused)}` : '') +
+      problems.filter((p) => p.startsWith('Rule:')).map((p) => `. ${p}`).join(''),
+    ...recorded,
+  };
 }
 
 /**
@@ -881,7 +949,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
             }),
           );
         }
-        checks.push(await runCheck(events, id, 'test-integrity', () => checkIntegrity(ws, h)));
+        checks.push(await runCheck(events, id, 'test-integrity', () => checkIntegrity(issue, ws, h, opts.judgeRemoval)));
         if (opts.stealth) {
           checks.push(await runCheck(events, id, 'stealth-leaks', () => checkStealthLeaks(ws, id)));
         }

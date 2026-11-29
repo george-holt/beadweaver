@@ -1376,6 +1376,23 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `kit/hooks/lib/test-integrity.js` (bw-kakc), is run by verify and, on a `done` handoff, by
   `handoff.js` before it writes anything, so the session sees the verdict (rule and an example entry
   in the message) first; `bd-claim.js` warns a removal/replacement bead which tests mention what it names.
+- **Independent judge of an unmatched removal (bw-xrxu).** The strict rule is a name-matching one, so it
+  cannot tell an intended removal (the bead's own criterion removes the feature) from a careless one; a
+  `file: name` entry that never matched failed bw-peny three times. Verify therefore hands each *test removed
+  from a file that stays* that no `tests_touched` entry matches (`unmatchedRemovals` in the kit rule) to a
+  read-only `claude -p` run in the bead's worktree (`src/dispatch/removalJudge.ts`, same tools as the AI
+  review), shown the removed and added lines of that file, the bead's acceptance criteria and the handoff's
+  summary and `tests_touched`. It answers `{legitimate, reason, citation}`; **legitimate** only when a
+  criterion requires or contradicts the rule the test encoded, or a replacement test covers it, and only with
+  a reason *and* a citation. A legitimate verdict drops that removal from the failure; every verdict (accepted
+  or not) is recorded on the `test-integrity` check as `removals[{path, name, legitimate, reason, citation}]`
+  in the `verify` record and named in its `detail`, which is what the bead panel, the timeline and
+  `failure_reason` show. **Limits:** only that one case is delegated -- a new skip/`.only` marker, a deleted
+  test file and a `tests_touched` entry without a reason are never sent and fail exactly as above. A judge
+  that is absent (no wiring, e.g. the CLI), cannot start, exits nonzero, times out or answers unreadably
+  fails the removal as before: a missing judge is never a pass. `handoff.js` does not call the judge (it is
+  the strict preview), so a session that wants certainty names the removal in `tests_touched` as before. The
+  judge sees the removed *lines* of the file, not a parsed test body, and is one model's reading, not proof.
 - Recording: metadata `verify` is JSON `{passed, label, reason?, checks[], at, logPath?}` (each check has
   `ok`, `detail`, and for rerun the per-command exit code and counts). The new label is added
   before the old `dispatch-*` label is removed, so the bead is never outside a held state, and the

@@ -21,7 +21,7 @@ export type ReviewExec = (command: string, args: string[], opts: { cwd: string; 
 
 const DEFAULT_TIMEOUT_MS = 600_000;
 
-const spawnExec: ReviewExec = (command, args, opts) =>
+export const spawnExec: ReviewExec = (command, args, opts) =>
   new Promise<ExecResult>((resolve, reject) => {
     let stdout = '';
     let stderr = '';

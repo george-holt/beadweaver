@@ -24,6 +24,7 @@ import { RetryOutcome, sendFailedVerifyBack, sendMergeFix } from './retry';
 import { finishSession } from './sessionExit';
 import type { SessionExit } from './sessions';
 import type { MergeGateReader } from '../gates/mergeGate';
+import type { RemovalJudge } from './removalJudge';
 import type { VerifyWorkspace } from './verify';
 import { gitVerifyWorkspace, recheckBead, VerifyClaim, verifyFinishedSession } from './verifyWorkspace';
 import { claudeConfigDir, transcriptPath } from './sessionTranscript';
@@ -73,6 +74,8 @@ export interface SessionEndChainDeps {
   stealth?(): boolean;
   /** The Merge gate (bw-uvke.7), read per verify: whether a verified bead is queued for merge with no human. Absent: every one waits at Ready to merge. */
   mergeGate?(): MergeGateReader | undefined;
+  /** The independent judge of a removed test no tests_touched entry matches (bw-xrxu). Absent: such a removal fails as before. */
+  judgeRemoval?(): RemovalJudge | undefined;
   /** The git that merges the ref into a conflicting bead in its own worktree (bw-xncg.4); defaults to the merge queue's own over `root()`. */
   queueGit?(): IntegrationDeps['git'];
 }
@@ -133,7 +136,7 @@ export class SessionEndChain {
       };
       // A conflict with main alone goes to the session under mergeFixRetries instead (bw-xncg.4), never under verifyRetries.
       const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), sendBack, (issue) =>
-        this.conflictToSession(backend, issue), this.deps.stealth?.() === true, this.deps.mergeGate?.(),
+        this.conflictToSession(backend, issue), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.(),
       );
       if (r?.sentBack) {
         this.deps.notify.warning(`${id}: conflicts with main, sent back to its session to resolve — ${r.reason}`);
@@ -197,7 +200,7 @@ export class SessionEndChain {
           return;
         }
         try {
-          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), this.deps.stealth?.() === true, this.deps.mergeGate?.());
+          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.());
           if (r) {
             if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question') {
               await this.deps.events.record(id, { kind: 'state', to: 'failed' });

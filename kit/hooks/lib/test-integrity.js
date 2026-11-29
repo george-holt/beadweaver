@@ -41,14 +41,47 @@ function ruleText(example) {
 }
 
 /**
+ * bw-veex: tests removed from a file that stays, that no tests_touched entry matches. A name declared again in the added
+ * lines was edited or moved. These (and only these: never a deleted file, never a skip/only marker) are what verify may hand
+ * to an independent judge (bw-xrxu).
  * @param {{changed: {path: string, status: string}[], added: {path: string, text: string}[],
  *   removed?: {path: string, text: string}[], touched: {test: string, reason: string}[]}} input
- * @returns {string[]} one problem per line of trouble; empty means the change passes
+ * @returns {{path: string, name: string}[]}
  */
-function integrityProblems({ changed, added, removed = [], touched }) {
+function unmatchedRemovals({ changed, added, removed = [], touched }) {
   const live = touched.filter((t) => t.reason !== '' && t.test !== '');
   const declared = (path) => live.some((t) => norm(path) === norm(t.test) || norm(path).endsWith('/' + norm(t.test)));
   const matchesName = (name) => live.some((t) => norm(name).includes(norm(t.test)) || norm(t.test).includes(norm(name)));
+  const deleted = new Set(changed.filter((f) => f.status === 'deleted').map((f) => f.path));
+  const readded = new Set(added.map((l) => testNameOf(l.text)).filter((n) => n !== undefined));
+  const suitesRemovedIn = new Map();
+  for (const l of removed) {
+    const s = TEST_FILE.test(l.path) ? suiteNameOf(l.text) : undefined;
+    if (s !== undefined) suitesRemovedIn.set(l.path, [...(suitesRemovedIn.get(l.path) || []), s]);
+  }
+  const suiteCovered = (path) => (suitesRemovedIn.get(path) || []).some(matchesName);
+  const out = [];
+  const dropped = new Set();
+  for (const l of removed) {
+    const name = TEST_FILE.test(l.path) && !deleted.has(l.path) ? testNameOf(l.text) : undefined;
+    const key = `${l.path}\0${name}`;
+    if (name === undefined || readded.has(name) || dropped.has(key)) continue;
+    if (declared(l.path) || matchesName(name) || suiteCovered(l.path)) continue;
+    dropped.add(key);
+    out.push({ path: l.path, name });
+  }
+  return out;
+}
+
+/**
+ * @param {{changed: {path: string, status: string}[], added: {path: string, text: string}[],
+ *   removed?: {path: string, text: string}[], touched: {test: string, reason: string}[],
+ *   accepted?: {path: string, name: string}[]}} input
+ * @returns {string[]} one problem per line of trouble; empty means the change passes
+ */
+function integrityProblems({ changed, added, removed = [], touched, accepted = [] }) {
+  const live = touched.filter((t) => t.reason !== '' && t.test !== '');
+  const declared = (path) => live.some((t) => norm(path) === norm(t.test) || norm(path).endsWith('/' + norm(t.test)));
   const problems = [];
   const examples = [];
   for (const t of touched) {
@@ -60,24 +93,12 @@ function integrityProblems({ changed, added, removed = [], touched }) {
       examples.push({ test: f.path, reason: 'why the file goes (the rule it encoded)' });
     }
   }
-  // bw-veex: a test removed from a file that stays. A name declared again in the added lines was edited or moved.
-  const deleted = new Set(changed.filter((f) => f.status === 'deleted').map((f) => f.path));
-  const readded = new Set(added.map((l) => testNameOf(l.text)).filter((n) => n !== undefined));
-  const suitesRemovedIn = new Map();
-  for (const l of removed) {
-    const s = TEST_FILE.test(l.path) ? suiteNameOf(l.text) : undefined;
-    if (s !== undefined) suitesRemovedIn.set(l.path, [...(suitesRemovedIn.get(l.path) || []), s]);
-  }
-  const suiteCovered = (path) => (suitesRemovedIn.get(path) || []).some(matchesName);
-  const dropped = new Set();
-  for (const l of removed) {
-    const name = TEST_FILE.test(l.path) && !deleted.has(l.path) ? testNameOf(l.text) : undefined;
-    const key = `${l.path}\0${name}`;
-    if (name === undefined || readded.has(name) || dropped.has(key)) continue;
-    if (declared(l.path) || matchesName(name) || suiteCovered(l.path)) continue;
-    dropped.add(key);
-    problems.push(`${l.path}: test "${name}" removed without a tests_touched entry (name the test and the rule it encoded)`);
-    examples.push({ test: name, reason: 'the rule it encoded, and why removing it is intended' });
+  // `accepted` (bw-xrxu): removals an independent judge found legitimate, by {path, name}; only these are skipped.
+  const isAccepted = (r) => accepted.some((a) => a.path === r.path && a.name === r.name);
+  for (const r of unmatchedRemovals({ changed, added, removed, touched })) {
+    if (isAccepted(r)) continue;
+    problems.push(`${r.path}: test "${r.name}" removed without a tests_touched entry (name the test and the rule it encoded)`);
+    examples.push({ test: r.name, reason: 'the rule it encoded, and why removing it is intended' });
   }
   const flagged = new Set();
   for (const l of added) {
@@ -147,4 +168,4 @@ function removalWarning(bead, files) {
   );
 }
 
-module.exports = { integrityProblems, testNameOf, suiteNameOf, parseDiff, readChange, removalWarning, ruleText, TEST_FILE };
+module.exports = { integrityProblems, unmatchedRemovals, testNameOf, suiteNameOf, parseDiff, readChange, removalWarning, ruleText, TEST_FILE };

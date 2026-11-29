@@ -500,6 +500,87 @@ suite('verifyBead', () => {
     assert.strictEqual(check(r, 'test-integrity').detail.split(';').length, 1, check(r, 'test-integrity').detail);
   });
 
+  // bw-xrxu: a removal no tests_touched entry matches goes to an independent judge; its verdict is recorded either way.
+  const JUDGED = { ...CMDS };
+  const verdict = (legitimate: boolean) => async () => ({ legitimate, reason: legitimate ? 'AC4 removes the rule' : 'nothing replaces the rule', citation: legitimate ? 'criterion 2: Results recorded' : '' });
+
+  test('removal judge: a legitimate verdict passes test-integrity and is recorded on the check and the verify record with its reason and citation (bw-xrxu)', async () => {
+    const removed = [{ path: RULE_FILE, text: RULE }];
+    const requests: unknown[] = [];
+    const issue = bead();
+    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ removed }), { ...JUDGED, judgeRemoval: async (q) => { requests.push(q); return verdict(true)(); } });
+    const c = check(r, 'test-integrity');
+    assert.strictEqual(c.ok, true);
+    assert.strictEqual(c.removals?.[0].legitimate, true);
+    assert.match(c.detail, /accepted by the independent check: AC4 removes the rule \(criterion 2: Results recorded\)/);
+    const stored = JSON.parse(String(issue.metadata?.verify)).checks.find((x: CheckResult) => x.name === 'test-integrity');
+    assert.strictEqual(stored.removals[0].citation, 'criterion 2: Results recorded');
+    const q = requests[0] as { name: string; criteria: string; removedLines: string[]; summary: string };
+    assert.match(q.name, /every box at one x/);
+    assert.strictEqual(q.criteria, 'A fixture per check\nResults recorded and read back');
+    assert.deepStrictEqual(q.removedLines, [RULE]);
+    assert.strictEqual(q.summary, 'built it');
+  });
+
+  test('removal judge: an illegitimate verdict, a judge that throws and no judge at all each fail it as before, naming the test (bw-xrxu)', async () => {
+    const removed = [{ path: RULE_FILE, text: RULE }];
+    for (const judgeRemoval of [verdict(false), async () => { throw new Error('claude exited 1'); }, undefined]) {
+      const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ removed }), { ...JUDGED, ...(judgeRemoval ? { judgeRemoval } : {}) });
+      const c = check(r, 'test-integrity');
+      assert.strictEqual(r.label, 'dispatch-waiting');
+      assert.strictEqual(c.ok, false);
+      assert.match(c.detail, /every box at one x, each below the last.*removed without a tests_touched entry/);
+      if (judgeRemoval) {
+        assert.strictEqual(c.removals?.[0].legitimate, false);
+        assert.match(c.detail, /not accepted by the independent check/);
+      } else {
+        assert.strictEqual(c.removals, undefined);
+      }
+    }
+  });
+
+  test('removal judge: a legitimate verdict without a citation is not a pass (bw-xrxu)', async () => {
+    const removed = [{ path: RULE_FILE, text: RULE }];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ removed }), { ...JUDGED, judgeRemoval: async () => ({ legitimate: true, reason: 'fine', citation: '' }) });
+    assert.strictEqual(check(r, 'test-integrity').ok, false);
+  });
+
+  test('removal judge: a skip/only marker and a deleted test file never reach the judge and behave as before (bw-xrxu)', async () => {
+    let asked = 0;
+    const judgeRemoval = async () => { asked++; return verdict(true)(); };
+    const skip = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ added: [{ path: 'src/test/suite/a.test.ts', text: `  it${'.'}skip('x', () => {});` }] }), { ...JUDGED, judgeRemoval });
+    assert.match(check(skip, 'test-integrity').detail, /a\.test\.ts.*skip\/only/);
+    const only = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ added: [{ path: 'src/test/suite/a.test.ts', text: `  suite${'.'}only('x', () => {});` }] }), { ...JUDGED, judgeRemoval });
+    assert.strictEqual(check(only, 'test-integrity').ok, false);
+    const files: ChangedFile[] = [{ path: RULE_FILE, status: 'deleted' }];
+    const del = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files, removed: [{ path: RULE_FILE, text: RULE }] }), { ...JUDGED, judgeRemoval });
+    assert.match(check(del, 'test-integrity').detail, /dependencyLayout\.test\.ts deleted without a tests_touched entry/);
+    assert.strictEqual(asked, 0);
+  });
+
+  test('removal judge: the bw-peny case, three removals no entry matches and an acceptance criterion requiring them, passes through the judge (bw-xrxu)', async () => {
+    const file = 'src/test/suite/views/epicRail.test.ts';
+    const removed = ['Hide epics button hides the rail', 'Hide epics button label flips', 'epic rail stays visible'].map((n) => ({ path: file, text: `  test('${n}', () => {` }));
+    // The entries use 'file: name' text, which the string rule never matched (the bw-peny failure).
+    const touched = JSON.stringify([{ test: `${file}: Hide epics`, reason: 'AC4 removes the button and rail' }]);
+    const issue = bead({ tests_touched: touched }, { acceptanceCriteria: 'A fixture per check\nResults recorded and read back' });
+    const asked: string[] = [];
+    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ removed }), { ...JUDGED, judgeRemoval: async (q) => { asked.push(q.name); return { legitimate: true, reason: 'AC removes the Hide epics button and rail', citation: 'criterion 2' }; } });
+    assert.strictEqual(check(r, 'test-integrity').ok, true);
+    assert.strictEqual(asked.length, 3);
+    assert.strictEqual(check(r, 'test-integrity').removals?.length, 3);
+    assert.strictEqual(r.label, 'dispatch-needs-merge');
+  });
+
+  test('removal judge: only the removals the judge refuses fail; accepted ones are not named in the failure (bw-xrxu)', async () => {
+    const removed = [{ path: RULE_FILE, text: "  test('rule one', () => {" }, { path: RULE_FILE, text: "  test('rule two', () => {" }];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ removed }), { ...JUDGED, judgeRemoval: async (q) => (q.name === 'rule one' ? verdict(true)() : verdict(false)()) });
+    const c = check(r, 'test-integrity');
+    assert.strictEqual(c.ok, false);
+    assert.match(c.detail, /test "rule two" removed without a tests_touched entry/);
+    assert.doesNotMatch(c.detail, /test "rule one" removed without/);
+  });
+
   test('test integrity: a tests_touched entry without a reason fails', async () => {
     const touched = JSON.stringify([{ test: 'src/test/suite/a.test.ts', reason: '  ' }]);
     const r = await verifyBead('bw-x', fakeBackend(bead({ tests_touched: touched })), fakeWorkspace(), CMDS);
