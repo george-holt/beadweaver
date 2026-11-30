@@ -2,9 +2,12 @@
 'use strict';
 
 /*
- * PreToolUse guard (matcher: Bash|PowerShell): refuses `bd close <id>` while
+ * PreToolUse guard (matcher: Bash|PowerShell): ASKS the user about `bd close <id>` while
  * that Bead's own branch has not reached the repository's integration branch,
- * or while that Bead's worktree has uncommitted changes.
+ * or while that Bead's worktree has uncommitted changes (bw-kmdx: the user can always
+ * override a rule an agent is under, so these two ask rather than refuse, and the ask
+ * names the close reason and the work the close leaves behind). An already-closed Bead
+ * and an unconfirmed epic are still refused.
  *
  * Why the branch check exists: Bead work happens on a per-Bead branch in a
  * per-Bead worktree, and bd-claim.js cuts every new worktree from the
@@ -57,7 +60,7 @@ const fs = require('fs');
 const { readStdinJson, checkWorkspace, showBead, getSessionId } = require('./lib/bd-common');
 const { getRepoRoot, branchExists, parseWorkspaceEntries, isRecordedMergeCommitOn } = require('./lib/git-workspace');
 const { resolveMainBranch } = require('./lib/main-branch');
-const { parseCloseIds } = require('./lib/bd-close-ids');
+const { parseCloseIds, parseCloseReason } = require('./lib/bd-close-ids');
 const { isEpicCloseConfirmed } = require('./lib/epic-close-state');
 const { withRule } = require('./lib/rule-id');
 const { isAlreadyClosed, isEntryUnmerged, isEntryDirty, epicNeedsHuman } = require('./lib/close-decision');
@@ -68,12 +71,12 @@ function allow() {
   process.exit(0);
 }
 
-function deny(reason, rule) {
+function deny(reason, rule, decision = 'deny') {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
+        permissionDecision: decision,
         permissionDecisionReason: withRule(reason, GUARD, rule),
       },
     })
@@ -108,6 +111,20 @@ function isAncestor(repoRoot, branch, baseRef) {
   }
 }
 
+/* Short `git log` lines (`<sha> <subject>`) of the commits on `branch` that `baseRef` does not have; [] when unreadable. */
+function unmergedCommits(repoRoot, baseRef, branch) {
+  try {
+    const out = execFileSync('git', ['-C', repoRoot, 'log', '--format=%h %s', `${baseRef}..${branch}`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    return out.split(/\r?\n/).filter((l) => l.trim() !== '');
+  } catch {
+    return [];
+  }
+}
+
 /*
  * bw-kcwr: a branch is merged when its tip is an ancestor of the local integration branch OR of what has landed
  * beyond it: `origin/<base>` (the remote-tracking copy) or the merge queue's `refs/beadweaver/<base>`. Local main lags
@@ -128,11 +145,17 @@ function isMergedInto(repoRoot, branch, baseRef) {
   return false;
 }
 
-function checkCloseCommand(command, cwd) {
-  const ids = parseCloseIds(command);
-  if (ids.length === 0) return;
+/** `a; b; c; ... N more` for the first five items. */
+function briefList(items) {
+  return items.slice(0, 5).join('; ') + (items.length > 5 ? `; ... ${items.length - 5} more` : '');
+}
 
-  if (checkWorkspace(cwd) !== 'workspace') return;
+/* Returns the unmerged entries (each with the commits it would leave behind); asks nothing itself (bw-kmdx). */
+function findUnmerged(command, cwd) {
+  const ids = parseCloseIds(command);
+  if (ids.length === 0) return [];
+
+  if (checkWorkspace(cwd) !== 'workspace') return [];
 
   // Every repo this Bead has a recorded workspace in (machineTranslate-0pdg.19:
   // a Bead's work may span more than the one repo `bd close` happens to be run
@@ -163,27 +186,11 @@ function checkCloseCommand(command, cwd) {
       const ancestor = exists && isMergedInto(repoRoot, entry.branch, baseRef);
       const recordedMerge = exists && !ancestor && isRecordedMergeCommitOn(repoRoot, bead, baseRef);
       if (!isEntryUnmerged({ integrationBranch: !!baseRef, branchExists: exists, ancestor, recordedMerge })) continue;
-      unmerged.push({ id, branch: entry.branch, repoRoot, baseRef });
+      unmerged.push({ id, branch: entry.branch, repoRoot, baseRef, commits: unmergedCommits(repoRoot, baseRef, entry.branch) });
     }
   }
 
-  if (unmerged.length === 0) return;
-
-  const detail = unmerged
-    .map(({ id, branch, repoRoot, baseRef }) => `  ${id}: branch ${branch} in ${repoRoot} is not merged into ${baseRef}`)
-    .join('\n');
-  const mergeCommands = unmerged
-    .map(({ branch, repoRoot, baseRef }) => `  git -C ${repoRoot} checkout ${baseRef} && git -C ${repoRoot} merge ${branch}`)
-    .join('\n');
-
-  deny(
-    `Blocked: closing a Bead whose branch has not reached its repo's integration branch leaves its ` +
-      'code on a ref nothing else sees -- new Bead worktrees are cut from that branch, so the next ' +
-      'Bead that depends on this work gets a checkout without it.\n\n' +
-      `${detail}\n\nMerge first, then close:\n${mergeCommands}\n\n` +
-      'If a branch genuinely holds nothing to merge, delete it before closing.',
-    'unmerged-branch'
-  );
+  return unmerged;
 }
 
 /*
@@ -192,11 +199,11 @@ function checkCloseCommand(command, cwd) {
  * checkCloseCommand this needs no repo/integration-branch context: a dirty
  * worktree is dirty regardless of where its branch sits relative to master.
  */
-function checkDirtyWorktree(command, cwd) {
+function findDirty(command, cwd) {
   const ids = parseCloseIds(command);
-  if (ids.length === 0) return;
+  if (ids.length === 0) return [];
 
-  if (checkWorkspace(cwd) !== 'workspace') return;
+  if (checkWorkspace(cwd) !== 'workspace') return [];
 
   const dirty = [];
   for (const id of ids) {
@@ -221,25 +228,46 @@ function checkDirtyWorktree(command, cwd) {
       } catch {
         continue; // not a readable git worktree -- don't guess
       }
-      if (isEntryDirty({ worktreeExists: true, status })) dirty.push({ id, worktreePath });
+      if (isEntryDirty({ worktreeExists: true, status })) {
+        const files = status.split(/\r?\n/).filter((l) => l.trim() !== '').map((l) => l.slice(3));
+        dirty.push({ id, worktreePath, files });
+      }
     }
   }
 
-  if (dirty.length === 0) return;
+  return dirty;
+}
 
-  const detail = dirty
-    .map(({ id, worktreePath }) => `  ${id}: worktree ${worktreePath} has uncommitted changes`)
-    .join('\n');
-  const checkCommands = dirty
-    .map(({ worktreePath }) => `  git -C ${worktreePath} status`)
-    .join('\n');
+/*
+ * bw-kmdx: the user must always be able to override a rule an agent is under, so a close that would leave work
+ * behind asks (Claude Code shows its permission prompt) instead of refusing. The session recommends the close and
+ * its reason, the user says yes in chat, the session runs `bd close`, and this ask carries what the close leaves
+ * behind: the bead, the close reason the session gave, the commits not on the integration branch and the
+ * uncommitted files. Declined, the session is told and the bead stays open. The command is never rewritten.
+ */
+function askAboutLeftBehind(command, cwd) {
+  const unmerged = findUnmerged(command, cwd);
+  const dirty = findDirty(command, cwd);
+  if (unmerged.length === 0 && dirty.length === 0) return;
 
+  const reason = parseCloseReason(command);
+  const lines = [`Close request: ${reason !== null ? `reason "${reason}"` : 'no --reason given'}.`];
+  for (const { id, branch, repoRoot, baseRef, commits } of unmerged) {
+    lines.push(
+      `  ${id}: branch ${branch} in ${repoRoot} is not merged into ${baseRef}` +
+        (commits.length > 0 ? `; closing leaves ${commits.length} commit${commits.length === 1 ? '' : 's'} on that branch only (${briefList(commits)})` : '')
+    );
+  }
+  for (const { id, worktreePath, files } of dirty) {
+    lines.push(`  ${id}: worktree ${worktreePath} has uncommitted changes; closing leaves ${files.length} file${files.length === 1 ? '' : 's'} uncommitted (${briefList(files)})`);
+  }
   deny(
-    'Blocked: closing a Bead whose worktree has uncommitted changes leaves that work outside any ' +
-      "branch history -- it never reached a commit, so it is not part of what the branch-merge check " +
-      'above verifies, and it is lost the moment the worktree is cleaned up.\n\n' +
-      `${detail}\n\nCommit or explicitly discard the changes, then close:\n${checkCommands}`,
-    'dirty-worktree'
+    'Closing a Bead that leaves work behind: unmerged commits sit on a ref nothing else sees (new Bead worktrees are ' +
+      'cut from the integration branch) and uncommitted changes are lost when the worktree is cleaned up. ' +
+      'Approve only if the user told the session to close it anyway.\n\n' +
+      lines.join('\n'),
+    unmerged.length > 0 ? 'unmerged-branch' : 'dirty-worktree',
+    'ask'
   );
 }
 
@@ -329,8 +357,7 @@ function main() {
     const cwd = input.cwd || process.cwd();
     const sessionId = getSessionId(input);
     checkAlreadyClosed(command, cwd);
-    checkCloseCommand(command, cwd);
-    checkDirtyWorktree(command, cwd);
+    askAboutLeftBehind(command, cwd);
     checkEpicClose(command, cwd, sessionId);
   }
 

@@ -60,11 +60,16 @@ function assertAllowed(result, why) {
   assert.strictEqual(result.stdout, '', `expected no denial (${why}), got: ${result.stdout}`);
 }
 
-function assertDenied(result) {
-  assert.notStrictEqual(result.stdout, '', 'expected a denial, got none');
+function assertDenied(result, decision = 'deny') {
+  assert.notStrictEqual(result.stdout, '', `expected ${decision}, got none`);
   const parsed = JSON.parse(result.stdout);
-  assert.strictEqual(parsed.hookSpecificOutput.permissionDecision, 'deny');
+  assert.strictEqual(parsed.hookSpecificOutput.permissionDecision, decision);
   return parsed.hookSpecificOutput.permissionDecisionReason;
+}
+
+/* bw-kmdx: a close that would leave work behind (unmerged commits, uncommitted changes) waits for the user's yes. */
+function assertAsks(result) {
+  return assertDenied(result, 'ask');
 }
 
 function createBead(sandbox, title, issueType) {
@@ -186,16 +191,18 @@ function main() {
   try {
     let unmerged, merged, noBranch, goneBranch, second;
 
-    record('1. unmerged branch: close is denied, naming Bead, branch and merge command', () => {
+    record('1. unmerged branch: close asks the user, naming Bead, close reason, branch and the commits left behind (bw-kmdx)', () => {
       unmerged = createBead(sandbox, 'Unmerged work', 'task');
       claim(sandbox, unmerged);
       commitOnBeadBranch(sandbox, unmerged, 'unmerged.txt');
 
-      const reason = assertDenied(runGuard(`bd close ${unmerged} --reason="done"`, sandbox));
-      assert.ok(reason.includes(unmerged), 'denial must name the Bead');
-      assert.ok(reason.includes(beadBranch(unmerged)), 'denial must name the branch');
-      assert.ok(reason.includes(`merge ${beadBranch(unmerged)}`), 'denial must give the merge command');
-      assert.ok(reason.includes('master'), 'denial must name the integration branch');
+      const reason = assertAsks(runGuard(`bd close ${unmerged} --reason="already fixed by abc1234"`, sandbox));
+      assert.ok(reason.includes(unmerged), 'the request must name the Bead');
+      assert.ok(reason.includes('already fixed by abc1234'), 'the request must carry the close reason the session gave');
+      assert.ok(reason.includes(beadBranch(unmerged)), 'the request must name the branch');
+      assert.match(reason, /1 commit\b/, 'the request must count the commits the close would leave behind');
+      assert.ok(reason.includes(`work for ${unmerged}`), 'the request must show the unmerged commit subject');
+      assert.ok(reason.includes('master'), 'the request must name the integration branch');
     });
 
     record('2. merged branch: close is allowed', () => {
@@ -257,12 +264,12 @@ function main() {
       }
     });
 
-    record('6. multi-Bead close: one unmerged Bead denies the call and is named', () => {
+    record('6. multi-Bead close: one unmerged Bead makes the call ask and is named', () => {
       second = createBead(sandbox, 'Second unmerged', 'task');
       claim(sandbox, second);
       commitOnBeadBranch(sandbox, second, 'second.txt');
 
-      const reason = assertDenied(runGuard(`bd close ${merged} ${second}`, sandbox));
+      const reason = assertAsks(runGuard(`bd close ${merged} ${second}`, sandbox));
       assert.ok(reason.includes(second), 'the unmerged Bead must be named');
       assert.ok(!reason.includes(`${merged}: branch`), 'the merged Bead must not be reported as unmerged');
     });
@@ -283,35 +290,57 @@ function main() {
     });
 
     record('9. close still guarded through flags, quoting and chaining', () => {
-      const quoted = assertDenied(runGuard(`bd close "${unmerged}" --suggest-next`, sandbox));
+      const quoted = assertAsks(runGuard(`bd close "${unmerged}" --suggest-next`, sandbox));
       assert.ok(quoted.includes(unmerged));
 
-      const chained = assertDenied(runGuard(`git status && bd close ${unmerged}`, sandbox));
+      const chained = assertAsks(runGuard(`git status && bd close ${unmerged}`, sandbox));
       assert.ok(chained.includes(unmerged));
 
       // -C consumes its value: the path must not be mistaken for a Bead id,
       // and the real id after it must still be caught.
-      const withDir = assertDenied(runGuard(`bd close -C ${sandbox} ${unmerged}`, sandbox));
+      const withDir = assertAsks(runGuard(`bd close -C ${sandbox} ${unmerged}`, sandbox));
       assert.ok(withDir.includes(unmerged));
     });
 
-    record('10. denial lifts once the branch is merged', () => {
-      assertDenied(runGuard(`bd close ${unmerged}`, sandbox));
+    record('10. the request lifts once the branch is merged', () => {
+      assertAsks(runGuard(`bd close ${unmerged}`, sandbox));
       git(['-C', sandbox, 'merge', '--no-edit', '-q', beadBranch(unmerged)]);
       assertAllowed(runGuard(`bd close ${unmerged}`, sandbox), 'branch now merged');
     });
 
     let dirty, dirtyWt;
 
-    record('11. dirty worktree (uncommitted, unstaged file): close is denied, naming Bead and worktree', () => {
+    record('11. dirty worktree (uncommitted, unstaged file): close asks the user, naming Bead, close reason and the changes (bw-kmdx)', () => {
       dirty = createBead(sandbox, 'Dirty worktree', 'task');
       claim(sandbox, dirty);
       dirtyWt = path.join(sandbox, '.beads', 'worktrees', dirty);
       fs.writeFileSync(path.join(dirtyWt, 'wip.txt'), 'work in progress\n');
 
-      const reason = assertDenied(runGuard(`bd close ${dirty} --reason="done"`, sandbox));
-      assert.ok(reason.includes(dirty), 'denial must name the Bead');
-      assert.ok(reason.toLowerCase().includes('uncommitted'), 'denial must say why');
+      const reason = assertAsks(runGuard(`bd close ${dirty} --reason="duplicate of bw-zzzz"`, sandbox));
+      assert.ok(reason.includes(dirty), 'the request must name the Bead');
+      assert.ok(reason.includes('duplicate of bw-zzzz'), 'the request must carry the close reason the session gave');
+      assert.ok(reason.toLowerCase().includes('uncommitted'), 'the request must say what the close leaves behind');
+      assert.ok(reason.includes('wip.txt'), 'the request must name the uncommitted file');
+    });
+
+    record('11b. unmerged commits and uncommitted changes are named in one request (bw-kmdx)', () => {
+      const both = createBead(sandbox, 'Both', 'task');
+      claim(sandbox, both);
+      commitOnBeadBranch(sandbox, both, 'committed.txt');
+      fs.writeFileSync(path.join(sandbox, '.beads', 'worktrees', both, 'loose.txt'), 'x\n');
+      const reason = assertAsks(runGuard(`bd close ${both} -r "no longer needed"`, sandbox));
+      assert.match(reason, /1 commit\b/);
+      assert.ok(reason.includes('loose.txt'));
+      assert.ok(reason.includes('no longer needed'));
+    });
+
+    record('11c. the ask never changes the command: no updatedInput, so an approved close runs as the session wrote it (bw-kmdx)', () => {
+      const id = createBead(sandbox, 'Unchanged', 'task');
+      claim(sandbox, id);
+      fs.writeFileSync(path.join(sandbox, '.beads', 'worktrees', id, 'wip.txt'), 'x\n');
+      const parsed = JSON.parse(runGuard(`bd close ${id} --reason="keep this reason"`, sandbox).stdout);
+      assert.strictEqual(parsed.hookSpecificOutput.permissionDecision, 'ask');
+      assert.strictEqual(parsed.hookSpecificOutput.updatedInput, undefined);
     });
 
     record('12. denial lifts once the change is committed and merged', () => {
@@ -336,7 +365,7 @@ function main() {
       assertAllowed(result, 'worktree no longer exists');
     });
 
-    record('14. multi-Bead close: one dirty Bead denies the call, a clean one is not reported', () => {
+    record('14. multi-Bead close: one dirty Bead makes the call ask, a clean one is not reported', () => {
       const clean = createBead(sandbox, 'Clean sibling', 'task');
       claim(sandbox, clean); // branch identical to master, worktree untouched -- clean
 
@@ -345,7 +374,7 @@ function main() {
       const otherWt = path.join(sandbox, '.beads', 'worktrees', other);
       fs.writeFileSync(path.join(otherWt, 'wip.txt'), 'work in progress\n');
 
-      const reason = assertDenied(runGuard(`bd close ${clean} ${other}`, sandbox));
+      const reason = assertAsks(runGuard(`bd close ${clean} ${other}`, sandbox));
       assert.ok(reason.includes(other), 'the dirty Bead must be named');
       assert.ok(!reason.includes(`${clean}:`), 'the clean Bead must not be reported as dirty');
     });
@@ -356,7 +385,7 @@ function main() {
       const wt = path.join(sandbox, '.beads', 'worktrees', untracked);
       fs.writeFileSync(path.join(wt, 'new-file.txt'), 'brand new, never added\n');
 
-      const reason = assertDenied(runGuard(`bd close ${untracked}`, sandbox));
+      const reason = assertAsks(runGuard(`bd close ${untracked}`, sandbox));
       assert.ok(reason.includes(untracked));
     });
 
@@ -404,7 +433,7 @@ function main() {
       claim(sandbox, id);
       commitOnBeadBranch(sandbox, id, 'squashed.txt');
       const sha = squashMergeToMaster(id);
-      assertDenied(runGuard(`bd close ${id}`, sandbox)); // no key yet: behaves as before
+      assertAsks(runGuard(`bd close ${id}`, sandbox)); // no key yet: behaves as before
       recordMergedCommit(id, sha);
       assertAllowed(runGuard(`bd close ${id}`, sandbox), 'recorded merge commit is on master');
     });
@@ -416,9 +445,9 @@ function main() {
       const wt = path.join(sandbox, '.beads', 'worktrees', id);
       const tip = git(['-C', wt, 'rev-parse', 'HEAD']).trim();
       recordMergedCommit(id, tip); // a real commit, but only on the bead branch
-      assertDenied(runGuard(`bd close ${id}`, sandbox));
+      assertAsks(runGuard(`bd close ${id}`, sandbox));
       recordMergedCommit(id, '0123456789abcdef0123456789abcdef01234567'); // unknown object
-      assertDenied(runGuard(`bd close ${id}`, sandbox));
+      assertAsks(runGuard(`bd close ${id}`, sandbox));
     });
 
     record('19. closing an epic is denied until the human confirms it, scoped to that epic and that session (bw-tvqe.14)', () => {
@@ -434,7 +463,7 @@ function main() {
       assertDenied(runGuardAs('sess-b', `bd close ${epic}`, sandbox)); // still not confirmed for sess-b
 
       const otherEpic = createBead(sandbox, 'Another epic', 'epic');
-      assertDenied(runGuardAs('sess-a', `bd close ${otherEpic}`, sandbox), 'confirming one epic does not confirm another');
+      assertDenied(runGuardAs('sess-a', `bd close ${otherEpic}`, sandbox)); // confirming one epic does not confirm another
     });
 
     record('20. a non-epic close needs no confirmation, with or without a session id', () => {
@@ -452,7 +481,7 @@ function main() {
         commitOnBeadBranch(sandbox, id, `landed-${path.basename(ref)}.txt`);
         const tip = git(['-C', sandbox, 'rev-parse', beadBranch(id)]).trim();
         assert.ok(!git(['-C', sandbox, 'branch', '--contains', tip, '--list', 'master']).trim(), 'local master must be behind the branch');
-        assertDenied(runGuard(`bd close ${id}`, sandbox)); // nothing has landed it yet
+        assertAsks(runGuard(`bd close ${id}`, sandbox)); // nothing has landed it yet, so the user is asked (bw-kmdx)
         git(['-C', sandbox, 'update-ref', ref, tip]);
         assertAllowed(runGuard(`bd close ${id}`, sandbox), `branch tip is on ${ref}`);
         git(['-C', sandbox, 'update-ref', '-d', ref]);
@@ -465,7 +494,7 @@ function main() {
       commitOnBeadBranch(sandbox, id, 'not-landed.txt');
       git(['-C', sandbox, 'update-ref', 'refs/remotes/origin/master', git(['-C', sandbox, 'rev-parse', 'master']).trim()]);
       try {
-        assertDenied(runGuard(`bd close ${id}`, sandbox));
+        assertAsks(runGuard(`bd close ${id}`, sandbox)); // still unmerged: the user is asked (bw-kmdx)
       } finally {
         git(['-C', sandbox, 'update-ref', '-d', 'refs/remotes/origin/master']);
       }

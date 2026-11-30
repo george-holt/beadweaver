@@ -46,17 +46,20 @@ function epicNeedsHuman({ issueType, confirmed }) {
 }
 
 /**
- * The verdict for closing ONE bead: `{allow: true}` or `{allow: false, rule}`.
+ * The verdict for closing ONE bead: `{allow: true}` or `{allow: false, rule, decision}`, where `decision` is
+ * `ask` (the user is asked and may say yes: work would be left behind) or `deny` (refused: a silent no-op, or an
+ * epic that needs the user's typed confirmation first). bw-kmdx: the user can always override a rule an agent
+ * is under, so a close that leaves work behind asks instead of refusing.
  * `facts`: `{status, issueType, confirmed, entries: [{integrationBranch, branchExists, ancestor,
  * recordedMerge, worktreeExists, status}]}`; `status` of an entry is `git status --porcelain` output
  * (null when unreadable).
  */
 function closeVerdict(facts) {
-  if (isAlreadyClosed({ status: facts.status })) return { allow: false, rule: 'already-closed' };
+  if (isAlreadyClosed({ status: facts.status })) return { allow: false, rule: 'already-closed', decision: 'deny' };
   const entries = facts.entries || [];
-  if (entries.some(isEntryUnmerged)) return { allow: false, rule: 'unmerged-branch' };
-  if (entries.some(isEntryDirty)) return { allow: false, rule: 'dirty-worktree' };
-  if (epicNeedsHuman({ issueType: facts.issueType, confirmed: facts.confirmed })) return { allow: false, rule: 'epic-close-needs-human' };
+  if (entries.some(isEntryUnmerged)) return { allow: false, rule: 'unmerged-branch', decision: 'ask' };
+  if (entries.some(isEntryDirty)) return { allow: false, rule: 'dirty-worktree', decision: 'ask' };
+  if (epicNeedsHuman({ issueType: facts.issueType, confirmed: facts.confirmed })) return { allow: false, rule: 'epic-close-needs-human', decision: 'deny' };
   return { allow: true };
 }
 

@@ -77,7 +77,9 @@ for (const bead of BEADS) {
       const want = expected(facts);
       if (want === undefined) continue;
       rulesFired.set(name, rulesFired.get(name) + 1);
-      if (got.allow !== want.allow || (!want.allow && got.rule !== want.rule)) {
+      // bw-kmdx: only an unmerged branch or a dirty worktree waits for the user's yes; the rest are refused.
+      const wantDecision = want.allow ? undefined : want.rule === 'unmerged-branch' || want.rule === 'dirty-worktree' ? 'ask' : 'deny';
+      if (got.allow !== want.allow || (!want.allow && (got.rule !== want.rule || got.decision !== wantDecision))) {
         if (failures.length < 20) failures.push(`RULE "${name}" [${source}] broken for ${describe(facts)}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
         else if (failures.length === 20) failures.push('... more failures omitted');
       }

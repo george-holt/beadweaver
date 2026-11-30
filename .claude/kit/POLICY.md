@@ -38,8 +38,8 @@ untagged denial.
 | claim-guard | nav-not-leading | a `cd`/`Set-Location` segment appears after the first, not as the leading one |
 | claim-guard | agent-id-spoof | a bead-wrapper command itself sets `BD_AGENT_ID` |
 | claim-guard | agent-id-unsafe | a subagent's bead-wrapper command cannot be tagged with its identity safely |
-| close-guard | unmerged-branch | the Bead's branch has not reached the integration branch |
-| close-guard | dirty-worktree | the Bead's worktree has uncommitted or untracked changes |
+| close-guard | unmerged-branch | the Bead's branch has not reached the integration branch (asks the user, naming the commits left behind, bw-kmdx) |
+| close-guard | dirty-worktree | the Bead's worktree has uncommitted or untracked changes (asks the user, naming the files left behind, bw-kmdx) |
 | close-guard | already-closed | the Bead is already closed (a re-close would silently no-op) |
 | close-guard | epic-close-needs-human | the Bead is an epic and its close is not yet user-confirmed |
 | create-guard | missing-id | `bd create` carries no `--id` |
@@ -72,7 +72,8 @@ untagged denial.
 | merge-gate | queue-only-push-main | `git push` of main/master is not available to Claude sessions under queue-only mode |
 | merge-gate | queue-only-close-branch | a bead with a bead branch must end at Ready to merge, not `bd close`, under queue-only mode |
 | merge-gate | review-not-approved | a dispatched bead has `[review]` criteria not yet approved at Merge |
-| merge-gate | verify-not-passed | a dispatched bead's verify has not passed |
+| merge-gate | verify-not-passed | a dispatched bead's verify has not passed (asks the user, bw-kmdx) |
+| merge-gate | close-needs-signoff | any other agent `bd close`: asks the user, who signs off by approving the prompt (bw-kmdx) |
 
 ### One bd write per lifecycle transition (bw-dnkr)
 
