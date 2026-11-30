@@ -31,6 +31,7 @@ import { detectDecisionEntries, type DecisionFile } from '../gates/decisionRevie
 import { boundReason, type EventSink } from './events';
 import { holdingFindings, META_AI_REVIEW } from './aiReview';
 import { touchesPaths } from './shadowRuns';
+import { failedSelection, planSelection, type TestSelection } from './testSelection';
 import { checkStealthLeaks } from './stealthLeaks';
 import type { RemovalJudge } from './removalJudge';
 
@@ -72,6 +73,12 @@ export interface VerifyWorkspace {
   decisionFiles?(): Promise<DecisionFile[]>;
   /** The full message of each commit on the branch beyond that base (bw-dfsv.4: the Stealth leak check). Absent: not checked. */
   branchCommits?(): Promise<{ sha: string; message: string }[]>;
+  /**
+   * Which integration tests the changed files reach (bw-qhkb.5: `scripts/select-tests.js` run against this checkout, after the
+   * gate commands have built it). The rerun runs the gate commands, then only these. Absent, or resolving undefined: the
+   * checkout has no selector, and the rerun runs the gate commands alone, as before.
+   */
+  selectTests?(changed: string[]): Promise<TestSelection | undefined>;
   /** Run a shell command in the worktree. */
   run(command: string): Promise<{ exitCode: number; output: string }>;
   /**
@@ -750,17 +757,38 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
     return { name: 'rerun', ok: true, detail: `no command selected by the changed paths${skippedNote}`, runs: [] };
   }
   const pairs: { run: CommandRun; output: string }[] = [];
-  for (const command of commands) {
-    const startedAt = now();
-    let exitCode: number;
-    let output = '';
-    try {
-      ({ exitCode, output } = await ws.run(command));
-    } catch (e) {
-      exitCode = -1;
-      output = e instanceof Error ? e.message : String(e);
+  const runAll = async (list: readonly string[]): Promise<void> => {
+    for (const command of list) {
+      const startedAt = now();
+      let exitCode: number;
+      let output = '';
+      try {
+        ({ exitCode, output } = await ws.run(command));
+      } catch (e) {
+        exitCode = -1;
+        output = e instanceof Error ? e.message : String(e);
+      }
+      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output) }, output });
     }
-    pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output) }, output });
+  };
+  await runAll(commands);
+  // bw-qhkb.5: then only the integration tests the change reaches (the gate commands above built what the selector reads).
+  // Not run when a gate command failed: the check is red already, and a failed compile leaves nothing to select from.
+  let selectionNote = '';
+  if (ws.selectTests && pairs.every((p) => p.run.exitCode === 0)) {
+    let selection: TestSelection | undefined;
+    try {
+      selection = await ws.selectTests((await ws.changedFiles()).map((f) => f.path));
+    } catch (e) {
+      selection = failedSelection(e instanceof Error ? e.message : String(e), { host: 0, integration: 0, kit: 0, tooling: 0 });
+    }
+    if (selection) {
+      const plan = planSelection(selection);
+      selectionNote = `; ${plan.detail}`;
+      await runAll(plan.commands);
+    }
+  } else if (ws.selectTests) {
+    selectionNote = '; integration tests not selected or run: a gate command failed';
   }
   const failed = pairs.filter((p) => p.run.exitCode !== 0);
   const slotContention = failed.length > 0 && failed.every((p) => neverGotTestSlot(p.output));
@@ -769,7 +797,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   return {
     name: 'rerun',
     ok: failed.length === 0,
-    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + skippedNote,
+    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + skippedNote + selectionNote,
     runs: pairs.map((p) => p.run),
     ...(failingTests ? { failingTests } : {}),
     ...(slotContention ? { slotContention: true as const } : {}),

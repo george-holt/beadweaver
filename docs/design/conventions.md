@@ -2449,8 +2449,15 @@ Details and the week's report: [docs/testing.md](../testing.md) "Shadow runs aft
 The project settings file's `gatePaths` maps a gate command to path prefixes; the queue's rerun
 ([verify.ts](../../src/dispatch/verify.ts) `checkRerun`) runs such a command only when the bead's diff touches one of
 them, and names every skipped command in the check's detail. A command with no entry always runs, so an empty
-`gatePaths` (the default) is today's behavior. The first verify at handoff does not filter; the merge-batch path
+`gatePaths` (the default) is today's behavior. The merge-batch path
 (`MergeBatch`, bw-vvke) filters per attempt by the union of its beads' changed paths. Details: [docs/testing.md](../testing.md) "Path-conditional gate commands".
+
+**Test selection at handoff (bw-qhkb.5), replacing "the first verify at handoff does not filter".** Verify at handoff and the
+queue's re-check share `checkRerun`, which runs the gate commands (compile and the unit tier) and then only the host, git-bd,
+kit and tooling tests `scripts/select-tests.js` says the change reaches (`VerifyWorkspace.selectTests`,
+[testSelection.ts](../../src/dispatch/testSelection.ts)). A change the selector cannot place selects every integration test. The
+rerun check's detail names what ran and what was skipped and why, which the user approving at Merge reads. Details and tests:
+[docs/testing.md](../testing.md) "A handoff runs unit tests plus the integration tests its change reaches".
 
 #### Merge queue: skipping a rerun on an identical tree (bw-unfy.1)
 

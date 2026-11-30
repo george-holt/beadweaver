@@ -1131,6 +1131,15 @@ users enough that list price should lead.
 **Applies to.** src/dispatch/admission.ts, src/dispatch/waitQueue.ts, src/dispatch/mergeQueue.ts, src/dispatch/store.ts, docs/design/runtime-performance.md.
 **Revisit if.** Headroom measured on a real machine shows the thresholds (docs/design/runtime-performance.md "Admission") gate too often on a healthy host or too little on a lagging one.
 
+## A handoff runs unit tests plus only the integration tests its change reaches; a miss surfaces after landing (2026-11-30, bw-qhkb.5, epic bw-qhkb)
+
+**Rule.** The handoff check (verify) and the merge queue's re-check run the project's gate commands (compile and the unit tier) and then only the host, git-bd, kit and tooling tests `scripts/select-tests.js` says the change reaches; a change it cannot place selects every integration test. The full pass of every test belongs to main, per group of changes (bw-qhkb.6). The host command is not a gate command. This supersedes "the first verify at handoff does not filter" (bw-zgdn) and the staged path in docs/drafts/test-placement/decision.md (bw-fgxs).
+**Why.** The user decided it on 2026-11-29: a handoff check that opens a VS Code window and reruns 831 tests the change cannot affect cost the user's machine (bw-ysqd, a film bead, was checked 10 times in one day; handoff verify ran 117 times in 7 days for 1 failure caught), and a miss by the subset is accepted because the full pass on main reports it. A capable agent would see a selective check as a gap and add the host command back to the gate.
+**Rejected.** Running everything at handoff (the cost above); staging the check so only the first verify is full (bw-fgxs: the first verify is the one that costs most and catches least); selecting by changed path prefixes alone (gatePaths cannot tell which host test imports a changed screen).
+**Kind.** outside constraint
+**Applies to.** `src/dispatch/verify.ts` `checkRerun`, `src/dispatch/testSelection.ts`, `scripts/select-tests.js`, `scripts/run-selected.js`, the project's `gateCommands` (`~/.beadweaver/projects/<name>.json`), docs/testing.md.
+**Revisit if.** The full pass on main (bw-qhkb.6) shows the selection missing breakage often enough that landing-time failures cost more than the handoff time saved.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

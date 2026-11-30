@@ -25,7 +25,7 @@ const ALLOW = [
   'CommonProgramFiles', 'CommonProgramFiles(x86)', 'CommonProgramW6432',
   'ALLUSERSPROFILE', 'PUBLIC', 'COMPUTERNAME', 'USERNAME', 'USERDOMAIN', 'LOGNAME', 'USER',
   'LANG', 'LC_ALL', 'TERM', 'SHELL', 'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
-  'BW_TEST_GREP', 'CI',
+  'BW_TEST_GREP', 'BW_TEST_FILES', 'CI',
   // bw-auda.5: a meta-test that spawns a runner script against a tiny fixture (not a real run of this
   // repo's own suite) sets this so the runner's shared-test-log reporter stays a no-op.
   'BW_TEST_LOG_DISABLE',

@@ -94,6 +94,20 @@ test('a deleted test file selects nothing, and does not trip the fail-safe', () 
   assert.deepStrictEqual(r, { everything: false, everythingBecause: [], selected: [] });
 });
 
+test('bw-qhkb.5: host tests (suite files that load vscode) are selected by what they reach; a vscode-free suite file is unit', () => {
+  const hostUniverse = { ...universe, host: ['src/test/suite/views/screen.test.ts'] };
+  const hostDeps = { ...deps, 'src/test/suite/views/screen.test.ts': ['src/views/screen.ts'], 'src/views/screen.ts': [], 'src/test/suite/plain.test.ts': ['src/views/screen.ts'] };
+  const r = selectTests({ changed: ['src/views/screen.ts'], universe: hostUniverse, deps: hostDeps });
+  assert.deepStrictEqual(r.selected.map((s) => [s.tier, s.file]), [['host', 'src/test/suite/views/screen.test.ts']]);
+  assert.match(r.selected[0].reasons[0], /src\/views\/screen\.ts: reached via src\/test\/suite\/views\/screen\.test\.ts -> src\/views\/screen\.ts/);
+  // a changed host test selects itself; a changed unit suite file selects nothing and is not "unplaceable"
+  assert.deepStrictEqual(selectTests({ changed: ['src/test/suite/views/screen.test.ts'], universe: hostUniverse, deps: hostDeps }).selected.map((s) => s.file), ['src/test/suite/views/screen.test.ts']);
+  assert.deepStrictEqual(selectTests({ changed: ['src/test/suite/plain.test.ts'], universe: hostUniverse, deps: hostDeps }), { everything: false, everythingBecause: [], selected: [] });
+  // out/ not built: the host tests cannot be told apart, so a code change selects everything, prose still nothing
+  assert.strictEqual(selectTests({ changed: ['src/views/screen.ts'], universe, deps: hostDeps, hostUnknown: true }).everything, true);
+  assert.strictEqual(selectTests({ changed: ['docs/a.md'], universe, deps: hostDeps, hostUnknown: true }).everything, false);
+});
+
 test('buildGraph reads imports, requires and index files from disk', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-select-tests-'));
   try {
@@ -121,7 +135,8 @@ test('the real repo graph finds the integration tests and places a src file they
   const g = buildGraph();
   assert.ok(g.universe.integration.length > 20);
   assert.ok(g.universe.kit.length > 20);
-  const r = select({ changed: ['src/dispatch/mergeQueue.ts'] });
+  // out/ may or may not be built here, which decides `hostUnknown`; the reach of an integration test does not depend on it
+  const r = selectTests({ changed: ['src/dispatch/mergeQueue.ts'], universe: g.universe, deps: g.deps });
   assert.strictEqual(r.everything, false);
   assert.ok(files(r).includes('src/test/integration/mergeQueue.test.ts'));
 });

@@ -7,10 +7,12 @@
  *
  * With no files and no --since, the changed set is `git diff --name-only main...HEAD` plus uncommitted changes.
  * Prints each selected test file with the reason it was picked, or `everything` when a changed file could not be
- * placed. Nothing calls this yet (bw-qhkb.5 will); exit 0 always (it is a selector, not a check).
+ * placed. Verify and the merge queue call `select` (bw-qhkb.5); exit 0 always (it is a selector, not a check).
  *
- * The three tiers it selects from (paths relative to the repo root, forward slashes):
- *   host / git-bd  src/test/integration/**.test.ts and src/test/contracts/**.test.ts
+ * The tiers it selects from (paths relative to the repo root, forward slashes):
+ *   host (bw-qhkb.5) src/test/suite/**.test.ts that load vscode, found by the compiled walk (unit-vscode-walk.js);
+ *                  needs out/ built, else every change that is not prose selects everything
+ *   git-bd         src/test/integration/**.test.ts and src/test/contracts/**.test.ts
  *   kit            kit/test/test-*.js
  *   tooling        scripts/**.test.js
  *
@@ -34,12 +36,15 @@ const { execFileSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 
 const PROSE_RE = /^(docs|video|film|media|images)\/|\.md$|^LICENSE$/;
+const SUITE_TEST_RE = /^src\/test\/suite\/.*\.test\.ts$/;
 const INTEGRATION_TEST_RE = /^src\/test\/(integration|contracts)\/.*\.test\.ts$/;
 const KIT_TEST_RE = /^kit\/test\/test-[^/]*\.js$/;
 const TOOLING_TEST_RE = /^scripts\/.*\.test\.js$/;
 const CODE_RE = /\.(ts|tsx|js|mjs|cjs)$/;
 
-function tierOf(file) {
+/** `host` only for a suite file in `hostFiles`; a vscode-free suite file is a unit test, which `npm test` always runs. */
+function tierOf(file, hostFiles = []) {
+  if (SUITE_TEST_RE.test(file)) return hostFiles.includes(file) ? 'host' : 'unit';
   if (INTEGRATION_TEST_RE.test(file)) return 'integration';
   if (KIT_TEST_RE.test(file)) return 'kit';
   if (TOOLING_TEST_RE.test(file)) return 'tooling';
@@ -56,11 +61,14 @@ function isSharedTestHelper(file) {
 /**
  * Pure. `changed`: repo-relative paths. `universe`: `{ integration, kit, tooling }` arrays of test paths.
  * `deps`: `{ [file]: string[] }`, direct relative imports of every file in the graph (repo-relative).
- * `exists(file)`: whether a changed path still exists (default true). Returns
- * `{ everything: boolean, everythingBecause: string[], selected: [{ file, tier, reasons: string[] }] }`.
+ * `exists(file)`: whether a changed path still exists (default true). `universe.host` (optional) lists the suite files
+ * that need vscode; `hostUnknown` says they could not be told (out/ not built), so anything not prose selects everything.
+ * Returns `{ everything: boolean, everythingBecause: string[], selected: [{ file, tier, reasons: string[] }] }`.
  */
-function selectTests({ changed, universe, deps, exists = () => true }) {
+function selectTests({ changed, universe, deps, exists = () => true, hostUnknown = false }) {
+  const host = universe.host || [];
   const all = [
+    ...host.map((file) => ({ file, tier: 'host' })),
     ...universe.integration.map((file) => ({ file, tier: 'integration' })),
     ...universe.kit.map((file) => ({ file, tier: 'kit' })),
     ...universe.tooling.map((file) => ({ file, tier: 'tooling' })),
@@ -94,9 +102,13 @@ function selectTests({ changed, universe, deps, exists = () => true }) {
 
   for (const file of changed) {
     if (PROSE_RE.test(file)) continue;
-    const tier = tierOf(file);
+    if (hostUnknown) {
+      everythingBecause.push(`${file}: out/ is not built, so host tests cannot be told from unit tests`);
+      continue;
+    }
+    const tier = tierOf(file, host);
     if (tier) {
-      if (exists(file)) pick({ file, tier }, 'changed test file');
+      if (tier !== 'unit' && exists(file)) pick({ file, tier }, 'changed test file');
       continue;
     }
     if (isSharedTestHelper(file)) {
@@ -155,6 +167,15 @@ function resolveSpec(fromFile, spec, known) {
   return null;
 }
 
+/** The tooling test files `scripts/script-test-tiers.json` under `root` lists as unit; none when it has no such file. */
+function toolingUnit(root) {
+  try {
+    return new Set(JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'script-test-tiers.json'), 'utf8')).unit || []);
+  } catch {
+    return new Set();
+  }
+}
+
 /** Reads src/, webview/, scripts/ and kit/ under `root` into `{ universe, deps }` for selectTests. */
 function buildGraph(root = ROOT) {
   const toRel = (p) => path.relative(root, p).split(path.sep).join('/');
@@ -170,12 +191,23 @@ function buildGraph(root = ROOT) {
     }
     deps[f] = [...out];
   }
+  const unitTooling = toolingUnit(root);
   const universe = {
+    host: [],
     integration: files.filter((f) => INTEGRATION_TEST_RE.test(f)),
     kit: files.filter((f) => KIT_TEST_RE.test(f)),
-    tooling: files.filter((f) => TOOLING_TEST_RE.test(f)),
+    // Only the tooling files that start processes (bw-qhkb.3): the unit-listed ones already ran in `npm test`.
+    tooling: files.filter((f) => TOOLING_TEST_RE.test(f) && !unitTooling.has(f)),
   };
-  return { universe, deps };
+  let hostUnknown = false;
+  try {
+    // The compiled walk says which suite files load vscode (bw-nxhe); `src/test/suite/x.test.ts` <- `out/test/suite/x.test.js`.
+    const needs = require('./unit-vscode-walk.js').classify(path.join(root, 'out')).needs;
+    universe.host = needs.map((r) => `src/${r.file.replace(/\.js$/, '.ts')}`).filter((f) => SUITE_TEST_RE.test(f) && known.has(f));
+  } catch {
+    hostUnknown = true;
+  }
+  return { universe, deps, hostUnknown };
 }
 
 function git(root, args) {
@@ -188,8 +220,8 @@ function changedFromGit(root = ROOT, since = 'main') {
 }
 
 function select({ changed, root = ROOT }) {
-  const { universe, deps } = buildGraph(root);
-  return selectTests({ changed, universe, deps, exists: (f) => fs.existsSync(path.join(root, f)) });
+  const { universe, deps, hostUnknown } = buildGraph(root);
+  return { ...selectTests({ changed, universe, deps, hostUnknown, exists: (f) => fs.existsSync(path.join(root, f)) }), counts: { host: universe.host.length, integration: universe.integration.length, kit: universe.kit.length, tooling: universe.tooling.length } };
 }
 
 function format(result) {

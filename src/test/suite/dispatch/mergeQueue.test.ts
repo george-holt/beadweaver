@@ -7,6 +7,7 @@ import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit, withOverride } from
 import type { IntegrationFailure, MergeFixOutcome } from '../../../dispatch/retry';
 import { batchRunTag, MergeBatch } from '../../../dispatch/mergeBatch';
 import { CheckResult, VerifyResult, VerifyWorkspace } from '../../../dispatch/verify';
+import type { TestSelection } from '../../../dispatch/testSelection';
 import { runLogEnv } from '../../../dispatch/verifyWorkspace';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { MemoryBackend, memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
@@ -294,6 +295,43 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.ok(landed && landed.kind === 'step');
       assert.strictEqual(landed.detail, 'landed untested; covered by interval checks');
     });
+  });
+
+  test('bw-qhkb.5 AC3: the queue rerun runs the gate commands and then the same selected commands verify builds', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const ran: string[] = [];
+    const selection: TestSelection = {
+      everything: false,
+      everythingBecause: [],
+      selected: [
+        { file: 'src/test/suite/views/a.test.ts', tier: 'host', reasons: [] },
+        { file: 'src/test/integration/b.test.ts', tier: 'integration', reasons: [] },
+      ],
+      counts: { host: 54, integration: 48, kit: 35, tooling: 80 },
+    };
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const q = new MergeQueue({
+      backend,
+      git: repo.git,
+      commands: PASS,
+      workspaceFor: (issue) => {
+        const ws = repo.workspaceFor(issue);
+        return (
+          ws && {
+            ...ws,
+            selectTests: async () => selection,
+            run: async (command: string) => {
+              ran.push(command);
+              return { exitCode: 0, output: '' };
+            },
+          }
+        );
+      },
+    });
+    const out = await q.process([...backend.all.values()]);
+    assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+    assert.ok(ran.length >= 3, ran.join(' | '));
+    assert.deepStrictEqual(ran.slice(0, 3), ['pass', 'node scripts/run-selected.js host src/test/suite/views/a.test.ts', 'node scripts/run-selected.js integration src/test/integration/b.test.ts']);
   });
 
   test('origin\'s bead branch holding a commit the local branch never had stops the bead at Needs you, naming both tips; nothing merged or deleted (bw-rkyk AC3)', async () => {

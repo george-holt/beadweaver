@@ -20,9 +20,9 @@ under the new names. The rows below still use the old tier ids where they name t
 | tooling tests that start processes, the `integration` list of scripts/script-test-tiers.json (tier id `script` in the run log and the quarantine list), and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (the ~80 files of `scripts/**/*.test.js` that start git, bd, node or ffmpeg); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
-The merge queue runs only the project's gate commands (here `npm run compile`, `npm test` and `npm run test:integration-host`;
-the host command stays in the gate until bw-qhkb.5 makes the handoff run only the integration tests a change reaches, and
-`scripts/dispatch/check-main-health.js` defaults to the same three). The tooling tests and the
+The merge queue runs the project's gate commands (here `npm run compile` and `npm test`) and then only the integration tests the
+change reaches ([A handoff runs unit tests plus the integration tests its change reaches](#a-handoff-runs-unit-tests-plus-the-integration-tests-its-change-reaches-bw-qhkb5), bw-qhkb.5;
+`scripts/dispatch/check-main-health.js` still defaults to compile, `npm test` and `npm run test:integration-host`, being a whole-main check). The tooling tests and the
 real git/bd tests (integration) run on [interval checks](design/conventions.md#interval-checks-the-suites-no-merge-runs-bw-ebra)
 when the project's settings file lists them (bw-ebra), for example in `~/.beadweaver/projects/beadweaver.json`:
 `"intervalCommands": ["npm run test:scripts", "npm run test:integration"]`. A failure files a `Red main:` bead.
@@ -1182,9 +1182,32 @@ command only when the bead's diff touches one of its paths; a `!`-prefixed path 
 matcher as `shadowTiers`, `touchesPaths`). A command not named in `gatePaths` always runs, so an empty `gatePaths`, the
 default, changes nothing. A docs-only bead then runs compile and unit only; one touching `kit/` also runs the kit tier.
 The rerun's detail names each skipped command, so a green check never hides what did not run. If every configured
-command is path-gated and none is selected, the rerun passes and says so. The first verify at handoff
-(`verifyFinishedSession`) does not filter: it still runs every command, so the session sees the full result before
-the queue re-checks. Tests: `verify.test.ts` "bw-zgdn" (unit), the two-bead run in `mergeQueue.test.ts` (integration).
+command is path-gated and none is selected, the rerun passes and says so. (Until bw-qhkb.5 the first verify at handoff
+did not filter; it now selects tests the way the next section says.) Tests: `verify.test.ts` "bw-zgdn" (unit), the two-bead run in `mergeQueue.test.ts` (integration).
+
+### A handoff runs unit tests plus the integration tests its change reaches (bw-qhkb.5)
+
+Verify at handoff and the merge queue's re-check are the same `checkRerun` ([verify.ts](../src/dispatch/verify.ts)), so both
+do this. First the project's gate commands run (here `npm run compile` and `npm test`: the unit tier, no VS Code window). Then,
+only when all of them passed, `VerifyWorkspace.selectTests` asks [scripts/select-tests.js](../scripts/select-tests.js) which
+host, git-bd, kit and tooling tests the changed files reach, and [testSelection.ts](../src/dispatch/testSelection.ts) turns the
+answer into one `node scripts/run-selected.js <tier> <files...>` command per tier that has any
+([run-selected.js](../scripts/run-selected.js): host narrows the VS Code run with `BW_TEST_FILES`, integration and tooling use
+`BW_INTEGRATION_FILES` and `BW_SCRIPT_TEST_FILES`, kit runs one process per file). The selector is only asked in a checkout that
+has `scripts/select-tests.js`; any other project's rerun runs its gate commands alone.
+
+- A docs-only or film-only change selects nothing: compile and unit, no window.
+- A change the selector cannot place (package.json, the lockfile, a shared test helper, an unbuilt `out/`, or a selector that
+  throws) selects everything: `npm run test:integration-host`, `test:integration`, `test:scripts` and `test:kit` run in full.
+- The rerun check's detail says what ran and what was skipped and why, for the user approving at Merge, e.g.
+  `integration tests selected by what the change reaches, ran host 3 of 54 (askForm.test.ts, ...); skipped host 51, integration 48, tooling 80, kit 35 (no changed file reaches them)`.
+- The host command is no longer in the project's gate commands (`~/.beadweaver/projects/<name>.json`, outside the repo): the
+  selection replaces it, and leaving it there would run every host test at every handoff again. A miss by the selection
+  surfaces after landing, in the full pass on main (bw-qhkb.6), which the user accepted.
+
+Tests: `src/test/integration/verifySelection.test.ts` (verify with a docs-only, a film-only, a `src/views` and a `package.json`
+diff, against the real selector), `mergeQueue.test.ts` "bw-qhkb.5 AC3" (the queue rerun's commands), `testSelection.test.ts`
+(the commands and the sentence), `scripts/run-selected.test.js` and `scripts/select-tests.test.js`.
 
 **The five quick source checks are in the gate (bw-kxnt).** The committed repo layer `.beadweaver/settings.json` adds, after
 `npm run compile` and `npm test`, the CSS-token, assertion-free-test, bare-`mkdtemp`, demo-label and `windowsHide` checks

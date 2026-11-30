@@ -88,15 +88,23 @@ export async function run(): Promise<void> {
   // bw-nxhe: the unit tier's vscode-free files run under plain node mocha (scripts/run-unit-node.js), not here. The
   // same walk picks them, so the two runners cannot overlap or leave a gap. Other tiers (all) keep every file.
   const movedOut = new Set<string>(tier === 'unit' ? unitWalk.classify().free.map((r) => path.resolve(r.abs)) : []);
+  // bw-qhkb.5: BW_TEST_FILES (comma-separated absolute compiled paths, set by scripts/run-selected.js) narrows the run to those files.
+  // Compared case-folded on Windows: VS Code reports this checkout as `z:\...` where the runner wrote `Z:\...`.
+  const fold = (f: string): string => (process.platform === 'win32' ? path.resolve(f).toLowerCase() : path.resolve(f));
+  const only = process.env.BW_TEST_FILES ? new Set(process.env.BW_TEST_FILES.split(',').filter(Boolean).map(fold)) : undefined;
   for (const { root: testsRoot, accept } of roots) {
     if (!fs.existsSync(testsRoot)) continue;
     for (const file of fs.readdirSync(testsRoot, { recursive: true }) as string[]) {
       const full = path.resolve(testsRoot, file);
-      if (file.endsWith('.test.js') && accept(file) && !added.has(full) && !movedOut.has(full)) {
+      if (file.endsWith('.test.js') && accept(file) && !added.has(full) && !movedOut.has(full) && (only === undefined || only.has(fold(full)))) {
         added.add(full);
         mocha.addFile(full);
       }
     }
+  }
+  if (only && added.size === 0) {
+    // A selection that matches nothing must not pass as "0 passing": the files were renamed, or out/ is stale.
+    throw new Error(`BW_TEST_FILES named ${only.size} file(s) and none is a test file of the ${tier} tier: ${process.env.BW_TEST_FILES}`);
   }
   const started = Date.now();
   let tracked: ReturnType<typeof testLog.trackMochaRun> | undefined;
@@ -124,7 +132,7 @@ export async function run(): Promise<void> {
         tier,
         command: tier === 'all' ? 'npm run test:all' : tier === 'integration' ? 'node ./out/test/runTest.js --tier=integration' : 'npm run test:integration-host',
         // bw-ajwn.4: a narrowed run's filter, so the timeline can tell "whole suite" from "narrowed, filter unknown".
-        ...(process.env.BW_TEST_GREP ? { scope: { grep: process.env.BW_TEST_GREP } } : {}),
+        ...(process.env.BW_TEST_GREP || only ? { scope: { ...(process.env.BW_TEST_GREP ? { grep: process.env.BW_TEST_GREP } : {}), ...(only ? { files: process.env.BW_TEST_FILES!.split(',').filter(Boolean).map((f) => path.relative(REPO_ROOT, f).split(path.sep).join('/')) } : {}) } } : {}),
         ...(tracked?.counts ?? { passed: 0, failed: 0, skipped: 0 }),
         failingTests: tracked?.failingTests ?? [],
         // bw-xscq: each failure's message and first stack frames, so a one-off failure can be diagnosed afterwards.

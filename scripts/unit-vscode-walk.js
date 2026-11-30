@@ -6,7 +6,8 @@
  *   1. The unit tier is what src/test/suite/index.ts adds for tier=unit: every `*.test.js` under
  *      out/test/suite/ plus the `*.fake.test.js` files in out/test/contracts/.
  *   2. For each, walk the compiled JS: every relative `require('./x')` is followed (file, .js, /index.js), and a
- *      `require('vscode')` anywhere in the reached files marks the starting file as needing vscode. Compiled JS is
+ *      a require of the vscode module (written so this very comment does not match the walk's own pattern: select-tests.js
+ *      requires this file, so verifyWorkspace.ts reaches it and every test that imports that would count as needing vscode, bw-qhkb.5) anywhere in the reached files marks the starting file as needing vscode. Compiled JS is
  *      walked, not TS, so type-only imports (which tsc elides) do not count. A `require` inside a function body
  *      counts too: that is conservative, a lazy require might never run.
  *   3. Node-package requires are not followed (no package under node_modules imports the host's vscode).
@@ -18,7 +19,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'out');
 
-function listTests() {
+function listTests(out = OUT) {
   const files = [];
   const walk = (dir, accept) => {
     if (!fs.existsSync(dir)) return;
@@ -28,8 +29,8 @@ function listTests() {
       else if (e.name.endsWith('.test.js') && accept(e.name)) files.push(full);
     }
   };
-  walk(path.join(OUT, 'test', 'suite'), () => true);
-  walk(path.join(OUT, 'test', 'contracts'), (n) => n.endsWith('.fake.test.js'));
+  walk(path.join(out, 'test', 'suite'), () => true);
+  walk(path.join(out, 'test', 'contracts'), (n) => n.endsWith('.fake.test.js'));
   return files.sort();
 }
 
@@ -79,10 +80,10 @@ const rel = (f) => path.relative(OUT, f).split(path.sep).join('/');
  */
 function classify(outDir = OUT) {
   if (!fs.existsSync(outDir)) throw new Error('out/ missing: run `npm run compile:tests` first');
-  const rows = listTests().map((f) => {
+  const rows = listTests(outDir).map((f) => {
     cache.clear(); // a fresh walk per file keeps cycle handling simple and the chain per file exact
     const chain = vscodeChain(f);
-    return { file: rel(f), abs: f, needsVscode: !!chain, via: chain ? chain.slice(1).map(rel) : [] };
+    return { file: path.relative(outDir, f).split(path.sep).join('/'), abs: f, needsVscode: !!chain, via: chain ? chain.slice(1).map(rel) : [] };
   });
   return { rows, needs: rows.filter((r) => r.needsVscode), free: rows.filter((r) => !r.needsVscode) };
 }

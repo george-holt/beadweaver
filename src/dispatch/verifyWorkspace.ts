@@ -25,6 +25,7 @@ import { markWaiting, transition } from './lifecycle';
 import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
 import { withoutAsar } from './noAsarFs';
+import type { TestSelection } from './testSelection';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
 
 // bw-eptd.9: plain JS (not vscode-aware), same module the suite's own `src/test/suite/index.ts` and
@@ -33,6 +34,12 @@ import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, Ve
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testLog = require('../../scripts/test-log.js') as {
   sharedLogFile(cwd?: string): string;
+};
+
+// bw-qhkb.5: which integration tests a change reaches; plain JS shared with the `node scripts/select-tests.js` command.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const selector = require('../../scripts/select-tests.js') as {
+  select(o: { changed: string[]; root: string }): TestSelection;
 };
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -921,6 +928,15 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
           const [sha, ...rest] = entry.split('\0');
           return { sha, message: rest.join('\0').trim() };
         });
+    },
+
+    async selectTests(changed) {
+      const dir = await root();
+      // Only a checkout that ships the selector selects (bw-qhkb.5); any other project's rerun runs its gate commands alone.
+      if (!(await fs.stat(path.join(dir, 'scripts', 'select-tests.js')).then((s) => s.isFile(), () => false))) {
+        return undefined;
+      }
+      return selector.select({ changed, root: dir });
     },
 
     async run(command) {
