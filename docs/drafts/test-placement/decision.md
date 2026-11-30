@@ -260,27 +260,39 @@ Log each run tagged with the bead and, once bw-eawb lands, with CPU and load.
   +0.01 GB of temps per run on top of the existing checkout.
 - *Dependency:* the quarantine from A must be in first, or every run is red.
 
-### Experiment 2 result (bw-atnb) -- pending: the shadow week has not run yet
+### Experiment 2 result (bw-atnb, bw-jwax) -- the B2 rule is met: 13.0 bead-caused failures per week
 
 Built in bw-atnb: the queue runs the selected heavy tiers after each merge, non-blocking, and logs them with
-`scope: "shadow"` and the bead id (docs/testing.md "Shadow runs after merge"). They are off until the project
-settings file's `shadowTiers` names the tiers; docs/testing.md gives the area-to-tier map from "B. Placement" above.
-**Shadow week start: 2026-10-31** (bw-ujmq set `shadowTiers` in `~/.beadweaver/projects/beadweaver.json` that day: kit,
-integration and e2e, as in docs/testing.md). Runs only begin once bw-ujmq itself merges, so the first shadow lines
-appear after that. On or after **2026-11-07**, from the main checkout, run:
-`node scripts/shadow-report.js --since 2026-10-31 --until 2026-11-07`
-**To fill this in:** once shadow runs have been on for 7 days, run `node scripts/shadow-report.js --since <the day
-they were turned on>` from the main checkout and replace the table below with its output. Then apply the decision
-rule in "Revisit when": B2 if bead-caused failures are at least 1 per week, otherwise stay nightly.
+`scope: "shadow"` and the bead id (docs/testing.md "Shadow runs after merge"). **Shadow week: 2026-10-31 to
+2026-11-07** (bw-ujmq set `shadowTiers` in `~/.beadweaver/projects/beadweaver.json` on 2026-10-31: kit, integration
+and e2e). Shadow runs were turned off on 2026-11-29 on the user's instruction.
+
+Output of `node scripts/shadow-report.js --runs test-results/runs-2026-11-22.jsonl --since 2026-10-31 --until 2026-11-07`
+(the week's lines are in the archived `runs-2026-11-22.jsonl`; `runs.jsonl` itself starts 2026-11-22):
 
 | Tier | Shadow runs | Beads | Bead-caused failures | Recurring | Setup failed | Wall time | CPU time |
 |---|---|---|---|---|---|---|---|
-| kit | -- | -- | -- | -- | -- | -- | -- |
-| integration | -- | -- | -- | -- | -- | -- | -- |
-| e2e | -- | -- | -- | -- | -- | -- | -- |
+| integration | 58 | 58 | 11 (bw-kfsb, bw-stxq.1, bw-xmcn, bw-yjdk.2, bw-unfy.4, bw-tugu, bw-eqwu, bw-pjwd.1, bw-mjzh.8, bw-pjwd.3, bw-nave) | 18 | 0 | 861.6 min | 7963.1 min (58 of 58 runs) |
+| e2e | 57 | 57 | 1 (bw-unfy.9) | 56 | 0 | 514.0 min | not recorded |
+| kit | 13 | 13 | 1 (bw-jztx.9) | 12 | 0 | 205.2 min | 1983.0 min (13 of 13 runs) |
 
-Queue wall time per merged bead (what B2 would add): -- . Disk per run: not recorded by the shadow runs; [D]'s
-~0.008 GB of temps per tier run, on top of the checkout, stands until measured.
+Queue wall time these tiers would add per merged bead that touched them: median 13.6 min, max 34.3 min (101 beads).
+Bead-caused failures per week: **13.0**. Disk per run: not recorded by the shadow runs; [D]'s ~0.008 GB of temps per
+tier run, on top of the checkout, stands until measured.
+
+**Decision rule: met.** 13 bead-caused failures in the week is far over the threshold of 1 per week, so B2 (bw-zgdn)
+applies. The later windows agree, so the week was not a fluke: 2026-11-07 to 2026-11-22 gave 8 bead-caused failures
+(3.7 per week; e2e 2, integration 4, kit 2; median 13.1 min, max 41.8 min), and the last 7 days to 2026-11-30
+gave 5 (5.0 per week; integration 3, e2e 2, kit 0; median 12.3 min, max 32.2 min).
+
+**bw-zgdn status.** B2 is already built and merged: bw-zgdn (closed, merged `dc0e513b`) added `gatePaths` to the
+project settings file, so a gate command runs in the queue only when the bead's diff touches its paths. It ships with
+no default paths, so nothing is gated until `gatePaths` is set in `~/.beadweaver/projects/beadweaver.json`
+(docs/testing.md "Path-conditional gate commands"). The rule says turn it on: the follow-through is bw-qhkb.5 and
+bw-qhkb.6. bw-zgdn was not reopened or edited from this bead (a bead works only itself); this section is the note.
+
+**Caveat.** Recurring failures (18 integration, 56 e2e, 12 kit runs in the week) are the baseline's problem, not B2's;
+the 13.0 per week counts only bead-caused ones.
 
 **Experiment 3 (needs bw-eawb's concurrency A/B check):** CPU per kit run at concurrency 1 vs 8.
 If 8-way kit costs much more CPU than serial, nightly and queue kit runs should use lower
