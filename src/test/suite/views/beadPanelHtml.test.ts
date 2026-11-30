@@ -223,7 +223,7 @@ suite('renderBeadPanel', () => {
         },
       }),
     );
-    assert.ok(html.includes('Bill'));
+    assert.ok(html.includes('<h2>Costs</h2>') && !html.includes('<h2>Bill</h2>'), 'Costs heading');
     assert.ok(html.includes('30m'), 'wall-clock');
     assert.ok(html.includes('>1<'), 'retries');
     assert.ok(html.includes('>2<'), 'human interactions');
@@ -237,7 +237,7 @@ suite('renderBeadPanel', () => {
     assert.ok(dflt.includes('<th>Charge</th><td>$2.00</td>') && !dflt.includes('<th>Cost</th>'), 'a charge at list price by default');
     const scaled = renderBeadPanel({ kind: 'bead', issue: api, priceMultiplier: 0.5 });
     assert.ok(scaled.includes('<th>Charge</th><td>$1.00'), 'the multiplier is applied');
-    const bill = (html: string): string => html.slice(html.indexOf('<h2>Bill</h2>'), html.indexOf('<h2>Why</h2>'));
+    const bill = (html: string): string => html.slice(html.indexOf('<h2>Costs</h2>'), html.indexOf('<h2>Why</h2>'));
     assert.ok(!bill(dflt).includes('Share of the'), 'an api bead shows no capacity share');
     assert.ok(bill(scaled).includes('<th>Tokens</th>'), 'an api Bill keeps its rows');
   });
@@ -248,7 +248,7 @@ suite('renderBeadPanel', () => {
   });
   const planUsage = JSON.stringify({ total_cost_usd: 3.27, input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
   const planBead = (over: Partial<Issue> = {}) => issue({ metadata: { billing_mode: 'plan', dispatch_usage: planUsage }, ...over });
-  const billOf = (html: string): string => html.slice(html.indexOf('<h2>Bill</h2>'), html.indexOf('<h2>Why</h2>'));
+  const billOf = (html: string): string => html.slice(html.indexOf('<h2>Costs</h2>'), html.indexOf('<h2>Why</h2>'));
 
   test('a plan-only Bill shows the share of the week and of the 5-hour window, and no dollar charge (bw-stxq.2)', () => {
     const bill = billOf(renderBeadPanel({ kind: 'bead', issue: planBead(), priceMultiplier: 0.5, capacityCost: planCost(1.5) }));
@@ -367,17 +367,17 @@ suite('renderBeadPanel', () => {
 
   test('the beadPanel Bill section with no metadata or notes shows only human interactions, as 0, not undefined', () => {
     const html = render(issue());
-    assert.ok(html.includes('Bill') && html.includes('User interactions'));
+    assert.ok(html.includes('<h2>Costs</h2>') &&html.includes('User interactions'));
     assert.ok(!html.includes('Wall-clock'), 'no wall-clock when unrecorded');
     assert.ok(!html.includes('Retries'), 'no retries when unrecorded');
-    assert.ok(!html.includes('Cost') && !html.includes('Tokens'), 'no cost or tokens when unrecorded');
+    assert.ok(!html.includes('<th>Cost</th>') && !html.includes('Tokens'), 'no cost or tokens when unrecorded');
     assert.ok(!html.includes('undefined') && !html.includes('null'));
   });
 
   test('the beadPanel Bill section omits tokens and dollars when dispatch_usage is absent, even with other bill fields present', () => {
     const html = render(issue({ metadata: { dispatch_started_at: '2026-10-16T20:00:00.000Z', handoff_at: '2026-10-16T20:30:00.000Z' } }));
     assert.ok(html.includes('Wall-clock'));
-    assert.ok(!html.includes('Cost') && !html.includes('Tokens'));
+    assert.ok(!html.includes('<th>Cost</th>') && !html.includes('Tokens'));
   });
 
   test('bill-related metadata keys do not also appear in the generic Metadata section on the beadPanel', () => {

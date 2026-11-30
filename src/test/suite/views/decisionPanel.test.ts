@@ -111,7 +111,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     const html = panel.panel.webview.html;
     assert.ok(html.includes('bw-m'), 'header');
     assert.ok(html.includes('Customer value'), 'customer value section');
-    assert.ok(html.includes('Bill'), 'bill section');
+    assert.ok(html.includes('Costs'), 'Costs section');
     assert.ok(html.includes('Acceptance criteria'), 'criteria section');
     assert.ok(html.includes('looks right'), 'review criterion text');
     assert.ok(html.includes('id="btn-merge"'), 'Merge offered');
@@ -555,7 +555,9 @@ suite('decisionPanel: explain cost (bw-uzkw.4)', () => {
     const { why, calls } = fakeWhy();
     const { panel, fire } = openWith(bead, why);
     assert.ok(await settledAt(() => panel.panel.webview.html.includes('id="btn-explain-cost"'), true));
+    assert.ok(!panel.panel.webview.html.includes('<h2>Why</h2>'), 'cost explanation: no Why section before it is asked for');
     await panel.handleMessage({ type: 'explainCost' });
+    assert.ok(await settledAt(() => panel.panel.webview.html.includes('<h2>Why</h2>'), true), 'cost explanation: pressing it shows the Why section');
     assert.deepStrictEqual(calls, ['explainCost bw-x1']);
     bead.metadata = { ...bead.metadata, cost_explanation: JSON.stringify(EXPLANATION) };
     fire();

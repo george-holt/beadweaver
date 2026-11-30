@@ -50,7 +50,7 @@ suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
     week: { basisCount: 4, perMillionTokens: 1.5, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
   };
   // The Bill and the per-call numbers both sit in the Stats section (bw-xjhp.1): the Bill is its label-value block.
-  const parts = (html: string) => ({ bill: html.slice(html.indexOf('>Bill<'), html.indexOf('</div>', html.indexOf('>Bill<'))), why: html.slice(html.indexOf('>Stats<')) });
+  const parts = (html: string) => ({ bill: html.slice(html.indexOf('>Costs'), html.indexOf('</div>', html.indexOf('>Costs'))), why: html.slice(html.indexOf('>Stats<')) });
 
   test('shows the shares and no dollar charge; the list-price figure is only in Why, labelled at API rates', () => {
     const html = renderDecisionPanel(
@@ -60,7 +60,7 @@ suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
     const { bill, why } = parts(html);
     assert.ok(bill.includes('Share of the week') && bill.includes('about 3% (based on 4 beads)'), bill);
     assert.ok(bill.includes('Share of the 5-hour window') && bill.includes('about 12% (based on 4 beads)'), bill);
-    assert.ok(!bill.includes('$3.27') && !bill.includes('Cost'), 'no dollar charge in the Bill');
+    assert.ok(!bill.includes('$3.27') && !bill.includes('bill-label">Cost<'), 'no dollar charge in the Bill');
     assert.ok(why.includes('at API rates, not what you pay') && why.includes('$3.27'), why);
   });
 
@@ -327,7 +327,6 @@ suite('decisionHtml why section (bw-uzkw.2)', () => {
     );
     const state: DecisionPanelState = { kind: 'ready', issue: issue('bw-w'), demoMedia: [], costTimelines: [t] };
     const html = renderDecisionPanel(state, undefined);
-    assert.ok(html.includes('<h2>Why</h2>'), 'a Why section is rendered');
     assert.ok(html.includes('claude-opus-5-5') && html.includes('claude-sonnet-5-5'), 'model split names each model');
     assert.ok(html.includes('Read') && html.includes('42'), 'top tool call by context added');
     assert.ok(html.includes('Sessions: 1'), 'sessions for the bead');
@@ -365,10 +364,8 @@ suite('decisionHtml why section (bw-uzkw.2)', () => {
     };
     const html = renderDecisionPanel(state, undefined);
     assert.ok(html.includes('cannot read this transcript version 9.9.9-future'));
-    const whyStart = html.indexOf('<h2>Why</h2>');
-    const nextHeading = html.indexOf('<h2>', whyStart + 1);
-    const whyBody = html.slice(whyStart, nextHeading === -1 ? html.length : nextHeading);
-    assert.ok(!whyBody.includes('Cumulative cost') && !whyBody.includes('$'), 'no numbers in the Why section when the transcript is unreadable');
+    const numbersStart = html.indexOf('cannot read this transcript version');
+    assert.ok(!html.slice(numbersStart).includes('Cumulative cost'), 'no numbers after the unreadable message');
     assert.ok(html.includes('$0.50'), 'the Bill section, reading dispatch_usage, is unaffected');
   });
 });
@@ -396,12 +393,27 @@ suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
     assert.ok(why.includes('Investigation cost: $0.02 (list-price estimate)'));
   });
 
-  test('explain cost AC2: without one, both decision states offer Explain the cost, wired by the page script', () => {
+  test('cost explanation: without one, both decision states show no Why section and a small Explain the cost on the Costs heading, wired by the page script', () => {
     for (const kind of ['ready', 'failed'] as const) {
       const html = renderDecisionPanel({ kind, issue: issue('bw-e2'), demoMedia: [] }, undefined, 'n0nce');
-      assert.ok(whyBodyOf(html).includes('id="btn-explain-cost"'), kind);
+      assert.ok(!html.includes('<h2>Why</h2>') && !html.includes('No explanation yet'), `${kind}: no Why section`);
+      assert.ok(/<h3>Costs <button[^>]*id="btn-explain-cost"[^>]*>Explain the cost<\/button><\/h3>/.test(html), `${kind}: a control on the Costs heading`);
+      assert.strictEqual((html.match(/id="btn-explain-cost"/g) ?? []).length, 1, `${kind}: not a second button`);
       assert.ok(html.includes("type: 'explainCost'") && html.includes("type: 'openCause'"), kind);
     }
+  });
+
+  test('cost explanation: pressing it (asked) shows the Why section; a stored explanation shows it and drops the control', () => {
+    const asked = renderDecisionPanel({ kind: 'ready', issue: issue('bw-e4'), demoMedia: [], explanation: { asked: true } }, undefined);
+    assert.ok(whyBodyOf(asked).includes('No explanation yet'), 'asked: the Why section appears');
+    const stored = renderDecisionPanel({ kind: 'ready', issue: issue('bw-e5', { metadata: { cost_explanation: JSON.stringify(EXPLANATION) } }), demoMedia: [] }, undefined);
+    assert.ok(whyBodyOf(stored).includes('opinion'), 'stored: shown without asking');
+    assert.ok(!stored.includes('id="btn-explain-cost"'), 'stored: no control');
+  });
+
+  test('Costs heading: the decision page names the section Costs, not Bill', () => {
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-e6'), demoMedia: [] }, undefined);
+    assert.ok(html.includes('<h3>Costs') && !html.includes('>Bill<') && !html.includes('<h3>Bill'));
   });
 
   test('explain cost AC3: a malformed or refused explanation keeps the numbers and shows one "No explanation" line', () => {
@@ -411,7 +423,7 @@ suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
       [{ metadata: { cost_explanation: '[]' } }, undefined],
       [{}, 'bw-e3 has a live session: Explain the cost would start a second process on its transcript. Use View output to watch it'],
     ] as Array<[Partial<Issue>, string | undefined]>) {
-      const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3', over), demoMedia: [], costTimelines: [numbers], explanation: { refusal } }, undefined);
+      const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3', over), demoMedia: [], costTimelines: [numbers], explanation: { refusal, asked: true } }, undefined);
       assert.strictEqual((whyBodyOf(html).match(/No explanation/g) ?? []).length, 1);
       assert.strictEqual(numbersOf(html), plainNumbers);
     }
@@ -481,7 +493,7 @@ suite('decision page order (bw-xjhp.1)', () => {
     test(`decision page order: ${kind} Stats holds the command runs, bill, model split, top tools and turns per tool, and nothing above it does`, () => {
       const html = full(kind);
       const stats = html.slice(html.indexOf('<h2>Stats</h2>'));
-      for (const s of ['class="runs"', '>Bill<', 'Cumulative cost', 'Model and thinking split', 'Top tool calls by context added', 'Turns per tool']) {
+      for (const s of ['class="runs"', '>Costs', 'Cumulative cost', 'Model and thinking split', 'Top tool calls by context added', 'Turns per tool']) {
         assert.ok(stats.includes(s), `${s} in Stats`);
         assert.ok(!html.slice(0, html.indexOf('<h2>Stats</h2>')).includes(s), `${s} not above Stats`);
       }

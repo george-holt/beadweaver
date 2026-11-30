@@ -3052,7 +3052,7 @@ selection or focus the trees already made this session is not overridden. Still 
 
 ## 15. Why section: per-call cost evidence (bw-uzkw.2)
 
-The bead panel and the decision screen each render a **Why** section below the Bill
+The bead panel and the decision screen each render a **Why** section below the Bill (headed **Costs** on screen since bw-xjhp.4; on the decision page the Why section appears only once *Explain the cost* has been pressed there or a `cost_explanation` is stored, and that button is a small control on the Costs heading)
 ([beadPanelHtml.ts](../../src/views/beadPanelHtml.ts), [decisionHtml.ts](../../src/views/decisionHtml.ts)),
 extending rather than replacing it: the Bill stays the self-reported snapshot
 (`dispatch_usage`, `docs/design/conventions.md#bill`); the Why section is the reconstructed,

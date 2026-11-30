@@ -10,6 +10,13 @@ export interface ExplanationView {
   investigation?: CostTimelineResult;
   /** Why the last Explain the cost was refused, shown on the "no explanation" line instead of the plain wording. */
   refusal?: string;
+  /** The user pressed Explain the cost on this page (bw-xjhp.4): the decision page shows its Why section from then on. */
+  asked?: boolean;
+}
+
+/** The small Explain the cost control on a Costs heading (bw-xjhp.4); the page script wires `#btn-explain-cost`. */
+export function explainButton(buttonClass = 'btn-secondary'): string {
+  return `<button type="button" id="btn-explain-cost" class="${buttonClass}" title="Launch an investigation session (/explain-cost) on this bead">Explain the cost</button>`;
 }
 
 function investigationCost(t: CostTimelineResult | undefined): string {
@@ -31,7 +38,7 @@ function investigationCost(t: CostTimelineResult | undefined): string {
  * Explain the cost button. Either way the numbers that follow are untouched. `buttonClass` follows the host page's
  * own token convention (the bead panel's `btn btn-secondary`, the decision screen's bare `btn-secondary`).
  */
-export function explanationBlock(issue: Issue, view: ExplanationView = {}, buttonClass = 'btn-secondary'): string {
+export function explanationBlock(issue: Issue, view: ExplanationView = {}, buttonClass = 'btn-secondary', withButton = true): string {
   const read = costExplanationOf(issue);
   if (read.kind !== 'present') {
     const line = view.refusal
@@ -39,7 +46,8 @@ export function explanationBlock(issue: Issue, view: ExplanationView = {}, butto
       : read.kind === 'malformed'
         ? 'No explanation: the recorded cost_explanation could not be read.'
         : 'No explanation yet.';
-    return `<p class="muted explain-none">${esc(line)}</p>\n<p><button type="button" id="btn-explain-cost" class="${buttonClass}" title="Launch an investigation session (/explain-cost) on this bead">Explain the cost</button></p>`;
+    const none = `<p class="muted explain-none">${esc(line)}</p>`;
+    return withButton ? `${none}\n<p><button type="button" id="btn-explain-cost" class="${buttonClass}" title="Launch an investigation session (/explain-cost) on this bead">Explain the cost</button></p>` : none;
   }
   const e = read.explanation;
   const causes = e.causes

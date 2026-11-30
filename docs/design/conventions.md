@@ -1517,11 +1517,11 @@ owns the webview) meant to replace the bead-panel-plus-modal combo above at **Me
 text, escaped, repo paths linked as in evidence, the last two each only when written), **Files changed** (bw-xjhp.6, below),
 demo media (`demoMediaOf`) or the
 `[review]` criteria's own review pointers as text when there is none, the checks line (`checkSummary`) with every check named
-and a failing one's full detail and the explanation half of Why (both stay here until bw-xjhp.3 and bw-xjhp.4 move them), every criterion as its own card
+and a failing one's full detail (it stays here until bw-xjhp.3 moves it), then the **Why** section, shown only once the user has pressed *Explain the cost* on the page or the bead already carries a `cost_explanation` (bw-xjhp.4: before, a "No explanation yet" line and a large button stood on every bead), every criterion as its own card
 (bw-msxj.14: status word, the `points` as bullets or else the `evidence` string, the `check` command and exit on a line of its own
 with verify's rerun of the same command beside it, and the entry's `media` inline; demo media no criterion claims stay in Demo),
 `[review]` ones first, the After merge steps, the decisions Merge approves, **Decide**, and last one **Stats** section: the
-command runs table (verify's runs), the bill (`billOf`), and the per-call numbers (cumulative cost, model and thinking split,
+command runs table (verify's runs), the **Costs** block (`billOf`; headed Costs, not Bill, on every screen that shows it, bw-xjhp.4, with a small *Explain the cost* control on its heading until an explanation is stored), and the per-call numbers (cumulative cost, model and thinking split,
 top tool calls by context added, turns per tool). The statistics sit below the decision on purpose: a decision does not
 need scrolling past them. A
 Ready-to-merge bead offers *Merge* (one confirm when no `[review]` criterion is ticked "unsatisfied" on the page), *Reject with
@@ -1674,7 +1674,7 @@ notes field rather than a separate metadata key that can itself be missing.
   that finished (`done`) before any further usage was written — it is the last cost-state the session reported,
   not a running total that keeps changing after handoff.
 
-The bead panel shows this as a **Bill** section ([beadPanelHtml.ts](../../src/views/beadPanelHtml.ts)), one row
+The bead panel shows this as a **Costs** section (headed Bill until bw-xjhp.4; the name below stays "the Bill"; [beadPanelHtml.ts](../../src/views/beadPanelHtml.ts)), one row
 per field that has a value (User interactions always shown); the metadata keys it draws on
 (`dispatch_started_at`, `handoff_at`, `dispatch_retry_count`, `dispatch_usage`) are hidden from the panel's generic
 Metadata table so the same number is never shown twice under two different labels. This is the per-bead row of

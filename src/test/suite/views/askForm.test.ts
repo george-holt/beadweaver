@@ -165,7 +165,7 @@ suite('scopeAsk: the Scope ask forks to the decision screen (bw-jmqz.6)', () => 
     const html = AskFormPanel.of(scopeAsk())!.panel.webview.html;
     assert.ok(html.includes('Customer value'), 'customer value section');
     assert.ok(html.includes('a user who wants dark mode everywhere'), 'customer value text');
-    assert.ok(html.includes('Bill'), 'bill section');
+    assert.ok(html.includes('<h2>Costs</h2>') && !html.includes('btn-explain-cost'), 'Costs heading, with no Explain control the screen cannot wire');
     assert.ok(html.includes(SCOPE_TEXT), 'the scope, stated in the question');
     assert.ok(html.includes(`value="${SCOPE_OPTION_ADD}"`), 'Add option');
     assert.ok(html.includes(`value="${SCOPE_OPTION_DEFER}"`), 'Defer option');

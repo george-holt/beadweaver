@@ -273,7 +273,7 @@ function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison, 
     }
     rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
   }  const peerBlock = bill.usage && peers ? peerComparison(issue, bill.usage.total_cost_usd, peers, priceMultiplier) : { row: '', suggestion: '' };
-  return section('Bill', `<table>${rows.join('')}${peerBlock.row}</table>${peerBlock.suggestion}`);
+  return section('Costs',`<table>${rows.join('')}${peerBlock.row}</table>${peerBlock.suggestion}`);
 }
 
 /**

@@ -8,7 +8,8 @@ import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/e
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf, verifiedTreeOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
-import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
+import { EXPLAIN_SCRIPT, explainButton, explanationBlock, ExplanationView } from './costExplanationHtml';
+import { costExplanationOf } from '../dispatch/costExplanation';
 import { formatDuration } from './dispatchGraphModel';
 import { PATH_ACTIONS_SCRIPT, PATH_ACTIONS_STYLE, pathActions } from './evidencePathHtml';
 import { ChangedFile, FilesChanged } from '../dispatch/filesChanged';
@@ -140,6 +141,7 @@ const STYLE = `
   .bill { display: inline-grid; grid-template-columns: max-content max-content; column-gap: 14px; row-gap: 2px; }
   .bill-label { color: var(--vscode-descriptionForeground); }
   .bill-value { font-weight: var(--fw-semibold); }
+  h2 button#btn-explain-cost, h3 button#btn-explain-cost { font-size: var(--fs-small, 0.85em); font-weight: normal; padding: 1px 8px; margin: 0 0 0 8px; vertical-align: middle; }
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
   .met { color: var(--vscode-charts-green); }
   .unmet, .problem { color: var(--vscode-charts-red); }
@@ -331,7 +333,7 @@ function overrideHtml(issue: Issue): string {
 /** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section.
  * Aligned label-value pairs, not a full-width table (rev-4 tokens): the bill is a handful of short
  * numbers, not tabular data. */
-export function billSection(issue: Issue, capacityCost?: CapacityCost, extraUsage?: ExtraUsageCost): string {
+export function billSection(issue: Issue, capacityCost?: CapacityCost, extraUsage?: ExtraUsageCost, explain = false): string {
   const bill = billOf(issue);
   const rows: Array<[string, string]> = [];
   if (bill.wallClockMs !== undefined) {
@@ -351,13 +353,16 @@ export function billSection(issue: Issue, capacityCost?: CapacityCost, extraUsag
     rows.push(['Tokens', tokens.toLocaleString()]);
   }
   const body = rows.map(([label, value]) => `<span class="bill-label">${esc(label)}</span><span class="bill-value">${esc(value)}</span>`).join('');
-  return section('Bill', `<div class="bill">${body}</div>`);
+  // bw-xjhp.4: the heading is Costs, and Explain the cost is a small control on it (only where the page wires it).
+  return `<h2>Costs${explain ? ` ${explainButton()}` : ''}</h2>\n<div class="bill">${body}</div>`;
 }
 
 /** The Stats section, last on the page (bw-xjhp.1): the command runs table, the bill, and the per-call numbers. */
 function statsSection(state: Extract<DecisionPanelState, { issue: Issue }>): string {
   const runs = runsTable(verifyRunsOf(verifyChecksOf(state.issue)));
-  const bill = billSection(state.issue, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines)).replace(/^<h2>/, '<h3>').replace('</h2>', '</h3>');
+  // The control goes while an explanation is stored: there is nothing left to ask for.
+  const canExplain = costExplanationOf(state.issue).kind !== 'present';
+  const bill = billSection(state.issue, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines), canExplain).replace(/^<h2>/, '<h3>').replace('</h2>', '</h3>');
   const numbers = whyNumbers(state.costTimelines, state.firstCommitAt, billOf(state.issue).retries, isPlanOnly(state.issue));
   return section('Stats', `${runs ? `<h3>Command runs</h3>${runs}` : ''}${bill}\n${numbers}`);
 }
@@ -372,8 +377,11 @@ const LIST_PRICE_NOTE =
  */
 function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined): string {
   // The judgment (bw-uzkw.4) leads; the numbers below it are the same whether or not there is one.
-  // bw-xjhp.1: the numbers moved to the Stats section; the explanation stays here until bw-xjhp.4.
-  return section('Why', explanationBlock(issue, explanation));
+  // bw-xjhp.1: the numbers moved to the Stats section. bw-xjhp.4: shown only when asked for or already stored.
+  if (costExplanationOf(issue).kind !== 'present' && !explanation?.asked && !explanation?.refusal) {
+    return '';
+  }
+  return section('Why', explanationBlock(issue, explanation, 'btn-secondary', false));
 }
 
 function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined, planOnly: boolean): string {

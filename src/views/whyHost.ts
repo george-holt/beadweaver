@@ -38,6 +38,8 @@ export interface WhyState {
 export class WhyHost {
   /** The last Explain the cost refusal for this panel's bead, until a later one launches. */
   private refusal: string | undefined;
+  /** Explain the cost was pressed on this panel (bw-xjhp.4): the decision page shows its Why section from then on. */
+  private asked = false;
 
   constructor(private readonly deps: WhyDeps | undefined) {}
 
@@ -76,7 +78,7 @@ export class WhyHost {
     } catch {
       // A failed read is a missing one: the section says so, and nothing else on the page depends on it.
     }
-    return { costTimelines: reads.costTimelines, firstCommitAt: reads.firstCommitAt, explanation: { investigation: reads.investigation, refusal: this.refusal } };
+    return { costTimelines: reads.costTimelines, firstCommitAt: reads.firstCommitAt, explanation: { investigation: reads.investigation, refusal: this.refusal, asked: this.asked } };
   }
 
   /**
@@ -88,6 +90,7 @@ export class WhyHost {
       if (!this.deps) {
         return true;
       }
+      this.asked = true;
       let refusal: string | undefined;
       try {
         const r = await this.deps.explainCost(id);
