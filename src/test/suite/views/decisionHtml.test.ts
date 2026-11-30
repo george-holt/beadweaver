@@ -528,6 +528,65 @@ suite('decision screen shows the handoff summary and text (bw-ydyz)', () => {
   });
 });
 
+suite('quiet path links (bw-xjhp.5)', () => {
+  const FILES = new Set(['src/thing.ts', 'docs/demos/bw-q/shot.png']);
+  const FOLDERS = new Set(['docs/demos/bw-q']);
+  const exists = (rel: string) => FILES.has(rel);
+  const folderExists = (rel: string) => FOLDERS.has(rel);
+
+  test('a path in agent text is a link with no buttons after it', () => {
+    const html = linkPaths('see src/thing.ts:3 now', exists, { folderExists });
+    assert.ok(html.includes('<a href="#" class="file-link" data-path="src/thing.ts" data-line="3">src/thing.ts:3</a> now'), html);
+    assert.ok(!html.includes('path-act') && !html.includes('Reveal in File Explorer') && !html.includes('Copy full path'), html);
+  });
+
+  test('a folder named in the text is a link that reveals it, with no buttons', () => {
+    const html = linkPaths('all in docs/demos/bw-q.', exists, { folderExists });
+    assert.ok(html.includes('<a href="#" class="folder-link" data-path="docs/demos/bw-q">docs/demos/bw-q</a>.'), html);
+    assert.ok(!html.includes('path-act'), html);
+    const page = renderDecisionPanel({ kind: 'ready', issue: issue('bw-q', {}), demoMedia: [], fileExists: exists }, undefined, 'n0nce');
+    assert.ok(/closest\('\.folder-link'\)[\s\S]*type: 'revealPath'/.test(page), 'the page posts revealPath for a folder link');
+  });
+
+  test('demo media lines keep Reveal in File Explorer and Copy full path; evidence text around them does not', () => {
+    const html = renderDecisionPanel(
+      {
+        kind: 'ready',
+        issue: issue('bw-q', {
+          acceptanceCriteria: '1. shown',
+          metadata: { ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'see src/thing.ts', media: ['docs/demos/bw-q/shot.png'] }]) },
+        }),
+        demoMedia: [],
+        fileExists: exists,
+        folderExists,
+      },
+      undefined,
+      'n0nce',
+    );
+    assert.ok(html.includes('data-act="reveal" data-path="docs/demos/bw-q/shot.png"'), 'media keeps Reveal');
+    assert.ok(html.includes('data-act="copy" data-path="docs/demos/bw-q/shot.png"'), 'media keeps Copy full path');
+    assert.ok(!html.includes('data-act="reveal" data-path="src/thing.ts"'), 'a path in the evidence text gets no buttons');
+  });
+});
+
+suite('handoff paragraphs (bw-xjhp.5)', () => {
+  const exists = (rel: string) => rel === 'src/thing.ts';
+  const meta = (summary: string, handoff: string) => ({ outcome: 'done', summary, handoff });
+
+  test('summary and handoff are paragraphs, one per line, with a leading label set apart', () => {
+    const html = renderDecisionPanel(
+      { kind: 'ready', issue: issue('bw-p', { metadata: meta('What was built: the <b>thing</b>\n\nResult: passes in src/thing.ts', 'No label here\nKnown: none') }), demoMedia: [], fileExists: exists },
+      undefined,
+    );
+    assert.ok(html.includes('<p class="note"><strong class="note-label">What was built:</strong> the &lt;b&gt;thing&lt;/b&gt;</p>'), 'label, escaped text');
+    assert.ok(html.includes('<strong class="note-label">Result:</strong> passes in <a href="#" class="file-link" data-path="src/thing.ts">src/thing.ts</a></p>'), 'label and quiet link');
+    assert.ok(html.includes('<p class="note">No label here</p>'), 'a line with no label is a plain paragraph');
+    assert.ok(html.includes('<strong class="note-label">Known:</strong> none'), 'second line is its own paragraph');
+    assert.strictEqual((html.match(/<p class="note">/g) ?? []).length, 4, 'a blank line makes no paragraph');
+    assert.ok(!/<h3>(Summary|Handoff)<\/h3><pre>/.test(html), 'no preformatted block');
+  });
+});
+
 suite('decision screen criterion layout (bw-cwtp.6)', () => {
   const render = (criteria: string): string =>
     renderDecisionPanel({ kind: 'ready', issue: issue('bw-c', { acceptanceCriteria: criteria }), demoMedia: [] }, undefined);

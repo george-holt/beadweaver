@@ -76,7 +76,7 @@ interface Paths {
 }
 
 /** Evidence text, its vouched-for paths linked and given their actions when the page is wired. */
-const evidenceText = (s: string, p: Paths): string => (p.actions && p.exists ? linkPaths(s, p.exists, { actions: true, folderExists: p.folderExists }) : esc(s));
+const evidenceText = (s: string, p: Paths): string => (p.actions && p.exists ? linkPaths(s, p.exists, { folderExists: p.folderExists }) : esc(s));
 /** A path the bundle names on its own (demo media, a spec page), with its actions when the page is wired. */
 const pathCode = (rel: string, shown: string, p: Paths): string => `<code>${esc(shown)}</code>${p.actions ? pathActions(rel) : ''}`;
 const list = (items: string[], p: Paths): string => (items.length === 0 ? '' : `<ul>${items.map((s) => `<li>${evidenceText(s, p)}</li>`).join('')}</ul>`);

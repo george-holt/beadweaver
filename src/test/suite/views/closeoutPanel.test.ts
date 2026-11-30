@@ -138,10 +138,14 @@ suite('closeout panel (bw-msxj.2)', () => {
     try {
       await p.rendered;
       const html = p.panel.webview.html;
-      for (const rel of ['docs/demos/fx-epic.1/screenshots/render.png', 'docs/design/widgets.md', 'docs/demos/fx-epic.1']) {
+      for (const rel of ['docs/demos/fx-epic.1/screenshots/render.png']) {
         assert.ok(html.includes(`data-act="reveal" data-path="${rel}"`), `Reveal offered for ${rel}`);
         assert.ok(html.includes(`data-act="copy" data-path="${rel}"`), `Copy full path offered for ${rel}`);
       }
+      // bw-xjhp.5: paths in the evidence text are quiet links.
+      assert.ok(html.includes('class="file-link" data-path="docs/design/widgets.md"'), 'a text path is a link');
+      assert.ok(html.includes('class="folder-link" data-path="docs/demos/fx-epic.1"'), 'a folder in the text is a reveal link');
+      assert.ok(!html.includes('</a><span class="path-acts">'), 'no buttons directly after a linked text path');
       assert.ok(/<script nonce="/.test(html) && html.includes("script-src 'nonce-"), 'only a nonce-tagged script runs');
 
       await p.handleMessage({ type: 'revealPath', path: 'docs/demos/fx-epic.1/screenshots/render.png' });

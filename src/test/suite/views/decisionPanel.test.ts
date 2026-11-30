@@ -355,10 +355,14 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
       panels.push(p);
       await sleep(80);
       const html = p.panel.webview.html;
-      for (const rel of ['src/thing.ts', 'docs/demos/bw-m', 'docs/demos/bw-m/screenshot.png', 'docs/demos/bw-m/gone.png']) {
+      // bw-xjhp.5: paths in the agent's text are quiet links; the media lines keep both buttons.
+      for (const rel of ['docs/demos/bw-m/screenshot.png', 'docs/demos/bw-m/gone.png']) {
         assert.ok(html.includes(`data-act="reveal" data-path="${rel}"`), `Reveal offered for ${rel}`);
         assert.ok(html.includes(`data-act="copy" data-path="${rel}"`), `Copy full path offered for ${rel}`);
       }
+      assert.ok(html.includes('class="file-link" data-path="src/thing.ts"'), 'a text path is a link');
+      assert.ok(html.includes('class="folder-link" data-path="docs/demos/bw-m"'), 'a folder in the text is a reveal link');
+      assert.ok(!html.includes('data-act="copy" data-path="src/thing.ts"'), 'no buttons after a text path');
       assert.ok(/postMessage\(\{ type: b\.getAttribute\('data-act'\) === 'reveal' \? 'revealPath' : 'copyPath'/.test(html), 'the page posts revealPath / copyPath');
 
       await p.handleMessage({ type: 'revealPath', path: 'docs/demos/bw-m' });

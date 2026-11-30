@@ -24,11 +24,20 @@ bw-msxj.8, .7 and .11. Demo: `npm run demo:closeout` (`docs/demos/bw-msxj.2/`).
 ## Evidence path actions (built: bw-fwnf)
 
 Both review screens, the epic panel above and the bead decision screen (Merge / Stuck, below),
-give every evidence path two buttons: **Reveal in File Explorer** (VS Code's `revealFileInOS`,
-which opens the containing folder with the file or folder selected) and **Copy full path** (the
-absolute path, via `vscode.env.clipboard`). That covers file links in evidence text and review
-notes, folders named in evidence (shown as code: a folder has nothing to open), criterion and demo
-media, the epic panel's child demo paths and the `(not built)` spec pages.
+give a path that is itself the evidence two buttons: **Reveal in File Explorer** (VS Code's
+`revealFileInOS`, which opens the containing folder with the file or folder selected) and **Copy
+full path** (the absolute path, via `vscode.env.clipboard`). That covers criterion and demo media
+(including media that could not be shown), the epic panel's child demo paths and the `(not
+built)` spec pages.
+
+**A path in the agent's own text is a quiet link, with no buttons (bw-xjhp.5, reverses part of
+bw-fwnf).** In summary, handoff, `ac_evidence` evidence and points, review notes and after-merge
+notes, `linkPaths` (`src/views/decisionHtml.ts`, shared with `closeoutHtml.ts`) turns a path that
+exists into a plain link. A file link opens the file; a folder (which has nothing to open)
+becomes a `.folder-link` that posts `revealPath`, so it reveals in File Explorer. Why: a handoff
+naming a dozen paths was mostly buttons. Summary and Handoff render as one paragraph per line in
+the page's reading font, a short leading label ending in a colon (`Result:`, `What was built:`)
+set apart as a label; text stays escaped.
 
 - **Where a path resolves (bw-axzc.2).** Bead data holds repo-relative paths. **Merged evidence is
   read from the `main` ref, never from the main checkout's working tree**, which may have any branch

@@ -73,17 +73,16 @@ const PATH_RUN = /[\w./\\:~-]+/g;
 const relativeInside = (p: string): boolean =>
   !/^[/\\~]/.test(p) && !/^[A-Za-z]:/.test(p) && !p.split(/[/\\]/).includes('..') && /[/\\.]/.test(p);
 
-/** What {@link linkPaths} adds beyond file links (bw-fwnf). */
+/** What {@link linkPaths} adds beyond file links (bw-xjhp.5). */
 export interface LinkPathsOptions {
-  /** Follow each linked path with its Reveal in File Explorer / Copy full path actions. */
-  actions?: boolean;
-  /** A folder this says exists is shown as code with its actions (a folder has nothing to open). */
+  /** A folder this says exists becomes a `.folder-link` that reveals it in File Explorer (a folder has nothing to open). */
   folderExists?: (rel: string) => boolean;
 }
 
 /**
  * Agent-written text with every repo-relative path token (optionally `path:line`) that `exists` vouches for
- * turned into a `.file-link` the page posts back as `openFile` (bw-tqme); everything else, links included, escaped.
+ * turned into a plain `.file-link` the page posts back as `openFile` (bw-tqme), with no buttons after it
+ * (bw-xjhp.5); an existing folder becomes a `.folder-link` posted as `revealPath`. Everything else is escaped.
  */
 export function linkPaths(text: string, exists: (rel: string) => boolean, opts: LinkPathsOptions = {}): string {
   let out = '';
@@ -97,11 +96,10 @@ export function linkPaths(text: string, exists: (rel: string) => boolean, opts: 
     }
     const line = parsed?.[2];
     const start = m.index ?? 0;
-    const acts = opts.actions ? pathActions(rel) : '';
     if (exists(rel)) {
-      out += `${esc(text.slice(last, start))}<a href="#" class="file-link" data-path="${esc(rel)}"${line ? ` data-line="${esc(line)}"` : ''}>${esc(token)}</a>${acts}`;
+      out += `${esc(text.slice(last, start))}<a href="#" class="file-link" data-path="${esc(rel)}"${line ? ` data-line="${esc(line)}"` : ''}>${esc(token)}</a>`;
     } else if (!line && opts.folderExists?.(rel)) {
-      out += `${esc(text.slice(last, start))}<code class="folder-path">${esc(token)}</code>${acts}`;
+      out += `${esc(text.slice(last, start))}<a href="#" class="folder-link" data-path="${esc(rel)}">${esc(token)}</a>`;
     } else {
       continue;
     }
@@ -110,9 +108,29 @@ export function linkPaths(text: string, exists: (rel: string) => boolean, opts: 
   return out + esc(text.slice(last));
 }
 
-/** {@link linkPaths}, with path actions, when the panel supplied an existence check; plain escaping otherwise. */
+/** {@link linkPaths} when the panel supplied an existence check; plain escaping otherwise. */
 const evidenceHtml = (text: string, exists: ((rel: string) => boolean) | undefined, folderExists?: (rel: string) => boolean): string =>
-  exists ? linkPaths(text, exists, { actions: true, folderExists }) : esc(text);
+  exists ? linkPaths(text, exists, { folderExists }) : esc(text);
+
+/** A leading label the agent wrote, such as `Result:` or `What was built:` (short, ends in a colon). */
+const LEADING_LABEL = /^([A-Z][A-Za-z ]{0,28}):(?:\s+|$)/;
+
+/**
+ * Agent notes as paragraphs in the reading font, one per non-blank line (bw-xjhp.5); a short leading label ending in
+ * a colon is set apart as a `.note-label`. Text stays escaped, paths linked as in evidence.
+ */
+export function notesParagraphs(text: string, exists: ((rel: string) => boolean) | undefined, folderExists?: (rel: string) => boolean): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '')
+    .map((line) => {
+      const trimmed = line.trim();
+      const m = LEADING_LABEL.exec(trimmed);
+      const label = m ? `<strong class="note-label">${esc(m[1])}:</strong> ` : '';
+      return `<p class="note">${label}${evidenceHtml(m ? trimmed.slice(m[0].length) : trimmed, exists, folderExists)}</p>`;
+    })
+    .join('');
+}
 
 export type DecisionPanelState = DecisionData | { kind: 'message'; text: string };
 
@@ -150,6 +168,8 @@ const STYLE = `
   .decision-options .consequence { display: block; color: var(--vscode-descriptionForeground); }
   .decision-options .rec { margin-left: 6px; }
   .media-path { margin: 0 0 8px; }
+  .note { margin: 6px 0; font-family: var(--vscode-font-family); }
+  .note-label { color: var(--vscode-descriptionForeground); }
   .conflict-line { border: 1px solid var(--vscode-charts-red); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
   .moved-line { margin: 4px 0; }
   table.files { border-collapse: collapse; }
@@ -498,8 +518,8 @@ function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: str
   const parts = [
     // bw-xjhp.1: the customer value reads together with the summary and the handoff, in one section.
     `<h3>Customer value</h3>${customerValue ? `<p>${esc(customerValue)}</p>` : empty('none recorded on the bead or its epic.')}`,
-    h?.summary ? `<h3>Summary</h3><pre>${evidenceHtml(h.summary, paths.exists, paths.folderExists)}</pre>` : '',
-    h?.handoff ? `<h3>Handoff</h3><pre>${evidenceHtml(h.handoff, paths.exists, paths.folderExists)}</pre>` : '',
+    h?.summary ? `<h3>Summary</h3>${notesParagraphs(h.summary, paths.exists, paths.folderExists)}` : '',
+    h?.handoff ? `<h3>Handoff</h3>${notesParagraphs(h.handoff, paths.exists, paths.folderExists)}` : '',
   ].filter(Boolean);
   return section('What the agent reported', parts.join(''));
 }
@@ -677,6 +697,12 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   const line = Number(a.getAttribute('data-line'));
   vscode.postMessage({ type: 'openFile', path: a.getAttribute('data-path'), line: line > 0 ? line : undefined });
+});
+document.addEventListener('click', (e) => {
+  const a = e.target instanceof Element ? e.target.closest('.folder-link') : null;
+  if (!a) { return; }
+  e.preventDefault();
+  vscode.postMessage({ type: 'revealPath', path: a.getAttribute('data-path') });
 });
 `;
 

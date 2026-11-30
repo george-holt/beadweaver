@@ -1530,6 +1530,10 @@ reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed be
 buttons (one click, never a dropdown) plus a note field, both optional and never a reason to block *Merge*; `DecisionPanel`
 passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `rating`/`note` opts.
 
+- **Agent text reads as paragraphs with quiet links** (bw-xjhp.5): Summary and Handoff are one paragraph per line in the
+  page's font (a leading `Label:` set apart), not a preformatted block; a path in agent-written text is a plain link with no
+  buttons, and a folder is a link that reveals it in File Explorer. Media and other evidence paths keep both buttons
+  ([closeout.md](closeout.md#evidence-path-actions-built-bw-fwnf)).
 - **Files changed** (bw-xjhp.6, [src/dispatch/filesChanged.ts](../../src/dispatch/filesChanged.ts)) lists what **Merge** would
   change, from git and never from the agent's text. Each time the panel is opened, re-shown (`DecisionPanel.show` on an open tab) or
   reloaded it makes a trial merge of the bead's branch with the target branch's tip (the integration ref the merge queue lands on,
