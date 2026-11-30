@@ -75,6 +75,14 @@ minutes to tens of minutes (kit ~11 min) and tokens for little catch rate; the d
 an unfiltered run and `"narrowed"` otherwise, so full heavy-tier lines with a session `scope` should fall
 by >=70% against the baseline over the week after this lands (not checkable at hand-off).
 
+**Naming the tests a change reaches (bw-qhkb.4).** `node scripts/select-tests.js [--json] [files...]` (default:
+the branch's diff against `main`) lists the integration (`src/test/integration`, `src/test/contracts`), kit
+(`kit/test/test-*.js`) and tooling (`scripts/**.test.js`) files a change can affect, each with the import chain
+that picked it. Docs, film and prose select nothing; a test file selects itself; `kit/` selects the kit tests; a
+changed file it cannot place (`package.json`, lockfile, tsconfig, `esbuild.js`, shared test helpers under
+`src/test/`, a code file outside the graph) selects everything. Nothing calls it yet (bw-qhkb.5 will).
+Test: `node --test scripts/select-tests.test.js`.
+
 ### Automate first, then `[review]`, then `[after-merge]` (bw-uvke.22)
 
 A check that seems to need a person is **automated first**: a named UI scenario (`createDemoRun` driven by extest, or an
