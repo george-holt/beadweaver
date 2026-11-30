@@ -4,14 +4,17 @@
 
 | Tier | Command | May start processes | Needs |
 |---|---|---|---|
-| unit | `npm test` (extension-host mocha, the files under `src/test/suite/`, plus the `*.fake.test.ts` files in `src/test/contracts/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
+| unit | `npm test` (plain node, no VS Code window, bw-qhkb.2): the vscode-free files under `src/test/suite/` and the `*.fake.test.ts` files in `src/test/contracts/`, plus the tooling step below | no: `child_process` throws | node only; file system and temp folders are fine |
+| integration, host (bw-qhkb.2) | `npm run test:integration-host`: the same suite files that load `vscode`, in a downloaded VS Code (the old second half of `npm test`) | no: `child_process` throws | VS Code (downloaded) |
 | integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`, under plain node `mocha --parallel`, bw-qhru.6) | yes: real git, real bd, the shell runner, the permission server | git, bd — no VS Code |
-| unit, tooling (bw-qhkb.3) | `npm test`'s third step, `node scripts/run-script-tests.js --unit`: the tooling test files listed under `unit` in [scripts/script-test-tiers.json](../scripts/script-test-tiers.json) (about 90 of `scripts/**/*.test.js`), plain `node --test` under [scripts/script-test-guard.js](../scripts/script-test-guard.js); about 2 s | no: `child_process` throws, naming the file to move | node only |
+| unit, tooling (bw-qhkb.3) | `npm test`'s second step, `node scripts/run-script-tests.js --unit`: the tooling test files listed under `unit` in [scripts/script-test-tiers.json](../scripts/script-test-tiers.json) (about 90 of `scripts/**/*.test.js`), plain `node --test` under [scripts/script-test-guard.js](../scripts/script-test-guard.js); about 2 s | no: `child_process` throws, naming the file to move | node only |
 | unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers; both still run inside a launched VS Code, unlike `test:integration` on its own) | per file, as above | VS Code (downloaded), git, bd |
 | tooling tests that start processes, the `integration` list of scripts/script-test-tiers.json (tier id `script` in the run log and the quarantine list), and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (the ~80 files of `scripts/**/*.test.js` that start git, bd, node or ffmpeg); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
-The merge queue runs only the project's gate commands (here `npm run compile` and `npm test`). The tooling tests and the
+The merge queue runs only the project's gate commands (here `npm run compile`, `npm test` and `npm run test:integration-host`;
+the host command stays in the gate until bw-qhkb.5 makes the handoff run only the integration tests a change reaches, and
+`scripts/dispatch/check-main-health.js` defaults to the same three). The tooling tests and the
 real git/bd tests (integration) run on [interval checks](design/conventions.md#interval-checks-the-suites-no-merge-runs-bw-ebra)
 when the project's settings file lists them (bw-ebra), for example in `~/.beadweaver/projects/beadweaver.json`:
 `"intervalCommands": ["npm run test:scripts", "npm run test:integration"]`. A failure files a `Red main:` bead.
@@ -206,14 +209,15 @@ download or launch, because none of these suites ever needed one.
 
 ### The unit tier runs in two runners (bw-nxhe)
 
-`npm test` ([scripts/run-unit.js](../scripts/run-unit.js)) runs both halves, one after the other, and exits non-zero if either
-does; `--grep <pattern>` goes to both. The split is [scripts/unit-vscode-walk.js](../scripts/unit-vscode-walk.js)'s
+Since bw-qhkb.2, `npm test` ([scripts/run-unit.js](../scripts/run-unit.js)) runs only the vscode-free half (plus the tooling
+step) and opens no VS Code window; the vscode-needing half is `npm run test:integration-host`, and no file is lost between
+them. `--grep <pattern>` goes to `npm test`'s node half. The split is [scripts/unit-vscode-walk.js](../scripts/unit-vscode-walk.js)'s
 `classify()` (below), called by both runners, so a file runs in exactly one of them.
 
 | half | files | runs in | script |
 |---|---|---|---|
 | vscode-free (235 when bw-keer measured, 241 on 2026-11-10) | the walk's `free` list | plain node mocha, seconds | `npm run test:unit-node` ([scripts/run-unit-node.js](../scripts/run-unit-node.js)) |
-| vscode-needing (48 then, 50 now) | the walk's `needs` list | the downloaded VS Code | `npm run test:unit-host` (`runTest.ts`, `suite/index.ts`) |
+| vscode-needing (48 then, 50 now) | the walk's `needs` list | the downloaded VS Code | `npm run test:integration-host` (`runTest.ts`, `suite/index.ts`; was `test:unit-host`) |
 
 **Wall-clock limit (bw-pxaz).** The plain node half is killed after **5 minutes** (`BW_UNIT_NODE_LIMIT_MS`, a positive
 integer in milliseconds, overrides it), exits non-zero and prints the files that had not finished: the ones running when it

@@ -175,11 +175,12 @@ The ready query for picking work excludes containers:
 ```bash
 npm install
 npm run compile   # typecheck (tsc --noEmit) + esbuild bundle -> dist/extension.js
-npm test          # compile, then run the extension-host suite in a downloaded VS Code
-npm run test:coverage  # same suite, under c8; text summary + coverage/ (html, lcov)
+npm test          # compile, then the unit tests under plain node (seconds, no VS Code window)
+npm run test:integration-host  # the tests that need vscode, in a downloaded VS Code
+npm run test:coverage  # every suite, under c8; text summary + coverage/ (html, lcov)
 ```
 
-`npm test` downloads VS Code into the main checkout's `.vscode-test/` on first run (~340 MB);
+`npm run test:integration-host`, `test:all` and `test:coverage` download VS Code into the main checkout's `.vscode-test/` on first run (~340 MB);
 bead worktrees share that copy ([docs/testing.md](docs/testing.md), bw-yjqx). It clears
 `ELECTRON_RUN_AS_NODE` itself ([src/test/runTest.ts](src/test/runTest.ts)), which VS Code-hosted
 terminals set and which otherwise makes the downloaded binary reject its own flags. F5 uses

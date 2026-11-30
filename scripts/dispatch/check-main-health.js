@@ -12,7 +12,7 @@
  *        [--cmd <command>]...
  *
  * --cmd may repeat and runs in order inside --repo (default: the current directory), stopping at the
- * first failure; default is `npm run compile` then `npm test`. On a failure, --report (default
+ * first failure; default is `npm run compile`, `npm test`, then `npm run test:integration-host`. On a failure, --report (default
  * <repo>/test-results/timings.json, the format src/test/suite/reporter.ts writes) is read if it was
  * (re)written after this run started; its `state: 'failed'` entries are the titles filed. If the
  * report is missing or stale -- the failing command never produced one, e.g. a compile error -- the
@@ -30,7 +30,9 @@ const { generateId } = require('../../kit/hooks/lib/bead-id');
 
 const META_TEST = 'red_main_test';
 const META_COMMIT = 'red_main_commit';
-const DEFAULT_CMDS = ['npm run compile', 'npm test'];
+// bw-qhkb.2: `npm test` no longer launches VS Code, so the host half is its own command; merges keep running it until
+// bw-qhkb.5 makes the handoff selective.
+const DEFAULT_CMDS = ['npm run compile', 'npm test', 'npm run test:integration-host'];
 
 function parseArgs(argv) {
   /** @type {{repo: string, cmds: string[], commit: string | undefined, report: string | undefined}} */

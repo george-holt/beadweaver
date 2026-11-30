@@ -1632,7 +1632,7 @@
     "pretest:all": "npm run pretest",
     "test": "node scripts/run-unit.js",
     "test:unit-node": "node scripts/run-unit-node.js",
-    "test:unit-host": "node scripts/quiet-launch.js node ./out/test/runTest.js --tier=unit",
+    "test:integration-host":"node scripts/quiet-launch.js node ./out/test/runTest.js --tier=unit",
     "test:strict": "npm run pretest && node scripts/run-unit-node.js && node ./out/test/runTest.js --tier=unit",
     "test:integration": "node scripts/run-integration.js",
     "test:all": "node scripts/quiet-launch.js node ./out/test/runTest.js --tier=all",
