@@ -141,9 +141,9 @@ suite('dependency view model: epics level (bw-uczr.4)', () => {
     assert.ok(!groups.some((g) => g.id === 'bw-empty'), 'bw-empty has no open or done work, so it is not a group');
   });
 
-  test('one box per group with open or done work, on the complex fixture: 9 epics with children, plus Other', () => {
+  test('one box per group with open or done work, on the complex fixture: 10 epics with children, plus Other', () => {
     const { groups } = buildDependencyView(complexModel());
-    assert.strictEqual(groups.length, 10, '9 epics (demo-a11y and demo-telem have no children yet) + Other');
+    assert.strictEqual(groups.length, 11, '10 epics (demo-a11y and demo-telem have no children yet; demo-nac has four, bw-bgsv) + Other');
     assert.ok(!groups.some((g) => g.id === 'demo-a11y' || g.id === 'demo-telem'), 'the two childless epics get no box');
   });
 

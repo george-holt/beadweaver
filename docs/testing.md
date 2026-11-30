@@ -1631,7 +1631,7 @@ Test: `node --test scripts/demo-lock.test.js`.
 
 ## The complex seed (`--scenario complex`)
 
-For the graph, epic, queue, drafts and dispatch views: 100 beads (11 epics) around the greet app,
+For the graph, epic, queue, drafts and dispatch views: 105 beads (12 epics) around the greet app,
 shaped after the machineTranslate beads in `jastudy` (908 beads there: blocks chains up to 11
 deep, ~190 cross-epic blocks edges beside ~220 within-epic ones, epics of 16-52 children). The
 `demo-play` beads are real work to sling and the planning beads are for planning; the rest are
@@ -1679,6 +1679,21 @@ ranking has something to order.
 | `play9` → `play10` → `play11` → `play12` | A slingable **chain** (word count → ranking → report → CLI): only `play9` is ready; each merge unblocks the next. |
 | `play13` | Slingable but needs input: the mascot is deliberately unspecified, so the session should ask. |
 | `play14` | Ready but flagged: no acceptance criteria. |
+
+### Acceptance criteria: executable, and missing (bw-bgsv)
+
+Every seeded bead that has acceptance criteria has *executable* ones: each criterion names a
+command (`python greet.py --shout Ada` prints `HELLO, ADA!`), a function result (`normalise("  ada
+LOVELACE ") == "Ada Lovelace"`) or a file in the greet app, never "`<title>` is done". They live in
+the `CRITERIA` and `REL_CRITERIA` tables at the top of `seed-bw-demo-complex.js`; `add()` throws
+for a bead with neither an entry nor `noAc`, so a new bead cannot silently get a placeholder. The
+`demo-play` beads keep their own prose criteria.
+
+The epic `demo-nac` ("Greeting history (needs acceptance criteria)") is the counterpart: four
+children (`nac1`–`nac4`, `nac3` blocked by `nac1`) with **no** criteria, so the cockpit shows beads
+that are not ready to execute beside the ones that are. Add criteria to them before dispatching.
+Together with `cli6`, `doc5`, `play14`, `idea1`, `idea2` and `dec1` they are the no-criteria beads.
+Test: `node --test scripts/seed-bw-demo-complex.test.js`.
 
 ### Ready for planning
 

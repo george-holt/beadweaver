@@ -12,13 +12,99 @@
 
 const P = 'demo-';
 
+// Executable acceptance criteria (bw-bgsv): each names a command, a function result or a file in the
+// greet app, so an agent can run it. `add` throws for a bead with neither an entry here, an explicit
+// `acceptance`, nor `noAc` — there is no "<title> is done" fallback. Written as lists; `add` numbers them.
+const CRITERIA = {
+  eng1: ['greet.py defines a `Greeting` dataclass with `name` and `template` fields', '`python -c "import greet; greet.Greeting(\'Ada\', \'Hello, {name}!\')"` exits 0'],
+  eng2: ['`render(Greeting("Ada", "Hi, {name}!")) == "Hi, Ada!"`', 'rendering a template with an unknown placeholder raises `KeyError`'],
+  eng3: ['`normalise("  ada LOVELACE ") == "Ada Lovelace"`', '`normalise("") == ""`'],
+  eng4: ['`honorific("Ada", "Dr") == "Dr Ada"`', '`honorific("Ada", None) == "Ada"`'],
+  eng5: ['`greeting_for(9) == "Good morning"` and `greeting_for(20) == "Good evening"`', '`greeting_for(25)` raises ValueError'],
+  eng6: ['calling `greet("Ada")` twice renders the template once (a counter on `render` reads 1)', '`clear_cache()` makes the next call render again'],
+  eng7: ['`python bench_greet.py` exits 0 and prints a line "greet: <n> us/call"', 'bench_greet.py is the only new file'],
+  eng8: ['`grep -n "def greet_legacy" greet.py` finds nothing', '`python -m pytest` passes with no use of `greet_legacy`'],
+  i18n1: ['locales/en.json exists and maps "hello" to "Hello, {name}!"', '`load_catalog("en")["hello"] == "Hello, {name}!"`'],
+  i18n2: ['`detect_locale({"LANG": "fr_FR.UTF-8"}) == "fr"`', '`detect_locale({}) == "en"`'],
+  i18n3: ['`plural("file", 1) == "1 file"` and `plural("file", 2) == "2 files"`', '`gendered("Ada", "f")` returns the feminine form from the catalog'],
+  i18n4: ['`render_rtl("שלום")` wraps the text in U+202B ... U+202C', '`render_rtl("hello") == "hello"`'],
+  i18n5: ['`python tools/review_translations.py locales/fr.json` exits 0 when every key has a value', '`python tools/review_translations.py` exits 1 and names the key when a value is empty'],
+  i18n6: ['`resolve("fr-CA")` tries fr-CA, then fr, then en, in that order', '`resolve("xx") == ["xx", "en"]`'],
+  i18n7: ['locales/ holds en.json, fr.json and de.json', '`python -m pytest test_locales.py` passes'],
+  cli1: ['`python greet.py Ada` prints `Hello, Ada!`', '`python greet.py` with no name exits 2 and prints usage'],
+  cli2: ['`python greet.py --shout Ada` prints `HELLO, ADA!`', '`python greet.py Ada` still prints `Hello, Ada!`'],
+  cli3: ['`python greet.py --lang fr Ada` prints `Bonjour, Ada !`', '`python greet.py --lang xx Ada` exits 2 with "unknown language"'],
+  cli4: ['`python greet.py --color Ada` wraps the greeting in ANSI escape codes', 'with `NO_COLOR=1` the output of `python greet.py --color Ada` has no escape codes'],
+  cli5: ['`python greet.py --completions bash` prints a script containing `--shout` and `--lang`', 'the script passes `bash -n`'],
+  doc1: ['docs/api.md exists and has a heading for every public function in greet.py', '`python tools/check_docs.py` exits 0'],
+  doc2: ['docs/localisation.md exists and names every file in locales/', 'it shows `python greet.py --lang fr Ada` and its output'],
+  doc3: ['`man ./greet.1` renders with no warnings', 'greet.1 documents `--shout` and `--lang`'],
+  doc4: ['docs/migration.md shows `greet_legacy("Ada")` beside its replacement `greet("Ada")`', 'every code block in it runs with `python -c`'],
+  doc6: ['`python tools/build_docs.py` exits 0 and writes site/index.html', 'site/ contains a page for each file in docs/'],
+  obs1: ['`greet.py --verbose Ada` writes one JSON log line to stderr with keys "event" and "name"', '`python greet.py Ada` without `--verbose` leaves stderr empty'],
+  obs2: ['`metrics.snapshot()["greetings_total"]` increases by 1 per `greet()` call', '`python greet.py --metrics` prints the snapshot as JSON'],
+  obs3: ['`latency_ms("Ada")` returns a positive float', 'the trace line in stderr includes `latency_ms=`'],
+  obs4: ['`python tools/dashboard.py` writes dashboard.html containing "greetings_total"', '`python tools/dashboard.py` exits 0 with no metrics recorded'],
+  obs5: ['alerts.json defines a `latency_ms` threshold', '`python tools/check_alerts.py` exits 1 when the snapshot exceeds it, 0 otherwise'],
+  obs6: ['`python -m pytest test_regression.py` passes', 'it covers `render`, `normalise` and `greeting_for`'],
+  trace1: ['`new_trace_id()` returns 32 lowercase hex characters', '`new_trace_id() != new_trace_id()`'],
+  trace1a: ['`python greet.py --trace Ada` prints a header line `trace-id: <32 hex>`', 'the same id appears in the `--verbose` log line'],
+  trace1b: ['every log line from one run carries the same `trace_id` field', '`python -m pytest test_trace.py` passes'],
+  trace2: ['`python greet.py --export-traces out.json Ada` writes out.json', 'out.json parses and holds one span per greeting'],
+  bug1: ['`greet("")` raises ValueError("name must not be empty")', '`python greet.py ""` exits 2 with that message'],
+  bug2: ['after `greet("Ada")` then a changed template, the next call returns the new text', 'a regression test in test_greet.py fails before the fix'],
+  spike1: ['docs/spikes/icu.md exists and ends with a recommendation line starting "Recommend:"'],
+  spike2: ['`python bench_greet.py` prints a us/call figure for the LRU cache and for the dict cache', 'docs/spikes/lru.md states which is faster'],
+  bug3: ['`greet("   ")` raises ValueError', 'a test in test_greet.py covers the blank name'],
+  plug1: ['docs/plugin-api.md defines `register(name, fn)` and the hook names', '`python -c "import plugins"` exits 0'],
+  plug2: ['`load_plugins("plugins.d")` returns the registered plugins in file-name order', 'a plugin that raises on import is skipped with a `warnings.warn` call'],
+  plug3: ['a plugin calling `open("/etc/passwd")` raises PermissionError', '`python -m pytest test_sandbox.py` passes'],
+  plug4: ['plugins.d/shout_plugin.py registers a hook that upper-cases the greeting', '`python greet.py Ada` prints `HELLO, ADA!` with it installed'],
+  plug5: ['docs/plugin-guide.md exists', 'its example plugin runs under `python -m pytest`'],
+  plug6: ['`python tools/registry.py list` prints one line per installed plugin', '`python tools/registry.py list` exits 0 with none installed'],
+};
+// REL ladder steps: the command each one runs, and the file or result it produces.
+const REL_CRITERIA = [
+  ['`git branch --list "release/*"` prints one branch', 'feature work is rejected by `python tools/check_freeze.py` (exit 1)'],
+  ['`greet.py` has `__version__ = "1.1.0"`', '`python greet.py --version` prints `1.1.0`'],
+  ['CHANGELOG.md has a `## 1.1.0` heading', 'CHANGELOG.md lists `--shout` and `--lang`'],
+  ['`python -m pytest test_greet.py` exits 0', '`python -m pytest test_greet.py -rs` reports no skipped tests'],
+  ['`python -m pytest test_integration.py` exits 0', 'it runs `python greet.py --shout Ada` as a subprocess'],
+  ['`python -m ruff check .` exits 0', '`python -m mypy greet.py` exits 0'],
+  ['`python -m build --sdist` writes dist/greet-1.1.0.tar.gz', 'the archive contains greet.py and locales/en.json'],
+  ['`python -m build --wheel` writes dist/greet-1.1.0-py3-none-any.whl', 'the wheel lists locales/en.json'],
+  ['`pip install dist/*.whl` into a fresh venv exits 0', '`greet Ada` in that venv prints `Hello, Ada!`'],
+  ['dist/SHA256SUMS lists every file in dist/', '`sha256sum -c dist/SHA256SUMS` exits 0'],
+  ['dist/sbom.json parses as JSON', 'dist/sbom.json lists every dependency in pyproject.toml'],
+  ['`python tools/review_translations.py locales/fr.json` exits 0', 'the same for locales/de.json'],
+  ['`python tools/build_docs.py` exits 0', 'site/index.html exists'],
+  ['`twine upload --repository testpypi dist/*` exits 0', '`pip index versions greet --index-url <test index>` lists 1.1.0'],
+  ['`pip install --index-url <test index> greet==1.1.0` exits 0', '`greet --version` prints `1.1.0`'],
+  ['`python tools/matrix.py` exits 0', '`python tools/matrix.py` prints a pass line for each of `3.10`, `3.11` and `3.12`'],
+  ['`python -m pip_audit` exits 0', '`python -m pip_audit` reports no finding of severity `high` or above'],
+  ['`python bench_greet.py` is within 10% of the figure in bench-baseline.txt', '`python tools/check_perf.py` exits 0'],
+  ['RELEASE_NOTES.md exists', 'it mentions every changelog entry for 1.1.0'],
+  ['`git tag --list v1.1.0` prints v1.1.0', '`git show v1.1.0` shows the version-bump commit'],
+  ['`twine upload dist/*` exits 0', '`pip index versions greet` lists 1.1.0'],
+  ['`pip install greet==1.1.0` in a fresh venv exits 0', '`greet Ada` prints `Hello, Ada!`'],
+  ['docs/announcement.md exists and links the release notes', '`python tools/check_links.py docs/announcement.md` exits 0'],
+  ['docs/retro.md exists with the headings "Went well", "Went badly" and "Actions"', '`python tools/check_docs.py` exits 0'],
+];
+
 function complexScenario() {
   const beads = [];
   const deps = [];
   const epic = (key, title, o = {}) =>
     beads.push({ id: P + key, title, type: 'epic', epic: o.parent ? P + o.parent : undefined, priority: '1', labels: o.labels, description: o.description });
+  const numbered = (list) => list.map((c, i) => `${i + 1}. ${c}`).join('\n');
+  const criteriaFor = (key, title) => {
+    const rel = /^rel(\d\d)$/.exec(key);
+    const list = rel ? REL_CRITERIA[Number(rel[1]) - 1] : CRITERIA[key];
+    if (!list) throw new Error(`seed-bw-demo-complex: ${key} (${title}) has no executable acceptance criteria`);
+    return numbered(list);
+  };
   const add = (key, epicKey, title, o = {}) =>
-    beads.push({ id: P + key, title, type: o.type || 'task', epic: epicKey ? P + epicKey : undefined, status: o.status, priority: o.priority || '2', labels: o.labels, metadata: o.metadata, description: o.description, files: o.files, acceptance: o.noAc ? undefined : o.acceptance || `1. ${title} is done` });
+    beads.push({ id: P + key, title, type: o.type || 'task', epic: epicKey ? P + epicKey : undefined, status: o.status, priority: o.priority || '2', labels: o.labels, metadata: o.metadata, description: o.description, files: o.files, acceptance: o.noAc ? undefined : o.acceptance || criteriaFor(key, title) });
   const blocks = (key, ...onKeys) => onKeys.forEach((k) => deps.push({ id: P + key, on: P + k, type: 'blocks' }));
   const link = (type, key, onKey) => deps.push({ id: P + key, on: P + onKey, type });
 
@@ -193,6 +279,15 @@ function complexScenario() {
   add('dec1', null, 'Choose the plugin API shape', { type: 'milestone', noAc: true, description: 'Decide between entry-point plugins and a hook registry before plug1 is approved.' });
   link('related', 'dec1', 'plug1');
   link('related', 'idea2', 'dec1');
+
+  // ---- Not ready to execute (bw-bgsv): an unblocked epic whose children have no acceptance criteria,
+  // so the cockpit shows beads that cannot be slung beside the executable ones above.
+  epic('nac', 'Greeting history (needs acceptance criteria)', { description: 'Remember past greetings. The children are scoped but have no acceptance criteria yet; add them before dispatching.' });
+  add('nac1', 'nac', 'Record each greeting to a history file', { noAc: true, description: 'Append every greeting to a local history file.' });
+  add('nac2', 'nac', 'List the recent greetings', { noAc: true, description: 'A way to show the last few greetings.' });
+  add('nac3', 'nac', 'Clear the greeting history', { noAc: true, description: 'A way to wipe the history.' });
+  add('nac4', 'nac', 'Limit the history size', { noAc: true, description: 'The history should not grow without bound.' });
+  blocks('nac3', 'nac1');
 
   return { beads, deps };
 }

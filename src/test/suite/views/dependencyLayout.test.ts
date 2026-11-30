@@ -112,8 +112,8 @@ const holds = (box: Box, node: Box): boolean => node.x >= box.x && node.x + node
 suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () => {
   test('layoutBeads: every line lands on its two bead boxes, on the complex-scenario fixture', async () => {
     const { groups, beads, edges } = scenario();
-    assert.strictEqual(beads.length, 77, 'premise: 77 open beads in the fixture');
-    assert.strictEqual(edges.length, 60, 'premise: 60 open-to-open dependency edges');
+    assert.strictEqual(beads.length, 81, 'premise: 81 open beads in the fixture (77 + the four demo-nac children, bw-bgsv)');
+    assert.strictEqual(edges.length, 61, 'premise: 61 open-to-open dependency edges (60 + demo-nac3 on nac1, bw-bgsv)');
 
     const layout = await layoutBeads(groups, beads, edges);
     const boxAt = new Map(layout.nodes.map((b) => [b.id, b]));
@@ -123,7 +123,7 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
       const [from, to] = [boxAt.get(e.from)!, boxAt.get(e.to)!];
       if (onBox(e.points[0], from) && onBox(e.points[e.points.length - 1], to)) ok++;
     }
-    assert.strictEqual(ok, 60, `expected 60/60 lines to land on their boxes, got ${ok}/${layout.edges.length}`);
+    assert.strictEqual(ok, 61, `expected 61/61 lines to land on their boxes, got ${ok}/${layout.edges.length}`);
     assertNoOverlaps(layout.nodes);
     assertNoOverlaps(layout.groups);
   });

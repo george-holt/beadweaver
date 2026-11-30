@@ -108,6 +108,30 @@ test('planning-ready work: drafts, childless epics, design/decision gates, decis
   assert.ok(!sc.beads.some((b) => b.type === 'decision'), 'no decision-type bead: the type is retired (bw-vgab)');
 });
 
+test('every seeded bead with acceptance criteria names something executable (bw-bgsv)', () => {
+  // demo-play criteria are the model (already executable, in prose); this checks the rest.
+  const withAc = sc.beads.filter((b) => b.acceptance && b.epic !== 'demo-play');
+  const bad = [];
+  assert.ok(withAc.length >= 60, `beads with criteria: ${withAc.length}`);
+  for (const b of withAc) {
+    assert.ok(!/is done\s*$/m.test(b.acceptance), `${b.id} keeps the placeholder`);
+    const lines = b.acceptance.split('\n');
+    assert.ok(lines.length >= 2 || /`|\.\w+/.test(b.acceptance), `${b.id} has too little`);
+    // a command or call in backticks, or a file name (name.ext, dir/)
+    bad.push(...lines.filter((l) => !/`[^`]+`|\b[\w./-]+\.(py|json|md|txt|html|1)\b|\b\w+\/(?:\s|$)/.test(l)).map((l) => `${b.id}: ${l}`));
+  }
+  assert.deepStrictEqual(bad, []);
+});
+
+test('an epic of beads with no acceptance criteria sits beside the executable ones (bw-bgsv)', () => {
+  const nac = sc.beads.filter((b) => b.epic === 'demo-nac');
+  assert.ok(nac.length >= 3, `children: ${nac.length}`);
+  assert.ok(nac.every((b) => !b.acceptance), 'none has criteria');
+  const ready = nac.filter((b) => !blocks.some((d) => d.id === b.id));
+  assert.ok(ready.length >= 2, 'some are otherwise ready');
+  assert.ok(!blocks.some((d) => d.id === 'demo-nac'), 'the epic itself is unblocked');
+});
+
 test('seed(dir, "complex") builds exactly that graph in a real bd workspace', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-complextest-'));
   const sh = (cmd, args) => execFileSync(cmd, args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
