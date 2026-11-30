@@ -3,7 +3,7 @@ import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBac
 /**
  * An in-memory `IssueBackend` standing in for bd (bw-auda.2): the shared fake the backend contract
  * (`contracts/backend.contract.ts`) holds to the same scenarios as real bd (`backend.real.test.ts`,
- * via `BdBackend`). Models only what the contract pins -- readiness (open, not epic/decision, no
+ * via `BdBackend`). Models only what the contract pins -- readiness (open, not an epic, no
  * open `blocks` blocker of its own or its open parent's, transitively), label/metadata/status
  * writes, and dependency cycle/conflict refusal -- not every edge case bd itself has.
  */
@@ -41,7 +41,7 @@ export class FakeIssueBackend implements IssueBackend {
     return structuredClone(this.get(id));
   }
 
-  /** Mirrors `bd ready --exclude-type=epic,decision` (bw-mmvr): a bead's effective blockers are its
+  /** Mirrors `bd ready --exclude-type=epic` (bw-mmvr): a bead's effective blockers are its
    * own open `blocks` blockers plus its open parent's, transitively (cycle-guarded). */
   async ready(): Promise<Issue[]> {
     const open = new Map([...this.store.values()].filter((i) => i.status !== 'closed').map((i) => [i.id, i] as const));
@@ -57,7 +57,7 @@ export class FakeIssueBackend implements IssueBackend {
       return parent !== undefined && blocked(parent, seen);
     };
     return [...open.values()]
-      .filter((i) => i.status === 'open' && !['epic', 'decision'].includes(i.issueType) && !blocked(i, new Set()))
+      .filter((i) => i.status === 'open' && i.issueType !== 'epic' && !blocked(i, new Set()))
       .map((i) => structuredClone(i));
   }
 

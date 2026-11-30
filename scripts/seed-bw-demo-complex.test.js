@@ -104,7 +104,8 @@ test('planning-ready work: drafts, childless epics, design/decision gates, decis
   assert.ok(childless.length >= 2, `childless epics: ${childless.length}`);
   assert.ok(childless.every((e) => e.description && e.description.length > 60), 'each states a goal to plan from');
   assert.ok(sc.beads.some((b) => (b.labels || []).some((l) => l === 'needs-design' || l === 'needs-decision')), 'a gated bead');
-  assert.ok(sc.beads.some((b) => b.type === 'decision'), 'a decision bead');
+  assert.ok(sc.beads.some((b) => b.type === 'milestone'), 'a milestone bead');
+  assert.ok(!sc.beads.some((b) => b.type === 'decision'), 'no decision-type bead: the type is retired (bw-vgab)');
 });
 
 test('seed(dir, "complex") builds exactly that graph in a real bd workspace', () => {

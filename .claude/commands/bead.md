@@ -6,7 +6,7 @@ allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime
 
 Work on one bead, and only that bead, for the rest of this session. If an
 argument was given, it names the bead. If no argument was given, the resolved
-id below (picked from `bd ready`, highest priority first, epics and decisions
+id below (picked from `bd ready`, highest priority first, epics
 excluded) names it instead — say so explicitly before continuing, since it
 wasn't the user's own choice.
 
@@ -28,7 +28,7 @@ this global command for that project.
 
 The output above is `bd-start.js`: the id used (the argument, or the top of `bd ready` —
 say so if it was the latter), the claim result, then `bd show` for that id. If a claim line
-reports a refusal (closed, an epic or decision, already owned, owned by another session), the
+reports a refusal (closed, an epic, already owned, owned by another session), the
 bead is **not** claimed: stop and report it; do not proceed to implementation.
 
 **If this prompt shows the line above as an unexecuted instruction or placeholder instead of
@@ -118,7 +118,7 @@ field is criterion 1.
    `--blocker`); `--blocker` is the contradiction itself.
 3. **If the Claim step above did not succeed, stop and report why — do not
    treat the bead as claimed.** Common cases: the bead is closed; it is
-   already claimed by another active session; or the id names an epic or decision,
+   already claimed by another active session; or the id names an epic,
    which is a container rather than claimable work — ask the user which
    child they meant.
 4. **The Claim step's workspace may not exist yet.** By default it stamps
@@ -264,7 +264,7 @@ field is criterion 1.
     worktree as your last command. It only writes the handoff: your claim
     already made the bead Running in Beadweaver (`dispatch-running`), and
     Beadweaver verifies the fresh handoff and queues the bead for the user's
-    merge. A bead with no branch commits (a decision, a spike
+    merge. A bead with no branch commits (a spike
     with no repo change) cannot be submitted: close it directly. A blocked
     bead is released, not submitted.
 - Put the verification evidence in the close reason: the commands run and

@@ -96,6 +96,15 @@ function violation(tokens, config) {
         rule: 'outcome-type',
       };
     }
+    // bw-vgab: bd's `decision` type is an architecture decision record. This repo keeps decisions in
+    // docs/decisions/, and a question a human must answer is a task labelled human-only / needs-decision.
+    if (bw && type && ['decision', 'dec', 'adr'].includes(type.toLowerCase())) {
+      return {
+        message:
+          '--type decision is retired here (it is bd\'s ADR type and nothing in Beadweaver reads it): record a decision in docs/decisions/, and make a question the user must answer a task labelled human-only or needs-decision.',
+        rule: 'decision-type',
+      };
+    }
   }
   const bypass = bw ? uncontrolledCreatorOf(tokens) : null;
   if (bypass) {

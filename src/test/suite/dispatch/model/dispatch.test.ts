@@ -63,7 +63,7 @@ const item = (m: DispatchModel, id: string): DispatchItem => {
 suite('deriveDispatch', () => {
   const model = deriveDispatch(snap(), PREFS);
 
-  test('work items are open task/bug/feature/chore/spike beads; epics, decisions and closed beads are not', () => {
+  test('work items are open task/bug/feature/chore/spike beads; epics, milestones and closed beads are not', () => {
     const ids = model.items.map((i) => i.id);
     for (const absent of ['bw-e1', 'bw-e2', 'bw-dec', 'bw-done']) {
       assert.ok(!ids.includes(absent), absent);
@@ -1288,8 +1288,8 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
 });
 
 suite('deriveDispatch: which beads are work, held, hatched and stale (bw-jztx.5)', () => {
-  test('bug, feature, chore, task and spike beads are work items; epics and decisions are not', () => {
-    const issues = ['task', 'bug', 'feature', 'chore', 'spike', 'epic', 'decision'].map((t) => bead(`bw-${t}`, { issueType: t }));
+  test('bug, feature, chore, task and spike beads are work items; epics and milestones are not', () => {
+    const issues = ['task', 'bug', 'feature', 'chore', 'spike', 'epic', 'milestone'].map((t) => bead(`bw-${t}`, { issueType: t }));
     const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
     assert.deepStrictEqual(m.items.map((i) => i.id), ['bw-bug', 'bw-chore', 'bw-feature', 'bw-spike', 'bw-task']);
   });

@@ -176,13 +176,13 @@ function main() {
       assert.ok(reason.includes(dirtyBead), 'block reason must name the Bead once clean again');
     });
 
-    record('8. non-implementation type (decision): no worktree recorded, falls through to block', () => {
-      const decisionBead = createBead(sandbox, 'A decision', 'decision');
-      const sessionId = `session-${decisionBead}`;
-      claim(sandbox, decisionBead, sessionId); // decision type gets no workspace
+    record('8. non-implementation type (epic): no worktree recorded, falls through to block', () => {
+      const epicBead = createBead(sandbox, 'An epic', 'epic');
+      const sessionId = `session-${epicBead}`;
+      claim(sandbox, epicBead, sessionId); // epic type gets no workspace
 
       const reason = assertBlocked(runGuard(sessionId, sandbox));
-      assert.ok(reason.includes(decisionBead), 'block reason must name the Bead');
+      assert.ok(reason.includes(epicBead), 'block reason must name the Bead');
     });
 
     record('9. recorded worktree missing from disk: cleanliness check fails, blocked (fail-closed)', () => {

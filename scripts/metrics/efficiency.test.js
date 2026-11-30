@@ -28,9 +28,8 @@ function store() {
       { id: 'bw-dddd', issue_type: 'task', priority: 2, status: 'in_progress', metadata: { dispatch_usage: usage(1), handoff_at: '2026-10-20T11:00:00Z' } },
       // landed, but no spend data at all: a gap in unit cost
       { id: 'bw-eeee', issue_type: 'task', priority: 3, status: 'closed', closed_at: '2026-10-21T12:00:00Z', close_reason: 'Merged', metadata: { priority_at_creation: '1' } },
-      // spike and decision: reported apart, never in waste
+      // spike: reported apart, never in waste
       { id: 'bw-ffff', issue_type: 'task', labels: ['spike'], priority: 2, status: 'closed', closed_at: '2026-10-15T12:00:00Z', close_reason: 'Findings recorded', metadata: { dispatch_usage: usage(10), handoff_at: '2026-10-15T11:00:00Z' } },
-      { id: 'bw-gggg', issue_type: 'decision', priority: 2, status: 'closed', closed_at: '2026-10-15T12:00:00Z', close_reason: 'Decided', metadata: { dispatch_usage: usage(3), handoff_at: '2026-10-15T11:00:00Z' } },
     ],
     comments: {
       'bw-aaaa': [verify('2026-10-15T09:10:00Z', ['rerun'], 'rerun: exit 1'), verb('2026-10-15T13:00:00Z', 'merge'), verb('2026-10-15T12:00:00Z', 'answer'), verb('2026-10-15T12:30:00Z', 'verify-now')],
@@ -43,11 +42,11 @@ function store() {
 const week = (r, w) => r.weeks.find((x) => x.week === w);
 const round = (n) => Math.round(n * 100) / 100;
 
-test('groups: spike, decision and epic beads are apart; landed means closed and not abandoned', () => {
+test('groups: spike and epic beads are apart; landed means closed and not abandoned', () => {
   const b = store().beads;
-  assert.deepStrictEqual(b.map(groupOf), ['work', 'work', 'work', 'work', 'work', 'spike', 'decision']);
+  assert.deepStrictEqual(b.map(groupOf), ['work', 'work', 'work', 'work', 'work', 'spike']);
   assert.strictEqual(groupOf({ id: 'bw-e', issue_type: 'epic' }), 'epic');
-  assert.deepStrictEqual(b.map(isLandedWork), [true, true, false, false, true, true, true]);
+  assert.deepStrictEqual(b.map(isLandedWork), [true, true, false, false, true, true]);
 });
 
 // --- AC2: waste share per ISO week -------------------------------------------------------------
@@ -64,13 +63,13 @@ test('waste share = spend on sessions whose work never landed / total spend, per
   assert.strictEqual(w43.wasted, 0);
 });
 
-test('spikes and decisions are reported apart from waste', () => {
+test('spikes are reported apart from waste', () => {
   const r = efficiencyReport(store());
   assert.deepStrictEqual(
     r.apart.map((a) => [a.group, a.beads, round(a.spend)]),
-    [['spike', 1, 10], ['decision', 1, 3]],
+    [['spike', 1, 10]],
   );
-  assert.ok(week(r, '2026-W42').spend < 13); // their $13 is not in the week's work spend
+  assert.ok(week(r, '2026-W42').spend < 13); // their $10 is not in the week's work spend
 });
 
 // --- AC2: unit cost with bootstrap intervals; value; human attention -----------------------------

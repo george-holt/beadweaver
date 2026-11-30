@@ -550,6 +550,15 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** `package.json` (titles, views, walkthrough), `media/walkthrough/`, `src/views/` user-visible strings, `BackendError` messages, `docs/design/conventions.md`.
 **Revisit if.** Customers read "bead" as jargon even after the walkthrough's definition, or bd renames its own term.
 
+## The `decision` bead type is retired; a question for the user is a task labelled `human-only` or `needs-decision` (2026-11-29, bw-vgab)
+
+**Rule.** No bead has the type `decision` (`bd` also accepts `dec` and `adr`). Decisions are recorded in `docs/decisions/`; a question the user must answer is an ordinary task labelled `human-only` or `needs-decision`. Nothing reads the type: the ready query is `--exclude-type=epic`, Sling epic skips only epics, the kit treats only epics as non-implementation, and `bd create --type decision` is denied by the create guard (`create-guard/decision-type`).
+**Why.** `decision` is `bd`'s architecture-decision-record type, but this repo keeps its decision log in `docs/decisions/` and used the type for open questions that blocked work. Those beads were hidden from every Dispatch view, so the beads they blocked looked blocked for no visible reason (9 hidden edges from 2 open decisions, measured 2026-11-05). Showing them was the first fix tried (bw-vgab); the user chose to retire the type instead, since it had never added anything a labelled task does not. Supersedes dispatch-views.md 4.5's container treatment and the `epic,decision` ready query in the entry above ("No outcome layer").
+**Rejected.** Displaying decision beads like any other bead but never slinging them (built and tested in bw-vgab, then reverted): it adds a state rule that special-cases a type nothing else needs, and keeps the ADR type's two meanings.
+**Kind.** contract
+**Applies to.** `bd ready` queries (`src/backend/`, `kit/hooks/bd-start.js`), `src/dispatch/epicSling.ts`, `kit/hooks/lib/git-workspace.js`, `kit/hooks/bd-create-guard.js`, the bead form and filter type lists, `scripts/metrics/efficiency.js`.
+**Revisit if.** `bd` gives the decision type behaviour Beadweaver wants (for example, blocking display or an ADR export).
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

@@ -46,7 +46,7 @@ export function landedBeads(issues: readonly Issue[], now: number, windowMs: num
 
   const unblockedBy = new Map<string, string[]>();
   for (const dependent of issues) {
-    if (dependent.status !== 'open' || dependent.issueType === 'epic' || dependent.issueType === 'decision') {
+    if (dependent.status !== 'open' || dependent.issueType === 'epic') {
       continue;
     }
     const blockerIds = dependent.dependencies.filter((d) => BLOCKING_TYPES.has(d.type)).map((d) => d.dependsOnId);

@@ -304,14 +304,14 @@ const isWrite = (args: string[]) => args[0] === 'update' || args[0] === 'comment
 function routeFor(args: string[], sup: BdServeSupervisor, actor: () => Promise<string>): Routed | undefined {
   const [cmd, a1] = args;
   const id = /^[A-Za-z0-9._-]+$/;
-  if (cmd === 'ready' && args.join(' ') === 'ready --json --exclude-type=epic,decision --limit 0') {
+  if (cmd === 'ready' && args.join(' ') === 'ready --json --exclude-type=epic --limit 0') {
     return async () => {
       const r = await sup.request('GET', `/ready?limit=${READY_LIMIT}`);
       const page = parsePage(r);
       if (!page || page.has_more) {
         return undefined;
       }
-      return JSON.stringify(page.items.filter((i) => i.issue_type !== 'epic' && i.issue_type !== 'decision'));
+      return JSON.stringify(page.items.filter((i) => i.issue_type !== 'epic'));
     };
   }
   if (cmd === 'list' && args.join(' ') === 'list --all --json') {

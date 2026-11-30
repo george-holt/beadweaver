@@ -37,7 +37,7 @@ for (const integrationBranch of bools)
 const ENTRY_LISTS = [[], ...ENTRY_STATES.map((e) => [e]), ...ENTRY_STATES.flatMap((a) => ENTRY_STATES.filter((_, i) => i % 7 === 0).map((b) => [a, b]))];
 const BEADS = [];
 for (const status of ['open', 'in_progress', 'blocked', 'closed'])
-  for (const issueType of ['task', 'bug', 'epic', 'decision'])
+  for (const issueType of ['task', 'bug', 'epic'])
     for (const confirmed of bools) BEADS.push({ status, issueType, confirmed });
 
 // ---- the oracle: written from the docs, not from close-decision.js ---------------------------------

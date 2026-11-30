@@ -574,7 +574,7 @@ episodes at $0 on the real data.
 
 **Waste.** A session slice is wasted when it was charged to an episode, or its bead closed without
 landing (close reason: abandoned, won't do, duplicate, superseded, obsolete); an open bead's
-uncharged spend is pending, in the total but not waste. Spikes, decision beads and epics are
+uncharged spend is pending, in the total but not waste. Spikes and epics are
 reported apart: spend that buys an answer is not waste, and an epic has no sessions of its own.
 
 **Why medians and bootstrap intervals, never means.** Spend per bead is heavy-tailed: one bead was

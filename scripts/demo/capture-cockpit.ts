@@ -39,7 +39,7 @@ function idsWithLabel(label: string, all = false): string[] {
 
 /** Ids `bd ready` lists (what the launcher accepts), read from bw-demo. */
 function readyIds(): Set<string> {
-  const out = execSync('bd ready --json --exclude-type=epic,decision --limit 0', { cwd: DEMO_PATH, encoding: 'utf8' });
+  const out = execSync('bd ready --json --exclude-type=epic --limit 0', { cwd: DEMO_PATH, encoding: 'utf8' });
   return new Set((JSON.parse(out) as Array<{ id: string }>).map((b) => b.id));
 }
 

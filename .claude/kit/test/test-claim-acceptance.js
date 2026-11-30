@@ -91,8 +91,8 @@ function main() {
     assert.match(r.text, /^Claimed /);
   });
 
-  record('4. an epic and a decision with no criteria are claimed', () => {
-    for (const type of ['epic', 'decision']) {
+  record('4. an epic with no criteria is claimed', () => {
+    for (const type of ['epic']) {
       const r = claim(strict, create(strict, type), `s4-${type}`);
       assert.ok(r.ok, `${type}: ${r.text}`);
     }

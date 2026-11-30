@@ -209,7 +209,7 @@ function buildSandbox() {
   runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'bw'], { cwd: root });
   runBd(['create', '--id', 'bw-cuts', '--title', 'Already closed fixture', '--type', 'task'], { cwd: root });
   runBd(['close', 'bw-cuts', '--reason', 'fixture setup'], { cwd: root });
-  runBd(['create', '--id', 'bw-curt', '--title', 'Never claimed fixture', '--type', 'decision'], { cwd: root });
+  runBd(['create', '--id', 'bw-curt', '--title', 'Never claimed fixture', '--type', 'task'], { cwd: root });
   // Owned by the session "corpus-owner" (entries opt in through env.CLAUDE_CODE_SESSION_ID): a task with
   // no workspace recorded, so confinement leaves it alone and only the rule under test can deny.
   runBd(['create', '--id', 'bw-ownd', '--title', 'Owned by corpus-owner', '--type', 'task'], { cwd: root });

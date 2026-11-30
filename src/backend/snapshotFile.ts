@@ -131,7 +131,7 @@ export class SnapshotFileReader implements ListReadyReader {
       waitsForTargets(r).some((id) => (childrenOf.get(id) ?? []).some((c) => c.status !== 'closed'));
     this.lastSource = 'snapshot';
     return rows
-      .filter((r) => r.status === 'open' && r.issue_type !== 'epic' && r.issue_type !== 'decision')
+      .filter((r) => r.status === 'open' && r.issue_type !== 'epic')
       .filter((r) => !isBlocked(r))
       .map(toIssue);
   }

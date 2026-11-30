@@ -202,7 +202,7 @@ function main() {
     });
 
     record('9b. non-implementation Bead type: claim only tags session, no workspace', () => {
-      bead5 = createBead(sandbox, 'A decision', 'decision');
+      bead5 = createBead(sandbox, 'An epic', 'epic');
       const out = execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), bead5], {
         cwd: sandbox,
         encoding: 'utf8',

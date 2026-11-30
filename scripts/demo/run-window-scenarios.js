@@ -50,7 +50,7 @@ function bd(cwd, ...args) {
 
 /** `n` open beads `bd ready` lists with no dispatch label and no backticked check in the criteria (the scripted session gives no `check`). */
 function pickBeads(demo, n) {
-  const ready = JSON.parse(bd(demo, 'ready', '--json', '--exclude-type=epic,decision', '--limit', '0'));
+  const ready = JSON.parse(bd(demo, 'ready', '--json', '--exclude-type=epic', '--limit', '0'));
   const ok = ready.filter((b) => !(b.labels ?? []).some((l) => l.startsWith('dispatch-')) && !/`/.test(b.acceptance_criteria ?? '') && (b.acceptance_criteria ?? '').trim() !== '');
   if (ok.length < n) throw new Error(`need ${n} usable beads in the demo workspace, found ${ok.length}`);
   return ok.slice(0, n).map((b) => b.id);

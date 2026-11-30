@@ -1029,7 +1029,7 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
   no launcher call, no report (it would repeat on every snapshot) — so an unblocked bead behind it takes the slot;
   `startQueued` re-checks and refuses `blocked` while any blocker is open. A blocker missing from the list counts as
   closed. Once unblocked, a bead still waiting on the cap has its reason rewritten to `sessions`. Nothing distinguishes
-  a blocker that will close on its own from one that never will (an open decision, a bead outside the stack): the bead
+  a blocker that will close on its own from one that never will (an open question for the user, a bead outside the stack): the bead
   just waits, and joins Needs You past `waitAlertMinutes` like any queued bead. Start epic
   ([dispatch-views](dispatch-views.md)) is the batch form: this is what lets one sling run a whole stack.
 - **Holds no slot**: only `dispatch-running` and `dispatch-retrying` do, so a queued bead never counts against

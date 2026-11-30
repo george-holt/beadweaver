@@ -173,8 +173,8 @@ test('requireAcceptance [task,feature,bug]: a task create without --acceptance i
   for (const t of ['feature', 'bug']) assert.ok(denied(runGuard(`bd create -t ${t} --title=x --id bw-abcd`, TYPED)), t);
 });
 
-test('requireAcceptance [task,feature,bug]: epic and decision are exempt; a --parent child task is not (bw-ruga)', () => {
-  for (const t of ['epic', 'decision']) {
+test('requireAcceptance [task,feature,bug]: epic is exempt; a --parent child task is not (bw-ruga)', () => {
+  for (const t of ['epic']) {
     assert.ok(!denied(runGuard(`bd create --type ${t} --title=x --id bw-abcd`, TYPED)), `${t} exempt`);
   }
   assert.ok(denied(runGuard('bd create --type task --title=x --parent bw-abcd', TYPED)));
@@ -234,6 +234,15 @@ test('guard allows --id given as a shell expansion (cannot be checked statically
   assert.ok(!denied(runGuard('bd create --title=x --id=$ID --acceptance=ok')));
   assert.ok(!denied(runGuard('bd create --title=x --id `node .claude/kit/hooks/bd-id.js` --acceptance=ok')));
   assert.ok(denied(runGuard('bd create --title=x --id bw-ab1d')));
+});
+
+test('guard denies --type decision (and its aliases dec and adr), naming where decisions go instead (bw-vgab)', () => {
+  for (const cmd of ['bd create --type decision --title=x --id bw-abcd --acceptance ok', 'bd create -t DEC --title=x --id bw-abcd --acceptance ok', 'bd create --type=adr --title=x --id bw-abcd --acceptance ok']) {
+    const o = runGuard(cmd, TYPED);
+    assert.ok(denied(o), `should deny: ${cmd}`);
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, /decision-type|docs\/decisions/);
+  }
+  assert.ok(!denied(runGuard('bd create --type task --title=x --id bw-abcd --acceptance ok', TYPED)), 'a task is untouched');
 });
 
 test('guard denies --type outcome (-t or --type, case-insensitive), naming the no-outcome-layer decision (bw-tvqe.13)', () => {

@@ -620,7 +620,7 @@
     "description": "Decide between entry-point plugins and a hook registry before plug1 is approved.",
     "status": "open",
     "priority": 2,
-    "issue_type": "decision",
+    "issue_type": "milestone",
     "created_at": "2026-10-09T22:15:20Z",
     "updated_at": "2026-10-09T22:15:20Z",
     "dependencies": [

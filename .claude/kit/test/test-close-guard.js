@@ -208,8 +208,7 @@ function main() {
     });
 
     record('3. Bead with no branch metadata: close is allowed', () => {
-      noBranch = createBead(sandbox, 'A decision', 'decision');
-      claim(sandbox, noBranch, { implementation: false }); // non-implementation type gets no workspace
+      noBranch = createBead(sandbox, 'A task', 'task'); // unclaimed: no branch metadata recorded
       assertAllowed(runGuard(`bd close ${noBranch}`, sandbox), 'no git_branch recorded');
     });
 
@@ -362,7 +361,7 @@ function main() {
     });
 
     record('16. already-closed Bead: re-close is denied, naming the existing close reason', () => {
-      const alreadyClosed = createBead(sandbox, 'A decision', 'decision');
+      const alreadyClosed = createBead(sandbox, 'A task', 'task');
       runBd(['close', alreadyClosed, '--reason=first close reason'], { cwd: sandbox });
 
       const reason = assertDenied(runGuard(`bd close ${alreadyClosed} --reason="second close reason"`, sandbox));
@@ -377,9 +376,9 @@ function main() {
 
     // bw-ewts: ids named inside a quoted --reason are prose, not close targets.
     record('16b. closing an open Bead with a --reason naming a closed Bead is allowed', () => {
-      const closedB = createBead(sandbox, 'Already-closed cited bead', 'decision');
+      const closedB = createBead(sandbox, 'Already-closed cited bead', 'task');
       runBd(['close', closedB, '--reason=first'], { cwd: sandbox });
-      const openA = createBead(sandbox, 'Open decision', 'decision');
+      const openA = createBead(sandbox, 'Open task', 'task');
 
       assertAllowed(runGuard(`bd close ${openA} --reason="see ${closedB} present in the tree"`, sandbox), 'double-quoted reason');
       assertAllowed(runGuard(`bd close ${openA} --reason='see ${closedB} present'`, sandbox), 'single-quoted reason');
@@ -439,9 +438,9 @@ function main() {
     });
 
     record('20. a non-epic close needs no confirmation, with or without a session id', () => {
-      const dec1 = createBead(sandbox, 'A decision', 'decision'); // unclaimed: no branch metadata, isolates this check from the branch/worktree checks above
+      const dec1 = createBead(sandbox, 'A task', 'task'); // unclaimed: no branch metadata, isolates this check from the branch/worktree checks above
       assertAllowed(runGuard(`bd close ${dec1}`, sandbox), 'no session id, not an epic');
-      const dec2 = createBead(sandbox, 'Another decision', 'decision');
+      const dec2 = createBead(sandbox, 'Another task', 'task');
       assertAllowed(runGuardAs('sess-c', `bd close ${dec2}`, sandbox), 'has a session id, still not an epic');
     });
   } finally {

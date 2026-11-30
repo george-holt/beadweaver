@@ -190,7 +190,7 @@ function complexScenario() {
   // (c) Beads that need a design or a decision before they can be sent anywhere.
   add('idea1', null, 'Voice greetings (text-to-speech)', { type: 'spike', labels: ['needs-design'], noAc: true, description: 'Could greet speak its greeting? Needs a design: engine, platforms, cost.' });
   add('idea2', null, 'Where should greeting history live: a file or sqlite?', { type: 'feature', labels: ['needs-decision'], noAc: true, description: 'Remembering past greetings needs a storage decision first.' });
-  add('dec1', null, 'Choose the plugin API shape', { type: 'decision', noAc: true, description: 'Decide between entry-point plugins and a hook registry before plug1 is approved.' });
+  add('dec1', null, 'Choose the plugin API shape', { type: 'milestone', noAc: true, description: 'Decide between entry-point plugins and a hook registry before plug1 is approved.' });
   link('related', 'dec1', 'plug1');
   link('related', 'idea2', 'dec1');
 

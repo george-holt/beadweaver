@@ -48,7 +48,7 @@
  * untracked changes is live work, so the stop is allowed and the session will
  * resume. A clean, untouched worktree gets no such pass -- that is the
  * abandonment case this hook exists to catch, and it is still blocked. A
- * Bead with no recorded worktree (epics, decisions -- see
+ * Bead with no recorded worktree (epics -- see
  * NON_IMPLEMENTATION_TYPES in lib/git-workspace.js) has nothing to be dirty,
  * so it always falls through to the block. If the cleanliness check itself
  * throws (e.g. the recorded worktree path no longer exists on disk), that is

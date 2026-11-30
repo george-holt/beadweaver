@@ -134,14 +134,12 @@ export const backendScenarios: ContractScenario[] = [
     },
   },
   {
-    title: "ready() excludes epic and decision types even when neither has a blocker (bd's --exclude-type=epic,decision)",
+    title: "ready() excludes the epic type even when it has no blocker (bd's --exclude-type=epic)",
     run: async (backend) => {
       const epic = await backend.create({ title: 'ready epic', priority: 2, issueType: 'epic' });
-      const decision = await backend.create({ title: 'ready decision', priority: 2, issueType: 'decision' });
       const task = await backend.create({ title: 'ready task', priority: 2, issueType: 'task' });
       const ids = (await backend.ready()).map((i) => i.id);
       assert.ok(!ids.includes(epic.id), 'epic excluded');
-      assert.ok(!ids.includes(decision.id), 'decision excluded');
       assert.ok(ids.includes(task.id), 'control: a plain ready task is included');
     },
   },

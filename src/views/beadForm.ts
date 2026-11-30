@@ -11,7 +11,7 @@ import { JudgmentKey } from '../dispatch/conventions';
 import { BeadFormFields } from './beadFormModel';
 import { esc } from './html';
 
-export const ISSUE_TYPES = ['task', 'feature', 'bug', 'chore', 'epic', 'decision'];
+export const ISSUE_TYPES = ['task', 'feature', 'bug', 'chore', 'epic'];
 export const PRIORITIES = [0, 1, 2, 3, 4];
 export const STATUSES = ['open', 'in_progress', 'blocked', 'deferred', 'pinned', 'hooked', 'closed'];
 /** `bd dep add --help`'s type list, minus `parent-child` (that relationship is the Parent field). */

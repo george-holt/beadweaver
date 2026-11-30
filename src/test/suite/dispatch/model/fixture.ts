@@ -27,7 +27,7 @@ const longAgo = new Date(NOW - 10 * DAY).toISOString();
  * A synthetic store in this repo's own conventions (no real project data). Two epics (`bw-e2` is
  * more urgent, so it orders first), every §4.1 state, a leftover draft label, a gate-labelled bead, a bead with no
  * acceptance criteria, a cross-epic block (`bw-xblk` in e2 waits on `bw-r2` in e1), a dependency
- * cycle, a spike between a task and its epic, a deferred bead, a decision (a container, not work)
+ * cycle, a spike between a task and its epic, a deferred bead, a milestone (not work)
  * and a closed bead. `bw-run` is the only bead with a live session.
  */
 export function syntheticIssues(): Issue[] {
@@ -36,7 +36,7 @@ export function syntheticIssues(): Issue[] {
   return [
     bead('bw-e1', { issueType: 'epic', priority: 1, createdAt: '2026-10-01T00:00:00Z', title: 'Alpha', description: 'First line.\nMore.' }),
     bead('bw-e2', { issueType: 'epic', priority: 0, createdAt: '2026-10-02T00:00:00Z', title: 'Beta', description: 'Beta capstone' }),
-    bead('bw-dec', { issueType: 'decision', parent: 'bw-e1' }),
+    bead('bw-dec', { issueType: 'milestone', parent: 'bw-e1' }),
     bead('bw-done', { status: 'closed', parent: 'bw-e1' }),
 
     held('bw-run', 'dispatch-running'),

@@ -6,8 +6,8 @@
  *   node scripts/metrics/report.js --efficiency [repo] [--all]
  *
  * Built on failures.js's ledger (episodes, spend source, attribution), per ISO week and per bead
- * type (`issue_type`), over work beads only -- spikes (issue_type or label `spike`) and decision
- * beads are reported apart, since spend that buys an answer rather than a change is not waste;
+ * type (`issue_type`), over work beads only -- spikes (issue_type or label `spike`)
+ * are reported apart, since spend that buys an answer rather than a change is not waste;
  * epics too, since a container has no sessions of its own.
  *
  * - Waste share: spend on sessions whose work never landed / total spend. A session never landed
@@ -37,10 +37,9 @@ const NOT_LANDED = /abandon|won'?t (do|fix)|wontfix|not planned|duplicate|supers
 const DEFAULT_WEEKS = 8;
 const MAX_TYPES = 8;
 
-/** 'spike' | 'decision' | 'epic' | 'work'. An epic is a container (no sessions of its own), so
+/** 'spike' | 'epic' | 'work'. An epic is a container (no sessions of its own), so
  * counting it as a landed bead would add a unit-cost gap and value for no work. */
 function groupOf(bead) {
-  if (bead.issue_type === 'decision') return 'decision';
   if (bead.issue_type === 'epic') return 'epic';
   if (bead.issue_type === 'spike' || (bead.labels || []).includes('spike')) return 'spike';
   return 'work';
@@ -254,7 +253,7 @@ function efficiencyReport(data, { interventions = loadInterventions() } = {}) {
     .filter((t) => t.sessions || t.landed)
     .sort((a, b) => b.spend - a.spend || a.type.localeCompare(b.type));
 
-  const order = ['spike', 'decision', 'epic'];
+  const order = ['spike', 'epic'];
   return {
     weeks,
     types,
@@ -295,7 +294,7 @@ function rowText(label, m) {
 }
 
 function renderEfficiency(r, { all = false } = {}) {
-  const lines = ['efficiency by ISO week (work beads; spikes, decisions and epics apart)'];
+  const lines = ['efficiency by ISO week (work beads; spikes and epics apart)'];
   const shown = all ? r.weeks : r.weeks.slice(-DEFAULT_WEEKS);
   if (shown.length < r.weeks.length) lines.push(`  (${r.weeks.length - shown.length} earlier weeks hidden; --all shows them)`);
   for (const w of shown) lines.push(`  ${rowText(w.week, w)}${w.marks.length ? `  <- ${w.marks.join(', ')}` : ''}`);

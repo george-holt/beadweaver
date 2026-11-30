@@ -98,7 +98,7 @@ suite('bd serve supervisor and router (bw-bjfw)', () => {
     fake.state.down = true; // the process died
     assert.deepStrictEqual(JSON.parse((await run(['show', 'bw-1', '--json'], root)).stdout), ['cli'], 'the failing call falls back');
     assert.strictEqual(sup.up, false);
-    assert.deepStrictEqual(JSON.parse((await run(['ready', '--json', '--exclude-type=epic,decision', '--limit', '0'], root)).stdout), ['cli'], 'later calls skip serve');
+    assert.deepStrictEqual(JSON.parse((await run(['ready', '--json', '--exclude-type=epic', '--limit', '0'], root)).stdout), ['cli'], 'later calls skip serve');
     assert.strictEqual(cliCalls.length, 2);
     sup.stop();
   });
@@ -141,11 +141,11 @@ suite('bd serve supervisor and router (bw-bjfw)', () => {
     sup.stop();
   });
 
-  test('ready drops epics and decisions client-side, and a truncated page goes to the CLI', async () => {
+  test('ready drops epics client-side, and a truncated page goes to the CLI', async () => {
     const { sup, fake } = await upSupervisor();
     const run = serveRunner(sup, cli, () => true, async () => 'a');
-    const ready = ['ready', '--json', '--exclude-type=epic,decision', '--limit', '0'];
-    fake.routes.set('GET /v0/beads/ready?limit=5000', { status: 200, body: '{"has_more":false,"items":[{"id":"t","issue_type":"task"},{"id":"e","issue_type":"epic"},{"id":"d","issue_type":"decision"}]}' });
+    const ready = ['ready', '--json', '--exclude-type=epic', '--limit', '0'];
+    fake.routes.set('GET /v0/beads/ready?limit=5000', { status: 200, body: '{"has_more":false,"items":[{"id":"t","issue_type":"task"},{"id":"e","issue_type":"epic"}]}' });
     assert.deepStrictEqual(JSON.parse((await run(ready, root)).stdout), [{ id: 't', issue_type: 'task' }]);
     fake.routes.set('GET /v0/beads/ready?limit=5000', { status: 200, body: '{"has_more":true,"items":[]}' });
     assert.deepStrictEqual(JSON.parse((await run(ready, root)).stdout), ['cli']);

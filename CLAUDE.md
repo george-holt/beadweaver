@@ -168,7 +168,7 @@ Only built-in Beads types are used — **there is no outcome type or outcome lay
   go-ahead given for other work is not a yes for this.
 
 The ready query for picking work excludes containers:
-`bd ready --exclude-type=epic,decision`.
+`bd ready --exclude-type=epic`.
 
 ## Build & Test
 

@@ -159,7 +159,7 @@ function main() {
     });
 
     record('4. a closed Bead with no claude_session_id metadata is a no-op, not a crash', () => {
-      const id = createBead(sandbox, 'A decision', 'decision');
+      const id = createBead(sandbox, 'A task', 'task');
       // Never claimed -- no claude_session_id was ever set.
       runBd(['close', id, '--reason=done'], { cwd: sandbox });
       const out = runCleanupHook(`bd close ${id}`, sandbox);

@@ -43,8 +43,8 @@
  * bd-stop-guard.js's and prose policy's business, not this gate's.
  *
  * Every ambiguity allows rather than denies: no Beads workspace, no git
- * repo, no master/main, a Bead with no branch or worktree (decisions,
- * epics, research), a branch or worktree that no longer exists, or a Bead
+ * repo, no master/main, a Bead with no branch or worktree (epics,
+ * research), a branch or worktree that no longer exists, or a Bead
  * that can't be read at all. A false denial would block legitimate closes
  * with no way around it short of disabling the hook; a false allow only
  * restores today's behaviour.
@@ -188,7 +188,7 @@ function checkDirtyWorktree(command, cwd) {
     }
     for (const entry of parseWorkspaceEntries(bead)) {
       const worktreePath = entry.worktreePath;
-      if (!worktreePath) continue; // epic, decision, or any Bead with no workspace
+      if (!worktreePath) continue; // epic, or any Bead with no workspace
       if (!fs.existsSync(worktreePath)) continue; // already cleaned up
 
       let status;

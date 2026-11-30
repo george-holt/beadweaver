@@ -133,7 +133,7 @@ function main() {
   }
 
   // bw-ruga: a bead made by hand skips the create guard; refuse it here, before any work is done on it.
-  // Containers and discussion beads (epic, decision) are never claimed as work, so they are exempt.
+  // Containers (epics) are never claimed as work, so they are exempt.
   if (
     isImplementationType(bead.issue_type) &&
     acceptanceRequirement(readKitConfig(cwd))(bead.issue_type) &&

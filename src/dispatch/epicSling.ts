@@ -14,7 +14,7 @@ import { isDispatchLabel, LABEL_HUMAN_ONLY } from './conventions';
 export const BLOCKING_DEP_TYPES: ReadonlySet<string> = new Set(['blocks', 'conditional-blocks', 'waits-for']);
 
 /** Children a sling never takes: containers, not work. */
-const NOT_SLINGABLE_TYPES: ReadonlySet<string> = new Set(['epic', 'decision']);
+const NOT_SLINGABLE_TYPES: ReadonlySet<string> = new Set(['epic']);
 
 /**
  * The ids `issue` is still waiting on: targets of its blocking deps that are in `all` and not closed.
@@ -50,12 +50,12 @@ export function effectiveBlockers(issue: Issue, all: readonly Issue[]): string[]
   }
 }
 
-/** Whether Sling epic would take `i`: open, work (not an epic or decision), not already dispatched; human-only is decided separately. */
+/** Whether Sling epic would take `i`: open, work (not an epic), not already dispatched; human-only is decided separately. */
 export function isSlingable(i: Issue): boolean {
   return i.status === 'open' && !NOT_SLINGABLE_TYPES.has(i.issueType) && !(i.labels ?? []).some(isDispatchLabel) && !(i.labels ?? []).includes(LABEL_HUMAN_ONLY);
 }
 
-/** `epicId`'s open direct children that are work (not an epic or decision) and not already dispatched. */
+/** `epicId`'s open direct children that are work (not an epic) and not already dispatched. */
 function slingableChildren(all: readonly Issue[], epicId: string): Issue[] {
   return all.filter(
     (i) => i.parent === epicId && i.status === 'open' && !NOT_SLINGABLE_TYPES.has(i.issueType) && !(i.labels ?? []).some(isDispatchLabel),

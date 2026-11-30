@@ -66,7 +66,7 @@ suite('readiness vs bd ready: children of a blocked epic (§4.3, bw-mmvr)', () =
     const [issues, ready] = [await backend.list(), await backend.ready()];
     const model = deriveDispatch({ issues, liveSessions: new Set(), now: Date.parse('2026-10-10T00:00:00Z') }, PREFS);
     const readyIds = new Set(ready.map((i) => i.id));
-    const offered = model.items.filter((i) => i.state === 'ready' && !['epic', 'decision'].includes(issues.find((b) => b.id === i.id)?.issueType ?? '')).map((i) => i.id);
+    const offered = model.items.filter((i) => i.state === 'ready' && issues.find((b) => b.id === i.id)?.issueType !== 'epic').map((i) => i.id);
     assert.deepStrictEqual(offered.filter((id) => !readyIds.has(id)), []);
   });
 });

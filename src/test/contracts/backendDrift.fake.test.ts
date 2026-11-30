@@ -18,8 +18,8 @@ class StoresMetadataTyped extends FakeIssueBackend {
   }
 }
 
-/** Drops the epic/decision type exclusion that `bd ready --exclude-type=epic,decision` applies. */
-class ReadyIncludesEpicsAndDecisions extends FakeIssueBackend {
+/** Drops the epic type exclusion that `bd ready --exclude-type=epic` applies. */
+class ReadyIncludesEpics extends FakeIssueBackend {
   async ready(): Promise<Issue[]> {
     const all = await this.list();
     const open = new Map(all.filter((i) => i.status !== 'closed').map((i) => [i.id, i] as const));
@@ -44,7 +44,7 @@ class ReadyIgnoresParentBlockers extends FakeIssueBackend {
     const all = await this.list();
     const open = new Set(all.filter((i) => i.status !== 'closed').map((i) => i.id));
     const blockedOwn = (issue: Issue) => issue.dependencies.some((d) => d.type === 'blocks' && open.has(d.dependsOnId));
-    return all.filter((i) => i.status === 'open' && !['epic', 'decision'].includes(i.issueType) && !blockedOwn(i));
+    return all.filter((i) => i.status === 'open' && i.issueType !== 'epic' && !blockedOwn(i));
   }
 }
 
@@ -67,7 +67,7 @@ class SetStatusIsANoop extends FakeIssueBackend {
 
 const drifts: { drift: string; make(): FakeIssueBackend; caught: RegExp; expectFailures: number }[] = [
   { drift: 'setMetadata stores typed values instead of their string form', make: () => new StoresMetadataTyped(), caught: /^setMetadata of "(0|1|12345678|1e5|true)"/, expectFailures: 5 },
-  { drift: 'ready() stops excluding epic and decision types', make: () => new ReadyIncludesEpicsAndDecisions(), caught: /excludes epic and decision types/, expectFailures: 1 },
+  { drift: 'ready() stops excluding the epic type', make: () => new ReadyIncludesEpics(), caught: /excludes the epic type/, expectFailures: 1 },
   { drift: "ready() ignores an open parent's blockers", make: () => new ReadyIgnoresParentBlockers(), caught: /omits a child whose open parent is blocked/, expectFailures: 1 },
   { drift: "list() truncates at bd's documented default of 50", make: () => new ListTruncatesAt50(), caught: /list\(\) is not truncated/, expectFailures: 1 },
   { drift: 'addLabel is a no-op', make: () => new AddLabelIsANoop(), caught: /addLabel then removeLabel/, expectFailures: 1 },

@@ -88,14 +88,13 @@ suite('epicSlingIds (bw-fuzw)', () => {
     assert.deepStrictEqual(epicSlingIds(all, 'bw-e'), ['bw-e.c', 'bw-e.a', 'bw-e.b']);
   });
 
-  test('skips other epics\' beads, closed and in-progress children, nested epics and decisions, and already-dispatched children', () => {
+  test('skips other epics\' beads, closed and in-progress children, nested epics, and already-dispatched children', () => {
     const all = [
       bead('bw-e.1', { parent: 'bw-e' }),
       bead('bw-f.1', { parent: 'bw-f' }),
       bead('bw-e.2', { parent: 'bw-e', status: 'closed' }),
       bead('bw-e.3', { parent: 'bw-e', status: 'in_progress' }),
       bead('bw-e.4', { parent: 'bw-e', issueType: 'epic' }),
-      bead('bw-e.5', { parent: 'bw-e', issueType: 'decision' }),
       bead('bw-e.6', { parent: 'bw-e', labels: ['dispatch-queued'] }),
     ];
     assert.deepStrictEqual(epicSlingIds(all, 'bw-e'), ['bw-e.1']);

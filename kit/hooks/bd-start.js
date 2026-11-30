@@ -8,10 +8,10 @@
  *   node .claude/kit/hooks/bd-start.js [bead-id] [bd-claim.js flags...]
  *
  * With an id, that Bead is used. Without one, the top of
- * `bd ready --exclude-type=epic,decision` is used (and the output says so,
+ * `bd ready --exclude-type=epic` is used (and the output says so,
  * because the choice then was not the user's). The claim itself is bd-claim.js
  * unchanged -- every refusal (closed, epic, already owned, another session's)
- * is its text, passed through -- except epic/decision ids, which bd-claim.js
+ * is its text, passed through -- except epic ids, which bd-claim.js
  * does not refuse and this script does (container, not claimable work).
  * Then `bd show` for the Bead this session owns.
  *
@@ -26,10 +26,10 @@ const { runBd, showBead } = require('./lib/bd-common');
 const { endingFor } = require('./lib/kit-config');
 
 // Containers, not claimable work: the /bead rule is to ask the human which child they meant.
-const CONTAINER_TYPES = new Set(['epic', 'decision']);
+const CONTAINER_TYPES = new Set(['epic']);
 
 function topReadyId(cwd) {
-  const { out } = runBd(['ready', '--exclude-type=epic,decision', '-n', '1', '--json', '-C', cwd]);
+  const { out } = runBd(['ready', '--exclude-type=epic', '-n', '1', '--json', '-C', cwd]);
   const parsed = JSON.parse(out || '[]');
   return Array.isArray(parsed) && parsed[0] ? parsed[0].id : '';
 }

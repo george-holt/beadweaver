@@ -21,7 +21,7 @@ quietly gating more.
 2. Run `bd show` on those root ids to get their priority, status, and title —
    e.g. `bd show <id1> <id2> <id3>`. A root that's already `in_progress` is
    different news than one that's untouched.
-3. Cross-reference against `bd ready --exclude-type=epic,decision` if you want
+3. Cross-reference against `bd ready --exclude-type=epic` if you want
    to know whether any of these roots are themselves ready to claim right now
    versus blocked further upstream.
 4. Present a short ranked list: root bead, its priority/status, what it frees
@@ -29,7 +29,7 @@ quietly gating more.
    the raw table back — the point of this command is the synthesis, not the
    numbers alone.
 5. If a root is blocked by something *not* in this session's `bd blocked`
-   output (e.g. an epic or decision bead `bd blocked` excludes), say so rather
+   output (e.g. an epic `bd blocked` excludes), say so rather
    than treating "not blocked" as "workable now."
 6. If the person wants a **parallel batch**, not just a single next bead,
    compare the candidates' file footprints (from their descriptions, or the

@@ -184,8 +184,8 @@ for lite dispatch also live in this repo
   facts (against real `bd` 1.2.2) that shaped the adapter's first cut (bw-1vx.2); still true on
   bd 1.3.1 (bw-qntb).
 - `bd show --json` returns an array; `show` unwraps the single element.
-- `ready` passes `--exclude-type=epic,decision`, the project's ready query for
-  picking work.
+- `ready` passes `--exclude-type=epic`, the project's ready query for
+  picking work. (It once also excluded `decision`; that type is retired, bw-vgab, [dispatch-views.md §4.5](dispatch-views.md#45-work-items-vs-containers-outcomes).)
 - On Windows `bd` is an npm `.cmd` shim, which `execFile` cannot run without a
   shell, so `execBd` uses `shell: true` there. That is why `show` rejects ids
   outside `[A-Za-z0-9._-]`, and why cmd.exe's exit code 9009 maps to `bd-missing`.
@@ -363,11 +363,11 @@ measurements: [decisions/product.md](../decisions/archive/product.md#snapshot-fi
   JSON; or, for `ready`, a `blocks`/`conditional-blocks`/`waits-for` edge points outside the file.
   The source of each read is `lastSource`.
 - **Same shape as `bd list`:** closed rows are dropped (`bd list` omits them); `parent` is the
-  `parent-child` edge's target (the export has no `parent` field). `ready` is derived: open, not an epic or
-  decision, every blocker closed, where blockers are `blocks` and `conditional-blocks` targets directly,
+  `parent-child` edge's target (the export has no `parent` field). `ready` is derived: open, not an epic,
+  every blocker closed, where blockers are `blocks` and `conditional-blocks` targets directly,
   and for `waits-for`, every `parent-child` child of the target (bd's own semantics: "waits for all of A's
   children", not A itself — [upstream dependency docs](https://beads.gascity.com/core-concepts/dependencies)).
-  Checked equal to `bd ready --exclude-type=epic,decision` on this repo's store (14 = 14) for `blocks`-only
+  Checked equal to `bd ready` (then `--exclude-type=epic,decision`) on this repo's store (14 = 14) for `blocks`-only
   data (bw-kyww); `waits-for`/`conditional-blocks` are unit-tested against the documented unblocking rule
   (`src/test/suite/backend/snapshotFile.test.ts`, bw-hhfj) but **not** checked against a live `bd ready` on
   a store using them — this repo's shared Dolt server was unreachable throughout bw-hhfj's verification

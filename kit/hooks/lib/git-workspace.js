@@ -19,8 +19,9 @@ const { resolveMainBranch } = require('./main-branch');
 class WorkspaceConflictError extends Error {}
 
 /* issue_type values that get a dedicated branch/worktree. Epics are
- * containers, not implementation; decisions are discussion, not code. */
-const NON_IMPLEMENTATION_TYPES = new Set(['epic', 'decision']);
+ * containers, not implementation. (The `decision` type is retired, bw-vgab:
+ * bd-create-guard.js refuses to create one, so it is no longer special here.) */
+const NON_IMPLEMENTATION_TYPES = new Set(['epic']);
 function isImplementationType(issueType) {
   return !NON_IMPLEMENTATION_TYPES.has(issueType);
 }

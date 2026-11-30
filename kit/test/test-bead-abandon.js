@@ -260,7 +260,7 @@ function main() {
     });
 
     record('7. non-implementation Bead (no recorded worktree): abandon still clears ownership cleanly', () => {
-      const id = createBead(sandbox, 'A decision', 'decision');
+      const id = createBead(sandbox, 'An epic', 'epic');
       claim(sandbox, id, 'session-7');
       const before = showBead(sandbox, id);
       assert.strictEqual(before.metadata.git_worktree_path, undefined, 'sanity: non-implementation types get no workspace');

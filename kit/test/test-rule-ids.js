@@ -57,6 +57,7 @@ const CATALOG = [
   ['create-guard', 'missing-id'],
   ['create-guard', 'invalid-id-format'],
   ['create-guard', 'outcome-type'],
+  ['create-guard', 'decision-type'],
   ['create-guard', 'missing-acceptance'],
   ['create-guard', 'uncontrolled-creator'],
   ['decisions-guard', 'malformed-config'],
@@ -237,6 +238,14 @@ function main() {
       runGuard('bd-create-guard.js', { tool_name: 'Bash', cwd, tool_input: { command: 'bd create --title=x --id bw-abcd --acceptance=ok --type outcome' } })
     );
     assertRuleTag(reason, 'create-guard', 'outcome-type');
+  });
+
+  record('create-guard: decision-type', () => {
+    const cwd = withIdFormatConfig(initPlainRepo('rid-create-'));
+    const reason = denyReason(
+      runGuard('bd-create-guard.js', { tool_name: 'Bash', cwd, tool_input: { command: 'bd create --title=x --id bw-abcd --acceptance=ok --type decision' } })
+    );
+    assertRuleTag(reason, 'create-guard', 'decision-type');
   });
 
   record('create-guard: missing-acceptance', () => {
@@ -507,7 +516,7 @@ function runCloseAndStopScenarios() {
   });
 
   record('close-guard: already-closed', () => {
-    const id = createBead('A decision', 'decision');
+    const id = createBead('A task', 'task');
     runBd(['close', id, '--reason=first close'], { cwd: sandbox });
     const reason = denyReason(runClose(`bd close ${id} --reason="second close"`));
     assertRuleTag(reason, 'close-guard', 'already-closed');

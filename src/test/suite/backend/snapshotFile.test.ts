@@ -152,7 +152,7 @@ suite('SnapshotFileReader', () => {
     assert.strictEqual(reader.lastSource, 'snapshot');
   });
 
-  test('ready is derived from blocks edges: open, unblocked, not an epic or decision', async () => {
+  test('ready is derived from blocks edges: open, unblocked, not an epic', async () => {
     write(
       row('open-free'),
       row('blocked', { dependencies: [{ issue_id: 'blocked', depends_on_id: 'open-free', type: 'blocks' }] }),
@@ -161,7 +161,6 @@ suite('SnapshotFileReader', () => {
       row('wip', { status: 'in_progress' }),
       row('deferred', { status: 'deferred' }),
       row('epic', { issue_type: 'epic' }),
-      row('decision', { issue_type: 'decision' }),
       row('child', { dependencies: [{ issue_id: 'child', depends_on_id: 'blocked', type: 'parent-child' }] }),
     );
     const reader = new SnapshotFileReader(file, fallback);

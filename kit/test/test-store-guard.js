@@ -170,7 +170,7 @@ record('denied (Edit): <repo>/.beads/metadata.json, backslash form', () =>
 
 // --- criterion 3: read-only stays allowed ----------------------------------
 const ALLOWED_COMMANDS = [
-  'bd list', 'bd show bw-qtch', 'bd ready --exclude-type=epic,decision', 'bd doctor', 'bd doctor --check=conventions',
+  'bd list', 'bd show bw-qtch', 'bd ready --exclude-type=epic', 'bd doctor', 'bd doctor --check=conventions',
   'bd dolt status', 'bd dolt show', 'bd config get dolt.shared-server', 'bd config set validation.on-create warn',
   'bd update bw-1 --notes x', 'bd close bw-1', 'bd dolt push', 'bd dolt pull',
   'dolt sql -q "SELECT * FROM issues"', 'dolt sql -q "SHOW TABLES"',

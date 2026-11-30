@@ -198,9 +198,15 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 
 ### 4.5 Work items vs containers; outcomes
 
-- The handoff treats `decision` as a work item. This repo treats it as a container: the ready
-  query is `--exclude-type=epic,decision` ([architecture.md:62](architecture.md)). **Proposal:
-  follow the repo.**
+- The handoff treats `decision` as a work item. This repo first treated it as a container (a ready
+  query of `--exclude-type=epic,decision`), then **retired the type (bw-vgab, user instruction
+  2026-11-29).** Why: `decision` is `bd`'s architecture-decision-record type; this repo records
+  decisions in `docs/decisions/`, and a question the user must answer is an ordinary task labelled
+  `human-only` or `needs-decision`. A decision-typed blocker was invisible in every Dispatch view,
+  so the beads it blocked looked blocked with no cause (the 2026-11-05 finding). Nothing reads the
+  type any more: the ready query is `--exclude-type=epic`, Sling epic skips only epics, and the kit
+  treats only epics as non-implementation. `bd create --type decision` (also `dec`, `adr`) is denied
+  by the create guard (`create-guard/decision-type`).
 - The handoff's capstone is "the outcome the epic `tracks`". This repo has **no outcome
   layer**, by the user's standing preference and a recorded decision
   ([decisions/process.md](../decisions/archive/process.md)). **Proposal:** the capstone is the epic
@@ -857,7 +863,7 @@ never add a *value*-level import reaching `net`; it only ever imports `nowModel.
 row (the columns' current names, bw-rjtj; *In flight* is superseded) draws, inline under it, what that bead **waits on** and what it **unblocks**: one hop each way,
 open beads only (`nowModel.ts`'s `nowNeighbourhood`, carried as `NowView.selected` for the store's
 selected bead). Waits on is the bead's `unmet` -- the same open blockers the graph's edges and Peek's
-"waiting on" read, including any it inherits from a blocked parent; an open epic or decision blocker
+"waiting on" read, including any it inherits from a blocked parent; an open epic blocker
 is named with no state. Unblocks is every open work item whose `unmet` names it. A closed or unknown
 selection draws nothing. **Show in graph** selects the bead and scopes the Graph to it plus exactly
 that one hop (`neighbourhoodIds`; `buildLanesView`'s `scopeIds`: each bead in its own epic's lane, no
@@ -2240,7 +2246,7 @@ batch changes are announced through a polite live region. "Frees" is the only ve
 **Built (bw-fuzw): Start Epic…** (`beadweaver.startEpic`, an inline action on an epic in the Epics view and in the
 command palette, and (bw-acng) on the right-click menu of every epic row in the Dispatch panel -- epic list,
 graph lane header -- and of the bead panel header when the bead is an epic) slings every open child of the epic that
-is work (not an epic or decision) and not already dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`,
+is work (not an epic) and not already dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`,
 `src/dispatch/epicSling.ts`); a child whose blockers are open is queued behind them ([wait reason
 `blocked`](conventions.md#wait-queue-bw-hjrn3)) and the wait queue starts it once they close, so the stack runs wave
 by wave with no further sling. Each bead still stops at Ready to merge for the user's Merge, which is what closes it
