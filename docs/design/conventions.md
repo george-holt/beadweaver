@@ -1512,13 +1512,17 @@ close that bypasses the queue's `finish()` (bw-ftbk). Both are sidebar verbs (al
 
 One panel ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts) renders, [src/views/decisionPanel.ts](../../src/views/decisionPanel.ts)
 owns the webview) meant to replace the bead-panel-plus-modal combo above at **Merge…**, and to show the same shape at **Stuck**
-(`dispatch-waiting` for a failure): **What the agent reported** (bw-ydyz: the handoff's `summary` and `handoff` text, escaped,
-repo paths linked as in evidence, each part only when written, no section when neither is), customer value (the bead's, then its epic's, `customerValueFor`), demo media (`demoMediaOf`) or the
+(`dispatch-waiting` for a failure). The page reads, top to bottom (bw-xjhp.1): the header, **What the agent reported**
+(bw-ydyz: customer value (the bead's, then its epic's, `customerValueFor`) first, then the handoff's `summary` and `handoff`
+text, escaped, repo paths linked as in evidence, the last two each only when written), demo media (`demoMediaOf`) or the
 `[review]` criteria's own review pointers as text when there is none, the checks line (`checkSummary`) with every check named
-and a failing one's full detail with verify's command runs as a table, the bill (`billOf`), and every criterion as its own card
+and a failing one's full detail and the explanation half of Why (both stay here until bw-xjhp.3 and bw-xjhp.4 move them), every criterion as its own card
 (bw-msxj.14: status word, the `points` as bullets or else the `evidence` string, the `check` command and exit on a line of its own
 with verify's rerun of the same command beside it, and the entry's `media` inline; demo media no criterion claims stay in Demo),
-`[review]` ones first. A
+`[review]` ones first, the After merge steps, the decisions Merge approves, **Decide**, and last one **Stats** section: the
+command runs table (verify's runs), the bill (`billOf`), and the per-call numbers (cumulative cost, model and thinking split,
+top tool calls by context added, turns per tool). The statistics sit below the decision on purpose: a decision does not
+need scrolling past them. A
 Ready-to-merge bead offers *Merge* (one confirm when no `[review]` criterion is ticked "unsatisfied" on the page), *Reject with
 reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed bead offers *Show Session* (primary) and
 *Set aside…*, never *Merge* (bw-eptd.7 removed *Retry* and *Send back…*: the failure goes into the bead's own session). A Ready-to-merge bead's *Merge* also carries an optional experience rating (bw-gmcr): five radio

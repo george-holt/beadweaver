@@ -278,7 +278,6 @@ function checksSection(issue: Issue): string {
   return section(
     'Checks',
     `<p>${esc(checkSummary(checks))}</p>` +
-      runsTable(verifyRunsOf(checks)) +
       failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('') +
       overrideHtml(issue),
   );
@@ -320,6 +319,14 @@ export function billSection(issue: Issue, capacityCost?: CapacityCost, extraUsag
   return section('Bill', `<div class="bill">${body}</div>`);
 }
 
+/** The Stats section, last on the page (bw-xjhp.1): the command runs table, the bill, and the per-call numbers. */
+function statsSection(state: Extract<DecisionPanelState, { issue: Issue }>): string {
+  const runs = runsTable(verifyRunsOf(verifyChecksOf(state.issue)));
+  const bill = billSection(state.issue, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines)).replace(/^<h2>/, '<h3>').replace('</h2>', '</h3>');
+  const numbers = whyNumbers(state.costTimelines, state.firstCommitAt, billOf(state.issue).retries, isPlanOnly(state.issue));
+  return section('Stats', `${runs ? `<h3>Command runs</h3>${runs}` : ''}${bill}\n${numbers}`);
+}
+
 const LIST_PRICE_NOTE =
   'Dollar figures here are list-price estimates. On a Pro/Max plan the 5-hour/7-day window (the capacity meters) is the binding constraint, not list price.';
 
@@ -330,7 +337,8 @@ const LIST_PRICE_NOTE =
  */
 function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined): string {
   // The judgment (bw-uzkw.4) leads; the numbers below it are the same whether or not there is one.
-  return section('Why', `${explanationBlock(issue, explanation)}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries, isPlanOnly(issue))}`);
+  // bw-xjhp.1: the numbers moved to the Stats section; the explanation stays here until bw-xjhp.4.
+  return section('Why', explanationBlock(issue, explanation));
 }
 
 function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined, planOnly: boolean): string {
@@ -470,13 +478,15 @@ ${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}<
 }
 
 /** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
-function handoffNotesSection(issue: Issue, paths: PathChecks): string {
+function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: string | undefined): string {
   const h = readHandoff(issue);
   const parts = [
+    // bw-xjhp.1: the customer value reads together with the summary and the handoff, in one section.
+    `<h3>Customer value</h3>${customerValue ? `<p>${esc(customerValue)}</p>` : empty('none recorded on the bead or its epic.')}`,
     h?.summary ? `<h3>Summary</h3><pre>${evidenceHtml(h.summary, paths.exists, paths.folderExists)}</pre>` : '',
     h?.handoff ? `<h3>Handoff</h3><pre>${evidenceHtml(h.handoff, paths.exists, paths.folderExists)}</pre>` : '',
   ].filter(Boolean);
-  return parts.length ? section('What the agent reported', parts.join('')) : '';
+  return section('What the agent reported', parts.join(''));
 }
 
 /** The [after-merge] criteria under their own heading (bw-uvke.18), apart from the [review] cards: what a human does once the queue has merged. */
@@ -631,16 +641,15 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
 ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undefined)}
 ${state.actionFailure ? `<p class="problem" role="alert">${esc(state.actionFailure)}</p>` : ''}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
-${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists })}
-${customerValueSection(customerValue)}
+${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${checksSection(state.issue)}
-${billSection(state.issue, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines))}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
-${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${criteriaSection(criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
+${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${state.kind === 'ready' ? decisionsApprovedSection(state.issue) : ''}
-${actionsSection(state.kind,criterionRows(state.issue).some((r) => r.review))}`;
+${actionsSection(state.kind,criterionRows(state.issue).some((r) => r.review))}
+${statsSection(state)}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${nonce ? `default-src 'none'; img-src https: data: vscode-resource:; media-src https: data: vscode-resource:; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`}">

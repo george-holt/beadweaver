@@ -48,7 +48,8 @@ suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
     window: { basisCount: 4, perMillionTokens: 6, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
     week: { basisCount: 4, perMillionTokens: 1.5, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
   };
-  const parts = (html: string) => ({ bill: html.slice(html.indexOf('>Bill<'), html.indexOf('>Why<')), why: html.slice(html.indexOf('>Why<')) });
+  // The Bill and the per-call numbers both sit in the Stats section (bw-xjhp.1): the Bill is its label-value block.
+  const parts = (html: string) => ({ bill: html.slice(html.indexOf('>Bill<'), html.indexOf('</div>', html.indexOf('>Bill<'))), why: html.slice(html.indexOf('>Stats<')) });
 
   test('shows the shares and no dollar charge; the list-price figure is only in Why, labelled at API rates', () => {
     const html = renderDecisionPanel(
@@ -389,7 +390,7 @@ suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
     };
     const why = whyBodyOf(renderDecisionPanel(state, undefined));
     assert.ok(why.includes('&lt;cache&gt;') && /<span class="badge"[^>]*>opinion<\/span>/.test(why));
-    assert.ok(why.indexOf('opinion') < why.indexOf('Cumulative cost'));
+    assert.ok(!why.includes('Cumulative cost'), 'the numbers moved to Stats (bw-xjhp.1)');
     assert.strictEqual((why.match(/class="explain-cause"/g) ?? []).length, 2);
     assert.ok(why.includes('Investigation cost: $0.02 (list-price estimate)'));
   });
@@ -403,15 +404,15 @@ suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
   });
 
   test('explain cost AC3: a malformed or refused explanation keeps the numbers and shows one "No explanation" line', () => {
-    const numbersOf = (why: string) => why.slice(why.indexOf('<p>Dollar figures'));
-    const plain = whyBodyOf(renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3'), demoMedia: [], costTimelines: [numbers] }, undefined));
+    const numbersOf = (html: string) => html.slice(html.indexOf('<p>Dollar figures'));
+    const plainNumbers = numbersOf(renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3'), demoMedia: [], costTimelines: [numbers] }, undefined));
     for (const [over, refusal] of [
       [{ metadata: { cost_explanation: '[]' } }, undefined],
       [{}, 'bw-e3 has a live session: Explain the cost would start a second process on its transcript. Use View output to watch it'],
     ] as Array<[Partial<Issue>, string | undefined]>) {
-      const why = whyBodyOf(renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3', over), demoMedia: [], costTimelines: [numbers], explanation: { refusal } }, undefined));
-      assert.strictEqual((why.match(/No explanation/g) ?? []).length, 1);
-      assert.strictEqual(numbersOf(why), numbersOf(plain));
+      const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3', over), demoMedia: [], costTimelines: [numbers], explanation: { refusal } }, undefined);
+      assert.strictEqual((whyBodyOf(html).match(/No explanation/g) ?? []).length, 1);
+      assert.strictEqual(numbersOf(html), plainNumbers);
     }
   });
 });
@@ -421,7 +422,7 @@ suite('decision screen empty sections and shared stylesheet (bw-expb)', () => {
 
   test('decision screen: an empty section renders one muted line, no heading', () => {
     const html = renderDecisionPanel(bare(), undefined);
-    for (const title of ['Customer value', 'Demo', 'Checks']) {
+    for (const title of ['Demo', 'Checks']) {
       assert.ok(!html.includes(`<h2>${title}</h2>`), `${title} has no heading when empty`);
       assert.match(html, new RegExp(`<p class="muted empty-section">${title}: [^<]+</p>`), `${title} is one muted line`);
     }
@@ -430,7 +431,7 @@ suite('decision screen empty sections and shared stylesheet (bw-expb)', () => {
 
   test('decision screen: a filled section renders its heading and content', () => {
     const html = renderDecisionPanel(bare(), 'ships the thing');
-    assert.ok(html.includes('<h2>Customer value</h2>\n<p>ships the thing</p>'));
+    assert.ok(html.includes('<h3>Customer value</h3><p>ships the thing</p>'));
     assert.ok(!html.includes('Customer value: '), 'no empty line for a filled section');
   });
 
@@ -440,6 +441,51 @@ suite('decision screen empty sections and shared stylesheet (bw-expb)', () => {
     assert.strictEqual((css.match(/\bh2\s*\{/g) ?? []).length, 1, 'one h2 rule');
     assert.match(css, /h2\s*\{\s*font-size:\s*var\(--fs-body\)/);
   });
+});
+
+suite('decision page order (bw-xjhp.1)', () => {
+  const runs = [{ command: 'npm test', exitCode: 0, passing: 5, failing: 0, durationMs: 1200 }];
+  const verify = JSON.stringify({ checks: [{ name: 'tests', ok: true, detail: 'ok', runs }] });
+  const usage = JSON.stringify({ total_cost_usd: 1, input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
+  const full = (kind: 'ready' | 'failed'): string =>
+    renderDecisionPanel(
+      {
+        kind,
+        issue: issue('bw-o', {
+          acceptanceCriteria: '1. [after-merge] later 2. works',
+          metadata: {
+            outcome: 'done',
+            summary: 'SUMMARY-TEXT',
+            handoff: 'HANDOFF-TEXT',
+            verify,
+            dispatch_usage: usage,
+          },
+        }),
+        demoMedia: [],
+        costTimelines: [timeline([entry({ costUsd: 1, toolName: 'Read', toolResultSize: 100 })])],
+      },
+      'VALUE-TEXT',
+    );
+
+  for (const kind of ['ready', 'failed'] as const) {
+    test(`decision page order: ${kind} reads report (value, summary, handoff), demo, criteria, after merge, Decide, then Stats`, () => {
+      const html = full(kind);
+      const at = (s: string): number => html.indexOf(s);
+      const order = ['VALUE-TEXT', 'SUMMARY-TEXT', 'HANDOFF-TEXT', 'Demo: no demo evidence', '<h2>Acceptance criteria</h2>', 'After merge', '<h2>Decide</h2>', '<h2>Stats</h2>'];
+      for (let i = 1; i < order.length; i++) {
+        assert.ok(at(order[i - 1]) >= 0 && at(order[i - 1]) < at(order[i]), `${order[i - 1]} before ${order[i]}`);
+      }
+    });
+
+    test(`decision page order: ${kind} Stats holds the command runs, bill, model split, top tools and turns per tool, and nothing above it does`, () => {
+      const html = full(kind);
+      const stats = html.slice(html.indexOf('<h2>Stats</h2>'));
+      for (const s of ['class="runs"', '>Bill<', 'Cumulative cost', 'Model and thinking split', 'Top tool calls by context added', 'Turns per tool']) {
+        assert.ok(stats.includes(s), `${s} in Stats`);
+        assert.ok(!html.slice(0, html.indexOf('<h2>Stats</h2>')).includes(s), `${s} not above Stats`);
+      }
+    });
+  }
 });
 
 suite('decision screen shows the handoff summary and text (bw-ydyz)', () => {
@@ -476,7 +522,7 @@ suite('decision screen shows the handoff summary and text (bw-ydyz)', () => {
   test('no handoff text, no section', () => {
     for (const meta of [undefined, handoffMeta()]) {
       const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-h', { metadata: meta }), demoMedia: [] }, undefined);
-      assert.ok(!html.includes('What the agent reported'), 'no section');
+      assert.ok(!html.includes('<h3>Summary</h3>') && !html.includes('<h3>Handoff</h3>'), 'no summary or handoff text');
     }
   });
 });
