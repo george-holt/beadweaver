@@ -157,14 +157,48 @@ test('startCapture writes 2 stdin to ask ffmpeg to stop cleanly, then resolves o
   }
 });
 
+/* ---------- no desktop to capture (bw-zwaa): the merge check's environment denies desktop duplication ---------- */
+
+// Drives a capture whose fake ffmpeg exits at once with `stderrText`, through the same guard the real test uses.
+async function guardedFakeCapture(stderrText) {
+  let proc;
+  const spawn = () => {
+    proc = new EventEmitter();
+    proc.stdin = { write: () => {} };
+    proc.stderr = new EventEmitter();
+    return proc;
+  };
+  const skips = [];
+  const result = await rec.skipWhenNoDesktop({ skip: (reason) => skips.push(reason) }, async () => {
+    const capture = rec.startCapture({ outDir: '.', source: { kind: 'region', output: 0, x: 0, y: 0 }, ffmpeg: 'ffmpeg-fake', spawn, now: () => new Date('2026-01-01T00:00:00.000Z') });
+    proc.stderr.emit('data', Buffer.from(stderrText));
+    proc.emit('exit', 1);
+    return capture.stop();
+  });
+  return { skips, result };
+}
+
+test('the real-capture guard skips, naming desktop duplication access denied, when ffmpeg reports it (AC 1)', async () => {
+  const { skips, result } = await guardedFakeCapture('[ddagrab @ 000001] Desktop duplication access denied\nError initializing filters\n');
+  assert.strictEqual(skips.length, 1);
+  assert.match(skips[0], /Desktop duplication access denied/);
+  assert.strictEqual(result, undefined);
+});
+
+test('the real-capture guard still fails on any other ffmpeg failure (AC 2)', async () => {
+  await assert.rejects(guardedFakeCapture('[h264_nvenc] OpenEncodeSessionEx failed: unsupported device\n'), /OpenEncodeSessionEx failed/);
+});
+
 /* ---------- a real capture (AC 3, manual/dev-machine; AC 4 covers the rest of this file) ---------- */
 
-test('a real 10s ddagrab/NVENC capture plays back at 3840x2100, ~30fps, ~10s', { ...needTools, timeout: 20000 }, async () => {
+test('a real 10s ddagrab/NVENC capture plays back at 3840x2100, ~30fps, ~10s', { ...needTools, timeout: 20000 }, async (t) => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-rt-real-'));
   try {
     const capture = rec.startCapture({ outDir: out, source: { kind: 'region', output: 0, x: 0, y: 0 }, ffmpeg, width: 3840, height: 2100, fps: 30 });
     await new Promise((resolve) => setTimeout(resolve, 10000));
-    const { output } = await capture.stop();
+    const stopped = await rec.skipWhenNoDesktop(t, () => capture.stop());
+    if (!stopped) return;
+    const { output } = stopped;
     const probe = probeMedia(ffprobe, output);
     console.log('ffprobe (bw-vzhd.11 AC3):', JSON.stringify(probe.video));
     assert.strictEqual(probe.video.width, 3840);

@@ -113,4 +113,20 @@ function startCapture({ outDir, source, fps = 30, width = 3840, height = 2100, f
   };
 }
 
-module.exports = { encoderFor, toOutputRegion, buildCaptureArgs, buildMeta, startCapture };
+/**
+ * Run `run` (a capture's stop()); when it fails because ffmpeg could not duplicate the desktop (the merge check's
+ * environment has none to capture, bw-zwaa), call `t.skip(reason)` and resolve undefined. Any other failure rethrows.
+ */
+async function skipWhenNoDesktop(t, run) {
+  try {
+    return await run();
+  } catch (err) {
+    if (/desktop duplication[^\n]*access (is )?denied/i.test(String(err && err.message))) {
+      t.skip('no desktop to capture here: ffmpeg reported Desktop duplication access denied');
+      return undefined;
+    }
+    throw err;
+  }
+}
+
+module.exports = { encoderFor, toOutputRegion, buildCaptureArgs, buildMeta, startCapture, skipWhenNoDesktop };
