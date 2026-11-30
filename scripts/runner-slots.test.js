@@ -88,16 +88,16 @@ for (const runner of NODE_RUNNERS) {
 }
 
 // AC3: the unit tier is capped like every other tier (decision: docs/testing.md "Test slots").
-test('the unit tier takes a slot: npm test runs through out/test/runTest.js, which acquires one for every tier', () => {
+test('the unit tier takes a slot: the host half (npm run test:integration-host) runs through out/test/runTest.js, which acquires one for every tier', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'test', 'runTest.ts'), 'utf8');
   const acquireAt = src.indexOf('testSlot.acquire(');
   assert.ok(acquireAt > 0);
   assert.ok(!/tier\s*(===|!==|==)\s*'unit'[^\n]*\n?[^\n]*acquire/.test(src), 'no unit-tier exemption before the acquire');
-  // bw-nxhe: `npm test` is scripts/run-unit.js, which runs the vscode-free half in plain node and then the
-  // extension-host half through out/test/runTest.js with --tier=unit; that host half is what takes the slot.
+  // bw-qhkb.2: `npm test` (scripts/run-unit.js) is plain node only and launches no VS Code, so it takes no slot.
+  // The extension-host half of the unit tier is `npm run test:integration-host`, which runs out/test/runTest.js
+  // with --tier=unit; that is what takes the slot.
   assert.match(pkg.scripts.test, /scripts\/run-unit\.js/);
-  const runUnit = fs.readFileSync(path.join(ROOT, 'scripts', 'run-unit.js'), 'utf8');
-  assert.match(runUnit, /out['"],\s*['"]test['"],\s*['"]runTest\.js['"][^\n]*--tier=unit/, 'run-unit.js launches runTest.js for the unit tier');
+  assert.match(pkg.scripts['test:integration-host'], /out\/test\/runTest\.js\s+--tier=unit/, 'the host half launches runTest.js for the unit tier');
 });
 
 // AC4: the docs list which commands take a slot.
