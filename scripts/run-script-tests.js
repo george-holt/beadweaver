@@ -17,29 +17,38 @@ const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js')
 const { gitStatusLines, newGitStatusLines } = require('./git-status-check.js');
 const { settle, readResultFile } = require('./quarantine.js');
 const { checkCache, vetoFailedPass } = require('./pass-cache.js');
+const { readTiers } = require('./script-test-tiers.js');
 
-function find(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) return find(p);
-    return e.name.endsWith('.test.js') ? [p] : [];
-  });
-}
+/**
+ * bw-qhkb.3: the tooling tests are two lists (scripts/script-test-tiers.json). Default: the integration list, the files
+ * that start processes (`npm run test:scripts`, tier `script`). `--unit`: the unit list, the files that start none, run
+ * by `npm test` as tier `unit` under scripts/script-test-guard.js, so one that starts a process fails there and says
+ * which list it belongs in.
+ */
+const unitMode = process.argv.includes('--unit');
+const tier = unitMode ? 'unit' : 'script';
+const command = unitMode ? 'npm test' : 'npm run test:scripts';
 
 const override = process.env.BW_SCRIPT_TEST_FILES;
 const repoRoot = path.join(__dirname, '..');
-const cache = checkCache({
-  tier: 'script',
-  command: 'npm run test:scripts',
-  cwd: repoRoot,
-  filter: override !== undefined ? { files: override.split(',').filter(Boolean) } : undefined,
-});
+// The pass cache is the script tier's (bw-ctas); the unit run is always real, like the other unit runners.
+const cache = unitMode
+  ? { hit: false }
+  : checkCache({
+      tier: 'script',
+      command: 'npm run test:scripts',
+      cwd: repoRoot,
+      filter: override !== undefined ? { files: override.split(',').filter(Boolean) } : undefined,
+    });
 if (cache.hit) process.exit(0);
-const files = override !== undefined ? override.split(',').filter(Boolean) : find(__dirname).sort();
-console.log(`running ${files.length} script test files`);
+const listed = readTiers()[unitMode ? 'unit' : 'integration'].map((f) => path.join(repoRoot, f));
+const files = override !== undefined ? override.split(',').filter(Boolean) : listed;
+console.log(`running ${files.length} ${unitMode ? 'unit' : 'integration'} script test files`);
 // Sealed-off run (bw-qhru.2): allowlisted env, per-run HOME/TEMP, leak check afterwards.
 const before = snapshotLeaks();
 const sealed = createTestEnv();
+// Every guard hit lands here, so a hit the test swallowed still fails the run (scripts/script-test-guard.js).
+const guardLog = path.join(sealed.runDir, 'script-guard-hits.log');
 // bw-gdkz: a run once left a stray file (an empty `{}`) in this repo's own working directory --
 // never pinned down which test wrote it. Catch a repeat by diffing `git status` around the run.
 const gitStatusBefore = gitStatusLines(repoRoot);
@@ -53,12 +62,20 @@ const resultFile = path.join(sealed.runDir, 'run-result.json');
 // nodeEnv preloads scripts/leak-hook.js, so bw-* entries the tests create in the real temp are attributed to them (bw-snxn).
 const r = spawnSync(
   process.execPath,
-  ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${runLogReporter}`, '--test-reporter-destination=stdout', ...files],
-  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'npm run test:scripts', BW_RUN_RESULT_FILE: resultFile, ...(cache.inputsHash ? { BW_RUN_INPUTS_HASH: cache.inputsHash } : {}) } },
+  [
+    ...(unitMode ? ['--require', path.join(__dirname, 'script-test-guard-preload.js')] : []),
+    '--test', '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${runLogReporter}`, '--test-reporter-destination=stdout', ...files,
+  ],
+  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: tier, BW_RUN_LOG_COMMAND: command, BW_RUN_RESULT_FILE: resultFile, ...(unitMode ? { BW_SCRIPT_GUARD_LOG: guardLog } : {}), ...(cache.inputsHash ? { BW_RUN_INPUTS_HASH: cache.inputsHash } : {}) } },
 );
 const line = readResultFile(resultFile);
+const guardHits = unitMode && fs.existsSync(guardLog) ? fs.readFileSync(guardLog, 'utf8').trim() : '';
 console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
-let status = settle({ tier: 'script', status: r.status === null ? 1 : r.status, line, cwd: repoRoot });
+let status = settle({ tier, status: r.status === null ? 1 : r.status, line, cwd: repoRoot });
+if (guardHits) {
+  console.error(`a unit tooling test started a process (even if it swallowed the error); move its file from "unit" to "integration" in scripts/script-test-tiers.json:\n  ${guardHits.split('\n').join('\n  ')}`);
+  status = 1;
+}
 try {
   assertNoLeaks(before, { ownWrites: sealed.ownWrites() });
 } catch (e) {
@@ -73,5 +90,5 @@ if (strayFiles.length) {
 } else {
   console.log(`git status in ${repoRoot}: unchanged before and after the run`);
 }
-vetoFailedPass({ line, status, cwd: repoRoot });
+if (!unitMode) vetoFailedPass({ line, status, cwd: repoRoot });
 process.exit(status);

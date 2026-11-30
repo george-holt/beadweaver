@@ -6,8 +6,9 @@
 |---|---|---|---|
 | unit | `npm test` (extension-host mocha, the files under `src/test/suite/`, plus the `*.fake.test.ts` files in `src/test/contracts/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
 | integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`, under plain node `mocha --parallel`, bw-qhru.6) | yes: real git, real bd, the shell runner, the permission server | git, bd — no VS Code |
+| unit, tooling (bw-qhkb.3) | `npm test`'s third step, `node scripts/run-script-tests.js --unit`: the tooling test files listed under `unit` in [scripts/script-test-tiers.json](../scripts/script-test-tiers.json) (about 90 of `scripts/**/*.test.js`), plain `node --test` under [scripts/script-test-guard.js](../scripts/script-test-guard.js); about 2 s | no: `child_process` throws, naming the file to move | node only |
 | unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers; both still run inside a launched VS Code, unlike `test:integration` on its own) | per file, as above | VS Code (downloaded), git, bd |
-| tooling tests (tier id `script` in the run log and the quarantine list) and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
+| tooling tests that start processes, the `integration` list of scripts/script-test-tiers.json (tier id `script` in the run log and the quarantine list), and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (the ~80 files of `scripts/**/*.test.js` that start git, bd, node or ffmpeg); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
 The merge queue runs only the project's gate commands (here `npm run compile` and `npm test`). The tooling tests and the
@@ -22,6 +23,19 @@ both pass as `--tier=` to [src/test/runTest.ts](../src/test/runTest.ts) (npm scr
 (bw-qhru.6; see "Why" below). `BW_TEST_GREP` narrows any tier, including `test:integration`. A test file that starts a process
 belongs in `src/test/integration/` (flat, one level). If a moved or deleted test still runs, delete `out/` and rebuild: `tsc` does
 not remove stale compiled files.
+
+**Tooling tests are sorted by a guard, like the src tests (bw-qhkb.3).** Each `scripts/**/*.test.js` is in exactly one list of
+[scripts/script-test-tiers.json](../scripts/script-test-tiers.json): `unit` (starts no process; runs in `npm test`, third
+step, tier `unit` in the run log) or `integration` (starts git, bd, node or ffmpeg; runs in `npm run test:scripts`). The
+unit run preloads [scripts/script-test-guard.js](../scripts/script-test-guard.js) into every test file's process, so a unit-listed file that starts a
+process throws "unit tests may not start processes: move this tooling test file from "unit" to "integration" in
+scripts/script-test-tiers.json". Every hit is also logged to a file the runner reads afterwards, so a test that swallows the
+error still fails the run (two did in bw-qhru.4). `node scripts/sort-script-tests.js [--write]` redoes the sorting by
+running each file alone under the guard (about 2 minutes) and lists unit files with **skipped tests**: a skip on a missing
+venv or `out/` never reaches the guard (`run-narrate.test.js` and `unit-node-split.test.js` were two, and are integration
+because their skipped tests start processes). A new tooling test file must be added to one list: `scripts/script-test-tiers.test.js` compares both lists with `git ls-files` and
+fails on a file in neither or both. Measured 2026-11-29: 87 unit files, 679 tests, 0 skipped, 1.6 s (the unit line of `test-results/runs.jsonl`); sort with `out/` built, since `mutation/derive-lists.test.js` starts a process only then; the guard fixtures are in
+`scripts/run-script-tests.test.js`. `npm test --grep` skips this step (node:test has no pattern filter here).
 
 **The coverage total counts every src file; webview is listed apart (bw-jztx.1).** `.c8rc.json` sets `all: true`, so a
 src file no test loads is in `coverage/lcov.info` at 0% instead of dropping out of the denominator. `test:coverage` runs
