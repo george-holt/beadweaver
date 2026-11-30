@@ -249,7 +249,7 @@ suite('Launcher.launch', () => {
     const { terminals, launcher } = setup([bead('bw-a')]);
     await launcher.launch('bw-a');
     assert.deepStrictEqual(terminals.opened, [
-      { id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id 00000000-0000-4000-8000-000000000001 "/beadweaver-kit:bw-dispatch bw-a"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
+      { id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --name "bead bw-a" --session-id 00000000-0000-4000-8000-000000000001 "/beadweaver-kit:bw-dispatch bw-a"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
     ]);
   });
 
@@ -257,21 +257,21 @@ suite('Launcher.launch', () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
     await launcher.launch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
   });
 
   test('bw-dispatch via plugin: a launch with the Stealth command name runs the plugin-delivered command (bw-dfsv.3)', async () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => 'C:/ext/handoff.js', undefined, undefined, undefined, undefined, undefined, undefined, () => 'beadweaver-kit:bw-dispatch');
     await launcher.launch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a C:/ext/handoff.js"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a C:/ext/handoff.js"');
   });
 
   test('the flags are asked for with the bead (bw-qjxw.1)', async () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', (id: string) => `--PERMS:${id}`);
     await launcher.launch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
   });
 
   suite('A Lite launch never builds a claude -p command or an MCP ask config (bw-eptd.7 AC2)', () => {
@@ -852,7 +852,7 @@ suite('Launcher.relaunch', () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]);
     assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
     const sid = '00000000-0000-4000-8000-000000000001';
-    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id ${sid} "/beadweaver-kit:bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --name "bead bw-a" --session-id ${sid} "/beadweaver-kit:bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
     assert.deepStrictEqual(backend.writes, []);
     assert.deepStrictEqual(backend.metaWrites.sort(), ['bw-a dispatch_session', 'bw-a dispatch_started_at'], 'a relaunch is not a sling: the session id and start stamp are written, the original record stays');
   });
@@ -872,7 +872,7 @@ suite('Launcher.relaunch', () => {
       flags,
     );
     await launcher.relaunch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id 00000000-0000-4000-8000-000000000009 "/beadweaver-kit:bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --name "bead bw-a" --session-id 00000000-0000-4000-8000-000000000009 "/beadweaver-kit:bw-dispatch bw-a"');
     assert.deepStrictEqual(seen, ['bw-a']);
   });
 
@@ -943,7 +943,7 @@ suite('Launcher.relaunch', () => {
       const { backend, terminals, launcher } = withCheck([lost([label], { metadata: { ...NEVER_STARTED } })], noTranscript);
       assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true }, label);
       const sid = '00000000-0000-4000-8000-000000000001';
-      assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id ${sid} "/beadweaver-kit:bw-dispatch bw-a"`, cwd: '/wt/bw-a' }], label);
+      assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --name "bead bw-a" --session-id ${sid} "/beadweaver-kit:bw-dispatch bw-a"`, cwd: '/wt/bw-a' }], label);
       assert.strictEqual(backend.beads[0].metadata?.[META_DISPATCH_SESSION], sid);
       assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-running'], label);
       assert.strictEqual(backend.beads[0].metadata?.waiting_reason, undefined, 'the reason does not outlive the wait');
@@ -964,7 +964,7 @@ const SID = '11111111-2222-4333-8444-555555555555';
 
 /** What Show Session opens for `id`'s recorded session SID when none is live, with no handoff script known (bw-jwpk, bw-eptd.7). */
 function resumeCommand(id: string, handoff?: string): string {
-  return `claude ${dispatchPermissionFlags([])} --resume ${SID} --append-system-prompt "${resumeReminder(id, handoff)}"`;
+  return `claude ${dispatchPermissionFlags([])} --name "bead ${id}" --resume ${SID} --append-system-prompt "${resumeReminder(id, handoff)}"`;
 }
 
 suite('Launcher.showSession: Show Session (bw-eptd.2, bw-eptd.7)', () => {
@@ -1486,7 +1486,7 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     assert.strictEqual(window.terminals.length, 1);
     const t = window.terminals[0];
     assert.deepStrictEqual([t.name, t.cwd, t.shown], ['bead bw-a', '/wt/bw-a', 1]);
-    assert.deepStrictEqual(t.sent, [`claude --PERMS --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}"`]);
+    assert.deepStrictEqual(t.sent, [`claude --PERMS --name "bead bw-a" --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}"`]);
     assert.strictEqual(registry.isLive('bw-a'), true, 'the rebuilt session is the bead\'s registered session');
     assert.deepStrictEqual(backend.writes, [], 'Show session writes no bead field');
   });
@@ -1503,7 +1503,7 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
   test('Show session with a prompt and no live session resumes dispatch_session with it as the first prompt', async () => {
     const { window, launcher } = real([held(['dispatch-waiting'])]);
     assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt: 'Verify now was requested (at 2026-10-25T06:36:59Z).' }), { shown: true, resumed: true });
-    assert.deepStrictEqual(window.terminals[0].sent, [`claude --PERMS --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "Verify now was requested (at 2026-10-25T06:36:59Z)."`]);
+    assert.deepStrictEqual(window.terminals[0].sent, [`claude --PERMS --name "bead bw-a" --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "Verify now was requested (at 2026-10-25T06:36:59Z)."`]);
   });
 
   // bw-dvgg: text over MAX_TYPED typed into the live TUI sits unsent as a draft.
@@ -1516,7 +1516,7 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     assert.deepStrictEqual(window.terminals[0].sent, ['claude x'], 'nothing typed into the live terminal');
     assert.strictEqual(window.terminals[0].disposed, 1, 'the live session is ended for the resume to take over');
     assert.strictEqual(window.terminals.length, 2);
-    assert.deepStrictEqual(window.terminals[1].sent, [`claude --PERMS --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "${prompt}"`]);
+    assert.deepStrictEqual(window.terminals[1].sent, [`claude --PERMS --name "bead bw-a" --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "${prompt}"`]);
     assert.strictEqual(window.terminals[1].shown, 1);
     assert.strictEqual(registry.isLive('bw-a'), true);
   });
@@ -1905,9 +1905,9 @@ suite('Launcher: guards and rollbacks pinned by mutation testing (bw-jztx.5)', (
 
     test('a shell-inert handoff path is the second argument of /bw-dispatch; an unsafe one, or none, is left out', async () => {
       for (const [handoff, expected] of [
-        ['/ext/scripts/dispatch/handoff.js', 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a /ext/scripts/dispatch/handoff.js"'],
-        ['/ext/a b"; calc', 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"'],
-        [undefined, 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"'],
+        ['/ext/scripts/dispatch/handoff.js', 'claude --PERMS --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a /ext/scripts/dispatch/handoff.js"'],
+        ['/ext/a b"; calc', 'claude --PERMS --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a"'],
+        [undefined, 'claude --PERMS --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a"'],
       ] as const) {
         const { terminals, launcher } = make(handoff);
         await launcher.launch('bw-a');
