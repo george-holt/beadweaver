@@ -476,7 +476,7 @@ suite('decision screen evidence cards (bw-msxj.14): one card per criterion, bull
       const { panel } = open(issue(id, { labels: ['dispatch-needs-merge'], acceptanceCriteria: AC, metadata: { git_worktree_path: worktree, ac_evidence: JSON.stringify(evidence) } }), fakeActions());
       const html = await renderedHtml(panel);
       const cards = cardsOf(html);
-      assert.strictEqual(cards.length, 4, 'one card per criterion');
+      assert.strictEqual(cards.length, 5, 'one card per criterion, plus the checks card 0 (bw-xjhp.3)');
       const byN = (n: number) => cards.find((c) => c.includes(`>#${n}`)) ?? '';
       assert.ok(byN(3).includes('it looks right') && byN(3).includes('for the user’s review'), 'the [review] card: text and status word');
       assert.ok(byN(1).includes('it builds') && /class="status met">met</.test(byN(1)), 'a met card: text and status word');

@@ -138,6 +138,39 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     assert.ok(!plain.includes('Overridden at Merge'));
   });
 
+  test('criterion 0: the checks card opens Acceptance criteria with the summary and every failing check in full (bw-xjhp.3)', () => {
+    const verify = JSON.stringify({ passed: false, checks: [{ name: 'rerun', ok: false, detail: 'line one\nline two <x>' }, { name: 'build', ok: true, detail: 'fine' }] });
+    for (const kind of ['ready', 'failed'] as const) {
+      const html = renderDecisionPanel({ kind, issue: issue('bw-c0', { acceptanceCriteria: '1. it works', metadata: { verify } }), demoMedia: [] }, undefined);
+      const card = /<div class="ac-card checks-card">[\s\S]*?<!-- \/ac-card -->/.exec(html)?.[0] ?? '';
+      assert.ok(card.includes('#0'), `${kind}: numbered 0`);
+      assert.ok(card.includes('<pre>line one\nline two &lt;x&gt;</pre>'), `${kind}: the failing detail in full`);
+      assert.ok(card.includes('rerun:'), `${kind}: the failing check named`);
+      assert.ok(html.indexOf('<h2>Acceptance criteria</h2>') < html.indexOf('checks-card'), `${kind}: inside Acceptance criteria`);
+      assert.ok(html.indexOf('checks-card') < html.indexOf('it works'), `${kind}: before the bead's own criterion`);
+    }
+  });
+
+  test('criterion 0: with no verify results the card says none were recorded, even with no criteria (bw-xjhp.3)', () => {
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-c0b', { acceptanceCriteria: '' }), demoMedia: [] }, undefined);
+    assert.match(html, /<div class="ac-card checks-card">[\s\S]*No verify results were recorded\.[\s\S]*<!-- \/ac-card -->/);
+  });
+
+  test('criterion 0: an override shows who and why on the card (bw-xjhp.3)', () => {
+    const verify = JSON.stringify({ passed: false, checks: [{ name: 'rerun', ok: false, detail: 'x' }] });
+    const verify_override = JSON.stringify({ checks: ['rerun'], reason: 'red on main too', by: 'george', at: '2026-10-23T12:00:00.000Z' });
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-c0c', { acceptanceCriteria: '1. a', metadata: { verify, verify_override } }), demoMedia: [] }, undefined);
+    const card = /<div class="ac-card checks-card">[\s\S]*?<!-- \/ac-card -->/.exec(html)?.[0] ?? '';
+    assert.ok(card.includes('Overridden at Merge:</strong> rerun'), 'the overridden check');
+    assert.ok(card.includes('george') && card.includes('red on main too'), 'who and why');
+  });
+
+  test('criterion 0: no separate Checks section, and the bead\'s criteria keep their numbers (bw-xjhp.3)', () => {
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-c0d', { acceptanceCriteria: '1. first\n2. second' }), demoMedia: [] }, undefined);
+    assert.ok(!html.includes('<h2>Checks</h2>') && !/empty-section">Checks:/.test(html), 'no Checks section');
+    assert.ok(html.includes('>#1<') && html.includes('>#2<') && !html.includes('>#3<'), 'criteria numbered 1 and 2');
+  });
+
   test('Bill renders as aligned label-value pairs, not a full-width table', () => {
     const state: DecisionPanelState = { kind: 'ready', issue: issue('bw-b'), demoMedia: [] };
     const html = renderDecisionPanel(state, undefined);
@@ -435,7 +468,7 @@ suite('decision screen empty sections and shared stylesheet (bw-expb)', () => {
 
   test('decision screen: an empty section renders one muted line, no heading', () => {
     const html = renderDecisionPanel(bare(), undefined);
-    for (const title of ['Demo', 'Checks']) {
+    for (const title of ['Demo']) {
       assert.ok(!html.includes(`<h2>${title}</h2>`), `${title} has no heading when empty`);
       assert.match(html, new RegExp(`<p class="muted empty-section">${title}: [^<]+</p>`), `${title} is one muted line`);
     }

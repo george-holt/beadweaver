@@ -304,20 +304,20 @@ function runsTable(runs: CommandRun[]): string {
   return `<table class="runs"><tr><th>Command</th><th>Exit</th><th>Passing</th><th>Failing</th><th>Duration</th></tr>${body}</table>`;
 }
 
-/** The checks line (`checkSummary`), every result including failures (bw-jmqz.2, bw-jmqz.5): a failing
- * check's full detail follows below its name, since the one-line summary only carries its first line. */
-function checksSection(issue: Issue): string {
+/** Card 0 of Acceptance criteria (bw-xjhp.3, decision D2): the checks line (`checkSummary`), every failing check's
+ * full detail below its name (the one-line summary only carries its first line), and the Overridden at Merge record.
+ * Rendered by the page only, never stored, so `criteriaOf` numbering and the bead's own criteria keep their numbers. */
+function checksCard(issue: Issue): string {
   const checks = verifyChecksOf(issue);
-  if (checks.length === 0) {
-    return emptySection('Checks', 'no verify results recorded.');
-  }
   const failing = checks.filter((c) => !c.ok);
-  return section(
-    'Checks',
-    `<p>${esc(checkSummary(checks))}</p>` +
-      failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('') +
-      overrideHtml(issue),
-  );
+  const body =
+    checks.length === 0
+      ? `<p class="muted">No verify results were recorded.</p>`
+      : `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('');
+  return `<div class="ac-card checks-card">
+<div class="ac-head"><span class="ac-n">#0</span><span class="ac-text">Checks</span></div>
+${body}${overrideHtml(issue)}
+</div><!-- /ac-card -->`;
 }
 
 /** The human's Merge with override, when the bead carries one (bw-eptd.4): which failed checks, why, who and when. */
@@ -491,10 +491,7 @@ export function splitCriterion(text: string, review: boolean): { claim: string; 
 
 /** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
-function criteriaSection(rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
-  if (rows.length === 0) {
-    return emptySection('Acceptance criteria', 'none.');
-  }
+function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
   const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
   const body = rows
     .map((r) => {
@@ -517,7 +514,7 @@ ${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}<
 </div><!-- /ac-card -->`;
     })
     .join('\n');
-  return section('Acceptance criteria', body);
+  return section('Acceptance criteria', `${checksCard(issue)}\n${body}`);
 }
 
 /** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
@@ -763,9 +760,8 @@ ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : 
 ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue)}
 ${filesChangedSection(state.issue, state.files)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
-${checksSection(state.issue)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
-${criteriaSection(criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
+${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${state.kind === 'ready' ? decisionsApprovedSection(state.issue) : ''}
 ${actionsSection(state.kind,criterionRows(state.issue).some((r) => r.review))}

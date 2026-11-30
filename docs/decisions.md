@@ -46,6 +46,15 @@ rationale before reversing anything.
 **Applies to.** The decision panel (`src/dispatch/filesChanged.ts`, `src/views/decisionPanel.ts`).
 **Revisit if.** Bead branches stop being append-only, or the merge queue lands somewhere other than the integration ref.
 
+## Check results are criterion 0 on the decision page, a card the page renders and never stores (2026-11-30, bw-xjhp.3, epic bw-xjhp D2)
+
+**Rule.** The decision page has no separate Checks section. Verify's results (the summary line, each failing check's full detail, the Overridden at Merge record) are the first card of Acceptance criteria, numbered 0, shown on every shape including Stuck. The card is built by the page only: it is never written to the bead, so `criteriaOf` numbering, `ac_evidence`, recorded approvals and the unsatisfied checkboxes keep the bead's own numbers.
+**Why.** Passing the checks is itself a condition of merging, so reading it in a different section from the criteria split one decision in two. Storing it as a criterion would renumber every criterion and break the evidence keyed to them; a capable agent tidying the numbering would plausibly do exactly that.
+**Rejected.** A stored criterion 1 for the checks (renumbers evidence and approvals); keeping the separate section (the split the user objected to).
+**Kind.** contract
+**Applies to.** `src/views/decisionHtml.ts` (`checksCard`), conventions.md "Decision screen".
+**Revisit if.** Verify's results become part of the criteria the bead's author writes.
+
 ## Layering: `src/dispatch` and `src/backend` never import `src/views`; `src/backend` never imports `src/dispatch` (2026-11-15, bw-tfcg)
 
 **Rule.** The layers are `backend` ← `dispatch` ← `views`, and a lower layer never imports a higher one. Shared pieces live in the lower layer and the higher one re-exports them.
