@@ -39,7 +39,7 @@ const FIXTURES = {
   defaults: {
     story: 'No settings anywhere. Every gate shows the built-in default (Plan and Merge: approval before; Launch and After merge: automatic), each labelled "built-in default", no Locked chip and no ignored layers.',
     expect: {
-      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic' },
+      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
       lines: ['areas  {}  (default)'],
     },
   },
@@ -59,7 +59,7 @@ const FIXTURES = {
       },
     },
     expect: {
-      modes: { plan: 'human-after', launch: 'human-before', merge: 'human-before', afterMerge: 'automatic' },
+      modes: { plan: 'human-after', launch: 'human-before', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
       lines: ['gates.launch  check human-before  (global)', 'gates.plan  human human-after  (local)', 'gates.merge.lock  human-before  (repo)', 'areas.kit-hooks  ["kit/hooks/"]  (repo)'],
     },
   },
@@ -70,7 +70,7 @@ const FIXTURES = {
     projectSettings: { gates: { merge: { entries: [human('sampled')].map((e) => ({ ...e, sample: 5 })) } } },
     teamSettings: { gates: { merge: { lock: { minimum: 'human-before' }, entries: [human('human-before')] } } },
     expect: {
-      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic' },
+      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
       lines: ['gates.merge.lock  human-before  (repo)', 'gates.merge  human human-before  (repo)', 'warning: gates.merge: local ignored'],
     },
   },
@@ -86,7 +86,7 @@ const FIXTURES = {
       { id: 'fx-docs', title: 'Fix a typo in the install guide', type: 'bug', footprint: ['docs/**'] },
     ],
     expect: {
-      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic' },
+      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
       lines: ['gates.merge  human human-before  (repo)', 'areas.kit-hooks  ["kit/hooks/"]  (repo)', 'areas.docs  ["docs/"]  (repo)'],
     },
   },
@@ -96,7 +96,7 @@ const FIXTURES = {
     globalSettings: '{ "gates": { "merge": ',
     projectSettings: { gates: { merge: { entries: [{ type: 'human', mode: 'sometimes' }] } } },
     expect: {
-      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic' },
+      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
       lines: ['warning:'],
     },
   },
@@ -117,7 +117,7 @@ const FIXTURES = {
       },
     },
     expect: {
-      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic' },
+      modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
       lines: LONG_AREAS.map((n) => `areas.${n}  ["src/${n}/"]  (repo)`),
     },
   },

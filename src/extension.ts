@@ -35,6 +35,7 @@ import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeSc
 import { installCommands, planInstall, SHIPPED_COMMANDS } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { launchHoldReader, launchHoldReaderAsync } from './gates/launchGate';
+import { agentCloseReader } from './gates/closeGate';
 import { mergeGateReader } from './gates/mergeGate';
 import { worktreeReviewer } from './dispatch/aiReviewRun';
 import { worktreeRemovalJudge } from './dispatch/removalJudge';
@@ -743,7 +744,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const pluginDir = (): string | undefined => shippedPluginDir(context.extensionUri.fsPath);
   /** The permission flags for a bead's interactive session (bw-tcpd: auto mode); it asks in its own terminal, so no ask config (bw-eptd.7). */
   const sessionPermissionFlags = (_beadId: string): string =>
-    liteSessionFlags({ verifyCommands: verifyCommands(), handoffScript: shippedHandoffScript(), allowedCommands: allowedCommands(), isolationSettings: isolationSettingsFile(), pluginDir: pluginDir() });
+    liteSessionFlags({
+      verifyCommands: verifyCommands(),
+      handoffScript: shippedHandoffScript(),
+      allowedCommands: allowedCommands(),
+      isolationSettings: isolationSettingsFile(),
+      pluginDir: pluginDir(),
+      // The Close gate (bw-kcwr): read fresh at each launch, so editing it on the Gates page applies to the next session.
+      agentClose: (() => {
+        const folder = beadsFolder()?.uri.fsPath;
+        return folder ? agentCloseReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder })() : 'ask';
+      })(),
+    });
   // Each pending ask raises one notification (the attention signal) and stands as a Needs You entry until answered or its
   // session is gone (bw-qjxw.2). Closing the notification answers nothing.
   const askUi: AskUi = {

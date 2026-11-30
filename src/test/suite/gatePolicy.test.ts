@@ -6,7 +6,7 @@ const HUMAN = { by: 'george', at: '2026-11-03T10:00:00Z' };
 suite('gate policy: precedence', () => {
   test('no layers reproduces today: human before Plan and Merge, automatic checks at Launch and After merge', () => {
     const p = resolveGatePolicy({});
-    assert.deepStrictEqual(GATE_NAMES.map((g) => p[g].mode), ['human-before', 'automatic', 'human-before', 'automatic']);
+    assert.deepStrictEqual(GATE_NAMES.map((g) => p[g].mode), ['human-before', 'automatic', 'human-before', 'automatic', 'human-before']);
     for (const g of GATE_NAMES) {
       assert.deepStrictEqual(p[g].entries.map((e) => ({ type: e.type, mode: e.mode })), DEFAULT_GATES[g].map((e) => ({ type: e.type, mode: e.mode })));
       assert.ok(p[g].entries.every((e) => e.layer === 'default' && !e.locked && !e.loosened));

@@ -78,7 +78,7 @@ async function cmdEligible(deps: CliDeps): Promise<CliResult> {
 
 /** `bw gates show <gate> [--bead <id>]`: the effective mode of one gate, alone on a line (bw-uvke.13; scripts/gates/show.js reads it). */
 async function cmdGatesShow(args: readonly string[], deps: CliDeps): Promise<CliResult> {
-  const text = 'usage: bw gates show <plan|launch|merge|afterMerge> [--bead <id>]';
+  const text = 'usage: bw gates show <plan|launch|merge|afterMerge|close> [--bead <id>]';
   const [sub, gate, ...flags] = args;
   if (sub !== 'show' || !deps.gates || !(GATE_NAMES as readonly string[]).includes(gate)) { return usage(text); }
   const at = flags.indexOf('--bead');

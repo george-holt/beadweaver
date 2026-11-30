@@ -11,7 +11,7 @@
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const GATES = ['plan', 'launch', 'merge', 'afterMerge'];
+const GATES = ['plan', 'launch', 'merge', 'afterMerge', 'close'];
 const MODES = ['human-before', 'human-after', 'sampled', 'automatic'];
 
 /** Runs bw and returns {mode, warnings}; throws an Error saying why it could not. */

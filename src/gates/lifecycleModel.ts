@@ -133,7 +133,7 @@ export interface GateView {
   /** The stage this gate is drawn on. */
   stage: string;
   entries: GateEntryView[];
-  /** The effective policy for the chosen scope (bw-uvke.5): each entry with its layer, lock and loosened state. Absent for `close`, which has no policy. */
+  /** The effective policy for the chosen scope (bw-uvke.5): each entry with its layer, lock and loosened state. For `close` it decides whether an agent session's own `bd close` asks the user (bw-kcwr). */
   policy?: ResolvedGate;
   /** The whole-project view only (bw-yswa): every configured area-scoped entry, which `policy` leaves out because no bead is in an area. */
   areaRules?: AreaRule[];

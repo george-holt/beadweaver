@@ -326,3 +326,35 @@ test('bw-ktag AC6: the merge gate picks the same main branch as the kit hooks in
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// bw-kcwr AC1/AC2: the hook half of an agent session closing a bead (permissions.ts no longer denies `bd close`; the Close gate
+// asks or allows, and these hooks decide what may be closed at all).
+test('bw-kcwr AC1: a dispatched session can close a bead that needs no change (no verify, branch with nothing beyond main, clean worktree)', () => {
+  const branch = 'bead/bw-abcd';
+  const repo = makeRepoWithWorktree(branch);
+  try {
+    const dispatched = { id: 'bw-abcd', labels: ['dispatch-running'], metadata: { dispatch_sling: '2026-11-30T00:00:00Z', git_repo_root: repo.repoRoot, git_worktree_path: repo.worktreePath, git_branch: branch } };
+    const r = runGateWithStubBd('bd close bw-abcd --reason="already fixed by bw-xbbj: no change needed"', { bead: dispatched });
+    assert.strictEqual(r.status, 0);
+    assert.strictEqual(r.stdout, '', `the gate must allow it, got: ${r.stdout}`);
+  } finally {
+    removeRepoWithWorktree(repo);
+  }
+});
+
+test('bw-kcwr AC2: a dispatched bead whose branch has unmerged commits cannot be closed by a session, verified or not', () => {
+  const branch = 'bead/bw-abcd';
+  const repo = makeRepoWithWorktree(branch);
+  try {
+    fs.writeFileSync(path.join(repo.worktreePath, 'work.txt'), 'done');
+    git(['add', '.'], repo.worktreePath);
+    git(['commit', '-q', '-m', 'work'], repo.worktreePath);
+    const meta = { dispatch_sling: '2026-11-30T00:00:00Z', git_repo_root: repo.repoRoot, git_worktree_path: repo.worktreePath, git_branch: branch };
+    for (const [name, metadata] of [['verify absent', meta], ['verify passed', { ...meta, verify: JSON.stringify({ passed: true }) }]]) {
+      const r = runGateWithStubBd('bd close bw-abcd --reason=x', { bead: { id: 'bw-abcd', labels: ['dispatch-running'], metadata } });
+      assert.strictEqual(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny', name);
+    }
+  } finally {
+    removeRepoWithWorktree(repo);
+  }
+});

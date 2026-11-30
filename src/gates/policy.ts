@@ -16,7 +16,7 @@
  * - Among matching entries with the same validation (type and check), the strictest mode wins.
  */
 
-export const GATE_NAMES = ['plan', 'launch', 'merge', 'afterMerge'] as const;
+export const GATE_NAMES = ['plan', 'launch', 'merge', 'afterMerge', 'close'] as const;
 export type GateName = (typeof GATE_NAMES)[number];
 
 /** Strictest first: the index is the rank. */
@@ -138,6 +138,10 @@ export const DEFAULT_GATES: Readonly<Record<GateName, readonly GateEntry[]>> = {
   launch: [{ type: 'check', mode: 'automatic' }],
   merge: [{ type: 'human', mode: 'human-before' }],
   afterMerge: [{ type: 'check', mode: 'automatic' }],
+  // An agent session's own `bd close` (bw-kcwr): `human-before` asks the user in the session's terminal, `automatic` lets
+  // the session close a bead that needs no change. Either way the merge gate and close guard still refuse a close of a
+  // bead with unmerged work, so this gate only decides who approves the closes they allow.
+  close: [{ type: 'human', mode: 'human-before' }],
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -146,6 +150,9 @@ const isType = (v: unknown): v is ValidationType => typeof v === 'string' && (VA
 
 /** Why `mode` cannot be used at `gate` (a launch cannot be reviewed after it ran), or undefined. */
 export function modeProblem(gate: GateName, mode: GateMode): string | undefined {
+  if (gate === 'close' && (mode === 'human-after' || mode === 'sampled')) {
+    return `${mode} is not allowed at close: an agent's close is either asked first (human-before) or allowed (automatic)`;
+  }
   return gate === 'launch' && mode === 'human-after'
     ? 'human-after is not allowed at launch: a launch cannot be reviewed after it ran without the after-merge gate'
     : undefined;

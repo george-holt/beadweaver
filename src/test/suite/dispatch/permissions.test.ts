@@ -8,11 +8,27 @@ function rules(flags: string) {
 }
 
 suite('dispatchPermissionFlags (bw-napf)', () => {
-  test('AC1: git push, git merge and bd close are denied outright', () => {
+  test('AC1: git push and git merge are denied outright', () => {
     const r = rules(dispatchPermissionFlags([]));
-    for (const rule of ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(bd close:*)']) {
+    for (const rule of ['Bash(git push:*)', 'Bash(git merge:*)']) {
       assert.ok(r.disallowed.includes(rule), `${rule} missing from disallowed: ${r.disallowed.join(' | ')}`);
     }
+  });
+
+  test('bw-kcwr AC1: bd close is never denied outright; the Close gate asks (default) or allows it, each with a PowerShell twin', () => {
+    for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags([], undefined, [], undefined, 'manual', undefined, undefined, 'ask'), dispatchPermissionFlags([], undefined, [], undefined, 'manual', undefined, undefined, 'allow')]) {
+      assert.ok(!rules(flags).disallowed.some((d) => d.includes('bd close')), 'bd close must not be in the deny list');
+    }
+    const asked = rules(dispatchPermissionFlags([]));
+    assert.ok(!asked.allowed.some((a) => a.includes('bd close')), 'ask: bd close is unlisted, so the user answers it');
+    const allowed = rules(dispatchPermissionFlags([], undefined, [], undefined, 'manual', undefined, undefined, 'allow'));
+    assert.ok(allowed.allowed.includes('Bash(bd close:*)') && allowed.allowed.includes('PowerShell(bd close:*)'), allowed.allowed.join(' | '));
+  });
+
+  test('bw-kcwr AC1: liteSessionFlags passes the Close gate answer through, and asks without one', () => {
+    const base = { verifyCommands: [], allowedCommands: [] };
+    assert.ok(rules(liteSessionFlags({ ...base, agentClose: 'allow' })).allowed.includes('Bash(bd close:*)'));
+    assert.ok(!rules(liteSessionFlags(base)).allowed.includes('Bash(bd close:*)'));
   });
 
   test('bw-tcpd: an interactive terminal session asks for auto mode and keeps the deny list and isolation', () => {
@@ -72,7 +88,7 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
 
   test('bw-qjxw.1 AC1: every deny rule has a PowerShell twin (a Bash deny alone let a PowerShell git push through to an ask)', () => {
     const r = rules(dispatchPermissionFlags([]));
-    for (const cmd of ['git push:*', 'git merge:*', 'bd close:*']) {
+    for (const cmd of ['git push:*', 'git merge:*']) {
       assert.ok(r.disallowed.includes(`Bash(${cmd})`), `Bash(${cmd}) missing`);
       assert.ok(r.disallowed.includes(`PowerShell(${cmd})`), `PowerShell(${cmd}) missing: ${r.disallowed.join(' | ')}`);
     }
@@ -135,11 +151,11 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     assert.ok(!flags.includes('node x.js'), 'a non-inert allowed command must be left out');
   });
 
-  test('bw-urfw AC3 (bw-dfys.4): the deny list is git push, git merge, bd close plus the plain shell-edit forms (each with its PowerShell twin), whatever is allowed', () => {
+  test('bw-urfw AC3 (bw-dfys.4): the deny list is git push, git merge plus the plain shell-edit forms (each with its PowerShell twin), whatever is allowed', () => {
     for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, ['git push', 'git merge', 'bd close'])]) {
       assert.deepStrictEqual(
         rules(flags).disallowed,
-        ['git push', 'git merge', 'bd close', 'sed -i', 'perl -i', 'node -', 'python -'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]),
+        ['git push', 'git merge', 'sed -i', 'perl -i', 'node -', 'python -'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]),
       );
     }
   });
@@ -223,7 +239,7 @@ suite('ask config (bw-qjxw.1)', () => {
 suite('policyDisclosure (bw-cgns)', () => {
   test('names every always-denied command, so the disclosure can\'t drift from the actual deny list', () => {
     const text = policyDisclosure();
-    for (const denied of ['git push', 'git merge', 'bd close']) {
+    for (const denied of ['git push', 'git merge']) {
       assert.ok(text.includes(denied), `${denied} missing from the disclosure`);
     }
   });

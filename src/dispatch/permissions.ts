@@ -11,7 +11,17 @@ export interface ParsedFlags {
 }
 
 /** Denied whatever else is allowed (a deny always wins): the human-merge-mode prohibitions. */
-const DENIED = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(bd close:*)'];
+const DENIED = ['Bash(git push:*)', 'Bash(git merge:*)'];
+
+/**
+ * `bd close` is no longer denied outright (bw-kcwr): a bead that needs no change (already fixed, a duplicate) has no
+ * branch work to hand off, so the session must be able to close it. The Close gate (src/gates/closeGate.ts) decides who
+ * approves: `ask` leaves it unlisted, so the user answers in the session's terminal; `allow` runs it without an ask.
+ * Either way `merge-gate.js` and `bd-close-guard.js` deny a close of a bead with unmerged commits or a dirty worktree
+ * before any ask, so this never lets unmerged work close. Do not put it back in `DENIED`: that left a session with no way
+ * to close such a bead.
+ */
+const CLOSE_RULE = 'Bash(bd close:*)';
 
 /**
  * The plainest shell-edit forms, refused before any hook runs (bw-dfys.4): defence in depth under the claim guard, never
@@ -126,6 +136,7 @@ export function dispatchPermissionFlags(
   mode: 'manual' | 'auto' = 'manual',
   pluginDir?: string,
   model?: string,
+  agentClose: 'ask' | 'allow' = 'ask',
 ): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   // bw-jksn: its sibling phase.js (phase reporting without the kit under .claude/) runs without an ask too.
@@ -142,7 +153,7 @@ export function dispatchPermissionFlags(
   // by the extension itself), a plugin dir failing SCRIPT_PATH just means the install path has spaces -- the same
   // "left out, i.e. asked" treatment handoffScript already gets.
   const plugin = pluginDir !== undefined && SCRIPT_PATH.test(pluginDir) ? ` --plugin-dir "${pluginDir}"` : '';
-  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}${model !== undefined && INERT.test(model) ? ` --model ${model}` : ''}`;
+  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...(agentClose === 'allow' ? [CLOSE_RULE] : []), ...handoff, ...build]))} --disallowedTools ${quote(denied)}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}${model !== undefined && INERT.test(model) ? ` --model ${model}` : ''}`;
 }
 
 /**
@@ -164,6 +175,8 @@ export interface LiteSessionInputs {
   isolationSettings?: string;
   /** The extension-shipped plugin (bw-jhhv.1); undefined in a dev checkout that has not built one. */
   pluginDir?: string;
+  /** The Close gate's answer (bw-kcwr, src/gates/closeGate.ts); `ask` when absent. */
+  agentClose?: 'ask' | 'allow';
 }
 
 /**
@@ -172,7 +185,7 @@ export interface LiteSessionInputs {
  * (scripts/clean-install/run.js) probes exactly these, so the check cannot drift from what ships.
  */
 export function liteSessionFlags(o: LiteSessionInputs): string {
-  return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir, DISPATCH_MODEL);
+  return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir, DISPATCH_MODEL, o.agentClose);
 }
 
 export function parseFlags(flags: string): ParsedFlags {

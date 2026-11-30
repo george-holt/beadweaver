@@ -388,7 +388,7 @@ function editorPage(body: string, script: string, o: { nonce: string; cspSource?
 const noticeHtml = (n: GateEditorOptions['notice']): string =>
   n ? `<p class="notice ${n.ok ? 'ok' : 'bad'}" role="status"><span class="word">${n.ok ? 'Saved' : 'Not saved'}.</span> ${esc(n.text)}</p>` : '';
 
-const GATE_TITLES: Readonly<Record<string, string>> = { plan: 'Plan', launch: 'Launch', merge: 'Merge', afterMerge: 'After merge' };
+const GATE_TITLES: Readonly<Record<string, string>> = { plan: 'Plan', launch: 'Launch', merge: 'Merge', afterMerge: 'After merge', close: 'Close' };
 
 /** The editor for one gate: its entries (who checks, mode, rules), and the layer to write. Posts `{save: {gate, layer, entries}}`. */
 export function renderGateEditor(gate: string, current: ResolvedGate, o: GateEditorOptions): string {
