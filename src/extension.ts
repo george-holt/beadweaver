@@ -125,6 +125,7 @@ import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
 import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
+import { FullPass, knownFailureTitles, passCategoriesOf } from './dispatch/fullPass';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
 import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, intervalGreen } from './dispatch/intervalChecks';
@@ -2041,6 +2042,54 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // in a clean checkout; each failing test files or updates a red-main bead (bw-ebra's filing, bisect and revert
   // unchanged). The event triggers are wired above (the queue's gate, shadowRuns); manual is the runValidation verb.
   const validationRepo = () => beadsFolder()?.uri.fsPath;
+  // Files the red-main beads of `titles`, then (with a range) bisects them and responds per onPostMergeFailure.
+  const fileAndRespond = async (titles: readonly string[], sha: string, since: string | undefined, tier: string, commands: readonly string[], source: string) => {
+    const backend = requireRealBackend();
+    await fileRedMain(backend, titles, sha, since, tier);
+    // bw-zwmx.1: with a range, find the commit that broke each test and record it (and its bead) on the red-main bead.
+    const repo = validationRepo();
+    if (repo && since) {
+      await locateCulprits(backend, { commits: gitCommits(repo), run: (s, cmds) => runInCleanCheckout(repo, s, cmds, {}, source) }, commands, titles);
+      // bw-zwmx.2 / bw-zwmx.3: fixForward makes the red-main bead the fix bead; revert (the default) sends the
+      // culprit's revert through the merge queue as an ordinary bead.
+      await respondToRedMain(
+        currentProjectSettings().onPostMergeFailure,
+        { backend, git: gitRevertGit(repo), worktreeDir: (id) => path.join(repo, '.beads', 'worktrees', id).split(path.sep).join('/'), now: () => new Date() },
+        titles,
+      );
+    }
+  };
+  // The full pass (bw-qhkb.6): the `pass` validations, one category at a time against main's tip, one pass at a time.
+  const fullPass = new FullPass({
+    categories: () => passCategoriesOf(validationsOf(currentProjectSettings())),
+    mainTip: async () => {
+      const repo = validationRepo();
+      return repo ? queueGitFor(repo).mainSha().catch(() => undefined) : undefined;
+    },
+    run: (sha, c) => runInCleanCheckout(validationRepo() ?? '.', sha, [...c.commands], { timeoutMs: 30 * 60 * 1000 }, 'pass', { BW_NO_CACHE: '1' }),
+    known: () => knownFailureTitles(requireRealBackend()),
+    fileNew: (c, titles, sha, since) => fileAndRespond(titles, sha, since, c.name, c.commands, 'pass'),
+    settle: async (run, sha, c) => {
+      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: c.name, source: 'pass', sha });
+      if (closed.length > 0) {
+        output.appendLine(`full pass ${c.name}: closed fixed red-main beads ${closed.join(', ')}`);
+      }
+    },
+    state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.pass.json`)),
+    now: () => Date.now(),
+  });
+  const fullPassTick = setInterval(() => {
+    void fullPass.tick().then(
+      (r) => {
+        if (r.kind === 'done') {
+          output.appendLine(`full pass: main ${r.sha} (since ${r.since ?? 'the start'}): ${r.failed.length ? `failed ${r.failed.join(', ')}; new: ${r.newFailures.join('; ') || 'none'}` : 'green'}`);
+          source.requestRefresh();
+        }
+      },
+      (err) => output.appendLine(`full pass: ${err instanceof Error ? err.message : String(err)}`),
+    );
+  }, 60 * 1000);
+  context.subscriptions.push({ dispose: () => clearInterval(fullPassTick) });
   const validations = new Validations({
     table: () => validationsOf(currentProjectSettings()),
     quietWindows: () => currentProjectSettings().quietWindows,
@@ -2053,22 +2102,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       new Promise<number>((resolve) => {
         cp.exec(command, { cwd: validationRepo() ?? '.', timeout: 60_000 }, (err) => resolve(err ? (typeof err.code === 'number' ? err.code : 1) : 0));
       }),
-    file: async (titles, sha, since, v) => {
-      const backend = requireRealBackend();
-      await fileRedMain(backend, titles, sha, since, v.name);
-      // bw-zwmx.1: with a range, find the commit that broke each test and record it (and its bead) on the red-main bead.
-      const repo = validationRepo();
-      if (repo && since) {
-        await locateCulprits(backend, { commits: gitCommits(repo), run: (s, commands) => runInCleanCheckout(repo, s, commands, {}, 'interval') }, v.commands, titles);
-        // bw-zwmx.2 / bw-zwmx.3: fixForward makes the red-main bead the fix bead; revert (the default) sends the
-        // culprit's revert through the merge queue as an ordinary bead.
-        await respondToRedMain(
-          currentProjectSettings().onPostMergeFailure,
-          { backend, git: gitRevertGit(repo), worktreeDir: (id) => path.join(repo, '.beads', 'worktrees', id).split(path.sep).join('/'), now: () => new Date() },
-          titles,
-        );
-      }
-    },
+    file: (titles, sha, since, v) => fileAndRespond(titles, sha, since, v.name, v.commands, 'interval'),
     // bw-xbqv: a run that no longer fails a red-main bead's test closes that bead.
     settle: async (run, sha, v, source) => {
       const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha });

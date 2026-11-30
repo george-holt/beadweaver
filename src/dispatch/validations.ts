@@ -10,7 +10,8 @@
 import type { ShadowTier } from './shadowRuns';
 import { failureTitles, IntervalChecks, IntervalRun, IntervalState, IntervalStateStore } from './intervalChecks';
 
-export type TriggerKind = 'cooldown' | 'cron' | 'condition' | 'event' | 'manual';
+/** `pass` (bw-qhkb.6) is Beadweaver's own: a category of the one full pass (fullPass.ts), run in table order after merges. */
+export type TriggerKind = 'cooldown' | 'cron' | 'condition' | 'event' | 'manual' | 'pass';
 
 /** Beadweaver's event names for `event` triggers (the event log, bw-vayz.1). */
 export const EVENT_MERGE_GATE = 'bead.merge-gate';
@@ -32,7 +33,7 @@ export interface Validation {
   paths?: string[];
 }
 
-const TRIGGERS: readonly TriggerKind[] = ['cooldown', 'cron', 'condition', 'event', 'manual'];
+const TRIGGERS: readonly TriggerKind[] = ['cooldown', 'cron', 'condition', 'event', 'manual', 'pass'];
 
 /** The minutes an `interval` string names, or undefined when it is not `<n>m|h|d`. */
 export function intervalMinutes(interval: string | undefined): number | undefined {

@@ -84,7 +84,7 @@
         "properties": {
           "name": { "type": "string" },
           "commands": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-          "trigger": { "enum": ["cooldown", "cron", "condition", "event", "manual"] },
+          "trigger": { "enum": ["cooldown", "cron", "condition", "event", "manual", "pass"] },
           "interval": { "type": "string", "pattern": "^\\s*\\d+\\s*[mhd]\\s*$", "description": "cooldown: how often, e.g. \"30m\", \"2h\", \"1d\"." },
           "schedule": { "type": "string", "description": "cron: five fields, minute hour day-of-month month day-of-week, local time." },
           "check": { "type": "string", "description": "condition: a command; the validation fires when it exits 0." },

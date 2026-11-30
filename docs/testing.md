@@ -1186,7 +1186,21 @@ command is path-gated and none is selected, the rerun passes and says so. The fi
 (`verifyFinishedSession`) does not filter: it still runs every command, so the session sees the full result before
 the queue re-checks. Tests: `verify.test.ts` "bw-zgdn" (unit), the two-bead run in `mergeQueue.test.ts` (integration).
 
+### The full pass (bw-qhkb.6)
+
+The background runs below (shadow runs, interval checks) are replaced, for a repo that declares them, by **one full
+pass**: every category of `validations` entries with `trigger: "pass"` (unit, scripts, integration, the host tier,
+e2e) runs against the latest `main`, one at a time, never two passes at once. Merges that land during a pass are
+grouped into the next. Only a failure no open `Red main:` bead tracks is reported; it is bisected to the merge in the
+group that caused it and answered per `onPostMergeFailure`. See
+[conventions.md "The full pass"](design/conventions.md#validations-as-one-declared-table-bw-djaj). Tests:
+`src/test/suite/dispatch/fullPass.test.ts` (unit: the scheduler and the known-failure filter) and
+`src/test/integration/fullPass.test.ts` (three merges, one bad). The run log's lines from it carry `source: "pass"`; a
+week with only `pass` lines in `node scripts/shadow-report.js` output is the after-merge check.
+
 ### Shadow runs after merge (bw-atnb)
+
+*Superseded in this repo by the full pass above; the mechanism stays for a project that still sets `shadowTiers`.*
 
 Once the merge queue lands a bead, the heavy tiers whose area its squash commit touches run on a clean checkout of
 that commit, in the background ([src/dispatch/shadowRuns.ts](../src/dispatch/shadowRuns.ts), queued from
