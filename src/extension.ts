@@ -113,6 +113,7 @@ import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel'
 import { MergeBatch } from './dispatch/mergeBatch';
 import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
 import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
+import { filesChanged } from './dispatch/filesChanged';
 import { defaultBranchOf, recordedTarget, resolveMainRef } from './dispatch/mainBranch';
 import { landingBranches, localBranches, setTargetBranch } from './dispatch/targetBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
@@ -1718,6 +1719,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         repoRoot: () => beadsFolder()?.uri.fsPath,
         mainFiles,
         why: whyDeps,
+        filesChanged: async (input) => {
+          const root = beadsFolder()?.uri.fsPath;
+          return root === undefined
+            ? { kind: 'unavailable', reason: 'no folder is open' }
+            : filesChanged(runGit, root, { ...input, mainRef: recordedTarget(root) ?? resolveMainRef(root) });
+        },
       },
       stateChanged.event,
     );

@@ -37,6 +37,15 @@ rationale before reversing anything.
 **Applies to.** `src/dispatch/lifecycle.ts` and every writer of a `dispatch-*` label (bw-bbjt moved the merge path; bw-aekv moves the rest and adds the test that forbids direct writes), the kit's label vocabulary (bw-mhaj).
 **Revisit if.** The lifecycle moves out of the extension host (a Gas City controller owns the transitions), or the transition table needs a writer the module cannot serve.
 
+## The decision page shows what Merge will do, by a read-only trial merge on open (2026-11-30, bw-xjhp.6, epic bw-xjhp D1)
+
+**Rule.** Each time the decision page is opened, re-shown or reloaded, it trial-merges the bead branch with the latest target tip (`git merge-tree --write-tree`) and lists the files that differ between that tip and the result. It never rebases, reruns checks or starts a session, and a conflict found on open is only shown.
+**Why.** The user decides on the latest target. The merged result sits on the right, so nothing other beads landed shows as reverted. Bead branches are append-only (conventions.md "Bead branch pushes"), and Merge already sends a conflict to the bead's session.
+**Rejected.** A diff against the fork point (other beads' work shows as reverted); rebasing to preview (forbidden on bead branches); sending a conflict to the session on open (a page view would start work).
+**Kind.** contract
+**Applies to.** The decision panel (`src/dispatch/filesChanged.ts`, `src/views/decisionPanel.ts`).
+**Revisit if.** Bead branches stop being append-only, or the merge queue lands somewhere other than the integration ref.
+
 ## Layering: `src/dispatch` and `src/backend` never import `src/views`; `src/backend` never imports `src/dispatch` (2026-11-15, bw-tfcg)
 
 **Rule.** The layers are `backend` ← `dispatch` ← `views`, and a lower layer never imports a higher one. Shared pieces live in the lower layer and the higher one re-exports them.

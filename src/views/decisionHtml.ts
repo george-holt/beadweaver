@@ -6,11 +6,12 @@ import type { CapacityReading } from '../dispatch/capacity';
 import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf, usesPlanCapacity } from '../dispatch/capacityCost';
 import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/extraUsage';
 import { CostTimelineResult } from '../dispatch/costTimeline';
-import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf } from '../dispatch/verify';
+import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf, verifiedTreeOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
 import { PATH_ACTIONS_SCRIPT, PATH_ACTIONS_STYLE, pathActions } from './evidencePathHtml';
+import { ChangedFile, FilesChanged } from '../dispatch/filesChanged';
 import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
 import { usd } from './money';
 import { CHANGED_BANNER, PAGE_STATE_SCRIPT, PAGE_STATE_STYLE, PageState, pageStateBlock } from './pageState';
@@ -58,6 +59,11 @@ export interface DecisionData {
   readings?: readonly CapacityReading[];
   /** The branch this bead will land on, only when it is not the repo's default branch (bw-rjqy); shown beside the state word. */
   landsOn?: string;
+  /**
+   * The files the bead changes, from git (bw-xjhp.6). `loading` while the panel is still reading them: the rest of the
+   * page is shown first and the section fills in after. Undefined: the host reads no files (a fixture), and the section says so.
+   */
+  files?: FilesChanged | { kind: 'loading' };
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -144,6 +150,15 @@ const STYLE = `
   .decision-options .consequence { display: block; color: var(--vscode-descriptionForeground); }
   .decision-options .rec { margin-left: 6px; }
   .media-path { margin: 0 0 8px; }
+  .conflict-line { border: 1px solid var(--vscode-charts-red); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
+  .moved-line { margin: 4px 0; }
+  table.files { border-collapse: collapse; }
+  table.files td { padding: 1px 10px 1px 0; vertical-align: baseline; }
+  .file-status { font-weight: var(--fw-semibold); }
+  .file-status.added, .file-add { color: var(--vscode-charts-green); }
+  .file-status.deleted, .file-del { color: var(--vscode-charts-red); }
+  .file-dir { color: var(--vscode-descriptionForeground); opacity: 0.8; }
+  .file-conflict { color: var(--vscode-charts-red); font-weight: var(--fw-semibold); }
   ${PATH_ACTIONS_STYLE}
   ${PAGE_STATE_STYLE}
 `;
@@ -489,6 +504,73 @@ function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: str
   return section('What the agent reported', parts.join(''));
 }
 
+const FILE_STATUS_WORD = { added: 'added', modified: 'modified', deleted: 'deleted' } as const;
+
+/** The trial merge's conflicts, when git found some; empty otherwise (and while the files are loading). */
+const conflictsOf = (files: DecisionData['files']): string[] => (files?.kind === 'files' ? files.conflicts : []);
+
+/**
+ * The target branch has moved since verify ran (bw-xjhp.6): verify records the tree of the merge it tested, so a trial
+ * merge that now makes a different tree means the target (or the branch) is not what the checks ran against. False
+ * when verify recorded no tree (nothing to compare), when the trial conflicts, and for a landed bead.
+ */
+export function targetMovedOf(issue: Issue, files: DecisionData['files']): boolean {
+  if (files?.kind !== 'files' || files.tree === undefined || files.conflicts.length > 0) {
+    return false;
+  }
+  const raw = issue.metadata?.[META_VERIFY];
+  const verified = raw === undefined || raw === '' ? undefined : verifiedTreeOf(raw);
+  return verified !== undefined && verified !== files.tree;
+}
+
+/** The line at the top of the page when the bead conflicts with its target (bw-xjhp.6): nothing is sent on open. */
+function conflictLine(files: DecisionData['files'], landsOn: string | undefined): string {
+  if (conflictsOf(files).length === 0) {
+    return '';
+  }
+  return `<p class="conflict-line problem" role="alert"><strong>This bead conflicts with ${esc(landsOn ?? 'the target branch')}.</strong> Merge will send the conflict to the bead's session to resolve.</p>`;
+}
+
+function fileRow(f: ChangedFile): string {
+  const slash = f.path.lastIndexOf('/');
+  const name = esc(f.path.slice(slash + 1));
+  const dir = slash >= 0 ? `<span class="file-dir">${esc(f.path.slice(0, slash + 1))}</span>` : '';
+  const counts = f.binary
+    ? `<span class="muted">binary</span>${pathActions(f.path)}`
+    : `<span class="file-add">+${esc(f.added ?? 0)}</span> <span class="file-del">-${esc(f.removed ?? 0)}</span>`;
+  const conflict = f.conflict ? ' <span class="file-conflict">conflict</span>' : '';
+  return `<tr class="file-row${f.conflict ? ' conflicted' : ''}"><td class="file-status ${f.status}">${FILE_STATUS_WORD[f.status]}</td><td>${dir}${name}${conflict}</td><td>${counts}</td></tr>`;
+}
+
+/** Files changed (bw-xjhp.6), under What the agent reported: from git, not from the agent's text. */
+function filesChangedSection(issue: Issue, files: DecisionData['files']): string {
+  const title = 'Files changed';
+  if (files === undefined) {
+    return emptySection(title, 'not read here.');
+  }
+  switch (files.kind) {
+    case 'loading':
+      return section(title, '<p class="muted files-loading">Reading the files from git…</p>');
+    case 'none':
+      return emptySection(title, 'none: the bead has no branch and no merged commit.');
+    case 'old-git':
+      return section(title, `<p class="muted">Not shown: this needs git 2.38 or newer, and the installed git is ${esc(files.version)}.</p>`);
+    case 'unavailable':
+      return section(title, `<p class="muted">Not shown: ${esc(files.reason)}.</p>`);
+    case 'files': {
+      const moved = targetMovedOf(issue, files)
+        ? '<p class="moved-line muted">The target has moved since the checks ran; they rerun at Merge.</p>'
+        : '';
+      const absent = files.conflicts.filter((c) => !files.files.some((f) => f.path === c));
+      const origin = files.merged ? `<p class="muted">The merge commit ${esc(files.merged.slice(0, 10))} against its parent.</p>` : '';
+      const total = `<p class="files-total">${esc(files.total.files)} ${files.total.files === 1 ? 'file' : 'files'} changed, <span class="file-add">+${esc(files.total.added)}</span> <span class="file-del">-${esc(files.total.removed)}</span></p>`;
+      const rows = files.files.length === 0 ? empty('No file differs.') : `<table class="files">${files.files.map(fileRow).join('')}</table>`;
+      const extra = absent.length > 0 ? `<p class="problem">Also in conflict: ${absent.map((c) => esc(c)).join(', ')}.</p>` : '';
+      return section(title, `${moved}${origin}${rows}${extra}${total}`);
+    }
+  }
+}
+
 /** The [after-merge] criteria under their own heading (bw-uvke.18), apart from the [review] cards: what a human does once the queue has merged. */
 function afterMergeSection(rows: CriterionRow[], paths: PathChecks): string {
   const mine = rows.filter((r) => r.afterMerge);
@@ -640,8 +722,10 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
       : `${CHANGED_BANNER}
 ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undefined)}
 ${state.actionFailure ? `<p class="problem" role="alert">${esc(state.actionFailure)}</p>` : ''}
+${conflictLine(state.files, state.landsOn)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
 ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue)}
+${filesChangedSection(state.issue, state.files)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${checksSection(state.issue)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}

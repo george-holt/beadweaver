@@ -2,7 +2,8 @@ import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import type { CapacityCost } from '../../../dispatch/capacityCost';
 import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
-import { DecisionPanelState, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
+import type { ChangedFile, FilesChanged } from '../../../dispatch/filesChanged';
+import { DecisionData, DecisionPanelState, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
 import { EXPLANATION } from './costExplanationFixture';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -552,6 +553,72 @@ suite('decision screen criterion layout (bw-cwtp.6)', () => {
     assert.ok(html.includes('<span class="ac-text">it works</span>'));
     assert.ok(html.includes('<span class="ac-text">[review] looks right</span>'));
     assert.ok(!html.includes('<p class="ac-checked') && !html.includes('<div class="ac-judge"'), 'no markup for the new parts (the stylesheet names the classes)');
+  });
+});
+
+suite('decision screen files changed (bw-xjhp.6)', () => {
+  const ready = (files: DecisionData['files'], metadata: Record<string, unknown> = {}): string =>
+    renderDecisionPanel({ kind: 'ready', issue: issue('bw-f', { metadata }), demoMedia: [], landsOn: 'release', files }, undefined);
+  const file = (over: Partial<ChangedFile>): ChangedFile => ({ path: 'src/a.ts', status: 'modified', added: 3, removed: 1, binary: false, conflict: false, ...over });
+  const result = (files: ChangedFile[], extra: Partial<Extract<FilesChanged, { kind: 'files' }>> = {}): FilesChanged => ({
+    kind: 'files',
+    files,
+    total: { files: files.length, added: files.reduce((n, f) => n + (f.added ?? 0), 0), removed: files.reduce((n, f) => n + (f.removed ?? 0), 0) },
+    conflicts: files.filter((f) => f.conflict).map((f) => f.path),
+    ...extra,
+  });
+
+  test('files changed: a row per file with its status, folder dimmed, counts, and a total, under What the agent reported', () => {
+    const html = ready(result([file({}), file({ path: 'new.ts', status: 'added', added: 5, removed: 0 }), file({ path: 'old/x.ts', status: 'deleted', added: 0, removed: 7 })]));
+
+    assert.ok(html.indexOf('What the agent reported') < html.indexOf('Files changed'));
+    assert.match(html, /file-status modified">modified<\/td><td><span class="file-dir">src\/<\/span>a\.ts<\/td><td><span class="file-add">\+3<\/span> <span class="file-del">-1<\/span>/);
+    assert.match(html, /file-status added">added<\/td><td>new\.ts/);
+    assert.match(html, /file-status deleted">deleted<\/td><td><span class="file-dir">old\/<\/span>x\.ts/);
+    assert.match(html, /3 files changed, <span class="file-add">\+8<\/span> <span class="file-del">-8<\/span>/);
+  });
+
+  test('files changed: a binary file shows binary with Reveal in File Explorer and Copy full path, a text file does not', () => {
+    const html = ready(result([file({ path: 'img/logo.png', status: 'added', binary: true, added: undefined, removed: undefined }), file({})]));
+
+    const row = /<tr class="file-row"><td class="file-status added">.*?<\/tr>/s.exec(html)?.[0] ?? '';
+    assert.match(row, /binary<\/span>/);
+    assert.match(row, /data-act="reveal" data-path="img\/logo\.png">Reveal in File Explorer/);
+    assert.match(row, /data-act="copy" data-path="img\/logo\.png">Copy full path/);
+    assert.strictEqual((html.match(/Reveal in File Explorer/g) ?? []).length, 1);
+  });
+
+  test('files changed merged: a merged bead says the list is its merge commit against its parent', () => {
+    const html = ready(result([file({})], { merged: 'abcdef0123456789' }));
+
+    assert.match(html, /The merge commit abcdef0123 against its parent/);
+  });
+
+  test('files changed: loading, none, old git and unavailable each read plainly', () => {
+    assert.match(ready({ kind: 'loading' }), /Reading the files from git/);
+    assert.match(ready({ kind: 'none' }), /Files changed: none: the bead has no branch and no merged commit/);
+    assert.match(ready({ kind: 'old-git', version: '2.30.2' }), /needs git 2\.38 or newer, and the installed git is 2\.30\.2/);
+    assert.match(ready({ kind: 'unavailable', reason: 'the branch x does not exist here' }), /Not shown: the branch x does not exist here/);
+  });
+
+  test('trial merge conflict: a line at the top names the target and what Merge does, and the conflicting files are marked', () => {
+    const html = ready(result([file({ path: 'src/a.ts', conflict: true }), file({ path: 'b.ts' })]));
+
+    assert.ok(html.indexOf('<p class="conflict-line') < html.indexOf('What the agent reported'), 'at the top, before the sections');
+    assert.match(html, /conflicts with release\.<\/strong> Merge will send the conflict to the bead's session/);
+    assert.match(html, /<tr class="file-row conflicted">.*?a\.ts <span class="file-conflict">conflict<\/span>/s);
+    assert.strictEqual((html.match(/<span class="file-conflict">/g) ?? []).length, 1);
+    assert.ok(!ready(result([file({})])).includes('<p class="conflict-line'), 'no line without a conflict');
+  });
+
+  test('target moved: the page says the checks rerun at Merge only when verify ran on a different merged tree', () => {
+    const verify = (tree: string): Record<string, unknown> => ({ verify: JSON.stringify({ checks: [], verifiedTree: tree }) });
+    const trial = result([file({})], { tree: 'bbbb' });
+
+    assert.match(ready(trial, verify('aaaa')), /The target has moved since the checks ran; they rerun at Merge/);
+    assert.ok(!ready(trial, verify('bbbb')).includes('has moved'), 'same tree: the checks ran on exactly this merge');
+    assert.ok(!ready(trial, {}).includes('has moved'), 'no recorded tree: nothing to compare');
+    assert.ok(!ready(result([file({ conflict: true })], { tree: 'bbbb' }), verify('aaaa')).includes('has moved'), 'a conflict is its own message');
   });
 });
 

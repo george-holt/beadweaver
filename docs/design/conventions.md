@@ -1514,7 +1514,8 @@ One panel ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts) renders,
 owns the webview) meant to replace the bead-panel-plus-modal combo above at **Merge…**, and to show the same shape at **Stuck**
 (`dispatch-waiting` for a failure). The page reads, top to bottom (bw-xjhp.1): the header, **What the agent reported**
 (bw-ydyz: customer value (the bead's, then its epic's, `customerValueFor`) first, then the handoff's `summary` and `handoff`
-text, escaped, repo paths linked as in evidence, the last two each only when written), demo media (`demoMediaOf`) or the
+text, escaped, repo paths linked as in evidence, the last two each only when written), **Files changed** (bw-xjhp.6, below),
+demo media (`demoMediaOf`) or the
 `[review]` criteria's own review pointers as text when there is none, the checks line (`checkSummary`) with every check named
 and a failing one's full detail and the explanation half of Why (both stay here until bw-xjhp.3 and bw-xjhp.4 move them), every criterion as its own card
 (bw-msxj.14: status word, the `points` as bullets or else the `evidence` string, the `check` command and exit on a line of its own
@@ -1529,6 +1530,21 @@ reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed be
 buttons (one click, never a dropdown) plus a note field, both optional and never a reason to block *Merge*; `DecisionPanel`
 passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `rating`/`note` opts.
 
+- **Files changed** (bw-xjhp.6, [src/dispatch/filesChanged.ts](../../src/dispatch/filesChanged.ts)) lists what **Merge** would
+  change, from git and never from the agent's text. Each time the panel is opened, re-shown (`DecisionPanel.show` on an open tab) or
+  reloaded it makes a trial merge of the bead's branch with the target branch's tip (the integration ref the merge queue lands on,
+  else the local branch) with `git merge-tree --write-tree`, which writes unreferenced objects only: no branch, index or worktree
+  moves, no session starts and no checks run. The rows are the files that differ between that tip and the trial result
+  (`git diff --name-status` and `--numstat`, renames off): status (added, modified, deleted), the name with its folder dimmed,
+  `+added -removed` and a total; a file git calls binary shows *binary* with **Reveal in File Explorer** and **Copy full path**
+  in place of counts. Needs git 2.38 or newer: an older git is named on the page instead. A conflicting trial merge puts a line
+  at the top of the page (the bead conflicts with the target and Merge sends the conflict to the bead's session) and marks the
+  conflicting files; nothing is sent on open. **The target has moved since the checks ran** is shown when the trial result's tree
+  is not the `verifiedTree` verify recorded (the tree of the merge it tested), and says the checks rerun at Merge. A bead with a
+  `merged_commit` lists that commit against its parent; a bead with neither branch nor merged commit shows the section as none.
+  The git read never delays the page: it is drawn first with *Reading the files from git…*, and drawn again (as a background
+  change, so typed text survives) when git answers. Tests: [src/test/integration/filesChanged.test.ts](../../src/test/integration/filesChanged.test.ts)
+  (a temporary repo) and the `files changed` suite in `decisionHtml.test.ts`. Text file rows become clickable in bw-xjhp.7.
 - **Reject with reason…** (`DispatchActions.reject`) records metadata `review_rejection` — `{"criteria":[N...],"reason":"...",
   "by":"...","at":"<iso>"}`, the bead's own `[review]` criteria numbers at the time, and appends the reason to the notes
   under `SEND_BACK_HEADING` — **before** bringing the bead's session forward as *Show Session* does (bw-eptd.7: no prompt is typed

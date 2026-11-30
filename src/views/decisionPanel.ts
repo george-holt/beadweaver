@@ -17,6 +17,7 @@ import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
+import { FilesChanged } from '../dispatch/filesChanged';
 import { MainFiles } from '../dispatch/mainFiles';
 import { recordedTarget } from '../dispatch/mainBranch';
 import { ShowSessionResult } from '../dispatch/launcher';
@@ -68,6 +69,8 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   mainFiles?: () => MainFiles | undefined;
   /** The Why section's reads and verbs (bw-uzkw.4); absent, it shows the bead's own fields only. */
   why?: WhyDeps;
+  /** The Files changed section's git read (bw-xjhp.6): runs in the host, touches no branch, index or worktree. Absent, the section says it is not read here. */
+  filesChanged?: (input: { branch?: string; mergedCommit?: string }) => Promise<FilesChanged>;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.svg': 'image', '.mp4': 'video' };
@@ -122,11 +125,15 @@ export class DecisionPanel {
   private shownContent: string | undefined;
   /** What the page last reported it holds (pageState.ts): drives "touched" and is embedded in a redraw as the restore fallback. */
   private pageState: PageState | undefined;
+  /** The Files changed read (bw-xjhp.6): `loading` until the first git read settles; kept across background redraws. */
+  private files: FilesChanged | { kind: 'loading' } | undefined;
+  private filesSeq = 0;
 
   static show(id: string, deps: DecisionPanelDeps, onChange: vscode.Event<void>): DecisionPanel {
     const existing = DecisionPanel.open.get(id);
     if (existing) {
       existing.panel.reveal();
+      existing.readFiles(); // re-shown: the target may have moved since the page was drawn
       return existing;
     }
     return new DecisionPanel(id, deps, onChange);
@@ -157,7 +164,39 @@ export class DecisionPanel {
       this.listener.dispose();
       DecisionPanel.open.delete(id);
     });
-    void this.render();
+    this.files = deps.filesChanged ? { kind: 'loading' } : undefined;
+    void this.render().then(() => this.readFiles());
+  }
+
+  /**
+   * Read the changed files from git without holding up the page (bw-xjhp.6): the page is already shown, `files` stays
+   * what it was (or `loading`) until git answers, and then the page is drawn again as a background change, which keeps
+   * anything the user typed. A newer read supersedes an older one still running.
+   */
+  private readFiles(): void {
+    const read = this.deps.filesChanged;
+    if (!read) {
+      return;
+    }
+    const seq = ++this.filesSeq;
+    void (async () => {
+      let result: FilesChanged;
+      try {
+        const issue = await (this.deps.snapshot ?? this.deps.backend).show(this.id);
+        const branch = issue.metadata?.git_branch;
+        const merged = issue.metadata?.[META_MERGED_COMMIT];
+        result = await read({
+          ...(typeof branch === 'string' && branch !== '' ? { branch } : {}),
+          ...(typeof merged === 'string' && merged !== '' ? { mergedCommit: merged } : {}),
+        });
+      } catch (err) {
+        result = { kind: 'unavailable', reason: err instanceof Error ? err.message : String(err) };
+      }
+      if (seq === this.filesSeq && DecisionPanel.open.get(this.id) === this) {
+        this.files = result;
+        await this.render({ background: true });
+      }
+    })();
   }
 
   /**
@@ -225,7 +264,7 @@ export class DecisionPanel {
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
         const repoRoot = this.deps.repoRoot?.();
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -264,6 +303,7 @@ export class DecisionPanel {
       return;
     }
     if (m && m.type === 'reload') {
+      this.readFiles();
       await this.render();
       return;
     }
