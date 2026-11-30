@@ -43,13 +43,13 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
   test('the launch prompt carries the absolute path of the extension-shipped handoff script', async () => {
     const { launcher, started } = launcherWith(() => SCRIPT);
     await launcher.launch('bw-a');
-    assert.strictEqual(started[0], `claude PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a ${SCRIPT}"`);
+    assert.strictEqual(started[0], `claude PERMS --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a ${SCRIPT}"`);
   });
 
   test('no shipped script known: the prompt is unchanged', async () => {
     const { launcher, started } = launcherWith(undefined);
     await launcher.launch('bw-a');
-    assert.strictEqual(started[0], 'claude PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
+    assert.strictEqual(started[0], 'claude PERMS --name "bead bw-a" --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
   });
 
   test('a sessionCommand override can use {handoff}', async () => {
@@ -225,7 +225,7 @@ suite('a Shared launch runs the plugin command (bw-aqmr)', () => {
       const launcher = new Launcher(backend, terminals, () => 2, problems, () => undefined, workspaces, () => 'sid', () => 'PERMS', undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => name);
       const result = await launcher.launch('bw-a');
       assert.notStrictEqual((result as { refused?: string }).refused, 'command-shadowed');
-      assert.strictEqual(started[0], `claude PERMS --session-id sid "/${name} bw-a"`);
+      assert.strictEqual(started[0], `claude PERMS --name "bead bw-a" --session-id sid "/${name} bw-a"`);
       assert.ok(fs.existsSync(path.join(repo, 'plugin', 'commands', `${name.split(':')[1]}.md`)), 'the command exists in the built plugin under that name');
     } finally {
       fs.rmSync(wt, { recursive: true, force: true });

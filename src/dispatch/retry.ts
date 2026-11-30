@@ -131,6 +131,12 @@ async function restoreAttempt(id: string, plan: RetryPlan, deps: RetryDeps): Pro
 export const MAX_TYPED = 80;
 
 /**
+ * `claude --name` for a bead's session (bw-gfmd): the display name in claude's prompt box, `/resume` picker and terminal
+ * title, matching the VS Code terminal's own name ("bead <id>"). Every launch and resume of the bead passes it.
+ */
+export const sessionNameFlag = (id: string): string => `--name "bead ${id}"`;
+
+/**
  * Type `prompt` into the live session -- kept alive after its handoff (bw-eptd.2) -- when it is short enough to submit;
  * otherwise, or with no live interactive session, resume `session` in a hidden terminal with `prompt` as its argument.
  * The registry's `open` replaces a live terminal, so the session's idle turn ends there and the resume carries on.
@@ -141,7 +147,7 @@ async function deliver(id: string, prompt: string, session: string, cwd: string,
     return 'message';
   }
   // Flags asked for without a session id, like a terminal launch (bw-zfkb.4).
-  deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${session} "${prompt}"`, cwd);
+  deps.openTerminal(id, `claude ${deps.permissionFlags(id)} ${sessionNameFlag(id)} --resume ${session} "${prompt}"`, cwd);
   return 'resume';
 }
 

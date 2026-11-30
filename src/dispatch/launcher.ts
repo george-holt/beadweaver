@@ -48,7 +48,7 @@ import { effectiveBlockers } from './epicSling';
 import { enqueueChanges, notEnqueueable } from './enqueue';
 import { slotsUsed } from './slots';
 import type { EventSink } from './events';
-import { inert, MAX_TYPED, SESSION_ID } from './retry';
+import { inert, MAX_TYPED, SESSION_ID, sessionNameFlag } from './retry';
 import { neverStartedMessage, sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'updateMany' | 'unsetMetadata' | 'setStatus'>;
@@ -372,7 +372,7 @@ export class Launcher {
       if (!this.hasTranscript(found.cwd, found.session)) {
         return refused({ shown: false, reason: 'never-started', message: neverStartedMessage(id) });
       }
-      this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"${said === '' ? '' : ` "${said}"`}`, found.cwd);
+      this.terminals.open(id, `claude ${this.permissionFlags(id)} ${sessionNameFlag(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"${said === '' ? '' : ` "${said}"`}`, found.cwd);
       this.terminals.show(id);
       return { shown: true, resumed: true };
     });
@@ -846,7 +846,7 @@ export class Launcher {
     if (override !== undefined) {
       return override.split('{id}').join(id).split('{session}').join(sessionId).split('{permissions}').join(this.permissionFlags(id)).split('{handoff}').join(this.handoffPath() ?? '');
     }
-    return `claude ${this.permissionFlags(id)} --session-id ${sessionId} "/${this.dispatchCommand()} ${id}${this.handoffArg()}"`;
+    return `claude ${this.permissionFlags(id)} ${sessionNameFlag(id)} --session-id ${sessionId} "/${this.dispatchCommand()} ${id}${this.handoffArg()}"`;
   }
 
   private handoffPath(): string | undefined {
