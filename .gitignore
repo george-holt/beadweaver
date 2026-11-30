@@ -48,6 +48,9 @@ docs/demos/flagship-dale/take-*/
 
 # The explainer film's takes (bw-zdzd.1), the same rule as Dale's
 docs/demos/explainer/take-*/
+docs/demos/cold-open/film-work/
+docs/demos/cold-open/footage/*/vscode-logs/
+docs/demos/cold-open/footage/*/console.log
 # The author's recorded voiceover cut into beats (bw-zdzd.8): rebuilt from Explainer.wav by npm run demo:align-voiceover
 docs/demos/explainer/voiceover/
 

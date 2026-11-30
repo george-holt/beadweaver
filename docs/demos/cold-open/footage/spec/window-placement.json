@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "zoomed": false,
+  "topmost": false,
+  "frameRect": {
+    "left": 9,
+    "right": 3831,
+    "bottom": 1767,
+    "top": 0
+  },
+  "windowRect": {
+    "left": 0,
+    "right": 3840,
+    "bottom": 1776,
+    "top": 0
+  },
+  "clientRect": {
+    "left": 0,
+    "right": 3840,
+    "bottom": 1821,
+    "top": 45
+  },
+  "target": {
+    "x": 0,
+    "y": 0,
+    "width": 3840,
+    "height": 1776
+  }
+}

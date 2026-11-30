@@ -333,8 +333,7 @@ Session in it; pick it; the question opens in the agent's own terminal; the answ
 **Step (on "Beadweaver rebuilds"):** Open the decision screen at its Checks: rebuilt and retested on the latest code, 5 of 5
 **Step (on "evidence for every criterion"):** See each criterion with its evidence: a screenshot and the test run's summary
 **Step (on "tick its own boxes"):** See the evidence was checked, not taken on the agent's word
-**Step (on "Then it tells you"):** Back to the decision screen's top: Customer value
-**Step (on "what the work cost"):** Read the Bill
+**Step (on "Only you know"):** Back to the decision screen's top: Customer value
 **Step (on "judge for yourself"):** See Merge and Reject with reason...
 **Step (on "send it back"):** Point at Reject with reason...
 **Step (on "You're steering"):** Click Merge: queued for merge
@@ -357,9 +356,8 @@ during the timelapse, the **Merge gate** on the decision screen, through "You're
 
 **Screen (5:44–6:10):** the decision screen (`Merge…` opened it on "Beadweaver rebuilds") from its top: Customer value, the
 Bill and Why, then Merge / Reject with
-reason... (Accept and defer appears only for a `[review]` criterion, which piece 1 has none of). Hold on the Bill: a plan
-user's, with **Share of the week** and **Share of the 5-hour window** as percentages ("about 4%", "about 6%", each "based on 5
-beads"), the tokens, and no dollar figure. Click **Merge**; "queued for merge"; the bar moves
+reason... (Accept and defer appears only for a `[review]` criterion, which piece 1 has none of). The Bill is on the screen
+but not called out: the film does not narrate or light the cost (the user found it distracting). Click **Merge**; "queued for merge"; the bar moves
 it to Merged. **built** (`src/views/decisionHtml.ts`, `src/views/decisionPanel.ts`,
 `src/dispatch/mergeQueue.ts`). *Recording note: scripted demo sessions record no cost, so the take seeds it
 (`scripts/demo/explainer/seed.js`: the bead's usage and `billing_mode: plan`) and sets its own plan billing and kept rate
@@ -368,8 +366,7 @@ profile), so the Bill is the same whichever account records it.*
 
 **Narration:**
 
-> Then it tells you what the work cost. (beat) Only you know what it was
-> worth, so you can judge for yourself.
+> Only you know what the work was worth, (beat 0.3) so you can judge for yourself.
 >
 > If you're not happy with the results, send it back with a reason, (beat 0.3) and the agent 
 > tries again with that reason in hand. (beat 0.5) You're not rolling the dice. (beat 0.3) 

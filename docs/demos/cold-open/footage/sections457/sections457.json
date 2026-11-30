@@ -1,0 +1,180 @@
+{
+  "barBefore": "Dispatch state bar: 0 needs the user, 0 working, 0 queued, 0 the user’s, 3 ready, 5 blocked, 0 needs planning",
+  "sidebar": true,
+  "titleBar": true,
+  "epicMenu": [
+    "Beadweaver: Start Epic…",
+    "Beadweaver: Close-out Review…",
+    "Beadweaver: Peek",
+    "Beadweaver: Open Bead",
+    "Beadweaver: Spotlight Epic",
+    "Beadweaver: Spotlight State",
+    "Beadweaver: Copy Bead ID",
+    "Beadweaver: Edit Bead…",
+    "Beadweaver: Close Bead…",
+    "Beadweaver: New Child Bead…",
+    "Beadweaver: Move Epic Up",
+    "Beadweaver: Move Epic Down",
+    "Beadweaver: Delete Bead…"
+  ],
+  "regions": {
+    "menu": {
+      "left": 0.022665015414056484,
+      "top": 0.2967209604579761,
+      "right": 0.9757397268700787,
+      "bottom": 0.7682057030299574
+    },
+    "list": {
+      "left": 0.01176276284618587,
+      "top": 0.19276996223753115,
+      "right": 0.5179902403954232,
+      "bottom": 0.4372502585253259
+    },
+    "buttons": {
+      "left": 0.01176276284618587,
+      "top": 0.6020209773384374,
+      "right": 0.5179902403954232,
+      "bottom": 0.6303277413050137
+    }
+  },
+  "launchGraphBeads": "demo-hello.1,demo-hello.2,demo-hello.3,demo-hello.4,demo-hello.5,demo-hello.6,demo-hello.7,demo-hello.8",
+  "launchGraphScale": 0.6893322475570033,
+  "launchCards": [
+    "demo-hello.3\n·\nRunning\n0m\nSay goodbye\nWorking\nsteps unknown",
+    "demo-hello.1\n·\nRunning\n0m\nParse arguments\nWorking\nsteps unknown",
+    "demo-hello.2\n·\nRunning\n0m\nGreetings by language\nWorking\nsteps unknown"
+  ],
+  "barOnBoard": "Dispatch state bar: 0 needs the user, 3 working, 5 queued, 0 the user’s, 0 ready, 0 blocked, 0 needs planning",
+  "barSlung": "Dispatch state bar: 0 needs the user, 3 working, 5 queued, 0 the user’s, 0 ready, 0 blocked, 0 needs planning",
+  "hiddenSessions": 3,
+  "workingLit": true,
+  "gatesStage": "Ready to merge\n\nThe user reads the evidence and chooses Merge or Reject.\n\nMerge gate\nApproval\nMerge approval\nThe user chooses Merge on a bead in Ready to merge\nApproval\nReview criteria\nThe user judges each [review] criterion before it merges\nJudged 0 times: 0 approved, 0 rejected. Too few judgments At least 3 are needed before a pattern means anything.",
+  "gatesPolicy": "Effective policy\n\nLocked by the team: no layer can go below approval before.\n\nApproval\nUser\napproval before from team Locked\n\nEdit this gate…",
+  "gatesPage": {
+    "contentBeforeMark": true,
+    "topHoldS": 2,
+    "scrollS": 3,
+    "scrolledPx": 1987,
+    "targetY": 1987
+  },
+  "nowDone": "Done (4h)\ndemo-spec\n·\nDone\nWrite docs/spec.md\nnow",
+  "awareWorking": true,
+  "awareDone": true,
+  "awareWaiting": true,
+  "waitingOnYou": "demo-hello.3\n·\nRunning\n1m\nSay goodbye\nWorking\nsteps unknown",
+  "askMenu": [
+    "Beadweaver: Stop",
+    "Beadweaver: View Session Output…",
+    "Beadweaver: Show Session",
+    "Beadweaver: Verify Now",
+    "Beadweaver: Hold",
+    "Beadweaver: Hide Session",
+    "Beadweaver: Peek",
+    "Beadweaver: Open Bead",
+    "Beadweaver: Spotlight Epic",
+    "Beadweaver: Spotlight State",
+    "Beadweaver: Copy Bead ID",
+    "Beadweaver: Copy Session ID",
+    "Beadweaver: Edit Bead…",
+    "Beadweaver: Close Bead…",
+    "Beadweaver: Delete Bead…"
+  ],
+  "sessionQuestion": "  1. Just goodbye\n     farewell(\"Ada\") is always \"Goodbye, Ada!\", as the criteria say.\n  2. Good evening after 6pm\n     Depends on the clock, so its test has to fix the time.\n\n  Type a number (1-2) and press Enter:\n ",
+  "answered": "[scripted session 2026-11-30T02:15:39.230Z] the human answered in the terminal: Just goodbye",
+  "verifyChecks": [
+    "handoff ok",
+    "acceptance ok",
+    "merge ok",
+    "rerun ok",
+    "test-integrity ok"
+  ],
+  "readyToMerge": "demo-hello.1\n·\nReady to merge\n1m\nParse arguments\nhello.py reads --name, --lang and --bye with argparse and prints \"Hello, world!\" with none. Touches hello.py only.\n✓ Verify passed · 1m ago",
+  "mergeMenu": [
+    "Beadweaver: Show Session",
+    "Beadweaver: Verify Now",
+    "Beadweaver: Merge",
+    "Beadweaver: Set Aside…",
+    "Beadweaver: Hold",
+    "Beadweaver: Hide Session",
+    "Beadweaver: Merge…",
+    "Beadweaver: Open Diff…",
+    "Beadweaver: View Verify Log",
+    "Beadweaver: Peek",
+    "Beadweaver: Open Bead",
+    "Beadweaver: Spotlight Epic",
+    "Beadweaver: Spotlight State",
+    "Beadweaver: Copy Bead ID",
+    "Beadweaver: Copy Session ID",
+    "Beadweaver: Edit Bead…",
+    "Beadweaver: Close Bead…",
+    "Beadweaver: Delete Bead…"
+  ],
+  "checksSection": "Verified: handoff, evidence, merge, rerun, integrity (5 of 5)\nCommand\tExit\tPassing\tFailing\tDuration\npython -m pytest -q\t0\t8\t\t0.4s",
+  "checksRow": {
+    "command": "python -m pytest -q",
+    "exit": "0",
+    "passing": 8,
+    "failing": 0,
+    "duration": "0.4s"
+  },
+  "criteriaEvidence": "#1\n`python hello.py` prints \"Hello, world!\"\nmet\n\nRan `python hello.py\nReveal in File Explorer\nCopy full path\n` in a fresh copy: it printed Hello, world! (and greeted Ada, in French, and saw her off).\n\npython hello.py exit 0\n\ndocs/demos/demo-hello.1/hello-run.png\nReveal in File Explorer\nCopy full path\n#2\n`--name`, `--lang` and `--bye` are accepted\nmet\n\npython -m pytest -q: 6 passed in 0.04s; test_args.py\nReveal in File Explorer\nCopy full path\n covers --name, --lang and --bye.\n\n--name exit 0\n\ndocs/demos/demo-hello.1/pytest-run.png\nReveal in File Explorer\nCopy full path",
+  "coldOpenWalk": {
+    "topHoldS": 1,
+    "scrollS": 6.2,
+    "rampS": 1,
+    "endHoldS": 3.5,
+    "toY": 731,
+    "maxY": 1046
+  },
+  "decisionScreen": "demo-hello.1 Parse arguments\n\nReady to mergeP2\n\nWhat the agent reported\nSummary\nBuilt hello.py\nReveal in File Explorer\nCopy full path\n and test_args.py\nReveal in File Explorer\nCopy full path\n for Parse arguments.\nHandoff\nBuilt hello.py\nReveal in File Explorer\nCopy full path\n, which parses --name, --lang and --bye: the greeting runs in English, French or Spanish, and --bye sees the person off. Its six tests are in test_args.py\nReveal in File Explorer\nCopy full path\n; both criteria are checked by running the app and by those tests.\nCustomer value\n\nsomeone at a terminal is greeted, by name and in their language if they give them, and seen off; a first-time user can learn every command from the README.\n\nDemo\n\nEvery demo file is shown under the criterion it evidences.\n\nChecks\n\nVerified: handoff, evidence, merge, rerun, integrity (5 of 5)\n\nCommand\tExit\tPassing\tFailing\tDuration\npython -m pytest -q\t0\t8\t\t0.4s\nBill\nWall-clock\n1m\nRetries\n0\nUser interactions\n0\nShare of the week\nabout 4% (based on 5 beads)\nShare of the 5-hour window\nabout 6% (based on 5 beads)\nTokens\n459,570\nWhy\n\nNo explanation yet.\n\nExplain the cost\n\nNo per-call cost data available.\n\nAcceptance criteria\n#1\n`python hello.py` prints \"Hello, world!\"\nmet\n\nRan `python hello.py\nReveal in File Explorer\nCopy full path\n` in a fresh copy: it printed Hello, world! (and greeted Ada, in French, and saw her off).\n\npython hello.py exit 0\n\ndocs/demos/demo-hello.1/hello-run.png\nReveal in File Explorer\nCopy full path\n\n#2\n`--name`, `--lang` and `--bye` are accepted\nmet\n\npython -m pytest -q: 6 passed in 0.04s; test_args.py\nReveal in File Explorer\nCopy full path\n covers --name, --lang and --bye.\n\n--name exit 0\n\ndocs/demos/demo-hello.1/pytest-run.png\nReveal in File Explorer\nCopy full path\n\nDecide\n\nExperience rating (optional, one click, never blocks Merge):  1  2  3  4  5\n\n \n\nMerge Reject with reason...",
+  "billShare": {
+    "week": "about 4%",
+    "window": "about 6%",
+    "text": "Wall-clock\n1m\nRetries\n0\nUser interactions\n0\nShare of the week\nabout 4% (based on 5 beads)\nShare of the 5-hour window\nabout 6% (based on 5 beads)\nTokens\n459,570"
+  },
+  "decisionButtons": [
+    "Merge",
+    "Reject with reason..."
+  ],
+  "mergePresses": 1,
+  "events": [
+    {
+      "t": 92.3,
+      "kind": "verify-pass",
+      "beadId": "demo-hello.1"
+    }
+  ],
+  "lateCues": [
+    {
+      "mark": "sling",
+      "cue": "updates",
+      "seconds": 4.114
+    },
+    {
+      "mark": "parallel",
+      "cue": "branch",
+      "seconds": 2.64
+    },
+    {
+      "mark": "ask",
+      "cue": "arrives",
+      "seconds": 58.002
+    },
+    {
+      "mark": "ask",
+      "cue": "answer",
+      "seconds": 60.9
+    }
+  ],
+  "clicksFile": "~\\AppData\\Local\\Temp\\claude\\2551610ea15c97e7\\9f0ba49d-3d23-46a8-9997-c73c175f728a\\scratchpad\\take-walk7\\clicks.json",
+  "notices": [
+    "demo-hello: queued 8 of 8 (demo-hello.1, demo-hello.2, demo-hello.3, demo-hello.4, demo-hello.5, demo-hello.6, demo-hello.7, demo-hello.8); each starts as its blockers land and a session slot frees",
+    "demo-hello.3 is waiting on the user",
+    "demo-hello.1: dispatch-needs-merge",
+    "demo-hello.1 Parse arguments: waiting on the user · ready to merge",
+    "demo-hello.1 queued for merge."
+  ],
+  "warnings": [
+    "Before Beadweaver starts its first AI session"
+  ]
+}

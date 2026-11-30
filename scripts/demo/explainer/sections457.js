@@ -124,8 +124,7 @@ const CUES = {
     testing: 'tick its own boxes', // held on them
   },
   decide: {
-    data: 'Then it tells you', // the decision screen from its top: Customer value, Checks
-    cost: 'what the work cost', // the Bill
+    data: 'Only you know', // the decision screen from its top: Customer value, Checks (the Bill is not called out)
     asks: 'judge for yourself', // the three buttons
     back: 'send it back', // Reject with reason...
     steer: "You're steering", // Merge

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "beats": [
+    {
+      "name": "sling",
+      "t": 0.007
+    },
+    {
+      "name": "parallel",
+      "t": 23.778
+    },
+    {
+      "name": "running-hold",
+      "t": 24.868
+    },
+    {
+      "name": "trust",
+      "t": 36.297
+    },
+    {
+      "name": "aware",
+      "t": 47.301
+    },
+    {
+      "name": "ask",
+      "t": 57.822
+    },
+    {
+      "name": "verify",
+      "t": 178.322
+    },
+    {
+      "name": "walk-top",
+      "t": 194.011
+    },
+    {
+      "name": "walk-scroll",
+      "t": 195.013
+    },
+    {
+      "name": "walk-scrolled",
+      "t": 201.239
+    },
+    {
+      "name": "walk-end",
+      "t": 204.759
+    },
+    {
+      "name": "decide",
+      "t": 204.759
+    }
+  ]
+}

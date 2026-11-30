@@ -1,0 +1,8 @@
+{
+  "titleBar": true,
+  "tabs": [
+    "Preview spec.md"
+  ],
+  "problems": true,
+  "hold": 10
+}

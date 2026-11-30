@@ -1,0 +1,4 @@
+{
+  "titleBar": true,
+  "questions": "\n❯ I need to build a hello world app to illustrate the benefits of using Beadweaver. We need to start\n  with \"hello world\", but we also need some additional features so that we can show dependencies and\n  how work is broken down.\n\n● Before I build anything, two questions.\n\n  Platform\n  Command line or web page?\n    ◉ Command line\n    ○ Web page\n\n  Features\n  Which features beyond hello world?  (several allowed)\n    ☑ Greet by name\n    ☑ Choose a language\n    ☑ Say goodbye\n    ☐ Remember returning visitors\n\n● Got it: Command line; Greet by name, Choose a language, Say goodbye.\n "
+}

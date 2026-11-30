@@ -28,7 +28,7 @@
  *   Steering    the README bead Ready to merge on "nobody takes its word"; its verify log on "Beadweaver rebuilds"; its
  *               bead panel's acceptance criteria evidence lit on "evidence for every criterion", its Verify record
  *               (integrity, 5 of 5) on "tick its own boxes". Merge... opens its decision screen: the Customer value lit
- *               on "Then it tells you", the Bill (the shares of the week and of the 5-hour window) on "what the work cost", the buttons on "judge for
+ *               on "Only you know" (the Bill is on the screen but not lit: the cost was dropped from the film), the buttons on "judge for
  *               yourself", Reject with reason... on "send it back"; Merge on "You're steering"; "queued for merge".
  *   close       the Dispatch panel once the merge lands, closed with a merged_commit: the README bead under Active
  *               Beads > Done, the farewell bead Working, .2 Blocked behind it.
@@ -341,8 +341,15 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
       assert.ok(await hasLabel(DEMO, waiting, 'dispatch-queued'), `${waiting} carries dispatch-queued, its blockers still open`);
       assert.notStrictEqual((await show(DEMO, waiting)).status, 'closed', `${waiting} is still open`);
     }
+    // The cold open (bw-ysqd; BW_COLD_OPEN_RUNNING_HOLD=<seconds>, never set for the explainer's own take): the film shows the
+    // graph only while the three pieces are working, unlit, so it is held this long before their cards are lit.
+    const runningHoldS = Number(process.env.BW_COLD_OPEN_RUNNING_HOLD ?? '0');
+    if (runningHoldS > 0) {
+      clicks.mark('running-hold');
+      await sleep(runningHoldS * 1000);
+    }
     await b.cue('branch');
-    evidence.workingLit = await inDispatchPanel<boolean>(`[${[ASK, MERGE, THIRD].map(rootCard).join(', ')}].every((c) => c && ${HIGHLIGHT}(c))`);
+    evidence.workingLit = await inDispatchPanel<boolean>(`[${[ASK, MERGE, THIRD].map(rootCard).join(', ')}].every((c) => c && ${HIGHLIGHT}(c, 'block'))`);
     await b.held(HOLDS.parallel);
     await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);
 
@@ -542,6 +549,55 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await b.cue('testing');
     await b.held(HOLDS.verify);
 
+    // The cold open's walk (bw-ysqd; BW_COLD_OPEN_WALK=1, never set for the explainer's own take): the decision screen from its
+    // top, scrolled slowly and steadily down through what a prospective customer reads: the Customer value (what the bead is
+    // for), the Checks (rebuilt and retested, 5 of 5), the criteria with their evidence. The scroll is driven by the clock (as
+    // the Gates page's is), and its start and end are marks in beats.json for the film to cut on. It ends on the criteria,
+    // where the take was already (the verify beat), so the decide beat below runs as it always does.
+    if (process.env.BW_COLD_OPEN_WALK === '1') {
+      // One slow, steady scroll, nothing lit: the page at its top for `topHoldS`, then `scrollS` down to the criteria's evidence
+      // (a ramp of `rampS` at each end, steady between), then `endHoldS` there.
+      const walk = { topHoldS: 1, scrollS: 6.2, rampS: 1, endHoldS: 3.5 };
+      const walkTarget = (element: string, fromTop: number): Promise<number> =>
+        inWebview<number>(decisionScreen, `(() => { const e = ${element}; return e ? Math.max(0, Math.round(e.getBoundingClientRect().top + document.scrollingElement.scrollTop - document.defaultView.innerHeight * ${fromTop})) : -1; })()`);
+      // The position, 0 to 1, a trapezoid of speed (ramp up, steady, ramp down) has reached a fraction `u` of the way through.
+      const trapezoid = (u: number, r: number): number => (u < r ? (u * u) / (2 * r * (1 - r)) : u > 1 - r ? 1 - ((1 - u) * (1 - u)) / (2 * r * (1 - r)) : (u - r / 2) / (1 - r));
+      const walkScroll = async (target: number, seconds: number, rampS: number): Promise<void> => {
+        const from = await inWebview<number>(decisionScreen, 'Math.round(document.scrollingElement.scrollTop)');
+        const t0 = Date.now();
+        for (;;) {
+          const u = Math.min(1, (Date.now() - t0) / (seconds * 1000));
+          await inWebview<boolean>(decisionScreen, `(() => { document.scrollingElement.scrollTop = ${from + (target - from) * trapezoid(u, rampS / seconds)}; return true; })()`);
+          if (u >= 1) break;
+          await sleep(30);
+        }
+      };
+      // Down to the criteria, with their heading well inside the picture (15% of the page's height from its top, not at its edge,
+      // which the film's crop trims) so that it is plain what the evidence below it is; the heading is lit when the scroll ends.
+      const criteriaY = await walkTarget(heading('Acceptance criteria'), 0.15);
+      const maxY = await inWebview<number>(decisionScreen, 'document.scrollingElement.scrollHeight - document.defaultView.innerHeight');
+      const toY = Math.min(criteriaY, maxY);
+      assert.ok(toY > 500, `the walk has a page to scroll: to ${toY} of ${maxY}`);
+      // The page is put at its top by setting the scroll position, and the walk starts only once it reads 0 (a scrollTo here was
+      // left where it was: the first take of this walk began on the criteria).
+      await inWebview<boolean>(decisionScreen, `(() => { document.scrollingElement.scrollTop = 0; return true; })()`);
+      await until('the decision screen at its top for the walk', async () => (await inWebview<number>(decisionScreen, 'Math.round(document.scrollingElement.scrollTop)')) === 0, 10_000);
+      await sleep(300);
+      clicks.mark('walk-top');
+      await sleep(walk.topHoldS * 1000);
+      clicks.mark('walk-scroll');
+      await walkScroll(toY, walk.scrollS, walk.rampS);
+      clicks.mark('walk-scrolled');
+      assert.ok(
+        await inWebview<boolean>(decisionScreen, `(() => { const e = ${heading('Acceptance criteria')}; return e ? ${HIGHLIGHT}(e, 'text') : false; })()`),
+        'the Acceptance criteria heading to light at the end of the walk',
+      );
+      await sleep(walk.endHoldS * 1000);
+      await inWebview<boolean>(decisionScreen, CLEAR_HIGHLIGHTS);
+      clicks.mark('walk-end');
+      evidence.coldOpenWalk = { ...walk, toY, maxY };
+    }
+
     // --- The decision screen from its top: what was assembled, the Bill, Merge; the bead queued for merge.
     clicks.mark('decide');
     b = beat('decide');
@@ -568,14 +624,10 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     evidence.billShare = { week: weekShare[1], window: windowShare[1], text: billText };
     evidence.decisionButtons = buttons;
     // Each part of the screen lit as the narration names it: what was assembled, the cost, the question, the way back.
-    const light = (element: string): Promise<boolean> => inWebview<boolean>(decisionScreen, `(() => { const e = ${element}; return e ? ${HIGHLIGHT}(e) : false; })()`);
+    // The look is chosen by the element unless named: the Bill is a row of inline items, so it is named a block.
+    const light = (element: string, mode?: string): Promise<boolean> => inWebview<boolean>(decisionScreen, `(() => { const e = ${element}; return e ? ${HIGHLIGHT}(e, ${JSON.stringify(mode ?? null)}) : false; })()`);
     await b.cue('data');
     assert.ok(await light(`[...document.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Customer value')?.nextElementSibling`), 'the Customer value to light');
-    await b.cue('cost');
-    assert.ok(await light(`document.querySelector('.bill')`), 'the Bill to light');
-    await inWebview<boolean>(decisionScreen, `(() => { document.querySelector('.bill').scrollIntoView({ block: 'center' }); return true; })()`);
-    await sleep(400);
-    await screenshot(path.join(OUT, 'decision-bill.png')); // bw-qwwa: the Bill the film shows, kept with the bead
     await b.cue('asks');
     assert.ok(await light(`document.getElementById('btn-merge').parentElement`), 'the decision buttons to light');
     await b.cue('back');

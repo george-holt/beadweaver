@@ -7,6 +7,7 @@
 
 import * as assert from 'assert';
 import * as path from 'path';
+import { EMPHASIS, CLEAR_EMPHASIS } from './emphasis';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { cueAt } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'cues.js')) as {
@@ -60,19 +61,28 @@ export function beatClock(record: boolean): { beat(mark: string): Beat; late: Ar
   return { beat, late };
 }
 
-/** A page or webview expression: clears every highlight HIGHLIGHT drew in that document. Returns true. */
+/** A page or webview expression: clears every highlight HIGHLIGHT (or OUTLINE_HIGHLIGHT) drew in that document. Returns true. */
 export const CLEAR_HIGHLIGHTS = `(() => {
   for (const o of document.querySelectorAll('[data-bw-highlight]')) { o.style.outline = ''; o.style.boxShadow = ''; o.removeAttribute('data-bw-highlight'); }
-  return true;
+  return (${CLEAR_EMPHASIS})(document);
 })()`;
 
 /**
- * A page or webview expression: a function of one element that draws the eye to it -- the last highlight in its
- * document cleared, this one scrolled into view and ringed. The ring is an outline and an inset shadow both: an
- * element inside a clipping box (a state bar's segment, a tree row) loses the outline but keeps the shadow. Returns
- * true. A tree reuses its row elements, so a highlight in the sidebar is cleared (CLEAR_HIGHLIGHTS) once its beat ends.
+ * A page or webview expression: a function of one element (and an optional mode, 'block' | 'text' | 'button') that draws
+ * the eye to it -- the last highlight in its document cleared, this one scrolled into view and lit as emphasis.ts
+ * describes: the rest dimmed and a warm wash for a block, a highlighter swipe for text, a fading ring for a button, chosen
+ * by the element unless the mode says. (It was a 3 px gold outline, OUTLINE_HIGHLIGHT below, until the user found that
+ * read as an ASCII border, bw-ysqd.) Returns true. A tree reuses its row elements, so a highlight in the sidebar is
+ * cleared (CLEAR_HIGHLIGHTS) once its beat ends.
  */
-export const HIGHLIGHT = `((el) => {
+export const HIGHLIGHT = EMPHASIS;
+
+/**
+ * The film's old highlight, kept to show beside the new one (emphasisStyles.demo.ts): a 3 px gold outline. The ring is an
+ * outline and an inset shadow both: an element inside a clipping box (a state bar's segment, a tree row) loses the outline
+ * but keeps the shadow. Not used by any scenario.
+ */
+export const OUTLINE_HIGHLIGHT = `((el) => {
   for (const o of el.ownerDocument.querySelectorAll('[data-bw-highlight]')) { o.style.outline = ''; o.style.boxShadow = ''; o.removeAttribute('data-bw-highlight'); }
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.style.outline = '3px solid #e5c07b';

@@ -1,0 +1,263 @@
+'use strict';
+
+/*
+ * The cold-open film's plan (bw-ysqd): 22 seconds of product footage on one left-to-right camera move, cut from the
+ * explainer's recorded takes and voiced by the narration clip in docs/demos/cold-open/narration/. Pure: this module
+ * turns the clip's word timings into shots, clips, dissolves and the camera's path; build.js runs ffmpeg on the result.
+ *
+ * The move (docs/demos/cold-open/README.md "The camera"). One velocity profile for the whole film, `panD(T)` the source
+ * pixels the camera has travelled by film time T: it eases in once (EASE_IN), then travels at SPEED, then eases out once
+ * (EASE_OUT) to rest before Merge is pressed. Every clip is a crop of its recording whose left edge is `x0 + panD(T) -
+ * panD(clip start)`, so a clip keeps moving at that speed whatever else is happening around it, and in a dissolve both the
+ * outgoing and the incoming clip are moving at it. (The explainer's own crossfade freezes the outgoing frame, which would
+ * stop the pan at every dissolve: assemble.js "lends its last frame".)
+ */
+
+const FPS = 60;
+/** The pan is cropped from the recording scaled up this much, so it moves by fractions of a source pixel. */
+const SUPERSAMPLE = 2;
+const OUTPUT = { width: 1920, height: 1080 };
+const SOURCE = { width: 3840, height: 1776 };
+/** The crop is 1/ZOOM of the recording's width, 16:9. The bead asks for 1.3 to 1.4x. */
+const ZOOM = 1.4;
+const CROP = { width: Math.round(SOURCE.width / ZOOM), height: Math.round((SOURCE.width / ZOOM) * 9 / 16) };
+/** Camera speed, as a share of the film frame's width per second (the bead: about 3 to 4%). */
+const SPEED_PERCENT = 3.2;
+/** Source pixels per second. */
+const SPEED = (SPEED_PERCENT / 100) * CROP.width;
+const EASE_IN = 0.6;
+const EASE_OUT = 0.8;
+/** Every dissolve is this many frames: a third of a second (the bead: 8 to 12 frames at 30 fps). */
+const DISSOLVE_FRAMES = 20;
+const DISSOLVE = DISSOLVE_FRAMES / FPS;
+/** Seconds of silence before the narration begins: the spec is on screen for a moment first. */
+const LEAD_IN = 1;
+const TOTAL = 23;
+const FADE_OUT = 1;
+/** Dark the page shows left of the window's edge: the padding that lets the camera arrive at Merge at rest. */
+const PAD_COLOR = '0x101114';
+const PAD_LEFT = 360;
+
+/** The film's own recordings' places: docs/demos/cold-open/footage/<name>. sections457 is the explainer's take 4, 5, 7, filmed for this film. */
+const SECTIONS457 = 'sections457';
+
+/**
+ * The Dependencies graph with the pieces running, in sections457's take (explainerSections457.demo.ts; the take is run with
+ * BW_COLD_OPEN_RUNNING_HOLD=<seconds>, which holds the graph that long before the take lights its cards): `RUNNING_AT` is the
+ * second of the recording the clip opens at, after the tab has settled to fit. The Ready graph is not shown: the graph is only
+ * on screen while the beads are working.
+ */
+const RUNNING_AT = 23.75;
+/** Of that recording the clip uses this many seconds and holds its last frame for the rest: the take lights the cards just after. */
+const RUNNING_SRC_SECONDS = 5.6;
+/** The second of that recording the take starts lighting the graph's cards (after BW_COLD_OPEN_RUNNING_HOLD): the clip ends before it. */
+const RUNNING_UNLIT_UNTIL = 29.67;
+
+/**
+ * The decision-page walk of sections457's take (explainerSections457.demo.ts, BW_COLD_OPEN_WALK=1): the page at its top for
+ * `topHoldS`, then one slow scroll of `scrollS` seconds (a `rampS` ramp at each end, steady between) down through the Customer
+ * value and the Checks to the Acceptance criteria, whose heading is then lit while `endHoldS` runs. `WALK_TOP_AT` is the second of the
+ * recording the walk starts at (beats.json "walk-top").
+ */
+const WALK = { topHoldS: 1, scrollS: 6.2, rampS: 1, endHoldS: 3.5 };
+const WALK_TOP_AT = 194.011;
+/** The clip opens this far into the top hold, so the scroll starts just after the dip into the walk has cleared. */
+const WALK_LEAD = 0.45;
+
+/** Merge was pressed at this second of sections457's recording (clicks.json, "Merge"). */
+const MERGE_AT_RECORDING = 217.445;
+
+const round3 = (n) => Math.round(n * 1000) / 1000;
+const onFrame = (t) => Math.round(t * FPS) / FPS;
+
+/** The first word of `words` (a words.json: [{w, s, e}]) that matches `re`, at or after word index `from`. */
+function wordIndex(words, re, from = 0) {
+  const i = words.findIndex((w, k) => k >= from && re.test(w.w));
+  if (i < 0) throw new Error(`the narration has no word matching ${re}`);
+  return i;
+}
+
+/**
+ * The film times the narration gives the cuts. `words`: the clip's word timings (seconds into the clip). Each boundary
+ * is a phrase's first word, a little early so the shot is up before the words reach it.
+ */
+function cues(words, { leadIn = LEAD_IN } = {}) {
+  const at = (re, from) => words[wordIndex(words, re, from)];
+  const spec = at(/^spec/);
+  const agent = at(/^agent$/);
+  const pieces = at(/^broke$/);
+  const three = at(/^three$/);
+  const some = at(/^some$/);
+  const review = at(/^review$/);
+  const merge = at(/^merge/);
+  const tagline = at(/^Every$/);
+  const lastLine = at(/^You$/, wordIndex(words, /^code\.$/));
+  const L = leadIn;
+  return {
+    spec: round3(L + spec.s - 0.34),
+    questions: round3(L + agent.s),
+    pieces: round3(L + pieces.s),
+    running: round3(L + three.s),
+    board: round3(L + some.s),
+    review: round3(L + review.s),
+    tagline: round3(L + tagline.s),
+    lastLine: round3(L + lastLine.s),
+    narrationEnd: round3(L + words.at(-1).e),
+    // Merge lands in the middle of the pause after "and merge".
+    merge: round3(L + (merge.e + tagline.s) / 2),
+    pause: [round3(L + merge.e), round3(L + tagline.s)],
+  };
+}
+
+/** The boundaries between the film's clips, in film time: where each dissolve (or, at `running`, the cut) is centred. */
+function boundaries(c) {
+  // On the frame grid, so every clip is a whole number of frames and a dissolve starts and ends on one.
+  return {
+    spec2q: onFrame(c.questions - 0.3), // the spec -> the agent's questions
+    q2graph: onFrame(c.pieces - 0.3), // the questions -> the pieces (the Dependencies graph, the beads running)
+    board2decision: onFrame(c.review + 0.1), // the running graph -> the decision screen, once "review" is said
+    decision2whole: onFrame(c.tagline - 0.1), // the decision screen -> the whole decision page (purpose and proof), held to the end
+  };
+}
+
+/** Where the camera comes to rest: just before Merge is pressed, and in the pause after "and merge". */
+function restAt(c) {
+  return onFrame(c.merge - 0.45);
+}
+
+/**
+ * The camera's moves: `[[start, end], ...]` in film seconds. Each move eases in (EASE_IN) from rest, travels at SPEED, and
+ * eases out (EASE_OUT) to rest at `end`; between moves the camera is still. A bare number is the one move `[0, number]`.
+ */
+const asMoves = (moves) => (typeof moves === 'number' ? [[0, moves]] : moves);
+
+/** The source pixels one move has travelled by film time `T`. */
+function moveD(T, start, end) {
+  const g = Math.min(Math.max(T - start, 0), end - start);
+  const tIn = Math.max(0, Math.min(EASE_IN, EASE_IN - g));
+  const tOut = Math.max(0, Math.min(EASE_OUT, g - (end - start - EASE_OUT)));
+  return SPEED * ((g - EASE_IN / 2) + (tIn * tIn) / (2 * EASE_IN) - (tOut * tOut) / (2 * EASE_OUT));
+}
+
+/** The source pixels the camera has travelled by film time `T`. */
+function panD(T, moves) {
+  return asMoves(moves).reduce((sum, [s, e]) => sum + moveD(T, s, e), 0);
+}
+
+/** The camera's speed (source px/s) at film time `T`. */
+function panSpeed(T, moves) {
+  let v = 0;
+  for (const [s, e] of asMoves(moves)) {
+    if (T < s || T >= e) continue;
+    if (T - s < EASE_IN) v += SPEED * ((T - s) / EASE_IN);
+    else if (T > e - EASE_OUT) v += SPEED * ((e - T) / EASE_OUT);
+    else v += SPEED;
+  }
+  return v;
+}
+
+/** `panD` as an ffmpeg expression in the clip's frame number `n`, where the clip's first frame is film time `from`. */
+function panExpr(from, moves) {
+  const terms = asMoves(moves).map(([s, e]) => {
+    const g = `clip(${from}+n/${FPS}-${s},0,${e - s})`;
+    const tIn = `clip(${EASE_IN}-${g},0,${EASE_IN})`;
+    const tOut = `clip(${g}-${e - s - EASE_OUT},0,${EASE_OUT})`;
+    return `((${g}-${EASE_IN / 2})+${tIn}*${tIn}/${2 * EASE_IN}-${tOut}*${tOut}/${2 * EASE_OUT})`;
+  });
+  return `(${round3(SPEED)})*(${terms.join('+')})`;
+}
+
+/**
+ * The film's clips. Each `{ id, shot, take, recFrom, from, to, x0, y, pad?, pointer?, hold?, whole? }`: `from`/`to` film
+ * seconds (a dissolve's two clips overlap by DISSOLVE), `recFrom` the second of its recording the clip opens at, `x0` the
+ * crop's left edge in the recording at the clip's first frame (before the camera has moved), `y` its top.
+ */
+function clips(c, { rest = restAt(c) } = {}) {
+  const b = boundaries(c);
+  const h = DISSOLVE / 2;
+  const f = onFrame;
+  // The camera makes one move: eases in once, travels at one speed through every shot, and eases out to rest just before Merge.
+  // (`moves` is a list so that a stop can be made; there is none now.)
+  const moves = [[0, rest]];
+  // The recording's second for a clip showing the decision screen = film second + this, so Merge lands at `c.merge` in the film.
+  const delta = MERGE_AT_RECORDING - c.merge;
+  // The camera arrives at Merge at rest, its left edge 85 px outside the button (x 45): left of the recording, on the padding.
+  const xRest = -40;
+  const x5 = (from) => round3(xRest - (panD(rest, moves) - panD(from, moves)));
+  // `own` clips are the film's own recordings (docs/demos/cold-open/footage/<take>, record.js); the rest are the explainer's.
+  // Left-aligned pages open on `pad`ding left of the window, so the camera moving right never crops the text's left edge.
+  const spec = { id: 'spec', shot: 1, own: true, take: 'spec', recFrom: 0.8, from: 0, to: f(b.spec2q + h), x0: -300, y: 100, pad: true };
+  // The questions: the platform answered and the features question already up (it appears at 13.95 s of the take; opening
+  // after that avoids a pop-in beside the dissolve), its three boxes ticked at 15.8, 16.55 and 17.3 s (film 4.2, 4.95 and 5.7 s,
+  // "then filled the gaps"). The take scrolls at about 18 s, so only its first 3.25 s are used and the last frame is held
+  // through the dip into the graph: nothing changes on screen around the transition.
+  const questions = { id: 'questions', shot: 2, own: true, take: 'questions', recFrom: 14.5, srcSeconds: 3.25, from: f(b.spec2q - h), to: f(b.q2graph + h), x0: -300, y: 100, pad: true };
+  // The Dependencies graph with the three pieces running, their bars moving, up from "broke it down into pieces" through "some
+  // finished work to review" (about 5.8 s, to the dip into the decision screen): the only graph shot, since the graph is
+  // shown only while the beads are working. The take's Dependencies tab settles to fit before RUNNING_AT (Beadweaver's own
+  // zoom-to-fit) and the take lights its cards a long way after the clip's end. The camera pans right across it, from the
+  // three running cards at the left to the ones waiting on them.
+  const running = { id: 'running', shot: 3, own: true, take: SECTIONS457, recFrom: RUNNING_AT, srcSeconds: RUNNING_SRC_SECONDS, from: f(b.q2graph - h), to: f(b.board2decision + h), x0: -250, y: 41, pad: true };
+  // The decision screen: its lower half (the evidence, then Merge), the pointer gliding on to Merge and pressing it.
+  const merge = { id: 'merge', shot: 4, own: true, take: SECTIONS457, recFrom: round3(f(b.board2decision - h) + delta), from: f(b.board2decision - h), to: f(b.decision2whole + h), x0: x5(f(b.board2decision - h)), y: 233, pad: true, pointer: 'merge' };
+  // The walk down the decision page (the take's BW_COLD_OPEN_WALK pass), the camera still where Merge left it and the page
+  // scrolling slowly and steadily under it, top to bottom, through the Customer value ("Every change comes with a purpose"),
+  // the Checks, 5 of 5, and their run ("proof that it works", "You've stopped reading the code") to the criteria and their
+  // evidence ("You don't have to stop understanding the project"). The clip opens WALK_LEAD s into the top hold, so the scroll
+  // (WALK) begins after the dip into it has cleared and ends with the end hold in front of the fade out.
+  const walk = { id: 'walk', shot: 5, own: true, take: SECTIONS457, recFrom: round3(WALK_TOP_AT + WALK_LEAD), from: f(b.decision2whole - h), to: TOTAL, x0: x5(TOTAL), y: 40, pad: true };
+  return { clips: [spec, questions, running, merge, walk], boundaries: b, rest, moves, delta };
+}
+
+/** The dissolves, in film time: `{ at, from, to }` the centre and the two clip ids. Every one is DISSOLVE_FRAMES frames. */
+function dissolves(plan) {
+  const b = plan.boundaries;
+  return [
+    { at: b.spec2q, from: 'spec', to: 'questions' },
+    // A dip through the dark: the terminal's text and the graph's cards, crossfaded, are two busy layouts on top of each other.
+    { at: b.q2graph, from: 'questions', to: 'running', dip: true },
+    // Another dip: the graph's cards and the decision page's text are two busy layouts too.
+    { at: b.board2decision, from: 'running', to: 'merge', dip: true },
+    // And another: the same page at another scroll, its text over itself.
+    { at: b.decision2whole, from: 'merge', to: 'walk', dip: true },
+  ].map((d) => ({ ...d, frames: DISSOLVE_FRAMES, start: round3(d.at - DISSOLVE / 2), end: round3(d.at + DISSOLVE / 2) }));
+}
+
+/** A clip's crop (padded coordinates) at its frame `n`, as the film shows it: `{ x, y, width, height }` in source pixels. */
+function cropAt(clip, n, moves) {
+  const T = clip.from + n / FPS;
+  const pad = clip.pad ? PAD_LEFT : 0;
+  const max = SOURCE.width + pad - CROP.width;
+  const x = Math.max(0, Math.min(max, pad + clip.x0 + panD(T, moves) - panD(clip.from, moves)));
+  return { x: round3(x), y: clip.y, width: CROP.width, height: CROP.height };
+}
+
+/** The one filter chain for `clip` (an input's video, named by the caller) -> a 1920x1080 stream at FPS. */
+function clipFilter(clip, moves, { inLabel, overlayLabel, outLabel }) {
+  const dur = round3(clip.to - clip.from);
+  // A clip with `srcSeconds` uses only that much of its recording: the last frame is held (tpad) for the rest of the clip,
+  // so content that changes later in the recording (a scroll, a new line) is never shown.
+  const hold = clip.srcSeconds && !clip.whole ? `,tpad=stop_mode=clone:stop_duration=${dur}` : '';
+  const start = `[${inLabel}]setpts=PTS-STARTPTS,fps=${FPS}${hold}`;
+  if (clip.whole) {
+    // The whole window, held still: the last frame carries on once the recording ends.
+    return `${start},tpad=stop_mode=clone:stop_duration=${dur},trim=duration=${dur},scale=${OUTPUT.width}:-2:flags=lanczos,pad=${OUTPUT.width}:${OUTPUT.height}:0:(oh-ih)/2:color=${PAD_COLOR},setsar=1,format=yuv420p[${outLabel}]`;
+  }
+  // The pointer is drawn into the recording before the crop, so it zooms with the interface.
+  const head = overlayLabel ? `${start}[base];[${overlayLabel}]setpts=PTS-STARTPTS[ptr];[base][ptr]overlay=0:0:format=auto:eof_action=pass` : start;
+  const pad = clip.pad ? `,pad=${SOURCE.width + PAD_LEFT}:${SOURCE.height}:${PAD_LEFT}:0:color=${PAD_COLOR}` : '';
+  const offset = clip.pad ? PAD_LEFT : 0;
+  const max = SOURCE.width + offset - CROP.width;
+  const x = `max(0,min(${max},${offset}+${round3(clip.x0)}+${panExpr(clip.from, moves)}-(${round3(panD(clip.from, moves))})))`;
+  // The crop moves in whole pixels, so it is cut from the recording scaled up SUPERSAMPLE times: the pan then steps in
+  // 1/SUPERSAMPLE source pixel and reads as smooth (a 3 s test pan, 2x at 60 fps, against 1x at 30 fps).
+  const k = SUPERSAMPLE;
+  const up = `,scale=${(SOURCE.width + offset) * k}:${SOURCE.height * k}:flags=lanczos`;
+  return `${head}${pad}${up},crop=w=${CROP.width * k}:h=${CROP.height * k}:x='${k}*(${x})':y=${clip.y * k}:exact=1,scale=${OUTPUT.width}:${OUTPUT.height}:flags=lanczos,setsar=1,trim=duration=${dur},format=yuv420p[${outLabel}]`;
+}
+
+module.exports = {
+  FPS, SUPERSAMPLE, OUTPUT, SOURCE, CROP, ZOOM, SPEED, SPEED_PERCENT, EASE_IN, EASE_OUT, DISSOLVE, DISSOLVE_FRAMES, LEAD_IN, TOTAL, FADE_OUT,
+  PAD_COLOR, PAD_LEFT, SECTIONS457, RUNNING_AT, RUNNING_UNLIT_UNTIL, MERGE_AT_RECORDING, WALK, WALK_TOP_AT, WALK_LEAD,
+  cues, boundaries, restAt, asMoves, moveD, panD, panSpeed, panExpr, clips, dissolves, cropAt, clipFilter,
+};

@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "width": 3840,
+  "height": 1776,
+  "clicks": [
+    {
+      "t": 1.2,
+      "rect": {
+        "x": 3093,
+        "y": 536,
+        "width": 28,
+        "height": 28
+      },
+      "label": "Point at the epic menu",
+      "hover": true
+    },
+    {
+      "t": 2.221,
+      "rect": {
+        "x": 3093,
+        "y": 536,
+        "width": 28,
+        "height": 28
+      },
+      "label": "Open the epic menu"
+    },
+    {
+      "t": 4.059,
+      "rect": {
+        "x": 3117,
+        "y": 564,
+        "width": 622,
+        "height": 52
+      },
+      "label": "Start Epic…"
+    },
+    {
+      "t": 17.725,
+      "rect": {
+        "x": 45,
+        "y": 1069,
+        "width": 153,
+        "height": 50
+      },
+      "label": "Confirm"
+    },
+    {
+      "t": 22.77,
+      "rect": {
+        "x": 1289,
+        "y": 17,
+        "width": 1266,
+        "height": 54
+      },
+      "label": "Type >Beadweaver: Open Dispatch",
+      "typed": ">Beadweaver: Open Dispatch"
+    },
+    {
+      "t": 23.728,
+      "rect": {
+        "x": 1287,
+        "y": 86,
+        "width": 1270,
+        "height": 48
+      },
+      "label": "Beadweaver: Open Dispatch"
+    },
+    {
+      "t": 23.746,
+      "rect": {
+        "x": 308,
+        "y": 280,
+        "width": 235,
+        "height": 60
+      },
+      "label": "Dependencies tab"
+    },
+    {
+      "t": 34.793,
+      "rect": {
+        "x": 1289,
+        "y": 17,
+        "width": 1266,
+        "height": 54
+      },
+      "label": "Type >Beadweaver: Show Gates",
+      "typed": ">Beadweaver: Show Gates"
+    },
+    {
+      "t": 35.753,
+      "rect": {
+        "x": 1287,
+        "y": 86,
+        "width": 1270,
+        "height": 48
+      },
+      "label": "Beadweaver: Show Gates"
+    },
+    {
+      "t": 45.823,
+      "rect": {
+        "x": 1289,
+        "y": 17,
+        "width": 1266,
+        "height": 54
+      },
+      "label": "Type >Beadweaver: Open Dispatch",
+      "typed": ">Beadweaver: Open Dispatch"
+    },
+    {
+      "t": 46.776,
+      "rect": {
+        "x": 1287,
+        "y": 86,
+        "width": 1270,
+        "height": 48
+      },
+      "label": "Beadweaver: Open Dispatch"
+    },
+    {
+      "t": 117.586,
+      "rect": {
+        "x": 69,
+        "y": 770,
+        "width": 1184,
+        "height": 285
+      },
+      "label": "Right-click demo-hello.3"
+    },
+    {
+      "t": 121.028,
+      "rect": {
+        "x": 670,
+        "y": 740,
+        "width": 663,
+        "height": 52
+      },
+      "label": "Show Session demo-hello.3"
+    },
+    {
+      "t": 121.823,
+      "rect": {
+        "x": 54,
+        "y": 1441,
+        "width": 3741,
+        "height": 259
+      },
+      "label": "Type Just goodbye",
+      "typed": "Just goodbye"
+    },
+    {
+      "t": 178.312,
+      "rect": {
+        "x": 9,
+        "y": 1353,
+        "width": 3823,
+        "height": 414
+      },
+      "label": "Close the panel"
+    },
+    {
+      "t": 184.718,
+      "rect": {
+        "x": 69,
+        "y": 481,
+        "width": 1184,
+        "height": 285
+      },
+      "label": "Right-click demo-hello.1"
+    },
+    {
+      "t": 186.402,
+      "rect": {
+        "x": 670,
+        "y": 948,
+        "width": 586,
+        "height": 52
+      },
+      "label": "Merge… demo-hello.1"
+    },
+    {
+      "t": 217.445,
+      "rect": {
+        "x": 50,
+        "y": 1623,
+        "width": 145,
+        "height": 58
+      },
+      "label": "Merge"
+    }
+  ],
+  "paints": [
+    {
+      "label": "Dispatch panel back from Gates",
+      "t": 46.782
+    },
+    {
+      "label": "Decision screen: Merge pressed",
+      "t": 217.436
+    }
+  ]
+}
