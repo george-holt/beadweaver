@@ -15,6 +15,8 @@ export interface PageState {
   /** Indexes of the open `<details>`, in document order. */
   open: number[];
   scroll: number;
+  /** Ids of the fields the page revealed (`data-reveal`, hidden until asked for), so a redraw shows them again even while empty. */
+  shown?: string[];
   /** The focused element by id and its selection, so a half-typed search keeps its caret; absent when nothing with an id has focus. */
   focus?: { id: string; start: number; end: number };
 }
@@ -39,6 +41,10 @@ export function parsePageState(raw: unknown): PageState | undefined {
     open: r.open.filter((n): n is number => Number.isInteger(n)),
     scroll: typeof r.scroll === 'number' && Number.isFinite(r.scroll) ? r.scroll : 0,
   };
+  const shown = (raw as { shown?: unknown }).shown;
+  if (Array.isArray(shown)) {
+    state.shown = shown.filter((s): s is string => typeof s === 'string');
+  }
   const f = (raw as { focus?: { id?: unknown; start?: unknown; end?: unknown } | null }).focus;
   if (f && typeof f === 'object' && typeof f.id === 'string' && Number.isInteger(f.start) && Number.isInteger(f.end)) {
     state.focus = { id: f.id, start: f.start as number, end: f.end as number };
@@ -85,6 +91,7 @@ export function pageStateScript(opts: { inputs: boolean } = { inputs: true }): s
       checked: boxEls().filter((el) => el.checked).map(keyOf),
       open: Array.from(document.querySelectorAll('details')).flatMap((d, i) => (d.open ? [i] : [])),
       scroll: window.scrollY,
+      shown: Array.from(document.querySelectorAll('[data-reveal]')).filter((el) => !el.hidden).map((el) => el.id),
     };
     if (a && a.id && typeof a.selectionStart === 'number') { s.focus = { id: a.id, start: a.selectionStart, end: a.selectionEnd }; }
     return s;
@@ -96,6 +103,7 @@ export function pageStateScript(opts: { inputs: boolean } = { inputs: true }): s
   if (s) {
     fieldEls().forEach((el) => { if (typeof s.fields[el.id] === 'string') { el.value = s.fields[el.id]; } });
     boxEls().forEach((el) => { el.checked = s.checked.includes(keyOf(el)); });
+    Array.from(document.querySelectorAll('[data-reveal]')).forEach((el) => { if ((s.shown || []).includes(el.id) || el.value) { el.hidden = false; } });
     Array.from(document.querySelectorAll('details')).forEach((d, i) => {
       if (s.open.includes(i) && !d.open) { d.setAttribute('data-restored', '1'); d.open = true; }
     });

@@ -200,6 +200,8 @@ suite('your place survives a refresh demo (bw-mysd.7)', function () {
     await bd('update', DECIDE, '--add-label', 'dispatch-needs-merge');
     await vscode.commands.executeCommand('beadweaver.mergeReviewBead', DECIDE);
     await until('the decision screen', async () => (await inDecision<boolean>('true')) === true, 90_000);
+    // bw-xjhp.2: both fields start hidden; show them the way the page does (a rating, then Reject's first click) before typing.
+    await inDecision<boolean>(`(() => { document.getElementById('dx-note').hidden = false; document.getElementById('reason').hidden = false; return true; })()`);
     await typeInto('dx-note', NOTE);
     await typeInto('reason', REASON);
     await sleep(500); // the page reports its state to the panel

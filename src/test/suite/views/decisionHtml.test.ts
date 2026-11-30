@@ -3,7 +3,7 @@ import { Issue } from '../../../backend/types';
 import type { CapacityCost } from '../../../dispatch/capacityCost';
 import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import type { ChangedFile, FilesChanged } from '../../../dispatch/filesChanged';
-import { DecisionData, DecisionPanelState, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
+import { DecisionData, DecisionPanelState, decisionScript, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
 import { EXPLANATION } from './costExplanationFixture';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -731,5 +731,92 @@ suite('decision screen Checks: a run under a second shows tenths (bw-ntmj)', () 
     const checks = [{ name: 'rerun', ok: true, detail: '', runs: [{ command: 'python -m pytest -q', exitCode: 0, passing: 8, failing: 0, durationMs: 250 }] }];
     const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-d', { acceptanceCriteria: '1. works', metadata: { verify: JSON.stringify({ checks }) } }), demoMedia: [] }, undefined);
     assert.match(html, /<td><code>python -m pytest -q<\/code><\/td><td>0<\/td><td>8<\/td><td>0<\/td><td>0\.3s<\/td>/);
+  });
+});
+
+/** A stub page: elements by id (and the selectors the decision script uses), enough to click and change. */
+interface StubEl { id: string; hidden: boolean; value: string; listeners: Record<string, Array<() => void>>; focused: boolean; textContent: string; checked?: boolean; }
+function stubPage(html: string, ids: string[], withRadios = false) {
+  const { runInNewContext } = require('vm') as typeof import('vm');
+  const els: Record<string, StubEl> = {};
+  for (const id of ids) {
+    const tag = new RegExp(`<[a-z]+ [^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? '';
+    els[id] = { id, hidden: /\bhidden\b/.test(tag), value: '', listeners: {}, focused: false, textContent: '' };
+  }
+  const radios: StubEl[] = withRadios ? [1, 2, 3].map((n) => ({ id: '', hidden: false, value: String(n), listeners: {}, focused: false, textContent: '' })) : [];
+  const wire = (el: StubEl) => Object.assign(el, { addEventListener: (t: string, f: () => void) => { (el.listeners[t] ??= []).push(f); }, focus: () => { el.focused = true; } });
+  Object.values(els).concat(radios).forEach(wire);
+  const sent: Array<Record<string, unknown>> = [];
+  const document = {
+    getElementById: (id: string) => els[id] ?? null,
+    querySelectorAll: (sel: string) => (sel === 'input[name="dx-rating"]' ? radios : []),
+    querySelector: () => null,
+  };
+  const script = decisionScript('ready');
+  runInNewContext(script, { document, vscode: { postMessage: (m: Record<string, unknown>) => sent.push(JSON.parse(JSON.stringify(m))) }, Array, Number });
+  const fire = (el: StubEl, type: string) => (el.listeners[type] ?? []).forEach((f) => f());
+  return { els, radios, sent, fire };
+}
+
+suite('reason field (bw-xjhp.2): hidden until Reject with reason or Accept and defer is chosen', () => {
+  const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-r', { acceptanceCriteria: '1. [review] looks right' }), demoMedia: [] }, undefined, 'n0nce');
+
+  test('the Reason textarea is hidden when the page opens, and the verb is not sent by the first click', () => {
+    for (const verb of ['btn-reject', 'btn-defer']) {
+      const p = stubPage(html, ['reason', 'dx-note', 'hint', 'btn-reject', 'btn-defer', 'btn-merge']);
+      assert.strictEqual(p.els.reason.hidden, true, 'hidden at first');
+      p.fire(p.els[verb], 'click');
+      assert.strictEqual(p.els.reason.hidden, false, `${verb} reveals it`);
+      assert.strictEqual(p.els.reason.focused, true, `${verb} focuses it`);
+      assert.deepStrictEqual(p.sent, [], 'nothing sent without a reason');
+    }
+  });
+
+  test('an empty reason is still refused on a later click, and the verb is sent once a reason is typed', () => {
+    const p = stubPage(html, ['reason', 'dx-note', 'hint', 'btn-reject', 'btn-defer', 'btn-merge']);
+    p.fire(p.els['btn-reject'], 'click');
+    p.fire(p.els['btn-reject'], 'click');
+    assert.deepStrictEqual(p.sent, [], 'still refused');
+    assert.match(p.els.hint.textContent, /reason is required/i);
+    p.els.reason.value = 'wrong approach';
+    p.fire(p.els['btn-reject'], 'click');
+    assert.deepStrictEqual(p.sent, [{ type: 'reject', reason: 'wrong approach' }]);
+    p.fire(p.els['btn-defer'], 'click');
+    assert.deepStrictEqual(p.sent[1], { type: 'acceptAndDefer', deferred: [], reason: 'wrong approach' });
+  });
+
+  test('a redraw keeps a revealed Reason field and its text (pageState)', () => {
+    const { pageStateScript, parsePageState } = require('../../../views/pageState') as typeof import('../../../views/pageState');
+    const { runInNewContext } = require('vm') as typeof import('vm');
+    const reason = { id: 'reason', hidden: true, value: '', checked: false };
+    const note = { id: 'dx-note', hidden: true, value: '', checked: false };
+    const document = {
+      querySelectorAll: (sel: string) => (sel === '[data-reveal]' ? [reason, note] : sel.startsWith('textarea') ? [reason, note] : []),
+      getElementById: () => null, addEventListener() {}, activeElement: null,
+    };
+    let held: unknown = { fields: { reason: '', 'dx-note': '' }, checked: [], open: [], scroll: 0, shown: ['reason'] };
+    const vscode = { getState: () => held, setState: (s: unknown) => { held = s; }, postMessage() {} };
+    runInNewContext(pageStateScript(), { document, window: { scrollY: 0, scrollTo() {}, addEventListener() {} }, vscode, setTimeout, clearTimeout, Array });
+    assert.strictEqual(reason.hidden, false, 'revealed while empty');
+    assert.strictEqual(note.hidden, true, 'the note stays hidden');
+    assert.deepStrictEqual((held as { shown: string[] }).shown, ['reason'], 'and is saved again');
+    assert.deepStrictEqual(parsePageState(held)?.shown, ['reason'], 'the panel keeps it');
+  });
+});
+
+suite('merge note (bw-xjhp.2): hidden until an experience rating is picked', () => {
+  const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-n', { acceptanceCriteria: '1. works' }), demoMedia: [] }, undefined, 'n0nce');
+
+  test('the note is hidden at first and appears when a rating is picked', () => {
+    const p = stubPage(html, ['reason', 'dx-note', 'hint', 'btn-reject', 'btn-merge'], true);
+    assert.strictEqual(p.els['dx-note'].hidden, true);
+    p.fire(p.radios[3 - 1], 'change');
+    assert.strictEqual(p.els['dx-note'].hidden, false);
+  });
+
+  test('Merge works with neither a rating nor a note', () => {
+    const p = stubPage(html, ['reason', 'dx-note', 'hint', 'btn-reject', 'btn-merge'], true);
+    p.fire(p.els['btn-merge'], 'click');
+    assert.deepStrictEqual(p.sent, [{ type: 'merge', note: '' }]);
   });
 });

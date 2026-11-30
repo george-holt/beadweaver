@@ -1528,6 +1528,12 @@ reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed be
 *Set aside…*, never *Merge* (bw-eptd.7 removed *Retry* and *Send back…*: the failure goes into the bead's own session). A Ready-to-merge bead's *Merge* also carries an optional experience rating (bw-gmcr): five radio
 buttons (one click, never a dropdown) plus a note field, both optional and never a reason to block *Merge*; `DecisionPanel`
 passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `rating`/`note` opts.
+**Fields appear only when needed** (bw-xjhp.2): the **Reason** field is hidden until *Reject with reason…* or *Accept and defer*
+is first chosen; that click reveals and focuses it and sends nothing, and the verb is sent on a click once a reason is typed
+(an empty one is refused on the page, and by `DispatchActions.reject` / `acceptAndDefer` as before). **Note on this merge** is
+hidden until a rating is picked. Both are `data-reveal` textareas; the page-state script (`shown` in
+[pageState.ts](../../src/views/pageState.ts)) keeps a revealed field, empty or not, across a redraw. Tests: the `reason field`
+and `merge note` suites in `decisionHtml.test.ts`.
 
 - **Agent text reads as paragraphs with quiet links** (bw-xjhp.5): Summary and Handoff are one paragraph per line in the
   page's font (a leading `Label:` set apart), not a preformatted block; a path in agent-written text is a plain link with no

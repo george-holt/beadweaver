@@ -641,8 +641,8 @@ function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string 
   return section(
     'Decide',
     `<p id="dx-rating-row">Experience rating (optional, one click, never blocks Merge): ${ratingLabels}</p>
-<textarea id="dx-note" placeholder="Note on this merge (optional)"></textarea>
-<textarea id="reason" placeholder="Reason (for Reject with reason or Accept and defer)"></textarea>
+<textarea id="dx-note" data-reveal hidden placeholder="Note on this merge (optional)"></textarea>
+<textarea id="reason" data-reveal hidden placeholder="Reason (required)"></textarea>
 <p>
 <button id="btn-merge" class="btn-primary">Merge</button>
 <button id="btn-reject" class="btn-secondary">Reject with reason...</button>
@@ -713,7 +713,7 @@ document.addEventListener('click', (e) => {
 
 /** Page-script wiring (nonce-tagged): Merge is one confirm when nothing is marked unsatisfied (bw-jmqz.5) --
  * a [review] checkbox ticked steers the human to Accept and defer instead of posting a plain merge. */
-function script(kind: DecisionKind): string {
+export function decisionScript(kind: DecisionKind): string {
   if (kind === 'failed') {
     return `
 document.getElementById('btn-show-session')?.addEventListener('click', () => vscode.postMessage({ type: 'showSession' }));
@@ -735,8 +735,27 @@ document.getElementById('btn-merge')?.addEventListener('click', () => {
   if (checkedRating) { msg.rating = Number(checkedRating.value); }
   vscode.postMessage(msg);
 });
-document.getElementById('btn-reject')?.addEventListener('click', () => vscode.postMessage({ type: 'reject', reason: reasonOf() }));
-document.getElementById('btn-defer')?.addEventListener('click', () => vscode.postMessage({ type: 'acceptAndDefer', deferred: unsatisfied(), reason: reasonOf() }));
+// The Note field appears once a rating is picked (bw-xjhp.2); neither is ever needed to Merge.
+document.querySelectorAll('input[name="dx-rating"]').forEach((r) => r.addEventListener('change', () => {
+  const note = document.getElementById('dx-note');
+  if (note) { note.hidden = false; }
+}));
+// The Reason field appears at the first click of Reject / Accept and defer; the verb is sent once a reason is typed.
+const withReason = (send) => () => {
+  const field = document.getElementById('reason');
+  const hint = document.getElementById('hint');
+  const wasHidden = !!field && field.hidden;
+  if (field) { field.hidden = false; }
+  if (reasonOf().trim() === '') {
+    if (hint) { hint.textContent = wasHidden ? 'Type a reason, then choose the button again.' : 'A reason is required.'; }
+    if (field) { field.focus(); }
+    return;
+  }
+  if (hint) { hint.textContent = ''; }
+  send();
+};
+document.getElementById('btn-reject')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'reject', reason: reasonOf() })));
+document.getElementById('btn-defer')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'acceptAndDefer', deferred: unsatisfied(), reason: reasonOf() })));
 `;
 }
 
@@ -773,6 +792,6 @@ ${statsSection(state)}`;
 <style>${STYLE}</style></head>
 <body>
 ${content}
-${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${script(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}</script>` : ''}
+${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${decisionScript(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}</script>` : ''}
 </body></html>`;
 }
