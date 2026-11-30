@@ -144,7 +144,7 @@ export interface CliRunnerOptions {
 
 /** The real runner: spawns `claude -p` per request. */
 export function cliAgentRunner(options: CliRunnerOptions = {}): AgentRunner {
-  const exec = options.exec ?? ((exe, args, opts, cb) => void execFile(exe, args, opts, (err, stdout) => cb(err, stdout ?? '')));
+  const exec = options.exec ?? ((exe, args, opts, cb) => void execFile(exe, args, { ...opts, windowsHide: true }, (err, stdout) => cb(err, stdout ?? '')));
   return {
     run: (request) =>
       new Promise<AgentResult>((resolve) => {

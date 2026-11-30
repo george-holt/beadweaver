@@ -1,0 +1,24 @@
+{
+  "gateCommands": [
+    "npm run compile",
+    "npm test",
+    "node --test scripts/check-css-tokens.test.js",
+    "node --test scripts/check-test-assertions.test.js",
+    "node --test scripts/temp-workspace.test.js",
+    "node --test scripts/check-demo-labels.test.js",
+    "node node_modules/mocha/bin/mocha.js out/test/integration/windowsHide.test.js"
+  ],
+  "gatePaths": {
+    "node --test scripts/check-css-tokens.test.js": ["webview/", "scripts/check-css-tokens"],
+    "node --test scripts/check-test-assertions.test.js": ["src/test/", "scripts/check-test-assertions"],
+    "node --test scripts/temp-workspace.test.js": ["scripts/"],
+    "node --test scripts/check-demo-labels.test.js": [
+      "src/test/demo/",
+      "src/views/dispatchTrees.ts",
+      "src/views/centreView.ts",
+      "src/dispatch/model/dispatch.ts",
+      "scripts/check-demo-labels"
+    ],
+    "node node_modules/mocha/bin/mocha.js out/test/integration/windowsHide.test.js": ["src/"]
+  }
+}

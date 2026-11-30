@@ -105,7 +105,7 @@ export function spawnBdProcess(
       detached: process.platform !== 'win32',
       env: env ? { ...process.env, ...env } : process.env,
     };
-    const child = execFile(options.command ?? 'bd', args, execOptions, (err, stdout, stderr) => {
+    const child = execFile(options.command ?? 'bd', args, { ...execOptions, windowsHide: true }, (err, stdout, stderr) => {
       live.delete(child); // only here: a child sent a kill stays registered until it has really gone
       clearTimeout(timer);
       if (settled) {

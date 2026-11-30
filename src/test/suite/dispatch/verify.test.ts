@@ -1,4 +1,7 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import { parseProjectSettings } from '../../../settings/projectSettings';
 import { checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf, criteriaOf } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { BeadEvent } from '../../../dispatch/events';
@@ -1016,5 +1019,36 @@ suite('no stale waiting reason after verify moves a bead off dispatch-waiting (b
     await assert.rejects(verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ runs: FAIL_RUN }), { ...CMDS, sendBack: boom }), /store down/);
     assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
     assert.strictEqual(issue.metadata?.waiting_reason, 'checks-failed');
+  });
+});
+
+suite('bw-kxnt: the committed gate runs the five quick source checks, each selected by gatePaths', () => {
+  const settings = parseProjectSettings(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../.beadweaver/settings.json'), 'utf8')));
+  const gate = { commands: settings.gateCommands, commandPaths: settings.gatePaths };
+  const CASES: { name: string; command: string; breaks: string }[] = [
+    { name: 'CSS tokens', command: 'node --test scripts/check-css-tokens.test.js', breaks: 'webview/styles/main.css' },
+    { name: 'assertion-free tests', command: 'node --test scripts/check-test-assertions.test.js', breaks: 'src/test/suite/x.test.ts' },
+    { name: 'bare mkdtemp', command: 'node --test scripts/temp-workspace.test.js', breaks: 'scripts/run-something.js' },
+    { name: 'demo labels', command: 'node --test scripts/check-demo-labels.test.js', breaks: 'src/test/demo/a.demo.ts' },
+    { name: 'windowsHide', command: 'node node_modules/mocha/bin/mocha.js out/test/integration/windowsHide.test.js', breaks: 'src/dispatch/spawnThing.ts' },
+  ];
+
+  for (const c of CASES) {
+    test(`${c.name}: a bead that breaks it waits at verify with that check named`, async () => {
+      const ran: string[] = [];
+      const runs = { [c.command]: { exitCode: 1, output: `${c.name} violation` } };
+      const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: [{ path: c.breaks, status: 'modified' }], runs }, ran), gate);
+      const rerun = check(r, 'rerun');
+      assert.strictEqual(rerun.ok, false);
+      assert.ok(rerun.detail.includes(c.command), `the failing check is named: ${rerun.detail}`);
+      assert.ok(ran.includes(c.command), 'the check ran because the changed path selects it');
+    });
+  }
+
+  test('a docs-only bead runs none of the five', async () => {
+    const ran: string[] = [];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: [{ path: 'docs/a.md', status: 'modified' }] }, ran), gate);
+    assert.strictEqual(check(r, 'rerun').ok, true);
+    assert.deepStrictEqual(ran, ['npm run compile', 'npm test']);
   });
 });
