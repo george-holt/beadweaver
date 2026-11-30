@@ -443,6 +443,33 @@ function main() {
       const dec2 = createBead(sandbox, 'Another task', 'task');
       assertAllowed(runGuardAs('sess-c', `bd close ${dec2}`, sandbox), 'has a session id, still not an epic');
     });
+
+    // bw-kcwr AC3: local main lags origin/main when the queue lands from a temporary folder (bw-aury).
+    record('21. a branch already on origin/<main> or the landed ref counts as merged although local main is behind', () => {
+      for (const ref of ['refs/remotes/origin/master', 'refs/beadweaver/master']) {
+        const id = createBead(sandbox, `Landed upstream ${ref}`, 'task');
+        claim(sandbox, id);
+        commitOnBeadBranch(sandbox, id, `landed-${path.basename(ref)}.txt`);
+        const tip = git(['-C', sandbox, 'rev-parse', beadBranch(id)]).trim();
+        assert.ok(!git(['-C', sandbox, 'branch', '--contains', tip, '--list', 'master']).trim(), 'local master must be behind the branch');
+        assertDenied(runGuard(`bd close ${id}`, sandbox)); // nothing has landed it yet
+        git(['-C', sandbox, 'update-ref', ref, tip]);
+        assertAllowed(runGuard(`bd close ${id}`, sandbox), `branch tip is on ${ref}`);
+        git(['-C', sandbox, 'update-ref', '-d', ref]);
+      }
+    });
+
+    record('22. a stale origin/<main> that does not hold the branch tip does not count', () => {
+      const id = createBead(sandbox, 'Not landed anywhere', 'task');
+      claim(sandbox, id);
+      commitOnBeadBranch(sandbox, id, 'not-landed.txt');
+      git(['-C', sandbox, 'update-ref', 'refs/remotes/origin/master', git(['-C', sandbox, 'rev-parse', 'master']).trim()]);
+      try {
+        assertDenied(runGuard(`bd close ${id}`, sandbox));
+      } finally {
+        git(['-C', sandbox, 'update-ref', '-d', 'refs/remotes/origin/master']);
+      }
+    });
   } finally {
     teardown();
   }

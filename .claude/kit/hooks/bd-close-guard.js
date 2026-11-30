@@ -108,6 +108,26 @@ function isAncestor(repoRoot, branch, baseRef) {
   }
 }
 
+/*
+ * bw-kcwr: a branch is merged when its tip is an ancestor of the local integration branch OR of what has landed
+ * beyond it: `origin/<base>` (the remote-tracking copy) or the merge queue's `refs/beadweaver/<base>`. Local main lags
+ * origin whenever the queue lands from a temporary folder (bw-aury), so a branch already on origin/main was reported
+ * unmerged, with advice (merge it into main) that the queue-only profile forbids. Local refs only, never the network;
+ * a ref that does not exist is skipped, and an unreadable state still allows (isAncestor).
+ */
+function isMergedInto(repoRoot, branch, baseRef) {
+  if (isAncestor(repoRoot, branch, baseRef)) return true;
+  for (const extra of [`refs/remotes/origin/${baseRef}`, `refs/beadweaver/${baseRef}`]) {
+    try {
+      execFileSync('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `${extra}^{commit}`], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch {
+      continue; // no such ref
+    }
+    if (isAncestor(repoRoot, branch, extra)) return true;
+  }
+  return false;
+}
+
 function checkCloseCommand(command, cwd) {
   const ids = parseCloseIds(command);
   if (ids.length === 0) return;
@@ -140,7 +160,7 @@ function checkCloseCommand(command, cwd) {
       // A missing branch is "already cleaned up". Squash merges never make the tip an ancestor:
       // a recorded merge commit (generic `merged_commit` metadata) on baseRef counts as merged.
       const exists = !!baseRef && branchExists(repoRoot, entry.branch);
-      const ancestor = exists && isAncestor(repoRoot, entry.branch, baseRef);
+      const ancestor = exists && isMergedInto(repoRoot, entry.branch, baseRef);
       const recordedMerge = exists && !ancestor && isRecordedMergeCommitOn(repoRoot, bead, baseRef);
       if (!isEntryUnmerged({ integrationBranch: !!baseRef, branchExists: exists, ancestor, recordedMerge })) continue;
       unmerged.push({ id, branch: entry.branch, repoRoot, baseRef });
