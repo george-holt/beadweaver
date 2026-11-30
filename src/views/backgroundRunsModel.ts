@@ -74,6 +74,24 @@ const KINDS: Record<string, string> = {
 
 export const kindLabel = (cls: string): string => KINDS[cls] ?? cls;
 
+/**
+ * bw-qhkb.1: the name a run shows: one of three categories, with a subdivision for integration.
+ * The run log's tier ids are historical (`script` is the tooling tests that start processes, `integration` the
+ * git/bd tests, `unit` also the extension-host half until bw-qhkb.2, told apart by its command), so old lines
+ * read under the new names without being rewritten. An unknown tier or a bare command is shown as it is.
+ */
+export function tierLabel(tier: string | undefined, command?: string): string {
+  switch (tier) {
+    case 'unit': return /test:integration-host|--tier=unit/.test(command ?? '') ? 'integration (host)' : 'unit';
+    case 'integration-host': case 'host': return 'integration (host)';
+    case 'integration': case 'integration-git-bd': return 'integration (git-bd)';
+    case 'script': case 'integration-tooling': return 'integration (tooling)';
+    case 'kit': case 'integration-kit': return 'integration (kit)';
+    case 'e2e': case 'clean-install': return 'e2e';
+    default: return tier || command || '';
+  }
+}
+
 /** A session's own run belongs to the session, not the background pane. */
 const isBackground = (cls: string): boolean => cls !== 'session' && KINDS[cls] !== undefined;
 
@@ -95,7 +113,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         state: s.state,
         kind: kindLabel(s.class),
         ...(s.beads[0] !== undefined ? { bead: s.beads[0] } : {}),
-        what: s.tier ?? s.command ?? '',
+        what: tierLabel(s.tier, s.command),
         at: s.at,
         elapsedMs: Math.max(0, input.now - s.at),
       };
@@ -117,7 +135,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         state: r.failed > 0 ? 'failed' : 'passed',
         kind: kindLabel(r.source),
         ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
-        what: r.tier || r.command,
+        what: tierLabel(r.tier, r.command),
         at: r.endedAt,
         durationMs: r.durationMs,
         ...(r.failed > 0 ? { failures: classifyFailures(r, previous, input.redMainTests) } : {}),

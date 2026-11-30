@@ -2,6 +2,14 @@
 
 ## Test tiers
 
+**Three categories (bw-qhkb.1).** Background Runs and the run log name every run as **unit**, **integration** (with a
+subdivision: host, git-bd, kit or tooling) or **e2e**. The reader, `tierLabel` in
+[src/views/backgroundRunsModel.ts](../src/views/backgroundRunsModel.ts), maps the run log's historical tier ids:
+`unit` = unit; `unit` with command `npm run test:integration-host` = integration (host); `integration` = integration
+(git-bd); `kit` = integration (kit); `script` = integration (tooling); `e2e` and `clean-install` = e2e. The ids in
+`test-results/runs.jsonl`, the quarantine list and the pass cache are unchanged, so lines logged before the change read
+under the new names. The rows below still use the old tier ids where they name the log.
+
 | Tier | Command | May start processes | Needs |
 |---|---|---|---|
 | unit | `npm test` (plain node, no VS Code window, bw-qhkb.2): the vscode-free files under `src/test/suite/` and the `*.fake.test.ts` files in `src/test/contracts/`, plus the tooling step below | no: `child_process` throws | node only; file system and temp folders are fine |

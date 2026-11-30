@@ -122,7 +122,7 @@ export async function run(): Promise<void> {
     const line = testLog.appendRun(
       {
         tier,
-        command: tier === 'all' ? 'npm run test:all' : tier === 'integration' ? 'node ./out/test/runTest.js --tier=integration' : 'npm test',
+        command: tier === 'all' ? 'npm run test:all' : tier === 'integration' ? 'node ./out/test/runTest.js --tier=integration' : 'npm run test:integration-host',
         // bw-ajwn.4: a narrowed run's filter, so the timeline can tell "whole suite" from "narrowed, filter unknown".
         ...(process.env.BW_TEST_GREP ? { scope: { grep: process.env.BW_TEST_GREP } } : {}),
         ...(tracked?.counts ?? { passed: 0, failed: 0, skipped: 0 }),

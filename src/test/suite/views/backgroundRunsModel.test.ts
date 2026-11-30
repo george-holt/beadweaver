@@ -56,7 +56,7 @@ suite('background runs model (bw-caxn)', () => {
     assert.deepStrictEqual(
       rows.map((r) => [r.state, r.kind, r.bead, r.what, r.elapsedMs]),
       [
-        ['running', 'Shadow run', 'bw-aaaa', 'integration', min(3)],
+        ['running', 'Shadow run', 'bw-aaaa', 'integration (git-bd)', min(3)],
         ['running', 'Post-merge validation', 'bw-bbbb', 'unit', min(1)],
       ],
     );
@@ -77,6 +77,35 @@ suite('background runs model (bw-caxn)', () => {
       }),
     );
     assert.deepStrictEqual(rows.map((r) => r.kind), ['Merge rerun', 'Verify', 'Interval check', 'Cron validation', 'Manual validation', 'Condition validation']);
+  });
+
+  test('bw-qhkb.1 AC1: one row per tier id reads as unit, integration (host, git-bd, kit or tooling) or e2e', () => {
+    const cases: Array<[string, string, string]> = [
+      ['unit', 'npm test', 'unit'],
+      ['unit', 'npm run test:integration-host', 'integration (host)'],
+      ['integration-host', 'x', 'integration (host)'],
+      ['integration', 'npm run test:integration', 'integration (git-bd)'],
+      ['kit', 'npm run test:kit', 'integration (kit)'],
+      ['script', 'npm run test:scripts', 'integration (tooling)'],
+      ['e2e', 'npm run demo:x', 'e2e'],
+      ['clean-install', 'npm run check:clean-install', 'e2e'],
+    ];
+    const slots = backgroundRunsModel(input({ slots: cases.map(([tier, command], i) => slot({ token: `t${i}`, tier, command })) }));
+    assert.deepStrictEqual(slots.map((r) => r.what), cases.map((c) => c[2]));
+    const done = backgroundRunsModel(input({ finished: cases.map(([tier, command], i) => finished({ id: `f${i}`, tier, command, endedAt: NOW - min(30 - i) })) }));
+    assert.deepStrictEqual(done.map((r) => r.what).reverse(), cases.map((c) => c[2]));
+  });
+
+  test('bw-qhkb.1 AC2: run log lines written before the change (tier script, kit, plain unit) still appear under the new names', () => {
+    const lines = [
+      '{"at":"2026-11-10T10:00:00.000Z","tier":"script","command":"npm run test:scripts","passed":3,"failed":0}',
+      '{"at":"2026-11-10T10:01:00.000Z","tier":"kit","command":"npm run test:kit","passed":3,"failed":0}',
+      '{"at":"2026-11-10T10:02:00.000Z","tier":"unit","command":"npm test","passed":3,"failed":0}',
+    ].map((l) => JSON.parse(l) as { at: string; tier: string; command: string });
+    const rows = backgroundRunsModel(
+      input({ finished: lines.map((l, i) => finished({ id: `old${i}`, tier: l.tier, command: l.command, endedAt: NOW - min(30 - i) })) }),
+    );
+    assert.deepStrictEqual(rows.map((r) => r.what).reverse(), ['integration (tooling)', 'integration (kit)', 'unit']);
   });
 
   test('AC1: without a tier the row shows the command', () => {
