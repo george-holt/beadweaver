@@ -46,6 +46,14 @@ export type FilesChanged =
       tree?: string;
       /** This list is a landed bead's merge commit against its parent. */
       merged?: string;
+      /**
+       * The git objects a row's diff reads (bw-xjhp.7): `left` is the target tip (a landed bead: the merge commit's parent),
+       * `right` the trial merge's tree (a landed bead: the merge commit), `bead` the bead branch's own tip, which a
+       * conflicting file is compared with because there is no merged result.
+       */
+      left?: string;
+      right?: string;
+      bead?: string;
     };
 
 /** The least git that has `merge-tree --write-tree`. */
@@ -141,7 +149,7 @@ export async function filesChanged(run: GitRunner, repo: string, input: FilesCha
       }
       const hasParent = (await run(repo, ['rev-parse', '--verify', '--quiet', `${c}^`])).code === 0;
       const r = await diffFiles(run, repo, hasParent ? `${c}^` : EMPTY_TREE, c, []);
-      return r.kind === 'files' ? { ...r, merged: c } : r;
+      return r.kind === 'files' ? { ...r, merged: c, left: hasParent ? `${c}^` : EMPTY_TREE, right: c } : r;
     }
     if (!input.branch) {
       return { kind: 'none' };
@@ -168,7 +176,7 @@ export async function filesChanged(run: GitRunner, repo: string, input: FilesCha
     }
     const { tree, conflicts } = parseMergeTree(merge.stdout);
     const r = await diffFiles(run, repo, target, tree, merge.code === 1 ? conflicts : []);
-    return r.kind === 'files' ? { ...r, tree } : r;
+    return r.kind === 'files' ? { ...r, tree, left: target, right: tree, bead: tip.stdout } : r;
   } catch (err) {
     return { kind: 'unavailable', reason: err instanceof Error ? err.message : String(err) };
   }

@@ -17,7 +17,9 @@ import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
+import { planOpen } from '../dispatch/fileDiff';
 import { FilesChanged } from '../dispatch/filesChanged';
+import { gitUri, openDiffWithVscode } from './gitContent';
 import { MainFiles } from '../dispatch/mainFiles';
 import { recordedTarget } from '../dispatch/mainBranch';
 import { ShowSessionResult } from '../dispatch/launcher';
@@ -71,6 +73,8 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   why?: WhyDeps;
   /** The Files changed section's git read (bw-xjhp.6): runs in the host, touches no branch, index or worktree. Absent, the section says it is not read here. */
   filesChanged?: (input: { branch?: string; mergedCommit?: string }) => Promise<FilesChanged>;
+  /** Shows a file's diff (bw-xjhp.7): two git-object URIs (gitContent.ts); defaults to `vscode.diff`. */
+  openDiff?: (left: vscode.Uri, right: vscode.Uri, title: string) => Thenable<unknown>;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.svg': 'image', '.mp4': 'video' };
@@ -317,6 +321,18 @@ export class DecisionPanel {
       return;
     }
     try {
+      if (m && m.type === 'openFile' && typeof m.path === 'string') {
+        // A path the Files changed list names opens what Merge will change in it (bw-xjhp.7); the list, not the page, says which.
+        const plan = planOpen(this.files, m.path);
+        if (plan.kind === 'diff') {
+          await (this.deps.openDiff ?? openDiffWithVscode)(gitUri(plan.left), gitUri(plan.right), plan.title);
+          return;
+        }
+        if (plan.kind === 'readonly') {
+          await (this.deps.openFile ?? ((u) => vscode.commands.executeCommand('vscode.open', u, { preview: true })))(gitUri(plan.file));
+          return;
+        }
+      }
       if (m && EVIDENCE_PATH_MESSAGES.has(m.type)) {
         // A file link (bw-tqme) or a path's Reveal / Copy full path (bw-fwnf): re-checked against the root the last
         // render linked against, not trusted from the page, and no re-render after.

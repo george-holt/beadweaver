@@ -572,9 +572,9 @@ suite('decision screen files changed (bw-xjhp.6)', () => {
     const html = ready(result([file({}), file({ path: 'new.ts', status: 'added', added: 5, removed: 0 }), file({ path: 'old/x.ts', status: 'deleted', added: 0, removed: 7 })]));
 
     assert.ok(html.indexOf('What the agent reported') < html.indexOf('Files changed'));
-    assert.match(html, /file-status modified">modified<\/td><td><span class="file-dir">src\/<\/span>a\.ts<\/td><td><span class="file-add">\+3<\/span> <span class="file-del">-1<\/span>/);
-    assert.match(html, /file-status added">added<\/td><td>new\.ts/);
-    assert.match(html, /file-status deleted">deleted<\/td><td><span class="file-dir">old\/<\/span>x\.ts/);
+    assert.match(html, /file-status modified">modified<\/td><td><span class="file-dir">src\/<\/span><a href="#" class="file-link" data-path="src\/a\.ts">a\.ts<\/a><\/td><td><span class="file-add">\+3<\/span> <span class="file-del">-1<\/span>/);
+    assert.match(html, /file-status added">added<\/td><td><a href="#" class="file-link" data-path="new\.ts">new\.ts<\/a>/);
+    assert.match(html, /file-status deleted">deleted<\/td><td><span class="file-dir">old\/<\/span><a href="#" class="file-link" data-path="old\/x\.ts">x\.ts<\/a>/);
     assert.match(html, /3 files changed, <span class="file-add">\+8<\/span> <span class="file-del">-8<\/span>/);
   });
 
@@ -606,7 +606,7 @@ suite('decision screen files changed (bw-xjhp.6)', () => {
 
     assert.ok(html.indexOf('<p class="conflict-line') < html.indexOf('What the agent reported'), 'at the top, before the sections');
     assert.match(html, /conflicts with release\.<\/strong> Merge will send the conflict to the bead's session/);
-    assert.match(html, /<tr class="file-row conflicted">.*?a\.ts <span class="file-conflict">conflict<\/span>/s);
+    assert.match(html, /<tr class="file-row conflicted">.*?a\.ts<\/a> <span class="file-conflict">conflict<\/span>/s);
     assert.strictEqual((html.match(/<span class="file-conflict">/g) ?? []).length, 1);
     assert.ok(!ready(result([file({})])).includes('<p class="conflict-line'), 'no line without a conflict');
   });

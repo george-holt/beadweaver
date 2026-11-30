@@ -114,6 +114,7 @@ import { MergeBatch } from './dispatch/mergeBatch';
 import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
 import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
 import { filesChanged } from './dispatch/filesChanged';
+import { registerGitContent } from './views/gitContent';
 import { defaultBranchOf, recordedTarget, resolveMainRef } from './dispatch/mainBranch';
 import { landingBranches, localBranches, setTargetBranch } from './dispatch/targetBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
@@ -550,7 +551,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
   // bw-vszm: a leftover verify folder Windows will not release is not a reason to stop verifying, but the user is told.
   const reportStaleCheckout = (dir: string): void => output.appendLine(`verify: could not remove the leftover checkout folder ${dir} (in use); verification went ahead in a fresh folder`);
-  context.subscriptions.push(output);
+  context.subscriptions.push(output, registerGitContent(runGit, () => beadsFolder()?.uri.fsPath)); // bw-xjhp.7: the decision page's file diffs
   // Opt-in verb log (bw-estf): beadweaver.log.verbs, read live; off writes nothing.
   const verbLog = vscodeVerbLog((line) => output.info(line));
   context.subscriptions.push(verbLog);

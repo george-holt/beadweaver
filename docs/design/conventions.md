@@ -1544,7 +1544,18 @@ passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `r
   `merged_commit` lists that commit against its parent; a bead with neither branch nor merged commit shows the section as none.
   The git read never delays the page: it is drawn first with *Reading the files from git…*, and drawn again (as a background
   change, so typed text survives) when git answers. Tests: [src/test/integration/filesChanged.test.ts](../../src/test/integration/filesChanged.test.ts)
-  (a temporary repo) and the `files changed` suite in `decisionHtml.test.ts`. Text file rows become clickable in bw-xjhp.7.
+  (a temporary repo) and the `files changed` suite in `decisionHtml.test.ts`.
+  **Opening a row** (bw-xjhp.7, [src/dispatch/fileDiff.ts](../../src/dispatch/fileDiff.ts)): each text row's name is a file link,
+  and so is a path in the agent's text that names a changed file; both post `openFile` with only the repo-relative path shown,
+  and `DecisionPanel` re-resolves it against the list it read (`planOpen`), never the page. A modified file opens VS Code's diff
+  editor, the target tip's version on the left and the trial merge result's on the right (a landed bead: the merge commit's
+  parent and the merge commit); a conflicting file opens the target against the bead branch's own version, since there is no
+  merged result; an added file opens in the normal editor from the bead's worktree; a deleted file opens the target's version
+  read-only. Binary rows, unchanged files and a list still loading open as before. Both sides are `beadweaver-git:` documents
+  ([src/views/gitContent.ts](../../src/views/gitContent.ts)) read with `git show <object>:<path>`, so they are read-only, are
+  the same whatever branch the checkout has out, and the provider accepts only a hex object id and a path with no escape.
+  Tests: `open file diff` in [src/test/suite/dispatch/fileDiff.test.ts](../../src/test/suite/dispatch/fileDiff.test.ts) and
+  [src/test/suite/views/openFileDiff.test.ts](../../src/test/suite/views/openFileDiff.test.ts).
 - **Reject with reason…** (`DispatchActions.reject`) records metadata `review_rejection` — `{"criteria":[N...],"reason":"...",
   "by":"...","at":"<iso>"}`, the bead's own `[review]` criteria numbers at the time, and appends the reason to the notes
   under `SEND_BACK_HEADING` — **before** bringing the bead's session forward as *Show Session* does (bw-eptd.7: no prompt is typed

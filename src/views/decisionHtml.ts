@@ -533,7 +533,9 @@ function conflictLine(files: DecisionData['files'], landsOn: string | undefined)
 
 function fileRow(f: ChangedFile): string {
   const slash = f.path.lastIndexOf('/');
-  const name = esc(f.path.slice(slash + 1));
+  const base = esc(f.path.slice(slash + 1));
+  // A text row opens what Merge will change in it (bw-xjhp.7): it posts only the path it shows, and the panel re-resolves it.
+  const name = f.binary ? base : `<a href="#" class="file-link" data-path="${esc(f.path)}">${base}</a>`;
   const dir = slash >= 0 ? `<span class="file-dir">${esc(f.path.slice(0, slash + 1))}</span>` : '';
   const counts = f.binary
     ? `<span class="muted">binary</span>${pathActions(f.path)}`
