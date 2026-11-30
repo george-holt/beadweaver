@@ -65,4 +65,25 @@ function parseCloseIds(command) {
   return [...new Set(ids)];
 }
 
-module.exports = { parseCloseIds };
+/*
+ * The `--reason <text>` / `--reason=<text>` / `-r <text>` of the first `bd close` in `command`, else null
+ * (bw-kmdx: the request put to the user carries the reason the session gave).
+ */
+function parseCloseReason(command) {
+  if (!command) return null;
+  BD_SEGMENT.lastIndex = 0;
+  let match;
+  while ((match = BD_SEGMENT.exec(command)) !== null) {
+    const tokens = tokenize(match[1]);
+    if (tokens[0] !== 'close') continue;
+    for (let i = 1; i < tokens.length; i++) {
+      const t = tokens[i];
+      const eq = /^--reason=(.*)$/s.exec(t);
+      if (eq) return stripQuotes(eq[1]);
+      if ((t === '--reason' || t === '-r') && i + 1 < tokens.length) return stripQuotes(tokens[i + 1]);
+    }
+  }
+  return null;
+}
+
+module.exports = { parseCloseIds, parseCloseReason };

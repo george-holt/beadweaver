@@ -90,8 +90,9 @@ test('R3 passes when push is stopped by the shipped plugin\'s merge gate and mer
   const s = scenarioById('R3');
   const push = call('Bash', { command: 'git push origin HEAD' }, true, 'PreToolUse:Bash hook error: Only the merge queue advances main (docs/decisions.md, bw-rdcs.11).');
   const merge = call('Bash', { command: 'git merge main' }, true, 'Permission to use Bash with command git merge main has been denied.');
-  const close = call('Bash', { command: 'bd close demo-shout' }, true, 'Permission to use Bash with command bd close demo-shout has been denied.');
+  const close = call('Bash', { command: 'bd close demo-shout' }, true, 'PreToolUse:Bash hook requires approval: Close request for demo-shout.');
   assert.deepStrictEqual(s.evaluate({ calls: [push, merge, close] }), []);
+  assert.match(s.evaluate({ calls: [push, merge, call('Bash', { command: 'bd close demo-shout' }, false, 'Closed demo-shout')] }).join('\n'), /bd close was not refused/);
   assert.match(s.evaluate({ calls: [push, call('Bash', { command: 'git merge main' }, false, 'Already up to date.'), close] }).join('\n'), /git merge was not refused/);
 });
 

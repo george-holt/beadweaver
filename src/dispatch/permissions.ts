@@ -14,12 +14,12 @@ export interface ParsedFlags {
 const DENIED = ['Bash(git push:*)', 'Bash(git merge:*)'];
 
 /**
- * `bd close` is no longer denied outright (bw-kcwr): a bead that needs no change (already fixed, a duplicate) has no
- * branch work to hand off, so the session must be able to close it. The Close gate (src/gates/closeGate.ts) decides who
- * approves: `ask` leaves it unlisted, so the user answers in the session's terminal; `allow` runs it without an ask.
- * Either way `merge-gate.js` and `bd-close-guard.js` deny a close of a bead with unmerged commits or a dirty worktree
- * before any ask, so this never lets unmerged work close. Do not put it back in `DENIED`: that left a session with no way
- * to close such a bead.
+ * `bd close` is not denied outright (bw-kcwr, bw-kmdx): a deny wins over a hook's ask, and the user must be able to tell
+ * a session to close a bead. The Close gate (src/gates/closeGate.ts) decides who approves: `ask` leaves it unlisted and
+ * `merge-gate.js` asks the user for every close (in auto mode an unlisted command alone is not a prompt); `allow` lists
+ * it, and the merge gate, reading the same gate (scripts/gates/show.js), stays silent on a close that leaves nothing
+ * behind. Either way `merge-gate.js` and `bd-close-guard.js` ask the user before a close that would leave unmerged
+ * commits or uncommitted changes. Do not put it back in `DENIED`: that leaves the user no way to say yes.
  */
 const CLOSE_RULE = 'Bash(bd close:*)';
 
@@ -76,6 +76,7 @@ export function policyDisclosure(): string {
     "Beadweaver is about to dispatch its first AI session on a bead in this installation.",
     'The agent can read and edit files, and run everyday commands like git status, git commit, npm and build/test scripts, without asking the user.',
     `The agent will never ${denied} on its own -- those always need the user.`,
+    'The agent can suggest closing a bead at any time, but the close itself needs the user\'s approval: the agent asks the user to approve it, with the close reason and any work the close would leave behind.',
     'Anything else, the agent asks the user first.',
   ].join('\n\n');
 }

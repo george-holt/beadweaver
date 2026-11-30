@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { targetIds, decide, hookOutput, noBranchWork } = require('./merge-gate.js');
+const { targetIds, decide, hookOutput, noBranchWork, closeReasonOf } = require('./merge-gate.js');
 
 const passed = JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [], at: 'x' });
 const failed = JSON.stringify({ passed: false, label: 'dispatch-failed', reason: 'r', checks: [], at: 'x' });
@@ -88,6 +88,32 @@ test('denies a bead with a sling record and no verify pass, whatever its label',
     assert.strictEqual(d.allow, false, JSON.stringify(labels));
     assert.match(d.reason, /bw-abcd/);
   }
+});
+
+// bw-kmdx: a close the gate used to refuse now asks the user; a push of main stays refused.
+test('hookOutput can carry an ask decision; a deny stays the default', () => {
+  const ask = JSON.parse(hookOutput('why', 'some-rule', 'ask'));
+  assert.strictEqual(ask.hookSpecificOutput.permissionDecision, 'ask');
+  assert.strictEqual(ask.hookSpecificOutput.updatedInput, undefined);
+  assert.strictEqual(JSON.parse(hookOutput('why', 'some-rule')).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('decide() and queueOnlyReason() name their answer: a close asks, so it is not refused outright', () => {
+  const { queueOnlyReason } = require('./merge-gate.js');
+  for (const d of [decide({ id: 'bw-abcd', labels: ['dispatch-running'], metadata: {} }), decide({ ...REVIEWED, metadata: { verify: passed } })]) {
+    assert.strictEqual(d.decision, 'ask');
+  }
+  const r = queueOnlyReason('bd close bw-abcd --reason=x', { id: 'bw-abcd', metadata: { git_branch: 'bead/bw-abcd', git_worktree_path: '/nowhere' } });
+  assert.strictEqual(r.decision, 'ask');
+  assert.strictEqual(queueOnlyReason('git push origin main', null).decision, 'deny');
+});
+
+test('closeRequestFacts reads the close reason a session gave, in each spelling bd takes', () => {
+  for (const c of ['bd close bw-abcd --reason="already fixed by abc1234"', "bd close bw-abcd --reason='already fixed by abc1234'",
+    'bd close bw-abcd --reason "already fixed by abc1234"', 'bd close bw-abcd -r "already fixed by abc1234"', 'bd close bw-abcd --reason=already-fixed-by-abc1234']) {
+    assert.match(closeReasonOf(c), /already[ -]fixed[ -]by[ -]abc1234/, c);
+  }
+  assert.strictEqual(closeReasonOf('bd close bw-abcd'), null);
 });
 
 test('hookOutput is a PreToolUse deny envelope, with a rule id appended', () => {
@@ -248,17 +274,21 @@ test('the gate loaded from the plugin denies git push main', () => {
 
 // bw-zfhd: main()'s per-bead loop (bd show -> queueOnlyReason -> decide -> deny JSON), end to end. The bd under test is a
 // stub script BW_HANDOFF_BD points handoff.js's bd() at: it prints $BW_STUB_BEAD as `bd show --json` would, or fails.
-function runGateWithStubBd(command, { bead, stubFails = false, stubOutput } = {}) {
+// `gate` is what the stub `bw gates show close` prints (the Close gate's mode); 'fail' makes it exit 1, as an unbuilt bw would.
+function runGateWithStubBd(command, { bead, stubFails = false, stubOutput, gate = 'human-before' } = {}) {
   const { spawnSync } = require('node:child_process');
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-merge-gate-stub-'));
   try {
     const stub = path.join(dir, 'bd.js');
     fs.writeFileSync(stub, 'if (process.env.BW_STUB_FAIL) { process.stderr.write("stub bd: store unreachable"); process.exit(1); }\n' +
       'process.stdout.write(process.env.BW_STUB_OUT);\n');
+    const bw = path.join(dir, 'bw.js');
+    fs.writeFileSync(bw, 'if (process.argv.slice(2, 5).join(" ") !== "gates show close" || process.env.BW_STUB_GATE === "fail") process.exit(1);\n' +
+      'process.stdout.write(process.env.BW_STUB_GATE + "\\n");\n');
     return spawnSync(process.execPath, [require.resolve('./merge-gate.js')], {
       input: JSON.stringify({ tool_input: { command } }),
       env: {
-        ...process.env, BW_QUEUE_ONLY: '1', BW_HANDOFF_BD: stub,
+        ...process.env, BW_QUEUE_ONLY: '1', BW_HANDOFF_BD: stub, BW_BIN: bw, BW_STUB_GATE: gate,
         BW_STUB_FAIL: stubFails ? '1' : '', BW_STUB_OUT: stubOutput !== undefined ? stubOutput : JSON.stringify([bead]),
       },
       encoding: 'utf8',
@@ -268,7 +298,7 @@ function runGateWithStubBd(command, { bead, stubFails = false, stubOutput } = {}
   }
 }
 
-test('the hook process denies bd close of a bead with a branch and work beyond main (queue-only-close-branch), and allows one without a branch', () => {
+test('the hook process asks the user about bd close of a bead with a branch and work beyond main (queue-only-close-branch), naming the reason and the commits it leaves, and asks about one with nothing wrong too (close-needs-signoff)', () => {
   const branch = 'bead/bw-abcd';
   const repo = makeRepoWithWorktree(branch);
   try {
@@ -277,30 +307,44 @@ test('the hook process denies bd close of a bead with a branch and work beyond m
     git(['commit', '-q', '-m', 'work'], repo.worktreePath);
     const withBranch = { id: 'bw-abcd', labels: [], metadata: { git_repo_root: repo.repoRoot, git_worktree_path: repo.worktreePath, git_branch: branch } };
 
-    const denied = runGateWithStubBd('bd close bw-abcd --reason=x', { bead: withBranch });
-    const out = JSON.parse(denied.stdout);
-    assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
-    assert.match(out.hookSpecificOutput.permissionDecisionReason, /\[rule:merge-gate\/queue-only-close-branch kit:/);
-    assert.match(out.hookSpecificOutput.permissionDecisionReason, /bw-abcd has a bead branch/);
+    fs.writeFileSync(path.join(repo.worktreePath, 'loose.txt'), 'wip');
+    const asked = runGateWithStubBd('bd close bw-abcd --reason="duplicate of bw-zzzz"', { bead: withBranch });
+    const out = JSON.parse(asked.stdout);
+    assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'ask');
+    assert.strictEqual(out.hookSpecificOutput.updatedInput, undefined, 'the command runs as the session wrote it once approved');
+    const why = out.hookSpecificOutput.permissionDecisionReason;
+    assert.match(why, /\[rule:merge-gate\/queue-only-close-branch kit:/);
+    assert.match(why, /bw-abcd has a bead branch/);
+    assert.match(why, /duplicate of bw-zzzz/, 'the request carries the close reason');
+    assert.match(why, /1 commit\b/, 'the request counts the unmerged commits');
+    assert.match(why, /loose\.txt/, 'the request names the uncommitted changes');
+    fs.rmSync(path.join(repo.worktreePath, 'loose.txt'));
 
-    const noBranch = runGateWithStubBd('bd close bw-abcd --reason=x', { bead: { id: 'bw-abcd', labels: [], metadata: {} } });
+    // bw-kmdx: with nothing wrong at all (a bead with no branch, never dispatched) the close still needs the user's sign-off.
+    const noBranch = runGateWithStubBd('bd close bw-abcd --reason="fine to close"', { bead: { id: 'bw-abcd', labels: [], metadata: {} } });
     assert.strictEqual(noBranch.status, 0);
-    assert.strictEqual(noBranch.stdout, '');
+    const plain = JSON.parse(noBranch.stdout).hookSpecificOutput;
+    assert.strictEqual(plain.permissionDecision, 'ask');
+    assert.match(plain.permissionDecisionReason, /\[rule:merge-gate\/close-needs-signoff kit:/);
+    assert.match(plain.permissionDecisionReason, /fine to close/);
+    assert.match(plain.permissionDecisionReason, /propose closing a bead at any time/);
   } finally {
     removeRepoWithWorktree(repo);
   }
 });
 
-// Pins the documented fail-open (merge-gate.js header: "Every ambiguity allows (unreadable bead, ...)"): when bd show fails or
-// returns nothing, the command is allowed, because a false denial blocks legitimate work with no way round it. The same bead that
-// is denied above is allowed here only because the gate never saw it; bd close in the same cwd needs the same bd, so it fails too.
-test('the hook process allows bd close when bd show fails or returns no bead (fail-open, pinned)', () => {
-  const cmd = 'bd close bw-abcd --reason=x';
+// bw-kmdx: this used to pin a fail-open (an unreadable bead was allowed, because a false denial blocks legitimate work). A close now
+// needs the user's sign-off whatever the gate could read, so an unreadable bead asks too, without the facts it could not read; it
+// is never denied, so a failing bd cannot block a close the user approves.
+test('the hook process asks about bd close when bd show fails or returns no bead, naming the reason and what it could not read', () => {
+  const cmd = 'bd close bw-abcd --reason="x y"';
   for (const [name, opts] of [['bd exits non-zero', { stubFails: true }], ['bd prints nothing', { stubOutput: '' }],
     ['bd prints not-JSON', { stubOutput: 'oops' }], ['bd prints an empty list', { stubOutput: '[]' }]]) {
     const r = runGateWithStubBd(cmd, opts);
     assert.strictEqual(r.status, 0, name);
-    assert.strictEqual(r.stdout, '', name);
+    const o = JSON.parse(r.stdout).hookSpecificOutput;
+    assert.strictEqual(o.permissionDecision, 'ask', name);
+    assert.match(o.permissionDecisionReason, /bw-abcd.*"x y".*could not be read/, name);
   }
 });
 
@@ -327,22 +371,34 @@ test('bw-ktag AC6: the merge gate picks the same main branch as the kit hooks in
   }
 });
 
-// bw-kcwr AC1/AC2: the hook half of an agent session closing a bead (permissions.ts no longer denies `bd close`; the Close gate
-// asks or allows, and these hooks decide what may be closed at all).
-test('bw-kcwr AC1: a dispatched session can close a bead that needs no change (no verify, branch with nothing beyond main, clean worktree)', () => {
+// bw-kcwr AC1/AC2, amended by bw-kmdx: the hook half of an agent session closing a bead (permissions.ts no longer denies
+// `bd close`). The hook reads the Close gate itself (`bw gates show close`): human-before asks for every close, in auto
+// mode too; automatic is the user's sign-off in advance, so a close that leaves nothing behind runs without a prompt.
+test('bw-kcwr AC1: a dispatched session can close a bead that needs no change (no verify, branch with nothing beyond main, clean worktree): silently when the Close gate is automatic, after the user\'s sign-off otherwise', () => {
   const branch = 'bead/bw-abcd';
   const repo = makeRepoWithWorktree(branch);
   try {
     const dispatched = { id: 'bw-abcd', labels: ['dispatch-running'], metadata: { dispatch_sling: '2026-11-30T00:00:00Z', git_repo_root: repo.repoRoot, git_worktree_path: repo.worktreePath, git_branch: branch } };
-    const r = runGateWithStubBd('bd close bw-abcd --reason="already fixed by bw-xbbj: no change needed"', { bead: dispatched });
-    assert.strictEqual(r.status, 0);
-    assert.strictEqual(r.stdout, '', `the gate must allow it, got: ${r.stdout}`);
+    const cmd = 'bd close bw-abcd --reason="already fixed by bw-xbbj: no change needed"';
+    const auto = runGateWithStubBd(cmd, { bead: dispatched, gate: 'automatic' });
+    assert.strictEqual(auto.status, 0);
+    assert.strictEqual(auto.stdout, '', `automatic: the gate must stay silent, got: ${auto.stdout}`);
+    for (const gate of ['human-before', 'fail', 'nonsense']) {
+      const o = JSON.parse(runGateWithStubBd(cmd, { bead: dispatched, gate }).stdout).hookSpecificOutput;
+      assert.strictEqual(o.permissionDecision, 'ask', gate);
+      assert.match(o.permissionDecisionReason, /\[rule:merge-gate\/close-needs-signoff kit:/, gate);
+    }
   } finally {
     removeRepoWithWorktree(repo);
   }
 });
 
-test('bw-kcwr AC2: a dispatched bead whose branch has unmerged commits cannot be closed by a session, verified or not', () => {
+test('bw-kmdx: an unreadable bead asks even when the Close gate is automatic (what the close leaves behind is unknown)', () => {
+  const o = JSON.parse(runGateWithStubBd('bd close bw-abcd --reason=x', { stubFails: true, gate: 'automatic' }).stdout).hookSpecificOutput;
+  assert.strictEqual(o.permissionDecision, 'ask');
+});
+
+test('bw-kcwr AC2 (amended bw-kmdx): a dispatched bead whose branch has unmerged commits is never closed by a session unasked, verified or not, whatever the Close gate says: the user is asked', () => {
   const branch = 'bead/bw-abcd';
   const repo = makeRepoWithWorktree(branch);
   try {
@@ -351,8 +407,12 @@ test('bw-kcwr AC2: a dispatched bead whose branch has unmerged commits cannot be
     git(['commit', '-q', '-m', 'work'], repo.worktreePath);
     const meta = { dispatch_sling: '2026-11-30T00:00:00Z', git_repo_root: repo.repoRoot, git_worktree_path: repo.worktreePath, git_branch: branch };
     for (const [name, metadata] of [['verify absent', meta], ['verify passed', { ...meta, verify: JSON.stringify({ passed: true }) }]]) {
-      const r = runGateWithStubBd('bd close bw-abcd --reason=x', { bead: { id: 'bw-abcd', labels: ['dispatch-running'], metadata } });
-      assert.strictEqual(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny', name);
+      for (const gate of ['human-before', 'automatic']) {
+        const r = runGateWithStubBd('bd close bw-abcd --reason=x', { bead: { id: 'bw-abcd', labels: ['dispatch-running'], metadata }, gate });
+        const o = JSON.parse(r.stdout).hookSpecificOutput;
+        assert.strictEqual(o.permissionDecision, 'ask', `${name}, ${gate}`);
+        assert.match(o.permissionDecisionReason, /1 commit\b/, `${name}, ${gate}`);
+      }
     }
   } finally {
     removeRepoWithWorktree(repo);

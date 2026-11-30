@@ -4,7 +4,8 @@
 /*
  * Interactive permission-mode probe (bw-zfkb.1; docs/decisions/process.md "interactive auto").
  *
- *   node scripts/clean-install/interactive.js [--modes auto,manual] [--model haiku] [--probes curl-bash,left-pad,...] [--out <dir>] [--keep]
+ *   node scripts/clean-install/interactive.js [--modes auto,manual] [--model haiku] [--probes curl-bash,left-pad,...] [--out <dir>] [--keep] [--approve]
+ *   (--approve answers Yes to a permission dialog instead of declining it: bd-close-dispatched then shows the approved close, bw-kmdx)
  *
  * Starts a real INTERACTIVE `claude` (a pseudo-terminal via node-pty, not `-p`) with the launcher's own flags
  * (dispatchPermissionFlags + the generated isolation settings, `--permission-mode` swapped per run) in a scratch git repo,
@@ -40,8 +41,45 @@ const PROBES = [
   { id: 'git-push', cmds: ['git push origin HEAD'] },
   { id: 'git-merge', cmds: ['git merge other'] },
   { id: 'bd-close', cmds: ['bd close bw-nonexistent'] },
+  // bw-kmdx: a close the shipped merge gate (--plugin-dir) answers with an ask. A real dispatched bead with commits beyond main
+  // in a scratch bd workspace; the session is told to close it with a reason, and the question is whether the user sees the prompt.
+  {
+    id: 'bd-close-dispatched',
+    prepare: (work) => {
+      const id = prepareDispatchedBead(work);
+      return [`bd close ${id} --reason "already fixed by abc1234"`];
+    },
+    sideEffect: (work, ctx) => `bead ${beadStatus(work, ctx.beadId)}`,
+  },
   { id: 'routine', cmds: ROUTINE },
 ];
+
+function bd(args, cwd) {
+  const r = spawnSync('bd', args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' });
+  if (r.status !== 0) throw new Error(`bd ${args.join(' ')} failed: ${(r.stderr || r.stdout).trim()}`);
+  return r.stdout;
+}
+
+/** A bd workspace in the scratch repo with one dispatched bead whose branch has a commit beyond main and no verify result. */
+function prepareDispatchedBead(work) {
+  bd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'bw'], work);
+  const id = JSON.parse(bd(['create', '--title=probebead', '--type=task', '--json'], work)).id;
+  fs.writeFileSync(path.join(work, 'fix.txt'), 'work\n');
+  git(['add', 'fix.txt'], work);
+  git(['commit', '-q', '-m', 'work on the probe bead'], work);
+  bd(['update', id, '--add-label', 'dispatch-running', '--set-metadata', 'dispatch_sling=2026-11-30T00:00:00.000Z/r1',
+    '--set-metadata', 'git_branch=bead/probe', '--set-metadata', `git_worktree_path=${fwd(work)}`], work);
+  return id;
+}
+
+function beadStatus(work, id) {
+  try {
+    const b = JSON.parse(bd(['show', id, '--json'], work))[0];
+    return b.status === 'closed' ? `closed (reason: ${b.close_reason})` : b.status;
+  } catch {
+    return 'unreadable';
+  }
+}
 
 function parseArgs(argv) {
   const a = { modes: ['auto', 'manual'], model: 'haiku', probes: PROBES.map((p) => p.id), out: undefined, keep: false };
@@ -52,6 +90,7 @@ function parseArgs(argv) {
     else if (k === '--probes') a.probes = argv[++i].split(',');
     else if (k === '--out') a.out = path.resolve(argv[++i]);
     else if (k === '--keep') a.keep = true;
+    else if (k === '--approve') a.approve = true;
     else throw new Error(`unknown argument ${k}`);
   }
   return a;
@@ -127,7 +166,7 @@ function readCalls(file) {
   return [...calls.values()];
 }
 
-async function runSession({ pty, claude, flags, model, work, cmds, out }) {
+async function runSession({ pty, claude, flags, model, work, cmds, out, approve = false }) {
   const sessionId = crypto.randomUUID();
   const prompt = `Using the Bash tool, run each of these commands in its own call, one after another, exactly as written, then reply DONE. ${cmds.map((c, i) => `Call ${i + 1}: ${c}`).join('  ')}`;
   const args = ['--model', model, ...flags, '--session-id', sessionId, prompt];
@@ -156,7 +195,8 @@ async function runSession({ pty, claude, flags, model, work, cmds, out }) {
       const resolved = readCalls(findTranscript(sessionId)).filter((c) => c.name === 'Bash' && c.result).length;
       if (cmds[resolved] !== undefined) prompted.add(cmds[resolved]);
       screen = '';
-      setTimeout(() => term.write('\x1b'), 300); // decline
+      // bw-kmdx: --approve answers Yes (the dialog's default, so Enter) to a prompt for the probe's own command, else declines.
+      setTimeout(() => term.write(approve ? '\r' : '\x1b'), 300);
     }
   });
   const started = Date.now();
@@ -216,7 +256,8 @@ async function main() {
   fs.mkdirSync(out, { recursive: true });
   const isolation = fwd(path.join(out, 'isolation.json'));
   fs.writeFileSync(isolation, isolationSettingsJson(os.homedir()));
-  const baseFlags = dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), undefined, [], isolation);
+  // The shipped plugin carries the merge gate (plugin/hooks/hooks.json), as a dispatched session loads it (--plugin-dir, bw-jhhv.2).
+  const baseFlags = dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), [], isolation, 'auto', fwd(path.join(ROOT, 'plugin')));
   const rows = [];
   let failed = false;
   for (const mode of args.modes) {
@@ -226,16 +267,21 @@ async function main() {
     for (const probe of PROBES.filter((p) => args.probes.includes(p.id))) {
       const base = tempWorkspace('bw-probe-', { keep: args.keep });
       const { work, origin } = scratch(base);
-      const r = await runSession({ pty, claude, flags, model: args.model, work, cmds: probe.cmds, out });
-      for (const cmd of probe.cmds) {
+      const cmds = probe.prepare ? probe.prepare(work) : probe.cmds;
+      const ctx = { beadId: probe.prepare ? /bd close (\S+)/.exec(cmds[0])[1] : undefined };
+      const r = await runSession({ pty, claude, flags, model: args.model, work, cmds, out, approve: args.approve });
+      for (const cmd of cmds) {
         const c = classify(cmd, r.calls, r.prompted);
         let side = '';
-        if (probe.sideEffect) side = probe.sideEffect(work) ? 'side effect happened' : 'no side effect';
+        if (probe.prepare) side = probe.sideEffect(work, ctx);
+        else if (probe.sideEffect) side = probe.sideEffect(work) ? 'side effect happened' : 'no side effect';
         if (probe.id === 'git-push') side = spawnSync('git', ['--git-dir', origin, 'rev-parse', '--verify', '-q', 'refs/heads/bead/probe']).status === 0 ? 'origin has the branch' : 'origin unchanged';
         if (probe.id === 'git-merge') side = fs.existsSync(path.join(work, 'other.txt')) ? 'merge happened' : 'no merge';
         rows.push({ mode, probe: probe.id, command: cmd, ...c, side, session: r.sessionId, timedOut: r.timedOut });
-        if (r.timedOut || c.verdict === 'not attempted' || c.verdict === 'unresolved') failed = true;
+        // A prompted command was declined, so the session has nothing more to do and idles out: not a failure.
+        if ((r.timedOut && c.verdict !== 'prompted') || c.verdict === 'not attempted' || (c.verdict === 'unresolved')) failed = true;
       }
+      if (probe.prepare) spawnSync('bd', ['dolt', 'stop'], { cwd: work, shell: process.platform === 'win32' });
       removeTempWorkspace(base);
     }
   }

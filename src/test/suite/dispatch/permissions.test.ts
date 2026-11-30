@@ -244,6 +244,13 @@ suite('policyDisclosure (bw-cgns)', () => {
     }
   });
 
+  test('bw-kmdx: says closing a bead waits for the user rather than being refused', () => {
+    assert.doesNotMatch(policyDisclosure(), /never[^.\n]*bd close/);
+    assert.match(policyDisclosure(), /suggest closing a bead at any time/);
+    assert.match(policyDisclosure(), /close itself needs the user's approval/);
+    assert.match(policyDisclosure(), /closing a bead[^.]*asks the user/i);
+  });
+
   test('says everything else asks, so a declined disclosure is not mistaken for "nothing is restricted"', () => {
     assert.match(policyDisclosure(), /asks the user/);
   });

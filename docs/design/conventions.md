@@ -1982,10 +1982,17 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   denied is *asked* (below). Not `dontAsk`: under it the prompt tool is never called (spike bw-pcvv E1).
 - `--disallowedTools`: `Bash(git push:*)`, `Bash(git merge:*)`, each with a `PowerShell(...)` twin (`bd close` is no longer
   denied outright, bw-kcwr: the **Close gate** below decides whether it asks the user or runs without an ask, and the merge
-  gate and close guard still refuse a close of a bead with unmerged commits or a dirty worktree)
+  gate and close guard ask the user, whatever the gate says, before a close that would leave unmerged commits or
+  uncommitted changes, bw-kmdx)
   (`PowerShell(git push:*)`, …): with only the Bash rule the model ran `git push` through the PowerShell tool and it
   became an ask (bw-pcvv E4). A deny wins over any allow, including the user's global settings and a configured build
-  command, and is refused without an ask.
+  command, and is refused without an ask. `Bash(bd close:*)` is **not** on the list since bw-kmdx: a deny wins over
+  a hook's ask, and the user must be able to tell a session to close a bead. `bd close` is instead decided by the
+  `PreToolUse` hooks (`scripts/dispatch/merge-gate.js`, the kit's `bd-close-guard.js`): **every** agent `bd close`
+  **asks**, the agent being free to propose one at any time and the prompt being the user's sign-off. The ask names
+  the bead, the close reason and the work the close leaves behind (unmerged commits, uncommitted files), and says why
+  when verify has not passed, `[review]` criteria are unapproved or the bead branch has work beyond main. An
+  already-closed bead and an unconfirmed epic are still refused.
 - `--allowedTools`: `Read`, `Glob`, `Grep`; `Edit(./**)`, which covers Write (relative to the launch
   directory, the bead's worktree, so an edit anywhere else is asked); read-only git plus `git add`
   and `git commit`; `bd show/list/ready`; `node <extension>/scripts/dispatch/handoff.js`; and each
@@ -2136,10 +2143,10 @@ the directory was likewise in `permission_denials`, and the in-directory write s
 
 Replaced by the Merge gate (bw-uvke.7): whether a verified bead waits at Ready to merge, is queued with no user, or is
 held 1 in N is now the `merge` gate's policy, not a merge-mode setting. See [The Merge gate](gates.md#the-merge-gate).
-What stays here: a dispatched session itself never merges or pushes, and closes only a bead with no work to merge (an already-fixed or duplicate bead), whatever the gate says. The launch denies
+What stays here: a dispatched session itself never merges or pushes, and on its own closes only a bead with no work to merge (an already-fixed or duplicate bead), whatever the gate says. The launch denies
 `git push` and `git merge` unconditionally ([permissions.ts](../../src/dispatch/permissions.ts) `DENIED`); `bd close`
 asks the user or runs without an ask per the Close gate ([Gates](gates.md#the-close-gate-bw-kcwr)), and the hooks below
-refuse any close of a bead with unmerged work. And
+ask the user, in either mode, before any close of a bead with unmerged work (bw-kmdx: they used to refuse it). And
 the dispatcher detects the merge on `main` and closes the bead only if it was `dispatch-needs-merge` (verify passed), see
 [Lifecycle](#lifecycle) (user, 2026-10-03: auto-closing is acceptable behind that condition). The queue-only profile
 (`BW_QUEUE_ONLY`, default on; `merge-gate.js` denies a `main` push and a `bd close` of a bead with branch

@@ -23,10 +23,22 @@
  *
  * Deterministic state only. Every ambiguity allows (unreadable bead, no ids, bad stdin): a false
  * denial blocks legitimate work with no way round it, and a false allow is today's behaviour.
+ *
+ * bw-kmdx: a close this gate would stop does not deny, it asks (`permissionDecision: 'ask'`): the session says
+ * what it recommends and why, the user says yes in chat, and Claude Code shows its permission prompt, whose text is
+ * built here (bead, the close reason the session gave, the unmerged commits and uncommitted changes the close would
+ * leave behind). Declined, the session is told and the bead stays open. Only `git push` of main is still refused.
+ * Every `bd close` asks, not only the ones this gate used to refuse: the agent may raise a close whenever it likes, and
+ * the prompt is the user's sign-off (rule `close-needs-signoff` when nothing else is wrong with it). The one exception
+ * is the Close gate set to `automatic` (bw-kcwr): the user signed off in advance, so a close with nothing wrong and
+ * nothing left behind runs without a prompt (`closeGateAutomatic`). An unreadable bead asks, where it used to be allowed.
+ * The launch flag that denied `bd close` outright (src/dispatch/permissions.ts) is gone, because a deny wins over
+ * a hook's ask.
  */
 
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const path = require('node:path');
 const { bd, reviewCriteriaOf } = require('./handoff.js');
 const { resolveMainBranch, recordedTargetBranch } = require('../../kit/hooks/lib/main-branch.js');
 
@@ -91,10 +103,11 @@ function reviewDecision(bead) {
   if (missing.length === 0) return { allow: true };
   return {
     allow: false,
+    decision: 'ask',
     rule: 'review-not-approved',
     reason: `${bead.id} is a dispatched bead with [review] criteria not approved at Merge (criterion ${missing.join(', ')}). ` +
-      'Only the user approves them, by pressing Merge... in the Beadweaver cockpit, which records review_approval ' +
-      '(docs/design/conventions.md#merge-verbs-bw-rdcs10). Do not merge or close it around that.',
+      'Only the user approves them, normally by pressing Merge... in the Beadweaver cockpit, which records review_approval ' +
+      '(docs/design/conventions.md#merge-verbs-bw-rdcs10). Closing it now means the user overrides that.',
   };
 }
 
@@ -116,9 +129,10 @@ function decide(bead, { branchHasNoWork = false } = {}) {
   const why = v ? `verify did not pass${v.reason ? `: ${v.reason}` : ''}` : 'there is no verify result';
   return {
     allow: false,
+    decision: 'ask',
     rule: 'verify-not-passed',
-    reason: `${bead.id} is a dispatched bead and ${why}. It cannot be merged or closed until verify passes ` +
-      '(docs/design/conventions.md#merge-mode). Run verify; do not work around this gate.',
+    reason: `${bead.id} is a dispatched bead and ${why}. It is not normally merged or closed until verify passes ` +
+      '(docs/design/conventions.md#merge-mode); closing it now means the user overrides that.',
   };
 }
 
@@ -198,23 +212,80 @@ function queueOnlyReason(command, bead, cwd = process.cwd()) {
     const g = /^\s*git\s+(?:-C\s+\S+\s+)?push\b(.*)$/i.exec(seg);
     const target = g ? recordedTargetBranch(cwd) : null; // read only for a push segment
     if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean), target)) {
-      return { rule: 'queue-only-push-main', reason: `${QUEUE}git push of ${target || 'main'} is not available to Claude sessions.` };
+      return { decision: 'deny', rule: 'queue-only-push-main', reason: `${QUEUE}git push of ${target || 'main'} is not available to Claude sessions.` };
     }
     if (bead && /^\s*(?:(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close)\b/i.test(seg) && (bead.metadata || {}).git_branch) {
       if (branchHasNoWorkBeyondMain(bead)) continue;
       return {
+        decision: 'ask',
         rule: 'queue-only-close-branch',
-        reason: `${QUEUE}${bead.id} has a bead branch, so it ends at Ready to merge (hand off with scripts/dispatch/handoff.js) and the queue closes it after merging.`,
+        reason: `${QUEUE}${bead.id} has a bead branch, so it ends at Ready to merge (hand off with scripts/dispatch/handoff.js) and the queue closes it after merging. ` +
+          'Closing it here means the user decides to close it without merging.',
       };
     }
   }
   return null;
 }
 
-function hookOutput(reason, rule) {
+const SIGN_OFF = 'An agent may propose closing a bead at any time, but the close itself needs the user\'s sign-off, which is this prompt.';
+
+/** `decision` is `deny` (refused, no way round it) or `ask` (Claude Code shows the user a permission prompt carrying `reason`). */
+function hookOutput(reason, rule, decision = 'deny') {
   return JSON.stringify({
-    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${reason} ${ruleId(rule)}` },
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: `${reason} ${ruleId(rule)}` },
   });
+}
+
+/** The `--reason` / `-r` value of the first `bd close` in `command`, else null. */
+function closeReasonOf(command) {
+  for (const seg of (command || '').split(/[;&|\r\n]+/)) {
+    if (!/^\s*(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close\b/i.test(seg)) continue;
+    const m = /(?:--reason|-r)(?:=|\s+)("([^"]*)"?|'([^']*)'?|(\S+))/.exec(seg);
+    if (m) return m[2] ?? m[3] ?? m[4];
+  }
+  return null;
+}
+
+/** What a close of `bead` would leave behind in its worktree: commits beyond the integration branch and uncommitted files. Never throws. */
+function leftBehind(bead) {
+  const meta = (bead && bead.metadata) || {};
+  if (!meta.git_worktree_path || !meta.git_branch || !fs.existsSync(meta.git_worktree_path)) return { commits: [], files: [] };
+  const baseRef = resolveIntegrationBranch(meta.git_worktree_path);
+  const log = baseRef ? gitOrNull(meta.git_worktree_path, ['log', '--format=%h %s', `${baseRef}..${meta.git_branch}`]) : null;
+  const status = gitOrNull(meta.git_worktree_path, ['status', '--porcelain']);
+  const lines = (s) => (s || '').split(/\r?\n/).filter((l) => l.trim() !== '');
+  return { commits: lines(log), files: lines(status).map((l) => l.slice(3)), baseRef };
+}
+
+/** The text a close request puts in front of the user: bead, the close reason the session gave, and the work the close leaves behind. */
+function closeRequestText(command, bead) {
+  const reason = closeReasonOf(command);
+  const { commits, files, baseRef } = leftBehind(bead);
+  const list = (items, more) => items.slice(0, 5).join('; ') + (items.length > 5 ? `; ... ${more}` : '');
+  return [
+    `Close request for ${bead.id}: ${reason !== null ? `reason "${reason}"` : 'no --reason given'}.`,
+    commits.length > 0
+      ? `Unmerged: ${commits.length} commit${commits.length === 1 ? '' : 's'} on ${bead.metadata.git_branch} not in ${baseRef} would stay on that branch (${list(commits, `${commits.length - 5} more`)}).`
+      : 'Unmerged: no commits beyond the integration branch.',
+    files.length > 0
+      ? `Uncommitted: ${files.length} changed file${files.length === 1 ? '' : 's'} in ${bead.metadata.git_worktree_path} would stay uncommitted (${list(files, `${files.length - 5} more`)}).`
+      : 'Uncommitted: none.',
+  ].join(' ');
+}
+
+/**
+ * True only when the project's Close gate (bw-kcwr, docs/design/gates.md) is `automatic` for this bead: the user has
+ * signed off agent closes in advance, so a close that leaves nothing behind needs no prompt. Read on every close from
+ * the built `bw` (`bw gates show close`, the same `effectiveGates` the launcher reads), never from a copy of the
+ * settings layers, so a change to the gate applies to the next close and to manual sessions, which have no launcher.
+ * `dist/bw.js` sits two levels up from both copies of this file (scripts/dispatch/ and the shipped plugin/hooks/);
+ * BW_BIN overrides it. Anything else (no bundle, a non-zero exit, an unexpected word) is false: an unreadable gate asks.
+ */
+function closeGateAutomatic(id, env = process.env) {
+  const script = env.BW_BIN || path.join(__dirname, '..', '..', 'dist', 'bw.js');
+  if (!fs.existsSync(script)) return false;
+  const r = spawnSync(process.execPath, [script, 'gates', 'show', 'close', '--bead', id], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  return r.status === 0 && (r.stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] === 'automatic';
 }
 
 function main() {
@@ -227,7 +298,7 @@ function main() {
   if (queueOnlyEnabled(process.env)) {
     const r = queueOnlyReason(command, null);
     if (r) {
-      process.stdout.write(hookOutput(r.reason, r.rule));
+      process.stdout.write(hookOutput(r.reason, r.rule, r.decision));
       return 0;
     }
   }
@@ -236,25 +307,31 @@ function main() {
     try {
       bead = JSON.parse(bd(['show', id, '--json']))[0];
     } catch {
-      continue;
+      bead = undefined;
     }
-    if (!bead) continue;
-    if (queueOnlyEnabled(process.env)) {
+    if (bead && queueOnlyEnabled(process.env)) {
       const r = queueOnlyReason(command, bead);
       if (r) {
-        process.stdout.write(hookOutput(r.reason, r.rule));
+        process.stdout.write(hookOutput(`${closeRequestText(command, bead)} ${r.reason}`, r.rule, r.decision));
         return 0;
       }
     }
-    const d = decide(bead, { branchHasNoWork: noBranchWork(bead) });
+    const d = bead ? decide(bead, { branchHasNoWork: noBranchWork(bead) }) : { allow: true };
     if (!d.allow) {
-      process.stdout.write(hookOutput(d.reason, d.rule));
+      process.stdout.write(hookOutput(`${closeRequestText(command, bead)} ${d.reason}`, d.rule, d.decision));
       return 0;
     }
+    // bw-kmdx: nothing above is wrong with this close, but an agent still changes a bead's state only with the user's
+    // sign-off, so the prompt itself is that sign-off -- unless the user gave it in advance by setting the Close gate to
+    // automatic. An unreadable bead asks either way, without the facts it could not read.
+    if (bead && closeGateAutomatic(id)) continue;
+    const head = bead ? closeRequestText(command, bead) : `Close request for ${id}: reason ${JSON.stringify(closeReasonOf(command))} (the bead could not be read, so what the close leaves behind is unknown).`;
+    process.stdout.write(hookOutput(`${head} ${SIGN_OFF}`, 'close-needs-signoff', 'ask'));
+    return 0;
   }
   return 0;
 }
 
 if (require.main === module) process.exit(main());
 
-module.exports = { targetIds, decide, pushTouchesMain, hookOutput, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain, noBranchWork };
+module.exports = { closeGateAutomatic, targetIds, decide, pushTouchesMain, hookOutput, closeReasonOf, closeRequestText, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain, noBranchWork };

@@ -139,6 +139,14 @@ function denyReason(result) {
   return parsed.hookSpecificOutput.permissionDecisionReason;
 }
 
+/* bw-kmdx: the close guard's unmerged-branch and dirty-worktree rules ask the user instead of refusing. */
+function askReason(result) {
+  assert.notStrictEqual(result.stdout, '', 'expected an ask, got none');
+  const parsed = JSON.parse(result.stdout);
+  assert.strictEqual(parsed.hookSpecificOutput.permissionDecision, 'ask');
+  return parsed.hookSpecificOutput.permissionDecisionReason;
+}
+
 function blockReason(result) {
   assert.notStrictEqual(result.stdout, '', 'expected a block, got none');
   const parsed = JSON.parse(result.stdout);
@@ -500,7 +508,7 @@ function runCloseAndStopScenarios() {
     fs.writeFileSync(path.join(wt, 'work.txt'), 'work\n');
     git(['add', '.'], wt);
     git(['commit', '-q', '-m', 'work'], wt);
-    const reason = denyReason(runClose(`bd close ${id} --reason="done"`));
+    const reason = askReason(runClose(`bd close ${id} --reason="done"`));
     assertRuleTag(reason, 'close-guard', 'unmerged-branch');
   });
 
@@ -511,7 +519,7 @@ function runCloseAndStopScenarios() {
     claim(id, `sess-${id}`, true);
     const wt = path.join(sandbox, '.beads', 'worktrees', id);
     fs.writeFileSync(path.join(wt, 'wip.txt'), 'work in progress\n');
-    const reason = denyReason(runClose(`bd close ${id} --reason="done"`));
+    const reason = askReason(runClose(`bd close ${id} --reason="done"`));
     assertRuleTag(reason, 'close-guard', 'dirty-worktree');
   });
 
