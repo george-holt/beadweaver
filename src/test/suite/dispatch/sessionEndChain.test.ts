@@ -451,7 +451,7 @@ suite('SessionEndChain.verifySession: notification and failed state per outcome'
     await chain.verifySession('bw-a');
     assert.deepStrictEqual(out.errors, []);
     assert.strictEqual(out.commands.length, 1);
-    assert.match(out.commands[0], new RegExp(`^claude --PERMS-bw-a --name "bead bw-a" --resume ${SESSION} `));
+    assert.match(out.commands[0], new RegExp(`^claude --PERMS-bw-a --resume ${SESSION} `));
   });
 
   test('a custom session command cannot be resumed: no retry despite budget left, so the failure stays with the human', async () => {

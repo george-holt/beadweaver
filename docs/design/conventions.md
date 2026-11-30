@@ -893,8 +893,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   [decision](../decisions.md#dispatched-sessions-ask-through-a-permission-broker-not-refusal-alone-across-three-launch-modes-2026-10-0710-bw-napf-bw-pcvv-bw-qjxw2-bw-urfw-bw-rdcs15-bw-dejk-bw-zfkb1-bw-tcpd-bw-zfkb2)):
   - an **interactive terminal, hidden** (bw-eptd.2: `hideFromUser`, never `show()`n by the
     launch) named `bead <id>` in the worktree running
-    `claude <permission flags> --name "bead <id>" --session-id <uuid> "/bw-dispatch <id> <handoff path>"` (no `-p`;
-    `--name` (bw-gfmd) labels the session in claude's `/resume` picker; every resume passes it too). Nothing appears on
+    `claude <permission flags> --session-id <uuid> "/bw-dispatch <id> <handoff path>"` (no `-p`). Nothing appears on
     screen until the user asks with *Show session* or the session needs them ([Session visibility](#session-visibility-show-session-hide-session-bw-eptd2)). The flags are the
     launcher's usual set asked for **without a session id**: `--permission-mode auto` (bw-tcpd: the user overriding the
     spike's `manual`), the deny list with PowerShell twins, the isolation settings, and **no ask config or prompt tool**: auto

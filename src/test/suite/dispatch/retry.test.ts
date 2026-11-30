@@ -80,7 +80,7 @@ suite('retryFailedVerify: a live session is resumed with the failure as its argu
     assert.deepStrictEqual(r, { retried: true, attempt: 1, via: 'resume' });
     assert.deepStrictEqual(messages, []);
     assert.strictEqual(opened.length, 1);
-    assert.match(opened[0].command, new RegExp(`^claude --PERMS --name "bead bw-a" --resume ${SESSION} "Verification of this bead failed`));
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} "Verification of this bead failed`));
     assert.match(opened[0].command, /npm test/);
     assert.match(opened[0].command, /2 failing/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
@@ -130,7 +130,7 @@ suite('a retry never types more than MAX_TYPED characters into a live session; i
       assert.deepStrictEqual(messages.filter((m) => m.text.length > MAX_TYPED), []);
       assert.strictEqual(out.via, 'resume');
       assert.strictEqual(opened.length, 1);
-      const m = new RegExp(`^claude --PERMS --name "bead bw-a" --resume ${SESSION} "([^"]+)"$`).exec(opened[0].command);
+      const m = new RegExp(`^claude --PERMS --resume ${SESSION} "([^"]+)"$`).exec(opened[0].command);
       assert.ok(m && m[1].length > MAX_TYPED, opened[0].command);
     });
   }
@@ -145,7 +145,7 @@ suite('retryFailedVerify: no live session (bw-eptd.4 AC2)', () => {
     assert.strictEqual(opened.length, 1);
     assert.strictEqual(opened[0].id, 'bw-a');
     assert.strictEqual(opened[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
-    assert.match(opened[0].command, new RegExp(`^claude --PERMS --name "bead bw-a" --resume ${SESSION} "Verification of this bead failed`));
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} "Verification of this bead failed`));
     assert.doesNotMatch(opened[0].command, /\bclaude -p\b/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
   });
@@ -153,7 +153,7 @@ suite('retryFailedVerify: no live session (bw-eptd.4 AC2)', () => {
   test('the flags are the bead\'s own launch-scoped ones (bw-qjxw.1)', async () => {
     const { deps, opened } = setup(failedBead());
     await retryFailedVerify('bw-a', { ...deps, permissionFlags: (id: string) => `--PERMS:${id}` });
-    assert.match(opened[0].command, new RegExp(`^claude --PERMS:bw-a --name "bead bw-a" --resume ${SESSION} "`));
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS:bw-a --resume ${SESSION} "`));
   });
 
   test('with the budget spent nothing is started and the bead stays dispatch-waiting, waiting_reason checks-failed', async () => {
@@ -208,14 +208,13 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     const reason = 'rerun: `npm test` failed "x" & del /q * | echo %PATH% $(whoami) ^ > out';
     const { deps, opened } = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason }) } }));
     await retryFailedVerify('bw-a', deps);
-    // After `--resume <session> "`: the --name flag's own quotes come before it.
-    const arg = opened[0].command.slice(opened[0].command.indexOf(`${SESSION} "`) + SESSION.length + 2, -1);
+    const arg = opened[0].command.slice(opened[0].command.indexOf('"') + 1, -1);
     assert.ok(opened[0].command.endsWith('"') && !arg.includes('"'));
     assert.doesNotMatch(arg, /[&|<>%$`^*]/);
     assert.match(arg, /npm test/);
     const live = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason: 'line one\nline two "q"' }) } }), 1, true);
     await retryFailedVerify('bw-a', live.deps);
-    const liveArg = live.opened[0].command.slice(live.opened[0].command.indexOf(`${SESSION} "`) + SESSION.length + 2, -1);
+    const liveArg = live.opened[0].command.slice(live.opened[0].command.indexOf('"') + 1, -1);
     assert.doesNotMatch(liveArg, /[\r\n"]/);
   });
 
@@ -436,7 +435,7 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
     assert.deepStrictEqual(out, { sent: true, attempt: 1, via: 'resume' });
     assert.deepStrictEqual(messages, []);
     assert.strictEqual(opened.length, 1);
-    assert.match(opened[0].command, new RegExp(`^claude --PERMS --name "bead bw-a" --resume ${SESSION} "`));
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} "`));
     assert.match(opened[0].command, /conflicts in: src\/a\.ts, src\/b\.ts/);
     assert.match(opened[0].command, /git -c core\.editor=true merge --continue/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
@@ -449,7 +448,7 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
     const { deps, opened } = setup(merging(), 2, false);
     const out = await sendMergeFix('bw-a', { kind: 'tests', tests: ['suite > breaks on main'], detail: 'rerun failed' }, deps);
     assert.deepStrictEqual(out, { sent: true, attempt: 1, via: 'resume' });
-    assert.match(opened[0].command, new RegExp(`^claude --PERMS --name "bead bw-a" --resume ${SESSION} ".*tests now fail: suite breaks on main`));
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} ".*tests now fail: suite breaks on main`));
   });
 
   test('a spent budget sends nothing and leaves the bead dispatch-merging, count unchanged', async () => {
