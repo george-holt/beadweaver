@@ -51,11 +51,16 @@ function assertAllowed(result, why) {
   assert.strictEqual(result.stdout, '', `expected no denial (${why}), got: ${result.stdout}`);
 }
 
-function assertDenied(result) {
-  assert.notStrictEqual(result.stdout, '', 'expected a denial, got none');
+function assertDenied(result, decision = 'deny') {
+  assert.notStrictEqual(result.stdout, '', `expected ${decision}, got none`);
   const parsed = JSON.parse(result.stdout);
-  assert.strictEqual(parsed.hookSpecificOutput.permissionDecision, 'deny');
+  assert.strictEqual(parsed.hookSpecificOutput.permissionDecision, decision);
   return parsed.hookSpecificOutput.permissionDecisionReason;
+}
+
+// bw-kmdx: the close guard asks the user (rather than refusing) when a close leaves work behind.
+function assertAsked(result) {
+  return assertDenied(result, 'ask');
 }
 
 function createBead(title, issueType) {
@@ -262,14 +267,14 @@ function main() {
       git(['-C', sandboxA, 'checkout', '-q', 'master']);
       git(['-C', sandboxA, 'merge', '-q', '--ff-only', beadBranch(beadX)]);
 
-      const denied = assertDenied(
+      const denied = assertAsked(
         runScriptStdin('bd-close-guard.js', {
           tool_name: 'Bash',
           cwd: sandboxA,
           tool_input: { command: `bd close ${beadX} --reason="done"` },
         })
       );
-      assert.ok(denied.includes(sandboxB), 'denial must name sandboxB as the unmerged repo');
+      assert.ok(denied.includes(sandboxB), 'ask reason must name sandboxB as the unmerged repo');
       assert.ok(denied.includes(beadBranch(beadX)));
     });
 
@@ -279,14 +284,14 @@ function main() {
       git(['-C', sandboxB, 'merge', '-q', '--ff-only', beadBranch(beadX)]);
       fs.writeFileSync(path.join(wtB, 'uncommitted.txt'), 'wip\n');
 
-      const denied = assertDenied(
+      const denied = assertAsked(
         runScriptStdin('bd-close-guard.js', {
           tool_name: 'Bash',
           cwd: sandboxA,
           tool_input: { command: `bd close ${beadX} --reason="done"` },
         })
       );
-      assert.ok(denied.includes(wtB), 'denial must name the dirty sandboxB worktree');
+      assert.ok(denied.includes(wtB), 'ask reason must name the dirty sandboxB worktree');
 
       fs.unlinkSync(path.join(wtB, 'uncommitted.txt'));
     });
