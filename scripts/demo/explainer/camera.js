@@ -12,7 +12,7 @@
  * pixel and the picture softens.
  */
 
-const { OUTPUT } = require('../dale/assemble');
+const { OUTPUT } = require('./frame');
 
 const CAMERA = {
   /** Recorded pixels kept clear around a target. */

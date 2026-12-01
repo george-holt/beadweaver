@@ -21,8 +21,8 @@
     "menu": {
       "left": 0.022665015414056484,
       "top": 0.2967209604579761,
-      "right": 0.9757397268700787,
-      "bottom": 0.7682057030299574
+      "right": 0.9757399843299617,
+      "bottom": 0.7682063341720841
     },
     "list": {
       "left": 0.01176276284618587,
@@ -57,11 +57,11 @@
     "scrolledPx": 1987,
     "targetY": 1987
   },
-  "nowDone": "Done (4h)\ndemo-spec\n·\nDone\nWrite docs/spec.md\nnow",
+  "nowDone": "Done (4h)\ndemo-spec\n·\nDone\nWrite docs/spec.md\n1m",
   "awareWorking": true,
   "awareDone": true,
   "awareWaiting": true,
-  "waitingOnYou": "demo-hello.3\n·\nRunning\n1m\nSay goodbye\nWorking\nsteps unknown",
+  "waitingOnYou": "demo-hello.3\n·\nWaiting on the user · Question\n0m\nSay goodbye\nfarewell.py has farewell(name) returning \"Goodbye, <name>!\". Touches farewell.py only.\nAgent is asking",
   "askMenu": [
     "Beadweaver: Stop",
     "Beadweaver: View Session Output…",
@@ -80,7 +80,7 @@
     "Beadweaver: Delete Bead…"
   ],
   "sessionQuestion": "  1. Just goodbye\n     farewell(\"Ada\") is always \"Goodbye, Ada!\", as the criteria say.\n  2. Good evening after 6pm\n     Depends on the clock, so its test has to fix the time.\n\n  Type a number (1-2) and press Enter:\n ",
-  "answered": "[scripted session 2026-11-30T02:15:39.230Z] the human answered in the terminal: Just goodbye",
+  "answered": "[scripted session 2026-12-01T01:31:40.213Z] the human answered in the terminal: Just goodbye",
   "verifyChecks": [
     "handoff ok",
     "acceptance ok",
@@ -109,7 +109,7 @@
     "Beadweaver: Close Bead…",
     "Beadweaver: Delete Bead…"
   ],
-  "checksSection": "Verified: handoff, evidence, merge, rerun, integrity (5 of 5)\nCommand\tExit\tPassing\tFailing\tDuration\npython -m pytest -q\t0\t8\t\t0.4s",
+  "checksSection": "#0\nChecks\n\nVerified: handoff, evidence, merge, rerun, integrity (5 of 5)",
   "checksRow": {
     "command": "python -m pytest -q",
     "exit": "0",
@@ -117,16 +117,16 @@
     "failing": 0,
     "duration": "0.4s"
   },
-  "criteriaEvidence": "#1\n`python hello.py` prints \"Hello, world!\"\nmet\n\nRan `python hello.py\nReveal in File Explorer\nCopy full path\n` in a fresh copy: it printed Hello, world! (and greeted Ada, in French, and saw her off).\n\npython hello.py exit 0\n\ndocs/demos/demo-hello.1/hello-run.png\nReveal in File Explorer\nCopy full path\n#2\n`--name`, `--lang` and `--bye` are accepted\nmet\n\npython -m pytest -q: 6 passed in 0.04s; test_args.py\nReveal in File Explorer\nCopy full path\n covers --name, --lang and --bye.\n\n--name exit 0\n\ndocs/demos/demo-hello.1/pytest-run.png\nReveal in File Explorer\nCopy full path",
+  "criteriaEvidence": "#0\nChecks\n\nVerified: handoff, evidence, merge, rerun, integrity (5 of 5)\n#1\n`python hello.py` prints \"Hello, world!\"\nmet\n\nRan `python hello.py` in a fresh copy: it printed Hello, world! (and greeted Ada, in French, and saw her off).\n\npython hello.py exit 0\n\ndocs/demos/demo-hello.1/hello-run.png\nReveal in File Explorer\nCopy full path\n#2\n`--name`, `--lang` and `--bye` are accepted\nmet\n\npython -m pytest -q: 6 passed in 0.04s; test_args.py covers --name, --lang and --bye.\n\n--name exit 0\n\ndocs/demos/demo-hello.1/pytest-run.png\nReveal in File Explorer\nCopy full path",
   "coldOpenWalk": {
     "topHoldS": 1,
     "scrollS": 6.2,
     "rampS": 1,
     "endHoldS": 3.5,
-    "toY": 731,
-    "maxY": 1046
+    "toY": 457,
+    "maxY": 1041
   },
-  "decisionScreen": "demo-hello.1 Parse arguments\n\nReady to mergeP2\n\nWhat the agent reported\nSummary\nBuilt hello.py\nReveal in File Explorer\nCopy full path\n and test_args.py\nReveal in File Explorer\nCopy full path\n for Parse arguments.\nHandoff\nBuilt hello.py\nReveal in File Explorer\nCopy full path\n, which parses --name, --lang and --bye: the greeting runs in English, French or Spanish, and --bye sees the person off. Its six tests are in test_args.py\nReveal in File Explorer\nCopy full path\n; both criteria are checked by running the app and by those tests.\nCustomer value\n\nsomeone at a terminal is greeted, by name and in their language if they give them, and seen off; a first-time user can learn every command from the README.\n\nDemo\n\nEvery demo file is shown under the criterion it evidences.\n\nChecks\n\nVerified: handoff, evidence, merge, rerun, integrity (5 of 5)\n\nCommand\tExit\tPassing\tFailing\tDuration\npython -m pytest -q\t0\t8\t\t0.4s\nBill\nWall-clock\n1m\nRetries\n0\nUser interactions\n0\nShare of the week\nabout 4% (based on 5 beads)\nShare of the 5-hour window\nabout 6% (based on 5 beads)\nTokens\n459,570\nWhy\n\nNo explanation yet.\n\nExplain the cost\n\nNo per-call cost data available.\n\nAcceptance criteria\n#1\n`python hello.py` prints \"Hello, world!\"\nmet\n\nRan `python hello.py\nReveal in File Explorer\nCopy full path\n` in a fresh copy: it printed Hello, world! (and greeted Ada, in French, and saw her off).\n\npython hello.py exit 0\n\ndocs/demos/demo-hello.1/hello-run.png\nReveal in File Explorer\nCopy full path\n\n#2\n`--name`, `--lang` and `--bye` are accepted\nmet\n\npython -m pytest -q: 6 passed in 0.04s; test_args.py\nReveal in File Explorer\nCopy full path\n covers --name, --lang and --bye.\n\n--name exit 0\n\ndocs/demos/demo-hello.1/pytest-run.png\nReveal in File Explorer\nCopy full path\n\nDecide\n\nExperience rating (optional, one click, never blocks Merge):  1  2  3  4  5\n\n \n\nMerge Reject with reason...",
+  "decisionScreen": "demo-hello.1 Parse arguments\n\nReady to mergeP2\n\nWhat the agent reported\nCustomer value\n\nsomeone at a terminal is greeted, by name and in their language if they give them, and seen off; a first-time user can learn every command from the README.\n\nSummary\n\nBuilt hello.py and test_args.py for Parse arguments.\n\nHandoff\n\nBuilt hello.py, which parses --name, --lang and --bye: the greeting runs in English, French or Spanish, and --bye sees the person off. Its six tests are in test_args.py; both criteria are checked by running the app and by those tests.\n\nFiles changed\nadded\tdocs/demos/demo-hello.1/hello-run.png\tbinary\nReveal in File Explorer\nCopy full path\n\nadded\tdocs/demos/demo-hello.1/pytest-run.png\tbinary\nReveal in File Explorer\nCopy full path\n\nadded\thello.py\t+23 -0\nadded\ttest_args.py\t+26 -0\n\n4 files changed, +49 -0\n\nDemo\n\nEvery demo file is shown under the criterion it evidences.\n\nAcceptance criteria\n#0\nChecks\n\nVerified: handoff, evidence, merge, rerun, integrity (5 of 5)\n\n#1\n`python hello.py` prints \"Hello, world!\"\nmet\n\nRan `python hello.py` in a fresh copy: it printed Hello, world! (and greeted Ada, in French, and saw her off).\n\npython hello.py exit 0\n\ndocs/demos/demo-hello.1/hello-run.png\nReveal in File Explorer\nCopy full path\n\n#2\n`--name`, `--lang` and `--bye` are accepted\nmet\n\npython -m pytest -q: 6 passed in 0.04s; test_args.py covers --name, --lang and --bye.\n\n--name exit 0\n\ndocs/demos/demo-hello.1/pytest-run.png\nReveal in File Explorer\nCopy full path\n\nDecide\n\nExperience rating (optional, one click, never blocks Merge):  1  2  3  4  5\n\nMerge Reject with reason...\n\nStats\nCommand runs\nCommand\tExit\tPassing\tFailing\tDuration\npython -m pytest -q\t0\t8\t\t0.4s\nCosts Explain the cost\nWall-clock\n1m\nRetries\n0\nUser interactions\n0\nShare of the week\nabout 4% (based on 5 beads)\nShare of the 5-hour window\nabout 6% (based on 5 beads)\nTokens\n459,570\n\nNo per-call cost data available.",
   "billShare": {
     "week": "about 4%",
     "window": "about 6%",
@@ -139,7 +139,7 @@
   "mergePresses": 1,
   "events": [
     {
-      "t": 92.3,
+      "t": 91.747,
       "kind": "verify-pass",
       "beadId": "demo-hello.1"
     }
@@ -148,30 +148,30 @@
     {
       "mark": "sling",
       "cue": "updates",
-      "seconds": 4.114
+      "seconds": 38.639
     },
     {
       "mark": "parallel",
       "cue": "branch",
-      "seconds": 2.64
+      "seconds": 2.79
     },
     {
       "mark": "ask",
       "cue": "arrives",
-      "seconds": 58.002
+      "seconds": 23.26
     },
     {
       "mark": "ask",
       "cue": "answer",
-      "seconds": 60.9
+      "seconds": 24.422
     }
   ],
-  "clicksFile": "~\\AppData\\Local\\Temp\\claude\\2551610ea15c97e7\\9f0ba49d-3d23-46a8-9997-c73c175f728a\\scratchpad\\take-walk7\\clicks.json",
+  "clicksFile": "Z:\\beadweaver\\.beads\\worktrees\\bw-fjvz\\docs\\demos\\cold-open\\footage\\sections457\\clicks.json",
   "notices": [
     "demo-hello: queued 8 of 8 (demo-hello.1, demo-hello.2, demo-hello.3, demo-hello.4, demo-hello.5, demo-hello.6, demo-hello.7, demo-hello.8); each starts as its blockers land and a session slot frees",
     "demo-hello.3 is waiting on the user",
-    "demo-hello.1: dispatch-needs-merge",
     "demo-hello.1 Parse arguments: waiting on the user · ready to merge",
+    "demo-hello.1: dispatch-needs-merge",
     "demo-hello.1 queued for merge."
   ],
   "warnings": [

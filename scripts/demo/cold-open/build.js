@@ -20,7 +20,10 @@ const { renderOverlay } = require('../shared/cursor/overlay');
 const REPO = path.join(__dirname, '..', '..', '..');
 const DEMO = path.join(REPO, 'docs', 'demos', 'cold-open');
 const WORK = path.join(DEMO, 'film-work');
-const NARRATION = path.join(DEMO, 'narration', '01-cold-open.wav');
+// BW_NARRATION=voiceover: the author's recorded read (explainer/align.js --cold-open cuts it into voiceover/00-cold-open.wav).
+const VOICEOVER = process.env.BW_NARRATION === 'voiceover';
+const VOICEOVER_DIR = path.join(REPO, 'docs', 'demos', 'explainer', 'voiceover');
+const NARRATION = VOICEOVER ? path.join(VOICEOVER_DIR, '00-cold-open.wav') : path.join(DEMO, 'narration', '01-cold-open.wav');
 
 /** The folder holding the recordings of a clip that is not the film's own (none now: every clip is in docs/demos/cold-open/footage); `--footage <take dir>`. */
 function footageDir(arg) {
@@ -56,7 +59,11 @@ async function build({ footage, stillsOnly = false, log = console.log } = {}) {
   const ffmpeg = findTool('ffmpeg');
   const ffprobe = findTool('ffprobe');
   if (!ffmpeg || !ffprobe) throw new Error('ffmpeg and ffprobe are needed');
-  const words = JSON.parse(fs.readFileSync(path.join(DEMO, 'words.json'), 'utf8'));
+  // The recorded read's word timings are transcribed (and cached in voiceover/words.json) and its captions written to film.srt.
+  const words = VOICEOVER
+    ? require('../explainer/cues').clipWords(VOICEOVER_DIR, '00-cold-open.wav')
+    : JSON.parse(fs.readFileSync(path.join(DEMO, 'words.json'), 'utf8'));
+  if (VOICEOVER) fs.writeFileSync(path.join(DEMO, 'film.srt'), P.captionsSrt(words));
   const cue = P.cues(words);
   const plan = P.clips(cue);
   const dissolves = P.dissolves(plan);

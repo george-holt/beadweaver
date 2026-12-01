@@ -288,7 +288,7 @@ test('the cold open is the title card; the terminals zoom out on "Four" and "Eig
   assert.strictEqual(args.filter((x, i) => x === '-i' && args[i + 1] === 'terminals.mp4').length, 1, 'the eight-session take, for the zoom only');
   const filter = filterOf(args);
   assert.match(filter, /zoompan=z='exp\(/);
-  assert.ok(filter.includes(`clip(((in/30)-(${zoom.zoom.four.toFixed(3)}))`) && filter.includes(`clip(((in/30)-(${zoom.zoom.eight.toFixed(3)}))`), 'the steps land on Four and Eight');
+  assert.ok(filter.includes(`clip(((in/60)-(${zoom.zoom.four.toFixed(3)}))`) && filter.includes(`clip(((in/60)-(${zoom.zoom.eight.toFixed(3)}))`), 'the steps land on Four and Eight');
   assert.ok(filter.includes(aboveCaptions()), 'fitted above the captions, like the slides');
 });
 
@@ -413,7 +413,7 @@ test('every cut is a 0.7 s crossfade from the last frame before it, except into 
   // over black, not 16; George, 2026-11-21).
   for (const chain of filter.split(';').filter((c) => /\[xf\d+\]$/.test(c))) {
     const held = Number(/trim=duration=([\d.]+)/.exec(chain)[1]);
-    assert.ok(held >= 0.7 + 2 / 30 - 1e-9, `the held frame lasts past its fade: ${chain}`);
+    assert.ok(held >= 0.7 + 2 / require('./frame').OUTPUT.fps - 1e-3 /* the duration is written to the millisecond */, `the held frame lasts past its fade: ${chain}`);
     assert.ok(chain.indexOf('trim=duration') < chain.indexOf('fade=t=out'), 'trimmed, then faded, so it ends transparent');
   }
 });
@@ -633,7 +633,8 @@ test('the ffmpeg command overlays the cursor only on the takes that have a click
   assert.strictEqual(cursors.length, s23.length, filter);
   assert.ok(cursors.every((c) => /^\[raw\d+\]\[cur\d+\]overlay/.test(c)), 'composited before the crop');
   assert.ok(filter.includes(`concat=n=${p.segments.length + 1}:v=1:a=0`), 'every segment and the title card');
-  assert.ok(filter.includes("subtitles=filename='take/film-work/captions.srt'"), 'captions burned in');
+  assert.ok(!filter.includes('subtitles='), 'the captions are not burned into the picture (soft subtitles, bw-fjvz)');
+  assert.ok(filter.includes('concat=n=' + (p.segments.length + 1) + ':v=1:a=0[v]'), 'the joined picture is the film');
   // Every slide and strip is an input but the zoom's poster: the zoom is made from the terminals take itself.
   // (strip-1, State alone, is drawn but the film never lights it alone: State joins Intent in section 3. The long
   // conversation's whole figures panel is a still for review; the film lays its two figures one at a time. strip-all is
@@ -654,19 +655,42 @@ test("the ffmpeg command delays each clip to its beat's start and trims the mix 
   assert.strictEqual(args[args.lastIndexOf('-t') + 1], String(p.duration), "the output's length, after each still's own -t");
 });
 
-test('the audio chain ends in loudnorm at YouTube loudness: -14 LUFS, true peak under -1 dBTP with room for the AAC encode (bw-gnaj)', () => {
-  const filter = filterOf(ARGS(plan()));
-  const m = filter.match(/amix=[^\[]*\[mix\];\[mix\]loudnorm=I=-14:TP=(-[\d.]+):LRA=\d+,aresample=48000\[a\]/);
-  assert.ok(m, filter.slice(-300));
-  assert.ok(Number(m[1]) <= -1, 'target peak at or below -1 dBTP');
-  assert.ok(filter.trimEnd().endsWith('[a]'), 'loudnorm is the last filter before the output');
+test('the film is levelled at YouTube loudness once, over the whole of it: -14 LUFS, true peak under -1 dBTP with room for the AAC encode (bw-gnaj, bw-fjvz)', () => {
+  // The explainer's own mix is not levelled: a dynamic loudnorm over it alone took the first minute to settle (the first
+  // narration sat at -24 LUFS, 10 below the rest). The join measures the cold open and the explainer together, then applies one gain.
+  assert.ok(!/loudnorm/.test(filterOf(ARGS(plan()))), 'the explainer alone is not levelled');
+  assert.ok(filterOf(ARGS(plan())).trimEnd().endsWith('[a]'));
+  const measure = a.measureArgs({ coldOpen: COLD, body: 'take/film-body.mp4' });
+  const mf = measure[measure.indexOf('-filter_complex') + 1];
+  assert.match(mf, /concat=n=2:v=0:a=1,loudnorm=I=-14:TP=-1\.5:LRA=\d+:print_format=json\[a\]/, 'the first pass measures the cold open and the explainer joined');
+  assert.ok(a.LOUDNESS.TP <= -1, 'target peak at or below -1 dBTP');
+  const m = { input_i: '-27.10', input_tp: '-9.00', input_lra: '6.40', input_thresh: '-37.60', target_offset: '0.30' };
+  const args = a.joinArgs({ coldOpen: COLD, body: 'take/film-body.mp4', out: 'take/film.mp4', measured: m });
+  const f = filterOf(args);
+  assert.match(f, /concat=n=2:v=0:a=1,loudnorm=I=-14:TP=-1\.5:LRA=11:measured_I=-27\.10:measured_TP=-9\.00:measured_LRA=6\.40:measured_thresh=-37\.60:offset=0\.30:linear=true/, 'the second pass is one straight gain from the measurement');
+  assert.strictEqual((f.match(/loudnorm/g) ?? []).length, 1, 'levelled once, not per part');
+  assert.ok(f.trimEnd().endsWith('[a]'), 'loudnorm is the last filter before the output');
 });
 
-test('captions are burned in only: no subtitle stream in film.mp4, and the band they take is kept clear on every slide', () => {
+test("loudnorm's measurement is read from the end of ffmpeg's log, and a log without one stops the film (bw-fjvz)", () => {
+  const log = 'noise\n[Parsed_loudnorm_0 @ 0x1]\n{\n\t"input_i" : "-27.10",\n\t"input_tp" : "-9.00",\n\t"input_lra" : "6.40",\n\t"input_thresh" : "-37.60",\n\t"output_i" : "-14.10",\n\t"target_offset" : "0.30"\n}\n';
+  assert.strictEqual(a.parseLoudnorm(log).input_i, '-27.10');
+  assert.throws(() => a.parseLoudnorm('no json here'), /no measurement/);
+  assert.throws(() => a.parseLoudnorm('{ "input_i": "-27" }'), /no input_tp/);
+});
+
+test('captions are soft subtitles, not burned in (bw-fjvz): the body has none, the join carries one track for the whole film, and the band they used is kept clear on every slide', () => {
   const args = ARGS(plan());
-  assert.ok(args.includes('-sn'), 'no subtitle stream');
+  assert.ok(args.includes('-sn'), 'the explainer alone has no subtitle stream');
   assert.ok(!args.some((x) => x.startsWith('-c:s')), 'no subtitle codec');
   assert.deepStrictEqual(args.flatMap((x, i) => (x === '-map' ? [args[i + 1]] : [])), ['[v]', '[a]']);
+  const join = a.joinArgs({ coldOpen: COLD, body: 'b.mp4', out: 'o.mp4', srt: 'take/film-work/captions.srt' });
+  assert.deepStrictEqual(join.flatMap((x, i) => (x === '-map' ? [join[i + 1]] : [])), ['[v]', '[a]', '2:0'], 'picture, sound and the one subtitle track');
+  assert.ok(join.includes('take/film-work/captions.srt') && join.includes('mov_text'), "the film's captions, as a soft English track");
+  assert.ok(!join.includes('cold-open/film.srt'), "not the cold open's alone");
+  // One track: the cold open's cues where they are, the explainer's moved by the cold open's length.
+  const srt = a.joinedCaptions('1\n00:00:01,000 --> 00:00:03,000\nA cold line.\n\n', [{ start: 4.5, end: 6, text: 'An explainer line.' }], 23);
+  assert.deepStrictEqual(require('../recorder').parseSrt(srt).map((c) => [c.start, c.end, c.text]), [[1, 3, 'A cold line.'], [27.5, 29, 'An explainer line.']]);
   assert.ok(a.captionTop() >= CAPTION_TOP, `captions start at ${a.captionTop()}px; slides.js keeps its slides above ${CAPTION_TOP}px`);
 });
 
@@ -1015,7 +1039,7 @@ test('assembling a recorded take: at three logged target times the film is cropp
     const film = path.join(dir, 'film.mp4');
     // As filmArgs draws it: the camera to the picture's view, then into the frame under the strip and above the caption band.
     const view = a.viewOf(true);
-    const chain = `[0:v]fps=30,setsar=1,pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,trim=start=0:end=9,setpts=PTS-STARTPTS,${cam.cameraFilter(segment.camera, { canvas, duration: 9, size: view })},format=yuv420p,${a.intoFrame(view)}[v]`;
+    const chain = `[0:v]fps=${require('./frame').OUTPUT.fps},setsar=1,pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,trim=start=0:end=9,setpts=PTS-STARTPTS,${cam.cameraFilter(segment.camera, { canvas, duration: 9, size: view })},format=yuv420p,${a.intoFrame(view)}[v]`;
     execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', rec, '-filter_complex', chain, '-map', '[v]', '-t', '9', '-c:v', 'libx264', '-preset', 'ultrafast', film]);
     const verify = (file) => a.verifyFollowCamera({ ffmpeg, plan: { segments: [segment] }, takes: { t: { targets: clicks } }, inputs: { t: { file: rec, width: 3840, height: 1776 } }, film: file });
     const checked = verify(film);
@@ -1225,4 +1249,60 @@ test("every logged user action is in the camera's view at its film time; one out
   assert.throws(() => a.assertActionsInView({ plan: { segments: [seg] }, takes: { t: { targets: [typedOut] } }, sizes }), /Type yes/);
   const whole = { ...seg, camera: undefined };
   assert.deepStrictEqual(a.actionsOutOfView({ plan: { segments: [whole] }, takes: { t: { targets: [outOfView] } }, sizes }).out, [], 'a segment with no follow camera shows the whole recording');
+});
+
+// The cold open joined in front of the explainer (bw-fjvz): docs/demos/cold-open/film.mp4 (23 s, 60 fps, its own voice and
+// soft subtitles) is prepended to every take's film, so a later take needs no extra step.
+const COLD = { file: 'cold-open/film.mp4', srt: 'cold-open/film.srt', duration: 23, fps: 60 };
+
+test('the cold open is joined in front of the explainer: the film is the cold open, then the title card, then the usual order (bw-fjvz)', () => {
+  const body = plan();
+  const joined = a.withColdOpen(body, COLD);
+  assert.strictEqual(joined.coldOpen.duration, 23);
+  assert.ok(near(joined.duration, body.duration + 23), 'the film is the take plus the cold open');
+  assert.deepStrictEqual(joined.segments.map((s) => s.beat), body.segments.map((s) => s.beat), 'the sections follow in their usual order');
+  assert.strictEqual(joined.segments[0].slide, 'opening-title', 'the title card comes straight after the cold open');
+  assert.ok(near(joined.segments[0].start, 23), 'it starts where the cold open ends');
+  joined.clips.forEach((c, i) => assert.ok(near(c.start, body.clips[i].start + 23), `clip ${c.file} moves with the film`));
+  assert.ok(near(joined.title.start, body.title.start + 23));
+  assert.ok(!('coldOpen' in body), 'the plan of the take alone is untouched');
+});
+
+test('the title card still sits silent for its viewer minimum after the cold open (bw-uxha, bw-fjvz)', () => {
+  const { viewerMinimum, slideCounts } = require('./pacing');
+  const joined = a.withColdOpen(plan(), COLD);
+  const minimum = viewerMinimum(slideCounts(SLIDES.find((s) => s.id === 'opening-title')));
+  assert.ok(near(joined.segments[0].lead, minimum), 'the hold is unchanged');
+  assert.ok(near(joined.clips[0].start - joined.segments[0].start, minimum), 'the first narration word comes the hold after the title card appears');
+});
+
+test('the join has one frame rate and no gap or overlap in the sound (bw-fjvz)', () => {
+  const args = a.joinArgs({ coldOpen: COLD, body: 'take/film-body.mp4', out: 'take/film.mp4' });
+  const f = filterOf(args);
+  const fps = [...f.matchAll(/fps=(\d+)/g)].map((m) => m[1]);
+  assert.deepStrictEqual([...new Set(fps)], ['60'], "both halves are brought to the cold open's 60 fps");
+  assert.strictEqual(args[args.indexOf('-r') + 1], '60');
+  assert.match(f, /concat=n=2:v=1:a=0/);
+  assert.match(f, /concat=n=2:v=0:a=1/, 'the sound is joined by concat, not mixed over the seam');
+  // The cold open's sound is exactly its picture's length, so the title card's silence starts where its picture does.
+  assert.match(f, /apad=whole_dur=23(\.0+)?,atrim=end=23/);
+  assert.match(f, /afade=t=out:st=22\.9\d*:d=0\.1/, 'a short fade out ends the cold open: no pop');
+  assert.match(f, /afade=t=in:st=0:d=0\.\d+/, 'and a short fade in starts the explainer');
+});
+
+test('the explainer is itself drawn at the cold open\'s 60 fps, so the whole film has one frame rate (bw-fjvz)', () => {
+  assert.strictEqual(require('./frame').OUTPUT.fps, 60);
+  assert.strictEqual(require('../dale/assemble').OUTPUT.fps, 30, 'the Dale film keeps its 30');
+  const args = ARGS(plan());
+  assert.strictEqual(args[args.indexOf('-r') + 1], '60');
+  assert.ok(filterOf(args).includes('fps=60'));
+  assert.ok(!/fps=30/.test(filterOf(args)));
+});
+
+test("the join keeps the cold open's soft subtitles and the film's loudness (bw-fjvz)", () => {
+  const args = a.joinArgs({ coldOpen: COLD, body: 'take/film-body.mp4', out: 'take/film.mp4' });
+  assert.ok(args.includes('mov_text'), 'the film has a switchable English track');
+  assert.ok(args.includes('cold-open/film.srt'), "the cold open's own captions when no joined track is given");
+  assert.match(filterOf(a.joinArgs({ coldOpen: COLD, body: 'b.mp4', out: 'o.mp4', measured: { input_i: '-25', input_tp: '-5', input_lra: '5', input_thresh: '-35', target_offset: '0' } })), /loudnorm=I=-14:TP=-1\.5/, 'the film is levelled to -14 LUFS');
+  assert.strictEqual(args.at(-1), 'take/film.mp4');
 });

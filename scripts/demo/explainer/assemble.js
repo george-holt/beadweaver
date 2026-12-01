@@ -23,12 +23,12 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const { OUTPUT, captionCues, readMarks } = require('../dale/assemble');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { captionCues, readMarks } = require('../dale/assemble');
 const { voicedBeats } = require('./align');
 const { speechParts } = require('../run-narrate');
 const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
-const { FRAME, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE } = require('./frame');
+const { OUTPUT, FRAME, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
 /** The paint mark the take logs once the README piece's bead panel has its content (explainerSections23.demo.ts); a hand frame is reached at it. */
@@ -60,7 +60,7 @@ const CAPTION_FADE = 0.5;
 const PILOT_OPACITY = 0.82;
 const PILOT_FADE = 0.6;
 /**
- * The burned-in captions' style. libass lays an .srt out on a 288-line canvas scaled to the frame, so a cue of up to two
+ * The captions' style (no longer burned in, bw-fjvz: they are a soft track; this keeps the band below the picture they used clear). libass lays an .srt out on a 288-line canvas scaled to the frame, so a cue of up to two
  * lines (CAPTION_LINE) sits within captionTop() of the bottom: inside the band frame.js reserves below the picture
  * (CAPTION_BAND, bw-vjme), so no caption overlaps UI. slides.js keeps its slides above CAPTION_TOP, itself above the band.
  */
@@ -1013,7 +1013,7 @@ const slash = (p) => p.replace(/\\/g, '/');
  * cursor (a VP9-with-alpha WebM at the take's fitted size, overlay.js), given only where the take has a clicks.json.
  * Each take is fitted to the frame, gets its cursor and is cut into its segments; each slide (a PNG in `slidesDir`, by
  * slides.json's file name) is looped for its segment, PILOT faded in over its footage; the segments and the title card
- * are joined, the captions in `srt` burned in, and the clips in `narrationDir` delayed to their beats and mixed.
+ * are joined (no captions: they are a soft subtitle track, added by joinArgs), and the clips in `narrationDir` delayed to their beats and mixed.
  */
 function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out }) {
   const fileOf = (id) => slash(path.join(slidesDir, slideFiles?.[id] ?? `${id}.png`));
@@ -1201,9 +1201,8 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
   });
   chains.push(`${still(plan.title.slide, plan.title.duration)},format=yuv420p,trim=duration=${plan.title.duration.toFixed(3)},setpts=PTS-STARTPTS[title]`);
   const joined = [...label.map((l) => `[${l}]`), '[title]'].join('');
-  chains.push(`${joined}concat=n=${plan.segments.length + 1}:v=1:a=0[cat]`);
-  const { fontSize, marginV, outline } = CAPTION_STYLE;
-  chains.push(`[cat]subtitles=filename=${filterPath(srt)}:force_style='FontName=Segoe UI,FontSize=${fontSize},Outline=${outline},Shadow=0,MarginV=${marginV}'[v]`);
+  // The captions are not burned into the picture (bw-fjvz): the join carries them as one soft subtitle track.
+  chains.push(`${joined}concat=n=${plan.segments.length + 1}:v=1:a=0[v]`);
   plan.clips.forEach((c, i) => {
     args.push('-i', slash(path.join(narrationDir, c.file)));
     chains.push(`[${n++}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=end=${c.duration.toFixed(3)},adelay=${Math.round(c.start * 1000)}:all=1[a${i}]`);
@@ -1217,11 +1216,10 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     );
   }
   const mixed = [...plan.clips.map((_, i) => `[a${i}]`), ...sounds.map(([, i]) => `[fx${i}]`)];
-  // The mix ends in loudnorm at YouTube's level (it lowers louder uploads to about -14 LUFS and never raises quieter
-  // ones; take 2 measured -25 LUFS). The peak target is -1.5, not -1: the AAC encode after it can overshoot by a few
-  // tenths, and loudness.js holds the film to -1 dBTP. loudnorm resamples to 192 kHz inside, so back to 48 kHz.
-  chains.push(`${mixed.join('')}amix=inputs=${mixed.length}:dropout_transition=0:normalize=0[mix]`);
-  chains.push('[mix]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]');
+  // The mix is left at its own level: the film is levelled once, over the whole of it with the cold open in front, by the
+  // join (joinArgs, two passes, bw-fjvz). A loudnorm here was one dynamic pass over the explainer alone, which started low
+  // and took the first minute to settle: the first narration sat at -24 LUFS, 10 below the rest.
+  chains.push(`${mixed.join('')}amix=inputs=${mixed.length}:dropout_transition=0:normalize=0,aresample=48000[a]`);
   args.push(
     '-filter_complex', chains.join(';'),
     '-map', '[v]', '-map', '[a]', '-sn',
@@ -1232,6 +1230,109 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
   return args;
 }
 
+// --- The cold open in front (bw-fjvz) -----------------------------------------------------------------------------
+
+/**
+ * The cold open (docs/demos/cold-open, bw-ysqd: product footage under one line of narration in the explainer's own voice) opens
+ * every explainer film, before the title card. Its film is 60 fps for its camera pan (a 30 fps crop shimmered on text), and the
+ * explainer itself is drawn at 60 too (frame.js OUTPUT), so the join changes no frame rate; joinArgs still names it, so a body
+ * at another rate is brought to the cold open's.
+ */
+const COLD_OPEN = { file: path.join(ROOT, 'docs', 'demos', 'cold-open', 'film.mp4'), srt: path.join(ROOT, 'docs', 'demos', 'cold-open', 'film.srt') };
+/** Seconds of fade at each side of the seam in the sound: the cold open's end and the explainer's start, so neither pops. */
+const SEAM_FADE = 0.1;
+
+/**
+ * The plan of the explainer alone (planFilm) as the plan of the joined film: every time moves by the cold open's length, which
+ * `coldOpen` ({ duration }) adds as the first thing in the film. The title card's silent hold (leadIn, bw-uxha) is unchanged,
+ * so it still sits that long before the first word. gaps.js, loudness.js and the review film read film-plan.json in film time.
+ */
+function withColdOpen(plan, coldOpen) {
+  const d = coldOpen.duration;
+  const later = (x) => ({ ...x, start: x.start + d });
+  return {
+    ...plan,
+    coldOpen: { duration: d },
+    segments: plan.segments.map(later),
+    clips: plan.clips.map(later),
+    title: later(plan.title),
+    duration: plan.duration + d,
+  };
+}
+
+/**
+ * The film's one soft subtitle track as .srt text: the cold open's cues (`coldSrt`, its own film.srt) where they are, then the
+ * explainer's `cues` ([{ start, end, text }], captionCues, in the explainer's own time) moved `offset` seconds later, the
+ * cold open's length.
+ */
+function joinedCaptions(coldSrt, cues, offset) {
+  const { parseSrt } = require('../recorder');
+  return toSrt([...parseSrt(coldSrt), ...cues.map((c) => ({ ...c, start: c.start + offset, end: c.end + offset }))]);
+}
+
+/** The loudness the whole film is levelled to: YouTube's reference (-14 LUFS integrated); the peak target is -1.5 dBTP, not -1, since the AAC encode after it can overshoot by a few tenths and loudness.js holds the film to -1. */
+const LOUDNESS = { I: -14, TP: -1.5, LRA: 11 };
+
+/**
+ * The film's sound as filter chains from the cold open (input 0) and the body (input 1), the last labelled `out`: the cold open's
+ * exactly its picture's length with a short fade out, the explainer's with a short fade in, concatenated (no gap, overlap or
+ * pop), then levelled over the whole of it by loudnorm. Without `measured` the levelling is the measuring pass (loudnorm prints
+ * the film's loudness as JSON, parseLoudnorm); with it, the second pass applies one straight gain (`linear`), so every part of
+ * the film moves by the same amount and none is left at the level a dynamic pass was still settling to (bw-fjvz).
+ */
+function joinedSound(coldOpen, measured, out) {
+  const { duration: d } = coldOpen;
+  const f = SEAM_FADE;
+  const { I, TP, LRA } = LOUDNESS;
+  const level = measured
+    ? `loudnorm=I=${I}:TP=${TP}:LRA=${LRA}:measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}:linear=true:print_format=summary,aresample=48000`
+    : `loudnorm=I=${I}:TP=${TP}:LRA=${LRA}:print_format=json`;
+  return [
+    `[0:a]aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${d},atrim=end=${d},afade=t=out:st=${(d - f).toFixed(3)}:d=${f}[ca]`,
+    `[1:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:st=0:d=${f}[ba]`,
+    `[ca][ba]concat=n=2:v=0:a=1,${level}${out}`,
+  ];
+}
+
+/** ffmpeg's arguments for the measuring pass over the joined sound: the film's loudness printed as JSON, nothing written. */
+function measureArgs({ coldOpen, body }) {
+  return ['-nostats', '-hide_banner', '-i', slash(coldOpen.file), '-i', slash(body), '-filter_complex', joinedSound(coldOpen, undefined, '[a]').join(';'), '-map', '[a]', '-f', 'null', '-'];
+}
+
+/** The measuring pass's numbers from ffmpeg's log: the last JSON object loudnorm printed. */
+function parseLoudnorm(log) {
+  const at = log.lastIndexOf('{');
+  const end = log.indexOf('}', at);
+  if (at < 0 || end < 0) throw new Error(`loudnorm printed no measurement: ${log.slice(-400)}`);
+  const m = JSON.parse(log.slice(at, end + 1));
+  for (const k of ['input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset']) if (!Number.isFinite(Number(m[k]))) throw new Error(`loudnorm's measurement has no ${k}: ${JSON.stringify(m)}`);
+  return m;
+}
+
+/**
+ * ffmpeg's arguments for film.mp4 from `body`, the explainer rendered alone (filmArgs), with `coldOpen` ({ file, srt, duration,
+ * fps }) joined in front: both pictures at the cold open's frame rate, the sound concatenated (the cold open's exactly its
+ * picture's length, levelled over the whole film, a short fade each side of the seam) and the film's captions as one soft English
+ * track (`srt`, joinedCaptions: the cold open's cues and the explainer's, moved later); the cold open's own when none is given.
+ */
+function joinArgs({ coldOpen, body, out, measured, srt = coldOpen.srt }) {
+  const { duration: d, fps } = coldOpen;
+  const chains = [
+    `[0:v]fps=${fps},scale=${OUTPUT.width}:${OUTPUT.height},setsar=1,format=yuv420p[cv]`,
+    `[1:v]fps=${fps},setsar=1,format=yuv420p[bv]`,
+    '[cv][bv]concat=n=2:v=1:a=0[v]',
+    ...joinedSound(coldOpen, measured, '[a]'),
+  ];
+  return [
+    '-y', '-loglevel', 'error', '-i', slash(coldOpen.file), '-i', slash(body), '-i', slash(srt),
+    '-filter_complex', chains.join(';'),
+    '-map', '[v]', '-map', '[a]', '-map', '2:0',
+    '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(fps),
+    '-c:a', 'aac', '-b:a', '192k', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=English', '-disposition:s:0', 'default',
+    '-movflags', '+faststart', out,
+  ];
+}
+
 // --- Running it --------------------------------------------------------------------------------------------------
 
 /** slides.json's slides (slides.js writes it beside the PNGs). */
@@ -1240,7 +1341,7 @@ function readSlides(dir = SLIDES_DIR) {
 }
 
 /**
- * film.mp4 (with film-plan.json; the captions only burned in, no subtitle track or .srt beside it) in `takeDir` from its sections23/, sections457/ and terminals/ takes
+ * film.mp4 (with film-plan.json; the captions a soft English subtitle track, not burned in, bw-fjvz) in `takeDir` from its sections23/, sections457/ and terminals/ takes
  * and the slides. Draws each screen take's cursor from its clicks.json at the film's size, then runs filmArgs.
  */
 async function assemble(takeDir, { log = console.log } = {}) {
@@ -1334,16 +1435,23 @@ async function assemble(takeDir, { log = console.log } = {}) {
   const { unfilmed } = assertActionsInView({ plan, takes, sizes: Object.fromEntries(Object.keys(takes).filter((k) => takes[k].targets).map((k) => [k, { width: inputs[k].width, height: inputs[k].height }])) });
   for (const u of unfilmed) log(`film: ${u.take} "${u.label}" at ${u.t.toFixed(1)}s is in footage the film cuts (setup, not filmed)`);
 
-  // The captions are burned into the picture, so the .srt is only the burn's input: no sidecar beside film.mp4.
+  // The captions are a soft subtitle track (bw-fjvz), written below once the cold open's length is known.
   const srt = path.join(work, 'captions.srt');
-  fs.writeFileSync(srt, toSrt(captionCues(plan.clips)));
-  const out = path.join(takeDir, 'film.mp4');
-  fs.writeFileSync(path.join(takeDir, 'film-plan.json'), `${JSON.stringify({ ...plan, inputs }, null, 2)}\n`);
+  // The explainer alone is rendered first (film-work/film-body.mp4); the cold open is joined in front of it into film.mp4 below
+  // (bw-fjvz), so every take gets it without a step of its own.
+  const out = path.join(work, 'film-body.mp4');
+  const final = path.join(takeDir, 'film.mp4');
+  if (!fs.existsSync(COLD_OPEN.file) || !fs.existsSync(COLD_OPEN.srt)) throw new Error(`no cold open at ${COLD_OPEN.file} (npm run demo:cold-open)`);
+  const cold = probeMedia(ffprobe, COLD_OPEN.file);
+  const coldOpen = { file: COLD_OPEN.file, srt: COLD_OPEN.srt, duration: cold.duration || cold.video.duration, fps: Math.round(cold.video.frameRate) };
+  const joined = withColdOpen(plan, coldOpen);
+  fs.writeFileSync(srt, joinedCaptions(fs.readFileSync(COLD_OPEN.srt, 'utf8'), captionCues(plan.clips), coldOpen.duration));
+  fs.writeFileSync(path.join(takeDir, 'film-plan.json'), `${JSON.stringify({ ...joined, inputs }, null, 2)}\n`);
   // The pacing report (bw-jtrb): per beat the app's, the narration's and the viewer's time, a short beat flagged.
   const pacing = pacingReport(plan);
   fs.writeFileSync(path.join(takeDir, 'film-pacing.json'), `${JSON.stringify(pacing, null, 2)}\n`);
   for (const line of formatReport(pacing)) log(`pacing: ${line}`);
-  log(`film: ${plan.segments.length} segments over ${plan.clips.length} beats and the title card, ${plan.duration.toFixed(1)}s`);
+  log(`film: the cold open (${coldOpen.duration.toFixed(1)}s), then ${plan.segments.length} segments over ${plan.clips.length} beats and the title card, ${joined.duration.toFixed(1)}s`);
   const slideFiles = Object.fromEntries(slides.map((s) => [s.id, s.file]));
   const args = filmArgs({ plan, inputs, slidesDir: SLIDES_DIR, slideFiles, narrationDir, srt, out });
   // The follow camera's expressions make the filter graph long; Windows caps a command line at 32,767 characters.
@@ -1357,7 +1465,14 @@ async function assemble(takeDir, { log = console.log } = {}) {
   execFileSync(ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
   const checked = verifyFollowCamera({ ffmpeg, plan, takes, inputs, film: out });
   log(`film: follow camera checked at ${checked.map((c) => `${c.film.toFixed(1)}s (${c.z.toFixed(2)}x)`).join(', ')}`);
-  return { out, plan, checked };
+  // The film's sound is levelled once, over the cold open and the explainer together: measured, then one straight gain.
+  const logged = spawnSync(ffmpeg, measureArgs({ coldOpen, body: out }), { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26 });
+  if (logged.status !== 0) throw new Error(`measuring the film's loudness failed (exit ${logged.status}): ${(logged.stderr || '').slice(-1500)}`);
+  const measured = parseLoudnorm(logged.stderr);
+  log(`film: loudness before levelling ${measured.input_i} LUFS (range ${measured.input_lra} LU, peak ${measured.input_tp} dBTP), levelled to ${LOUDNESS.I}`);
+  execFileSync(ffmpeg, joinArgs({ coldOpen, body: out, out: final, measured, srt }), { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
+  log(`film: joined the cold open in front: ${final}`);
+  return { out: final, plan: joined, checked };
 }
 
 /** How far into a field, in recorded pixels, typed text is taken to start (bw-gjwg). */
@@ -1470,4 +1585,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { COLD_OPEN, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };

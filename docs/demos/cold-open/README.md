@@ -1,8 +1,9 @@
 # Cold open prototype (bw-ysqd)
 
 A 23 s film of its own: product footage on one left-to-right camera move, voiced in the explainer's narrator
-(`bm_george`). A prototype of how the explainer could open; joining it to the explainer is a later bead, and nothing
-under `docs/demos/explainer` changes. Script: [script.md](script.md). Film: [film.mp4](film.mp4). Stills (one per shot at its
+(`bm_george`). It opens the explainer: `scripts/demo/explainer/assemble.js` joins it before the title card on every take
+(bw-fjvz, [explainer README](../explainer/README.md)), and the explainer is drawn at its 60 fps. It is still built on
+its own (below) and nothing under `docs/demos/explainer` is written by building it. Script: [script.md](script.md). Film: [film.mp4](film.mp4). Stills (one per shot at its
 cue, the camera at rest at Merge, frames in and around every dissolve): [stills/](stills/), listed with their times in
 [film.json](film.json).
 
@@ -30,7 +31,7 @@ them too; the explainer's recorded takes and film are untouched. The recording i
 (`BW_COLD_OPEN_WALK=1` in front of that command; the scenario's block is marked and off for the explainer's own take) and
 holds the graph with the beads running unlit for five more seconds (`BW_COLD_OPEN_RUNNING_HOLD=5`, also off by default); the
 command is `BW_COLD_OPEN_WALK=1 BW_COLD_OPEN_RUNNING_HOLD=5 node scripts/demo/explainer/run.js ...`. Marks
-`running-hold` and `walk-top` to `walk-end` are in `beats.json`: the graph held from 24.9 s (the cards lit from 29.9 s), the walk at 194.0 s, Merge clicked at 217.4 s.
+`running-hold` and `walk-top` to `walk-end` are in `beats.json`: the graph held from 59.6 s (the cards lit from 64.6 s), the walk at 194.2 s, Merge clicked at 217.7 s. (Refilmed 2026-12-01, bw-fjvz: the walk no longer lights the Acceptance criteria heading, whose scroll-into-view jumped the page back up at the end of the scroll.)
 
 ## How it is built
 
@@ -42,9 +43,9 @@ the narration delayed 1 s (the spec is on screen first), a one-second fade out.
 |---|---|---|
 | 1 | "a small spec" | `footage/spec` 0.8 s: the spec's preview, full width |
 | 2 | "your agent asked a few questions" | `footage/questions` 14.5 s: the features question up, its boxes ticked one by one by 17.3 s; only 3.25 s of the take is used and its last frame is held, because the take scrolls at about 18 s |
-| 3 | "broke it down into pieces", "three agents building", "some finished work to review" | sections457 24.25 s: the Dependencies graph with the three pieces running, their bars moving, one shot of about 5.8 s (24.25 s is after Beadweaver's own zoom-to-fit on opening the tab has settled; 5.6 s of the take is used and its last frame held, because the take lights the cards from 30.0 s). The Ready graph and the Now board are not shown: the graph is only on screen while the beads are working |
-| 4 | "and merge" | sections457 215.3 s: the decision screen's evidence and Merge, the pointer gliding on to Merge, pressed at 217.4 s (reached by a dip through the dark from the graph) |
-| 5 | "Every change comes with a purpose and proof that it works" to the end | sections457 from 194.5 s: the walk down the decision page, the camera still (a dip in from the Merge shot): one slow, steady scroll of 6.2 s (1 s ramps at each end) from the page's top, through the Customer value and the Checks (5 of 5 and the run) to the Acceptance criteria, whose heading is lit with the marker look as the scroll ends, with the first criterion and its evidence below it, held for 3.5 s before the fade |
+| 3 | "broke it down into pieces", "three agents building", "some finished work to review" | sections457 58.4 s: the Dependencies graph with the three pieces running, their bars moving, one shot of about 5.8 s (58.4 s is after Beadweaver's own zoom-to-fit on opening the tab has settled; 5.6 s of the take is used and its last frame held, because the take lights the cards from 64.6 s). The Ready graph and the Now board are not shown: the graph is only on screen while the beads are working |
+| 4 | "and merge" | sections457 215.5 s: the decision screen's evidence and Merge, the pointer gliding on to Merge, pressed at 217.7 s (reached by a dip through the dark from the graph) |
+| 5 | "Every change comes with a purpose and proof that it works" to the end | sections457 from 194.7 s: the walk down the decision page, the camera still (a dip in from the Merge shot): one slow, steady scroll of 6.2 s (1 s ramps at each end) from the page's top, through the Customer value and the Checks (5 of 5 and the run) to the Acceptance criteria, where it stops with nothing lit and the Checks and the first criterion's evidence in view, held for 3.5 s before the fade |
 
 ## The camera
 

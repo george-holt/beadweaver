@@ -181,6 +181,28 @@ the first slide's viewer minimum, carried as `lead` on the beat's first segment,
 silence in the narration wav; the clip starts at `lead` and every later beat shifts by it. `assemble.test.js` fails if
 section 0's narration starts before that minimum.
 
+**The author's recorded voice in the film (bw-fjvz).** `BW_NARRATION=voiceover` swaps the Kokoro clips for the recording
+(`explainer v3.wav`, 2026-11-30): `node scripts/demo/explainer/align.js --cold-open --wav "<path>"` cuts the read into
+`voiceover/` (the cold open's own line as `00-cold-open.wav`, then the script's 20 beats; `voiceover.json` holds the
+timings), `BW_NARRATION=voiceover npm run demo:cold-open` builds the cold open from that line (26 s instead of 23: the read
+runs 23.4 s; its captions are written to `film.srt`), and `BW_NARRATION=voiceover npm run demo:explainer -- --assemble
+take-N --review` assembles the take with the beats' recorded lengths driving the pacing. Without the variable the film is
+voiced by Kokoro as before.
+
+**The cold open in front (bw-fjvz).** Every take's `film.mp4` opens with [../cold-open/film.mp4](../cold-open/README.md)
+(23 s: the product working, its own narration in `bm_george`, a one-second fade out), then the title card with its silent
+lead-in above, then the film in its usual order. `assemble()` renders the explainer alone to `film-work/film-body.mp4`,
+then `joinArgs` puts the cold open in front: the sound is concatenated (the cold open's exactly its picture's length,
+0.1 s of fade each side of the seam, so no gap, pop or overlap) and levelled once over the whole film to YouTube's
+-14 LUFS by two loudnorm passes (`measureArgs`, then one straight gain: a single dynamic pass over the explainer alone left
+its first minute at -24 LUFS). **Captions are soft:** one switchable English subtitle track for the whole film (the cold
+open's cues, then the explainer's moved by its length: `joinedCaptions`), not burned into the picture (bw-fjvz; they were
+burned in from take 2). The caption band below the picture stays clear for the player's captions. `withColdOpen` moves every time in `film-plan.json` by the cold open's length, so `gaps.js`,
+`loudness.js` and the review film read film time. A take needs no extra step; rebuild the cold open with
+`npm run demo:cold-open` and assemble again to change it. **Frame rate:** the whole film is 60 fps (`frame.js` `OUTPUT`),
+the cold open's rate, so its camera pan, and the explainer's own camera moves and dissolves, are drawn at 60; the Dale
+film keeps 30. The recordings are screen captures and keep their own rate.
+
 **The report.** Every assembly logs, and writes to `take-<n>/film-pacing.json`, one row per beat: the app's own time
 (seconds of take footage it shows; `-` for a beat of slides), the narration's, the viewer minimum, the time shown,
 and `SHORT of the viewer minimum` where the time shown is under it (a non-last part of a beat, whose length the

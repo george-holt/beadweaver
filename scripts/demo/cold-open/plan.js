@@ -32,7 +32,8 @@ const DISSOLVE_FRAMES = 20;
 const DISSOLVE = DISSOLVE_FRAMES / FPS;
 /** Seconds of silence before the narration begins: the spec is on screen for a moment first. */
 const LEAD_IN = 1;
-const TOTAL = 23;
+/** The film's length: 23 s for the Kokoro clip (21.8 s with the lead-in); 26 s for the author's recorded read, which runs 23.4 s (BW_NARRATION=voiceover). */
+const TOTAL = process.env.BW_NARRATION === 'voiceover' ? 26 : 23;
 const FADE_OUT = 1;
 /** Dark the page shows left of the window's edge: the padding that lets the camera arrive at Merge at rest. */
 const PAD_COLOR = '0x101114';
@@ -47,25 +48,25 @@ const SECTIONS457 = 'sections457';
  * second of the recording the clip opens at, after the tab has settled to fit. The Ready graph is not shown: the graph is only
  * on screen while the beads are working.
  */
-const RUNNING_AT = 23.75;
+const RUNNING_AT = 58.401;
 /** Of that recording the clip uses this many seconds and holds its last frame for the rest: the take lights the cards just after. */
 const RUNNING_SRC_SECONDS = 5.6;
 /** The second of that recording the take starts lighting the graph's cards (after BW_COLD_OPEN_RUNNING_HOLD): the clip ends before it. */
-const RUNNING_UNLIT_UNTIL = 29.67;
+const RUNNING_UNLIT_UNTIL = 64.321;
 
 /**
  * The decision-page walk of sections457's take (explainerSections457.demo.ts, BW_COLD_OPEN_WALK=1): the page at its top for
  * `topHoldS`, then one slow scroll of `scrollS` seconds (a `rampS` ramp at each end, steady between) down through the Customer
- * value and the Checks to the Acceptance criteria, whose heading is then lit while `endHoldS` runs. `WALK_TOP_AT` is the second of the
+ * value and the Checks to the Acceptance criteria, where it stops and holds for `endHoldS` with nothing lit (a lit heading scrolled itself to the middle of the screen: the page jumped back up, bw-fjvz). `WALK_TOP_AT` is the second of the
  * recording the walk starts at (beats.json "walk-top").
  */
 const WALK = { topHoldS: 1, scrollS: 6.2, rampS: 1, endHoldS: 3.5 };
-const WALK_TOP_AT = 194.011;
+const WALK_TOP_AT = 194.212;
 /** The clip opens this far into the top hold, so the scroll starts just after the dip into the walk has cleared. */
 const WALK_LEAD = 0.45;
 
 /** Merge was pressed at this second of sections457's recording (clicks.json, "Merge"). */
-const MERGE_AT_RECORDING = 217.445;
+const MERGE_AT_RECORDING = 217.656;
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const onFrame = (t) => Math.round(t * FPS) / FPS;
@@ -256,8 +257,28 @@ function clipFilter(clip, moves, { inLabel, overlayLabel, outLabel }) {
   return `${head}${pad}${up},crop=w=${CROP.width * k}:h=${CROP.height * k}:x='${k}*(${x})':y=${clip.y * k}:exact=1,scale=${OUTPUT.width}:${OUTPUT.height}:flags=lanczos,setsar=1,trim=duration=${dur},format=yuv420p[${outLabel}]`;
 }
 
+/**
+ * Caption cues for a read's word timings ([{w, s, e}], seconds into the clip) as .srt text: a cue ends at a word that closes a
+ * phrase (a trailing . , ; ? !) or after `maxWords`, and sits on screen from its first word to its last, `leadIn` into the film.
+ */
+function captionsSrt(words, { leadIn = LEAD_IN, maxWords = 8 } = {}) {
+  const groups = [];
+  let line = [];
+  for (const w of words) {
+    line.push(w);
+    if (/[.,;:?!]$/.test(w.w) || line.length >= maxWords) { groups.push(line); line = []; }
+  }
+  if (line.length) groups.push(line);
+  const stamp = (t) => {
+    const ms = Math.round(t * 1000);
+    const p = (n, d) => String(n).padStart(d, '0');
+    return `${p(Math.floor(ms / 3600000), 2)}:${p(Math.floor(ms / 60000) % 60, 2)}:${p(Math.floor(ms / 1000) % 60, 2)},${p(ms % 1000, 3)}`;
+  };
+  return `${groups.map((g, i) => `${i + 1}\n${stamp(leadIn + g[0].s)} --> ${stamp(leadIn + g.at(-1).e)}\n${g.map((w) => w.w).join(' ')}\n`).join('\n')}`;
+}
+
 module.exports = {
-  FPS, SUPERSAMPLE, OUTPUT, SOURCE, CROP, ZOOM, SPEED, SPEED_PERCENT, EASE_IN, EASE_OUT, DISSOLVE, DISSOLVE_FRAMES, LEAD_IN, TOTAL, FADE_OUT,
+  captionsSrt, FPS, SUPERSAMPLE, OUTPUT, SOURCE, CROP, ZOOM, SPEED, SPEED_PERCENT, EASE_IN, EASE_OUT, DISSOLVE, DISSOLVE_FRAMES, LEAD_IN, TOTAL, FADE_OUT,
   PAD_COLOR, PAD_LEFT, SECTIONS457, RUNNING_AT, RUNNING_UNLIT_UNTIL, MERGE_AT_RECORDING, WALK, WALK_TOP_AT, WALK_LEAD,
   cues, boundaries, restAt, asMoves, moveD, panD, panSpeed, panExpr, clips, dissolves, cropAt, clipFilter,
 };

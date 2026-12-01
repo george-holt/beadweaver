@@ -1,132 +1,132 @@
 {
-  "duration": 23,
+  "duration": 26,
   "cues": {
-    "spec": 2.1,
-    "questions": 3.36,
-    "pieces": 6.72,
-    "running": 9.28,
-    "board": 10.72,
-    "review": 11.78,
-    "tagline": 14.32,
-    "lastLine": 19.7,
-    "narrationEnd": 21.8,
-    "merge": 13.91,
+    "spec": 1.78,
+    "questions": 3.7,
+    "pieces": 7.04,
+    "running": 10,
+    "board": 11.86,
+    "review": 12.9,
+    "tagline": 15.22,
+    "lastLine": 22.16,
+    "narrationEnd": 24.4,
+    "merge": 14.57,
     "pause": [
-      13.5,
-      14.32
+      13.92,
+      15.22
     ]
   },
-  "rest": 13.466666666666667,
+  "rest": 14.116666666666667,
   "dissolves": [
     {
-      "at": 3.066666666666667,
+      "at": 3.4,
       "frames": 20
     },
     {
-      "at": 6.416666666666667,
+      "at": 6.733333333333333,
       "frames": 20
     },
     {
-      "at": 11.883333333333333,
+      "at": 13,
       "frames": 20
     },
     {
-      "at": 14.216666666666667,
+      "at": 15.116666666666667,
       "frames": 20
     }
   ],
   "stills": [
     {
       "name": "shot1-small-spec.png",
-      "at": 2.6
+      "at": 2.28
     },
     {
       "name": "shot2-agent-asked-questions.png",
-      "at": 4.56
+      "at": 4.9
     },
     {
       "name": "shot3-broke-it-into-pieces.png",
-      "at": 7.22
+      "at": 7.54
     },
     {
       "name": "shot3-three-agents-building.png",
-      "at": 9.78
+      "at": 10.5
     },
     {
       "name": "shot3-finished-work-to-review.png",
-      "at": 11.22
+      "at": 12.36
     },
     {
       "name": "shot4-decision-to-review.png",
-      "at": 12.38
+      "at": 13.5
     },
     {
       "name": "rest-before-merge.png",
-      "at": 13.567
-    },
-    {
-      "name": "merge-pressed.png",
-      "at": 13.91
-    },
-    {
-      "name": "shot5-purpose-and-proof.png",
-      "at": 15.52
-    },
-    {
-      "name": "shot5-checks-proof.png",
-      "at": 18.22
-    },
-    {
-      "name": "shot5-understand-the-project.png",
-      "at": 20.3
-    },
-    {
-      "name": "dissolve1-a.png",
-      "at": 2.9
-    },
-    {
-      "name": "dissolve1-b.png",
-      "at": 3.067
-    },
-    {
-      "name": "dissolve1-c.png",
-      "at": 3.216
-    },
-    {
-      "name": "dissolve2-a.png",
-      "at": 6.25
-    },
-    {
-      "name": "dissolve2-b.png",
-      "at": 6.417
-    },
-    {
-      "name": "dissolve2-c.png",
-      "at": 6.566
-    },
-    {
-      "name": "dissolve3-a.png",
-      "at": 11.717
-    },
-    {
-      "name": "dissolve3-b.png",
-      "at": 11.883
-    },
-    {
-      "name": "dissolve3-c.png",
-      "at": 12.033
-    },
-    {
-      "name": "dissolve4-a.png",
-      "at": 14.05
-    },
-    {
-      "name": "dissolve4-b.png",
       "at": 14.217
     },
     {
+      "name": "merge-pressed.png",
+      "at": 14.57
+    },
+    {
+      "name": "shot5-purpose-and-proof.png",
+      "at": 16.42
+    },
+    {
+      "name": "shot5-checks-proof.png",
+      "at": 19.12
+    },
+    {
+      "name": "shot5-understand-the-project.png",
+      "at": 22.76
+    },
+    {
+      "name": "dissolve1-a.png",
+      "at": 3.233
+    },
+    {
+      "name": "dissolve1-b.png",
+      "at": 3.4
+    },
+    {
+      "name": "dissolve1-c.png",
+      "at": 3.55
+    },
+    {
+      "name": "dissolve2-a.png",
+      "at": 6.567
+    },
+    {
+      "name": "dissolve2-b.png",
+      "at": 6.733
+    },
+    {
+      "name": "dissolve2-c.png",
+      "at": 6.883
+    },
+    {
+      "name": "dissolve3-a.png",
+      "at": 12.833
+    },
+    {
+      "name": "dissolve3-b.png",
+      "at": 13
+    },
+    {
+      "name": "dissolve3-c.png",
+      "at": 13.15
+    },
+    {
+      "name": "dissolve4-a.png",
+      "at": 14.95
+    },
+    {
+      "name": "dissolve4-b.png",
+      "at": 15.117
+    },
+    {
       "name": "dissolve4-c.png",
-      "at": 14.366
+      "at": 15.266
     }
   ]
 }

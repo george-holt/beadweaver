@@ -1,40 +1,39 @@
 1
-00:00:01,000 --> 00:00:03,000
+00:00:01,000 --> 00:00:02,460
 You started with a small spec.
 
 2
-00:00:03,300 --> 00:00:04,900
+00:00:03,620 --> 00:00:05,000
 Your agent asked a few questions,
 
 3
-00:00:05,060 --> 00:00:06,120
-then filled the gaps
+00:00:05,400 --> 00:00:07,540
+then filled the gaps and broke it down
 
 4
-00:00:06,120 --> 00:00:08,000
-and broke it down into pieces.
+00:00:07,540 --> 00:00:08,060
+into pieces.
 
 5
-00:00:08,800 --> 00:00:10,240
-Now you have three agents building
+00:00:09,260 --> 00:00:12,040
+Now you have three agents building and some
 
 6
-00:00:10,240 --> 00:00:12,140
-and some finished work to review
+00:00:12,040 --> 00:00:13,920
+finished work to review and merge.
 
 7
-00:00:12,140 --> 00:00:13,500
-and merge.
+00:00:15,220 --> 00:00:18,060
+Every change comes with a purpose and proof
 
 8
-00:00:14,320 --> 00:00:17,400
-Every change comes with a purpose
-and proof that it works.
+00:00:18,060 --> 00:00:18,780
+that it works.
 
 9
-00:00:17,900 --> 00:00:19,400
+00:00:19,920 --> 00:00:21,420
 You've stopped reading the code.
 
 10
-00:00:19,700 --> 00:00:21,900
+00:00:22,160 --> 00:00:24,400
 You don't have to stop understanding the project.

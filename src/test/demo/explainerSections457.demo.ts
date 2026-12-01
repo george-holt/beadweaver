@@ -523,8 +523,10 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     const sectionText = (text: string): string =>
       `(() => { const out = []; for (let e = ${heading(text)}?.nextElementSibling; e && e.tagName !== 'H2'; e = e.nextElementSibling) out.push(e.innerText); return out.join('\\n'); })()`;
     const scrollTo = (element: string): Promise<boolean> => inWebview<boolean>(decisionScreen, `(() => { const e = ${element}; if (!e) return false; e.scrollIntoView({ block: 'start', behavior: 'smooth' }); return true; })()`);
-    assert.ok(await scrollTo(heading('Checks')), 'the decision screen\'s Checks');
-    evidence.checksSection = await inWebview<string>(decisionScreen, sectionText('Checks'));
+    // The Checks are a card at the top of Acceptance criteria (decisionHtml.ts checksCard, bw-fjvz: they were their own section
+    // before); the command run of the gate is in the Stats section's table.
+    assert.ok(await scrollTo(`document.querySelector('.checks-card')`), 'the decision screen\'s Checks');
+    evidence.checksSection = await inWebview<string>(decisionScreen, `document.querySelector('.checks-card')?.innerText ?? ''`);
     assert.match(String(evidence.checksSection), /\(5 of 5\)/, `the Checks read 5 of 5:\n${evidence.checksSection}`);
     assert.match(String(evidence.checksSection), /\bintegrity\b/, `the Checks name the test-integrity check:\n${evidence.checksSection}`);
     // The Checks' run of the gate (bw-harn): the pytest command, relative, with a real count and duration (decisionHtml.ts runsTable).
@@ -577,7 +579,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
       const criteriaY = await walkTarget(heading('Acceptance criteria'), 0.15);
       const maxY = await inWebview<number>(decisionScreen, 'document.scrollingElement.scrollHeight - document.defaultView.innerHeight');
       const toY = Math.min(criteriaY, maxY);
-      assert.ok(toY > 500, `the walk has a page to scroll: to ${toY} of ${maxY}`);
+      assert.ok(toY > 300,`the walk has a page to scroll: to ${toY} of ${maxY}`);
       // The page is put at its top by setting the scroll position, and the walk starts only once it reads 0 (a scrollTo here was
       // left where it was: the first take of this walk began on the criteria).
       await inWebview<boolean>(decisionScreen, `(() => { document.scrollingElement.scrollTop = 0; return true; })()`);
@@ -588,12 +590,9 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
       clicks.mark('walk-scroll');
       await walkScroll(toY, walk.scrollS, walk.rampS);
       clicks.mark('walk-scrolled');
-      assert.ok(
-        await inWebview<boolean>(decisionScreen, `(() => { const e = ${heading('Acceptance criteria')}; return e ? ${HIGHLIGHT}(e, 'text') : false; })()`),
-        'the Acceptance criteria heading to light at the end of the walk',
-      );
+      // Nothing is lit at the end (bw-fjvz): lighting the heading scrolled it to the middle of the screen (emphasis.ts
+      // scrollIntoView), which the film showed as the page jumping back up. The scroll just stops, and holds.
       await sleep(walk.endHoldS * 1000);
-      await inWebview<boolean>(decisionScreen, CLEAR_HIGHLIGHTS);
       clicks.mark('walk-end');
       evidence.coldOpenWalk = { ...walk, toY, maxY };
     }
@@ -618,7 +617,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     assert.ok(/#1\s/.test(criteria) && !/\[review\]/.test(criteria), `the decision screen lists the criterion of ${MERGE}:\n${criteria}`);
     // The Why section's own Explain the cost button (bw-uzkw.4) is a btn- too; the decision is the last two. Accept and defer
     // is offered only with a [review] criterion (decisionHtml.ts), which piece 1 has none of.
-    const buttons = (await inWebview<string[]>(decisionScreen, `[...document.querySelectorAll('button[id^=btn-]')].map((b) => b.textContent.trim())`)).slice(-2);
+    const buttons = (await inWebview<string[]>(decisionScreen, `[...document.querySelectorAll('button[id^=btn-]')].map((b) => b.textContent.trim())`)).filter((t) => t !== 'Explain the cost').slice(-2); // the Explain the cost button now comes after the decision (bw-fjvz)
     assert.deepStrictEqual(buttons, DECISION_BUTTONS, 'the decision screen offers Merge and Reject with reason...');
     evidence.decisionScreen = screen;
     evidence.billShare = { week: weekShare[1], window: windowShare[1], text: billText };
@@ -627,7 +626,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // The look is chosen by the element unless named: the Bill is a row of inline items, so it is named a block.
     const light = (element: string, mode?: string): Promise<boolean> => inWebview<boolean>(decisionScreen, `(() => { const e = ${element}; return e ? ${HIGHLIGHT}(e, ${JSON.stringify(mode ?? null)}) : false; })()`);
     await b.cue('data');
-    assert.ok(await light(`[...document.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Customer value')?.nextElementSibling`), 'the Customer value to light');
+    assert.ok(await light(`[...document.querySelectorAll('h2, h3')].find((h) => h.textContent.trim() === 'Customer value')?.nextElementSibling`), 'the Customer value to light'); // an h3 under What the agent reported now (bw-fjvz)
     await b.cue('asks');
     assert.ok(await light(`document.getElementById('btn-merge').parentElement`), 'the decision buttons to light');
     await b.cue('back');

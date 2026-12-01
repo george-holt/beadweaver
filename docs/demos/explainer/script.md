@@ -22,6 +22,12 @@ dry and occasional. No George on screen; the cursor is the user.
 Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration
 starts after that hold (assemble.js `leadIn`, bw-uxha).
 
+*In front of all of this, the film opens on the cold open (bw-fjvz): the separate 23-second film in
+[../cold-open/](../cold-open/README.md), the product working under one line of narration in this voice, ending on a
+one-second fade out. assemble.js joins it before the title card on every take, so the film is the cold open, the
+silent title card, then the narration below, and it is drawn at 60 fps throughout. The times in the section headings
+are this script's own and do not include the cold open's 23 seconds.*
+
 **Narration:**
 
 > It has been said that the era of [IDEs](/ˌIdˌiˈiz/) is over. (beat 0.7) We don't agree. Agents deliver more output, but without direction they also deliver more chaos. The right [IDE](/ˌIdˌiˈi/) experience can keep your agents focused and put you back in control.

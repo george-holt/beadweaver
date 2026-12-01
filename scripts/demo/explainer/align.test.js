@@ -163,3 +163,29 @@ test('main cuts a generated two-beat take into clips, writes voiceover.json and 
   }
   assert.ok(beats[1].duration > 3.5, 'beat 2\'s clip keeps its padding, so nothing is cut off');
 });
+
+test('--cold-open cuts the read\'s first segment as clip 00 and keeps it out of the script\'s beats (bw-fjvz)', { skip: !(ffmpeg && ffprobe) && 'ffmpeg/ffprobe not found' }, () => {
+  const dir = demoDir();
+  const wav = path.join(dir, 'take.wav');
+  // Three stretches of tone with a 1.5 s pause between: the cold open's line, then the script's two beats.
+  const tone = 'if(between(t,0.5,2.0)+between(t,3.5,5.0)+between(t,6.5,8.0),0.5*sin(2*PI*440*t),0)';
+  execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='${tone}':s=44100:d=9`, wav]);
+  const { alignment } = align.main(['--wav', wav, '--cold-open'], () => {}, dir);
+  assert.strictEqual(alignment.coldOpen.file, '00-cold-open.wav');
+  assert.ok(Math.abs(alignment.coldOpen.speechStart - 0.5) < 0.05 && Math.abs(alignment.coldOpen.speechEnd - 2.0) < 0.05);
+  assert.deepStrictEqual(alignment.beats.map((b) => b.file), ['01-open.wav', '02-close.wav']);
+  assert.ok(Math.abs(alignment.beats[0].speechStart - 3.5) < 0.05, 'beat 1 starts after the cold open\'s line');
+  assert.ok(fs.existsSync(path.join(dir, 'voiceover', '00-cold-open.wav')));
+});
+
+test('narrationSource is kokoro unless BW_NARRATION says voiceover', () => {
+  const was = process.env.BW_NARRATION;
+  try {
+    delete process.env.BW_NARRATION;
+    assert.strictEqual(align.narrationSource(), 'kokoro');
+    process.env.BW_NARRATION = 'voiceover';
+    assert.strictEqual(align.narrationSource(), 'voiceover');
+  } finally {
+    if (was === undefined) delete process.env.BW_NARRATION; else process.env.BW_NARRATION = was;
+  }
+});

@@ -24,7 +24,13 @@ test('cues: each phrase is cued at its own word, in the order the script gives t
   assert.ok(c.merge > c.pause[0] && c.merge < c.pause[1]);
 });
 
-test('the film runs 20 to 25 seconds', () => {
+test('captionsSrt: one cue per phrase, from its first word to its last, after the lead-in (the recorded read, bw-fjvz)', () => {
+  const words = [{ w: 'You', s: 0, e: 0.4 }, { w: 'started', s: 0.4, e: 0.9 }, { w: 'small', s: 1, e: 1.4 }, { w: 'spec.', s: 1.4, e: 1.82 }, { w: 'Your', s: 2.3, e: 2.5 }, { w: 'agent', s: 2.5, e: 2.9 }];
+  assert.strictEqual(P.captionsSrt(words, { leadIn: 1 }),
+    '1\n00:00:01,000 --> 00:00:02,820\nYou started small spec.\n\n2\n00:00:03,300 --> 00:00:03,900\nYour agent\n');
+});
+
+test('the film runs 20 to 25 seconds', { skip: process.env.BW_NARRATION === 'voiceover' && 'the recorded read runs 26 s' }, () => {
   assert.ok(P.TOTAL >= 20 && P.TOTAL <= 25);
   assert.ok(c.narrationEnd < P.TOTAL - P.FADE_OUT, 'the narration is over before the fade-out');
 });
@@ -147,7 +153,7 @@ test('the walk: the camera stays where Merge left it and the page scrolls slowly
   assert.ok(scroll[1] <= P.TOTAL - P.FADE_OUT + 1e-6, `and is done before the fade out (${scroll[1]})`);
   assert.ok(W.rampS * 2 < W.scrollS, 'one steady scroll with a ramp at each end');
   assert.ok(W.scrollS >= 6, 'slow: at least six seconds');
-  assert.ok(k.to - scroll[1] >= 2, 'the criteria, with their heading lit, are on screen at rest for at least two seconds');
+  assert.ok(k.to - scroll[1] >= 2, 'the criteria are on screen at rest for at least two seconds');
   assert.ok(P.WALK_TOP_AT + W.topHoldS + W.scrollS + W.endHoldS - k.recFrom >= k.to - k.from, 'the take holds the end long enough for the clip');
 });
 

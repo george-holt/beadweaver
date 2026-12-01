@@ -8,6 +8,12 @@
  */
 
 const FRAME = { width: 1920, height: 1080 };
+/**
+ * The explainer film's output: its frame and 60 frames a second (bw-fjvz), the rate of the cold open it opens with, so the film
+ * has one frame rate throughout and its camera moves, dissolves and the cold open's pan are all drawn at 60. The Dale film
+ * (scripts/demo/dale/assemble.js OUTPUT) stays at 30.
+ */
+const OUTPUT = { ...FRAME, fps: 60 };
 /** The strip along the top of sections 3 to 7 (slides.js draws it). */
 const STRIP_HEIGHT = 72;
 /** The share of the frame's height reserved for captions below the picture (George, 2026-11-21: about 11 percent). */
@@ -61,4 +67,4 @@ const FRAME_SETTINGS = {
   'workbench.statusBar.visible': false,
 };
 
-module.exports = { FRAME, STRIP_HEIGHT, CAPTION_BAND_SHARE, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };
+module.exports = { OUTPUT, FRAME, STRIP_HEIGHT, CAPTION_BAND_SHARE, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };

@@ -29,6 +29,8 @@ const { parseBeats, loadManifest, timingReport, formatTimingReport, cacheKey, sp
 
 const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer');
 const DEFAULT_WAV = 'D:\\OneDrive\\Documents\\VoiceOver\\Explainer.wav';
+/** The cold open's own Kokoro clip: its length is the reference for the read's first segment under --cold-open. */
+const COLD_OPEN_REFERENCE = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'cold-open', 'narration', '01-cold-open.wav');
 const DEFAULT_NOISE_DB = -35;
 const DEFAULT_MIN_PAUSE = 0.25;
 // Kept either side of a beat's speech when cutting its clip, inside the pause, so no breath-in or tail is clipped.
@@ -195,7 +197,12 @@ function trailsOf(dir, beats) {
  * `'voiceover'` is the author's recording itself, cut by this script into voiceover/. Either refuses clips that no
  * longer match script.md: a Kokoro clip rendered from other text, a recorded beat whose words changed after alignment.
  */
-function voicedBeats(demoDir = DEMO_DIR, { source = 'kokoro', trimmed = false } = {}) {
+/** `kokoro` unless BW_NARRATION=voiceover puts the author's recording (voiceover/, npm run demo:align-voiceover) in the film. */
+function narrationSource() {
+  return process.env.BW_NARRATION || 'kokoro';
+}
+
+function voicedBeats(demoDir = DEMO_DIR, { source = narrationSource(), trimmed = false } = {}) {
   const parsed = parseBeats(fs.readFileSync(path.join(demoDir, 'script.md'), 'utf8'));
   const { beats } = parsed;
   if (source === 'kokoro') {
@@ -233,9 +240,10 @@ function voicedBeats(demoDir = DEMO_DIR, { source = 'kokoro', trimmed = false } 
 /* ---------- CLI ---------- */
 
 function parseArgs(argv) {
-  const args = { wav: DEFAULT_WAV, noise: DEFAULT_NOISE_DB, minPause: DEFAULT_MIN_PAUSE };
+  const args = { wav: DEFAULT_WAV, noise: DEFAULT_NOISE_DB, minPause: DEFAULT_MIN_PAUSE, coldOpen: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--wav') args.wav = argv[++i];
+    else if (argv[i] === '--cold-open') args.coldOpen = true;
     else if (argv[i] === '--noise') args.noise = Number(argv[++i]);
     else if (argv[i] === '--min-pause') args.minPause = Number(argv[++i]);
     else throw new Error(`unknown argument ${argv[i]}`);
@@ -271,26 +279,33 @@ function main(argv, log = console.log, demoDir = DEMO_DIR) {
   if (!ffmpeg || !ffprobe) throw new Error('ffmpeg/ffprobe not found on PATH or at the WinGet Links location');
 
   const { beats } = parseBeats(fs.readFileSync(path.join(demoDir, 'script.md'), 'utf8'));
-  const reference = voicedBeats(demoDir, { source: 'kokoro' }).beats;
+  const reference = voicedBeats(demoDir, { source: 'kokoro' }).beats.map((c) => c.duration);
+  // --cold-open: the read starts with the cold open's own line (docs/demos/cold-open), which is not a beat of script.md.
+  // It is cut as clip 00 and kept out of `beats`, so the 20 beats still line up with the script.
+  const lead = args.coldOpen ? [{ index: 0, slug: 'cold-open', text: '' }] : [];
+  if (lead.length) reference.unshift(audioDuration(ffprobe, COLD_OPEN_REFERENCE));
   const total = audioDuration(ffprobe, args.wav);
   const silences = parseSilences(detectSilences(ffmpeg, args.wav, args.noise, args.minPause), total);
   const span = speechSpan(silences, total);
-  const picks = chooseBoundaries(span.gaps, reference.map((c) => c.duration), span.speechStart, span.speechEnd);
-  const spans = beatSpans(beats, span, picks);
+  const picks = chooseBoundaries(span.gaps, reference, span.speechStart, span.speechEnd);
+  const spans = beatSpans([...lead, ...beats], span, picks);
   const cuts = clipCuts(spans, total);
 
   const clipsDir = path.join(demoDir, 'voiceover');
   fs.mkdirSync(clipsDir, { recursive: true });
-  const out = spans.map((s, i) => {
+  const refOf = (i) => reference[i];
+  const outAll = spans.map((s, i) => {
     const file = clipFile(s);
     cutClip(ffmpeg, args.wav, path.join(clipsDir, file), cuts[i].cutStart, cuts[i].cutEnd);
     return {
       index: s.index, slug: s.slug, file, textKey: textKey(s.text), start: s.start, end: s.end,
       speechStart: s.speechStart, speechEnd: s.speechEnd, duration: s.duration, ...cuts[i],
       pauseBefore: i === 0 ? null : round3(s.speechStart - spans[i - 1].speechEnd),
-      kokoroDuration: reference[i].duration,
+      kokoroDuration: refOf(i),
     };
   });
+  const coldOpen = lead.length ? outAll[0] : undefined;
+  const out = outAll.slice(lead.length);
   const alignment = {
     source: { path: args.wav, bytes: fs.statSync(args.wav).size, sha256: sha256File(args.wav), duration: round3(total) },
     detect: {
@@ -298,6 +313,7 @@ function main(argv, log = console.log, demoDir = DEMO_DIR) {
       // The pauses long enough to be a beat boundary, so a misplaced one can be spotted (and pinned) by eye.
       longPauses: span.gaps.filter((g) => g.end - g.start >= LONG_PAUSE_SECONDS).map((g) => [round3(g.start), round3(g.end)]),
     },
+    ...(coldOpen ? { coldOpen } : {}),
     beats: out,
   };
   fs.writeFileSync(path.join(demoDir, 'voiceover.json'), JSON.stringify(alignment, null, 2) + '\n');
@@ -322,5 +338,5 @@ if (require.main === module) {
 
 module.exports = {
   parseSilences, speechSpan, chooseBoundaries, beatSpans, clipCuts, voicedBeats, clipFile, textKey,
-  parseArgs, main, DEFAULT_WAV, CLIP_PAD_SECONDS, KEEP_TRAILING, trimTrailing, trailingSilence,
+  parseArgs, main, narrationSource, DEFAULT_WAV, CLIP_PAD_SECONDS, KEEP_TRAILING, trimTrailing, trailingSilence,
 };

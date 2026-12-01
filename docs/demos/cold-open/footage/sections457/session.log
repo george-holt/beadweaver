@@ -1,3 +1,3 @@
-[scripted session 2026-11-30T02:14:01.420Z] demo-hello.3: working; asking in its terminal in 60s
-[scripted session 2026-11-30T02:15:01.434Z] asking in its terminal: demo-hello.3: should farewell() also wish the visitor a good evening after 6pm, or always just say goodbye?
-[scripted session 2026-11-30T02:15:39.230Z] the human answered in the terminal: Just goodbye
+[scripted session 2026-12-01T01:30:04.085Z] demo-hello.3: working; asking in its terminal in 60s
+[scripted session 2026-12-01T01:31:04.090Z] asking in its terminal: demo-hello.3: should farewell() also wish the visitor a good evening after 6pm, or always just say goodbye?
+[scripted session 2026-12-01T01:31:40.213Z] the human answered in the terminal: Just goodbye

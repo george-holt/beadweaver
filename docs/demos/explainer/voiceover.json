@@ -1,584 +1,498 @@
 {
   "source": {
-    "path": "D:\\OneDrive\\Documents\\VoiceOver\\Explainer.wav",
-    "bytes": 52807526,
-    "sha256": "0dba3c2201d833b703d4555e540233faecfb2c4b4bd74560d24a4ac1fb248ee1",
-    "duration": 550.078
+    "path": "D:\\OneDrive\\Documents\\VoiceOver\\explainer v3.wav",
+    "bytes": 39890880,
+    "sha256": "fc36979498d8f3ec99cc20d135ab6e96059ec97d017c9494aec6302d8ae9b05c",
+    "duration": 415.53
   },
   "detect": {
     "noiseDb": -35,
     "minPause": 0.25,
-    "pauses": 230,
+    "pauses": 165,
     "longPauses": [
       [
-        9.403,
-        10.417
+        7.692,
+        8.698
       ],
       [
-        18.784,
-        20.76
+        13.423,
+        14.441
       ],
       [
-        25.137,
-        26.426
+        19.145,
+        20.33
       ],
       [
-        28.338,
-        29.467
+        24.067,
+        25.168
       ],
       [
-        38.075,
-        39.657
+        29.676,
+        33.605
       ],
       [
-        41.04,
-        42.657
+        36.593,
+        37.635
       ],
       [
-        55.481,
-        59.068
+        38.309,
+        39.554
       ],
       [
-        60.934,
-        62.008
+        49.751,
+        52.833
       ],
       [
-        64.443,
-        65.87
+        81.488,
+        86.314
       ],
       [
-        75.326,
-        76.401
+        88.899,
+        89.965
       ],
       [
-        84.696,
-        85.949
+        91.907,
+        93.127
       ],
       [
-        90.182,
-        91.288
+        95.171,
+        96.222
       ],
       [
-        97.358,
-        99.01
+        96.584,
+        97.645
       ],
       [
-        105.131,
-        107.563
+        102.043,
+        104.976
       ],
       [
-        109.132,
-        110.9
+        109.527,
+        110.608
       ],
       [
-        118.912,
-        120.246
+        118.239,
+        119.309
       ],
       [
-        124.11,
-        125.8
+        121.765,
+        123.892
       ],
       [
-        133.528,
-        136.878
+        133.87,
+        135.077
       ],
       [
-        140.979,
-        142.344
+        143.847,
+        146.835
       ],
       [
-        146.509,
-        149.25
+        151.408,
+        152.449
       ],
       [
-        161.433,
-        162.613
+        162.418,
+        163.717
       ],
       [
-        166.45,
-        167.513
+        175.276,
+        176.491
       ],
       [
-        174.949,
-        176.189
+        194.848,
+        198.139
       ],
       [
-        178.435,
-        179.884
+        200.459,
+        201.537
       ],
       [
-        185.272,
-        186.678
+        207.677,
+        210.974
       ],
       [
-        189.691,
-        191.038
+        215.189,
+        217.05
       ],
       [
-        195.95,
-        199.805
+        232.994,
+        235.931
       ],
       [
-        201.529,
-        202.797
+        252.085,
+        254.771
       ],
       [
-        210.212,
-        211.428
+        266.045,
+        267.35
       ],
       [
-        221.971,
-        223.115
+        279.591,
+        280.713
       ],
       [
-        228.231,
-        231.857
+        290.512,
+        293.669
       ],
       [
-        234.597,
-        235.634
+        302.62,
+        303.693
       ],
       [
-        240.552,
-        241.788
+        310.946,
+        312.091
       ],
       [
-        256.562,
-        260.617
+        313.734,
+        314.987
       ],
       [
-        262.862,
-        264.367
+        323.062,
+        325.449
       ],
       [
-        266.24,
-        267.64
+        336.653,
+        338.675
       ],
       [
-        270.195,
-        273.427
+        341.89,
+        342.912
       ],
       [
-        282.565,
-        283.941
+        348.615,
+        350.717
       ],
       [
-        292.511,
-        295.786
+        366.325,
+        371.315
       ],
       [
-        304.48,
-        307.281
+        384.278,
+        386.599
       ],
       [
-        312.707,
-        313.841
+        394.57,
+        395.678
       ],
       [
-        316.623,
-        317.79
-      ],
-      [
-        319.408,
-        321.097
-      ],
-      [
-        326.35,
-        327.503
-      ],
-      [
-        330.322,
-        332.631
-      ],
-      [
-        333.94,
-        335.024
-      ],
-      [
-        336.306,
-        337.382
-      ],
-      [
-        347.3,
-        348.447
-      ],
-      [
-        352.709,
-        354.814
-      ],
-      [
-        356.843,
-        357.921
-      ],
-      [
-        364.009,
-        365.172
-      ],
-      [
-        371.346,
-        374.201
-      ],
-      [
-        383.736,
-        385.26
-      ],
-      [
-        386.758,
-        388.091
-      ],
-      [
-        389.969,
-        391.256
-      ],
-      [
-        393.856,
-        394.962
-      ],
-      [
-        403.658,
-        406.107
-      ],
-      [
-        408.867,
-        410.346
-      ],
-      [
-        411.829,
-        412.907
-      ],
-      [
-        417.306,
-        418.596
-      ],
-      [
-        420.777,
-        421.969
-      ],
-      [
-        429.376,
-        430.638
-      ],
-      [
-        434.262,
-        435.362
-      ],
-      [
-        437.878,
-        439.411
-      ],
-      [
-        452.22,
-        453.291
-      ],
-      [
-        454.127,
-        455.428
-      ],
-      [
-        456.823,
-        458.178
-      ],
-      [
-        459.144,
-        462.008
-      ],
-      [
-        464.253,
-        465.402
-      ],
-      [
-        474.677,
-        475.801
-      ],
-      [
-        485.713,
-        487.44
-      ],
-      [
-        494.661,
-        496.03
-      ],
-      [
-        500.084,
-        502.357
-      ],
-      [
-        503.196,
-        504.555
-      ],
-      [
-        510.593,
-        511.978
-      ],
-      [
-        519.78,
-        521.11
-      ],
-      [
-        528.495,
-        531.762
-      ],
-      [
-        542.142,
-        543.305
+        403.871,
+        406.023
       ]
     ]
+  },
+  "coldOpen": {
+    "index": 0,
+    "slug": "cold-open",
+    "file": "00-cold-open.wav",
+    "textKey": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "speechStart": 6.243,
+    "speechEnd": 29.676,
+    "duration": 23.433,
+    "cutStart": 6.093,
+    "cutEnd": 29.826,
+    "pauseBefore": null,
+    "kokoroDuration": 21.5
   },
   "beats": [
     {
       "index": 1,
       "slug": "cold-open",
       "file": "01-cold-open.wav",
-      "textKey": "ecf5786bd06dc605109057cb40ccc07f6306fbcd4d63a00dad1ce249cd9c8630",
+      "textKey": "1e275e9a1a048584d8e61f6536e566ccf01f6035e49cb25cb6b6a4890139dd40",
       "start": 0,
-      "end": 25,
-      "speechStart": 2.052,
-      "speechEnd": 18.784,
-      "duration": 16.732,
-      "cutStart": 1.902,
-      "cutEnd": 18.934,
-      "pauseBefore": null,
-      "kokoroDuration": 18.7
+      "end": 28,
+      "speechStart": 33.605,
+      "speechEnd": 49.751,
+      "duration": 16.146,
+      "cutStart": 33.455,
+      "cutEnd": 49.901,
+      "pauseBefore": 3.929,
+      "kokoroDuration": 16.395
     },
     {
       "index": 2,
       "slug": "how-ai-work-goes",
       "file": "02-how-ai-work-goes.wav",
-      "textKey": "b85efec315952a62d291f7af275b93bd6baf8b9ba716482b1133ad042dd8cc5e",
-      "start": 25,
-      "end": 51,
-      "speechStart": 20.76,
-      "speechEnd": 55.481,
-      "duration": 34.722,
-      "cutStart": 20.61,
-      "cutEnd": 55.631,
-      "pauseBefore": 1.976,
-      "kokoroDuration": 32.015
+      "textKey": "803ccd1d9e3b0eff3228e658178f079cfdbe84c1305aeeb1c387000df3fd3aa2",
+      "start": 28,
+      "end": 52,
+      "speechStart": 52.833,
+      "speechEnd": 81.488,
+      "duration": 28.655,
+      "cutStart": 52.683,
+      "cutEnd": 81.638,
+      "pauseBefore": 3.082,
+      "kokoroDuration": 24.71
     },
     {
       "index": 3,
       "slug": "how-ai-work-goes",
       "file": "03-how-ai-work-goes.wav",
-      "textKey": "ef73cb9c3bd59cd660698d71c53aa116b25c78d6244338a167275596aa84dab3",
-      "start": 51,
-      "end": 84,
-      "speechStart": 59.068,
-      "speechEnd": 105.131,
-      "duration": 46.063,
-      "cutStart": 58.918,
-      "cutEnd": 105.281,
-      "pauseBefore": 3.587,
-      "kokoroDuration": 42.990875
+      "textKey": "9c97231d4907039aca1a250c3a951781e1bd8c6a948acb40b6f106368ad1a469",
+      "start": 58,
+      "end": 74,
+      "speechStart": 86.314,
+      "speechEnd": 102.043,
+      "duration": 15.729,
+      "cutStart": 86.164,
+      "cutEnd": 102.193,
+      "pauseBefore": 4.826,
+      "kokoroDuration": 13.355
     },
     {
       "index": 4,
       "slug": "how-ai-work-goes",
       "file": "04-how-ai-work-goes.wav",
-      "textKey": "cac480d4ec7c71ef41f94c51be960014d45fa9db1797bff78228859a17376109",
-      "start": 84,
-      "end": 102,
-      "speechStart": 107.563,
-      "speechEnd": 133.528,
-      "duration": 25.965,
-      "cutStart": 107.413,
-      "cutEnd": 133.678,
-      "pauseBefore": 2.432,
-      "kokoroDuration": 25.39
+      "textKey": "4eac1887894eae6a4afacbe56bb4764f7f9140f167dd96efa23df80b5a62c65d",
+      "start": 74,
+      "end": 92,
+      "speechStart": 104.976,
+      "speechEnd": 121.765,
+      "duration": 16.789,
+      "cutStart": 104.826,
+      "cutEnd": 121.915,
+      "pauseBefore": 2.933,
+      "kokoroDuration": 15.805
     },
     {
       "index": 5,
       "slug": "how-ai-work-goes",
       "file": "05-how-ai-work-goes.wav",
-      "textKey": "cf3e874a1ea531b3a2121abae75ae8746d599e81ca62704ae5d58ae69d1587d4",
-      "start": 102,
-      "end": 110,
-      "speechStart": 136.878,
-      "speechEnd": 146.509,
-      "duration": 9.632,
-      "cutStart": 136.728,
-      "cutEnd": 146.659,
-      "pauseBefore": 3.35,
-      "kokoroDuration": 10.62
+      "textKey": "9cb30050ac6f986ea73d16129c5b2c1911faed9f73d9bdcd269dbd328c2c6388",
+      "start": 92,
+      "end": 115,
+      "speechStart": 123.892,
+      "speechEnd": 143.847,
+      "duration": 19.955,
+      "cutStart": 123.742,
+      "cutEnd": 143.997,
+      "pauseBefore": 2.127,
+      "kokoroDuration": 17.83
     },
     {
       "index": 6,
-      "slug": "the-idea-work-items",
-      "file": "06-the-idea-work-items.wav",
-      "textKey": "e635389f258fb352aaa6cc70c72ce84ab44c5dfef8b1e4b122933c074c84cb43",
-      "start": 110,
-      "end": 145,
-      "speechStart": 149.25,
-      "speechEnd": 195.95,
-      "duration": 46.701,
-      "cutStart": 149.1,
-      "cutEnd": 196.1,
-      "pauseBefore": 2.741,
-      "kokoroDuration": 50.775
+      "slug": "five-things-the-ide",
+      "file": "06-five-things-the-ide.wav",
+      "textKey": "ee91a1bb75aa7d7714b7b24f889e98df2fad0c4add0052437f3fbbfe258d68f7",
+      "start": 115,
+      "end": 144,
+      "speechStart": 146.835,
+      "speechEnd": 175.276,
+      "duration": 28.442,
+      "cutStart": 146.685,
+      "cutEnd": 175.426,
+      "pauseBefore": 2.988,
+      "kokoroDuration": 24.335
     },
     {
       "index": 7,
-      "slug": "fix-one-decide-before",
-      "file": "07-fix-one-decide-before.wav",
-      "textKey": "1a2555616e82f59025a3ec2ceff53fa8e037b4ed4bf91c5defef673747ad5690",
-      "start": 145,
-      "end": 165,
-      "speechStart": 199.805,
-      "speechEnd": 228.231,
-      "duration": 28.426,
-      "cutStart": 199.655,
-      "cutEnd": 228.381,
-      "pauseBefore": 3.855,
-      "kokoroDuration": 28.01
+      "slug": "intent-and-state-spec-driven",
+      "file": "07-intent-and-state-spec-driven.wav",
+      "textKey": "cf78ac3ed5247f3eb0c41d0465eb3d02aaf2815c77237d9c6ee518c5083d3bf3",
+      "start": 156,
+      "end": 168,
+      "speechStart": 176.491,
+      "speechEnd": 194.848,
+      "duration": 18.357,
+      "cutStart": 176.341,
+      "cutEnd": 194.998,
+      "pauseBefore": 1.215,
+      "kokoroDuration": 17.985
     },
     {
       "index": 8,
-      "slug": "fix-one-decide-before",
-      "file": "08-fix-one-decide-before.wav",
-      "textKey": "722e392a1922c2647c29ac2d6847bf0561b1f20e7b233dd8e2fe800a869a0269",
-      "start": 165,
-      "end": 190,
-      "speechStart": 231.857,
-      "speechEnd": 256.562,
-      "duration": 24.705,
-      "cutStart": 231.707,
-      "cutEnd": 256.712,
-      "pauseBefore": 3.626,
-      "kokoroDuration": 25.015
+      "slug": "intent-and-state-spec-driven",
+      "file": "08-intent-and-state-spec-driven.wav",
+      "textKey": "92bd0346193bb174c9b710320076fafa06ae5df482ba30dae52947dc5766c84c",
+      "start": 168,
+      "end": 178,
+      "speechStart": 198.139,
+      "speechEnd": 207.677,
+      "duration": 9.538,
+      "cutStart": 197.989,
+      "cutEnd": 207.827,
+      "pauseBefore": 3.291,
+      "kokoroDuration": 9.295
     },
     {
       "index": 9,
-      "slug": "fix-one-decide-before",
-      "file": "09-fix-one-decide-before.wav",
-      "textKey": "f45686d9ebaec386aea3d1abfeca937c9a2ee06aed7d8b66327588a041957624",
-      "start": 190,
-      "end": 205,
-      "speechStart": 260.617,
-      "speechEnd": 270.195,
-      "duration": 9.578,
-      "cutStart": 260.467,
-      "cutEnd": 270.345,
-      "pauseBefore": 4.055,
-      "kokoroDuration": 11.205
+      "slug": "intent-and-state-spec-driven",
+      "file": "09-intent-and-state-spec-driven.wav",
+      "textKey": "e50132fe64f5895cc092de277bea671cce55585c5062a4c52c7870e94cf01343",
+      "start": 178,
+      "end": 185,
+      "speechStart": 210.974,
+      "speechEnd": 215.189,
+      "duration": 4.214,
+      "cutStart": 210.824,
+      "cutEnd": 215.339,
+      "pauseBefore": 3.297,
+      "kokoroDuration": 5.13
     },
     {
       "index": 10,
-      "slug": "fix-two-parallel-without",
-      "file": "10-fix-two-parallel-without.wav",
-      "textKey": "724b141ce1ac0b454aaa50e0a567c519ab1b3b6e7e3075a5f52f17185241fa95",
-      "start": 205,
-      "end": 225,
-      "speechStart": 273.427,
-      "speechEnd": 292.511,
-      "duration": 19.084,
-      "cutStart": 273.277,
-      "cutEnd": 292.661,
-      "pauseBefore": 3.232,
-      "kokoroDuration": 20.28
+      "slug": "intent-and-state-spec-driven",
+      "file": "10-intent-and-state-spec-driven.wav",
+      "textKey": "c5260250d6ca4ca02e2b45c673b592ead4892244c649dcff190ef9d9cc468925",
+      "start": 185,
+      "end": 203,
+      "speechStart": 217.05,
+      "speechEnd": 232.994,
+      "duration": 15.944,
+      "cutStart": 216.9,
+      "cutEnd": 233.144,
+      "pauseBefore": 1.861,
+      "kokoroDuration": 15.86
     },
     {
       "index": 11,
-      "slug": "fix-two-parallel-without",
-      "file": "11-fix-two-parallel-without.wav",
-      "textKey": "db2dbd3f66fc305bab74be9e826ac1547b9a46a11e94bf54e93f150dd2f3f8ad",
-      "start": 225,
-      "end": 235,
-      "speechStart": 295.786,
-      "speechEnd": 304.48,
-      "duration": 8.694,
-      "cutStart": 295.636,
-      "cutEnd": 304.63,
-      "pauseBefore": 3.275,
-      "kokoroDuration": 10.16
+      "slug": "intent-and-state-spec-driven",
+      "file": "11-intent-and-state-spec-driven.wav",
+      "textKey": "0ff7c03c62f546ebc1f59d11cbeefa5f30f865c378f317e71d172167a5cd479d",
+      "start": 203,
+      "end": 222,
+      "speechStart": 235.931,
+      "speechEnd": 252.085,
+      "duration": 16.153,
+      "cutStart": 235.781,
+      "cutEnd": 252.235,
+      "pauseBefore": 2.937,
+      "kokoroDuration": 15.965
     },
     {
       "index": 12,
-      "slug": "fix-two-parallel-without",
-      "file": "12-fix-two-parallel-without.wav",
-      "textKey": "ffd9ccb534a03f9f392f8fcea8bf12e006992dcebd97edeeb2f95313d687cd60",
-      "start": 245,
-      "end": 270,
-      "speechStart": 307.281,
-      "speechEnd": 330.322,
-      "duration": 23.041,
-      "cutStart": 307.131,
-      "cutEnd": 330.472,
-      "pauseBefore": 2.801,
-      "kokoroDuration": 24.5
+      "slug": "intent-and-state-spec-driven",
+      "file": "12-intent-and-state-spec-driven.wav",
+      "textKey": "6a2867a280dff1219018bbe64174f2a8e6c618277152a97ceefaa4dd2d3124a4",
+      "start": 222,
+      "end": 236,
+      "speechStart": 254.771,
+      "speechEnd": 266.045,
+      "duration": 11.273,
+      "cutStart": 254.621,
+      "cutEnd": 266.195,
+      "pauseBefore": 2.686,
+      "kokoroDuration": 11.985
     },
     {
       "index": 13,
-      "slug": "fix-three-standards-so",
-      "file": "13-fix-three-standards-so.wav",
-      "textKey": "e601e7f79448a12971c6ab8839077c1d7cba39cf5dfecf8a408646d9067ccb69",
-      "start": 270,
-      "end": 290,
-      "speechStart": 332.631,
-      "speechEnd": 371.346,
-      "duration": 38.715,
-      "cutStart": 332.481,
-      "cutEnd": 371.496,
-      "pauseBefore": 2.309,
-      "kokoroDuration": 39.82
+      "slug": "intent-and-state-spec-driven",
+      "file": "13-intent-and-state-spec-driven.wav",
+      "textKey": "57813d13cd112f52db4c7114d3d8854887ef78941a29666921aa62cdb8e43ee3",
+      "start": 236,
+      "end": 265,
+      "speechStart": 267.35,
+      "speechEnd": 290.512,
+      "duration": 23.162,
+      "cutStart": 267.2,
+      "cutEnd": 290.662,
+      "pauseBefore": 1.305,
+      "kokoroDuration": 21.09
     },
     {
       "index": 14,
-      "slug": "fix-three-standards-so",
-      "file": "14-fix-three-standards-so.wav",
-      "textKey": "15328e564c7c1d974465e5ecd0e43e0b4929fc049f47ba288eab8867922c3b0e",
-      "start": 290,
-      "end": 325,
-      "speechStart": 374.201,
-      "speechEnd": 403.658,
-      "duration": 29.457,
-      "cutStart": 374.051,
-      "cutEnd": 403.808,
-      "pauseBefore": 2.855,
-      "kokoroDuration": 30.290875
+      "slug": "boundaries-parallel-without-trampling",
+      "file": "14-boundaries-parallel-without-trampling.wav",
+      "textKey": "6ed11f30ff70aa2a81f520c85b8dc4e4ecaa2b7294512b397b86119cb6d9aca5",
+      "start": 265,
+      "end": 277,
+      "speechStart": 293.669,
+      "speechEnd": 304.916,
+      "duration": 11.247,
+      "cutStart": 293.519,
+      "cutEnd": 305.066,
+      "pauseBefore": 3.157,
+      "kokoroDuration": 11.175
     },
     {
       "index": 15,
-      "slug": "fix-three-standards-so",
-      "file": "15-fix-three-standards-so.wav",
-      "textKey": "cafca60be08a0b57488101c93091f13488de184fa96894133d5b8898e61e3b32",
-      "start": 325,
-      "end": 340,
-      "speechStart": 406.107,
-      "speechEnd": 459.144,
-      "duration": 53.038,
-      "cutStart": 405.957,
-      "cutEnd": 459.294,
-      "pauseBefore": 2.449,
-      "kokoroDuration": 53.635
+      "slug": "boundaries-parallel-without-trampling",
+      "file": "15-boundaries-parallel-without-trampling.wav",
+      "textKey": "2459fe14f32e252da5a1b4cccb751417ff5057abdca7f482a68012485e5c30a0",
+      "start": 277,
+      "end": 301,
+      "speechStart": 305.803,
+      "speechEnd": 323.062,
+      "duration": 17.259,
+      "cutStart": 305.653,
+      "cutEnd": 323.212,
+      "pauseBefore": 0.887,
+      "kokoroDuration": 18.095
     },
     {
       "index": 16,
-      "slug": "the-loop",
-      "file": "16-the-loop.wav",
-      "textKey": "dbeafc8b002fe066f94c90fb3dfeb00893ae2e30f8da78c0bc710e63e8ffe0ab",
-      "start": 340,
-      "end": 375,
-      "speechStart": 462.008,
-      "speechEnd": 500.084,
-      "duration": 38.077,
-      "cutStart": 461.858,
-      "cutEnd": 500.234,
-      "pauseBefore": 2.864,
-      "kokoroDuration": 40.694208333333336
+      "slug": "awareness-they-come-to",
+      "file": "16-awareness-they-come-to.wav",
+      "textKey": "f960090432cc90534df0ee1a7efd7a6db98cfb240322405591a25b4a44f097c5",
+      "start": 301,
+      "end": 314,
+      "speechStart": 325.449,
+      "speechEnd": 336.653,
+      "duration": 11.204,
+      "cutStart": 325.299,
+      "cutEnd": 336.803,
+      "pauseBefore": 2.387,
+      "kokoroDuration": 10.655
     },
     {
       "index": 17,
+      "slug": "awareness-they-come-to",
+      "file": "17-awareness-they-come-to.wav",
+      "textKey": "94dce8663473c26229780e63fdc939696f657c471582e5323eb119959bccf394",
+      "start": 314,
+      "end": 325,
+      "speechStart": 338.675,
+      "speechEnd": 348.615,
+      "duration": 9.94,
+      "cutStart": 338.525,
+      "cutEnd": 348.765,
+      "pauseBefore": 2.022,
+      "kokoroDuration": 9.93
+    },
+    {
+      "index": 18,
+      "slug": "steering-evidence-then-judgement",
+      "file": "18-steering-evidence-then-judgement.wav",
+      "textKey": "e2ffe61a54d339b3cdef6ba50aad09b3242e95619578e0fdc9a25cd14308ce43",
+      "start": 325,
+      "end": 344,
+      "speechStart": 350.717,
+      "speechEnd": 366.325,
+      "duration": 15.609,
+      "cutStart": 350.567,
+      "cutEnd": 366.475,
+      "pauseBefore": 2.102,
+      "kokoroDuration": 15.49
+    },
+    {
+      "index": 19,
+      "slug": "steering-evidence-then-judgement",
+      "file": "19-steering-evidence-then-judgement.wav",
+      "textKey": "cf2a4894f2eab2b51fe850e4867a79de71e12818663b793531bf04a2f9b8bec0",
+      "start": 344,
+      "end": 370,
+      "speechStart": 371.315,
+      "speechEnd": 384.278,
+      "duration": 12.963,
+      "cutStart": 371.165,
+      "cutEnd": 384.428,
+      "pauseBefore": 4.99,
+      "kokoroDuration": 14.01
+    },
+    {
+      "index": 20,
       "slug": "close",
-      "file": "17-close.wav",
-      "textKey": "72b7d4a70ca4ce7e2df92091dcadf2960d36d4aa453f0f2c17c4b57af80112fb",
-      "start": 375,
-      "end": 405,
-      "speechStart": 502.357,
-      "speechEnd": 547.131,
-      "duration": 44.774,
-      "cutStart": 502.207,
-      "cutEnd": 547.281,
-      "pauseBefore": 2.273,
-      "kokoroDuration": 47.56670833333333
+      "file": "20-close.wav",
+      "textKey": "dc26ce7f058b7b3e69c85bb6c2a90aa7a47ea72c775d60f44111e6f398b8445e",
+      "start": 370,
+      "end": 399,
+      "speechStart": 386.599,
+      "speechEnd": 413.478,
+      "duration": 26.879,
+      "cutStart": 386.449,
+      "cutEnd": 413.628,
+      "pauseBefore": 2.321,
+      "kokoroDuration": 22.975
     }
   ]
 }
