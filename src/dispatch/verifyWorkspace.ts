@@ -43,6 +43,24 @@ const selector = require('../../scripts/select-tests.js') as {
 };
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * Per-tier limits for `run` (bw-uwqd). The kit tier took 414-597 s and the integration tier 485-599 s in verify, both
+ * killed at the old one-size 600 s on a busy machine, so each gets room to spare; every other command keeps 10 minutes.
+ * Reasons: docs/testing.md "Verify's per-tier command limits".
+ */
+export const KIT_TIER_TIMEOUT_MS = 30 * 60 * 1000;
+export const INTEGRATION_TIER_TIMEOUT_MS = 20 * 60 * 1000;
+
+/** The limit for one verify command: its tier's (kit, integration), else `fallback`. Matches the whole-tier npm scripts and `run-selected.js <tier>`. */
+export function timeoutForCommand(command: string, fallback: number = DEFAULT_TIMEOUT_MS): number {
+  if (/\btest:kit\b|run-selected\.js\s+kit\b/.test(command)) {
+    return Math.max(fallback, KIT_TIER_TIMEOUT_MS);
+  }
+  if (/\btest:integration(?!-host)\b|run-selected\.js\s+(?:integration|host)\b|\btest:integration-host\b/.test(command)) {
+    return Math.max(fallback, INTEGRATION_TIER_TIMEOUT_MS);
+  }
+  return fallback;
+}
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 export interface GitVerifyOptions {
@@ -941,7 +959,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 
     async run(command) {
       const start = Date.now();
-      const result = await runCommand(command, await root(), timeoutMs, runEnv);
+      const limit = options.timeoutMs !== undefined ? timeoutMs : timeoutForCommand(command);
+      const result = await runCommand(command, await root(), limit, runEnv);
       await logRun(command, result, Date.now() - start);
       return result;
     },

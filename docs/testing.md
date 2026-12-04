@@ -478,6 +478,18 @@ it in the other 9. 1200s is 2x the worst passing run: room for host load, while 
 cannot stall the suite for more than 20 minutes. `BW_KIT_CONCURRENCY=1` gives back the old
 one-file-at-a-time run.
 
+**Verify's per-tier command limits (bw-uwqd)**: verify (`gitVerifyWorkspace.run`, `src/dispatch/verifyWorkspace.ts`)
+kills a command at a limit chosen by its tier (`timeoutForCommand`), not one 600 s for all:
+
+| Tier (command) | Limit | Reason |
+|---|---|---|
+| kit (`npm run test:kit`, `run-selected.js kit`) | 30 min | totals of 414, 438, 584, 503 and 597 s in verify and session runs; on 2026-12-03 a verify run was killed at 600.6 s with 3 of 61 files still running. 30 min is 3x the slowest total seen, while a hung file is still caught by the 1200 s per-file limit above |
+| integration (`npm run test:integration`, `test:integration-host`, `run-selected.js integration\|host`) | 20 min | 485, 547 and 599 s in verify logs, once cut off before its summary; 2x the worst passing run |
+| everything else (compile, unit, scripts) | 10 min | unchanged; none of them has come near it |
+
+An explicit `timeoutMs` option still applies to every command (tests use it). Verify runs in the installed extension, so
+the new limits take effect only once merged and the extension reloaded.
+
 Use `node kit/test/<file>.js` directly to run one file in isolation (bypassing concurrency and the
 `SERIAL_ONLY` exemptions entirely), or `npm run test:linux` for the Docker-based concurrent path.
 
