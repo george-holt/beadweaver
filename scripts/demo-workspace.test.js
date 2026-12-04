@@ -27,6 +27,23 @@ test('createDemoWorkspace builds a fresh seeded workspace named bw-demo, and cle
   assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
 });
 
+// bw-nrqa: a bd command spawns a detached `bd send-metrics` (the anonymous usage-metrics flush) that inherits the
+// command's cwd and lives 10-20 s under load; on Windows a process's cwd locks that directory, so the workspace's
+// own removal failed with EBUSY (rmdir bw-demo) about 1 run in 20. bd's documented off switch is DO_NOT_TRACK.
+test('every bd run in a demo workspace has usage metrics off, so no detached send-metrics holds the directory (bw-nrqa)', () => {
+  const saved = process.env.DO_NOT_TRACK;
+  delete process.env.DO_NOT_TRACK;
+  const ws = createDemoWorkspace();
+  try {
+    assert.match(sh(ws.path, BD, ['metrics']), /^Anonymous usage metrics: OFF/, 'bd reports metrics off in the workspace');
+    assert.strictEqual(process.env.DO_NOT_TRACK, '1', 'the run\'s later children (VS Code, extest, the extension\'s bd) inherit it');
+  } finally {
+    ws.cleanup();
+    if (saved === undefined) delete process.env.DO_NOT_TRACK;
+    else process.env.DO_NOT_TRACK = saved;
+  }
+});
+
 test('createDemoWorkspace ships every command Install Commands ships, and enables snapshot reads the same way the Enable button does (bw-jbdn)', () => {
   const ws = createDemoWorkspace();
   try {

@@ -27,6 +27,15 @@ const SHIPPED_COMMAND_NAMES = ['bw-dispatch'];
 const WATCHDOG = path.join(__dirname, 'demo-watchdog.js');
 const { reapOrphans, OWNER_FILE } = require('./demo-watchdog.js');
 
+/**
+ * Turns bd's anonymous usage metrics off for this process and everything it starts (bw-nrqa). A bd command spawns a
+ * detached `bd send-metrics` that inherits the command's cwd and lives 10-20 s under load; on Windows a process's cwd
+ * locks its directory, so removing the workspace failed with EBUSY (rmdir bw-demo) about 1 run in 20, and nothing
+ * the owner does can wait for a process it did not start. bd's off switch is DO_NOT_TRACK, set before any bd runs
+ * (the seed, the VS Code and extension bd calls of the demo that follows) so the flusher is never spawned.
+ */
+const bdNoTelemetry = () => { process.env.DO_NOT_TRACK = '1'; };
+
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
 
@@ -67,6 +76,7 @@ const STORES = ['embedded', 'server'];
  */
 function createDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = true } = {}) {
   if (!STORES.includes(store)) throw new Error(`unknown store ${store}; expected one of ${STORES.join(', ')}`);
+  bdNoTelemetry();
   reapOrphans(BD); // bw-qsgz: runs whose watchdog died with them (Windows Job Objects) leave a live Dolt server behind
   const runId = crypto.randomBytes(4).toString('hex');
   const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
@@ -82,8 +92,8 @@ function createDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = t
     ? spawn(process.execPath, [WATCHDOG, String(process.pid), root, dir, BD], { detached: true, stdio: 'ignore', windowsHide: true })
     : undefined;
   watchdog?.unref();
-  // The watchdog outlives a failed removal (something holds the workspace past rmSync's retries, about 1 cleanup in
-  // 20 on Windows, watchdog or not) and removes the root once this process has exited.
+  // The watchdog outlives a failed removal (something still holds the workspace past rmSync's retries) and removes the
+  // root once this process has exited. The 1-in-20 holder was bd's detached `bd send-metrics` (bw-nrqa), now off.
   const cleanup = () => {
     stopServer();
     rmDir(root);
@@ -141,6 +151,7 @@ async function freePort() {
  * under its lock and left in place; otherwise a fresh workspace is built and removed by cleanup() unless `keep`.
  */
 async function createDemoRun({ demo, scenario = 'basic', store = 'embedded', keep = false, label = 'demo run' } = {}) {
+  bdNoTelemetry(); // also for an explicit `demo` path: the VS Code the run drives inherits it
   keep = keep || keepTemp(); // bw-qtsp: BW_KEEP_TEMP=1 is --keep for every demo
   const cleanups = [];
   let workspace;
