@@ -49,29 +49,64 @@ export function resolveEvidenceFile(root: string, rel: string): string | undefin
  * asks, so drawing a page never copies anything.
  */
 export interface EvidenceSource {
+  /** Loads what `kind` answers from (the main ref's tree listing is one async git call, bw-qmry); a screen awaits it before it draws. */
+  ready(): Promise<void>;
   kind(rel: string): EvidencePath['kind'] | undefined;
+  /** Synchronous, for a draw: the copy already on disk, or undefined (and the path is remembered for {@link EvidenceSource.takeMisses}). */
   resolve(rel: string): EvidencePath | undefined;
+  /** Makes the copy `resolve` could not find (a temp copy of main's file), off the host thread. */
+  fetch(rel: string): Promise<EvidencePath | undefined>;
+  /** The paths `resolve` could not answer since the last call, which {@link EvidenceSource.fetch} can. */
+  takeMisses(): string[];
+}
+
+/**
+ * Draws a screen against `source`: awaits its listing, builds the page, fetches the copies the build asked for and
+ * could not get, and builds again with them (bw-qmry). Nothing in a draw starts a process, so the host thread never waits on git.
+ */
+export async function drawWithEvidence<T>(source: EvidenceSource | undefined, build: () => T | Promise<T>): Promise<T> {
+  if (!source) {
+    return build();
+  }
+  await source.ready();
+  source.takeMisses();
+  const first = await build();
+  const misses = source.takeMisses();
+  if (misses.length === 0) {
+    return first;
+  }
+  await Promise.all(misses.map((rel) => source.fetch(rel)));
+  return build();
 }
 
 /** A checkout folder as a source (`resolveEvidencePath`). */
 export function checkoutSource(root: string): EvidenceSource {
-  return { kind: (rel) => resolveEvidencePath(root, rel)?.kind, resolve: (rel) => resolveEvidencePath(root, rel) };
+  const resolve = (rel: string): EvidencePath | undefined => resolveEvidencePath(root, rel);
+  return { ready: async () => {}, kind: (rel) => resolve(rel)?.kind, resolve, fetch: async (rel) => resolve(rel), takeMisses: () => [] };
 }
 
-/** The main ref as a source; `kind` answers are remembered for this source's life (one render), so make one per render. */
+/** The main ref as a source: `kind` answers from main's tree listing, `resolve` from the temp copies already made (see {@link drawWithEvidence}). */
 export function mainSource(main: MainFiles): EvidenceSource {
-  const kinds = new Map<string, EvidencePath['kind'] | undefined>();
+  const misses = new Set<string>();
+  const found = (rel: string, full: string | undefined): EvidencePath | undefined => {
+    const kind = main.kind(rel);
+    return kind && full ? { full, kind } : undefined;
+  };
   return {
-    kind: (rel) => {
-      if (!kinds.has(rel)) {
-        kinds.set(rel, main.kind(rel));
-      }
-      return kinds.get(rel);
-    },
+    ready: () => main.ready(),
+    kind: (rel) => main.kind(rel),
     resolve: (rel) => {
-      const kind = main.kind(rel);
-      const full = kind ? main.materialize(rel) : undefined;
-      return kind && full ? { full, kind } : undefined;
+      const hit = found(rel, main.materialized(rel));
+      if (!hit && main.kind(rel)) {
+        misses.add(rel);
+      }
+      return hit;
+    },
+    fetch: async (rel) => (main.kind(rel) ? found(rel, await main.materialize(rel)) : undefined),
+    takeMisses: () => {
+      const out = [...misses];
+      misses.clear();
+      return out;
     },
   };
 }
@@ -79,8 +114,19 @@ export function mainSource(main: MainFiles): EvidenceSource {
 /** `sources` tried in order; the first that has `rel` answers. */
 export function firstSource(...sources: EvidenceSource[]): EvidenceSource {
   return {
+    ready: async () => void (await Promise.all(sources.map((s) => s.ready()))),
     kind: (rel) => sources.reduce<EvidencePath['kind'] | undefined>((found, s) => found ?? s.kind(rel), undefined),
     resolve: (rel) => sources.reduce<EvidencePath | undefined>((found, s) => found ?? s.resolve(rel), undefined),
+    fetch: async (rel) => {
+      for (const s of sources) {
+        const hit = await s.fetch(rel);
+        if (hit) {
+          return hit;
+        }
+      }
+      return undefined;
+    },
+    takeMisses: () => sources.flatMap((s) => s.takeMisses()),
   };
 }
 
@@ -121,7 +167,8 @@ export async function handleEvidencePathMessage(
   const inside = typeof root === 'string' ? root : where;
   const source = typeof root === 'string' ? checkoutSource(root) : root;
   if (m.type === 'openFile') {
-    const found = source?.resolve(rel);
+    await source?.ready();
+    const found = await source?.fetch(rel);
     const file = found?.kind === 'file' ? found.full : undefined;
     if (!file) {
       deps.report(`Not opened: ${shown} is not a file inside ${inside}.`);
@@ -131,7 +178,11 @@ export async function handleEvidencePathMessage(
     await (deps.openFile ?? openWithVscode)(vscode.Uri.file(file), line);
     return;
   }
-  const target = source?.resolve(rel);
+  if (m.type !== 'revealPath' && m.type !== 'copyPath') {
+    return;
+  }
+  await source?.ready();
+  const target = await source?.fetch(rel);
   if (m.type === 'revealPath') {
     if (!target) {
       deps.report(`Not revealed: ${shown} is not a file or folder inside ${inside}; it may have been moved or deleted.`);

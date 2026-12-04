@@ -123,6 +123,30 @@ for lite dispatch also live in this repo
   [mergeQueueController.test.ts](../../src/test/suite/dispatch/mergeQueueController.test.ts). The
   dispatch store is built before it, so `activate()` keeps one forward reference (`mergeController`)
   for the store's offers port. Later slices copy this shape, one cluster each.
+- **The cockpit never waits on a process (bw-qmry).** The extension host is one thread shared by every
+  extension, so a `spawnSync` / `execFileSync` stops the whole window until its child exits, and a git call
+  that takes 40 ms idle takes seconds under dispatch load. Cockpit code runs git, `where claude` and the like
+  through [`gitAsync.ts`](../../src/backend/gitAsync.ts) (`runText`, `runBuffer`, `gitText`), which never
+  block. Converted: the tool-version poll (`readToolVersionGap`, five git calls side by side), the main-ref
+  files behind the decision and close-out screens (`gitMainFiles`), main's kit config (`readMainKitConfig`),
+  origin's URL (`refreshOriginUrl`, primed at activation and refreshed on the tool-version timer), the
+  `claude` PATH search (`resolveClaudeExecutableAsync`) and `beadsTrackedAsync`.
+  A screen draws synchronously from what an async step prepared: `MainFiles.ready()` reads main's tree
+  listing in one `git ls-tree`, so `kind` / `files` are lookups, and `drawWithEvidence`
+  ([evidencePaths.ts](../../src/views/evidencePaths.ts)) builds the page, fetches the temp copies of main's
+  files the build asked for and could not get, and builds again. `gatherEvidenceFromMain` reads the spec
+  pages ahead for `gatherEvidence`, which stays synchronous and starts no process.
+  The exceptions, each with its reason, are the allow-list in
+  [noSyncProcess.test.ts](../../src/test/suite/dispatch/noSyncProcess.test.ts), which fails the build on a
+  synchronous process call under `src` that is not on it: `taskkill` of a bd process tree on shutdown
+  (`bdProcess.ts`, `bdServe.ts`: no event loop left to await); the setup page's `beadsTracked`, the cold
+  first read of origin before anything primed it, Stealth init's exclude path and its `bd init`
+  (`stealth.ts`: the user is setting up, once); `targetBranch.ts` (Set Target Branch validates one name,
+  once); and the first read of a repo's settings layer (`settingsLayers.ts`, bw-btnm: once per repo, then
+  refreshed asynchronously). **Not covered by the guard:** the shared kit resolver
+  [`kit/hooks/lib/main-branch.js`](../../kit/hooks/lib/main-branch.js) behind `resolveMainRef` still runs git
+  synchronously (it is plain JS the hooks share) and is memoised for 30 s; the async `resolveMainRefAsync`
+  is used where the work was converted, and converting the remaining `resolveMainRef` callers is follow-up.
 
 ## The `bd` adapter
 

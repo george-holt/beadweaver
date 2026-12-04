@@ -31,37 +31,37 @@ suite('idFormat from main (real git, bw-axzc.1)', () => {
 
   teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  test('a branch that changes the config, checked out in the main checkout, does not change idFormat', () => {
+  test('a branch that changes the config, checked out in the main checkout, does not change idFormat', async () => {
     git('checkout', '-q', '-b', 'feature');
     writeConfig('other');
     git('commit', '-qam', 'the branch changes the config');
-    assert.strictEqual(idFormatOf(readMainKitConfig(dir)), 'bw');
+    assert.strictEqual(idFormatOf(await readMainKitConfig(dir)), 'bw');
   });
 
-  test('an uncommitted edit in the working tree does not change idFormat either', () => {
+  test('an uncommitted edit in the working tree does not change idFormat either', async () => {
     writeConfig('other');
-    assert.strictEqual(idFormatOf(readMainKitConfig(dir)), 'bw');
+    assert.strictEqual(idFormatOf(await readMainKitConfig(dir)), 'bw');
   });
 
-  test('a branch with no .claude/kit at all, checked out, still reads main', () => {
+  test('a branch with no .claude/kit at all, checked out, still reads main', async () => {
     git('checkout', '-q', '-b', 'nokit');
     git('rm', '-rq', '.claude');
     git('commit', '-qm', 'no kit');
     assert.ok(!fs.existsSync(path.join(dir, '.claude')));
-    assert.strictEqual(idFormatOf(readMainKitConfig(dir)), 'bw');
+    assert.strictEqual(idFormatOf(await readMainKitConfig(dir)), 'bw');
   });
 
-  test('main carrying no kit config reads as none (null), not as the working tree', () => {
+  test('main carrying no kit config reads as none (null), not as the working tree', async () => {
     git('rm', '-rq', '.claude');
     git('commit', '-qm', 'main drops the kit');
     writeConfig('bw'); // a working-tree file, untracked
-    assert.strictEqual(readMainKitConfig(dir), null);
+    assert.strictEqual(await readMainKitConfig(dir), null);
   });
 
-  test('a directory that is not a git repo reads as undefined, so the caller falls back to the working tree', () => {
+  test('a directory that is not a git repo reads as undefined, so the caller falls back to the working tree', async () => {
     const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-mainkit-plain-'));
     try {
-      assert.strictEqual(readMainKitConfig(plain), undefined);
+      assert.strictEqual(await readMainKitConfig(plain), undefined);
     } finally {
       fs.rmSync(plain, { recursive: true, force: true });
     }

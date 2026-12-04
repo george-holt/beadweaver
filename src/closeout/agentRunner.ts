@@ -7,7 +7,7 @@
  */
 
 import { execFile } from 'child_process';
-import { resolveClaudeExecutable } from '../dispatch/claudeExecutable';
+import { resolveClaudeExecutableAsync } from '../dispatch/claudeExecutable';
 
 /** The model ids the close-out agents run on (docs/design/closeout.md: Sonnet gathers, Opus reasons). */
 export const GATHER_MODEL = 'claude-sonnet-5-5';
@@ -131,7 +131,7 @@ export function recordOf(request: AgentRequest, result: AgentResult, at: string)
 }
 
 export interface CliRunnerOptions {
-  /** Defaults to `resolveClaudeExecutable()`. */
+  /** Defaults to `resolveClaudeExecutableAsync()`. */
   executable?: string;
   isolationSettings?: string;
   timeoutMs?: number;
@@ -146,9 +146,9 @@ export interface CliRunnerOptions {
 export function cliAgentRunner(options: CliRunnerOptions = {}): AgentRunner {
   const exec = options.exec ?? ((exe, args, opts, cb) => void execFile(exe, args, { ...opts, windowsHide: true }, (err, stdout) => cb(err, stdout ?? '')));
   return {
-    run: (request) =>
-      new Promise<AgentResult>((resolve) => {
-        const exe = options.executable ?? resolveClaudeExecutable();
+    run: async (request) => {
+      const exe = options.executable ?? (await resolveClaudeExecutableAsync()); // the PATH search is an async child (bw-qmry)
+      return new Promise<AgentResult>((resolve) => {
         if (!exe) {
           resolve({ ok: false, error: `${request.label}: claude is not on PATH` });
           return;
@@ -169,6 +169,7 @@ export function cliAgentRunner(options: CliRunnerOptions = {}): AgentRunner {
             resolve(result);
           },
         );
-      }),
+      });
+    },
   };
 }

@@ -6,11 +6,11 @@
  * no `vscode` import.
  */
 
-import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { gitText } from '../backend/gitAsync';
 import { beadweaverHome } from '../settings/projectSettings';
-import { resolveMainRef } from './mainBranch';
+import { resolveMainRefAsync } from './mainBranch';
 
 export interface ToolVersionGap {
   /** The commit `tool.json` records as currently installed. */
@@ -71,9 +71,8 @@ export class ToolGapNotifier {
   }
 }
 
-function git(repoRoot: string, args: string[]): string {
-  return execFileSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true }).trim();
-}
+/** Runs `git <args>` in a repo and resolves its trimmed output; the seam a test replaces with a slow fake. */
+export type GitText = (repoRoot: string, args: string[]) => Promise<string>;
 
 /** `tool.json`'s recorded `commit` and `version`, or undefined: the file is missing/unreadable, or has
  * no `commit` string -- the tool was never promoted. `version` is undefined on a tool.json written
@@ -100,19 +99,27 @@ function installedTool(home: string): { commit: string; version?: string } | und
  * never promoted, or either `git rev-list` call fails (no `origin/main`, not a git repo) -- never throws,
  * so a bad read never takes the status bar down.
  */
-export function readToolVersionGap(repoRoot: string, home: string = beadweaverHome()): ToolVersionGap | undefined {
+export async function readToolVersionGap(repoRoot: string, home: string = beadweaverHome(), run: GitText = gitText, mainRef: (repo: string) => Promise<string> = resolveMainRefAsync): Promise<ToolVersionGap | undefined> {
   const tool = installedTool(home);
   if (!tool) {
     return undefined;
   }
   try {
-    const originMain = `origin/${resolveMainRef(repoRoot)}`; // the repo's own main branch (bw-ktag)
+    const originMain = `origin/${await mainRef(repoRoot)}`; // the repo's own main branch (bw-ktag)
     const range = `${tool.commit}..${originMain}`;
-    const aheadCount = parseInt(git(repoRoot, ['rev-list', '--count', range]), 10);
-    const guardrailCount = parseInt(git(repoRoot, ['rev-list', '--count', range, '--', 'kit/', 'pack/']), 10);
-    const dispatchCount = parseInt(git(repoRoot, ['rev-list', '--count', range, '--', ...DISPATCH_PATHS]), 10);
-    const subjects = git(repoRoot, ['log', '--format=%s', range, '--', ...DISPATCH_PATHS]).split('\n').filter(Boolean);
-    const head = git(repoRoot, ['rev-parse', originMain]);
+    const git = (args: string[]): Promise<string> => run(repoRoot, args);
+    // Five git calls, side by side: the poll waits on the slowest, never on the sum, and the host thread on none (bw-qmry).
+    const [ahead, guardrail, dispatch, log, head] = await Promise.all([
+      git(['rev-list', '--count', range]),
+      git(['rev-list', '--count', range, '--', 'kit/', 'pack/']),
+      git(['rev-list', '--count', range, '--', ...DISPATCH_PATHS]),
+      git(['log', '--format=%s', range, '--', ...DISPATCH_PATHS]),
+      git(['rev-parse', originMain]),
+    ]);
+    const aheadCount = parseInt(ahead, 10);
+    const guardrailCount = parseInt(guardrail, 10);
+    const dispatchCount = parseInt(dispatch, 10);
+    const subjects = log.split('\n').filter(Boolean);
     return { commit: tool.commit, version: tool.version, aheadCount, guardrailCount, dispatchCount, subjects, head };
   } catch {
     return undefined;

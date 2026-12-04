@@ -15,6 +15,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { gitText } from './gitAsync';
 import { outsideBeadsDir } from './repositoryPath';
 import { projectName, readProjectSettings, writeProjectMode, type RepoMode, type StealthLanding, type StoreLocation } from '../settings/projectSettings';
 
@@ -233,23 +234,63 @@ export function stealthSyncRemoteWarning(home: string, repoRoot: string, originU
 
 // ---- git and bd (real processes; never called from the unit tier) ----
 
-/** The URL of `origin`, or undefined when there is none. */
-export function originUrlOf(repoRoot: string): string | undefined {
+/** origin's URL per repo, as last read. It changes only when the user edits the remote, so one read serves a session. */
+const originUrls = new Map<string, string | undefined>();
+
+/** Reads origin's URL off the host thread and remembers it ({@link originUrlOf} serves the memo). Never rejects (bw-qmry). */
+export async function refreshOriginUrl(repoRoot: string): Promise<string | undefined> {
+  let url: string | undefined;
   try {
-    return git(repoRoot, ['remote', 'get-url', 'origin']) || undefined;
+    url = (await gitText(repoRoot, ['remote', 'get-url', 'origin'])) || undefined;
   } catch {
-    return undefined;
+    url = undefined;
   }
+  originUrls.set(repoRoot, url);
+  return url;
 }
 
-function git(repoRoot: string, args: string[], env?: NodeJS.ProcessEnv): string {
+/**
+ * The URL of `origin`, or undefined when there is none. Served from the memo {@link refreshOriginUrl} fills (the extension
+ * primes it at activation and re-reads it on a timer); only a repo never read yet falls back to one synchronous `git` call.
+ */
+export function originUrlOf(repoRoot: string): string | undefined {
+  if (originUrls.has(repoRoot)) {
+    return originUrls.get(repoRoot);
+  }
+  let url: string | undefined;
+  try {
+    url = gitSync(repoRoot, ['remote', 'get-url', 'origin']) || undefined;
+  } catch {
+    url = undefined;
+  }
+  originUrls.set(repoRoot, url);
+  return url;
+}
+
+/** Forgets what {@link originUrlOf} remembered (tests, and a repo whose remote was just changed). */
+export function forgetOriginUrls(): void {
+  originUrls.clear();
+}
+
+// Synchronous git, kept for three listed exceptions (src/test/suite/dispatch/noSyncProcess.test.ts): the cold read in
+// originUrlOf above, the setup page's beadsTracked, and the stealth-init steps, all user-initiated and once per repo.
+function gitSync(repoRoot: string, args: string[], env?: NodeJS.ProcessEnv): string {
   return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, env: env ?? process.env }).trim();
 }
 
-/** Whether git tracks anything under `.beads/` in `repoRoot`. False when it is not a git repo. */
+/** Whether git tracks anything under `.beads/` in `repoRoot`, off the host thread. False when it is not a git repo. */
+export async function beadsTrackedAsync(repoRoot: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
+  try {
+    return (await gitText(repoRoot, ['ls-files', '--', '.beads'], { env })) !== '';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether git tracks anything under `.beads/` in `repoRoot`. False when it is not a git repo. Synchronous: the setup page's model is (see {@link beadsTrackedAsync}). */
 export function beadsTracked(repoRoot: string, env?: NodeJS.ProcessEnv): boolean {
   try {
-    return git(repoRoot, ['ls-files', '--', '.beads'], env) !== '';
+    return gitSync(repoRoot, ['ls-files', '--', '.beads'], env) !== '';
   } catch {
     return false;
   }
@@ -257,7 +298,7 @@ export function beadsTracked(repoRoot: string, env?: NodeJS.ProcessEnv): boolean
 
 /** The common `.git/info/exclude`: shared by every worktree of the repo. */
 export function commonExcludePath(repoRoot: string, env?: NodeJS.ProcessEnv): string {
-  const common = git(repoRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir'], env);
+  const common = gitSync(repoRoot,['rev-parse', '--path-format=absolute', '--git-common-dir'], env);
   return path.join(common, 'info', 'exclude');
 }
 

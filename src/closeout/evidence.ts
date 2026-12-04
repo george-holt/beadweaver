@@ -114,6 +114,8 @@ export interface GatherOptions {
   repoRoot: string;
   /** The main ref's files (bw-axzc.2): merged children's demos and the spec pages are read from here, not the checkout's branch. */
   mainFiles?: MainFiles;
+  /** The spec pages' text on main, read ahead (async) by {@link gatherEvidenceFromMain}: `gatherEvidence` itself starts no process. */
+  mainPages?: ReadonlyMap<string, string>;
   now?: () => Date;
 }
 
@@ -218,7 +220,7 @@ function childEvidence(source: BeadSource, child: RawBead, repoRoot: string, mai
 }
 
 /** '(not built)' lines on each docs/design/ page (not the source/ material) named in `texts`. */
-function notBuiltMarkers(repoRoot: string, mainFiles: MainFiles | undefined, texts: readonly string[]): NotBuiltMarker[] {
+function designPagesNamedIn(texts: readonly string[]): string[] {
   const pages = new Set<string>();
   for (const t of texts) {
     for (const m of t.matchAll(/docs\/design\/([\w./-]+?\.md)\b/g)) {
@@ -227,10 +229,14 @@ function notBuiltMarkers(repoRoot: string, mainFiles: MainFiles | undefined, tex
       }
     }
   }
+  return [...pages].sort();
+}
+
+function notBuiltMarkers(repoRoot: string, mainPages: ReadonlyMap<string, string> | undefined, texts: readonly string[]): NotBuiltMarker[] {
   const markers: NotBuiltMarker[] = [];
-  for (const page of [...pages].sort()) {
+  for (const page of designPagesNamedIn(texts)) {
     // The main ref first (bw-axzc.2): merged work's spec pages are there, not necessarily in the checkout's branch.
-    let text = mainFiles?.read(page);
+    let text = mainPages?.get(page);
     if (text === undefined) {
       try {
         text = fs.readFileSync(path.join(repoRoot, page), 'utf8');
@@ -292,8 +298,27 @@ export function gatherEvidence(epicId: string, source: BeadSource, options: Gath
     criteria,
     unmapped,
     openFollowUps,
-    notBuilt: notBuiltMarkers(options.repoRoot, options.mainFiles, [epic, ...children].map((b) => `${b.title}\n${b.description ?? ''}\n${b.acceptance_criteria ?? ''}`)),
+    notBuilt: notBuiltMarkers(options.repoRoot, options.mainPages, bundleTexts(epic, children)),
   };
+}
+
+const bundleTexts = (epic: RawBead, children: RawBead[]): string[] => [epic, ...children].map((b) => `${b.title}\n${b.description ?? ''}\n${b.acceptance_criteria ?? ''}`);
+
+/**
+ * {@link gatherEvidence} for a run that has the main ref (bw-qmry): reads main's tree listing and the spec pages the beads name
+ * off the host thread, then gathers from them. Without `mainFiles` it is `gatherEvidence`.
+ */
+export async function gatherEvidenceFromMain(epicId: string, source: BeadSource, options: GatherOptions): Promise<CloseoutBundle> {
+  const main = options.mainFiles;
+  if (!main) {
+    return gatherEvidence(epicId, source, options);
+  }
+  await main.ready();
+  const epic = source.show(epicId);
+  const named = epic ? designPagesNamedIn(bundleTexts(epic, source.children(epicId))) : [];
+  const read = await Promise.all(named.map(async (page) => [page, await main.read(page)] as const));
+  const mainPages = new Map(read.filter((r): r is readonly [string, string] => r[1] !== undefined));
+  return gatherEvidence(epicId, source, { ...options, mainPages });
 }
 
 // ---- runtime schema check --------------------------------------------------------------------------------------

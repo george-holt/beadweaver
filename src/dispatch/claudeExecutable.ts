@@ -15,18 +15,18 @@
  * No `vscode` import: testable without a real extension host, same as capacity.ts.
  */
 
-import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { runText } from '../backend/gitAsync';
 
 const WIN_EXT_PRIORITY = ['.exe', '.cmd', '.bat', '.com'];
 const SHIM_TARGET_PATTERN = /node_modules[\\/]@anthropic-ai[\\/]claude-code[\\/]bin[\\/]claude(\.exe)?/;
 
-function defaultLookupOnPath(): string[] {
+/** `where claude` / `which claude`, off the host thread (bw-qmry): a PATH search on a slow disk or antivirus scan is seconds. */
+async function defaultLookupOnPath(): Promise<string[]> {
   try {
-    const output =
-      process.platform === 'win32' ? execFileSync('where', ['claude'], { encoding: 'utf8', windowsHide: true }) : execFileSync('which', ['claude'], { encoding: 'utf8', windowsHide: true });
+    const output = await runText(process.platform === 'win32' ? 'where' : 'which', ['claude'], { timeoutMs: 10_000 });
     return output
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -147,9 +147,9 @@ export interface ClaudeExecutableDeps {
  * versioned directory an update replaces, so the link itself is kept -- spawning a symlink to a real
  * binary works, and it survives the update. Windows resolution is PATH-only, unchanged from bw-cmys.
  */
-export function resolveClaudeExecutable(deps: ClaudeExecutableDeps = {}): string | undefined {
+export function resolveClaudeExecutable(deps: ClaudeExecutableDeps & { lookupOnPath: () => string[] }): string | undefined {
   const platform = deps.platform ?? process.platform;
-  const lookupOnPath = deps.lookupOnPath ?? defaultLookupOnPath;
+  const lookupOnPath = deps.lookupOnPath;
   const readHead = deps.readHead ?? defaultReadHead;
   const exists = deps.exists ?? ((p: string) => fs.existsSync(p));
 
@@ -196,4 +196,18 @@ export function resolveClaudeExecutable(deps: ClaudeExecutableDeps = {}): string
   const p = platform === 'win32' ? path.win32 : path.posix;
   const target = shimTarget(head, p.dirname(candidate), platform);
   return target && exists(target) ? target : candidate;
+}
+
+/**
+ * {@link resolveClaudeExecutable} with the PATH search run as an async child process (bw-qmry): the search is the only
+ * step that spawns, so it is done first and handed to the same resolution as its `lookupOnPath`. The cockpit's callers use this one.
+ */
+export async function resolveClaudeExecutableAsync(deps: ClaudeExecutableDeps & { lookupOnPathAsync?: () => Promise<string[]> } = {}): Promise<string | undefined> {
+  let candidates: string[];
+  try {
+    candidates = await (deps.lookupOnPathAsync ?? defaultLookupOnPath)();
+  } catch {
+    candidates = [];
+  }
+  return resolveClaudeExecutable({ ...deps, lookupOnPath: () => candidates });
 }

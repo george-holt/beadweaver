@@ -74,6 +74,11 @@ export function findMainRef(repo: string): string | undefined {
   return kit.resolveMainBranch(repo) ?? undefined;
 }
 
+/** `findMainRef` without blocking the thread (bw-qmry). */
+export async function findMainRefAsync(repo: string): Promise<string | undefined> {
+  return (await kit.resolveMainBranchAsync(repo)) ?? undefined;
+}
+
 /** Forgets every memoised name (tests, and a repo whose default branch was just changed). */
 export function forgetMainRefs(): void {
   memo.clear();

@@ -26,7 +26,7 @@ import { ShowSessionResult } from '../dispatch/launcher';
 import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
-import { checkoutSource, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
+import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
 import { hasInput, PageState, parsePageState } from './pageState';
 import { WhyDeps, WhyHost } from './whyHost';
 
@@ -207,14 +207,19 @@ export class DecisionPanel {
    * Demo media under `docs/demos/<id>/` as webview-servable URIs: a merged bead's from the main ref (a temp copy of
    * each file, bw-axzc.2), an unmerged bead's from its own worktree; `[]` without either or without evidence.
    */
-  private demoMediaFor(issue: Issue): DecisionDemoItem[] {
+  private async demoMediaFor(issue: Issue): Promise<DecisionDemoItem[]> {
     const main = isMerged(issue) ? this.deps.mainFiles?.() : undefined;
     if (main) {
-      return main.files(`docs/demos/${issue.id}`).flatMap((rel) => {
+      await main.ready(); // main's tree listing, one async git call (bw-qmry)
+      const items: DecisionDemoItem[] = [];
+      for (const rel of main.files(`docs/demos/${issue.id}`)) {
         const kind = MEDIA_KIND[path.extname(rel).toLowerCase()];
-        const file = kind ? main.materialize(`docs/demos/${issue.id}/${rel}`) : undefined;
-        return kind && file ? [{ rel, uri: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString(), kind }] : [];
-      });
+        const file = kind ? await main.materialize(`docs/demos/${issue.id}/${rel}`) : undefined;
+        if (kind && file) {
+          items.push({ rel, uri: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString(), kind });
+        }
+      }
+      return items;
     }
     const worktree = issue.metadata?.git_worktree_path;
     if (typeof worktree !== 'string' || worktree.trim() === '') {
@@ -268,7 +273,7 @@ export class DecisionPanel {
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
         const repoRoot = this.deps.repoRoot?.();
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
+        state = { kind, issue, epic, demoMedia: await this.demoMediaFor(issue), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -277,7 +282,17 @@ export class DecisionPanel {
       return;
     }
     // Pollers notify unconditionally: a read that draws the page already shown changes nothing (as BeadPanel.contentOf, bw-zuwr).
-    const content = renderDecisionPanel(state, customerValue);
+    // The draw may ask for temp copies of main's files that are not on disk yet: they are made off the host thread, then it draws again (bw-qmry).
+    let content: string;
+    try {
+      content = await drawWithEvidence(this.fileRoot, () => renderDecisionPanel(state, customerValue));
+    } catch (err) {
+      state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
+      content = renderDecisionPanel(state, customerValue);
+    }
+    if (seq !== this.renderSeq || DecisionPanel.open.get(this.id) !== this) {
+      return;
+    }
     if (opts.background && this.shownContent !== undefined) {
       if (content === this.shownContent) {
         return;

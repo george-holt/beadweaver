@@ -7,7 +7,7 @@ import { killAllBd } from './backend/bdProcess';
 import { BdServeSupervisor, cliActor, serveRunner } from './backend/bdServe';
 import { configureTrace, traceAsync } from './metrics/trace';
 import { setSpanValidation } from './metrics/tracing';
-import { gatherEvidence, RawBead, sourceFromBeads } from './closeout/evidence';
+import { gatherEvidenceFromMain, RawBead, sourceFromBeads } from './closeout/evidence';
 import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
@@ -42,7 +42,7 @@ import { worktreeRemovalJudge } from './dispatch/removalJudge';
 import { checkEligibility } from './dispatch/eligibility';
 import { launchApprovalRows, timedOutActionRows, type NeedsYouChild } from './views/needsYouModel';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
-import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
+import { CapacitySource, CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
 import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
 import { validPriceMultiplier } from './dispatch/apiBudget';
 import { peerBaselineOf } from './dispatch/estimate';
@@ -53,7 +53,7 @@ import { beadRunsOf, CapacityCost, capacityCostOf, usesPlanCapacity, planShareOf
 import { fileKeptRateStore, KEPT_RATE_FILE, resolveCapacityCost } from './dispatch/keptRate';
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
-import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
+import { resolveClaudeExecutableAsync } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdCompactionPorts, compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, noticeAfterLand, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
@@ -152,7 +152,7 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
 import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthCommands';
-import { configuredRepositoryPath, initializeBeadsStealth, isStealth, originUrlOf, outsideStoreDir, repoMode, beadsTracked, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
+import { configuredRepositoryPath, initializeBeadsStealth, isStealth, originUrlOf, outsideStoreDir, refreshOriginUrl, repoMode, beadsTrackedAsync, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
@@ -675,7 +675,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       nodeCommandFs(),
     );
     if (!signedIn) {
-      const exe = resolveClaudeExecutable();
+      const exe = await resolveClaudeExecutableAsync();
       if (exe) {
         const probe = await new Promise<string>((resolve) => {
           try {
@@ -899,8 +899,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showWarningMessage(message);
     }
   };
+  // origin's URL is read once, off the host thread, before anything asks for it synchronously (bw-qmry).
+  const primeOriginUrl = (): Promise<string | undefined> => {
+    const root = beadsFolder()?.uri.fsPath;
+    return root ? refreshOriginUrl(root) : Promise.resolve(undefined);
+  };
+  void primeOriginUrl();
   if (context.extensionMode !== vscode.ExtensionMode.Test) {
-    warnStealthSyncRemote();
+    void primeOriginUrl().then(warnStealthSyncRemote);
   }
   const openSetup = (): void => {
     const deps = setupDeps();
@@ -1005,9 +1011,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const capacity = capacitySourceFromEnv(
     process.env,
     () => {
-      const claudePath = resolveClaudeExecutable();
-      claudeNotFound = claudePath === undefined;
-      return liveCapacitySource(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath, claudePath));
+      // The PATH search is an async child process (bw-qmry): resolved at the first probe, then kept, so activation never waits on it.
+      let live: Promise<CapacitySource> | undefined;
+      return async () => {
+        live ??= resolveClaudeExecutableAsync().then((claudePath) => {
+          claudeNotFound = claudePath === undefined;
+          return liveCapacitySource(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath, claudePath));
+        });
+        return (await live)();
+      };
     },
     (file) => fs.readFileSync(file, 'utf8'),
     undefined,
@@ -1042,9 +1054,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const TOOL_VERSION_POLL_MS = 5 * 60 * 1000;
   let toolVersionGap: ToolVersionGap | undefined;
   const toolGapNotifier = new ToolGapNotifier();
-  const refreshToolVersion = () => {
+  let toolVersionReading = false;
+  const refreshToolVersion = async (): Promise<void> => {
+    if (toolVersionReading) {
+      return; // one read at a time: a slow git must not stack polls behind it (bw-qmry)
+    }
+    toolVersionReading = true;
+    void primeOriginUrl(); // keeps the remote's memoised URL fresh on the same slow timer
     const root = beadsFolder()?.uri.fsPath;
-    toolVersionGap = root ? readToolVersionGap(root) : undefined;
+    try {
+      toolVersionGap = root ? await readToolVersionGap(root) : undefined;
+    } finally {
+      toolVersionReading = false;
+    }
     const escalation = toolGapNotifier.next(toolVersionGap);
     if (escalation) {
       void vscode.window.showWarningMessage(escalation.message, escalation.action).then((pick) => {
@@ -1057,8 +1079,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     source.notify();
   };
-  refreshToolVersion();
-  const toolVersionPoll = setInterval(refreshToolVersion, TOOL_VERSION_POLL_MS);
+  void refreshToolVersion();
+  const toolVersionPoll = setInterval(() => void refreshToolVersion(), TOOL_VERSION_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(toolVersionPoll) });
   // The human's main behind what landed (bw-mjzh.8, design 4.6): the queue never touches the human's main, so it is
   // read against the integration ref on a short poll -- local refs only, never a fetch -- and shown in the status bar.
@@ -1752,7 +1774,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         }
         const root = folder.uri.fsPath;
         const { stdout } = await execBd(['list', '--all', '--json'], root, undefined, await workspaceEnv(root, context.secrets)());
-        return gatherEvidence(id, sourceFromBeads(JSON.parse(stdout) as RawBead[]), { repoRoot: root, mainFiles: mainFiles() });
+        return gatherEvidenceFromMain(id, sourceFromBeads(JSON.parse(stdout) as RawBead[]), { repoRoot: root, mainFiles: mainFiles() });
       },
       // The bundle's paths are relative to the repo (bw-fwnf): Reveal / Copy full path resolve on main first (bw-axzc.2), then here.
       repoRoot: () => beadsFolder()?.uri.fsPath,
@@ -2327,7 +2349,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void source.invalidate();
       return;
     }
-    const asked = { home: beadweaverHome(), repoRoot: root, tracked: beadsTracked(root) };
+    const asked = { home: beadweaverHome(), repoRoot: root, tracked: await beadsTrackedAsync(root) };
     // The older per-workspace dismissal (VS Code storage) is still honoured; new answers go to the home file or the team setting.
     const legacy = Boolean(context.workspaceState.get(`beadweaver.snapshotPromptDismissed:${root}`));
     const teamSetting = vscode.workspace.getConfiguration('beadweaver').get<boolean>('snapshot.promptOnOpen', true);

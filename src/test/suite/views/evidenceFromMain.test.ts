@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
-import { CloseoutBundle, gatherEvidence, RawBead, sourceFromBeads } from '../../../closeout/evidence';
+import { CloseoutBundle, gatherEvidenceFromMain, RawBead, sourceFromBeads } from '../../../closeout/evidence';
 import { CloseoutPanel } from '../../../views/closeoutPanel';
 import { DecisionActions, DecisionPanel } from '../../../views/decisionPanel';
 import { fakeMainFiles } from '../../fakes/fakeMainFiles';
@@ -42,12 +42,12 @@ suite('evidence from main (bw-axzc.2)', () => {
     },
   ];
 
-  test('the close-out bundle reads a merged child\'s demo and the spec page from main, not the checked-out branch', () => {
+  test('the close-out bundle reads a merged child\'s demo and the spec page from main, not the checked-out branch', async () => {
     fs.mkdirSync(path.join(checkout, 'wt', 'docs', 'demos', 'fx-epic.2'), { recursive: true });
     fs.writeFileSync(path.join(checkout, 'wt', 'docs', 'demos', 'fx-epic.2', 'own.png'), 'wt');
     const main = fakeMainFiles(ON_MAIN);
     try {
-      const b = gatherEvidence('fx-epic', sourceFromBeads(beads()), { repoRoot: checkout, mainFiles: main });
+      const b = await gatherEvidenceFromMain('fx-epic', sourceFromBeads(beads()), { repoRoot: checkout, mainFiles: main });
       const [merged, unmerged] = b.criteria[0].children;
       assert.deepStrictEqual(merged.demoMedia, ['docs/demos/fx-epic.1/render.png'], 'merged: from main (the checkout has no docs/demos)');
       assert.deepStrictEqual(unmerged.demoMedia, ['docs/demos/fx-epic.2/own.png'], 'unmerged: still its own worktree');

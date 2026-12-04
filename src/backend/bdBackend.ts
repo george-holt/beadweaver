@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { runBuffer } from './gitAsync';
 import { BD_TIMEOUT_CODE, coalesceRead, spawnBdProcess } from './bdProcess';
 import { isTracing, traceAsync } from '../metrics/trace';
 import { randomInt } from 'crypto';
@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { isJournalKey, reader, writer } from './journal';
 import { appendLocalEvent, isLocalEvent, readLocalEvents } from './localEvents';
-import { findMainRef } from './mainBranch';
+import { findMainRefAsync } from './mainBranch';
 import { recordBdLatency } from '../metrics/bdLatency';
 import { classifyBdFailure } from './storageProfile';
 import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField, estimateOf } from './types';
@@ -28,18 +28,19 @@ function randomBwId(): string {
  * bw-axzc.1): its text, `null` when main exists and carries none, `undefined` when that cannot be told (not a git
  * repo, no main branch, git not runnable), in which case the working-tree file is read instead.
  */
-export type MainKitConfigReader = (root: string) => string | null | undefined;
+export type MainKitConfigReader = (root: string) => Promise<string | null | undefined>;
 
-export const readMainKitConfig: MainKitConfigReader = (root) => {
+/** Unlike `gitText`, keeps the file's own bytes (no trim): the config is parsed as JSON, and a test compares it as written. */
+export const readMainKitConfig: MainKitConfigReader = async (root) => {
   try {
-    const branch = findMainRef(root); // the repo's main branch (mainBranch.ts), not a master-then-main guess
+    const branch = await findMainRefAsync(root); // the repo's main branch (mainBranch.ts), not a master-then-main guess
     if (branch !== undefined) {
-      const shown = spawnSync('git', ['-C', root, 'show', `refs/heads/${branch}:.claude/kit/config.json`], { encoding: 'utf8', windowsHide: true });
-      if (shown.status === 0) {
-        return shown.stdout;
+      const shown = await runBuffer('git', ['-C', root, 'show', `refs/heads/${branch}:.claude/kit/config.json`]);
+      if (shown !== undefined) {
+        return shown.toString('utf8');
       }
-      const hasBranch = spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { encoding: 'utf8', windowsHide: true });
-      if (hasBranch.status === 0) {
+      const hasBranch = await runBuffer('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+      if (hasBranch !== undefined) {
         return null;
       }
     }
@@ -50,8 +51,8 @@ export const readMainKitConfig: MainKitConfigReader = (root) => {
 };
 
 /** The kit config text that governs `root`: main's, else the working-tree file; null when there is none. */
-function readKitConfigText(root: string, readMain: MainKitConfigReader): string | null {
-  const main = readMain(root);
+async function readKitConfigText(root: string, readMain: MainKitConfigReader): Promise<string | null> {
+  const main = await readMain(root);
   if (main !== undefined) {
     return main;
   }
@@ -63,9 +64,9 @@ function readKitConfigText(root: string, readMain: MainKitConfigReader): string 
 }
 
 /** Mirrors the kit's `readKitConfig`: unreadable or non-JSON means "not configured", never a thrown error. */
-function readIdFormat(root: string, readMain: MainKitConfigReader): string | null {
+async function readIdFormat(root: string, readMain: MainKitConfigReader): Promise<string | null> {
   try {
-    const raw = readKitConfigText(root, readMain);
+    const raw = await readKitConfigText(root, readMain);
     if (raw === null) {
       return null;
     }
@@ -284,7 +285,7 @@ export class BdBackend implements IssueBackend {
    * rename's fresh-read confirmation.
    */
   private async renameToConformantId(mintedId: string): Promise<string | null> {
-    if (readIdFormat(this.root, this.readMainKit) !== 'bw') {
+    if ((await readIdFormat(this.root, this.readMainKit)) !== 'bw') {
       return null;
     }
     for (let attempt = 0; attempt < 20; attempt++) {

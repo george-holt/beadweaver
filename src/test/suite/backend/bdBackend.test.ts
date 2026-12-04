@@ -329,20 +329,20 @@ suite('BdBackend', () => {
       test("idFormat is read from main's committed kit config, not the checked-out one (bw-axzc.1)", async () => {
         // The checked-out config says 'other'; main's says 'bw'.
         const r = recorderWithRename(['ok']);
-        const backend = new BdBackend(kitWorkspace('other'), r.run, undefined, () => JSON.stringify({ idFormat: 'bw' }));
+        const backend = new BdBackend(kitWorkspace('other'), r.run, undefined, async () => JSON.stringify({ idFormat: 'bw' }));
         await backend.create({ title: 'x', issueType: 'task', priority: 2 });
         assert.ok(r.calls.some((c) => c.args[0] === 'rename'), 'renamed although the checked-out config says "other"');
       });
 
       test('idFormat: main carrying no kit config means none, even when the checked-out branch has one (bw-axzc.1)', async () => {
         const r = recorder(graphResult());
-        await new BdBackend(kitWorkspace('bw'), r.run, undefined, () => null).create({ title: 'x', issueType: 'task', priority: 2 });
+        await new BdBackend(kitWorkspace('bw'), r.run, undefined, async () => null).create({ title: 'x', issueType: 'task', priority: 2 });
         assert.ok(!r.calls.some((c) => c.args[0] === 'rename'));
       });
 
       test('idFormat: when main cannot be read, the working-tree config is used (bw-axzc.1)', async () => {
         const r = recorderWithRename(['ok']);
-        await new BdBackend(kitWorkspace('bw'), r.run, undefined, () => undefined).create({ title: 'x', issueType: 'task', priority: 2 });
+        await new BdBackend(kitWorkspace('bw'), r.run, undefined, async () => undefined).create({ title: 'x', issueType: 'task', priority: 2 });
         assert.ok(r.calls.some((c) => c.args[0] === 'rename'));
       });
 

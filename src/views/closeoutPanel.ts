@@ -17,7 +17,7 @@ import { createFollowUpBead, editEpicCriterion, OutcomesBackend, reparentChildre
 import { DeferredCriterion } from '../dispatch/followUp';
 import { renderCloseoutMessage, renderCloseoutPanel } from './closeoutHtml';
 import { MainFiles } from '../dispatch/mainFiles';
-import { checkoutSource, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
+import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
 
 export const CLOSEOUT_PANEL_VIEW_TYPE = 'beadweaver.closeout';
 
@@ -109,18 +109,20 @@ export class CloseoutPanel {
       html =
         root === undefined
           ? renderCloseoutPanel(bundle)
-          : renderCloseoutPanel(bundle, {
-              nonce: crypto.randomBytes(16).toString('hex'),
-              exists: (rel) => root.kind(rel) === 'file',
-              folderExists: (rel) => root.kind(rel) === 'folder',
-              reasoning,
-              cspSource: this.panel.webview.cspSource,
-              // An image a report cites loads through the webview URI of the file the evidence source vouches for.
-              imageSrc: (ref) => {
-                const file = root.resolve(ref);
-                return file?.kind === 'file' ? this.panel.webview.asWebviewUri(vscode.Uri.file(file.full)).toString() : undefined;
-              },
-            });
+          : await drawWithEvidence(root, () =>
+              renderCloseoutPanel(bundle, {
+                nonce: crypto.randomBytes(16).toString('hex'),
+                exists: (rel) => root.kind(rel) === 'file',
+                folderExists: (rel) => root.kind(rel) === 'folder',
+                reasoning,
+                cspSource: this.panel.webview.cspSource,
+                // An image a report cites loads through the webview URI of the file the evidence source vouches for.
+                imageSrc: (ref) => {
+                  const file = root.resolve(ref);
+                  return file?.kind === 'file' ? this.panel.webview.asWebviewUri(vscode.Uri.file(file.full)).toString() : undefined;
+                },
+              }),
+            );
     } catch (err) {
       html = renderCloseoutMessage(err instanceof Error ? err.message : String(err));
     }
