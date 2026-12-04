@@ -80,20 +80,33 @@ function readState() {
   return JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 }
 
-/* Wait for the detached worker to record an outcome. */
-function waitForFinish(timeoutMs = 20000) {
+/* Wait until the state file satisfies `done`; returns that state. */
+function waitForState(done, what, timeoutMs = 20000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
       const s = readState();
-      if (s.last_result === 'ok' || s.last_result === 'error') return s;
+      if (done(s)) return s;
     } catch {
-      /* not written yet */
+      /* not written yet, or mid-rename */
     }
     sleep(250);
   }
-  throw new Error('background worker never recorded an outcome');
+  throw new Error(what);
 }
+
+/* Wait for the detached worker to record an outcome. */
+function waitForFinish(timeoutMs = 20000) {
+  return waitForState((s) => s.last_result === 'ok' || s.last_result === 'error', 'background worker never recorded an outcome', timeoutMs);
+}
+
+/*
+ * The debounce window scenario 3 runs under. Short, so the trailing push it schedules runs and its worker
+ * exits inside this test: at the hook's default 15 minutes the worker outlived the test and the whole kit
+ * run, and kept the run's output pipe open, so verify saw every `npm run test:kit` time out at 600 s and
+ * finish 15 minutes after this file started (verify logs of bw-sreq and bw-qmry, 2026-11-30 and 2026-12-03).
+ */
+const WINDOW_MS = 4000;
 
 function setup() {
   sandbox = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-push-test-')).replace(/\\/g, '/');
@@ -182,11 +195,24 @@ function main() {
       assert.ok(done.last_success_at, 'a success timestamp must be recorded');
     });
 
-    record('3. inside the debounce window: does not attempt again', () => {
-      const before = readState().last_attempt_at;
-      const r = runHook(HOOK, sandbox, { BD_EXE_OVERRIDE: okCmd });
+    record('3. inside the debounce window: no attempt now, one trailing push at the window\'s end (bw-tcdq)', () => {
+      const env = { BD_EXE_OVERRIDE: okCmd, BD_DOLT_AUTOPUSH_DEBOUNCE_MS: String(WINDOW_MS) };
+      // The window opens now, so the hook's Stop below lands inside it whatever scenario 2 took.
+      const before = new Date().toISOString();
+      fs.writeFileSync(stateFile, JSON.stringify({ ...readState(), last_attempt_at: before }));
+      const r = runHook(HOOK, sandbox, env);
       assert.strictEqual(r.status, 0);
-      assert.strictEqual(readState().last_attempt_at, before, 'debounce must suppress a second attempt');
+      const scheduled = readState();
+      assert.strictEqual(scheduled.last_attempt_at, before, 'debounce must suppress an immediate attempt');
+      assert.ok(scheduled.trailing_push_at, 'a Stop inside the window must schedule a trailing push');
+      runHook(HOOK, sandbox, env);
+      assert.strictEqual(readState().trailing_push_at, scheduled.trailing_push_at, 'a second Stop must not schedule another trailing push');
+      // Wait the push out, so its worker has exited before the next scenario (and long before the kit run ends).
+      const done = waitForState(
+        (s) => s.last_attempt_at !== before && s.trailing_push_at === null && s.last_result === 'ok' && s.finished_at && s.finished_at >= s.last_attempt_at,
+        'the trailing push never ran',
+      );
+      assert.ok(Date.parse(done.last_attempt_at) >= Date.parse(scheduled.trailing_push_at) - 100, 'the trailing push must wait for the window to end');
     });
 
     record('4. outside the debounce window: attempts again', () => {
