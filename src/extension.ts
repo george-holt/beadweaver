@@ -23,7 +23,6 @@ import { hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { createEventLoopRecorder, EventLoopRecorder } from './metrics/eventLoop';
-import { createFreezeProfiler, FreezeProfiler } from './metrics/freezeProfile';
 import { Admission } from './dispatch/admission';
 import { recentBdLatencies } from './metrics/bdLatency';
 import { FormLatency } from './metrics/formLatency';
@@ -592,9 +591,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Extension-host event-loop delay (bw-cztr, docs/design/delivery-metrics.md "Event-loop delay"): production only, like the latency samples.
   eventLoop = createEventLoopRecorder({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance, onError: (line) => output.warn(line) });
   eventLoop.start();
-  // A CPU profile kept for every stall of 5 s or more (bw-axfv, "Freeze profiles"): production only, like the recorder above.
-  freezeProfiler = createFreezeProfiler({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance, onError: (line) => output.warn(line) });
-  freezeProfiler.start();
   const formLatency = new FormLatency(actionLatency);
   // Sling, Hold and Release hold (bw-pjwd.5): timed to every view that shows the bead's new state. The views are listed
   // once the sidebar's trees and the strip exist (`stateViewRegs`, set below).
@@ -2865,11 +2861,9 @@ let flushEvents: (() => Promise<void>) | undefined;
 /** Set by activate: the event-loop delay recorder (bw-cztr); deactivate takes its final sample. */
 let eventLoop: EventLoopRecorder | undefined;
 
-/** Set by activate: the freeze profiler (bw-axfv); deactivate closes its session. */
-let freezeProfiler: FreezeProfiler | undefined;
-
 export function deactivate(): Promise<void> | undefined {
   killAllBd(); // bw-myye: no bd child outlives the extension host
-  const pending = [flushEvents?.(), eventLoop?.stop(), freezeProfiler?.stop()].filter((p): p is Promise<void> => p !== undefined);
-  return pending.length ? Promise.all(pending).then(() => undefined) : undefined;
+  const events = flushEvents?.();
+  const loop = eventLoop?.stop();
+  return events && loop ? Promise.all([events, loop]).then(() => undefined) : (events ?? loop);
 }
