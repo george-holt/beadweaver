@@ -477,6 +477,41 @@ when installed by `npm run promote`) say which one wrote a line (bw-eguh).
 - **Report-only.** There is no entry in `thresholds.json`: a bound needs about a week of data
   first, and setting it is a separate bead.
 
+## Freeze profiles (bw-axfv)
+
+The event-loop line above says *that* the host stalled, not *what* ran. The 2026-11-28 to 11-30 main cockpit had
+51 five-minute windows with a 24 to 42 s stall and nothing, neither VS Code's own auto-profiler (it cancels when the
+host stays blocked) nor `Beadweaver.log`, named the cause. [src/metrics/freezeProfile.ts](../../src/metrics/freezeProfile.ts)
+keeps a CPU profile for every stall of **5 s or more**.
+
+- **How.** From `activate` an in-process `inspector.Session` samples the host's CPU every 1 ms in rolling 10 s
+  segments, and a 1 s heartbeat timer runs beside it. A stall blocks the heartbeat: the first beat after it sees a gap of
+  5 s or more, closes the segment at once and keeps it. The profiler thread has sampled the whole stall meanwhile
+  (that is why this works where VS Code's profiler, which needs the host to answer, does not). A segment with no stall is
+  dropped unwritten.
+- **Where.** `<home>/metrics/freeze-profiles/<time>-<n>.json`, one file per freeze: `{at, freezeMs, culprit, topSelf,
+  commit, dirty, session, version, profile}`. `profile` is the V8 `.cpuprofile` (open it in VS Code or
+  Chrome DevTools after saving the `profile` value to a `.cpuprofile` file). `topSelf` is the function that held the
+  CPU longest, often a Node builtin (`spawnSync`); `culprit` is the **Beadweaver function responsible**: for each
+  sample the stack is walked from the leaf outward to the first frame that is not a Node builtin, a dependency or
+  VS Code's own bundle (`isOwnFrame`), and the function with the most time wins.
+- **Bounded.** At most 50 files and 20 MB in the directory, oldest dropped first; a profile body over 4 MB is dropped and the
+  summary kept (the report only needs the summary).
+- **Off.** Production only, like the recorder above: the test host and F5 never open a session and never touch the home.
+  `BEADWEAVER_FREEZE_PROFILE=0` turns it off in a production window.
+- **Report.** `npm run metrics -- --event-loop` (and the `npm run metrics` section) prints one line per freeze of the
+  last 7 days under the event-loop line, newest first: `freeze <time>: <seconds> s, <function> (<file>:<line>), in <topSelf>`.
+- **Cost** (`node scripts/metrics/freezeProfileCost.js 3 10`, Windows 11, a synthetic workload of about 1 ms of JSON work per
+  turn on `setImmediate`, three alternating 10 s rounds each, `monitorEventLoopDelay` at 10 ms resolution so a loop that
+  is never late reads 10 ms): event-loop delay **p99 10.11 ms with recording off, 10.12 ms on**, p50 10.00 ms both; max
+  11.4 ms off, 17.3 ms on (the 10 s segment restart); throughput 13,582 turns/s off, 13,235 on (**-2.6 %**). A first
+  version of the workload used `setTimeout`, and read faster with recording on: the active profiler raises the Windows
+  timer resolution, so the workload is on `setImmediate` to keep that out of the comparison. Real hosts also pay that
+  timer-resolution change; it is a platform effect of any V8 profiler, not of the segment logic.
+- **Tests.** [freezeProfile.test.ts](../../src/test/suite/metrics/freezeProfile.test.ts) blocks the real host and finds the
+  blocking function at the top of the saved profile, and covers the caps and both off switches;
+  [eventLoop.test.js](../../scripts/metrics/eventLoop.test.js) covers the report lines.
+
 ## Host (bw-jbnb.11)
 
 The bw-eptd.1 spike could not say what was scarce when `claude` launches hung: it recorded no

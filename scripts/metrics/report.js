@@ -693,7 +693,8 @@ function runStore(home, thresholds, weeksCollected, repoRoot) {
 /** The extension-host event-loop delay line (bw-cztr, scripts/metrics/eventLoop.js): report-only, no breaches. */
 function runEventLoop(home) {
   const eventLoop = require('./eventLoop.js');
-  return eventLoop.eventLoopReport(eventLoop.readSamples(home));
+  // bw-axfv: each recent freeze (src/metrics/freezeProfile.ts) under the summary line.
+  return [eventLoop.eventLoopReport(eventLoop.readSamples(home)), ...eventLoop.freezeLines(eventLoop.readFreezes(home))].join('\n');
 }
 
 /** Transcript files of a repo: its own project dir plus its worktrees' (the slug of the path is a prefix). */
