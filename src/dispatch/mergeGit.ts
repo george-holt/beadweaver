@@ -12,6 +12,7 @@
 
 import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
+import * as os from 'os';
 import * as path from 'path';
 import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
@@ -26,7 +27,6 @@ import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
-import { ensureTempRoot } from './tempFolder';
 import { dependencyDir, GIT_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 import type { LandStrategy } from '../settings/settingsLayers';
 
@@ -339,7 +339,7 @@ export function gitQueueGit(
 
   return {
     async land(branch, message): Promise<LandResult> {
-      const dir = await fs.mkdtemp(path.join(await ensureTempRoot(), 'bw-land-'));
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
       const landing = strategy(); // read once per land: a flip applies from the next one
       let result: LandResult;
       let leftover: string | undefined;
@@ -476,7 +476,7 @@ export function gitQueueGit(
         return { ok: false, reason: `fetch of origin failed: ${fetch.stderr || fetch.stdout}` };
       }
       const base = await must(repo, ['rev-parse', 'FETCH_HEAD']);
-      const dir = await fs.mkdtemp(path.join(await ensureTempRoot(), 'bw-land-'));
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
       try {
         await must(repo, ['worktree', 'add', '--detach', dir, base]);
         const merge = await run(dir, ['merge', '--squash', branch]);
@@ -514,7 +514,7 @@ export function gitQueueGit(
         return { ok: false, reason: t.problem };
       }
       const ref = `refs/heads/${mainRef}`;
-      const dir = t.checkedOutHere ? repo : await fs.mkdtemp(path.join(await ensureTempRoot(), 'bw-land-'));
+      const dir = t.checkedOutHere ? repo : await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
       try {
         if (!t.checkedOutHere) {
           await must(repo, ['worktree', 'add', '--detach', dir, t.tip]);
@@ -766,7 +766,7 @@ export function gitRevertGit(repo: string, mainRef: string = resolveMainRef(repo
 
   return {
     async check(sha) {
-      const dir = await fs.mkdtemp(path.join(await ensureTempRoot(), 'bw-revert-'));
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-revert-'));
       try {
         const onto = await base();
         await must(repo, ['worktree', 'add', '--detach', dir, onto]);
@@ -896,7 +896,7 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
  * already-landed check and cleanup are `gitQueueGit`'s own; the chain is built in temporary detached worktrees
  * under `tmpDir`, and `main` moves only in `landChain`, after the push.
  */
-export function gitBatchGit(repo: string, mainRef: string = resolveMainRef(repo), tmpDir?: string, strategy: LandStrategyReader = squashStrategy): BatchGit {
+export function gitBatchGit(repo: string, mainRef: string = resolveMainRef(repo), tmpDir = os.tmpdir(), strategy: LandStrategyReader = squashStrategy): BatchGit {
   const queue = gitQueueGit(repo, mainRef, undefined, undefined, strategy);
   /** The integration ref (design 4.1), bootstrapped on first use: the batch's base and the tree it must land on. */
   const landedRef = async (): Promise<string> => {
@@ -919,7 +919,7 @@ export function gitBatchGit(repo: string, mainRef: string = resolveMainRef(repo)
       }
     },
 
-    stage: async (base) => gitStaging(repo, tmpDir ?? (await ensureTempRoot()), base, strategy()),
+    stage: (base) => gitStaging(repo, tmpDir, base, strategy()),
 
     // The chain was built on the ref, so the ref moves to its tip by compare-and-swap from the value the chain started
     // on (found as the ref's current value, which the tip must descend from), then is pushed. Local main is not touched.

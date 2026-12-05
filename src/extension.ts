@@ -9,7 +9,6 @@ import { configureTrace, traceAsync } from './metrics/trace';
 import { setSpanValidation } from './metrics/tracing';
 import { gatherEvidenceFromMain, RawBead, sourceFromBeads } from './closeout/evidence';
 import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
-import { TEMP_ENV } from './dispatch/tempFolder';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
@@ -417,16 +416,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Opt-in wall-clock trace (bw-dkuz): off unless the env var or setting names an output file.
   configureTrace(process.env.BEADWEAVER_TRACE || vscode.workspace.getConfiguration('beadweaver').get<string>('trace.path') || undefined);
   context.subscriptions.push({ dispose: () => configureTrace(undefined) });
-  // bw-xwpv: `beadweaver.tempFolder` becomes BW_TEMP_DIR for this host and everything it starts (verify, merge, sessions, tests).
-  const envTempFolder = process.env[TEMP_ENV]; // one set in the environment the host started with: the setting, when named, wins over it
-  const syncTempFolder = (): void => {
-    const named = vscode.workspace.getConfiguration('beadweaver').get<string>('tempFolder', '').trim();
-    const value = named || envTempFolder;
-    if (value) process.env[TEMP_ENV] = value;
-    else delete process.env[TEMP_ENV];
-  };
-  syncTempFolder();
-  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('beadweaver.tempFolder') && syncTempFolder()));
   // A down shared Dolt server fails every read until `bd dolt start` runs (bw-gmdc); no-op for
   // every other mode. Fired once per root, not awaited: blocking every spawnedBackend() call on
   // it would stall the common embedded/per-repo case, which never spawns anything.

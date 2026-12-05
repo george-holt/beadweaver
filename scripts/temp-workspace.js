@@ -5,7 +5,7 @@
  *   tempWorkspace(prefix, { root, keep }) -> dir: fs.mkdtempSync(<root>/<prefix>), removed when the process exits --
  *                        on a normal finish, process.exit(n) or an uncaught exception alike -- unless `keep` or
  *                        BW_KEEP_TEMP=1, which print the path instead (`keep` may be a string: the reason printed).
- *                        root defaults to tempRoot(): the folder BW_TEMP_DIR names, else os.tmpdir() (bw-xwpv).
+ *                        root defaults to os.tmpdir().
  *   removeTempWorkspace(dir) -> removes it now (or prints it, when kept) and forgets it.
  *   keepTemp(env)        -> whether BW_KEEP_TEMP=1 is set.
  *
@@ -16,31 +16,6 @@ const os = require('node:os');
 const path = require('node:path');
 
 const keepTemp = (env = process.env) => env.BW_KEEP_TEMP === '1';
-
-/**
- * bw-xwpv: the one Beadweaver temp folder, `beadweaver.tempFolder` carried as BW_TEMP_DIR (src/dispatch/tempFolder.ts is
- * the extension host's side of this). Unset: os.tmpdir(). A named folder that is missing, not a folder or not writable
- * throws an Error whose message is for the user, so a run stops before it starts.
- */
-function tempRoot(env = process.env) {
-  const named = (env.BW_TEMP_DIR || '').trim();
-  if (!named) return os.tmpdir();
-  const root = path.resolve(named);
-  const fail = (why) => new Error(`The temp folder ${root} ${why}. Fix or clear the "Temp folder" setting (beadweaver.tempFolder, or BW_TEMP_DIR); nothing was started.`);
-  let isDir;
-  try {
-    isDir = fs.statSync(root).isDirectory();
-  } catch {
-    throw fail('does not exist');
-  }
-  if (!isDir) throw fail('is not a folder');
-  try {
-    fs.rmdirSync(fs.mkdtempSync(path.join(root, 'bw-probe-')));
-  } catch {
-    throw fail('cannot be written to');
-  }
-  return root;
-}
 
 // dir -> why it is kept (false: removed)
 const owned = new Map();
@@ -71,7 +46,7 @@ function release(dir) {
   else removeDir(dir);
 }
 
-function tempWorkspace(prefix, { root = tempRoot(), keep = false } = {}) {
+function tempWorkspace(prefix, { root = os.tmpdir(), keep = false } = {}) {
   const dir = fs.mkdtempSync(path.join(root, prefix));
   owned.set(dir, keep || keepTemp() || false);
   if (!hooked) {
@@ -87,4 +62,4 @@ function removeTempWorkspace(dir) {
   if (owned.has(dir)) release(dir);
 }
 
-module.exports = { tempWorkspace, removeTempWorkspace, keepTemp, removeDir, tempRoot };
+module.exports = { tempWorkspace, removeTempWorkspace, keepTemp, removeDir };

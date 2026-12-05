@@ -1262,9 +1262,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   process tree is killed and the run fails.
 - Refinery checkout (`prepare`/`dispose` on `VerifyWorkspace`, implemented by `gitVerifyWorkspace`;
   the merge queue reuses it): verify makes a temporary detached worktree
-  (`<tmpdir>/bw-verify-*`, `git worktree add --detach`; `<tmpdir>` is the folder `beadweaver.tempFolder` names, else the OS temp
-  folder, and a named folder that is missing or unwritable stops verify with a message naming it, bw-xwpv: [docs/testing.md](../testing.md#where-temp-goes-the-beadweaver-temp-folder-bw-xwpv))
-  at the bead worktree's committed `HEAD`,
+  (`<tmpdir>/bw-verify-*`, `git worktree add --detach`) at the bead worktree's committed `HEAD`,
   checks out the integration ref and merges the branch's `HEAD` into it (`git merge --no-ff`, found first with `--no-commit` so a conflict is aborted without a commit), and runs the rerun and test-integrity checks there, so
   what is tested is exactly the tree a squash land produces (same two parents, same three-way merge). A **merge conflict** fails verify with its own check,
   `merge` (`merging the ref conflicts in: <files>`), the merge is aborted, and nothing is rerun
@@ -1272,7 +1270,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   bead's own session with the merge of the ref paused in its worktree, as at Merge ([bw-xncg.4](#integration-failures-go-to-the-beads-session-bw-eptd8)). The checkout is removed (`git worktree remove --force`,
   then `prune`) in a `finally`, so after a pass, a failure, a command timeout or an exception.
   Before making the checkout, stale `bw-verify-*` directories (untouched for a day, left by a dead host) are
-  swept in the shared tmpdir (and, when a folder is named, in the OS temp folder too, for what was left before it was named); each entry is bounded to 5 s and the sweep stops at the first entry that does not
+  swept in the shared tmpdir; each entry is bounded to 5 s and the sweep stops at the first entry that does not
   finish (a locked directory), reporting it via `onStaleCheckoutSkipped`, so a stuck leftover cannot hang verify (bw-wdcn).
   Dependencies (bw-udye, bw-ayun), decided after the merge (so the lockfile checked is the one that would
   actually land, not the branch's own), first that applies: the `node_modules` at the bead worktree's

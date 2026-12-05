@@ -23,7 +23,6 @@ import { resolveMainRef } from './mainBranch';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
 import { markWaiting, transition } from './lifecycle';
 import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
-import { ensureTempRoot } from './tempFolder';
 import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
 import { withoutAsar } from './noAsarFs';
 import type { TestSelection } from './testSelection';
@@ -69,7 +68,7 @@ export interface GitVerifyOptions {
   mainRef?: string;
   /** Per-command limit for `run`; a command over it is killed and fails. Default 10 minutes. */
   timeoutMs?: number;
-  /** Where temporary checkouts live. Default: the folder named by `beadweaver.tempFolder` (tempFolder.ts), else `os.tmpdir()`. */
+  /** Where temporary checkouts live. Default `os.tmpdir()`. */
   tmpDir?: string;
   /** Longest a single stale checkout may take to remove before it is skipped (a locked directory). Default 5 s; the sweep stops at the first skipped entry. */
   staleRemovalTimeoutMs?: number;
@@ -641,7 +640,7 @@ export async function runInCleanCheckout(
   extraEnv: Record<string, string> = {},
 ): Promise<{ failingTests: string[]; failedCommands: string[] }> {
   const env = { ...extraEnv, ...runLogEnv(typeof logTag === 'string' ? { source: logTag, beads: [] } : logTag) };
-  const tmpDir = options.tmpDir ?? (await ensureTempRoot());
+  const tmpDir = options.tmpDir ?? os.tmpdir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-baseline-'));
   let linked = false;
@@ -698,6 +697,7 @@ type Prepared = { ok: true } | { ok: false; conflicts: string[] };
 export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions = {}): VerifyWorkspace {
   const mainRef = options.mainRef ?? resolveMainRef(worktree);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const tmpDir = options.tmpDir ?? os.tmpdir();
   const runEnv = runLogEnv(options.runTag ?? (options.beadId ? { source: 'verify', beads: [options.beadId] } : undefined));
   let checkout: string | undefined;
   let prepared: Promise<Prepared> | undefined;
@@ -732,12 +732,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 
   async function make(): Promise<Prepared> {
     const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
-    const tmpDir = options.tmpDir ?? (await ensureTempRoot());
     await removeStaleCheckouts(tmpDir, worktree, options);
-    // bw-xwpv: checkouts left in the OS temp folder before a folder was named are still swept there.
-    if (options.tmpDir === undefined && path.resolve(tmpDir) !== path.resolve(os.tmpdir())) {
-      await removeStaleCheckouts(os.tmpdir(), worktree, options);
-    }
     const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     liveCheckouts.add(dir);
