@@ -22,6 +22,7 @@ import { markWaiting, transition } from './lifecycle';
 import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
 import { touchesPaths } from './shadowRuns';
 import { checkBead, CommandPaths, reviewCriteriaOf, VerifyWorkspace } from './verify';
+import type { RemovalJudge } from './removalJudge';
 import { RunTag, runLogEnv } from './verifyWorkspace';
 
 /** `commit` is the squash itself; `kitCommit` (bw-wnaz) is the kit reinstall commit on top of it, present exactly when the squash touched `kit/`: the chain's tip is then `kitCommit`. */
@@ -65,6 +66,8 @@ export interface BatchDeps {
   commands: readonly string[];
   /** Per-command path filters (bw-zgdn): a command named here runs in an attempt only when a bead in it changed one of its paths. */
   commandPaths?: CommandPaths;
+  /** The independent check for an unexplained removed test (bw-xrxu), used by the per-bead cheap checks (bw-ksjc). */
+  judgeRemoval?: RemovalJudge;
   timeoutMs?: number;
   /** Called with a line per batch attempt and per bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
@@ -215,7 +218,7 @@ export class MergeBatch {
           outcomes.push(await this.stuck(issue, `${id} records no git_worktree_path, so there is no checkout to verify`));
           continue;
         }
-        const result = await checkBead(issue, ws, { commands: this.deps.commands, skipRerun: true });
+        const result = await checkBead(issue, ws, { commands: this.deps.commands, skipRerun: true, ...(this.deps.judgeRemoval ? { judgeRemoval: this.deps.judgeRemoval } : {}) });
         if (!result.passed) {
           outcomes.push(await this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`));
           continue;

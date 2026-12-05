@@ -30,6 +30,13 @@ import { withoutAsar } from './noAsarFs';
 import { dependencyDir, GIT_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 import type { LandStrategy } from '../settings/settingsLayers';
 
+/** The test-integrity rule's parsing, shared with verify and handoff.js (kit/hooks/lib/test-integrity.js). */
+const testIntegrity = require('../../kit/hooks/lib/test-integrity.js') as {
+  parseDiff(out: string): { added: { path: string; text: string }[]; removed: { path: string; text: string }[] };
+  testNameOf(line: string): string | undefined;
+  TEST_FILE: RegExp;
+};
+
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
 function run(cwd: string, args: string[], keepLeading = false): Promise<GitResult> {
   return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => runGit(cwd, args, keepLeading));
@@ -776,6 +783,25 @@ export function gitRevertGit(repo: string, mainRef: string = resolveMainRef(repo
         await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })).catch(() => undefined);
         await run(repo, ['worktree', 'prune']);
       }
+    },
+
+    async addedTests(sha) {
+      const status = (await must(repo, ['diff', '--name-status', '--no-renames', '-z', `${sha}^`, sha])).split('\0').filter(Boolean);
+      const newFiles = new Set<string>();
+      for (let i = 0; i + 1 < status.length; i += 2) {
+        if (status[i][0] === 'A') {
+          newFiles.add(status[i + 1]);
+        }
+      }
+      const { added } = testIntegrity.parseDiff(await must(repo, ['-c', 'core.quotepath=off', 'diff', '-U0', '--no-renames', '--no-color', `${sha}^`, sha]));
+      const out = new Set<string>([...newFiles].filter((p) => testIntegrity.TEST_FILE.test(p)));
+      for (const l of added) {
+        const name = testIntegrity.TEST_FILE.test(l.path) && !newFiles.has(l.path) ? testIntegrity.testNameOf(l.text) : undefined;
+        if (name !== undefined) {
+          out.add(name);
+        }
+      }
+      return [...out];
     },
 
     async createBranch(branch, dir, sha) {

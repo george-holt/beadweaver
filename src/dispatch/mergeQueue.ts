@@ -43,6 +43,7 @@ import type { CatchUp, LandedPass } from './landedRef';
 import type { QueueRerun } from '../settings/projectSettings';
 import { humanAfterDecisionOf } from '../gates/mergeDecision';
 import type { AdmissionPort } from './admission';
+import type { RemovalJudge } from './removalJudge';
 import { afterMergeCriteriaOf, checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
@@ -241,6 +242,8 @@ export interface MergeQueueDeps {
   commands: readonly string[];
   /** Per-command path filters (bw-zgdn, `verify.ts` `CommandPaths`): the queue's rerun skips a command whose paths the bead did not touch. */
   commandPaths?: CommandPaths;
+  /** The independent check for a removed test no tests_touched entry matches (bw-xrxu); the queue's own checks use it too (bw-ksjc). */
+  judgeRemoval?(): RemovalJudge | undefined;
   /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
   /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck, and `conflict` when a merge conflict is found (bw-vzhd.12). */
@@ -1029,6 +1032,7 @@ export class MergeQueue {
     }
     // bw-szyr.2: the check (a full compile and test run) draws from the same budget as session starts; it waits for
     // headroom rather than failing, and always gives the budget back.
+    const judge = this.deps.judgeRemoval?.();
     const check = async () => {
       const release = await this.deps.admission?.acquire('rerun');
       try {
@@ -1037,6 +1041,7 @@ export class MergeQueue {
             commands: this.deps.commands,
             commandPaths: this.deps.commandPaths,
             events: this.deps.events,
+            ...(judge ? { judgeRemoval: judge } : {}),
             skipRerun: overridden.includes('rerun'),
             ...(reuse ? { reuseVerifiedTree: reuse } : {}),
             ...(plan.mode === 'never' ? { skipRerunBecause: LANDED_UNTESTED } : {}),

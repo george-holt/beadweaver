@@ -33,6 +33,17 @@ export interface RevertGit {
   check(sha: string): Promise<RevertResult>;
   /** Branch `branch` in a new worktree `dir`, from a fresh origin/main, holding `git revert --no-edit sha`. A revert that fails leaves neither. */
   createBranch(branch: string, dir: string, sha: string): Promise<{ ok: true; commit: string } | { ok: false; reason: string }>;
+  /**
+   * The tests `sha` added (bw-ksjc): the path of each test file it created and the name of each test it added to a file that
+   * already existed. Reverting `sha` removes exactly these, so they become the revert's `tests_touched`.
+   */
+  addedTests?(sha: string): Promise<string[]>;
+}
+
+/** The revert's `tests_touched` (bw-ksjc): each test the reverted commit added, so test-integrity finds every removal explained. */
+async function revertTestsTouched(git: RevertGit, sha: string, revertId: string, culpritId: string): Promise<string> {
+  const tests = (await git.addedTests?.(sha)) ?? [];
+  return JSON.stringify(tests.map((test) => ({ test, reason: `reverted with ${culpritId}: the revert ${revertId} removes what ${culpritId} added` })));
 }
 
 export type AutoRevertBackend = Pick<IssueBackend, 'list' | 'create' | 'update' | 'close' | 'addDependency' | 'appendNotes' | 'setMetadata' | 'unsetMetadata' | 'relabel'>;
@@ -101,6 +112,7 @@ export async function revertCulprits(deps: AutoRevertDeps, titles: readonly stri
       await needsYou(backend, red.id, made.reason);
       continue;
     }
+    const testsTouched = await revertTestsTouched(git, sha, created.id, culpritId);
     const range = `${red.metadata?.[META_RED_SINCE]}..${red.metadata?.[META_RED_COMMIT]}`;
     const finding = `Bisect of ${range} found commit ${sha}, landed by ${culpritId}, as the first commit where "${title}" fails.`;
     await backend.update(
@@ -114,7 +126,7 @@ export async function revertCulprits(deps: AutoRevertDeps, titles: readonly stri
           outcome: 'done',
           summary: `Reverts ${short(sha)} (${culpritId}), which broke "${title}" on main.`,
           handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
-          tests_touched: '[]',
+          tests_touched: testsTouched,
           ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
           [META_HANDOFF_AT]: deps.now().toISOString(),
         },
@@ -210,7 +222,7 @@ export async function revertMergedBead(deps: AutoRevertDeps & { backend: HumanRe
         outcome: 'done',
         summary: `Reverts ${short(sha)} (${id}) at the user's request.`,
         handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
-        tests_touched: '[]',
+        tests_touched: await revertTestsTouched(git, sha, created.id, id),
         ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
         [META_HANDOFF_AT]: deps.now().toISOString(),
       },

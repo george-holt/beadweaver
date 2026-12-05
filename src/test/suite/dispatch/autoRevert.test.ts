@@ -86,6 +86,30 @@ suite('autoRevert (bw-zwmx.3)', () => {
     assert.ok(result.passed, JSON.stringify(result.checks));
   });
 
+  test('autoRevert: a revert removing a whole test file and a test from a surviving file passes test-integrity with no session editing it (bw-ksjc)', async () => {
+    const backend = seeded();
+    const git: RevertGit = { ...cleanRepo.revertGit, addedTests: async () => ['src/test/suite/metrics/freezeProfile.test.ts', 'writes a profile for a stall over 5 s'] };
+    await respondToRedMain('revert', deps(backend, git), [TITLE]);
+    const revert = (await backend.list()).find((i) => i.metadata?.[META_REVERTS_COMMIT] === SHA) as Issue;
+    const F = 'scripts/metrics/eventLoop.test.js';
+    const ws: VerifyWorkspace = {
+      changedFiles: async () => [
+        { path: 'src/test/suite/metrics/freezeProfile.test.ts', status: 'deleted' },
+        { path: F, status: 'modified' },
+      ],
+      addedLines: async () => [],
+      removedLines: async () => [{ path: F, text: "  test('writes a profile for a stall over 5 s', () => {});" }],
+      run: async () => ({ exitCode: 0, output: '' }),
+    };
+
+    const result = await checkBead(revert, ws, { commands: ['npm test'] });
+
+    assert.ok(result.passed, JSON.stringify(result.checks));
+    const touched = JSON.parse(String(revert.metadata?.tests_touched)) as { test: string; reason: string }[];
+    assert.deepStrictEqual(touched.map((t) => t.test), ['src/test/suite/metrics/freezeProfile.test.ts', 'writes a profile for a stall over 5 s']);
+    assert.ok(touched.every((t) => /reverted with bw-culprit/.test(t.reason)));
+  });
+
   test('autoRevert: a conflicting revert creates no branch and puts the red-main bead in Needs-you with that reason', async () => {
     const backend = seeded();
     const { git, branches } = fakeGit(false);

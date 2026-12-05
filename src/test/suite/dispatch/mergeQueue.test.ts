@@ -2371,6 +2371,73 @@ suite('MergeQueue batching (bw-vvke, B3)', () => {
   });
 });
 
+suite('the independent removal check reaches every queue entry point (bw-ksjc)', () => {
+  const F = 'src/foo.test.ts';
+  const unexplained: VerifyWorkspace['removedLines'] = async () => [{ path: F, text: "  test('dropped rule', () => {});" }];
+
+  setup(() => {
+    repo = new FakeRepo();
+  });
+
+  /** The fake repo's workspace for a bead, reporting one removed test no tests_touched entry matches. */
+  const withRemoval = (issue: Issue): VerifyWorkspace | undefined => {
+    const ws = repo.workspaceFor(issue);
+    return ws && { ...ws, changedFiles: async () => [{ path: F, status: 'modified' }], removedLines: unexplained };
+  };
+
+  test('MergeQueue: the judge is called for an unexplained removal, and its verdict lets the bead land', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const asked: string[] = [];
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: withRemoval,
+      commands: PASS,
+      judgeRemoval: () => async (r) => {
+        asked.push(r.name);
+        return { legitimate: true, reason: 'superseded', citation: 'criterion 1' };
+      },
+    });
+    const [out] = await queue.process([...backend.all.values()]);
+    assert.deepStrictEqual(asked, ['dropped rule']);
+    assert.strictEqual(out.kind, 'merged', JSON.stringify(out));
+  });
+
+  test('MergeQueue: a refusing judge keeps the bead out, and its verdict is in the failure shown (a removal with no entry and no accepting verdict still fails)', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: withRemoval,
+      commands: PASS,
+      judgeRemoval: () => async () => ({ legitimate: false, reason: 'the rule is still live', citation: 'src/foo.ts' }),
+    });
+    const [out] = await queue.process([...backend.all.values()]);
+    assert.strictEqual(out.kind, 'stuck', JSON.stringify(out));
+    assert.match(String((backend.all.get('bw-a') as Issue).metadata?.[META_FAILURE_REASON]), /not accepted by the independent check: the rule is still live/);
+  });
+
+  test('MergeBatch: the per-bead cheap check calls the judge too', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const asked: string[] = [];
+    const batch = new MergeBatch({
+      backend,
+      git: repo.batchGit,
+      workspaceFor: withRemoval,
+      commands: PASS,
+      judgeRemoval: async (r) => {
+        asked.push(r.name);
+        return { legitimate: true, reason: 'superseded', citation: 'criterion 1' };
+      },
+    });
+    await batch.process([...backend.all.values()], {});
+    assert.deepStrictEqual(asked, ['dropped rule']);
+  });
+});
+
 suite('MergeQueue takes the test slot itself (bw-unfy.8)', () => {
   setup(() => {
     repo = new FakeRepo();

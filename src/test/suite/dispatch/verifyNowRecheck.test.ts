@@ -5,7 +5,7 @@ import { LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, StopBead
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import { SessionEndChain } from '../../../dispatch/sessionEndChain';
 import type { VerifyWorkspace } from '../../../dispatch/verify';
-import { recheckBead } from '../../../dispatch/verifyWorkspace';
+import { recheckBead, verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { NOW } from './model/fixture';
 
@@ -67,6 +67,37 @@ suite('recheckBead: Verify now on a waiting or ready-to-merge bead (bw-eptd.7 AC
       assert.strictEqual(await recheckBead('bw-r', backend, () => ws(0), ['npm test']), undefined, (issue.labels ?? []).join());
       assert.deepStrictEqual((await backend.show('bw-r')).labels, issue.labels);
     }
+  });
+});
+
+suite('verify entry points hand an unexplained removed test to the independent check (bw-ksjc AC2)', () => {
+  const removing: VerifyWorkspace = {
+    ...ws(0),
+    changedFiles: async () => [{ path: 'src/a.test.ts', status: 'modified' }],
+    removedLines: async () => [{ path: 'src/a.test.ts', text: "  test('dropped rule', () => {});" }],
+  };
+  const judge = (asked: string[]) => async (r: { name: string }) => {
+    asked.push(r.name);
+    return { legitimate: false, reason: 'still a live rule', citation: 'src/a.ts' };
+  };
+
+  test('recheckBead calls the judge and shows its verdict with the failure', async () => {
+    const backend = new FakeIssueBackend();
+    backend.seed(structuredClone(READY));
+    const asked: string[] = [];
+    const r = await recheckBead('bw-r', backend, () => removing, ['npm test'], undefined, undefined, false, undefined, judge(asked));
+    assert.deepStrictEqual(asked, ['dropped rule']);
+    assert.strictEqual(r?.label, 'dispatch-waiting');
+    assert.match(String(r?.reason), /not accepted by the independent check: still a live rule/);
+  });
+
+  test('verifyFinishedSession calls the judge and shows its verdict with the failure', async () => {
+    const backend = new FakeIssueBackend();
+    backend.seed(structuredClone(bead(['dispatch-running'])));
+    const asked: string[] = [];
+    const r = await verifyFinishedSession('bw-r', backend, () => removing, ['npm test'], undefined, undefined, undefined, undefined, false, undefined, judge(asked));
+    assert.deepStrictEqual(asked, ['dropped rule']);
+    assert.match(String(r?.reason), /not accepted by the independent check: still a live rule/);
   });
 });
 

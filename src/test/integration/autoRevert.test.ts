@@ -141,6 +141,35 @@ suite('autoRevert end to end (real git, real merge queue)', function () {
     assert.ok(!fs.existsSync(path.join(repo, '.git', 'FETCH_HEAD')), 'a fetch ran (FETCH_HEAD exists)');
   });
 
+  test('a revert that removes a whole test file and a test from a surviving file lands through the queue with no one editing its handoff (bw-ksjc AC1)', async () => {
+    fs.writeFileSync(path.join(repo, 'old.test.js'), "test('keep me', () => {});\n");
+    git(repo, 'add', 'old.test.js');
+    git(repo, 'commit', '-q', '-m', 'An older test');
+    fs.writeFileSync(path.join(repo, 'old.test.js'), "test('keep me', () => {});\ntest('added by the culprit', () => {});\n");
+    fs.writeFileSync(path.join(repo, 'new.test.js'), "test('whole new file', () => {});\n");
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'Add tests (bw-tests)');
+    const testsSha = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'push', '-q', 'origin', 'main');
+    assert.deepStrictEqual(await gitRevertGit(repo).addedTests?.(testsSha), ['new.test.js', 'added by the culprit']);
+    const backend = backendWithRed();
+    await backend.setMetadata('bw-red', META_CULPRIT_COMMIT, testsSha);
+
+    await respondToRedMain('revert', revertDeps(backend), [TITLE]);
+    const revert = [...backend.all.values()].find((i) => i.metadata?.[META_REVERTS_COMMIT] === testsSha) as Issue;
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "0"'],
+    });
+    const out = await queue.process([...backend.all.values()].filter((i) => i.id === revert.id));
+
+    assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+    git(repo, 'fetch', '-q', 'origin', 'main');
+    assert.strictEqual(git(repo, 'ls-tree', '-r', '--name-only', 'origin/main').includes('new.test.js'), false);
+  });
+
   test('a revert that conflicts leaves no branch and no worktree, and the red-main bead waits', async () => {
     fs.writeFileSync(path.join(repo, 'change.txt'), 'edited since');
     git(repo, 'commit', '-q', '-am', 'Edit the change');

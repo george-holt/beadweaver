@@ -107,4 +107,67 @@ test('accepted removals are skipped by integrityProblems; a marker or a deleted 
   assert.ok(integrityProblems({ changed: [{ path: F, status: 'deleted' }], added: [], touched: [], accepted: [{ path: F, name: 'x' }] }).length > 0);
 });
 
+// bw-ksjc (bw-ajvf): the change is read against where the branch left main, so tests main added since are not "removed".
+{
+  const fs = require('fs');
+  const os = require('os');
+  const { execFileSync } = require('child_process');
+  const { readChange } = require(path.join(__dirname, '..', 'hooks', 'lib', 'test-integrity'));
+  const repo = fs.mkdtempSync(path.join(process.env.BW_TEMP || os.tmpdir(), 'bw-readchange-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-C', repo, ...args], { encoding: 'utf8' });
+  const write = (f, text) => {
+    fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+    fs.writeFileSync(path.join(repo, f), text);
+  };
+  try {
+    git('init', '-q', '-b', 'main');
+    write('a.test.js', "test('one', () => {});\n");
+    write('src.js', 'x\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    git('checkout', '-q', '-b', 'bead/x');
+    write('src.js', 'y\n');
+    git('commit', '-qam', 'branch change');
+    git('checkout', '-q', 'main');
+    write('a.test.js', "test('one', () => {});\ntest('main added', () => {});\n");
+    write('new.test.js', "test('also main', () => {});\n");
+    git('add', '-A');
+    git('commit', '-q', '-m', 'main moves on');
+    git('checkout', '-q', 'bead/x');
+
+    test('a branch behind main that removes nothing reports no test as removed (bw-ajvf)', () => {
+      const change = readChange(git, 'main');
+      assert.deepStrictEqual(integrityProblems({ ...change, touched: [] }), []);
+    });
+
+    test('a branch behind main that really removes a test is still rejected (bw-ajvf)', () => {
+      write('a.test.js', '');
+      git('commit', '-qam', 'drop the test');
+      const p = integrityProblems({ ...readChange(git, 'main'), touched: [] });
+      assert.ok(p.some((x) => /"one" removed without a tests_touched entry/.test(x)), p.join('\n'));
+    });
+
+    test('a branch that merged the integration ref, with the local main left behind, reports none of main\'s changes as its own (bw-ksjc)', () => {
+      const mainTip = git('rev-parse', 'main').trim();
+      const baseCommit = git('rev-parse', 'main~1').trim();
+      git('update-ref', 'refs/beadweaver/main', mainTip);
+      git('checkout', '-q', '-b', 'bead/y', baseCommit);
+      write('src.js', 'z\n');
+      git('commit', '-qam', 'branch work');
+      // main moves again: a test is removed there, and the branch takes the integration ref by a merge commit
+      git('checkout', '-q', 'main');
+      write('a.test.js', "test('main added', () => {});\n");
+      git('commit', '-qam', 'main removes a test');
+      git('update-ref', 'refs/beadweaver/main', git('rev-parse', 'main').trim());
+      git('checkout', '-q', 'bead/y');
+      git('branch', '-f', 'main', baseCommit);
+      git('merge', '-q', '--no-edit', 'refs/beadweaver/main');
+      const p = integrityProblems({ ...readChange(git, 'main'), touched: [] });
+      assert.deepStrictEqual(p, []);
+    });
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+}
+
 process.exit(failed === 0 ? 0 : 1);

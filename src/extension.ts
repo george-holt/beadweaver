@@ -1834,6 +1834,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const reportedQueueErrors = new Set<string>();
   const mergeQueue = new MergeQueue({
     admission,
+    judgeRemoval: () => worktreeRemovalJudge(),
     landsOn: () => recordedTarget(beadsFolder()?.uri.fsPath ?? '.'), // bw-rjqy: the merge messages name a non-default target
     backend: {
       list: () => requireRealBackend().list(),
@@ -1936,6 +1937,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           },
           commands: verifyCommands(),
           commandPaths: currentProjectSettings().gatePaths,
+          judgeRemoval: worktreeRemovalJudge(),
         }).process(issues, env),
     },
     // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.

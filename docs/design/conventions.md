@@ -1377,6 +1377,12 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `kit/hooks/lib/test-integrity.js` (bw-kakc), is run by verify and, on a `done` handoff, by
   `handoff.js` before it writes anything, so the session sees the verdict (rule and an example entry
   in the message) first; `bd-claim.js` warns a removal/replacement bead which tests mention what it names.
+  The change is read against the **merge-base** of the branch and main (`readChange`, bw-ksjc), so a test
+  main added after the branch point is never read as removed by the bead. A **revert the merge queue makes**
+  (`autoRevert.ts`) writes `tests_touched` itself: each test file and test name the reverted commit added
+  (`RevertGit.addedTests`), reason `reverted with <bead>`, so it passes without anyone editing it. The judge
+  below is wired into every verify entry point: the session-end verify, Verify now, the merge queue's
+  re-verify and the batch's per-bead check.
 - **Independent judge of an unmatched removal (bw-xrxu).** The strict rule is a name-matching one, so it
   cannot tell an intended removal (the bead's own criterion removes the feature) from a careless one; a
   `file: name` entry that never matched failed bw-peny three times. Verify therefore hands each *test removed

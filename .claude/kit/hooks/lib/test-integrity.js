@@ -134,7 +134,28 @@ function parseDiff(out) {
 const STATUS = { A: 'added', D: 'deleted', M: 'modified' };
 
 /** The branch's diff against `base`, in the shape integrityProblems takes; `git(...args)` returns stdout or throws. */
-function readChange(git, base) {
+function readChange(git, ref) {
+  // bw-ksjc (bw-ajvf): diff against where the branch left `ref`, not `ref` itself. A tree diff against a `ref` that moved on
+  // reads every test main added since the branch point as removed by the branch.
+  // The integration ref (refs/beadweaver/main) runs ahead of the local main, and a branch that merged it holds main's own
+  // changes: the later of the two merge-bases is where the branch's own work starts.
+  const mergeBase = (r) => {
+    try {
+      return String(git('merge-base', r, 'HEAD')).trim();
+    } catch {
+      return '';
+    }
+  };
+  let base = mergeBase(ref) || ref;
+  const viaIntegration = mergeBase('refs/beadweaver/main');
+  if (viaIntegration && viaIntegration !== base) {
+    try {
+      git('merge-base', '--is-ancestor', base, viaIntegration); // throws unless base is an ancestor: viaIntegration is later
+      base = viaIntegration;
+    } catch {
+      // the integration ref's base is not later: keep the one from `ref`
+    }
+  }
   const parts = git('diff', '--name-status', '--no-renames', '-z', base).split('\0').filter(Boolean);
   const changed = [];
   for (let i = 0; i + 1 < parts.length; i += 2) changed.push({ path: parts[i + 1], status: STATUS[parts[i][0]] || 'modified' });
