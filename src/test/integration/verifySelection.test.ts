@@ -70,27 +70,30 @@ suite('verify runs unit tests plus only the integration tests the change reaches
     assert.match(r.detail, /skipped .*kit \d+.*\(no changed file reaches them\)/);
   });
 
-  test('bw-fubm: when the configured commands already end with the host tier, an unplaceable change runs it once and every other tier still runs', async () => {
-    const withHost = [...GATE, 'npm run test:integration-host'];
+  test('bw-vrcp AC1/AC2: a change the selector cannot place runs only the gate commands, and says integration tests did not run and why', async () => {
+    const r = await rerunFor(['package.json']);
+    assert.deepStrictEqual(r.ran, GATE);
+    assert.ok(r.ok);
+    assert.match(r.detail, /integration tests not run \(only compile and the unit tests\): the change could not be placed: package\.json/);
+  });
+
+  test('bw-vrcp AC1: a selector that throws runs only the gate commands, and the check names the failure', async () => {
     const ran: string[] = [];
     const ws: VerifyWorkspace = {
-      changedFiles: async () => [{ path: 'package.json', status: 'modified' }],
+      changedFiles: async () => [{ path: 'src/views/askPrompt.ts', status: 'modified' }],
       addedLines: async () => [],
-      selectTests: async (changed) => selector.select({ changed, root: REPO_ROOT }),
+      selectTests: async () => {
+        throw new Error('selector blew up');
+      },
       run: async (command) => {
         ran.push(command);
         return { exitCode: 0, output: '' };
       },
     };
-    await checkBead(issue, ws, { commands: withHost });
-    assert.strictEqual(ran.filter((c) => c === 'npm run test:integration-host').length, 1, ran.join(' | '));
-    assert.deepStrictEqual(new Set(ran), new Set([...withHost, 'npm run test:integration', 'npm run test:scripts', 'npm run test:kit']));
-    assert.strictEqual(new Set(ran).size, ran.length, 'no command ran twice');
-  });
-
-  test('a change the selector cannot place runs every integration tier, and says why', async () => {
-    const r = await rerunFor(['package.json']);
-    assert.deepStrictEqual(r.ran, [...GATE, 'npm run test:integration-host', 'npm run test:integration', 'npm run test:scripts', 'npm run test:kit']);
-    assert.match(r.detail, /every integration test ran, because the change could not be placed: package\.json/);
+    const r = await checkBead(issue, ws, { commands: GATE });
+    assert.deepStrictEqual(ran, GATE);
+    const rerun = r.checks.find((c) => c.name === 'rerun');
+    assert.ok(rerun?.ok);
+    assert.match(rerun.detail, /integration tests not run.*the selector failed: selector blew up/);
   });
 });

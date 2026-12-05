@@ -29,25 +29,16 @@ export function failedSelection(why: string, counts: Record<SelectedTier, number
   return { everything: true, everythingBecause: [`the selector failed: ${why}`], selected: [], counts };
 }
 
-/** The whole-tier commands: what runs when the change cannot be placed (`npm run test:integration-host` and the rest). */
-const WHOLE_TIER: Record<SelectedTier, string> = {
-  host: 'npm run test:integration-host',
-  integration: 'npm run test:integration',
-  tooling: 'npm run test:scripts',
-  kit: 'npm run test:kit',
-};
-
 const base = (f: string): string => f.slice(f.lastIndexOf('/') + 1);
 
-/**
- * `alreadyRan` is the base list the check ran first: a planned command that is in it is not planned again (bw-fubm: the
- * configured commands already end with `npm run test:integration-host`, and the whole-tier list added it a second time).
- */
-export function planSelection(sel: TestSelection, alreadyRan: readonly string[] = []): SelectionPlan {
+export function planSelection(sel: TestSelection): SelectionPlan {
   if (sel.everything) {
+    // bw-vrcp: a change the selector cannot place (or a selector that failed) runs the gate commands alone. Running every
+    // whole tier here took 14-35 minutes and hit the per-command time limit; the merge queue's post-merge check on main
+    // and CI run the whole tiers, so a miss still surfaces there.
     return {
-      commands: TIERS.map((t) => WHOLE_TIER[t]).filter((c) => !alreadyRan.includes(c)),
-      detail: `every integration test ran, because the change could not be placed: ${sel.everythingBecause.slice(0, 3).join('; ')}${sel.everythingBecause.length > 3 ? ` (+${sel.everythingBecause.length - 3} more)` : ''}`,
+      commands: [],
+      detail: `integration tests not run (only compile and the unit tests): the change could not be placed: ${sel.everythingBecause.slice(0, 3).join('; ')}${sel.everythingBecause.length > 3 ? ` (+${sel.everythingBecause.length - 3} more)` : ''}; the whole integration, scripts and kit runs happen after landing on main`,
     };
   }
   const commands: string[] = [];

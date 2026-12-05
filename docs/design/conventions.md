@@ -2503,7 +2503,9 @@ them, and names every skipped command in the check's detail. A command with no e
 **Test selection at handoff (bw-qhkb.5), replacing "the first verify at handoff does not filter".** Verify at handoff and the
 queue's re-check share `checkRerun`, which runs the gate commands (compile and the unit tier) and then only the host, git-bd,
 kit and tooling tests `scripts/select-tests.js` says the change reaches (`VerifyWorkspace.selectTests`,
-[testSelection.ts](../../src/dispatch/testSelection.ts)). A change the selector cannot place selects every integration test. The
+[testSelection.ts](../../src/dispatch/testSelection.ts)). A change the selector cannot place, or a selector that fails, runs
+the gate commands alone (bw-vrcp): the check says integration tests were not run and why, and a broken integration test is then
+caught only by the full pass on `main` after landing (revert per `onPostMergeFailure`) and by CI. The
 rerun check's detail names what ran and what was skipped and why, which the user approving at Merge reads. Details and tests:
 [docs/testing.md](../testing.md) "A handoff runs unit tests plus the integration tests its change reaches".
 

@@ -1236,8 +1236,14 @@ answer into one `node scripts/run-selected.js <tier> <files...>` command per tie
 has `scripts/select-tests.js`; any other project's rerun runs its gate commands alone.
 
 - A docs-only or film-only change selects nothing: compile and unit, no window.
-- A change the selector cannot place (package.json, the lockfile, a shared test helper, an unbuilt `out/`, or a selector that
-  throws) selects everything: `npm run test:integration-host`, `test:integration`, `test:scripts` and `test:kit` run in full.
+- A change the selector cannot place (package.json, the lockfile, a shared test helper, an unbuilt `out/`, a deleted file) or
+  a selector that throws runs **only the gate commands** (compile and the unit tests), not the whole integration, scripts
+  and kit tiers (bw-vrcp; they used to run in full, which took 14-35 minutes and hit the 600 s per-command limit). The check
+  says so: `integration tests not run (only compile and the unit tests): the change could not be placed: <why>; the whole
+  integration, scripts and kit runs happen after landing on main`. **What still catches a broken integration test in such a
+  change:** the full pass on `main` after the merge lands (next section: bisect to the merge, then `onPostMergeFailure`,
+  revert by default) and CI (`test:coverage` runs every suite). Verify no longer does. Placing more files, so this fires
+  less often, is bw-hkme.
 - The rerun check's detail says what ran and what was skipped and why, for the user approving at Merge, e.g.
   `integration tests selected by what the change reaches, ran host 3 of 54 (askForm.test.ts, ...); skipped host 51, integration 48, tooling 80, kit 35 (no changed file reaches them)`.
 - The host command is no longer in the project's gate commands (`~/.beadweaver/projects/<name>.json`, outside the repo): the
@@ -1246,7 +1252,7 @@ has `scripts/select-tests.js`; any other project's rerun runs its gate commands 
 
 Tests: `src/test/integration/verifySelection.test.ts` (verify with a docs-only, a film-only, a `src/views` and a `package.json`
 diff, against the real selector), `mergeQueue.test.ts` "bw-qhkb.5 AC3" (the queue rerun's commands), `testSelection.test.ts`
-(the commands and the sentence), `scripts/run-selected.test.js` and `scripts/select-tests.test.js`.
+(the commands and the sentence, including the not-placed case), `scripts/run-selected.test.js` and `scripts/select-tests.test.js`.
 
 **The five quick source checks are in the gate (bw-kxnt).** The committed repo layer `.beadweaver/settings.json` adds, after
 `npm run compile` and `npm test`, the CSS-token, assertion-free-test, bare-`mkdtemp`, demo-label and `windowsHide` checks
