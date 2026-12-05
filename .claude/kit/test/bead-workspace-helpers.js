@@ -19,6 +19,7 @@ const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd, resolveWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
 const { locateWorkspace, createWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
 const guardCache = require(path.join(HOOKS_DIR, 'lib', 'guard-cache'));
+const { initStore } = require('./prepared-store'); // a copied prepared store, not a bd init per sandbox (bw-jnuc)
 
 function git(args, opts = {}) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
@@ -192,7 +193,7 @@ function setup(tmpPrefix) {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ws'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ws'], { cwd: sandbox });
   return sandbox;
 }
 

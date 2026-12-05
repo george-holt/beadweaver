@@ -27,6 +27,7 @@ const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const POLICY_FILE = path.join(__dirname, '..', 'POLICY.md');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 const { beadWorktreePath } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
 const { ruleId, withRule } = require(path.join(HOOKS_DIR, 'lib', 'rule-id'));
 
@@ -427,7 +428,7 @@ function main() {
   // === stop-guard: workspace-broken / ownership-query-failed, via deterministic bd-store corruption ==
   record('stop-guard: workspace-broken (corrupt .beads/metadata.json)', () => {
     const sandbox = initPlainRepo('rid-stop-broken-');
-    runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'rb'], { cwd: sandbox });
+    initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'rb'],{ cwd: sandbox });
     fs.writeFileSync(path.join(sandbox, '.beads', 'metadata.json'), '{not json');
     const reason = blockReason(runGuard('bd-stop-guard.js', { session_id: 'sess-broken', cwd: sandbox }, { CLAUDE_CODE_SESSION_ID: 'sess-broken' }));
     assertRuleTag(reason, 'stop-guard', 'workspace-broken');
@@ -436,7 +437,7 @@ function main() {
 
   record('stop-guard: ownership-query-failed (bd where succeeds, bd list fails)', () => {
     const sandbox = initPlainRepo('rid-stop-ownerfail-');
-    runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'rf'], { cwd: sandbox });
+    initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'rf'],{ cwd: sandbox });
     const dbDir = path.join(sandbox, '.beads', 'embeddeddolt');
     fs.rmSync(dbDir, { recursive: true, force: true });
     fs.writeFileSync(dbDir, 'not a directory, so bd where (path-only) still succeeds but bd list cannot open it');
@@ -486,7 +487,7 @@ function freshStoreGuardState() {
 // (each targets a different Bead).
 function runCloseAndStopScenarios() {
   const sandbox = initPlainRepo('rid-close-stop-');
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cs'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cs'],{ cwd: sandbox });
 
   function createBead(title, issueType) {
     const out = runBd(['create', `--title=${title}`, `--type=${issueType}`, '--json'], { cwd: sandbox }).out;
@@ -610,7 +611,7 @@ function runClaimGuardTextOnlyScenarios() {
 // === claim-guard: the confinement family (needs a real multi-repo bd workspace, bw-vzgs.1) ==========
 function runClaimGuardWorkspaceScenarios() {
   const sandboxA = initPlainRepo('rid-claim-A-');
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cga'], { cwd: sandboxA });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cga'],{ cwd: sandboxA });
   const sandboxB = initPlainRepo('rid-claim-B-'); // plain second repo, no bd project -- first touched below
   const sandboxC = initPlainRepo('rid-claim-C-'); // plain third repo, pre-blocked for workspace-create-failed
 

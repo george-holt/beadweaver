@@ -18,6 +18,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 
 const PRELOAD = `
 const cp = require('child_process');
@@ -105,7 +106,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ow'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ow'],{ cwd: sandbox });
   fs.mkdirSync(path.join(sandbox, '.claude', 'kit'), { recursive: true });
   fs.writeFileSync(path.join(sandbox, '.claude', 'kit', 'config.json'), JSON.stringify({ dispatchHumanLabel: true }));
 }

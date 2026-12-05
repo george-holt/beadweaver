@@ -21,6 +21,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 const { retireWorkspaces } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
 
 function git(args, opts = {}) {
@@ -82,7 +83,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cc'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cc'],{ cwd: sandbox });
   fs.mkdirSync(path.join(sandbox, '.beads', 'worktrees'), { recursive: true });
 }
 
