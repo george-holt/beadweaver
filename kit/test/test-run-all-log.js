@@ -18,7 +18,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const { makeRecorder, finish, sleep } = require('./bead-workspace-helpers');
 const { record, results } = makeRecorder();
@@ -143,6 +143,20 @@ function main() {
       assert.match(path.basename(path.dirname(sandbox)), /^bw-kit-run-/, `the file's sandbox ${sandbox} is not in a per-run temp dir`);
       assert.ok(!fs.existsSync(sandbox), `${sandbox} was left behind`);
       assert.ok(!fs.existsSync(path.dirname(sandbox)), `${path.dirname(sandbox)} was left behind`);
+    });
+
+    // bw-xwpv: with BW_TEMP_DIR named, the per-run temp dir is made inside it; a folder that is missing stops the run.
+    record('run-all.js puts its per-run temp dir under BW_TEMP_DIR when one is named, and stops with a plain message when it is missing (bw-xwpv)', () => {
+      const named = fs.mkdtempSync(path.join(probeDir, 'named-'));
+      const env = { ...process.env, BW_KIT_RUN_ALL_TEST_DIR: probeDir, BW_KIT_RUNLOG_PATH: path.join(probeDir, 'runs.jsonl'), BW_TEMP_DIR: named };
+      execFileSync('node', [path.join(__dirname, 'run-all.js')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env });
+      const sandbox = fs.readFileSync(seen, 'utf8');
+      assert.ok(path.dirname(path.dirname(sandbox)).toLowerCase() === named.toLowerCase() || path.dirname(path.dirname(sandbox)).toLowerCase() === fs.realpathSync(named).toLowerCase(), `${sandbox} is not under ${named}`);
+      const missing = path.join(named, 'nope');
+      const r = spawnSync('node', [path.join(__dirname, 'run-all.js')], { encoding: 'utf8', env: { ...env, BW_TEMP_DIR: missing } });
+      assert.notStrictEqual(r.status, 0);
+      assert.match(r.stderr, /does not exist/);
+      assert.ok(r.stderr.includes(missing), r.stderr);
     });
   } finally {
     fs.rmSync(probeDir, { recursive: true, force: true });

@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspace.js');
+const { tempWorkspace, removeTempWorkspace, keepTemp, tempRoot } = require('./temp-workspace.js');
 
 // Only these variables are passed through (case-insensitive: Windows env names are). Whatever VS Code, node,
 // git and bd need to start and find their executables; nothing identifying the user, the session or a backend.
@@ -25,8 +25,7 @@ const ALLOW = [
   'CommonProgramFiles', 'CommonProgramFiles(x86)', 'CommonProgramW6432',
   'ALLUSERSPROFILE', 'PUBLIC', 'COMPUTERNAME', 'USERNAME', 'USERDOMAIN', 'LOGNAME', 'USER',
   'LANG', 'LC_ALL', 'TERM', 'SHELL', 'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
-  'BW_TEST_GREP', 'BW_TEST_FILES', 'CI',
-  // bw-auda.5: a meta-test that spawns a runner script against a tiny fixture (not a real run of this
+  'BW_TEST_GREP', 'BW_TEST_FILES', 'CI',  // bw-auda.5: a meta-test that spawns a runner script against a tiny fixture (not a real run of this
   // repo's own suite) sets this so the runner's shared-test-log reporter stays a no-op.
   'BW_TEST_LOG_DISABLE',
   // bw-hgax: a meta-test's fixture quarantine list (scripts/quarantine.js), read where the run line is written.
@@ -46,7 +45,10 @@ const ALLOW = [
 const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
 const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');
 
-function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
+// bw-xwpv: with BW_TEMP_DIR named, the run folder (and so every scratch folder and bead store inside it) is made there.
+// BW_TEMP_DIR itself is NOT on the allowlist: inside the run, TEMP/TMP already point into the named folder, and passing the
+// variable on would send a child's scratch folders around the run folder, out of its cleanup and its leak check.
+function createTestEnv({ base = process.env, tmpRoot = tempRoot(base) } = {}) {
   // bw-qtsp: also removed at exit if the runner dies before cleanup(); kept (and printed) with BW_KEEP_TEMP=1.
   // Read now: runTest.ts replaces process.env with the sealed environment, which does not pass BW_KEEP_TEMP on.
   const keep = keepTemp(base);
@@ -175,7 +177,7 @@ function stat(p) {
   }
 }
 
-function snapshotLeaks({ home = os.homedir(), tmpRoot = os.tmpdir() } = {}) {
+function snapshotLeaks({ home = os.homedir(), tmpRoot = tempRoot() } = {}) {
   let tmpEntries = [];
   try {
     tmpEntries = fs.readdirSync(tmpRoot).filter((n) => n.startsWith('bw-') && !n.startsWith('bw-sealed-')).map((n) => path.join(tmpRoot, n));

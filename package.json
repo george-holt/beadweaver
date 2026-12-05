@@ -869,6 +869,12 @@
           "minimum": 1,
           "description": "Seconds another window's verify claim holds a Verifying bead back before this window takes the verify over. A window refreshes its own claim at half this while its verify runs, so only a claim whose window stopped (closed, crashed) goes stale."
         },
+        "beadweaver.tempFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "One folder for everything Beadweaver makes temporarily: the verify and merge checkouts, and the scratch folders of the tests those and agent sessions run (e.g. Z:\\temp). The folder must already exist and be writable, or the run does not start and says so. Empty: the operating system's temp folder. Leftovers there from before this was set are still cleaned up."
+        },
         "beadweaver.dispatch.allowAgentSling": {
           "type": "boolean",
           "default": false,

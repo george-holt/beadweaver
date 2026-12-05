@@ -981,6 +981,37 @@ window you are typing in, and never takes the keyboard.
 - Tests: `node --test scripts/quiet-launch.test.js` (environment, output, exit code, and the launched tree dying with
   its launcher).
 
+## Where temp goes: the Beadweaver temp folder (bw-xwpv)
+
+One setting, **`beadweaver.tempFolder`** (User settings, machine scope), names the folder for everything Beadweaver makes
+temporarily: the verify, baseline and merge-staging checkouts (`bw-verify-*`, `bw-baseline-*`, `bw-batch-*`, `bw-land-*`,
+`bw-revert-*`), and the sealed test environment's run folder (`bw-sealed-*`, which holds each run's HOME, APPDATA, TEMP and the
+scratch folders and bead stores tests make) and the kit runner's `bw-kit-run-*`. Empty (the default): the OS temp folder, as
+before. On this machine the value is `Z:\temp` (a subfolder is fine); a trial on main at 94b70caf, `BW_NO_CACHE=1 npm run
+test:scripts`, one run each, took 163 s with TEMP/TMP/TMPDIR on `Z:` against 200 s on `C:`.
+
+- **How it travels:** the extension copies the setting into `BW_TEMP_DIR` in the extension host's environment
+  ([src/extension.ts](../src/extension.ts) `syncTempFolder`; a `BW_TEMP_DIR` the host started with is the fallback). The host's own
+  code reads it ([src/dispatch/tempFolder.ts](../src/dispatch/tempFolder.ts) `ensureTempRoot`), and every process it starts inherits
+  it: verify commands, dispatched agent sessions and the tests they run. [scripts/test-env.js](../scripts/test-env.js) (via
+  `tempRoot` in [scripts/temp-workspace.js](../scripts/temp-workspace.js)) and [kit/test/run-all.js](../kit/test/run-all.js) read the same
+  variable, so `npm test`, `npm run test:scripts`, the integration host and the kit tier all put their scratch under it, with no extra
+  step. `BW_TEMP_DIR` is deliberately *not* on the sealed environment's allowlist: inside the run, TEMP/TMP/TMPDIR already point at
+  the run's own folder, which is made inside the named one, so every scratch folder stays under the run's cleanup and leak check. A terminal outside the extension (a manual shell) can set
+  `BW_TEMP_DIR` itself to get the same.
+- **A folder that is missing, not a folder, or not writable** stops the run before anything is made, with a message that names the
+  folder and the setting ("The temp folder Z:\temp does not exist. Fix or clear the "Temp folder" setting ... nothing was started.").
+  The check makes and removes one `bw-probe-*` folder.
+- **Leftovers from before the setting was named:** `bw-verify-*` checkouts a dead host left in the OS temp folder are still swept
+  there when a folder is named (`removeStaleCheckouts` runs for both). Other `bw-*` folders there are for `scripts/sweep-temp.js`.
+- **Not covered:** `scripts/demo*` and `scripts/metrics` still use `os.tmpdir()` (out of scope), as do small one-file temp uses in
+  the backend (`bw-meta-*`, `bw-create-*`).
+- **Risk:** the folder's drive can fill. Temp has leaked tens of GB before (bw-dzgy, bw-qtsp); `scripts/sweep-temp.js` sweeps the OS temp
+  folder only, so point it at the named folder's contents by hand when needed.
+
+Tests: [src/test/integration/tempFolder.test.ts](../src/test/integration/tempFolder.test.ts), [scripts/test-env.test.js](../scripts/test-env.test.js),
+[kit/test/test-run-all-log.js](../kit/test/test-run-all-log.js).
+
 ## Temp workspaces: BW_KEEP_TEMP and the sweep
 
 Every runner under `scripts/` -- the demos, the clean-install harness (`run.js`, `interactive.js`, `compare.js`),

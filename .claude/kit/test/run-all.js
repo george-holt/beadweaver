@@ -196,6 +196,31 @@ async function runFiles(fileList, concurrency, opts = {}) {
   return [...serialResults, ...concurrentResults];
 }
 
+/** The folder the run's scratch folder goes in: BW_TEMP_DIR (the `beadweaver.tempFolder` setting) when named, else the OS temp folder (bw-xwpv). */
+function tempFolder(env = process.env) {
+  const named = (env.BW_TEMP_DIR || '').trim();
+  if (!named) return os.tmpdir();
+  const root = path.resolve(named);
+  const problem = (() => {
+    try {
+      if (!fs.statSync(root).isDirectory()) return 'is not a folder';
+    } catch {
+      return 'does not exist';
+    }
+    try {
+      fs.rmdirSync(fs.mkdtempSync(path.join(root, 'bw-probe-')));
+    } catch {
+      return 'cannot be written to';
+    }
+    return undefined;
+  })();
+  if (problem) {
+    console.error(`The temp folder ${root} ${problem}. Fix or clear the "Temp folder" setting (beadweaver.tempFolder, or BW_TEMP_DIR); nothing was started.`);
+    process.exit(1);
+  }
+  return root;
+}
+
 function testFiles(dir = testDir) {
   return fs.readdirSync(dir).filter((f) => /^test-.*\.js$/.test(f)).sort();
 }
@@ -215,7 +240,8 @@ async function main() {
   // bw-tzrz: the files' own throwaway sandboxes go in one per-run temp dir, removed when the run ends, instead of
   // straight into the OS temp dir: most files never remove theirs (rid-create-*, no-progress-*, bd-ws-test-* ...
   // piled up by the hundred). A run killed before the end leaves one bw-kit-run-* dir for scripts/sweep-temp.js.
-  const runTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-kit-run-'));
+  // bw-xwpv: under the Beadweaver temp folder (BW_TEMP_DIR) when one is named; a missing or unwritable one stops the run.
+  const runTemp = fs.mkdtempSync(path.join(tempFolder(), 'bw-kit-run-'));
   const savedTemp = Object.fromEntries(['TEMP', 'TMP', 'TMPDIR'].map((k) => [k, process.env[k]]));
   for (const k of Object.keys(savedTemp)) process.env[k] = runTemp;
   const results = await runFiles(files, CONCURRENCY);
