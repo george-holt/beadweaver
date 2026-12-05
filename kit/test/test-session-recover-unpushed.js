@@ -25,6 +25,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 
 function git(args, opts = {}) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
@@ -87,7 +88,7 @@ function setup() {
   // before any test does a hard reset to origin/master; otherwise the reset
   // would revert the working tree to before .beads existed and wipe the
   // Dolt database out from under the later scenarios.
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'sr'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'sr'],{ cwd: sandbox });
   // Keep checkRemotes()'s unrelated Dolt-remote-presence warning out of these
   // scenarios so only the unpushed-branch check under test is asserted on.
   runBd(['dolt', 'remote', 'add', 'origin', 'https://example.invalid/dolt'], { cwd: sandbox });

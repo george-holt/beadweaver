@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execBd } from '../../backend/bdBackend';
 import { bdCompactionPorts, compactStore, readStoreJournal } from '../../dispatch/storeCompaction';
+import { initPreparedStore } from '../preparedStore';
 
 /**
  * Compaction against a REAL bd in a throwaway embedded workspace (bw-dsca AC1): the commit count falls and the bead and
@@ -35,7 +36,7 @@ suite('Store compaction against real bd (bw-dsca)', function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-compact-'));
     const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
-    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
   });
 
   suiteTeardown(() => {

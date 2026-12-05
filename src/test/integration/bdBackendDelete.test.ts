@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { BackendError } from '../../backend/types';
+import { initPreparedStore } from '../preparedStore';
 
 /** Same sealed-off settings as bdBackendRealBd.test.ts, against a throwaway embedded workspace. */
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
@@ -39,7 +40,7 @@ suite('BdBackend delete contract (bw-yzwf.7)', function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-deletecontract-'));
     opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
-    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);
   });
 

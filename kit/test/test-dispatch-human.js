@@ -21,6 +21,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 const { wantsRunningLabel, RUNNING_LABEL, ownClaimStamp } = require(path.join(HOOKS_DIR, 'lib', 'dispatch-label'));
 
 function git(args) {
@@ -84,7 +85,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'dh'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'dh'],{ cwd: sandbox });
 }
 
 function setKitConfig(config) {

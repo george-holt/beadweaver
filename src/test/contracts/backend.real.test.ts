@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { backendContract } from './backend.contract';
+import { initPreparedStore } from '../preparedStore';
 
 // Real bd: integration tier only (the unit tier selects *.fake.test.js from this folder; see suite/index.ts).
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
@@ -26,7 +27,7 @@ backendContract('real bd adapter', (ctx) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backend-contract-'));
   const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
   execFileSync('git', ['init', '-q', '.'], opts);
-  execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+  initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
   const backend = new BdBackend(dir, execBd, async () => ENV);
   return {
     backend,
@@ -54,7 +55,7 @@ suite('Backend contract: create with kit idFormat "bw" (real bd, bw-yzwf.8)', fu
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backend-contract-idformat-'));
     const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
-    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     if (idFormat !== undefined) {
       fs.mkdirSync(path.join(dir, '.claude', 'kit'), { recursive: true });
       fs.writeFileSync(path.join(dir, '.claude', 'kit', 'config.json'), JSON.stringify({ idFormat }));
@@ -118,7 +119,7 @@ suite('Backend contract: ready() past bd ready\'s default 100-row cap (real bd, 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backend-contract-ready-cap-'));
     const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
-    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     const batchFile = path.join(dir, 'ready-cap-batch.txt');
     const lines: string[] = [];
     for (let i = 0; i < BEAD_COUNT; i++) {

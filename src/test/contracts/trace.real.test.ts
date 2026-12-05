@@ -8,6 +8,7 @@ import { DispatchStore } from '../../dispatch/store';
 import { configureTrace, TraceEvent } from '../../metrics/trace';
 import { PaintChannel } from '../../metrics/paintTrace';
 import { renderIssuesList } from '../../views/issuesListHtml';
+import { initPreparedStore } from '../preparedStore';
 
 // Real bd: integration tier only (the unit tier selects *.fake.test.js from this folder; see suite/index.ts).
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
@@ -38,7 +39,7 @@ suite('Trace: a real refresh over real bd (bw-dkuz)', function () {
     const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     try {
       execFileSync('git', ['init', '-q', '.'], opts);
-      execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+      initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
       const backend = new BdBackend(dir, execBd, async () => ENV);
       await backend.create({ title: 'trace probe', priority: 2, issueType: 'task' });
 

@@ -10,6 +10,7 @@ import { decodeSling, META_DISPATCH_USAGE } from '../../dispatch/conventions';
 import { BeadWorkspace, BeadWorkspaces, Launcher, SessionTerminals } from '../../dispatch/launcher';
 import { retryFailedVerify } from '../../dispatch/retry';
 import { verifyBead, VerifyWorkspace } from '../../dispatch/verify';
+import { initPreparedStore } from '../preparedStore';
 
 /** Launch needs a terminal and a workspace port; neither matters to a real-bd metadata/label test, so both are no-ops. */
 class NoopTerminals implements SessionTerminals {
@@ -69,7 +70,7 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-realbd-'));
     opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
-    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);
     id = (await backend.create({ title: 'meta', priority: 2, issueType: 'task' })).id;
   });

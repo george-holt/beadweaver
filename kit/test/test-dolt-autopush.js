@@ -25,6 +25,7 @@ const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const HOOK = path.join(HOOKS_DIR, 'bd-dolt-autopush.js');
 const RECOVER = path.join(HOOKS_DIR, 'bd-session-recover.js');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 
 function git(args, opts = {}) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
@@ -116,7 +117,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ap'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ap'],{ cwd: sandbox });
 
   // The fake bd the hook shells out to (BD_EXE_OVERRIDE) has to be a real
   // executable on whichever platform the suite runs on: a .cmd batch file on

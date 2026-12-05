@@ -20,6 +20,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd, resolveWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 const { beadBranch, locateWorkspace, createWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
 const guardCache = require(path.join(HOOKS_DIR, 'lib', 'guard-cache'));
 const EPIC_CLOSE_STATE = path.join(os.tmpdir(), `epic-close-test-${process.pid}.json`);
@@ -151,7 +152,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cg'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cg'],{ cwd: sandbox });
 }
 
 function sleep(ms) {
@@ -244,7 +245,7 @@ function main() {
         fs.writeFileSync(path.join(orphan, 'README.md'), 'orphan\n');
         git(['-C', orphan, 'add', '.']);
         git(['-C', orphan, 'commit', '-q', '-m', 'init']);
-        runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'nm'], { cwd: orphan });
+        initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'nm'],{ cwd: orphan });
 
         const result = runGuard(`bd close ${unmerged}`, orphan);
         assert.strictEqual(result.code, 0, 'guard must not crash without master/main');

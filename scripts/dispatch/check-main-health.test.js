@@ -12,6 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const { runBd } = require('../../kit/hooks/lib/bd-common');
+const { initStore } = require('../../kit/test/prepared-store');
 const { main } = require('./check-main-health.js');
 
 function git(args, cwd) {
@@ -28,7 +29,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'run-tests.js'), FIXTURE);
   git(['add', '.'], sandbox);
   git(['commit', '-q', '-m', 'init'], sandbox);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ws'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ws'],{ cwd: sandbox });
   return sandbox;
 }
 

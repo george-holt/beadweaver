@@ -67,6 +67,7 @@ function guardScriptPath(guard, ctx) {
 }
 
 const { runBd } = require(path.join(REPO_ROOT, 'kit', 'hooks', 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 
 const results = [];
 function record(name, fn) {
@@ -206,7 +207,7 @@ function buildSandbox() {
   git(['add', '.'], root);
   git(['commit', '-q', '-m', 'init'], root);
 
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'bw'], { cwd: root });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'bw'],{ cwd: root });
   runBd(['create', '--id', 'bw-cuts', '--title', 'Already closed fixture', '--type', 'task'], { cwd: root });
   runBd(['close', 'bw-cuts', '--reason', 'fixture setup'], { cwd: root });
   runBd(['create', '--id', 'bw-curt', '--title', 'Never claimed fixture', '--type', 'task'], { cwd: root });

@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { BeadComment } from '../../backend/types';
+import { initPreparedStore } from '../preparedStore';
 import { BeadEvent, boundReason, EVENT_PREFIX, EventLog, eventsFromComments, formatEvent, parseEvent, REASON_MAX_LENGTH } from '../../dispatch/events';
 
 const AT = '2026-10-11T20:00:00.000Z';
@@ -203,7 +204,7 @@ suite('bead events against real bd (bw-vayz.1)', function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-events-'));
     const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
-    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);
   });
 

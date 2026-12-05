@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { TextField } from '../../backend/types';
+import { initPreparedStore } from '../preparedStore';
 
 /**
  * `updateText`'s contract against a REAL bd (bw-yzwf.1): every byte of a free-text field survives
@@ -47,7 +48,7 @@ suite('text-write contract (real bd, bw-yzwf.1)', function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-textwrite-'));
     const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
-    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);
     id = (await backend.create({ title: 'text-write probe', priority: 2, issueType: 'task' })).id;
   });

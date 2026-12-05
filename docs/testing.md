@@ -651,6 +651,33 @@ over it ([docs/design/ui-review.md](design/ui-review.md)). Tiers: `node --test s
 test:scripts`; `npm run ui-review:mcp-smoke` (end-to-end, real window, about a minute) is an `npm run` check, not
 part of a tier. Isolation: the window refuses any workspace or home outside its own temp root.
 
+## A test gets its bead store from a prepared copy (bw-jnuc)
+
+A test that needs a fresh bead store calls `initStore(initArgs, { cwd })` from
+[kit/test/prepared-store.js](../kit/test/prepared-store.js), with the arguments it would give `bd init`, instead of
+running `bd init` itself. TypeScript tests use `initPreparedStore` from `src/test/preparedStore.ts`, which is the same
+module. The first call for a (bd binary, arguments, git setup) runs the real `bd init` in a template under
+`<temp>/beadweaver-prepared-stores/` (about 6-12 s); every later call, in any process, copies what init wrote (`.beads/`,
+and the commit init makes when the repo already has one) in about 0.2 s. Each test still gets a store of its own; the
+template is only read. Do not call `initStore` in a test that is about setup itself, and do not call it for a server,
+external or stealth store (it falls back to the real `bd init` for those flags, an existing `.beads/` and `BEADS_DIR`).
+`BW_NO_PREPARED_STORE=1` turns the copy off.
+
+Left on the real `bd init`, on purpose: `kit/test/test-prepared-store.js` (compares a copy with one from `bd init`),
+`test-store-health.js` (init variants and what store health says of them), `test-bead-id.js` (a new prefix per case, so a
+template would cost one more init each), the `--server`/`--external` suites (`bdVersionFacts`, `beadWorktreeStore`,
+`repair-worktree-stores`), `storeMissing` (deletes the store it just made), `sessionEndChain` (a remote is configured
+before init), and the seed and demo scripts (`seed-bw-demo*.test.js`, `scripts/demo/**`), whose init commit relies on
+inline git identity.
+
+### Why
+
+Measured 2026-12-05 on this machine, same tree before and after: `npm run test:kit` 465 s to 411 s and 429 s (two runs),
+`npm run test:scripts` 288 s to 251 s, `npm run test:integration` 559 s to 532 s. The gain is smaller than the
+init count suggests because most of a tier's time is the many other `bd` calls each test makes (about 1.5-2 s each), not
+the one init. A copy works with the prefix a test asks for because the prefix is part of the template key; a copied
+store was checked against a `bd init` store by creating, listing and closing a bead in each.
+
 ## Fakes and contract tests
 
 Logic that depends on an interface is tested against an in-memory fake in the unit tier; the fake is kept honest by a **contract suite**

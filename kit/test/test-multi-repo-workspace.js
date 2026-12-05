@@ -27,6 +27,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 const { beadBranch, beadWorktreePath } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
 
 function git(args, opts = {}) {
@@ -112,10 +113,10 @@ function initPlainRepo(name) {
 
 function setup() {
   sandboxA = initPlainRepo('bd-multirepo-A-');
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'mra'], { cwd: sandboxA });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'mra'],{ cwd: sandboxA });
   sandboxB = initPlainRepo('bd-multirepo-B-'); // no bd project here -- an ordinary second repo
   sandboxC = initPlainRepo('bd-multirepo-C-'); // another Beads project, like bw-demo (bw-hvct)
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'mrc'], { cwd: sandboxC });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'mrc'],{ cwd: sandboxC });
   sandboxD = initPlainRepo('bd-multirepo-D-'); // an undeclared plain repo (bw-hvct)
 }
 

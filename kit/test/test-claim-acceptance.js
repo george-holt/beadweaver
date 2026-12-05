@@ -18,6 +18,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 
 const git = (args) => spawnSync('git', args, { encoding: 'utf8' });
 
@@ -29,7 +30,7 @@ function makeSandbox(config) {
   fs.writeFileSync(path.join(dir, 'README.md'), 'x\n');
   git(['-C', dir, 'add', '.']);
   git(['-C', dir, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ca'], { cwd: dir });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ca'],{ cwd: dir });
   if (config) {
     fs.mkdirSync(path.join(dir, '.claude', 'kit'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.claude', 'kit', 'config.json'), JSON.stringify(config));

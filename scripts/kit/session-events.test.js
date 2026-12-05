@@ -13,6 +13,7 @@ const { execFileSync } = require('node:child_process');
 
 const HOOKS = path.join(__dirname, '..', '..', 'kit', 'hooks');
 const { runBd } = require(path.join(HOOKS, 'lib', 'bd-common'));
+const { initStore } = require('../../kit/test/prepared-store');
 
 // An independent reading of src/dispatch/events.ts's contract for the `session` kind (not a require of
 // it: kit/ ships without src/), so this checks the kit's output against the contract, not against itself.
@@ -73,7 +74,7 @@ test.before(() => {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['add', '.'], sandbox);
   git(['commit', '-q', '-m', 'init'], sandbox);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'se'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'se'],{ cwd: sandbox });
   fs.mkdirSync(path.join(sandbox, '.claude', 'kit'), { recursive: true });
   fs.writeFileSync(path.join(sandbox, '.claude', 'kit', 'config.json'), JSON.stringify({ dispatchHumanLabel: true }));
 });

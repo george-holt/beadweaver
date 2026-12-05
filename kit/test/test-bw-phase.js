@@ -17,6 +17,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(REPO_ROOT, 'kit', 'scripts', 'bw-phase.js');
 const bwPhase = require(SCRIPT);
 const { runBd } = require(path.join(REPO_ROOT, 'kit', 'hooks', 'lib', 'bd-common'));
+const { initStore } = require('./prepared-store');
 
 // A deliberately separate reimplementation of src/dispatch/events.ts's parseEvent (not a require
 // of it -- kit/ installs standalone into other repos with no src/dispatch/ of their own, same
@@ -113,7 +114,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'bp'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'bp'],{ cwd: sandbox });
 }
 
 function sleep(ms) {

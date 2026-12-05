@@ -26,6 +26,7 @@ const RETRY_FIXTURE = path.join(CORPUS_DIR, 'explain-cost-transcript-retry.jsonl
 
 const { countTurns, validateDraft, validateCostExplanation } = require(path.join(LIB_DIR, 'explain-cost'));
 const { runBd } = require(path.join(LIB_DIR, 'bd-common'));
+const { initStore } = require('./prepared-store');
 
 const results = [];
 function record(name, fn) {
@@ -155,7 +156,7 @@ function setup() {
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'xc'], { cwd: sandbox });
+  initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'xc'],{ cwd: sandbox });
 }
 
 function sleep(ms) {
