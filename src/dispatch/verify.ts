@@ -783,7 +783,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
       selection = failedSelection(e instanceof Error ? e.message : String(e), { host: 0, integration: 0, kit: 0, tooling: 0 });
     }
     if (selection) {
-      const plan = planSelection(selection);
+      const plan = planSelection(selection, commands);
       selectionNote = `; ${plan.detail}`;
       await runAll(plan.commands);
     }

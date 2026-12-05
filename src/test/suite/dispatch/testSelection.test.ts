@@ -35,6 +35,17 @@ suite('planSelection (bw-qhkb.5): the commands and the sentence a handoff check 
     assert.match(p.detail, /^every integration test ran, because the change could not be placed: package\.json: not placeable$/);
   });
 
+  test('bw-fubm: a command the base list already ran is not planned again, and the other tiers still are', () => {
+    const p = planSelection({ everything: true, everythingBecause: ['package.json: not placeable'], selected: [], counts }, ['npm run compile', 'npm test', 'npm run test:integration-host']);
+    assert.deepStrictEqual(p.commands, ['npm run test:integration', 'npm run test:scripts', 'npm run test:kit']);
+    assert.match(p.detail, /^every integration test ran, because the change could not be placed: package\.json: not placeable$/);
+  });
+
+  test('bw-fubm: a base list that names none of the planned commands changes nothing', () => {
+    const p = planSelection({ everything: true, everythingBecause: ['x'], selected: [], counts }, ['npm run compile', 'npm test']);
+    assert.strictEqual(p.commands.length, 4);
+  });
+
   test('a selector that failed selects everything, naming the failure', () => {
     const p = planSelection(failedSelection('boom', counts));
     assert.strictEqual(p.commands.length, 4);

@@ -45,7 +45,11 @@ async function rerunFor(paths: string[]): Promise<{ ran: string[]; detail: strin
   return { ran, detail: rerun.detail, ok: rerun.ok };
 }
 
-suite('verify runs unit tests plus only the integration tests the change reaches (bw-qhkb.5)', () => {
+suite('verify runs unit tests plus only the integration tests the change reaches (bw-qhkb.5)', function () {
+  // Each test runs the real selector over the import graph (about 12 s idle); a full integration tier on a busy machine
+  // starved it past mocha's 30 s default (bw-fubm verify run).
+  this.timeout(180000);
+
   test('AC1: a docs-only or film-only handoff runs the gate commands and no integration test, so opens no window', async () => {
     for (const paths of [['docs/design/conventions.md', 'docs/demos/bw-x/shot.png'], ['video/cut.mp4', 'media/icon.png'], ['README.md']]) {
       const r = await rerunFor(paths);
@@ -64,6 +68,24 @@ suite('verify runs unit tests plus only the integration tests the change reaches
     assert.ok(!r.ran.some((c) => /run-selected\.js (kit|tooling)/.test(c)), 'no kit or tooling test reaches a view');
     assert.match(r.detail, /integration tests selected by what the change reaches, ran host \d+ of \d+ \(.*askForm\.test\.ts.*\)/);
     assert.match(r.detail, /skipped .*kit \d+.*\(no changed file reaches them\)/);
+  });
+
+  test('bw-fubm: when the configured commands already end with the host tier, an unplaceable change runs it once and every other tier still runs', async () => {
+    const withHost = [...GATE, 'npm run test:integration-host'];
+    const ran: string[] = [];
+    const ws: VerifyWorkspace = {
+      changedFiles: async () => [{ path: 'package.json', status: 'modified' }],
+      addedLines: async () => [],
+      selectTests: async (changed) => selector.select({ changed, root: REPO_ROOT }),
+      run: async (command) => {
+        ran.push(command);
+        return { exitCode: 0, output: '' };
+      },
+    };
+    await checkBead(issue, ws, { commands: withHost });
+    assert.strictEqual(ran.filter((c) => c === 'npm run test:integration-host').length, 1, ran.join(' | '));
+    assert.deepStrictEqual(new Set(ran), new Set([...withHost, 'npm run test:integration', 'npm run test:scripts', 'npm run test:kit']));
+    assert.strictEqual(new Set(ran).size, ran.length, 'no command ran twice');
   });
 
   test('a change the selector cannot place runs every integration tier, and says why', async () => {

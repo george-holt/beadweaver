@@ -39,10 +39,14 @@ const WHOLE_TIER: Record<SelectedTier, string> = {
 
 const base = (f: string): string => f.slice(f.lastIndexOf('/') + 1);
 
-export function planSelection(sel: TestSelection): SelectionPlan {
+/**
+ * `alreadyRan` is the base list the check ran first: a planned command that is in it is not planned again (bw-fubm: the
+ * configured commands already end with `npm run test:integration-host`, and the whole-tier list added it a second time).
+ */
+export function planSelection(sel: TestSelection, alreadyRan: readonly string[] = []): SelectionPlan {
   if (sel.everything) {
     return {
-      commands: TIERS.map((t) => WHOLE_TIER[t]),
+      commands: TIERS.map((t) => WHOLE_TIER[t]).filter((c) => !alreadyRan.includes(c)),
       detail: `every integration test ran, because the change could not be placed: ${sel.everythingBecause.slice(0, 3).join('; ')}${sel.everythingBecause.length > 3 ? ` (+${sel.everythingBecause.length - 3} more)` : ''}`,
     };
   }
