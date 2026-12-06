@@ -4,6 +4,7 @@ import type { CapacityCost } from '../../../dispatch/capacityCost';
 import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import type { ChangedFile, FilesChanged } from '../../../dispatch/filesChanged';
 import { DecisionData, DecisionPanelState, decisionScript, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
+import { decisionOf } from '../../../dispatch/verify';
 import { EXPLANATION } from './costExplanationFixture';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -177,6 +178,30 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     const billStart = html.indexOf('<div class="bill">');
     assert.ok(billStart >= 0, 'bill is a label-value pair container, not a table');
     assert.ok(html.includes('bill-label') && html.includes('bill-value'), 'bill rows carry label/value roles');
+  });
+});
+
+suite('decisionHtml: a bead that failed its acceptance criteria opens the decision form with the unmet criteria and evidence (bw-derz AC2)', () => {
+  const metadata = {
+    waiting_reason: 'criteria-unmet',
+    summary: 'built the form',
+    ac_evidence: JSON.stringify([
+      { criterion: 1, met: true, evidence: 'form.test.ts passes' },
+      { criterion: 2, met: false, evidence: 'the sidebar row is still the old one' },
+    ]),
+    verify: JSON.stringify({ passed: false, checks: [{ name: 'acceptance', ok: false, detail: 'criterion 2 not met: the sidebar row is still the old one' }] }),
+  };
+  const failed = issue('bw-u', { labels: ['dispatch-waiting'], acceptanceCriteria: 'The form opens\nThe sidebar row differs', metadata });
+
+  test('the page leads with the criteria ask and carries the unmet criterion and the agent\'s evidence in its detail', () => {
+    const decision = decisionOf(failed, metadata);
+    assert.ok(decision);
+    const html = renderDecisionPanel({ kind: 'failed', issue: failed, demoMedia: [], decision }, undefined, 'n0nce');
+    assert.ok(html.includes('bw-u came back without meeting its acceptance criteria. How should it proceed?'), 'the ask names the kind of failure');
+    const detail = /<details class="decision-detail"[^>]*>([\s\S]*?)<\/details>/.exec(html)?.[1] ?? '';
+    assert.ok(detail.includes('Criterion 2: The sidebar row differs'), detail);
+    assert.ok(detail.includes('Not met: the sidebar row is still the old one'), detail);
+    assert.ok(!detail.includes('Criterion 1:'), 'a met criterion is not listed as unmet');
   });
 });
 

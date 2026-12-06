@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { parseProjectSettings } from '../../../settings/projectSettings';
-import { checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf, criteriaOf } from '../../../dispatch/verify';
+import { checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf, criteriaOf, waitingReasonOfFailedChecks } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { BeadEvent } from '../../../dispatch/events';
 import { retryFailedVerify } from '../../../dispatch/retry';
@@ -1050,5 +1050,39 @@ suite('bw-kxnt: the committed gate runs the five quick source checks, each selec
     const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: [{ path: 'docs/a.md', status: 'modified' }] }, ran), gate);
     assert.strictEqual(check(r, 'rerun').ok, true);
     assert.deepStrictEqual(ran, ['npm run compile', 'npm test']);
+  });
+});
+
+suite('a bead that fails its acceptance criteria is its own kind of failure (bw-derz AC1)', () => {
+  const UNMET = JSON.stringify([GOOD_EVIDENCE[0], { criterion: 2, met: false, evidence: 'no recorded result yet' }]);
+
+  test('the classifier: merge outranks acceptance, acceptance outranks every other check', () => {
+    const named = (...names: CheckResult['name'][]) => names.map((name) => ({ name }));
+    assert.strictEqual(waitingReasonOfFailedChecks(named('acceptance')), 'criteria-unmet');
+    assert.strictEqual(waitingReasonOfFailedChecks(named('rerun', 'acceptance')), 'criteria-unmet');
+    assert.strictEqual(waitingReasonOfFailedChecks(named('acceptance', 'merge')), 'conflict');
+    assert.strictEqual(waitingReasonOfFailedChecks(named('rerun')), 'checks-failed');
+    assert.strictEqual(waitingReasonOfFailedChecks(named('test-integrity')), 'checks-failed');
+    assert.strictEqual(waitingReasonOfFailedChecks(named('handoff')), 'checks-failed');
+  });
+
+  test('checkBead: an unmet criterion is criteria-unmet; a failing command alone stays checks-failed', async () => {
+    const r = await checkBead(bead({ ac_evidence: UNMET }), fakeWorkspace(), CMDS);
+    assert.strictEqual(r.passed, false);
+    assert.strictEqual(r.waitingReason, 'criteria-unmet');
+    const failing = await checkBead(bead(), fakeWorkspace({ runs: { 'npm test': { exitCode: 1, output: '1 failing' } } }), CMDS);
+    assert.strictEqual(failing.waitingReason, 'checks-failed');
+  });
+
+  test("verifyBead records waiting_reason criteria-unmet, and the decision names the unmet criterion with the agent's evidence", async () => {
+    const issue = bead({ ac_evidence: UNMET }, { labels: ['dispatch-verifying'] });
+    await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace(), CMDS);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.waiting_reason, 'criteria-unmet');
+    const d = decisionOf(issue, issue.metadata ?? {});
+    assert.ok(d);
+    assert.match(d.ask, /acceptance criteria/);
+    assert.match(d.detail, /Criterion 2: Results recorded and read back/);
+    assert.match(d.detail, /Not met: no recorded result yet/);
   });
 });

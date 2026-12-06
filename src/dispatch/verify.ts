@@ -551,7 +551,11 @@ export function decisionOf(issue: Issue, meta: Record<string, unknown>): Decisio
     const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
     const retryUnused = Number.isFinite(spent) && spent <= 0;
     return {
-      ask: `Verification of ${issue.id} failed. How should it proceed?`,
+      // bw-derz: unmet criteria are the work's own failure, so the ask says so; `detail` already lists them with the agent's evidence.
+      ask:
+        reason === 'criteria-unmet'
+          ? `${issue.id} came back without meeting its acceptance criteria. How should it proceed?`
+          : `Verification of ${issue.id} failed. How should it proceed?`,
       options: VERIFY_FAILURE_OPTIONS,
       recommendation: retryUnused
         ? { option: FIX_IT, why: 'Nothing has retried this failure yet; the session may well fix it.' }
@@ -999,14 +1003,26 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
         : {
             passed: false,
             label: LABEL_WAITING,
-            // A branch that does not merge onto the ref is a conflict, not a failed test (bw-eptd.3).
-            waitingReason: failed.some((c) => c.name === 'merge') ? 'conflict' : 'checks-failed',
+            waitingReason: waitingReasonOfFailedChecks(failed),
             reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '),
             checks,
             ...(logPath ? { logPath } : {}),
           };
   }
   return result;
+}
+
+/**
+ * Why a failed set of checks makes the bead wait (bw-eptd.3, bw-derz): a branch that does not merge onto the ref is a
+ * `conflict`; otherwise a failed `acceptance` check -- a criterion unmet, or without usable evidence -- is
+ * `criteria-unmet`, the work's own failure; anything else (tests, integrity, handoff, start) is `checks-failed`.
+ * One classifier for `checkBead` and the Merge override's re-derivation (`withOverride`), so they cannot disagree.
+ */
+export function waitingReasonOfFailedChecks(failed: readonly Pick<CheckResult, 'name'>[]): WaitingReason {
+  if (failed.some((c) => c.name === 'merge')) {
+    return 'conflict';
+  }
+  return failed.some((c) => c.name === 'acceptance') ? 'criteria-unmet' : 'checks-failed';
 }
 
 /** A failed result whose only failed check is the merge of the ref (bw-xncg.4): a conflict for the session, not a failure. */

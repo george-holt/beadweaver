@@ -24,6 +24,8 @@ const CASES = [
   { id: 'bw-b', reason: 'blocked', word: 'Waiting on the user · Blocked on a decision', icon: 'debug-pause' },
   { id: 'bw-c', reason: 'checks-failed', word: 'Waiting on the user · Checks failed', icon: 'error' },
   { id: 'bw-m', reason: 'conflict', word: 'Waiting on the user · Merge conflict', icon: 'git-compare' },
+  // bw-derz AC3: a handoff that failed its acceptance criteria has its own word and icon on every surface.
+  { id: 'bw-u', reason: 'criteria-unmet', word: 'Waiting on the user · Acceptance criteria not met', icon: 'checklist' },
 ] as const;
 
 suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
@@ -85,6 +87,18 @@ suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
       assert.strictEqual(view.beads.find((b) => b.id === c.id)?.stateLabel, c.word, c.id);
       assert.strictEqual(view.selected?.stateLabel, c.word, c.id);
     }
+  });
+
+  test('bw-derz AC3: criteria-unmet is its own Needs You group, apart from the failed group, ordered with the answer-first kinds', () => {
+    const both = model([waiting('bw-u', 'criteria-unmet'), waiting('bw-c', 'checks-failed')]);
+    assert.deepStrictEqual(both.needsYou.map((e) => [e.id, e.kind]), [['bw-c', 'failed'], ['bw-u', 'criteria-unmet']]);
+    const groups = needsYouNodes(both).filter((n) => n.kind === 'group');
+    assert.deepStrictEqual(groups.map((g) => g.kind === 'group' && g.needsYouKind), ['failed', 'criteria-unmet']);
+    const unmet = groups.find((g) => g.kind === 'group' && g.needsYouKind === 'criteria-unmet');
+    assert.ok(unmet?.kind === 'group');
+    assert.match(unmet.label, /Acceptance criteria not met/);
+    assert.strictEqual(unmet.icon, 'checklist');
+    assert.match(unmet.children[0].contextValue, /^needsyou\.criteria-unmet/);
   });
 
   test('a bead still carrying a legacy label reads the same way until the reconciler migrates it', () => {

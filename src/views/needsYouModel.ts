@@ -34,6 +34,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'no-commit',
   'failed',
   'blocked',
+  'criteria-unmet',
   'needs-input',
   'awaiting-merge',
   'review',
@@ -63,6 +64,8 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   // (a `failed` row may be a failed check or a conflict). bw-eptd.7: every reason offers the same five verbs.
   failed: { label: 'Waiting on the user · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
   blocked: { label: 'Waiting on the user · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: 'charts.yellow' },
+  // bw-derz: the handoff came back and failed its acceptance criteria; the decision form shows the unmet ones with the agent's evidence.
+  'criteria-unmet': { label: 'Waiting on the user · Acceptance criteria not met', hint: "The session handed off but did not meet its acceptance criteria: View Decision shows the unmet criteria and the agent's evidence, Show Session to send it back", icon: 'checklist', color: 'charts.yellow' },
   'needs-input': { label: 'Waiting on the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Waiting on the user · Ready to merge', hint: 'Verified, waiting for the user to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
   // bw-uvke.20: landed on main, kept open for its [after-merge] steps. "Review" here is this state; it is not the [review] criterion tag.
@@ -78,7 +81,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work, or that cost money while nobody looks (bw-jbnb.8). */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting', 'session-stopped'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'criteria-unmet', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting', 'session-stopped'];
 
 /**
  * The Active Beads pane's Waiting on you sub-groups (bw-nzzt.1; Ready to merge joined them, bw-eptd.7): by what the
@@ -90,6 +93,7 @@ export type NeedsYouFirstMove = 'answer' | 'merge' | 'checkOnIt' | 'tidyUp';
 export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | undefined> = {
   'needs-input': 'answer',
   blocked: 'answer',
+  'criteria-unmet': 'answer',
   'session-waiting': 'answer',
   'session-stopped': 'answer',
   stalled: 'checkOnIt',
@@ -231,7 +235,7 @@ const NEVER_CLAIMED_HINT = NO_SESSION_FAILED_HINT;
 
 /** `failed` and `blocked` are the same underlying `dispatch-failed` state (bw-fdpq): a `blocked` bead carries the
  * same `why`/session log/verify log, and the same no-session hint, as a `failed` one. */
-const FAILED_LIKE_KINDS: readonly NeedsYouKind[] = ['failed', 'blocked'];
+const FAILED_LIKE_KINDS: readonly NeedsYouKind[] = ['failed', 'blocked', 'criteria-unmet'];
 
 /** `PRESENTATION`'s icon/colour, overridden the same way `dispatchTreeModel.ts`'s `pendingOverride` overrides a
  * lifecycle row (AC2/AC6): Retry on a Failed row marks it pending the instant it fires, so its word and icon

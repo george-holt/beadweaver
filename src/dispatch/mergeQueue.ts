@@ -44,7 +44,7 @@ import type { QueueRerun } from '../settings/projectSettings';
 import { humanAfterDecisionOf } from '../gates/mergeDecision';
 import type { AdmissionPort } from './admission';
 import type { RemovalJudge } from './removalJudge';
-import { afterMergeCriteriaOf, checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
+import { afterMergeCriteriaOf, checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace, waitingReasonOfFailedChecks } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
 /** What a bead landed under `queueRerun: never` is recorded as (bw-unfy.2): no command ran on it, the interval checks cover it. */
@@ -70,7 +70,7 @@ export function withOverride(result: VerifyResult, overridden: readonly string[]
   const kept = { checks, ...(result.logPath ? { logPath: result.logPath } : {}) };
   return failed.length === 0
     ? { ...kept, passed: true, label: LABEL_NEEDS_MERGE }
-    : { ...kept, passed: false, label: LABEL_WAITING, waitingReason: failed.some((c) => c.name === 'merge') ? 'conflict' : 'checks-failed', reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | ') };
+    : { ...kept, passed: false, label: LABEL_WAITING, waitingReason: waitingReasonOfFailedChecks(failed), reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | ') };
 }
 
 /** `list` is optional: only the push-pending settling (bw-mjzh.2) reads it, and a queue without it simply never settles. */

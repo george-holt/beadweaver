@@ -345,7 +345,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'no-commit', 'over-spend', 'runner-offline', 'session-dead', 'session-lost', 'session-stopped', 'session-waiting']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'criteria-unmet', 'ended-no-handoff', 'failed', 'needs-input', 'no-commit', 'over-spend', 'runner-offline', 'session-dead', 'session-lost', 'session-stopped', 'session-waiting']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 
@@ -627,6 +627,8 @@ suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as
       assert.ok(entries.some((e) => holds(e.when, `needsyou.failed${facts}`)), `${cmd} is not offered on a failed Needs you row`);
       for (const e of entries) {
         assert.strictEqual(holds(e.when, `needsyou.blocked${facts}`), holds(e.when, `needsyou.failed${facts}`), `${cmd}: ${e.when}`);
+        // bw-derz: a criteria-unmet bead is a failed one too, so it gets the same verbs.
+        assert.strictEqual(holds(e.when, `needsyou.criteria-unmet${facts}`), holds(e.when, `needsyou.failed${facts}`), `${cmd}: ${e.when}`);
       }
     }
   });

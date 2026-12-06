@@ -58,7 +58,12 @@ export const LABEL_VERIFYING = 'dispatch-verifying';
 export const LABEL_WAITING = 'dispatch-waiting';
 /** metadata key holding why a `dispatch-waiting` bead waits (bw-eptd.3): one of `WAITING_REASONS`. Written before the label. */
 export const META_WAITING_REASON = 'waiting_reason';
-export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'conflict', 'permission', 'ai-review'] as const;
+/**
+ * `criteria-unmet` (bw-derz): the handoff came back and the `acceptance` check failed -- a criterion is unmet or has no
+ * usable evidence -- so the failure is the work's, not a test's, a merge's or a session's. It is a failure wait (the
+ * session can be sent back, Retry), and the decision form shows the unmet criteria and the agent's evidence.
+ */
+export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'criteria-unmet', 'conflict', 'permission', 'ai-review'] as const;
 export type WaitingReason = (typeof WAITING_REASONS)[number];
 /** Read only, for beads labelled before bw-eptd.3: the model shows them as `dispatch-waiting` and the reconciler migrates them. Never written. */
 export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';

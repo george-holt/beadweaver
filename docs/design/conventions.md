@@ -41,7 +41,7 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 Every view that groups beads — Needs the user, the Dispatch panel's Now tab, the Active Beads tree, the Graph — shows a
 slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../../src/dispatch/model/dispatch.ts)):
 **Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on the user** with a reason (`question`, `blocked`,
-`checks-failed`, `conflict`, `permission`, or `ready-to-merge` for a `dispatch-needs-merge` bead;
+`checks-failed`, `criteria-unmet`, `conflict`, `permission`, or `ready-to-merge` for a `dispatch-needs-merge` bead;
 `waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-the-user reason offers the same five verbs from the one
 `VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current
@@ -518,6 +518,10 @@ written by the dispatcher, never by the session: `failure_reason` — why the be
 session, and removed by a passing verify, bw-xncg.3); `waiting_reason` — why it waits on the user at all (bw-eptd.3,
 [Lifecycle](#lifecycle)), present only while the bead is `dispatch-waiting`: verify and a retry remove it, after the
 label, whenever they move the bead to any other label (bw-xncg.3); the reasons are `question`, `blocked`, `checks-failed`,
+`criteria-unmet` (bw-derz: the handoff came back and verify's `acceptance` check failed, a criterion unmet or without usable
+evidence, so the failure is the work's own, not a test's, a merge's or a session's; `waitingReasonOfFailedChecks` in
+`verify.ts` ranks `conflict` over `criteria-unmet` over `checks-failed` when several checks fail, and the Merge override
+is not offered for it, since only `checks-failed` has failed checks to override),
 `conflict`, `permission` and `ai-review` (the Merge gate's AI review found a finding at its `holdAt`, bw-uvke.10, with the
 review itself in `ai_review {findings, cost, at}`, [gates](gates.md)); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
 branch reached `main` without having been `dispatch-needs-merge` (ignored for display while the bead is

@@ -780,6 +780,7 @@ export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: str
   question: { word: 'Question', icon: 'question' },
   blocked: { word: 'Blocked on a decision', icon: 'debug-pause' },
   'checks-failed': { word: 'Checks failed', icon: 'error' },
+  'criteria-unmet': { word: 'Acceptance criteria not met', icon: 'checklist' },
   conflict: { word: 'Merge conflict', icon: 'git-compare' },
   permission: { word: 'Permission', icon: 'shield' },
   'ai-review': { word: 'AI review found a problem', icon: 'comment-discussion' },
@@ -1130,7 +1131,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'review' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'criteria-unmet' | 'needs-input' | 'awaiting-merge' | 'review' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
 
 export interface NeedsYouEntry {
   id: string;
@@ -1205,6 +1206,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'no-commit',
   'failed',
   'blocked',
+  'criteria-unmet',
   'needs-input',
   'awaiting-merge',
   'review',
@@ -1944,7 +1946,8 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: 'ended-no-handoff' });
     } else if (i.state === 'failed') {
       // Well-formed `outcome: blocked` is a human decision point, not a crash: its own kind (bw-fdpq), same `dispatch-failed` label.
-      out.push({ id: i.id, kind: i.blocked ? 'blocked' : 'failed' });
+      // A handoff that failed its acceptance criteria is its own kind too (bw-derz), not a verify, merge or session failure.
+      out.push({ id: i.id, kind: i.blocked ? 'blocked' : i.waitingReason === 'criteria-unmet' ? 'criteria-unmet' : 'failed' });
     } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'review' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.sessionWaiting) {

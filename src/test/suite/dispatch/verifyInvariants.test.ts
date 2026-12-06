@@ -101,7 +101,9 @@ suite('verifyBead verdict (bw-jztx.9)', () => {
               for (const c of r.checks.filter((x) => !x.ok)) {
                 assert.ok(r.reason!.includes(`${c.name}:`), `every failed check is in the reason: ${ctx}`);
               }
-              assert.strictEqual(r.waitingReason, r.checks.some((c) => !c.ok && c.name === 'merge') ? 'conflict' : 'checks-failed', ctx);
+              const failedNames = r.checks.filter((c) => !c.ok).map((c) => c.name);
+              // bw-derz: a merge failure is a conflict, else a failed acceptance check is criteria-unmet, else checks-failed.
+              assert.strictEqual(r.waitingReason, failedNames.includes('merge') ? 'conflict' : failedNames.includes('acceptance') ? 'criteria-unmet' : 'checks-failed', ctx);
               assert.strictEqual(onlyConflicts(r), r.checks.filter((c) => !c.ok).every((c) => c.name === 'merge'), ctx);
             } else {
               assert.strictEqual(onlyConflicts(r), false, ctx);

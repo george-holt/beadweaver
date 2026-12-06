@@ -1291,7 +1291,8 @@ suite('MergeQueue (in-memory repo)', () => {
 
       assert.strictEqual(out[0].kind, 'stuck');
       assert.deepStrictEqual(calls, []);
-      assert.strictEqual((backend.all.get('bw-t2') as Issue).metadata?.[META_WAITING_REASON], 'checks-failed');
+      // bw-derz: a failed acceptance check is the work's own kind of failure, not a generic failed check.
+      assert.strictEqual((backend.all.get('bw-t2') as Issue).metadata?.[META_WAITING_REASON], 'criteria-unmet');
     });
   });
 
@@ -1596,7 +1597,7 @@ suite('MergeQueue (in-memory repo)', () => {
           checks: [ok('handoff'), bad('acceptance', 'criterion 2 has no ac_evidence'), ok('merge'), ok('test-integrity'), skipped],
           passed: false,
           label: 'dispatch-waiting',
-          waitingReason: 'checks-failed',
+          waitingReason: 'criteria-unmet',
           reason: 'acceptance: criterion 2 has no ac_evidence',
         });
         // a failed rebase: nothing was rerun or skipped, and the bead waits on a conflict

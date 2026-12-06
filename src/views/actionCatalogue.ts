@@ -78,9 +78,9 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'denyAsk', command: 'beadweaver.denyAsk', withId: true, surfaces: ['sidebar', 'panel'], states: ['asking'] },
   { kind: 'resolveLabelConflict', command: 'beadweaver.resolveLabelConflict', withId: true, surfaces: ['sidebar', 'panel'], states: ['label-conflict'] },
   { kind: 'confirmMergedUnverified', command: 'beadweaver.confirmMergedUnverifiedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['merged-unverified'] },
-  { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
-  { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
-  { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked', 'awaiting-merge'] },
+  { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked', 'criteria-unmet'] },
+  { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked', 'criteria-unmet'] },
+  { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked', 'criteria-unmet', 'awaiting-merge'] },
   // bw-jbnb.8: Dismiss on an Over spend limit / No commit Needs You row.
   { kind: 'dismissRunaway', command: 'beadweaver.dismissRunawayBead', withId: true, surfaces: ['sidebar'], states: ['over-spend', 'no-commit'] },
   // bw-uvke.12: Approve launch on a Needs You row for a bead the Launch gate holds until a human approves it.

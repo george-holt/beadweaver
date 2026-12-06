@@ -141,9 +141,12 @@ the same bead the same way.
 `permission`; conventions.md#lifecycle). Every surface says **Waiting on you** and names the reason with
 a word and a codicon from one table, `WAITING_REASON_PRESENTATION` (`model/dispatch.ts`): Question
 (`question`), Blocked on a decision (`debug-pause`, never the bare "Blocked" the blocked-on-beads state
-uses), Checks failed (`error`), Merge conflict (`git-compare`), Permission (`shield`). `stateWordOf`/
+uses), Checks failed (`error`), Acceptance criteria not met (`checklist`, bw-derz), Merge conflict (`git-compare`), Permission (`shield`). `stateWordOf`/
 `stateIconOf` give the tree rows and the inspector "Waiting on you · <reason>" and the reason's icon;
-`cardLook` gives the Graph card the same; Needs You's three groups (`needs-input`, `blocked`, `failed`)
+`cardLook` gives the Graph card the same; Needs You's groups (`needs-input`, `blocked`, `failed`, and since
+bw-derz `criteria-unmet`: the handoff came back failing its acceptance criteria, grouped as an *Answer* move with
+the `checklist` icon, and its decision form opens with the unmet criteria and the agent's evidence, the failure
+verbs of `failed` unchanged)
 are labelled "Waiting on you · …" and each row names its own reason. The model keeps `needs-input` and
 `failed` as the two *verb families* of the one state (`waitingFamilyOf`: Answer for a question or a
 permission; Retry, the logs and Confirm Already Merged… for a failure), so the verb tables and
