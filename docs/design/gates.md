@@ -40,6 +40,33 @@ The words the rest of the epic uses. Each is a definition, not yet a feature.
   layers are VS Code user and workspace settings plus the per-project file outside the repo
   (`src/settings/projectSettings.ts:21-69`); no gate setting exists in any of them.
 
+### Names the user sees (bw-htgz)
+
+The Gates diagram ("Inside the gates: what is checked, and when") names each gate and check. Use these
+names in every screen, notification, question and report to the user, and in docs written for the user.
+The internal names on the right stay in code, settings keys and the event log. Do not show them to the user.
+
+| Name the user sees | What it is | Checkpoint | Internal name |
+|---|---|---|---|
+| **Plan gate** | The user approves the bead before work starts. | C1 | `bd-create-guard` (id, criteria) |
+| **Launch gate** | Beadweaver makes the bead branch and starts the session. | C2 | sling, eligibility, capacity gate |
+| **Session** | The agent does the work and decides which checks to run before handing off. | C3, C4 | session, handoff |
+| **Merge gate** | One gate holding a chain of checks. The examples below are one setup. | C4 to C7 | — |
+| ↳ **Build and tests** | Beadweaver runs the merge checks on the bead merged onto the target. | C4, C5 | verify (`src/dispatch/verify.ts`), the rerun step, `gateCommands` |
+| ↳ **AI review** | A different agent reviews the work. | C5 | `src/dispatch/aiReview.ts` |
+| ↳ **Approval** | The user decides. Optional. | C6 | Ready to merge, the human-before mode |
+| ↳ **Re-check** | Beadweaver checks again on the latest target, then merges. | C7 | the merge queue's re-verify (`src/dispatch/mergeQueue.ts`), `queueRerun` |
+| **Approval** (after merge) | The user reviews work that already landed. Optional. | C8 | the human-after mode (bw-uvke.9) |
+| **Close** | The bead closes. | C9 | close guards |
+| **Scheduled checks** | Checks on the target branch, on a timer or after several changes, so one run covers several beads. | C8 | on a timer: `cooldown`/`cron`/`condition` validations, `intervalCommands` (`src/dispatch/intervalChecks.ts`); after several changes: `pass` validations, the "full pass" (`src/dispatch/fullPass.ts`) |
+
+A failing Scheduled check files a red-main bead. Under `onPostMergeFailure: revert`, the revert landing
+re-opens the bead that caused it (`applyRevertReturn`, `src/dispatch/reconcile.ts`). Under `fixForward`, the
+red-main bead becomes the fix bead instead.
+
+Words to keep away from the user: "full pass", "interval checks", "shadow runs", "re-verify", "rerun" and
+"post-merge gate". Each one names something in the table above.
+
 ## Today
 
 ### The lifecycle, with its checkpoints
