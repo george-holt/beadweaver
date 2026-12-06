@@ -27,7 +27,11 @@ copy them first (bw-vbsy.16's backup covers this):
 2. **Uninstall bd's git hooks for this repo**: `bd hooks uninstall`. Then `bd hooks list` shows all five as not installed.
 3. **Remove the store's sync to the code remote**: the Dolt remote that points at the git remote, if one is set
    (`bd dolt remote list`, then `bd dolt remote remove <name>`). Each of these `bd` commands asks the store guard for the
-   user's explicit yes first.
+   user's explicit yes first. Removing the remote also comments out `sync.remote` in `.beads/config.yaml` (probed on bd
+   1.3.1, bw-txvm); if `bd config get sync.remote` still prints a url, `bd config unset sync.remote`. With no Dolt remote
+   and the key gone, `bd dolt push` (the Stop hook's push) pushes nothing, even when the checkout's git `origin` is the public repo: it
+   prints "No remote is configured — skipping", or, where bd can derive a remote from git `origin`, exits 1 with "bd will
+   not adopt one without consent" (the hook records that as a failed push; never answer it with `--yes`). The test is `scripts/public-cut-rehearsal.test.js`.
 
 ## Why bd's hooks are uninstalled (confirmed on bd 1.3.1)
 

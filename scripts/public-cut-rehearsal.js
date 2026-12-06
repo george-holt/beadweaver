@@ -8,13 +8,16 @@
  *        --report <dir> --work <new, empty, SHORT dir> [--store <dir holding .beads>] [--decisions <file>] [--verify "<cmd>" ...]
  *
  * In order, each step a function of the one before:
+ *   0 runbook   docs/runbooks/public-cut.md has a numbered step for removing the store's sync to the code remote, for
+ *               pointing the store backup at the private archive repo, and for the no-refs/dolt/data after-check (bw-txvm)
  *   1 rewrite   fresh clone of --source, filtered (public-history.js)                  -> <work>/public
  *   2 scan      every commit scanned (history-scan.js); a finding with no decision fails
  *   3 push      main to --scratch, which must hold no branch yet; never forced
  *   4 clone     clone --scratch back (--no-local), same head as the rewritten history, same commit count; measured
- *   5 remap     copy of --store's .beads, merged_commit remapped there (rewrite-merged-commits.js --apply); a bead the
+ *   5 after     --scratch holds no refs/dolt/* and no __dolt_remote_info__ branch: the bead store was not published (bw-txvm)
+ *   6 remap     copy of --store's .beads, merged_commit remapped there (rewrite-merged-commits.js --apply); a bead the
  *               table cannot map fails the step. The live store is never opened for writing.
- *   6 verify    each --verify command (default: npm ci, npm run compile, npm test) run in the clone
+ *   7 verify    each --verify command (default: npm ci, npm run compile, npm test) run in the clone
  * It writes report.json and report.md to --report and exits 0 only when every step passed, zero findings are
  * undecided and no bead is left unmapped. The report holds counts, sizes and ids, never a private string.
  *
@@ -31,6 +34,8 @@ const { parseCommitMap, rewriteMergedCommits } = require('./rewrite-merged-commi
 const { runBd } = require('../kit/hooks/lib/bd-common');
 
 const DEFAULT_VERIFY = ['npm ci', 'npm run compile', 'npm test'];
+const RUNBOOK = path.join(__dirname, '..', 'docs', 'runbooks', 'public-cut.md');
+const STEP_COUNT = 8;
 
 function run(cwd, cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024, ...opts });
@@ -102,11 +107,53 @@ function stopServer(copy, liveBeads) {
   }
 }
 
+/**
+ * The refs of `url` that a pushed bead store leaves: `bd dolt push` writes `refs/dolt/data` (and, with a git remote,
+ * `refs/heads/__dolt_remote_info__`). A public repo holding either has published the bead store, which cannot be taken back.
+ */
+function storeRefsOn(url) {
+  return git(process.cwd(), 'ls-remote', url)
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/)[1])
+    .filter((ref) => ref && (/^refs\/dolt\//.test(ref) || /__dolt_remote_info__/.test(ref)));
+}
+
+/** The after-check of the cut (bw-txvm): throws when the repo at `url` holds any bead-store ref. */
+function assertNoStoreRefs(url) {
+  const refs = storeRefsOn(url);
+  if (refs.length) throw new Error(`${url} holds the bead store (${refs.join(', ')}); the repo must not be made public`);
+  return { storeRefs: 0 };
+}
+
+/**
+ * The runbook is part of the rehearsal (bw-txvm): each thing the cut must do to the bead store has to be a numbered
+ * step of the table, and a missing one fails the rehearsal rather than waiting for the real cut to find out.
+ * Returns the step number each requirement was found in.
+ */
+const RUNBOOK_REQUIREMENTS = [
+  ['store-sync-removed', /remove the store's Dolt remote.*sync\.remote/i],
+  ['store-backup-at-archive', /off-machine backup.*private archive repo/i],
+  ['no-store-refs-on-public', /holds no `?refs\/dolt\/data/],
+];
+function checkRunbook(text) {
+  const rows = text.split('\n').filter((l) => /^\| \d+ \|/.test(l));
+  const found = {};
+  const missing = [];
+  for (const [need, re] of RUNBOOK_REQUIREMENTS) {
+    const row = rows.find((r) => re.test(r));
+    if (row) found[need] = Number(/^\| (\d+) \|/.exec(row)[1]);
+    else missing.push(need);
+  }
+  if (missing.length) throw new Error(`docs/runbooks/public-cut.md has no step for: ${missing.join(', ')}`);
+  return found;
+}
+
 /** The steps, each `(ctx) => facts`; a throw fails the step and stops the run. */
 function steps(opt, ctx) {
   const priv = JSON.parse(fs.readFileSync(opt.private, 'utf8'));
   const decisions = opt.decisions ? JSON.parse(fs.readFileSync(opt.decisions, 'utf8')).decisions || [] : [];
   return [
+    ['runbook', () => ({ runbookSteps: checkRunbook(fs.readFileSync(opt.runbook || RUNBOOK, 'utf8')) })],
     ['rewrite', () => {
       const r = buildPublicHistory({ source: opt.source, out: path.join(ctx.work, 'public'), priv, report: path.join(ctx.work, 'history-report') });
       ctx.public = r.outDir;
@@ -140,6 +187,7 @@ function steps(opt, ctx) {
       ctx.size = size;
       return { head, commits, ...size };
     }],
+    ['after-checks', () => assertNoStoreRefs(opt.scratch)],
     ['remap', () => {
       if (!opt.store) return { skipped: 'no --store given: merged_commit not rehearsed' };
       const src = path.join(path.resolve(opt.store), '.beads');
@@ -194,7 +242,7 @@ function rehearse(opt) {
       break;
     }
   }
-  const clean = report.steps.length === 6 && report.steps.every((s) => s.ok);
+  const clean = report.steps.length === STEP_COUNT && report.steps.every((s) => s.ok);
   report.cloneSize = ctx.size;
   report.undecidedFindings = ctx.undecided ?? null;
   report.remappedBeads = ctx.remapped ?? null;
@@ -251,4 +299,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { rehearse, markdown, measure, sameLocation, isolateStoreCopy, assertOwnPort, stopServer, DEFAULT_VERIFY };
+module.exports = { rehearse, markdown, measure, sameLocation, isolateStoreCopy, assertOwnPort, stopServer, checkRunbook, assertNoStoreRefs, storeRefsOn, RUNBOOK, DEFAULT_VERIFY };
