@@ -49,9 +49,9 @@ as to dispatched ones (Gas Town's rule).
   reachable from `main` (`git merge-base --is-ancestor <branch> main`). The merge queue's one
   exception: it deletes origin's `bead/<id>` when that tip is the local tip it squashed, an ancestor
   of it, or a past tip of the local branch (same decision)
-- changing the GitHub repo's visibility, or publishing the extension anywhere (VS Code
-  Marketplace, Open VSX, a GitHub release), unless the user explicitly asks in the current
-  conversation — the repo stays private
+- changing the GitHub repo's visibility (it is public; only the user changes that), or publishing
+  the extension anywhere (VS Code Marketplace, Open VSX, a GitHub release), unless the user
+  explicitly asks in the current conversation
 - any git write action the user's current message has withheld ("don't push yet," "hold off") —
   a live instruction in this conversation always overrides this default, for this session only
 

@@ -605,14 +605,34 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** `src/gates/closeGate.ts`, `src/dispatch/permissions.ts`, `scripts/dispatch/merge-gate.js`, `kit/hooks/bd-close-guard.js`, `kit/hooks/lib/close-decision.js`, `docs/design/conventions.md` (permissions), `docs/design/gates.md` (C3).
 **Revisit if.** A dispatched session's ask is shown to be answered by auto mode instead of reaching the user (the bw-kmdx `[review]` check; then fall back to the typed `confirm` the kit uses for epics, bw-gcch), or an agent `bd close` is found running unprompted in a dispatched session. Measured 2026-11-30 (`node scripts/clean-install/interactive.js --probes bd-close-dispatched`, real interactive `claude` 2.1.332, auto and manual): the prompt reached the terminal and a decline left the bead open. A headless `claude -p` probe cannot tell an ask from a deny, so it cannot check this.
 
-## Repo stays private; nothing is published without an explicit ask (2026-10-01, bw-c5g)
+## The repo is public; only the user changes its visibility, and nothing is published without an explicit ask (2026-10-01, bw-c5g; amended 2026-12-06, bw-vbsy.12, epic bw-vbsy)
 
-**Rule.** The GitHub repo stays private and the extension is not published (VS Code Marketplace, Open VSX, or anywhere else) until the user explicitly asks in the current conversation. Building a `.vsix` locally for testing is fine; the intended license for an eventual release remains MIT.
-**Why.** The user chose "public, MIT" and reversed it the same day. Changing repo visibility or publishing is a trust-base, class-3 change ([docs/verification.md](verification.md)) that an agent cannot infer consent for from a prior conversation or from "this looks finished."
-**Rejected.** Treating the first-chosen "public" answer as standing: overridden same-day by the same user, so it cannot be read as current intent.
+**Rule.** The GitHub repo is public from the cut (bw-vbsy.14). Changing its visibility stays the user's act alone and an agent never does it. The extension is not published (VS Code Marketplace, Open VSX, or anywhere else) until the user explicitly asks in the current conversation. Building a `.vsix` locally for testing is fine; the license for a release is MIT.
+*Superseded 2026-12-06 (bw-vbsy): "The GitHub repo stays private." The publishing half is amended by the Marketplace epic, not here.*
+**Why.** The user chose "public, MIT" and reversed it the same day (2026-10-01), keeping the repo private; epic bw-vbsy then made it public on purpose. A public repo is not consent to publish, and changing visibility or publishing is a trust-base, class-3 change ([docs/verification.md](verification.md)) that an agent cannot infer consent for from a prior conversation or from "this looks finished."
+**Rejected.** Treating the first-chosen "public" answer as standing: overridden same-day by the same user, so it cannot be read as current intent. Reading "the repo is public" as leave to publish the extension: the repo and the extension are separate acts.
 **Kind.** one-way door
 **Applies to.** Repo visibility settings, the publishing pipeline (`bw-0mc`, deferred), any release/marketplace step.
 **Revisit if.** The user explicitly asks to publish or to change visibility, in the conversation where it happens.
+
+## A bead store belongs to one person (2026-12-06, bw-vbsy.12, epic bw-vbsy)
+
+**Rule.** A bead store belongs to one person: Beadweaver never pulls into a store, backup is push-only, a restore replaces the whole store, and work with other people lives in a shared tracker, not in a shared store.
+**Why.** Most Beads projects in the wild are single-person (bw-hfxs), and Beadweaver should not spread multi-user stores: merging two people's Dolt histories into one store is a failure mode it would be spreading, not a feature it would be offering.
+**Rejected.** Pulling a remote store into the local one, or syncing two stores both ways: it makes a store multi-user and a pull can overwrite beads the person has not backed up.
+**Kind.** outside constraint
+**Applies to.** Backup and restore of the bead store, anything that would pull into it, the shared-tracker path for work with other people.
+**Revisit if.** Beads gains a supported multi-user store, or the user asks for Beadweaver to support one.
+*The policy and correctness wording of backup belongs to the entry bw-mprz owes (epic bw-azps), not here.*
+
+## Nothing Beadweaver relies on is read from a checked-out tracked file (2026-12-06, bw-vbsy.12, epic bw-vbsy)
+
+**Rule.** Beadweaver reads what it relies on from what has landed (the integration ref) or from what is kept on the machine outside git, never from a tracked file in a checkout.
+**Why.** A checkout is whatever branch or worktree happens to be open, and in a public repo anyone's change to a tracked file would become something Beadweaver acts on; a value read from the checkout silently varies with where it runs.
+**Rejected.** Reading configuration or rules from the working copy for convenience: it varies per branch and per worktree, so the same check gives different answers in different places.
+**Kind.** contract
+**Applies to.** Every place Beadweaver reads a rule, list or setting it depends on.
+**Revisit if.** A tracked file is shown to be the only place a needed value can live.
 
 ## Kit self-protection: guards run from the main checkout; edits need a human-typed confirmation (2026-10-08/11, bw-rcxh.3 + bw-tsvv, refined bw-rcxh.9)
 
@@ -784,7 +804,7 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 
 *The audience sentence is superseded (bw-udnu): PMs first, engineers second, Beads users broadly a lower-priority audience that design must not foreclose; see "The method is the product". The four jobs and the MVP history stand as history.*
 
-**Rule.** Audience is Beads users broadly (not just the author or one team) — so onboarding, errors and docs must work for strangers. All four jobs (bd UI, agent supervision, planning views, code↔issue linking) are in scope long-term; the MVP is job 1 (a human-friendly `bd` UI), chosen over leading with agent supervision because it's the foundation the other jobs build on. Distribution target is VS Code Marketplace and Open VSX, MIT, but publishing is on hold (see "Repo stays private" above).
+**Rule.** Audience is Beads users broadly (not just the author or one team) — so onboarding, errors and docs must work for strangers. All four jobs (bd UI, agent supervision, planning views, code↔issue linking) are in scope long-term; the MVP is job 1 (a human-friendly `bd` UI), chosen over leading with agent supervision because it's the foundation the other jobs build on. Distribution target is VS Code Marketplace and Open VSX, MIT, but publishing is on hold (see "The repo is public; only the user changes its visibility" above).
 **Why.** Recorded here because it existed only in conversation and Beads memories before this bead; without it, "why MVP is job 1 and not job 2" has no durable answer.
 **Rejected.** "Just me" and "my team/company" as audience (narrower, less onboarding burden but a different roadmap); leading the MVP with job 2 (agent supervision) — more differentiated but has nothing to supervise without job 1's data model.
 **Kind.** outside constraint
