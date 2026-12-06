@@ -1,5 +1,8 @@
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
+import { mainCheckoutOf } from '../dispatch/demoMedia';
 import { validPriceMultiplier } from '../dispatch/apiBudget';
 import { peerBaselineOf, readOutlierPrefs } from '../dispatch/estimate';
 import { logWebviewMessage } from './verbLog';
@@ -21,6 +24,15 @@ import { isHeld } from '../dispatch/conventions';
 import { stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
+
+/** Whether a repo-relative media path is still on this machine: under the main checkout, where demo media is kept (bw-vbsy.1/.2). Absent a workspace, nothing is claimed gone. */
+function mediaExistsIn(root: string | undefined): ((rel: string) => boolean) | undefined {
+  if (root === undefined) {
+    return undefined;
+  }
+  const main = mainCheckoutOf(root);
+  return (rel) => !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..') && fs.existsSync(path.join(main, rel));
+}
 
 /** What the panel needs to build its own `IssueActions` instance; `ui` is the panel's own webview-bridged confirm (bw-yzwf.11). */
 export interface BeadPanelActionsDeps {
@@ -197,6 +209,7 @@ export class BeadPanel {
           ...this.why.state(issue),
           capacityCost: await this.why.capacityCost(issue),
           readings: this.why.readings(),
+          mediaExists: mediaExistsIn(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath),
         };
         fields = fieldsOf(issue);
       } catch (err) {

@@ -20,6 +20,7 @@ import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
+import { mediaGoneHtml, mediaPathsIn } from './mediaGone';
 import { pageStateScript } from './pageState';
 import { usd } from './money';
 import type { StateOf } from './issuesListHtml';
@@ -55,6 +56,8 @@ export type BeadPanelState =
       capacityCost?: CapacityCost;
       /** The capacity reading history (bw-stxq.4): with the bead's call timelines, says whether its calls crossed into extra usage. */
       readings?: readonly CapacityReading[];
+      /** Whether a repo-relative media path is still on this machine (bw-vbsy.2); absent, no media is claimed gone. */
+      mediaExists?: (rel: string) => boolean;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
@@ -138,7 +141,7 @@ function dependentsSection(dependents: Dependent[]): string {
 }
 
 /** The handoff's free text, each other bead it mentions a pill (bw-suxd.5); the panel's own id stays plain. */
-function handoffSection(issue: Issue, resolve: MentionResolver): string {
+function handoffSection(issue: Issue, resolve: MentionResolver, mediaExists?: (rel: string) => boolean): string {
   const mentionBlock = (value: string): string => `<pre>${linkifyBeadIds(value, resolve, issue.id)}</pre>`;
   const h = readHandoff(issue);
   if (!h) {
@@ -159,7 +162,8 @@ function handoffSection(issue: Issue, resolve: MentionResolver): string {
       ? `<h3>Awaiting the user's review (Merge approves these)</h3><table>${reviewNumbers
           .map((n) => {
             const r = h.acEvidence.find((e) => e.criterion === n)?.review;
-            return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No review pointer recorded for this criterion.</span>'}</td></tr>`;
+            const gone = r && mediaExists ? mediaPathsIn(r).filter((m) => !mediaExists(m)) : [];
+            return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No review pointer recorded for this criterion.</span>'}${gone.map((m) => ` ${mediaGoneHtml(m)}`).join('')}</td></tr>`;
           })
           .join('')}</table>`
       : '',
@@ -400,6 +404,7 @@ function bead(
   peers?: PeerComparison,
   capacityCost?: CapacityCost,
   extraUsage?: ExtraUsageCost,
+  mediaExists?: (rel: string) => boolean,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   const labels = userLabels(issue.labels);
@@ -412,7 +417,7 @@ ${childrenSection(dependents)}
 ${dependentsSection(dependents)}
 ${timelineSection(comments, testRuns)}
 ${commentsSection(comments)}
-${handoffSection(issue, resolve)}
+${handoffSection(issue, resolve, mediaExists)}
 ${verifySection(issue)}
 ${aiReviewSection(issue)}
 ${billSection(issue, priceMultiplier, peers, capacityCost, extraUsage)}
@@ -441,7 +446,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines))
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines), state.mediaExists)
       : state.kind === 'create'
         ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;

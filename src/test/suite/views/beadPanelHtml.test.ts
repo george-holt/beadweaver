@@ -189,6 +189,20 @@ suite('renderBeadPanel', () => {
     assert.match(html, /#2 \[review\] The badge looks right\.[\s\S]*docs\/shot\.png: judge the badge colour/);
   });
 
+  test('a [review] pointer naming media that is no longer on this machine says "media no longer kept" beside it (bw-vbsy.2)', () => {
+    const pointer = 'judge .beads/bw-media/bw-1/shot.png and .beads/bw-media/bw-1/kept.png';
+    const issueWith = issue({
+      acceptanceCriteria: '1. [review] The badge looks right.',
+      metadata: { summary: 's', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'done', review: pointer }]) },
+    });
+    const html = renderBeadPanel({ kind: 'bead', issue: issueWith, mediaExists: (rel) => rel.endsWith('kept.png') });
+    assert.ok(html.includes(`${pointer}`), 'the pointer text is unchanged');
+    assert.strictEqual(html.match(/media no longer kept/g)?.length, 1, 'only the missing file is flagged');
+    assert.ok(html.includes('.beads/bw-media/bw-1/shot.png (media no longer kept)'));
+    assert.ok(!html.includes('<img'), 'no image element');
+    assert.ok(!renderBeadPanel({ kind: 'bead', issue: issueWith }).includes('no longer kept'), 'with no existence check wired, nothing is claimed gone');
+  });
+
   test('a [review] criterion with no review pointer says so', () => {
     const html = render(
       issue({

@@ -3,6 +3,7 @@ import { CasePoint, CaseResult, CloseoutReasoning, CriterionVerdict } from '../c
 import { FILE_LINK_SCRIPT, linkPaths } from './decisionHtml';
 import { PATH_ACTIONS_SCRIPT, PATH_ACTIONS_STYLE, pathActions } from './evidencePathHtml';
 import { esc, TOKEN_STYLE } from './html';
+import { mediaGoneHtml } from './mediaGone';
 
 /**
  * The epic close-out panel's page (bw-msxj.2, docs/design/closeout.md): the evidence bundle (bw-msxj.1) per
@@ -127,7 +128,9 @@ function followUpsTable(followUps: FollowUpRef[]): string {
 /** One cited point: its text, where to check it, and the image itself when the ref is one the panel can show. */
 function pointHtml(pt: CasePoint, p: Paths): string {
   const src = pt.ref !== undefined && IMAGE_REF.test(pt.ref) ? p.imageSrc?.(pt.ref) : undefined;
-  const ref = pt.ref ? ` <code>${esc(pt.ref)}</code>${p.actions && !src ? pathActions(pt.ref) : ''}` : '';
+  // A cited image the evidence source cannot serve, when it can say the file is not there: the media was not kept (bw-vbsy.2).
+  const gone = pt.ref !== undefined && IMAGE_REF.test(pt.ref) && !src && p.imageSrc !== undefined && p.exists !== undefined && !p.exists(pt.ref);
+  const ref = gone ? ` ${mediaGoneHtml(pt.ref ?? '')}` : pt.ref ? ` <code>${esc(pt.ref)}</code>${p.actions && !src ? pathActions(pt.ref) : ''}` : '';
   const img = src ? `<img class="evidence-img" src="${esc(src)}" alt="${esc(pt.text)}">` : '';
   return `<li>${evidenceText(pt.text, p)}${ref}${img}</li>`;
 }

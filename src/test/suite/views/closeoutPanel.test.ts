@@ -53,6 +53,30 @@ function fixtureBundle(): CloseoutBundle {
   };
 }
 
+suite('closeoutHtml: media that is no longer kept (bw-vbsy.2)', () => {
+  test('an image a report cites that is no longer on this machine shows "media no longer kept", with no <img>', () => {
+    const bundle = fixtureBundle();
+    const reasoning = fixtureReasoning();
+    const html = renderCloseoutPanel(bundle, {
+      nonce: 'n0nce',
+      cspSource: 'csp',
+      reasoning,
+      exists: () => false,
+      folderExists: () => false,
+      imageSrc: () => undefined,
+    });
+    const ac1 = cardOf(html, 1);
+    assert.ok(!html.includes('<img class="evidence-img"'), 'no broken image');
+    assert.ok(ac1.includes('docs/demos/fx-epic.1/screenshots/render.png (media no longer kept)'), `the cited image says it is gone: ${ac1}`);
+    assert.ok(ac1.includes('Render test passes &lt;i&gt;fast&lt;/i&gt;') && ac1.includes('Render is tested and shown.'), 'the rest of the evidence renders as before');
+  });
+
+  test('with no existence check wired, a cited image that cannot be served is not claimed gone', () => {
+    const html = renderCloseoutPanel(fixtureBundle(), { reasoning: fixtureReasoning(), cspSource: 'csp', imageSrc: () => undefined });
+    assert.ok(!html.includes('no longer kept'));
+  });
+});
+
 /** One card's HTML, from its start to its closing marker. */
 function cardOf(html: string, n: number): string {
   const start = html.indexOf(`<div class="ac-card" data-ac="${n}"`);

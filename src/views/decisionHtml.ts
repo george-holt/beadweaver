@@ -14,6 +14,7 @@ import { formatDuration } from './dispatchGraphModel';
 import { PATH_ACTIONS_SCRIPT, PATH_ACTIONS_STYLE, pathActions } from './evidencePathHtml';
 import { ChangedFile, FilesChanged } from '../dispatch/filesChanged';
 import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
+import { mediaGoneHtml, mediaPathsIn } from './mediaGone';
 import { usd } from './money';
 import { CHANGED_BANNER, PAGE_STATE_SCRIPT, PAGE_STATE_STYLE, PageState, pageStateBlock } from './pageState';
 
@@ -211,9 +212,6 @@ interface CriterionRow {
   media: string[];
 }
 
-/** Media paths a [review] pointer names, so the file shows rather than only a link (closeout.md "Merge-flow variant"). */
-const MEDIA_IN_TEXT = /[\w./\\-]+\.(?:png|gif|mp4|svg)\b/gi;
-
 const slashed = (p: string): string => p.replace(/\\/g, '/');
 
 /** Every criterion with its ac_evidence (bw-jmqz.5): [review] criteria first, each group in its own order. */
@@ -226,7 +224,7 @@ function criterionRows(issue: Issue): CriterionRow[] {
   const rows = texts.map((text, i): CriterionRow => {
     const n = i + 1;
     const e = evidenceByN.get(n);
-    const media = [...new Set([...(e?.media ?? []), ...(e?.review?.match(MEDIA_IN_TEXT) ?? [])])];
+    const media = [...new Set([...(e?.media ?? []), ...mediaPathsIn(e?.review ?? '')])]; // a [review] pointer's media shows rather than only a link (closeout.md "Merge-flow variant")
     return { n, text, review: reviewSet.has(n), afterMerge: afterMergeSet.has(n), afterMergeNote: e?.after_merge, met: e?.met, evidence: e?.evidence, reviewNote: e?.review, check: e?.check, points: e?.points, media };
   });
   return [...rows.filter((r) => r.review), ...rows.filter((r) => !r.review)];
@@ -461,7 +459,7 @@ function mediaHtml(media: string[], mediaFor: DecisionData['mediaFor']): string 
   return media
     .map((rel) => {
       const item = mediaFor?.(rel);
-      return item ? mediaTag(item) + mediaPath(rel) : `<p class="muted">${esc(rel)} (not shown: missing, or outside the branch)${pathActions(rel)}</p>`;
+      return item ? mediaTag(item) + mediaPath(rel) : `<p>${mediaGoneHtml(rel)}</p>`;
     })
     .join('');
 }

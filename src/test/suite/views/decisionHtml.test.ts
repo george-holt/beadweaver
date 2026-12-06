@@ -84,6 +84,30 @@ suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
 
 const buttonTags =(html: string): string[] => html.match(/<button[^>]*>/g) ?? [];
 
+suite('decisionHtml: media that is no longer kept (bw-vbsy.2)', () => {
+  test('a criterion whose media path is missing says "media no longer kept" in its place: no image, no error', () => {
+    const evidence = [{ criterion: 1, met: true, evidence: 'shown', review: 'judge it', media: ['.beads/bw-media/bw-old/shot.png', '.beads/bw-media/bw-old/run.mp4'] }];
+    const html = renderDecisionPanel(
+      { kind: 'ready', issue: issue('bw-old', { acceptanceCriteria: '1. [review] looks right', metadata: { ac_evidence: JSON.stringify(evidence) } }), demoMedia: [], mediaFor: () => undefined },
+      undefined,
+    );
+    assert.strictEqual(html.match(/media no longer kept/g)?.length, 2, 'one indicator per missing file');
+    assert.ok(html.includes('.beads/bw-media/bw-old/shot.png (media no longer kept)'), 'the indicator sits where the media was');
+    assert.ok(!/<img /.test(html) && !/<video /.test(html), 'no broken image or video element');
+    assert.ok(!/not shown: missing/.test(html), 'the old wording is gone');
+  });
+
+  test('a [review] pointer naming a missing media file gets the same indicator; the rest of the evidence still renders', () => {
+    const evidence = [{ criterion: 1, met: true, evidence: 'suite green', review: 'judge .beads/bw-media/bw-old/review.png' }];
+    const html = renderDecisionPanel(
+      { kind: 'ready', issue: issue('bw-old', { acceptanceCriteria: '1. [review] looks right', metadata: { ac_evidence: JSON.stringify(evidence) } }), demoMedia: [], mediaFor: () => undefined },
+      undefined,
+    );
+    assert.ok(html.includes('review.png (media no longer kept)'));
+    assert.ok(html.includes('suite green'), 'the other evidence is as before');
+  });
+});
+
 suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instead of label ids', () => {
   test('Ready to merge: Merge is the one primary button, every button carries a token class, and no raw status or dispatch label leaks through', () => {
     const state: DecisionPanelState = {
@@ -629,6 +653,8 @@ suite('quiet path links (bw-xjhp.5)', () => {
         demoMedia: [],
         fileExists: exists,
         folderExists,
+        // The media is on this machine (a file that is gone shows "media no longer kept" instead, bw-vbsy.2).
+        mediaFor: (rel) => ({ rel, kind: 'image', uri: `vscode-resource:/${rel}` }),
       },
       undefined,
       'n0nce',

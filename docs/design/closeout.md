@@ -131,6 +131,15 @@ the display and showing it in a way that is easy to read … a bulleted list …
 tables, charts, etc. when they help make the case. For the beads I care much less about automated
 analysis."
 
+**Media that is no longer kept (bw-vbsy.2).** Demo media is kept only on the machine that made it and
+pruned by age (bw-vbsy.1), so an old bead names files that are gone. Every screen that shows media
+(decision form, close-out review, bead panel) renders such a reference as its path plus the words
+"media no longer kept" (`src/views/mediaGone.ts`): no `<img>`, no error, nothing logged per file, and
+the rest of the evidence unchanged. Before this the decision form said "not shown: missing, or outside
+the branch" with path actions, the close-out review showed the path as a code span with open actions,
+and the bead panel showed the pointer text only; none threw. Where no existence check is wired the
+screen claims nothing is gone.
+
 ### What the screen shows today
 
 - **Acceptance criteria** is one table row per criterion: number, criterion text, `met`/`not met`,

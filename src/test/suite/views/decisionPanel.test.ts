@@ -356,10 +356,12 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
       await sleep(80);
       const html = p.panel.webview.html;
       // bw-xjhp.5: paths in the agent's text are quiet links; the media lines keep both buttons.
-      for (const rel of ['docs/demos/bw-m/screenshot.png', 'docs/demos/bw-m/gone.png']) {
+      for (const rel of ['docs/demos/bw-m/screenshot.png']) {
         assert.ok(html.includes(`data-act="reveal" data-path="${rel}"`), `Reveal offered for ${rel}`);
         assert.ok(html.includes(`data-act="copy" data-path="${rel}"`), `Copy full path offered for ${rel}`);
       }
+      // bw-vbsy.2: a media file that is gone says so instead of offering buttons for it.
+      assert.ok(html.includes('docs/demos/bw-m/gone.png (media no longer kept)') && !html.includes('data-act="reveal" data-path="docs/demos/bw-m/gone.png"'), 'a missing media file shows "media no longer kept", no buttons');
       assert.ok(html.includes('class="file-link" data-path="src/thing.ts"'), 'a text path is a link');
       assert.ok(html.includes('class="folder-link" data-path="docs/demos/bw-m"'), 'a folder in the text is a reveal link');
       assert.ok(!html.includes('data-act="copy" data-path="src/thing.ts"'), 'no buttons after a text path');
