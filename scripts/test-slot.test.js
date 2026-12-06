@@ -247,7 +247,7 @@ test('a run belongs to one of three classes: sessions, merging or background', (
   const { classGroup } = require('./test-slot.js');
   for (const c of ['session', 'verify']) assert.strictEqual(classGroup(c), 'sessions', c);
   for (const c of ['queue', 'baseline']) assert.strictEqual(classGroup(c), 'merging', c);
-  for (const c of ['shadow', 'interval']) assert.strictEqual(classGroup(c), 'background', c);
+  for (const c of ['shadow', 'interval', 'pass']) assert.strictEqual(classGroup(c), 'background', c); // bw-hmmn: the full pass
 });
 
 // bw-unfy.7 AC1
@@ -307,17 +307,28 @@ test('under "sessions", a merging waiter older than the bound beats a newer sess
   assert.strictEqual(PRIORITY_BOUND_MS.merging, 5 * 60_000);
 });
 
-test('a project reads testPriority from its settings file: sessions, balanced (default) or merging', () => {
+// bw-hmmn AC2: merge > session > background when no priority is set; a session past the bound still goes first.
+test('with no testPriority set, a freed slot goes to a merge run, then a session run, then a background run', () => {
+  const { nextWaiter, PRIORITY_BOUND_MS } = require('./test-slot.js');
+  const now = 10_000_000;
+  const w = (name, group, ageMs) => ({ name, project: 'p', group, since: now - ageMs });
+  const pick = (waiters) => nextWaiter(waiters, [], () => 2, { now })?.name;
+  assert.strictEqual(pick([w('bg', 'background', 9000), w('s', 'sessions', 5000), w('m', 'merging', 1000)]), 'm');
+  assert.strictEqual(pick([w('bg', 'background', 9000), w('s', 'sessions', 5000)]), 's');
+  assert.strictEqual(pick([w('s', 'sessions', PRIORITY_BOUND_MS.merging + 1000), w('m', 'merging', 1000)]), 's', 'a session past the bound goes first');
+});
+
+test('a project reads testPriority from its settings file: sessions, balanced or merging (the default, bw-hmmn)', () => {
   const { projectPriority } = require('./test-slot.js');
   const homeP = (v) => {
     const home = homeWith(2);
     if (v !== undefined) fs.writeFileSync(path.join(home, 'projects', 'p.json'), JSON.stringify({ testPriority: v }));
     return { BEADWEAVER_HOME: home };
   };
-  assert.strictEqual(projectPriority(homeP(), 'p'), 'balanced');
+  assert.strictEqual(projectPriority(homeP(), 'p'), 'merging');
   assert.strictEqual(projectPriority(homeP('sessions'), 'p'), 'sessions');
-  assert.strictEqual(projectPriority(homeP('merging'), 'p'), 'merging');
-  assert.strictEqual(projectPriority(homeP('nope'), 'p'), 'balanced');
+  assert.strictEqual(projectPriority(homeP('balanced'), 'p'), 'balanced');
+  assert.strictEqual(projectPriority(homeP('nope'), 'p'), 'merging');
 });
 
 test('a started run is never killed: a lock held by a live run stays when a higher-priority waiter arrives', async () => {

@@ -105,7 +105,7 @@ declares what it needs before it starts, and that it is cleaned up if it dies.
   with a median of 1.4 minutes per run. The problem is that runs collide and then fail silently,
   not that there are too many of them.
 - **Controlling what happens inside a session.** A session's own test runs continue to go
-  through the slot lock, at a lower priority than the dispatcher's runs, and that is all. The
+  through the slot lock, behind the merge queue's runs by default (section 5.2), and that is all. The
   agent owns its session.
 - **A second scheduler next to the merge queue.** Admission, described in section 5, is a
   function that the launcher and the queue call before they start something. It is not a
@@ -275,6 +275,17 @@ post-merge test on `main` and a bisect; a session launch; shadow and interval ti
 promote; probes and collectors. One of the test slots is reserved for the first three classes.
 This guarantees that a session's own `npm test` can never hold both slots against the queue.
 Sessions take the remaining slot first come first served, exactly as they do today.
+
+*As built (bw-unfy.7, default changed by bw-hmmn):* the reserved slot is *(not built)*. The
+test-slot lock (`scripts/test-slot.js` `classGroup`, `nextWaiter`) orders waiters in three groups:
+**merging** (the queue's rerun and the main baseline), **sessions** (a session's own runs and
+verification after a handoff) and **background** (shadow, interval and full-pass runs). Background
+waiters wait while anything else waits anywhere on the machine. Between merging and sessions the
+project's `testPriority` decides, and its default is `merging` (the user's call, 2026-12-05): a
+merge's verification goes first, then a session's, then background runs. A session that has waited
+more than 5 minutes still takes the next slot, so a busy queue cannot starve it. `sessions` (the
+mirror, a 15-minute bound for merges) and `balanced` (first come, first served) stay selectable. A
+running test is never stopped for a higher-priority waiter (section 2.2).
 
 ### 5.3 An infrastructure failure is never the bead's failure
 

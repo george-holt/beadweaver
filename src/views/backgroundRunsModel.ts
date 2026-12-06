@@ -13,7 +13,7 @@ import { SlotGroup, SlotPriority, testSlotWaitView } from './testSlotWaitView';
 /** The class group a run waits in; mirrors scripts/test-slot.js `classGroup` (an unknown class is a session's). */
 function classGroup(cls: string): SlotGroup {
   if (cls === 'queue' || cls === 'baseline') return 'merging';
-  if (cls === 'shadow' || cls === 'interval') return 'background';
+  if (cls === 'shadow' || cls === 'interval' || cls === 'pass') return 'background';
   return 'sessions';
 }
 
@@ -69,6 +69,7 @@ const KINDS: Record<string, string> = {
   cron: 'Cron validation',
   condition: 'Condition validation',
   manual: 'Manual validation',
+  pass: 'Full pass', // bw-hmmn: listed, and waits as a background run
   session: 'Session run',
 };
 

@@ -39,7 +39,7 @@ suite('project settings (bw-smgt.1)', () => {
       onPostMergeFailure: 'revert',
       queueRerun: 'whenChanged',
       testSlotLimit: 2,
-      testPriority: 'balanced',
+      testPriority: 'merging', // bw-hmmn: merge > session > background by default
     });
   });
 
@@ -184,7 +184,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       onPostMergeFailureSet: true, // the migrated file now names it (bw-unfy.2)
       queueRerun: 'whenChanged',
       testSlotLimit: 2,
-      testPriority: 'balanced',
+      testPriority: 'merging', // bw-hmmn: merge > session > background by default
     });
     assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before, 'the source file is byte-for-byte unchanged');
 

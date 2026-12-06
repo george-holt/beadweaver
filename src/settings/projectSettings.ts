@@ -54,7 +54,8 @@ export interface ProjectSettings {
    * ceiling, not a reservation, and capped at the machine total. scripts/test-slot.js reads the same key. Set only in this file. */
   testSlotLimit: number;
   /** Who waits first for a test slot within this project (bw-unfy.7): `sessions` or `merging` favours that class, each
-   * bounded so the other still gets a slot; `balanced` (the default) is first come, first served. scripts/test-slot.js reads the same key. */
+   * bounded so the other still gets a slot; `balanced` is first come, first served. `merging` is the default (bw-hmmn): a merge's
+   * verification, then a session's, then background runs. scripts/test-slot.js reads the same key. */
   testPriority: TestPriority;
   /** The declared validations table (bw-djaj, docs/design/conventions.md "Validations"): name, commands, trigger. The
    * keys above are read as aliases into it (`resolveValidations`); an entry here of the same name replaces its alias. */
@@ -93,7 +94,7 @@ export const DEFAULT_INTERVAL_MINUTES = 30;
 export const DEFAULT_TEST_SLOT_LIMIT = 2;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'balanced', validations: [], quietWindows: [] };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', validations: [], quietWindows: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -183,7 +184,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     onPostMergeFailure: r.onPostMergeFailure === 'fixForward' ? 'fixForward' : 'revert',
     queueRerun: r.queueRerun === 'always' || r.queueRerun === 'never' ? r.queueRerun : 'whenChanged',
     testSlotLimit: positiveInt(r.testSlotLimit, DEFAULT_TEST_SLOT_LIMIT),
-    testPriority: r.testPriority === 'sessions' || r.testPriority === 'merging' ? r.testPriority : 'balanced',
+    testPriority: r.testPriority === 'sessions' || r.testPriority === 'balanced' ? r.testPriority : 'merging',
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
     // Present only when recorded, so an unset repo reads exactly as the defaults do.

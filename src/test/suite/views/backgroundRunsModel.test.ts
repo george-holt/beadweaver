@@ -128,6 +128,12 @@ suite('background runs model (bw-caxn)', () => {
     assert.ok(waiting.waitingOn?.includes('waiting for a test slot'), waiting.waitingOn);
   });
 
+  test('bw-hmmn: a waiting full-pass run waits as a background run', () => {
+    const rows = backgroundRunsModel(input({ slots: [slot({ token: 'h', class: 'queue' }), slot({ token: 'w', state: 'waiting', class: 'pass', at: NOW - min(2) })] }));
+    const waiting = rows.find((r) => r.state === 'waiting');
+    assert.match(waiting?.waitingOn ?? '', /background runs wait until nothing else is queued/);
+  });
+
   test('AC2: a finished run stays listed with its result and duration, newest first, running ones above', () => {
     const rows = backgroundRunsModel(
       input({

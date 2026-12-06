@@ -179,11 +179,12 @@ function logRecord(dir, record) {
 
 /**
  * The three slot classes (bw-unfy.7): `sessions` = session runs and verify; `merging` = the merge queue's rerun/batch
- * (and the main baseline it re-checks); `background` = shadow and interval runs. An unknown class is a session's.
+ * (and the main baseline it re-checks); `background` = shadow, interval and full-pass (`pass`, bw-hmmn) runs. An unknown
+ * class is a session's.
  */
 function classGroup(cls) {
   if (cls === 'queue' || cls === 'baseline') return 'merging';
-  if (cls === 'shadow' || cls === 'interval') return 'background';
+  if (cls === 'shadow' || cls === 'interval' || cls === 'pass') return 'background';
   return 'sessions';
 }
 
@@ -191,10 +192,13 @@ function classGroup(cls) {
 const PRIORITY_BOUND_MS = { sessions: 15 * 60_000, merging: 5 * 60_000 };
 const PRIORITIES = ['sessions', 'balanced', 'merging'];
 
-/** A project's `testPriority` (projects/<name>.json): sessions, balanced (the default) or merging. */
+/**
+ * A project's `testPriority` (projects/<name>.json): sessions, balanced or merging. Merging is the default (bw-hmmn, the
+ * user's call 2026-12-05): a merge's verification first, then a session's, then background runs.
+ */
 function projectPriority(env = process.env, project) {
   const v = readJson(path.join(beadweaverHome(env), 'projects', `${project}.json`)).testPriority;
-  return PRIORITIES.includes(v) ? v : 'balanced';
+  return PRIORITIES.includes(v) ? v : 'merging';
 }
 
 /** Live wait entries, oldest first, as { name, project, group, since }; dead waiters' files are removed on the way. */
@@ -219,7 +223,7 @@ function liveWaiters(dir, mine) {
  * first; within it (and on a tie) by tier -- under "sessions"/"merging" the favoured class first, unless the other class
  * has waited past PRIORITY_BOUND_MS, which then goes first -- and last by the longest waiter. `undefined` when none may.
  */
-function nextWaiter(waiters, held, limitOf, { priorityOf = () => 'balanced', now = Date.now() } = {}) {
+function nextWaiter(waiters, held, limitOf, { priorityOf = () => 'merging', now = Date.now() } = {}) {
   const heldBy = (p) => held.filter((e) => e.project === p).length;
   const othersWaiting = waiters.some((w) => w.group !== 'background');
   const tier = (w) => {
