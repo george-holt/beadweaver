@@ -7,7 +7,7 @@ import { enableExport, readExportConfig } from '../../../backend/snapshotFile';
 import { configuredRepositoryPath, recordMode } from '../../../backend/stealth';
 import { dispatchCommandName, installCommandsOffered } from '../../../dispatch/stealthCommands';
 import { readPreferences, toggledRankSetting, withProjectRankMode } from '../../../dispatch/preferences';
-import { projectName, readProjectSettings, writeProjectValue } from '../../../settings/projectSettings';
+import { projectName, projectSettingsPath, readProjectSettings, writeProjectValue } from '../../../settings/projectSettings';
 import { selectRepository } from '../../../views/selectRepository';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -85,7 +85,7 @@ suite('stealth no writes (bw-dfsv.3)', () => {
     assert.strictEqual(after.rankMode, 'priorityFirst');
     assert.strictEqual(readPreferences(withProjectRankMode(() => 'epicFirst', after.rankMode)).rankMode, 'priority', 'the project file wins over a workspace setting');
     // enabling snapshot reads: bd runs against the store (BEADS_DIR for the outside store); the extension itself writes nothing
-    const store = path.join(f.home, 'stores', 'team-repo', '.beads');
+    const store = path.join(f.home, 'stores', projectName(f.repo), '.beads');
     const calls: string[][] = [];
     const run = (async (args: string[]) => {
       calls.push(args);
@@ -100,7 +100,7 @@ suite('stealth no writes (bw-dfsv.3)', () => {
     assert.deepStrictEqual(snapshot(f.repo), before, 'the working tree is unchanged (git status --porcelain stays empty)');
     assert.ok(!fs.existsSync(path.join(f.repo, '.vscode')), 'no .vscode/');
     assert.ok(!fs.existsSync(path.join(f.repo, '.claude')), 'no .claude/');
-    assert.ok(fs.existsSync(path.join(f.home, 'projects', 'team-repo.json')), 'the choices live under the home folder');
+    assert.ok(fs.existsSync(projectSettingsPath(f.home, projectName(f.repo))), 'the choices live under the home folder');
   });
 
   test('stealth no writes: the repository path in the project file is what the extension reads, over a workspace setting', () => {

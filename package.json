@@ -24,7 +24,7 @@
   "contributes": {
     "jsonValidation": [
       {
-        "fileMatch": "**/.beadweaver/projects/*.json",
+        "fileMatch": "**/.beadweaver/projects/*/settings.json",
         "url": "./schemas/project-settings.schema.json"
       },
       {

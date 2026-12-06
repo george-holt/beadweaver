@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { openProjectSettings } from '../../../settings/openProjectSettings';
-import { projectSettingsPath } from '../../../settings/projectSettings';
+import { projectName, projectSettingsPath } from '../../../settings/projectSettings';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 
@@ -33,7 +33,7 @@ suite('project settings schema and Open Project Settings (bw-unfy.4)', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-open-settings-'));
     const opened: string[] = [];
     const workspace = path.join(os.tmpdir(), 'my-project');
-    const expected = projectSettingsPath(home, 'my-project');
+    const expected = projectSettingsPath(home, projectName(workspace));
     assert.ok(!fs.existsSync(expected));
 
     const file = await openProjectSettings({ home, workspace, open: async (f) => { opened.push(f); await vscode.window.showTextDocument(vscode.Uri.file(f)); } });
@@ -56,7 +56,7 @@ suite('project settings schema and Open Project Settings (bw-unfy.4)', () => {
       const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
       const result = await vscode.commands.executeCommand<string | undefined>('beadweaver.projectSettings');
       if (folder) {
-        const expected = projectSettingsPath(home, path.basename(folder));
+        const expected = projectSettingsPath(home, projectName(folder));
         assert.strictEqual(result, expected);
         assert.ok(fs.existsSync(expected));
       } else {

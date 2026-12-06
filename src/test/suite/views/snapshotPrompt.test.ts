@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from '../../../backend/snapshotPrompt';
 import { recordMode } from '../../../backend/stealth';
-import { projectSettingsPath, readProjectSettings } from '../../../settings/projectSettings';
+import { projectName, projectSettingsPath, readProjectSettings } from '../../../settings/projectSettings';
 
 function fixture(): { home: string; repo: string } {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-snap-'));
@@ -31,8 +31,8 @@ suite('snapshot prompt scope (bw-dfsv.1)', () => {
     const f = fixture();
     const before = fs.readdirSync(f.repo).sort();
     dismissForMe(f.home, f.repo);
-    assert.strictEqual(readProjectSettings(f.home, 'team-repo').snapshotPromptDismissed, true);
-    assert.ok(projectSettingsPath(f.home, 'team-repo').startsWith(f.home));
+    assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).snapshotPromptDismissed, true);
+    assert.ok(projectSettingsPath(f.home, projectName(f.repo)).startsWith(f.home));
     assert.deepStrictEqual(fs.readdirSync(f.repo).sort(), before);
     assert.strictEqual(shouldPrompt(inputs(f)), false);
   });
@@ -41,14 +41,14 @@ suite('snapshot prompt scope (bw-dfsv.1)', () => {
     const f = fixture();
     recordMode(f.home, f.repo, 'stealth', 'checkout');
     dismissForMe(f.home, f.repo);
-    const read = readProjectSettings(f.home, 'team-repo');
+    const read = readProjectSettings(f.home, projectName(f.repo));
     assert.deepStrictEqual({ mode: read.mode, dismissed: read.snapshotPromptDismissed }, { mode: 'stealth', dismissed: true });
   });
 
   test('everyone on this repo: the workspace setting turns the prompt off, and the home file is not needed', () => {
     const f = fixture();
     assert.strictEqual(shouldPrompt(inputs(f, { teamSetting: false })), false);
-    assert.strictEqual(fs.existsSync(projectSettingsPath(f.home, 'team-repo')), false);
+    assert.strictEqual(fs.existsSync(projectSettingsPath(f.home, projectName(f.repo))), false);
   });
 
   test('the older per-workspace dismissal is still honoured', () => {

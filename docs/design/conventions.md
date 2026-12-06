@@ -2848,9 +2848,26 @@ Design: [main-authority.md §4.11](main-authority.md#411-settings-local-repo-glo
 
 | layer | file | reaches |
 |---|---|---|
-| **local** | `~/.beadweaver/projects/<name>.json` | this user, this project, this machine |
+| **local** | `~/.beadweaver/projects/<name>-<code>/settings.json` | this user, this project, this machine |
 | **repo** | `.beadweaver/settings.json`, committed | everyone who clones the repo |
 | **global** | `~/.beadweaver/settings.json` | every project on this machine |
+
+**The local file's folder (bw-egej.5).** `<name>` is the main checkout's folder name and `<code>` the first six hex digits of a
+SHA-1 of its full path (lower-cased on Windows and macOS, forward slashes), so two clones in folders of the same name keep
+separate settings. One function names it, `kit/hooks/lib/project-key.js` (node builtins, no git process; a linked worktree's
+`gitdir:` file leads back to the main checkout), and every reader and writer goes through it: `projectName` and
+`projectSettingsPath` in `src/settings/projectSettings.ts`, the kit's target-branch resolver, and `scripts/test-slot.js`.
+The folder also holds `location.json` (the main checkout it was made for), written when the extension starts.
+
+- **One-time move.** The first time a checkout is opened and has no `settings.json`, an existing `projects/<name>.json` is
+  *renamed* into its folder (`src/settings/projectFolder.ts`). Where several clones share a folder name, the first one opened takes
+  it and the others start empty; that is the point of the split.
+- **Adopting after a move.** A checkout with no settings is offered a same-named project folder whose recorded location is no
+  longer a checkout (`findAdoptableProjects`); on the user's yes (`adoptProject`) the folder is renamed to the new key. A folder
+  whose checkout still exists is another clone's and is never offered, and neither is one with no recorded location.
+- **Stray files.** `projects/bw-gfmd.json`, `bw-smgt.2.json`, `bw-vkbn.json` and the like were written when a bead worktree's
+  own folder name was taken as the project. No checkout has such a name, so nothing moves or adopts them; they stay where they
+  are, unused, and can be deleted by hand.
 
 - **Per field, in the order local, repo, global, built-in default.** A field present but invalid in a layer (wrong type, unknown enum value) is logged and falls back to the *next* layer, not the default. A missing or unparseable file is no layer. Keep local files to the keys you mean to override: a key written at its default (the one-time migration from `.vscode/settings.json` writes every key) still wins over the repo and global layers.
 - **The repo layer is the landed tree.** It is `git show refs/beadweaver/<main>:.beadweaver/settings.json` (one local git call, no fetch), never a working tree or a bead branch. A bead that edits the file is verified and landed under its base's settings; the next bead sees the new values once the queue has moved the ref. No ref, or no file at it: no repo layer.
@@ -2864,10 +2881,10 @@ Beads land on the repo's *default branch* unless the user records another: a fea
 One setting, one resolver, every caller follows it.
 
 - **The setting** is `targetBranch` (a branch name, e.g. `gholt/report-generator`) in the **local** layer only:
-  `~/.beadweaver/projects/<name>.json`, where `mode` and `storeLocation` live, so a Stealth repo's tree is never written
+  `~/.beadweaver/projects/<name>-<code>/settings.json`, where `mode` and `storeLocation` live, so a Stealth repo's tree is never written
   to. It is not a repo-layer or global key: a landed file could not redirect where the next bead lands, and the
-  resolver reads the local file directly. `<name>` is the *main checkout's* directory name, also when asked from a bead
-  worktree (`projectNameOf`: a walk up to the nearest `.git`, following a linked worktree's `gitdir:` file back to the
+  resolver reads the local file directly. `<name>-<code>` is the *main checkout's* key, also when asked from a bead
+  worktree (`projectKey` in `kit/hooks/lib/project-key.js`: a walk up to the nearest `.git`, following a linked worktree's `gitdir:` file back to the
   main checkout, with no git process, so the decision screen's render path stays free of one). Absent, blank or unreadable means none recorded,
   and every behaviour is as before. `BEADWEAVER_HOME` moves the folder, as for the other settings.
 - **Resolver order** (`kit/hooks/lib/main-branch.js`, still node builtins only, so the VSIX and the plugin carry it as

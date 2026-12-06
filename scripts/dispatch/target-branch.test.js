@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
+const { projectKey, projectSettingsFile } = require('../../kit/hooks/lib/project-key.js');
 const { resolveMainBranch, resolveMainBranchAsync, defaultBranch, recordedTargetBranch, targetBranchProblem, comparableRef } = require('../../kit/hooks/lib/main-branch.js');
 const { pushTouchesMain, queueOnlyReason, branchHasNoWorkBeyondMain } = require('./merge-gate.js');
 const { resolveIntegrationBranch } = require('../../kit/hooks/lib/git-workspace.js');
@@ -48,11 +49,12 @@ function fixture(t) {
     if (prev === undefined) delete process.env.BEADWEAVER_HOME; else process.env.BEADWEAVER_HOME = prev;
     fs.rmSync(root, { recursive: true, force: true });
   });
+  const file = projectSettingsFile(home, projectKey(repo));
   const record = (settings) => {
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'projects', 'proj.json'), JSON.stringify(settings));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(settings));
   };
-  return { root, repo, home, record, commit };
+  return { root, repo, home, file, record, commit };
 }
 
 test('resolver: none recorded behaves as before; recorded, the target comes first, from a worktree too', async (t) => {
@@ -63,7 +65,7 @@ test('resolver: none recorded behaves as before; recorded, the target comes firs
   assert.strictEqual(resolveMainBranch(f.repo), 'main', 'a settings file without a target changes nothing');
   f.record({ targetBranch: '   ' });
   assert.strictEqual(resolveMainBranch(f.repo), 'main', 'a blank target is none');
-  fs.writeFileSync(path.join(f.home, 'projects', 'proj.json'), '{ not json');
+  fs.writeFileSync(f.file, '{ not json');
   assert.strictEqual(resolveMainBranch(f.repo), 'main', 'an unreadable file is none');
 
   f.record({ targetBranch: TARGET });

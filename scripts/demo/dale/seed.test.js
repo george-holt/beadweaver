@@ -78,7 +78,7 @@ test('the Dale profile caps sessions at 2 and records the dispatch policy as ack
   const settings = JSON.parse(fs.readFileSync(path.join(profile, 'User', 'settings.json'), 'utf8'));
   assert.strictEqual(settings['beadweaver.lite.maxSessions'], 2);
   // The cap the extension actually enforces is the per-project file under BEADWEAVER_HOME (src/settings/projectSettings.ts).
-  const project = JSON.parse(fs.readFileSync(path.join(home, 'projects', 'bw-demo.json'), 'utf8'));
+  const project = JSON.parse(fs.readFileSync(require('../../../kit/hooks/lib/project-key.js').projectSettingsFile(home, require('../../../kit/hooks/lib/project-key.js').projectKey(path.join(scratch, 'bw-demo'))), 'utf8'));
   assert.strictEqual(project.sessionCap, 2);
 
   // context.globalState lives in the profile's User/globalStorage/state.vscdb, one JSON row per extension id.

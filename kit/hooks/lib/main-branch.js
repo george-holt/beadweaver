@@ -7,7 +7,7 @@
  * extension. Every caller -- the extension (src/dispatch/mainBranch.ts), the kit's hooks, the dispatch and promote
  * scripts -- resolves through here, in this order:
  *
- *   0. the repo's recorded target branch (bw-rjqy), when one is set in ~/.beadweaver/projects/<name>.json, whether or
+ *   0. the repo's recorded target branch (bw-rjqy), when one is set in ~/.beadweaver/projects/<key>/settings.json, whether or
  *      not it exists (a missing one is refused by `targetBranchProblem`, never silently replaced by the default);
  *   1. the branch `origin/HEAD` points at (`refs/remotes/origin/HEAD`), when that branch exists locally or as a
  *      remote-tracking ref;
@@ -23,8 +23,8 @@
 
 const { spawnSync, execFile } = require('node:child_process');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { beadweaverHome, projectKey, projectSettingsFile } = require('./project-key.js');
 
 function git(repoRoot, args) {
   const r = spawnSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
@@ -59,45 +59,18 @@ function defaultBranch(repoRoot) {
 
 /**
  * Per-repo target branch (bw-rjqy): the branch beads land on when it is not the default branch. Recorded in
- * `<BEADWEAVER_HOME or ~/.beadweaver>/projects/<name>.json` as `targetBranch` (the file mode and storeLocation live in,
- * so nothing is written into a Stealth repo's tree); `<name>` is the main checkout's directory name, the key
- * src/settings/projectSettings.ts uses. Read with node builtins only, to keep this file self-contained.
+ * `<BEADWEAVER_HOME or ~/.beadweaver>/projects/<key>/settings.json` as `targetBranch` (the file mode and storeLocation live in,
+ * so nothing is written into a Stealth repo's tree); `<key>` is project-key.js's, the one function the extension uses too
+ * (bw-egej.5). Read with node builtins only, no git process.
  * Returns the recorded name, or null when none is recorded (or the file is missing/unreadable/invalid).
  */
 function recordedTargetBranch(repoRoot) {
-  const name = projectNameOf(repoRoot);
-  if (name === null) return null;
-  const home = process.env.BEADWEAVER_HOME && process.env.BEADWEAVER_HOME !== '' ? process.env.BEADWEAVER_HOME : path.join(os.homedir(), '.beadweaver');
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(home, 'projects', `${name}.json`), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(projectSettingsFile(beadweaverHome(), projectKey(repoRoot)), 'utf8'));
     const t = raw && typeof raw === 'object' ? raw.targetBranch : undefined;
     return typeof t === 'string' && t.trim() !== '' ? t.trim() : null;
   } catch {
     return null;
-  }
-}
-
-/** The directory name of the repo's main checkout, from any of its worktrees (a bead worktree's own name is not the project's). */
-function projectNameOf(repoRoot) {
-  // File reads only, no git process: callers on the extension host's render path (the decision screen) read the setting
-  // without the sync spawn bw-btnm removed from it. Walks up to the nearest `.git`: a directory is the main checkout; a file
-  // (`gitdir: <main>/.git/worktrees/<id>`, a linked worktree) leads back to the main checkout's `.git`.
-  let dir = path.resolve(repoRoot);
-  for (;;) {
-    const dotGit = path.join(dir, '.git');
-    try {
-      const stat = fs.statSync(dotGit);
-      if (stat.isDirectory()) return path.basename(dir);
-      const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotGit, 'utf8'));
-      const gitdir = m ? path.resolve(dir, m[1]) : null;
-      const linked = gitdir === null ? null : /^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(gitdir);
-      return path.basename(linked ? linked[1] : dir); // a submodule or an odd layout: the folder that holds the .git file
-    } catch {
-      // no .git here: look one level up
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
   }
 }
 
@@ -118,7 +91,7 @@ function targetBranchProblem(repoRoot) {
   const target = recordedTargetBranch(repoRoot);
   if (target === null) return null;
   if (refExists(repoRoot, `refs/heads/${target}`) || refExists(repoRoot, `${ORIGIN_HEAD}${target}`)) return null;
-  return `The recorded target branch "${target}" does not exist locally or on origin (set in ${path.join('~', '.beadweaver', 'projects', `${projectNameOf(repoRoot)}.json`)}, "targetBranch"). Create or fetch it, or remove the setting to land on the default branch.`;
+  return `The recorded target branch "${target}" does not exist locally or on origin (set in ${path.join('~', '.beadweaver', 'projects', projectKey(repoRoot), 'settings.json')}, "targetBranch"). Create or fetch it, or remove the setting to land on the default branch.`;
 }
 
 /**

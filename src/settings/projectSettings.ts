@@ -1,12 +1,11 @@
 /**
  * Per-project settings kept outside every repo (docs/decisions.md, "Tool and workpiece": a project's
  * gate commands, allowed commands, merge path and id prefix belong to the tool install, not
- * the workpiece; the session cap is VS Code's user-scope `beadweaver.lite.maxSessions`, bw-yava): `~/.beadweaver/projects/<name>.json`. Pure, no `vscode` import, so the extension and the
+ * the workpiece; the session cap is VS Code's user-scope `beadweaver.lite.maxSessions`, bw-yava): `~/.beadweaver/projects/<name>-<code>/settings.json` (bw-egej.5). Pure, no `vscode` import, so the extension and the
  * `bw` command-line tool (bw-smgt.2) share this one implementation and read identical values.
  */
 
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import type { ShadowTier } from '../dispatch/shadowRuns';
 import { parseValidation, resolveValidations, type Validation } from '../dispatch/validations';
@@ -110,20 +109,54 @@ export function defaultProjectSettings(): ProjectSettings {
   return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE };
 }
 
+// The one function that names a project's local-settings folder lives in the kit (node builtins, no git process), so the kit's
+// resolver and this extension cannot disagree (bw-egej.5).
+const projectKeys = require('../../kit/hooks/lib/project-key.js') as {
+  beadweaverHome(): string;
+  mainCheckoutOf(repoRoot: string): string | null;
+  projectCode(mainRoot: string): string;
+  projectKey(repoRoot: string): string;
+  projectDir(home: string, key: string): string;
+  projectSettingsFile(home: string, key: string): string;
+  legacyProjectFile(home: string, folderName: string): string;
+};
+
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
 export function beadweaverHome(): string {
-  const set = process.env.BEADWEAVER_HOME;
-  return set && set !== '' ? set : path.join(os.homedir(), '.beadweaver');
+  return projectKeys.beadweaverHome();
 }
 
-/** The project name a settings file is keyed by: its repo root's own directory name. */
+/**
+ * The project key a settings folder is named by: `<main checkout's folder name>-<six hex digits of its full path>`. Any path in the
+ * repo or one of its worktrees gives the same key, and two clones in same-named folders give different ones (bw-egej.5).
+ */
 export function projectName(repoRoot: string): string {
-  return path.basename(repoRoot);
+  return projectKeys.projectKey(repoRoot);
 }
 
-/** Where `name`'s settings file lives under `home`. */
+/** Where the project `name` (a key from `projectName`) keeps its local settings under `home`: `projects/<key>/settings.json`. */
 export function projectSettingsPath(home: string, name: string): string {
-  return path.join(home, 'projects', `${name}.json`);
+  return projectKeys.projectSettingsFile(home, name);
+}
+
+/** The project's folder under `home`, which holds `settings.json` and the `location.json` that says which checkout it belongs to. */
+export function projectFolderPath(home: string, name: string): string {
+  return projectKeys.projectDir(home, name);
+}
+
+/** The main checkout `repoRoot` belongs to (a path under no repo is its own), as the key's code is made from it. */
+export function mainCheckoutRoot(repoRoot: string): string {
+  return projectKeys.mainCheckoutOf(repoRoot) ?? path.resolve(repoRoot);
+}
+
+/** The pre-bw-egej.5 settings file for a folder name, `projects/<name>.json`. Only the one-time move reads it. */
+export function legacyProjectSettingsPath(home: string, folderName: string): string {
+  return projectKeys.legacyProjectFile(home, folderName);
+}
+
+/** The code a main checkout's path gives (exported for the adoption check). */
+export function projectCodeOf(mainRoot: string): string {
+  return projectKeys.projectCode(mainRoot);
 }
 
 function stringArray(v: unknown): string[] {

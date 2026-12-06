@@ -113,7 +113,9 @@ async function main() {
   process.env.BEADWEAVER_HOME = home; // never the real ~/.beadweaver
   // Verify's rerun commands live in the project file now (gateCommands); a scratch home has none to migrate.
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-  fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: ['python -m pytest -q'] }, null, 2));
+  const settingsFile = require('../../kit/hooks/lib/project-key.js').projectSettingsFile(home, require('../../kit/hooks/lib/project-key.js').projectKey(demo));
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, JSON.stringify({ gateCommands: ['python -m pytest -q'] }, null, 2));
   process.env.BW_FAKE_OUTPUT = JSON.stringify(Object.fromEntries(BEADS.map((b) => [b.id, { file: b.file, content: b.content }])));
 
   const profile = run.profile;

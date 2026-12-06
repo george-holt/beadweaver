@@ -12,7 +12,7 @@ import { gitMergeGit, gitQueueGit } from '../../dispatch/mergeGit';
 import { MergeQueue } from '../../dispatch/mergeQueue';
 import { type CommandRun, ghPrHost } from '../../dispatch/prLanding';
 import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
-import { parseProjectSettings } from '../../settings/projectSettings';
+import { parseProjectSettings, projectName, projectSettingsPath } from '../../settings/projectSettings';
 import { diffIfAwaitingMerge } from '../../views/beadMenuActions';
 import { renderDecisionPanel } from '../../views/decisionHtml';
 import { memoryBackend, queuedBead } from '../fakes/memoryBackend';
@@ -53,8 +53,8 @@ suite('a repo with a recorded target branch (bw-rjqy)', function () {
   let savedHome: string | undefined;
 
   const record = (settings: Record<string, unknown>): void => {
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'projects', 'repo.json'), JSON.stringify(settings));
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, projectName(repo))), { recursive: true });
+    fs.writeFileSync(projectSettingsPath(home, projectName(repo)), JSON.stringify(settings));
     forgetMainRefs();
   };
 
@@ -295,7 +295,7 @@ suite('a repo with a recorded target branch (bw-rjqy)', function () {
   });
 
   test('AC9: setting the target from the UI records an existing branch, keeps the other settings, and clears back to the default', () => {
-    const file = path.join(home, 'projects', 'repo.json');
+    const file = projectSettingsPath(home, projectName(repo));
     record({ mode: 'stealth', storeLocation: 'home', gateCommands: ['npm test'] });
     assert.deepStrictEqual(landingBranches(repo).sort(), [TARGET, 'main'], 'local and origin branches, each once, no HEAD');
     assert.deepStrictEqual(localBranches(repo).sort(), [TARGET, 'main'], 'the setup page list: local branches only');
@@ -314,7 +314,7 @@ suite('a repo with a recorded target branch (bw-rjqy)', function () {
   });
 
   test('AC9: a branch that exists nowhere, or is not a valid name, is refused and nothing is written', () => {
-    const file = path.join(home, 'projects', 'repo.json');
+    const file = projectSettingsPath(home, projectName(repo));
     const missing = setTargetBranch(home, repo, 'gone/branch');
     assert.strictEqual(missing.ok, false);
     assert.match(missing.message, /"gone\/branch" does not exist locally or on origin/);

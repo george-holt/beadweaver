@@ -133,7 +133,9 @@ async function main() {
   // Two sessions at a time; the project's gate command. A fixture BEADWEAVER_HOME, never the real one.
   const home = tempWorkspace('bw-walk-away-home-');
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-  fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap: 2 }, null, 2));
+  const settingsFile = require('../../kit/hooks/lib/project-key.js').projectSettingsFile(home, require('../../kit/hooks/lib/project-key.js').projectKey(demo));
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap: 2 }, null, 2));
 
   // The capacity meter: comfortable, then (from 170 s after activation) the window nearly spent, while the Help centre
   // beads are still queued; the next free slot finds the window past its reserve and the queue asks.

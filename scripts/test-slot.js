@@ -8,7 +8,7 @@
  *
  * Shared by every project on the machine (bw-unfy.6): slots are lock files in `~/.beadweaver/test-slots/slot-<n>.lock`,
  * each naming its project (the main checkout's directory name, so every worktree of a clone is one project). A
- * project's `testSlotLimit` (`~/.beadweaver/projects/<name>.json`, default 2) is a ceiling, not a reservation, and is
+ * project's `testSlotLimit` (`~/.beadweaver/projects/<key>/settings.json`, default 2) is a ceiling, not a reservation, and is
  * capped at the machine total. A run starts only when its project holds fewer than its limit and a slot is free; a
  * freed slot goes to the waiting project holding the fewest slots, a tie to the longest waiter. A lock holds
  * `{ pid, token, at, cwd, class, project }`; one whose pid is gone is reclaimed, so a killed run never holds a slot
@@ -31,6 +31,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { execFileSync, spawnSync } = require('node:child_process');
+// The one function that names a project's settings folder (bw-egej.5); a slot's project is its key.
+const { projectKey, projectSettingsFile } = require('../kit/hooks/lib/project-key.js');
 
 const DEFAULT_SLOTS = 2;
 const REPORT_MS = 20_000;
@@ -64,7 +66,7 @@ function slotCount(env = process.env) {
 
 /** A project's ceiling: its `testSlotLimit` (default 2), never above the machine total. */
 function projectSlotLimit(env = process.env, project) {
-  const own = positiveInt(readJson(path.join(beadweaverHome(env), 'projects', `${project}.json`)).testSlotLimit, DEFAULT_SLOTS);
+  const own = positiveInt(readJson(projectSettingsFile(beadweaverHome(env), project)).testSlotLimit, DEFAULT_SLOTS);
   return Math.min(own, slotCount(env));
 }
 
@@ -73,9 +75,9 @@ function projectOf({ env = process.env, cwd = process.cwd() } = {}) {
   if (env.BW_TEST_SLOT_PROJECT) return env.BW_TEST_SLOT_PROJECT;
   try {
     const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    return path.basename(path.dirname(common));
+    return projectKey(path.dirname(common));
   } catch {
-    return path.basename(path.resolve(cwd));
+    return projectKey(cwd);
   }
 }
 
@@ -197,7 +199,7 @@ const PRIORITIES = ['sessions', 'balanced', 'merging'];
  * user's call 2026-12-05): a merge's verification first, then a session's, then background runs.
  */
 function projectPriority(env = process.env, project) {
-  const v = readJson(path.join(beadweaverHome(env), 'projects', `${project}.json`)).testPriority;
+  const v = readJson(projectSettingsFile(beadweaverHome(env), project)).testPriority;
   return PRIORITIES.includes(v) ? v : 'merging';
 }
 

@@ -173,9 +173,11 @@ function writeDaleProfile(profile, { home, workspace, sessionCap = SESSION_CAP }
     ),
   );
   writeGlobalState(profile, { [POLICY_ACK_KEY]: true });
-  fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+  const projectKeys = require('../../../kit/hooks/lib/project-key.js');
+  const settingsFile = projectKeys.projectSettingsFile(home, projectKeys.projectKey(workspace));
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   fs.writeFileSync(
-    path.join(home, 'projects', `${path.basename(workspace)}.json`),
+    settingsFile,
     JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap }, null, 2),
   );
 }

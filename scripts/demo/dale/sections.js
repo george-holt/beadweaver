@@ -121,7 +121,9 @@ function seedSection3(demo, { gateCommands }) {
   const seeded = seedDale(demo);
   const home = tempWorkspace('bw-dale-home-', { keep: 'section 3 BEADWEAVER_HOME' });
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-  fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands, sessionCap: SESSION_CAP }, null, 2));
+  const settingsFile = require('../../../kit/hooks/lib/project-key.js').projectSettingsFile(home, require('../../../kit/hooks/lib/project-key.js').projectKey(demo));
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, JSON.stringify({ gateCommands, sessionCap: SESSION_CAP }, null, 2));
   return { ...seeded, home };
 }
 

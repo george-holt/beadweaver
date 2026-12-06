@@ -168,7 +168,9 @@ async function main() {
   // A fixture BEADWEAVER_HOME, never the real one, carries the project settings this run needs directly.
   const home = tempWorkspace('bw-flagship-home-');
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-  fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap: 3 }, null, 2));
+  const settingsFile = require('../../kit/hooks/lib/project-key.js').projectSettingsFile(home, require('../../kit/hooks/lib/project-key.js').projectKey(demo));
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap: 3 }, null, 2));
 
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, 'screenshots'), { recursive: true });

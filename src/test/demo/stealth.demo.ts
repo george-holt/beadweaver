@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { outsideStoreDir, storeEnv } from '../../backend/stealth';
+import { projectName, projectSettingsPath } from '../../settings/projectSettings';
 
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
@@ -171,7 +172,7 @@ interface Pr {
 }
 const readPrs = (): Pr[] => (fs.existsSync(PRS) ? (JSON.parse(fs.readFileSync(PRS, 'utf8')) as Pr[]) : []);
 
-const projectFile = (): string => path.join(HOME, 'projects', `${path.basename(DEMO)}.json`);
+const projectFile = (): string => projectSettingsPath(HOME, projectName(DEMO));
 
 suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull request', function () {
   this.bail(true);
@@ -220,7 +221,7 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
     await inSetupPage(`(() => { document.getElementById('save').click(); return true; })()`);
     await until('the choice recorded under the home folder', () => fs.existsSync(projectFile()) && /"stealth"/.test(fs.readFileSync(projectFile(), 'utf8')), 60_000);
     await sleep(1000);
-    await step('Saved in the home folder, not in the repo', '05-setup-saved', `The page confirms the choice. It is recorded in \`${path.basename(HOME)}/projects/team-app.json\` under the home folder; the repository is untouched.`);
+    await step('Saved in the home folder, not in the repo', '05-setup-saved', `The page confirms the choice. It is recorded in \`${path.basename(HOME)}/projects/\` (a folder named for the repo) under the home folder; the repository is untouched.`);
     assert.strictEqual(git(DEMO, 'status', '--porcelain'), '', 'choosing Stealth changed nothing in the repo');
     // In Stealth the project's checks live in the same home-folder project file (read fresh on each use), not in the repo or workspace
     // settings. A trivially passing check stands in for the team's test command: this demo is about what the team sees.

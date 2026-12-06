@@ -71,6 +71,7 @@ import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, read
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
 import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
+import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateLegacyStore, recordProjectLocation } from './settings/projectFolder';
 import { addProjectValidations, beadweaverHome, defaultProjectSettings, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
@@ -301,6 +302,7 @@ function currentLayeredSettings(): LayeredSettings {
   }
   const home = beadweaverHome();
   const name = projectName(workspace);
+  migrateLegacyProjectFile(home, workspace);
   if (migrateProjectSettings(home, name, path.join(workspace, '.vscode', 'settings.json')).migrated) {
     void vscode.window.showInformationMessage(migrationNotice(home, name), 'Open Project Settings').then((choice) => {
       if (choice) {
@@ -430,7 +432,43 @@ export interface BeadweaverApi {
 /** `vscode.commands.registerCommand`, timed when the command has a latency definition (bw-pjwd.8, metrics/catalogueLatency.ts). */
 const registerTimed = (command: string, fn: (...args: any[]) => unknown): vscode.Disposable => registerLoggedCommand(command, timedCommand(command, fn));
 
+/**
+ * bw-egej.5: takes in the old `<name>.json` once, keeps the project folder's recorded location current, and, when this folder has no
+ * settings but a same-named project folder's checkout is gone (the repo moved), asks the user whether to use that folder.
+ */
+function takeInProjectSettings(): void {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) {
+    return;
+  }
+  const home = beadweaverHome();
+  try {
+    migrateLegacyProjectFile(home, workspace);
+    migrateLegacyStore(home, workspace);
+    recordProjectLocation(home, workspace);
+    const [found] = findAdoptableProjects(home, workspace);
+    if (found) {
+      const use = 'Use them here';
+      void vscode.window
+        .showInformationMessage(`Beadweaver has settings for a repo of this name that used to be at ${found.was}, which is gone. Use them for this folder?`, use, 'Not now')
+        .then((choice) => {
+          if (choice === use) {
+            adoptProject(home, workspace, found.key);
+            void vscode.window.showInformationMessage('Beadweaver is using those settings. Reload the window to open the bead store that went with them.', 'Reload Window').then((c) => {
+              if (c) {
+                void vscode.commands.executeCommand('workbench.action.reloadWindow');
+              }
+            });
+          }
+        });
+    }
+  } catch (err) {
+    console.warn(`[beadweaver] could not take in project settings: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
+  takeInProjectSettings();
   // Opt-in wall-clock trace (bw-dkuz): off unless the env var or setting names an output file.
   configureTrace(process.env.BEADWEAVER_TRACE || vscode.workspace.getConfiguration('beadweaver').get<string>('trace.path') || undefined);
   context.subscriptions.push({ dispose: () => configureTrace(undefined) });

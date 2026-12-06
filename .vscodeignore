@@ -20,6 +20,8 @@ kit/**
 !kit/hooks/lib/local-events.js
 # The one main-branch resolver (bw-ktag): handoff.js, merge-gate.js, check-merged-commits.js and the promote script require it.
 !kit/hooks/lib/main-branch.js
+# What main-branch.js requires in turn (bw-egej.5): the one function that names a project's local-settings folder.
+!kit/hooks/lib/project-key.js
 
 # Build output: the esbuild bundle, the vendored SDK (scripts/vendor-sdk/run.js) and the
 # extension-bundled Claude Code plugin built from kit/ at compile time

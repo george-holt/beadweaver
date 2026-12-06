@@ -288,7 +288,9 @@ function seedSections457(demo) {
   landTeamPolicy(demo);
   const home = tempWorkspace('bw-explainer-home-', { keep: 'sections 4,5,7 BEADWEAVER_HOME' });
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-  fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: gateCommands(), sessionCap: SESSION_CAP }, null, 2));
+  const settingsFile = require('../../../kit/hooks/lib/project-key.js').projectSettingsFile(home, require('../../../kit/hooks/lib/project-key.js').projectKey(demo));
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, JSON.stringify({ gateCommands: gateCommands(), sessionCap: SESSION_CAP }, null, 2));
   // The Claude Code config dir the cockpit reads session files from and the asking session writes its own into: never
   // the person's ~/.claude.
   const claudeConfig = tempWorkspace('bw-explainer-claude-', { keep: 'sections 4,5,7 CLAUDE_CONFIG_DIR' });

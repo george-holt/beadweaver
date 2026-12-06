@@ -19,7 +19,7 @@ function fixtureVscodeSettings(initial: Record<string, unknown>): string {
 suite('project settings (bw-smgt.1)', () => {
   test('a leftover sessionCap in the project file is not a setting: it is not read back (bw-yava)', () => {
     const home = fixtureHome();
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ gateCommands: ['npm test'], sessionCap: 30 }));
     const read = readProjectSettings(home, 'p');
     assert.strictEqual('sessionCap' in read, false);
@@ -47,7 +47,7 @@ suite('project settings (bw-smgt.1)', () => {
 
   test('passGroupSize (bw-jxjg.2): a positive whole number is the group size of a scheduled check; 5 applies when it is not set or invalid', () => {
     const home = fixtureHome();
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });
     const read = (v: unknown) => {
       fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify(v === undefined ? {} : { passGroupSize: v }));
       return readProjectSettings(home, 'p').passGroupSize;
@@ -62,7 +62,7 @@ suite('project settings (bw-smgt.1)', () => {
 
   test('projectSettings onPostMergeFailure (bw-zwmx.2): revert and fixForward round-trip; a missing or invalid value reads as revert', () => {
     const home = fixtureHome();
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });
     const read = (v: unknown) => {
       fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify(v === undefined ? {} : { onPostMergeFailure: v }));
       return readProjectSettings(home, 'p').onPostMergeFailure;
@@ -76,7 +76,7 @@ suite('project settings (bw-smgt.1)', () => {
 
   test('queueRerun (bw-unfy.1): always and whenChanged round-trip; a missing or invalid value reads as whenChanged', () => {
     const home = fixtureHome();
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });
     const read = (v: unknown) => {
       fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify(v === undefined ? {} : { queueRerun: v }));
       return readProjectSettings(home, 'p').queueRerun;
@@ -99,7 +99,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('shadowTiers (bw-atnb): entries with a tier, a command and string paths are kept; anything malformed is dropped', () => {
     const home = fixtureHome();
     const kit = { tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] };
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });
     fs.writeFileSync(
       projectSettingsPath(home, 'p'),
       JSON.stringify({ shadowTiers: [kit, { tier: 'x', paths: ['a/'] }, { tier: 'y', command: 'c', paths: 'a/' }, 'npm test', { tier: '', command: 'c', paths: [] }] }),
@@ -109,7 +109,7 @@ suite('project settings (bw-smgt.1)', () => {
 
   test('gatePaths (bw-zgdn): a command mapped to string paths is kept; anything malformed or empty is dropped', () => {
     const home = fixtureHome();
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ gatePaths: { 'npm run test:kit': ['kit/', '!kit/test/'], a: 'kit/', b: [], c: [1] } }));
     assert.deepStrictEqual(readProjectSettings(home, 'p').gatePaths, { 'npm run test:kit': ['kit/', '!kit/test/'] });
     fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ gatePaths: ['kit/'] }));
@@ -119,7 +119,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('an unreadable or invalid file falls back to the defaults, never throws', () => {
     const home = fixtureHome();
     const name = 'bad';
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, name)), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), 'not json');
     assert.deepStrictEqual(readProjectSettings(home, name), readProjectSettings(fixtureHome(), 'anything'));
 
@@ -129,9 +129,10 @@ suite('project settings (bw-smgt.1)', () => {
 
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
-    const name = 'demo-project';
+    const repoPath = path.join('C:', 'repos', 'demo-project');
+    const name = projectName(repoPath);
     const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, mediaFolders: [], shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', testSlotLimit: 1, testPriority: 'merging', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'], passGroupSize: 3 };
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, name)), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
     const previous = process.env.BEADWEAVER_HOME;
@@ -141,7 +142,7 @@ suite('project settings (bw-smgt.1)', () => {
       // currentProjectSettings); the bw CLI (bw-smgt.2) will do the same from its own process. Both then feed
       // it, plus the project's own directory name, to the same exported readProjectSettings -- so a fixture
       // home set once (BEADWEAVER_HOME) gives both callers the identical directory and the identical values.
-      const asTheExtensionWouldReadIt = readProjectSettings(beadweaverHome(), projectName(path.join('C:', 'repos', name)));
+      const asTheExtensionWouldReadIt = readProjectSettings(beadweaverHome(), projectName(repoPath));
       const asTheCliWouldReadIt = readProjectSettings(beadweaverHome(), name);
       assert.deepStrictEqual(asTheExtensionWouldReadIt, asTheCliWouldReadIt);
       assert.deepStrictEqual(asTheExtensionWouldReadIt, { ...settings, onPostMergeFailureSet: true }); // bw-unfy.2: the file names onPostMergeFailure

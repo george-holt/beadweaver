@@ -304,7 +304,11 @@ setTimeout(() => { fs.rmSync(marker, { force: true }); appendRun({ tier: 'unit',
     const ctx = { repo, gate, markers, runsLog, project: slotMod.projectOf({ cwd: repo }) };
     scenes.push({ key, samples: await observe({ title, settings, caption, beadIds: beads.map((b) => b.id), ctx, drive: () => body(ctx, beads, setup) }) });
   };
-  const setPriority = (project, testPriority) => fs.writeFileSync(path.join(home, 'projects', `${project}.json`), JSON.stringify({ testPriority }));
+  const setPriority = (project, testPriority) => {
+    const file = require('../../kit/hooks/lib/project-key.js').projectSettingsFile(home, project);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ testPriority }));
+  };
 
   // Scene 1: tree unchanged.
   for (const [variant, mode, id] of [['before', 'always', 'bw-s1-before'], ['after', 'whenChanged', 'bw-s1-after']]) {

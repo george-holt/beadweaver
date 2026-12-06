@@ -7,6 +7,7 @@ import { BdBackend, execBd } from '../../backend/bdBackend';
 import { bdAvailable } from '../fakes/realBd';
 import { checkStore, profileFor, withEnv, workspaceEnv } from '../../backend/storageProfile';
 import { pinWorktreeStore } from '../../dispatch/beadWorkspaces';
+import { projectName } from '../../settings/projectSettings';
 import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTracked, commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, isolatedHomeEnv } from '../../backend/stealth';
 
 /**
@@ -155,7 +156,7 @@ suite('stealth outside store (bw-dfsv.2)', function () {
 
   test('create, list and update through the backend hit the outside store; the checkout shows nothing', async () => {
     const dir = outsideStoreDir(home, repo)!;
-    assert.strictEqual(dir, path.join(home, 'stores', 'team-repo', '.beads'));
+    assert.strictEqual(dir, path.join(home, 'stores', projectName(repo), '.beads'));
     initializeBeadsStealth(repo, { prefix: 'zz', env, storeDir: dir });
     assert.ok(fs.existsSync(path.join(dir, 'metadata.json')), 'the store is under the temp home');
     assert.ok(!fs.existsSync(path.join(repo, '.beads', 'metadata.json')), 'no store in the checkout');

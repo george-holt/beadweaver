@@ -94,7 +94,7 @@ test('the explainer profile caps sessions at 3 (one per root of the plan: Sling 
   writeExplainerProfile(profile, { home, workspace: path.join(scratch, 'bw-demo') });
 
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(profile, 'User', 'settings.json'), 'utf8'))['beadweaver.lite.maxSessions'], 3);
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'projects', 'bw-demo.json'), 'utf8')).sessionCap, 3);
+  assert.strictEqual(JSON.parse(fs.readFileSync(require('../../../kit/hooks/lib/project-key.js').projectSettingsFile(home, require('../../../kit/hooks/lib/project-key.js').projectKey(path.join(scratch, 'bw-demo'))), 'utf8')).sessionCap, 3);
   assert.strictEqual(readGlobalState(profile)[POLICY_ACK_KEY], true);
 });
 

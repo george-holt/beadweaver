@@ -15,12 +15,15 @@ function readLog(dir) {
 const REPO_ROOT = path.resolve(__dirname, '..');
 const RUN_INTEGRATION = path.join(__dirname, 'run-integration.js');
 
-/** A fixture ~/.beadweaver: machine.json with `testSlots`, and a projects/<name>.json per entry of `limits` (bw-unfy.6). */
+/** A fixture ~/.beadweaver: machine.json with `testSlots`, and a projects/<name>/settings.json per entry of `limits` (bw-unfy.6). */
 function homeWith(testSlots, limits = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-slot-home-'));
   if (testSlots !== undefined) fs.writeFileSync(path.join(home, 'machine.json'), JSON.stringify({ testSlots }));
   fs.mkdirSync(path.join(home, 'projects'));
-  for (const [name, testSlotLimit] of Object.entries(limits)) fs.writeFileSync(path.join(home, 'projects', name + '.json'), JSON.stringify({ testSlotLimit }));
+  for (const [name, testSlotLimit] of Object.entries(limits)) {
+    fs.mkdirSync(path.join(home, 'projects', name), { recursive: true });
+    fs.writeFileSync(path.join(home, 'projects', name, 'settings.json'), JSON.stringify({ testSlotLimit }));
+  }
   return home;
 }
 
@@ -65,7 +68,7 @@ test('the slot directory is ~/.beadweaver/test-slots, and the project is the mai
   assert.strictEqual(slotDir({ env: { BEADWEAVER_HOME: home }, cwd: REPO_ROOT }), path.join(home, 'test-slots'));
   assert.strictEqual(slotDir({ env: { BW_TEST_SLOT_DIR: '/x/y' }, cwd: REPO_ROOT }), '/x/y');
   const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim();
-  assert.strictEqual(projectOf({ env: {}, cwd: REPO_ROOT }), path.basename(path.dirname(common)));
+  assert.strictEqual(projectOf({ env: {}, cwd: REPO_ROOT }), require('../kit/hooks/lib/project-key.js').projectKey(path.dirname(common)));
   assert.strictEqual(projectOf({ env: { BW_TEST_SLOT_PROJECT: 'zed' }, cwd: REPO_ROOT }), 'zed');
 });
 
@@ -322,7 +325,10 @@ test('a project reads testPriority from its settings file: sessions, balanced or
   const { projectPriority } = require('./test-slot.js');
   const homeP = (v) => {
     const home = homeWith(2);
-    if (v !== undefined) fs.writeFileSync(path.join(home, 'projects', 'p.json'), JSON.stringify({ testPriority: v }));
+    if (v !== undefined) {
+      fs.mkdirSync(path.join(home, 'projects', 'p'), { recursive: true });
+      fs.writeFileSync(path.join(home, 'projects', 'p', 'settings.json'), JSON.stringify({ testPriority: v }));
+    }
     return { BEADWEAVER_HOME: home };
   };
   assert.strictEqual(projectPriority(homeP(), 'p'), 'merging');

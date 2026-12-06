@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
-import { readProjectSettings, writeProjectTargetBranch } from '../../../settings/projectSettings';
+import { projectName, projectSettingsPath, readProjectSettings, writeProjectTargetBranch } from '../../../settings/projectSettings';
 import { applyChoice, setupModel } from '../../../views/setupPage';
 import { renderSetup } from '../../../views/setupHtml';
 
@@ -43,14 +43,14 @@ suite('setup landing choice (bw-perw AC5)', () => {
     const f = fixture(false);
     const deps = { home: f.home, repoRoot: f.repo, tracked: f.tracked };
     assert.strictEqual(applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: 'local' }).ok, true);
-    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, 'local');
+    assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, 'local');
     const model = setupModel(deps);
     assert.strictEqual(model.landing, 'local');
     const html = renderSetup(model, 'n');
     assert.match(html, /id="landing"/);
     assert.match(html, /<option value="local" selected>/);
     assert.strictEqual(applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: '' }).ok, true);
-    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, undefined);
+    assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, undefined);
     assert.strictEqual(setupModel(deps).landing, '');
   });
 
@@ -59,12 +59,12 @@ suite('setup landing choice (bw-perw AC5)', () => {
     const deps = { home: f.home, repoRoot: f.repo, tracked: f.tracked };
     applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: 'pullRequest' });
     applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout' });
-    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, 'pullRequest');
+    assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, 'pullRequest');
     assert.strictEqual(applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: 'bogus' }).ok, false);
-    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, 'pullRequest');
+    assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, 'pullRequest');
     const g = fixture(false);
     applyChoice({ home: g.home, repoRoot: g.repo, tracked: g.tracked }, { mode: 'shared', landing: 'local' });
-    assert.strictEqual(readProjectSettings(g.home, 'team-repo').landing, undefined);
+    assert.strictEqual(readProjectSettings(g.home, projectName(g.repo)).landing, undefined);
   });
 });
 
@@ -84,7 +84,7 @@ suite('setup choice (bw-dfsv.1)', () => {
     const r = applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked, onChosen: (m) => chosen.push(m) }, { type: 'choose', mode: 'stealth', storeLocation: 'checkout' });
     assert.strictEqual(r.ok, true);
     assert.deepStrictEqual(chosen, ['stealth']);
-    const file = path.join(f.home, 'projects', 'team-repo.json');
+    const file = projectSettingsPath(f.home, projectName(f.repo));
     assert.ok(fs.existsSync(file), 'the project file is written under the home folder');
     assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).mode, 'stealth');
     assert.deepStrictEqual(repoMode(f.home, f.repo), { mode: 'stealth', recorded: true, storeLocation: 'checkout' });
@@ -93,7 +93,7 @@ suite('setup choice (bw-dfsv.1)', () => {
 
   test('a recorded choice keeps the other project settings, and Shared drops a store location', () => {
     const f = fixture(false);
-    const file = path.join(f.home, 'projects', 'team-repo.json');
+    const file = projectSettingsPath(f.home, projectName(f.repo));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify({ sessionCap: 3, futureKey: 'kept' }));
     applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealth', storeLocation: 'checkout' });
@@ -102,7 +102,7 @@ suite('setup choice (bw-dfsv.1)', () => {
     assert.strictEqual(raw.futureKey, 'kept');
     assert.strictEqual(raw.sessionCap, 3);
     assert.strictEqual(raw.storeLocation, undefined);
-    assert.strictEqual(readProjectSettings(f.home, 'team-repo').mode, 'shared');
+    assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).mode, 'shared');
   });
 
   test('a missing or unknown mode records nothing', () => {
@@ -206,7 +206,7 @@ suite('stealth store choice (bw-dfsv.2)', () => {
     assert.strictEqual(r.ok, true);
     assert.deepStrictEqual(repoMode(f.home, f.repo), { mode: 'stealth', recorded: true, storeLocation: 'home' });
     assert.strictEqual(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }).storeLocation, 'home');
-    assert.strictEqual(outsideStoreDir(f.home, f.repo), path.join(f.home, 'stores', path.basename(f.repo), '.beads'));
+    assert.strictEqual(outsideStoreDir(f.home, f.repo), path.join(f.home, 'stores', projectName(f.repo), '.beads'));
     assert.deepStrictEqual(storeEnv(f.home, f.repo), { BEADS_DIR: outsideStoreDir(f.home, f.repo) });
     applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealth', storeLocation: 'checkout' });
     assert.deepStrictEqual(storeEnv(f.home, f.repo), {}, 'the checkout choice has no env');
@@ -229,11 +229,11 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
       if (name !== '' && !BRANCHES.includes(name)) {
         return { ok: false, message: `The branch "${name}" does not exist locally or on origin.` };
       }
-      writeProjectTargetBranch(f.home, path.basename(f.repo), name);
+      writeProjectTargetBranch(f.home, projectName(f.repo), name);
       return { ok: true, message: name === '' ? 'Beads land on the default branch (main).' : `Beads land on ${name} instead of the default branch (main).` };
     },
   });
-  const settingsOf = (f: { home: string; repo: string }) => JSON.parse(fs.readFileSync(path.join(f.home, 'projects', 'team-repo.json'), 'utf8'));
+  const settingsOf = (f: { home: string; repo: string }) => JSON.parse(fs.readFileSync(projectSettingsPath(f.home, projectName(f.repo)), 'utf8'));
 
   test('the page offers a target branch field, empty with none recorded, naming the default branch', () => {
     const f = gitFixture();
@@ -291,7 +291,7 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     const r = applyChoice(deps(f), { mode: 'stealth', storeLocation: 'checkout', targetBranch: 'nope/branch' });
     assert.strictEqual(r.ok, false);
     assert.match(r.message, /"nope\/branch" does not exist locally or on origin/);
-    assert.strictEqual(fs.existsSync(path.join(f.home, 'projects', 'team-repo.json')), false);
+    assert.strictEqual(fs.existsSync(projectSettingsPath(f.home, projectName(f.repo))), false);
     assert.strictEqual(repoMode(f.home, f.repo).recorded, false);
   });
 

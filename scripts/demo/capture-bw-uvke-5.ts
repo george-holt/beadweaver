@@ -24,6 +24,8 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const layers = require('../../scripts/ui-review/fixtures/settingsLayers.js');
 const writeJson: (file: string, value: unknown) => void = layers.writeJson;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const projectKeys = require('../../kit/hooks/lib/project-key.js');
 const landTeamSettings = (settings: unknown): void => layers.landTeamSettings(WORKSPACE, settings, 'team gate settings (bw-uvke.5 demo)');
 
 suite('bw-uvke.5 Demo Capture: where each gate value comes from', function () {
@@ -34,7 +36,7 @@ suite('bw-uvke.5 Demo Capture: where each gate value comes from', function () {
     assert.ok(HOME !== '' && WORKSPACE !== '', 'run this through `npm run demo:capture -- gates`: it sets a scratch BEADWEAVER_HOME');
     fs.mkdirSync(OUT_DIR, { recursive: true });
     writeJson(path.join(HOME, 'settings.json'), { gates: { launch: { entries: [{ type: 'check', mode: 'human-before' }] } } });
-    writeJson(path.join(HOME, 'projects', `${path.basename(WORKSPACE)}.json`), { gates: { plan: { entries: [{ type: 'human', mode: 'human-after' }] } } });
+    writeJson(projectKeys.projectSettingsFile(HOME, projectKeys.projectKey(WORKSPACE)), { gates: { plan: { entries: [{ type: 'human', mode: 'human-after' }] } } });
     landTeamSettings({
       areas: { 'kit-hooks': ['kit/hooks/'] },
       gates: {

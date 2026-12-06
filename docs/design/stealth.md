@@ -102,6 +102,9 @@ when a bd upgrade starts writing the global gitignore or attributes (the test as
 
 Choosing *In your home folder* records `storeLocation: home`; the store is then `~/.beadweaver/stores/<project>/.beads`
 (`outsideBeadsDir`, `src/backend/repositoryPath.ts`), nothing in the tree, and it survives `git clean -fdx`.
+`<project>` is the project key, `<folder name>-<code>` ([conventions](conventions.md#settings-layers)), so same-named clones keep separate
+stores (bw-egej.5). An old `stores/<folder name>` is renamed to the key once at startup (`migrateLegacyStore`, rename only, never over an
+existing store; the first same-named clone opened takes it), and adopting a moved repo's settings moves its store too.
 
 **Mechanism: `BEADS_DIR`** (bd 1.3.1; `bd`'s own error text says "set BEADS_DIR to point to your .beads directory").
 Verified 2026-11-02 in a scratch git repo with a temp HOME: `BEADS_DIR=<store>/.beads bd init --prefix zz ...` created

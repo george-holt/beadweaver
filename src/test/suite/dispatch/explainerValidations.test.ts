@@ -42,7 +42,7 @@ suite('explainer dry runs as post-merge validations (bw-zjde)', () => {
 
   test('install adds the entries to the local file, keeps other keys, and the table resolves them', () => {
     const h = home();
-    fs.mkdirSync(path.join(h, 'projects'), { recursive: true });
+    fs.mkdirSync(path.dirname(projectSettingsPath(h, 'p')), { recursive: true });
     fs.writeFileSync(projectSettingsPath(h, 'p'), JSON.stringify({ gateCommands: ['npm test'], mode: 'shared', futureKey: 1 }));
     const r = addProjectValidations(h, 'p', EXPLAINER_VALIDATIONS);
     assert.deepStrictEqual(r, { added: ALL, kept: [] });
