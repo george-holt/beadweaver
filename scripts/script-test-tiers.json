@@ -82,6 +82,7 @@
     "scripts/quarantine.test.js",
     "scripts/release/changelog.test.js",
     "scripts/release/check.test.js",
+    "scripts/release/publish.test.js",
     "scripts/run-selected.test.js",
     "scripts/run-unit.test.js",
     "scripts/script-test-guard.test.js",
