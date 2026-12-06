@@ -24,6 +24,31 @@ node scripts/public-history.js --source <repo path or url> --out <new dir> --pri
   (every path in the old history and not the new), `size.txt` (pack size and commit count before and
   after, the 20 largest blobs).
 
+## The scan before the cut
+
+*(built, bw-vbsy.8)* `scripts/history-scan.js` scans every commit of the rewritten history;
+`scripts/public-cut.js` is the gate that stops the cut while anything it finds is undecided.
+
+```
+node scripts/public-cut.js --repo <rewritten history> --private <private.json> --report <dir> [--decisions <file>] [--ref main]
+```
+
+- **What it reads:** every blob that ever existed (text up to 2 MB, so a secret a later commit deleted is still
+  found), every file name, and every commit message and author/committer field.
+- **What it looks for:** token shapes (private keys, AWS, GitHub, Anthropic, OpenAI, Slack, Google, Stripe, npm,
+  JWT, credentials in a URL, a high-entropy `secret = "..."` assignment), and from the private file the home
+  path, the emails and `machineNames` (optional list).
+- **Scanner choice:** the rules in `history-scan.js` itself, not gitleaks (not installed where the cut runs). The
+  file is the pin: the rule set changes only by editing it, and the scan needs only git and node.
+- **Findings:** `findings.json` in `--report`, one per distinct string with a stable id (a hash of rule and
+  string, so a decision survives a re-scan), where it first occurs, and a count. A secret is written only in
+  part. `images.txt` lists every committed image and recording for the user to check by eye.
+- **Decisions:** the user adds `{"id", "decision": "accepted", "reason"}` to the decisions file. Only a reasoned
+  `accepted` decides a finding; `fixed-by-rewrite` does not, because a finding the scan reports is still in the
+  history. To fix one, change the rewrite rules and run the whole cut again; the finding then disappears.
+- **The stop:** `public-cut.js` exits 1 and names every undecided finding while any lacks a decision; exit 0
+  prints "ready to cut". Findings are brought to the user, never waved through.
+
 *Why the home path becomes `~`:* the remainder of a path (`\proj\x`) stays readable, and `~` cannot be
 mistaken for another person's name.
 
@@ -48,4 +73,4 @@ under `merged_commit` and keeps the old one under `merged_commit_old`.
 - **Verify** with `scripts/dispatch/check-merged-commits.js` in the public repo: it reports none missing.
   `scripts/rewrite-merged-commits.test.js` does this on a fixture store and table.
 
-Not here: pushing, GitHub settings, the secret scan (bw-vbsy.8).
+Not here: pushing and GitHub settings.

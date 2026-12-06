@@ -165,6 +165,7 @@
     "scripts/pass-cache.test.js",
     "scripts/promote/promote.test.js",
     "scripts/public-history.test.js",
+    "scripts/history-scan.test.js",
     "scripts/quiet-launch.test.js",
     "scripts/rewrite-merged-commits.test.js",
     "scripts/run-integration.test.js",
