@@ -49,7 +49,7 @@ suite('catalogue latency parity (bw-pjwd.8)', () => {
 
   test('AC1 latency parity: every definition has a class, and the already-timed verbs use the class their recorder uses', () => {
     for (const [command, def] of Object.entries(LATENCY_DEFINITIONS)) {
-      assert.ok(['local form', 'bd write', 'external'].includes(def.class), command);
+      assert.ok(['local form', 'bd write', 'external', 'long running'].includes(def.class), command);
       assert.ok(def.views.length > 0, `${command} names its expected views`);
       if (def.timedBy === 'form') {
         assert.strictEqual(def.class, FORM_CLASS, command);

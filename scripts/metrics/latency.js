@@ -14,7 +14,8 @@
  * Budgets are fixed targets from day one (docs/decisions.md "Latency budgets are fixed targets from day
  * one"): scripts/metrics/thresholds.json `latency.*` entries, evaluated through alerts.js and written to
  * breaches.json by report.js's mergeAndWriteBreaches, so they reach the status bar like every other
- * breach. Class 'external' (opens an editor or terminal) and an unclassed sample have no budget.
+ * breach. Class 'external' (opens an editor or terminal), 'long-running' (Verify now: its handler returns when the
+ * verification does, bw-egej.10) and an unclassed sample have no budget.
  *
  * Percentile: nearest rank, sorted[ceil(p/100 * n) - 1]. A mark a sample never reached (a timed-out or
  * failed action has no responsive mark) is left out of that mark's list, never counted as 0.
@@ -27,7 +28,9 @@ const alerts = require('./alerts.js');
 const MAX_LINES = 30;
 const OUTCOMES = ['ok', 'failed', 'timeout', 'reverted', 'abandoned'];
 const UNCLASSED = 'unclassed';
-const CLASS_ORDER = ['local-form', 'bd-write', 'external', UNCLASSED];
+const CLASS_ORDER = ['local-form', 'bd-write', 'external', 'long-running', UNCLASSED];
+/** Classes with no budget: a time the user does not wait on as on a click (an editor opening, a verification running). */
+const UNBUDGETED = new Set(['external', 'long-running', UNCLASSED]);
 
 /** Frame keys of the budgeted metrics (scripts/metrics/thresholds.json). */
 const KEYS = {
@@ -180,7 +183,7 @@ function analyse(samples) {
 /** The five budgeted metrics as alerts.js rows; none has a threshold of its own here (thresholds.json owns that).
  * The budgets judge p95 of the class's own samples; responsive-after-shown spans every class with a budget. */
 function alertMetrics(samples, window = 'latency samples') {
-  const budgeted = samples.filter((s) => classOf(s) !== 'external' && classOf(s) !== UNCLASSED);
+  const budgeted = samples.filter((s) => !UNBUDGETED.has(classOf(s)));
   const of = (cls) => summarise(samples.filter((s) => classOf(s) === cls));
   const row = (key, label, value, gap) => ({ key, label, window, value, gap: value === null ? gap : null });
   const form = of('local-form');

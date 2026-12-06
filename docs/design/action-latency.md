@@ -197,14 +197,34 @@ out of that mark, never counted as 0.
 
 Budget classes are the sample's `class`, lower-cased with spaces read as hyphens (`local form` is
 `local-form`): `local-form`, `bd-write`, `external` (opens an editor or terminal; no budget until
-measured). A sample with no class prints as `unclassed` and has no budget.
+measured) and `long-running` (Verify now: the handler returns when the verification does; no budget, bw-egej.10).
+A sample with no class prints as `unclassed` and has no budget.
 
 Fixed budgets, `scripts/metrics/thresholds.json` `latency.*`, evaluated through `alerts.js` and merged into
 `breaches.json` by `report.js`'s `mergeAndWriteBreaches` (so the status bar shows them): `local-form`
 perceived p95 and actual p95 at most 100 ms; `bd-write` perceived p95 and actual p95 at most 1000 ms;
-responsive-after-shown (responsive mark minus actual shown, every class but `external`) p95 at most
+responsive-after-shown (responsive mark minus actual shown, every class but `external` and `long-running`) p95 at most
 300 ms. A run replaces only these five keys, so a clean run clears only the latency breaches. Proxy
 samples count in the numbers and are flagged.
+
+## Findings: the 2026-12-03 breaches (bw-egej.10)
+
+Read from 582 samples in `~/.beadweaver/metrics/latency` on 2026-12-06 (`node scripts/metrics/report.js --latency`).
+Verdict per breach: a measuring fault, or real.
+
+- **bd write p95 161,477 ms: partly a measuring fault, fixed.** `beadweaver.verifyNowBead` was classed `bd write`, but its
+  handler awaits the whole verification (`src/views/dispatchCommands.ts` `verifyNowBead` -> `actions.verifyNow`), so its
+  "shown" mark is the checks finishing: p50 20.6 s, p95 48 min (26 samples, one of 56 min). That is the verification's own
+  duration, not a write the user waits on. It is now class `long-running`, outside every budget, like `external`. What
+  remains of `bd write` is real: `mergeBead` p50 5.5 s (its slowest phase is `bd update`, 2.1 s), `startSessionBead` 4.3 s,
+  `closeIssue` 9.4 s, `launchBead` p95 13 s. A bd call costs about 1-2 s on this store; the every-write auto-push is the
+  lead, not yet proven. Not fixed here.
+- **local form p95 2,683 ms: real.** `mergeReviewBead` is 177 of the class's 203 samples: perceived p50 446 ms, p95
+  1.8 s (decision form, slowest phase `refresh` 243 ms). `startEpic` p50 934 ms. Not a measuring fault; the 100 ms target
+  is not met. Not fixed here.
+- **responsive-after-shown p95 597 ms: real** for the same forms (`mergeReviewBead` responsive p50 747 ms).
+
+The bead store's size (1,162 MB) and the leaked worktree are not latency and are not covered here.
 
 ## Bench (bw-pjwd.7)
 

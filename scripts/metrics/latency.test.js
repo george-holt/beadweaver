@@ -98,6 +98,19 @@ test('per-action and per-class p50/p95 of every mark, outcome counts and the mos
   assert.deepEqual(a.overall.slowest, { view: 'activeBeads', count: 3 }, 'dispatch 3 ties activeBeads 3; alphabetical wins');
 });
 
+test('a long-running sample (Verify now: its time is the verification\'s own) has no budget and stays out of responsive-after-shown (bw-egej.10)', () => {
+  const samples = [
+    sample('save', 'bd write', { perceived: 50, actual: 60, responsive: 100 }),
+    sample('verify', 'long running', { perceived: 2800000, actual: 2800000, responsive: 2900000, completed: 2800000 }),
+  ];
+  const a = latency.analyse(samples);
+  assert.deepEqual(a.byClass.map((c) => c.cls), ['bd-write', 'long-running']);
+  const by = Object.fromEntries(latency.alertMetrics(samples).map((m) => [m.key, m.value]));
+  assert.equal(by[latency.KEYS.bdWritePerceived], 50);
+  assert.equal(by[latency.KEYS.bdWriteActual], 60);
+  assert.equal(by[latency.KEYS.responsiveAfterShown], 40);
+});
+
 test('the summary is at most 30 lines with 10,000 samples, with many actions', () => {
   const samples = [];
   for (let i = 0; i < 10000; i++) {

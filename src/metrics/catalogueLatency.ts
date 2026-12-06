@@ -20,7 +20,7 @@
 
 import type { ActionLatency, ActionSample } from './actionLatency';
 
-export type LatencyClass = 'local form' | 'bd write' | 'external';
+export type LatencyClass = 'local form' | 'bd write' | 'external' | 'long running';
 
 export interface LatencyDefinition {
   class: LatencyClass;
@@ -35,6 +35,8 @@ export interface LatencyDefinition {
 const SIDEBAR_AND_PANEL = ['activeBeads', 'epics', 'strip', 'dispatch'] as const;
 const write = (extra: Partial<LatencyDefinition> = {}): LatencyDefinition => ({ class: 'bd write', views: SIDEBAR_AND_PANEL, ...extra });
 const external = (): LatencyDefinition => ({ class: 'external', views: ['editor'] });
+/** The handler returns when the work does (Verify now runs the checks: seconds to an hour), so no click budget fits it (bw-egej.10). */
+const longRunning = (extra: Partial<LatencyDefinition> = {}): LatencyDefinition => ({ class: 'long running', views: SIDEBAR_AND_PANEL, ...extra });
 const form = (views: readonly string[], timedBy?: 'form'): LatencyDefinition => ({ class: 'local form', views, ...(timedBy ? { timedBy } : {}) });
 
 /** By command. A command here is timed; one on `LATENCY_EXEMPT` is not; every catalogue command is in exactly one. */
@@ -53,7 +55,7 @@ export const LATENCY_DEFINITIONS: Readonly<Record<string, LatencyDefinition>> = 
   'beadweaver.stopBead': write(),
   'beadweaver.relaunchBead': write(),
   'beadweaver.setAsideBead': write(),
-  'beadweaver.verifyNowBead': write({ completed: 'verify' }),
+  'beadweaver.verifyNowBead': longRunning({ completed: 'verify' }),
   'beadweaver.mergeBead': write({ completed: 'merge' }),
   'beadweaver.denyAsk': write(),
   // bw-jxpx: Move Epic Up / Down write one stack rank through bd.
