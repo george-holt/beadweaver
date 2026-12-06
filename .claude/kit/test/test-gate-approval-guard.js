@@ -119,6 +119,10 @@ for (const tool of ['Write', 'Edit', 'MultiEdit']) {
     denial(run(tool, { file_path: projectFile, content: '{}' }));
   });
 }
+record('[ac2] Write: denies a project folder\'s settings.json (bw-egej.5)', () => {
+  denial(run('Write', { file_path: path.join(HOME, 'projects', 'repo-a1b2c3', 'settings.json'), content: '{}' }));
+  denial(run('Write', { file_path: '~/.beadweaver/projects/repo-a1b2c3/settings.json', content: '{}' }));
+});
 record('[ac2] Write: denies the default ~/.beadweaver/settings.json (tilde form)', () => {
   denial(run('Write', { file_path: '~/.beadweaver/settings.json', content: '{}' }));
 });

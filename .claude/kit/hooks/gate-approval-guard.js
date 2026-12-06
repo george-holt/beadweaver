@@ -10,7 +10,7 @@
  *                   reads review_approval, and the gate resolver reads the other two, so a session that
  *                   could write them could approve its own work past a gate;
  *   gate-settings   any write to <BEADWEAVER_HOME or ~/.beadweaver>/settings.json or
- *                   <that>/projects/*.json: the Edit/Write/MultiEdit/NotebookEdit tools, and a shell
+ *                   <that>/projects/<key>/settings.json (or the older projects/*.json): the Edit/Write/MultiEdit/NotebookEdit tools, and a shell
  *                   redirect (>, >>), tee, cp, mv, rm, sed -i, Set-Content, Add-Content, Out-File,
  *                   Remove-Item ... whose target is one of them. These files hold the user's gate policy.
  *
@@ -36,7 +36,7 @@ const { withRule } = require('./lib/rule-id');
 
 const GUARD = 'gate-approval-guard';
 const PROTECTED_KEYS = /gate_override|gate_approval|review_approval/;
-const SETTINGS_TAIL = String.raw`(?:settings\.json|projects/[^/\s"'|;&<>]+\.json)`;
+const SETTINGS_TAIL = String.raw`(?:settings\.json|projects/[^/\s"'|;&<>]+\.json|projects/[^/\s"'|;&<>]+/settings\.json)`;
 
 const slashes = (p) => String(p).replace(/\\/g, '/');
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
