@@ -1644,6 +1644,7 @@
     "test:all": "node scripts/quiet-launch.js node ./out/test/runTest.js --tier=all",
     "test:kit": "node scripts/test-slot.js node kit/test/run-all.js",
     "test:scripts": "node scripts/run-script-tests.js",
+    "backup": "node scripts/backup/backup.js",
     "test:summary": "node scripts/test-summary.js",
     "test:linux": "node scripts/linux/run.js",
     "bench:latency": "npm run pretest && node scripts/bench/latency.js",

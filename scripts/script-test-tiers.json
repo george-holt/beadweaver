@@ -95,6 +95,7 @@
     "scripts/workspace-settings.test.js"
   ],
   "integration": [
+    "scripts/backup/backup.test.js",
     "scripts/check-css-tokens.test.js",
     "scripts/check-demo-labels.test.js",
     "scripts/check-doc-links.test.js",
