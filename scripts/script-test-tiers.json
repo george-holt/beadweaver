@@ -102,6 +102,7 @@
     "scripts/check-css-tokens.test.js",
     "scripts/check-demo-labels.test.js",
     "scripts/check-doc-links.test.js",
+    "scripts/check-shipped-network.test.js",
     "scripts/check-test-assertions.test.js",
     "scripts/check-tree-media.test.js",
     "scripts/clean-install/run.test.js",

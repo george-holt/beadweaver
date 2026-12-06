@@ -510,6 +510,27 @@ libraries they `require` (`MIRRORED_DIRS` in `src/dispatch/stableScripts.ts`) in
 be staged or found, `Launcher` refuses the launch (fresh, queue start, relaunch, enqueue) with the named reason
 `handoff-script-missing` and its recovery, before claiming the bead; a `sessionCommand` override is exempt.
 
+## Beadweaver sends nothing over the network (bw-egej.3)
+
+The listing says Beadweaver itself sends nothing. `scripts/check-shipped-network.js` (`npm run check:network`) checks it:
+it reads every file the package ships (the `!` lines of `.vscodeignore`: `dist/` including the webview bundles, `plugin/`,
+the shipped `scripts/` and `kit/` files, `.claude/commands/`, `resources/`, `schemas/`, `media/`) and fails when one gains
+a URL whose host is outside `ALLOWED_HOSTS` (loopback, XML namespace and license identifiers), a call of the global
+`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` or `sendBeacon`, a load of `https`, `tls`, `dgram`, `http2` or `dns`,
+or `curl`/`wget`/`Invoke-WebRequest` in a shipped script or command. It runs at the end of `npm run compile` and before
+`vsce package`; the test with an outside-call fixture is `scripts/check-shipped-network.test.js`.
+
+Scan on 2026-12-06 (bw-egej.3): none found in Beadweaver's own shipped code. The only network modules it loads are `http`
+and `net`, for loopback: `bd serve` on `127.0.0.1` (`src/backend/bdServe.ts`), the Gas City supervisor on `127.0.0.1`
+(`src/backend/cityStore.ts`), and the local pipes of the permission broker and agent sling
+(`src/dispatch/permissionBroker.ts`, `src/dispatch/agentSling.ts`). The `fetch(` in the bundle is `EvidenceSource.fetch`,
+a method that reads local files (`src/views/evidencePaths.ts`).
+
+The vendored Claude Agent SDK (`vendor/`, `scripts/vendor-sdk/run.js`) is scanned and listed apart and never fails the
+check: it does call the network (`fetch`, `https`, `WebSocket`; hosts such as `api.anthropic.com`), and that traffic goes
+to Anthropic as the user's own Claude Code, which is how the listing names it. **Limit:** the check reads text, so a host
+built at run time is not seen; it is a guard against a later change adding a call, not a proof.
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?
