@@ -32,6 +32,7 @@ import { boundReason, type EventSink } from './events';
 import { holdingFindings, META_AI_REVIEW } from './aiReview';
 import { touchesPaths } from './shadowRuns';
 import { failedSelection, planSelection, type TestSelection } from './testSelection';
+import { checkMedia } from './mediaRule';
 import { checkStealthLeaks } from './stealthLeaks';
 import type { RemovalJudge } from './removalJudge';
 
@@ -73,6 +74,8 @@ export interface VerifyWorkspace {
   decisionFiles?(): Promise<DecisionFile[]>;
   /** The full message of each commit on the branch beyond that base (bw-dfsv.4: the Stealth leak check). Absent: not checked. */
   branchCommits?(): Promise<{ sha: string; message: string }[]>;
+  /** Extra folders the media rule allows (bw-vbsy.4, the project's `mediaFolders` setting), repo-relative. Absent: the built-in list only. */
+  mediaFolders?(): readonly string[];
   /**
    * Which integration tests the changed files reach (bw-qhkb.5: `scripts/select-tests.js` run against this checkout, after the
    * gate commands have built it). The rerun runs the gate commands, then only these. Absent, or resolving undefined: the
@@ -180,7 +183,7 @@ export interface CommandRun {
 
 export interface CheckResult {
   /** `start` only on a verify that could not start (bw-xncg.2, `VerifyResult.notStarted`). */
-  name: 'handoff' | 'acceptance' | 'merge' | 'rerun' | 'test-integrity' | 'stealth-leaks' | 'start';
+  name: 'handoff' | 'acceptance' | 'merge' | 'rerun' | 'test-integrity' | 'media' | 'stealth-leaks' | 'start';
   ok: boolean;
   detail: string;
   /** ok, but worth surfacing. */
@@ -237,6 +240,7 @@ const CHECK_LABEL: Record<CheckResult['name'], string> = {
   merge: 'merge',
   rerun: 'rerun',
   'test-integrity': 'integrity',
+  media: 'media',
   'stealth-leaks': 'stealth',
   start: 'start',
 };
@@ -987,6 +991,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
           );
         }
         checks.push(await runCheck(events, id, 'test-integrity', () => checkIntegrity(issue, ws, h, opts.judgeRemoval)));
+        checks.push(await runCheck(events, id, 'media', () => checkMedia(ws)));
         if (opts.stealth) {
           checks.push(await runCheck(events, id, 'stealth-leaks', () => checkStealthLeaks(ws, id)));
         }

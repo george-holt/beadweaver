@@ -114,6 +114,8 @@ export interface GitVerifyOptions {
    * `refs/beadweaver/<main>`, which can lack local-only commits. Absent: the integration ref.
    */
   baseRef?: string;
+  /** The project's `mediaFolders` setting (bw-vbsy.4), read when the media rule is checked; a getter so a change applies to the next verify. */
+  mediaFolders?: () => readonly string[];
 }
 
 /** What a test run started by the dispatcher or the merge queue records about who started it (scripts/test-log.js `runTag`). */
@@ -1128,6 +1130,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       const show = (ref: string, p: string): Promise<string | undefined> => git(cwd, ['show', `${ref}:${p}`]).catch(() => undefined);
       return Promise.all(paths.map(async (p) => ({ path: p, before: await show(from, p), after: await show('HEAD', p) })));
     },
+
+    mediaFolders: () => options.mediaFolders?.() ?? [],
 
     async branchCommits() {
       const out = await git(await root(), ['log', '--no-merges', '--format=%H%x00%B%x01', `${await base()}..HEAD`]);

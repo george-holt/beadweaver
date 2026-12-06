@@ -655,6 +655,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     // bw-xrxu: a removed test no tests_touched entry matches goes to an independent read-only model before it fails test-integrity.
     judgeRemoval: () => worktreeRemovalJudge(),
+    // bw-vbsy.4: folders the media rule allows beyond its built-in list.
+    mediaFolders: () => currentProjectSettings().mediaFolders,
     // bw-dfsv.4: in Stealth, verify also checks the branch for anything that shows Beads or Beadweaver.
     stealth: () => {
       const repoRoot = beadsFolder()?.uri.fsPath;
@@ -1941,7 +1943,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       // bw-unfa: a local land squashes onto the local target branch, so verify merges onto that same tip.
       const repoRoot = beadsFolder()?.uri.fsPath;
       const baseRef = repoRoot !== undefined && landsLocally(repoRoot) ? `refs/heads/${resolveMainRef(repoRoot)}` : undefined;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, ...(baseRef ? { baseRef } : {}) }) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders, ...(baseRef ? { baseRef } : {}) }) : undefined;
     },
     get commands() {
       return verifyCommands();
@@ -1971,7 +1973,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.', undefined, undefined, () => currentLayeredSettings().landStrategy),
           workspaceFor: (issue) => {
             const wt = issue.metadata?.git_worktree_path;
-            return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, onStaleCheckoutSkipped: reportStaleCheckout }) : undefined;
+            return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders }) : undefined;
           },
           commands: verifyCommands(),
           commandPaths: currentProjectSettings().gatePaths,

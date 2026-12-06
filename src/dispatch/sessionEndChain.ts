@@ -72,6 +72,8 @@ export interface SessionEndChainDeps {
   verifyClaim?(): VerifyClaim | undefined;
   /** Whether this repo is Stealth (bw-dfsv.4), read per verify: adds the leak check. Absent: Shared. */
   stealth?(): boolean;
+  /** The project's `mediaFolders` setting (bw-vbsy.4), read per verify: folders the media rule allows beyond its built-in list. Absent: the built-in list. */
+  mediaFolders?: () => readonly string[];
   /** The Merge gate (bw-uvke.7), read per verify: whether a verified bead is queued for merge with no human. Absent: every one waits at Ready to merge. */
   mergeGate?(): MergeGateReader | undefined;
   /** The independent judge of a removed test no tests_touched entry matches (bw-xrxu). Absent: such a removal fails as before. */
@@ -81,9 +83,9 @@ export interface SessionEndChainDeps {
 }
 
 /** The real verify workspace for a bead's own worktree, if it has recorded one. */
-function workspaceFor(issue: Issue) {
+function workspaceFor(issue: Issue, mediaFolders?: () => readonly string[]) {
   const wt = issue.metadata?.git_worktree_path;
-  return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
+  return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, ...(mediaFolders ? { mediaFolders } : {}) }) : undefined;
 }
 
 export class SessionEndChain {
@@ -220,7 +222,7 @@ export class SessionEndChain {
       })
       .then(() => undefined);
 
-  private readonly workspaceFor = (issue: Issue): VerifyWorkspace | undefined => (this.deps.workspaceFor ?? workspaceFor)(issue);
+  private readonly workspaceFor = (issue: Issue): VerifyWorkspace | undefined => (this.deps.workspaceFor ?? ((i: Issue) => workspaceFor(i, this.deps.mediaFolders)))(issue);
 
   /**
    * A branch that only conflicts with main at verify (bw-xncg.4): handled as the merge queue handles one at Merge (bw-eptd.8),

@@ -80,7 +80,8 @@ suite('stealth leak check', () => {
   });
 
   test('stealth leak check: a Shared repo\'s branch is never checked', async () => {
-    const leaky = workspace([added('.beads/x'), added(`docs/demos/${ID}/a.png`)], [`work on ${ID}`]);
+    // The demo file is not here: media outside the allowed folders fails in every repo, Shared included (bw-vbsy.4, mediaRule.test.ts).
+    const leaky = workspace([added('.beads/x'), added(`docs/demos/${ID}/a.txt`)], [`work on ${ID}`]);
     for (const opts of [{ commands: ['npm test'] }, { commands: ['npm test'], stealth: false }]) {
       const r = await checkBead(issue, leaky, opts);
       assert.strictEqual(r.passed, true);

@@ -308,7 +308,7 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const i = doneBead(['dispatch-running']);
     await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
     const steps = recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
-    assert.deepStrictEqual(steps, ['handoff started', 'handoff ended', 'acceptance started', 'acceptance ended', 'rerun started', 'rerun ended', 'test-integrity started', 'test-integrity ended']);
+    assert.deepStrictEqual(steps, ['handoff started', 'handoff ended', 'acceptance started', 'acceptance ended', 'rerun started', 'rerun ended', 'test-integrity started', 'test-integrity ended', 'media started', 'media ended']);
   });
 
   test('bw-ayun: no repair (nothing stale) stamps no dependency-repair event', async () => {

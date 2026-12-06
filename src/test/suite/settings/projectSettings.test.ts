@@ -35,6 +35,7 @@ suite('project settings (bw-smgt.1)', () => {
       idPrefix: '',
       intervalCommands: [],
       intervalMinutes: 30,
+      mediaFolders: [],
       shadowTiers: [], validations: [], quietWindows: [],
       onPostMergeFailure: 'revert',
       queueRerun: 'whenChanged',
@@ -113,7 +114,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', testSlotLimit: 1, testPriority: 'merging', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'] };
+    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, mediaFolders: [], shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', testSlotLimit: 1, testPriority: 'merging', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'] };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -179,6 +180,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       idPrefix: '',
       intervalCommands: [],
       intervalMinutes: 30,
+      mediaFolders: [],
       shadowTiers: [], validations: [], quietWindows: [],
       onPostMergeFailure: 'revert',
       onPostMergeFailureSet: true, // the migrated file now names it (bw-unfy.2)

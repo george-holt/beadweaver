@@ -31,22 +31,8 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const MEDIA_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'wav', 'mp3', 'mp4', 'webm'];
-
-/** Where committed media may live: images pages display, files tests read, and the film sources. Prefixes of a path. */
-const ALLOWED_MEDIA_DIRS = [
-  'docs/images/',
-  'docs/design/',
-  'resources/',
-  'media/',
-  'docs/demos/flagship/',
-  'docs/demos/flagship-dale/',
-  'docs/demos/explainer/',
-  'docs/demos/cold-open/',
-];
-
-/** Test fixture folders, wherever they are. */
-const ALLOWED_MEDIA_ANYWHERE = ['(?:.*/)?fixtures?/'];
+// The media rule's one list (bw-vbsy.4); verify enforces the same list on a bead branch (src/dispatch/mediaRule.ts).
+const { MEDIA_EXTENSIONS, ALLOWED_MEDIA_DIRS, ALLOWED_MEDIA_ANYWHERE } = require('./media-rule.js');
 
 /** The only tracked files under .beads/ that stay. */
 const KEEP_BEAD_FILES = ['.beads/.gitignore', '.beads/README.md'];

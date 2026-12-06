@@ -124,7 +124,7 @@ suite('handoff parity: every handoff validateHandoff accepts, verifyBead labels 
     const { r, ran, labels } = await verify({ ...base, outcome: 'done', ac_evidence: met });
     assert.strictEqual(r.label, 'dispatch-needs-merge', r.reason);
     assert.strictEqual(r.passed, true);
-    assert.deepStrictEqual(r.checks.map((c) => c.name), ['handoff', 'acceptance', 'rerun', 'test-integrity']);
+    assert.deepStrictEqual(r.checks.map((c) => c.name), ['handoff', 'acceptance', 'rerun', 'test-integrity', 'media']);
     assert.deepStrictEqual(ran, CMDS.commands);
     assert.deepStrictEqual(labels, ['dispatch-needs-merge']);
   });

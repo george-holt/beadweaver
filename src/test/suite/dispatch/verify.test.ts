@@ -155,7 +155,7 @@ suite('verifyBead', () => {
     const r = await verifyBead('bw-x', fakeBackend(issue, calls), fakeWorkspace(), CMDS);
     assert.strictEqual(r.label, 'dispatch-needs-merge');
     assert.strictEqual(r.passed, true);
-    assert.deepStrictEqual(r.checks.map((c) => c.name), ['handoff', 'acceptance', 'rerun', 'test-integrity']);
+    assert.deepStrictEqual(r.checks.map((c) => c.name), ['handoff', 'acceptance', 'rerun', 'test-integrity', 'media']);
     assert.ok(r.checks.every((c) => c.ok));
     assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
     // one write: the bead is never momentarily outside a held state, nor seen with two labels (bw-yyag)
@@ -163,7 +163,7 @@ suite('verifyBead', () => {
     const stored = JSON.parse(issue.metadata?.verify as string);
     assert.strictEqual(stored.passed, true);
     assert.strictEqual(stored.label, 'dispatch-needs-merge');
-    assert.strictEqual(stored.checks.length, 4);
+    assert.strictEqual(stored.checks.length, 5);
   });
 
   test('handoff: missing outcome, malformed JSON and a non-done outcome each fail with dispatch-waiting (checks-failed)', async () => {
@@ -847,7 +847,7 @@ suite('checkSummary (bw-jmqz.2): a one-line summary of which verify checks ran a
 
   test('a real verifyBead run: checkSummary(result.checks) reads back from the all-pass fixture', async () => {
     const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace(), CMDS);
-    assert.strictEqual(checkSummary(r.checks), 'Verified: handoff, evidence, rerun, integrity (4 of 4)');
+    assert.strictEqual(checkSummary(r.checks), 'Verified: handoff, evidence, rerun, integrity, media (5 of 5)');
   });
 });
 
@@ -878,10 +878,12 @@ suite('bw-ajwn.3: verify check step events and CommandRun.durationMs', () => {
       'rerun ended',
       'test-integrity started',
       'test-integrity ended',
+      'media started',
+      'media ended',
     ]);
     assert.deepStrictEqual(
       recorded.filter(([, e]) => e.kind === 'step' && e.edge === 'ended').map(([, e]) => (e as { outcome?: string }).outcome),
-      ['passed', 'passed', 'passed', 'passed', 'passed'],
+      ['passed', 'passed', 'passed', 'passed', 'passed', 'passed'],
     );
   });
 

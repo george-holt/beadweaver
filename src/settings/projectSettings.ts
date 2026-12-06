@@ -57,6 +57,9 @@ export interface ProjectSettings {
    * bounded so the other still gets a slot; `balanced` is first come, first served. `merging` is the default (bw-hmmn): a merge's
    * verification, then a session's, then background runs. scripts/test-slot.js reads the same key. */
   testPriority: TestPriority;
+  /** Repo-relative folders where verify lets a bead branch add media (bw-vbsy.4, scripts/media-rule.js), beyond the built-in list
+   * (docs/images, docs/design, resources, media, fixtures, the film sources). Local and global only: a branch must not widen its own rule. */
+  mediaFolders: string[];
   /** The declared validations table (bw-djaj, docs/design/conventions.md "Validations"): name, commands, trigger. The
    * keys above are read as aliases into it (`resolveValidations`); an entry here of the same name replaces its alias. */
   validations: Validation[];
@@ -100,7 +103,7 @@ export const DEFAULT_INTERVAL_MINUTES = 30;
 export const DEFAULT_TEST_SLOT_LIMIT = 2;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', validations: [], quietWindows: [] };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -191,6 +194,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     queueRerun: r.queueRerun === 'always' || r.queueRerun === 'never' ? r.queueRerun : 'whenChanged',
     testSlotLimit: positiveInt(r.testSlotLimit, DEFAULT_TEST_SLOT_LIMIT),
     testPriority: r.testPriority === 'sessions' || r.testPriority === 'balanced' ? r.testPriority : 'merging',
+    mediaFolders: stringArray(r.mediaFolders),
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
     // Present only when recorded, so an unset repo reads exactly as the defaults do.

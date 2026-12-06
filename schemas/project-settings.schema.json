@@ -75,6 +75,11 @@
       "default": "balanced",
       "description": "Who waits first for a test slot within this project. sessions: session and verify runs go before merge-queue runs, but a merge that has waited about 15 minutes goes next. merging: the reverse, with a bound of about 5 minutes for sessions. balanced: first come, first served. Background runs (shadow, interval) always wait until nothing else is queued on the machine. A started run is never stopped."
     },
+    "mediaFolders": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Repo-relative folders where a bead branch may add images, audio or video, beyond the built-in list (docs/images, docs/design, resources, media, fixtures folders, the film sources). Verify sends a branch that adds media anywhere else back to its session. Local and global files only."
+    },
     "validations": {
       "type": "array",
       "description": "The declared validations table. An entry of the same name replaces the alias the older keys make.",

@@ -24,6 +24,23 @@ node scripts/public-history.js --source <repo path or url> --out <new dir> --pri
   (every path in the old history and not the new), `size.txt` (pack size and commit count before and
   after, the 20 largest blobs).
 
+## The media rule at verify *(built, bw-vbsy.4)*
+
+The rule the rewrite applies to old history is enforced on new work too, or demo screenshots return one bead at a
+time. Verify's `media` check (`src/dispatch/mediaRule.ts`, after `test-integrity`) fails a bead branch that **adds**
+an image, audio or video file (png, jpg, jpeg, gif, webp, wav, mp3, mp4, webm) outside the allowed folders. The
+failure is an ordinary failed check (`checks-failed`), so the bead goes back to its own session with the check's
+detail, which names each file, states the rule and says where demo output goes instead (`.beads/bw-media/<id>/`).
+
+- **One list.** `scripts/media-rule.js` holds the extensions and allowed folders (`docs/images/`, `docs/design/`,
+  `resources/`, `media/`, the film sources under `docs/demos/`, and any `fixture(s)/` folder); both
+  `public-history.js` and verify read it, so the rewrite and the check cannot disagree.
+- **Project setting.** `mediaFolders` in `~/.beadweaver/projects/<name>.json` (schemas/project-settings.schema.json) adds
+  repo-relative folders to the built-in list. Local and global files only: a branch cannot widen its own rule.
+- **Every repo.** Unlike the Stealth leak check it runs in Shared repos too. A modified or deleted file never fails it.
+- **Test.** `src/test/integration/mediaRuleGit.test.ts` verifies real git branches adding `docs/demos/x/shot.png`
+  (sent back, file named) and `docs/images/x.png` (passes).
+
 ## The scan before the cut
 
 *(built, bw-vbsy.8)* `scripts/history-scan.js` scans every commit of the rewritten history;
