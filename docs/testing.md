@@ -1286,12 +1286,14 @@ command named instead of the break surfacing in a background run. A local-layer 
 
 The background runs below (shadow runs, interval checks) are replaced, for a repo that declares them, by **one full
 pass**: every category of `validations` entries with `trigger: "pass"` (unit, scripts, integration, the host tier,
-e2e) runs against the latest `main`, one at a time, never two passes at once. Merges that land during a pass are
-grouped into the next. Only a failure no open `Red main:` bead tracks is reported; it is bisected to the merge in the
+e2e) runs against the latest `main`, one at a time, never two passes at once. A bead that lands while a pass covers
+fewer than `passGroupSize` beads (project setting, default 5) stops it and a new pass starts on the new tip, covering
+both; a pass that covers the group size finishes and what lands meanwhile is the next group (bw-jxjg.2). A stopped
+pass is logged `stopped`, not failed. Only a failure no open `Red main:` bead tracks is reported; it is bisected to the merge in the
 group that caused it and answered per `onPostMergeFailure`. See
 [conventions.md "The full pass"](design/conventions.md#validations-as-one-declared-table-bw-djaj). Tests:
 `src/test/suite/dispatch/fullPass.test.ts` (unit: the scheduler and the known-failure filter) and
-`src/test/integration/fullPass.test.ts` (three merges, one bad). The run log's lines from it carry `source: "pass"`; a
+`src/test/integration/fullPass.test.ts` (three merges, one bad, with and without restarts between them; a stopped run's process, slot and log line). The run log's lines from it carry `source: "pass"`; a
 week with only `pass` lines in `node scripts/shadow-report.js` output is the after-merge check.
 
 ### Shadow runs after merge (bw-atnb)
