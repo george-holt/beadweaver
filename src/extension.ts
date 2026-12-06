@@ -57,7 +57,8 @@ import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOu
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutableAsync } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
-import { bdCompactionPorts, compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
+import { bdBackupPorts, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
+import { bdCompactionPorts,compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, noticeAfterLand, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -2074,6 +2075,104 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       source.requestRefresh();
     }),
   );
+  // Store backup (bw-egej.8, docs/design/store-backup.md): optional, off until the user names a destination, pushed on a
+  // schedule only while no session runs, never forced. A rejected push pauses it and leaves a standing status bar notice.
+  {
+    const backupRoot = beadsFolder()?.uri.fsPath;
+    const backupCfg = () => vscode.workspace.getConfiguration('beadweaver');
+    if (backupRoot) {
+      const env = workspaceEnv(backupRoot, context.secrets);
+      const backup = new StoreBackup(
+        bdBackupPorts(async (args) => execBd(args, backupRoot, undefined, await env()), {
+          destination: () => backupCfg().get<string>('backup.destination', '').trim() || undefined,
+          codeRemote: async () => {
+            try {
+              const r = await runGit(backupRoot, ['remote', 'get-url', 'origin']);
+              return r.code === 0 ? r.stdout.trim() || undefined : undefined;
+            } catch {
+              return undefined;
+            }
+          },
+          busyReason: () => (mergeQueue.busy() ? 'a merge is in progress' : undefined),
+          idle: () => terminals.terminalSessions().length === 0,
+          warnCodeRemote: (d) =>
+            void vscode.window.showWarningMessage(`The backup destination ${d} is the code remote. Beadweaver backs up to it anyway; the bead store lands beside the code in that repository.`),
+          now: () => Date.now(),
+        }),
+        () => Math.max(5, backupCfg().get<number>('backup.intervalMinutes', 30)) * 60_000,
+      );
+      const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
+      item.command = 'beadweaver.backupStore';
+      let noticed = false;
+      const show = (): void => {
+        const notice = describeBackupNotice(backup.getState());
+        if (!notice) {
+          item.hide();
+          noticed = false;
+          return;
+        }
+        item.text = '$(cloud-upload) Backup paused';
+        item.tooltip = `${notice.text}\n\nChoices: ${notice.choices.join('; ')}.`;
+        item.show();
+        if (!noticed) {
+          noticed = true;
+          void vscode.window.showWarningMessage(notice.text, 'Choose another destination', 'Stop backing up').then((c) => {
+            if (c === 'Choose another destination') {
+              void vscode.commands.executeCommand('beadweaver.backupStore');
+            } else if (c === 'Stop backing up') {
+              void backupCfg().update('backup.destination', '', vscode.ConfigurationTarget.Workspace);
+            }
+          });
+        }
+      };
+      const run = async (now: boolean): Promise<void> => {
+        const attempt = await (now ? backup.backupNow() : backup.tick()).catch((e: unknown) => ({ kind: 'failed' as const, message: e instanceof Error ? e.message : String(e) }));
+        if (attempt.kind !== 'skipped' && attempt.kind !== 'off') {
+          output.appendLine(`[store-backup] ${describeAttempt(attempt)}`);
+        }
+        show();
+        if (now) {
+          void vscode.window.showInformationMessage(describeAttempt(attempt));
+        }
+      };
+      const tick = setInterval(() => void run(false), 5 * 60_000);
+      context.subscriptions.push(
+        { dispose: () => clearInterval(tick) },
+        item,
+        vscode.workspace.onDidChangeConfiguration((e) => {
+          if (e.affectsConfiguration('beadweaver.backup.destination')) {
+            backup.resume();
+            show();
+            void run(false);
+          }
+        }),
+        registerTimed('beadweaver.backupStore', async () => {
+          const state = backup.getState();
+          const pick = await vscode.window.showQuickPick(
+            [
+              ...(backupCfg().get<string>('backup.destination', '').trim() ? [{ label: 'Back up now', id: 'now' }] : []),
+              { label: 'Choose a destination…', id: 'choose' },
+              ...(backupCfg().get<string>('backup.destination', '').trim() ? [{ label: 'Stop backing up', id: 'stop' }] : []),
+            ],
+            { title: describeBackupStatus(state, Date.now()) },
+          );
+          if (pick?.id === 'now') {
+            await run(true);
+          } else if (pick?.id === 'choose') {
+            const url = await vscode.window.showInputBox({ title: 'Backup destination', prompt: 'A Dolt remote URL or a folder as file:///... . Only work items are pushed; media and the journal stay here.', ignoreFocusOut: true });
+            if (url?.trim()) {
+              await backupCfg().update('backup.destination', url.trim(), vscode.ConfigurationTarget.Workspace);
+            }
+          } else if (pick?.id === 'stop') {
+            await backupCfg().update('backup.destination', '', vscode.ConfigurationTarget.Workspace);
+          }
+        }),
+      );
+      void run(false);
+    } else {
+      context.subscriptions.push(registerTimed('beadweaver.backupStore', async () => void vscode.window.showInformationMessage('Nothing to do: no workspace folder.')));
+    }
+  }
   // bw-gyke.10: both mark the bead pending at once (Delete only once its modal is confirmed).
   const cleanup = cleanupHandlers({
     queue: mergeQueue,

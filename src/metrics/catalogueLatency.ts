@@ -113,6 +113,7 @@ export const LATENCY_EXEMPT: readonly LatencyExemption[] = [
   { command: 'beadweaver.toggleRankingMode', reason: 'flips a client-side display preference the sidebar redraws synchronously; it writes nothing and waits on nothing' },
   { command: 'beadweaver.syncWithOrigin', reason: 'a background git fetch of the integration ref against origin: its duration is the network\'s and it has no view to arrive at; it reports through its own output' },
   { command: 'beadweaver.updateMain', reason: 'a git fast-forward of the human\'s main against the integration ref: its duration is git\'s and it has no view to arrive at; it reports through its own output' },
+  { command: 'beadweaver.backupStore', reason: 'a quick pick then a push whose duration is Dolt\'s and the destination\'s; it has no view to arrive at and reports through its own message' },
   { command: 'beadweaver.compactStore', reason: 'a store compaction the user confirms in a dialog: its duration is bd\'s and Dolt\'s (minutes on a large store) and it has no view to arrive at; it reports through its own message' },
 ];
 

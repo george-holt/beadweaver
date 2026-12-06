@@ -268,6 +268,10 @@
         "title": "Beadweaver: Compact store…"
       },
       {
+        "command": "beadweaver.backupStore",
+        "title": "Beadweaver: Back up the bead store…"
+      },
+      {
         "command": "beadweaver.confirmAlreadyMergedBead",
         "title": "Beadweaver: Confirm Already Merged…",
         "icon": "$(git-merge)"
@@ -880,6 +884,17 @@
           "default": false,
           "scope": "machine",
           "description": "Let a Claude Code session the user started in this repo start a bead with `node scripts/dispatch/sling.js <bead-id>`, as if the user pressed Sling. Off: every such request is refused. Every sling starts a paid background session. A session Beadweaver started itself is always refused. Set it in User settings; a repo's own settings cannot turn it on."
+        },
+        "beadweaver.backup.destination": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Where the bead store is backed up to: a Dolt remote URL or a folder (`file:///...`). Empty means no backup, and Beadweaver never asks. Backup pushes work items only, on a schedule when no session is running, and never forces: if the destination holds changes this store did not write, backup pauses and says so. Media and the journal stay on this machine."
+        },
+        "beadweaver.backup.intervalMinutes": {
+          "type": "number",
+          "default": 30,
+          "minimum": 5,
+          "description": "How often a due backup is attempted while no session is running."
         },
         "beadweaver.lite.allowedCommands": {
           "type": "array",
