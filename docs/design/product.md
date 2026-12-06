@@ -73,9 +73,11 @@ into, or take over, any agent session.
   2026-10-26). Beadweaver's work is the UX and the product-management technique above the engines.
 - Other IDEs or a host other than VS Code: for the future, if ever; stay very focused now.
 - An outcome layer above epics; replacing `bd` or reimplementing its storage.
-- Publishing: the repo is public, but no marketplace release until the user explicitly asks, and
-  only the user changes the repo's visibility
-  ([decision](../decisions.md#the-repo-is-public-only-the-user-changes-its-visibility-and-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g-amended-2026-12-06-bw-vbsy12-epic-bw-vbsy)).
+- Publishing by anything but the user: Beadweaver is published to the VS Code Marketplace and Open
+  VSX by the user running one release command on the user's machine, with tokens from the
+  environment; no workflow or agent publishes, no token is stored in GitHub, and only the user
+  changes the repo's visibility
+  ([decision](../decisions.md#the-repo-is-public-only-the-user-changes-its-visibility-and-publishes-by-running-the-release-command-2026-10-01-bw-c5g-amended-2026-12-06-bw-vbsy12-and-bw-egej14-epics-bw-vbsy-and-bw-egej)).
 - Sharing a bead store between people: a store belongs to one person; work with other people
   lives in a shared tracker
   ([decision](../decisions.md#a-bead-store-belongs-to-one-person-2026-12-06-bw-vbsy12-epic-bw-vbsy)).

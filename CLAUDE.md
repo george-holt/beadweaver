@@ -50,8 +50,10 @@ as to dispatched ones (Gas Town's rule).
   exception: it deletes origin's `bead/<id>` when that tip is the local tip it squashed, an ancestor
   of it, or a past tip of the local branch (same decision)
 - changing the GitHub repo's visibility (it is public; only the user changes that), or publishing
-  the extension anywhere (VS Code Marketplace, Open VSX, a GitHub release), unless the user
-  explicitly asks in the current conversation
+  the extension anywhere (VS Code Marketplace, Open VSX, a GitHub release). Publishing is done by
+  the user running the release command on the user's machine, with tokens from the environment;
+  no token is stored in GitHub, and no workflow or agent publishes
+  ([decision](docs/decisions.md#the-repo-is-public-only-the-user-changes-its-visibility-and-publishes-by-running-the-release-command-2026-10-01-bw-c5g-amended-2026-12-06-bw-vbsy12-and-bw-egej14-epics-bw-vbsy-and-bw-egej))
 - any git write action the user's current message has withheld ("don't push yet," "hold off") —
   a live instruction in this conversation always overrides this default, for this session only
 
