@@ -196,6 +196,8 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     ...runTag(),
     // bw-unfy.1: the merge queue skipped this rerun (the rebased tree is the tree verify passed); nothing ran, `rerunSkipped` says why.
     ...(entry.rerunSkipped ? { rerunSkipped: entry.rerunSkipped } : {}),
+    // bw-jxjg.2: a scheduled check stopped because a bead landed; its tests did not finish, so it is neither passed nor failed.
+    ...(entry.stopped ? { stopped: true } : {}),
     ...(entry.tag ?? {}),
     ...measured,
     ...(entry.perFile !== undefined ? { perFile: entry.perFile } : {}),

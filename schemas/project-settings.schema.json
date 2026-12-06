@@ -103,6 +103,12 @@
       "items": { "type": "string", "pattern": "^\\d{1,2}:\\d{2}-\\d{1,2}:\\d{2}$" },
       "description": "Local-time windows (\"22:00-06:00\") inside which a cron or condition validation never starts."
     },
+    "passGroupSize": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 5,
+      "description": "How many beads one scheduled check covers before a bead that lands no longer stops it and restarts it on the new tip. Default 5."
+    },
     "mode": {
       "enum": ["shared", "stealth"],
       "description": "How Beadweaver lives in this repo: committed and shared with the team, or invisible. Set by Choose Setup."

@@ -2963,17 +2963,24 @@ checks and the post-merge overlap for a repo that declares it: each `pass` entry
 each integration subdivision, e2e), and the entries together, in table order, are the one background run
 ([src/dispatch/fullPass.ts](../../src/dispatch/fullPass.ts)). Rules:
 
-- **One at a time.** The categories of a pass run one after another against `main`'s tip, read once when the pass
-  starts; two passes never run at once.
-- **Merges group into the next pass.** A merge that lands mid-pass is not in it; the next pass runs on the new tip and
-  its group is every merge in (last pass tip, new tip]. A pass starts only when main moved since the last one.
+- **One at a time.** The categories of a pass run one after another against `main`'s tip, read when the pass starts;
+  two passes never run at once.
+- **A merge that lands mid-pass restarts it, up to the group size (bw-jxjg.2).** A pass's group is every merge in
+  (tip of the last finished pass, tip], one squash commit per bead. While the pass covers fewer than `passGroupSize`
+  beads (project setting, default 5), a bead that lands stops it (the running test processes end, the test slot is
+  freed, nothing of the stopped run is settled or filed, and the run log line says `stopped`, not failed) and a new pass
+  starts on the new tip. A stopped pass never moves the start of the group, so the bisect still reaches every bead
+  since the last finished pass. A pass that covers the group size finishes, and the beads that land during it are the
+  next group. This replaces bw-qhkb.6's first rule, that a merge mid-pass waits for the next pass
+  ([decision](../decisions.md#a-scheduled-check-restarts-for-a-bead-that-lands-up-to-the-group-size-replacing-bw-qhkb6s-a-merge-mid-run-waits-for-the-next-run-2026-12-05-bw-jxjg2-epic-bw-jxjg)).
+  A pass starts only when main moved since the last one.
 - **Only new failures are reported.** A failing test an open red-main bead (`red_main_test`) already tracks is not
   filed again. A new one is filed, bisected over the group to the merge that caused it (`culprit.ts`, bw-zwmx.1) and
   answered per `onPostMergeFailure` (`fixForward` or `revert`); a category whose run no longer fails a tracked test
   closes that bead (`closeFixedRedMain`).
 
-For this repo the project file declares `validations` entries of trigger `pass` and no `shadowTiers` or
-`intervalCommands`. Why one rule: in the week of 2026-11-23 integration ran 54 times in the background and was red on
+This repo's project file does not declare `pass` entries yet: it still carries `intervalCommands` (read as the
+`interval` alias above); moving it to `pass` entries is the sibling bead's settings work. Why one rule: in the week of 2026-11-23 integration ran 54 times in the background and was red on
 every run, about nine hours that could say nothing new.
 
 **The explainer dry runs (bw-zjde).** Three `bead.merged` entries, `explainer-film-plan` (`npm run demo:explainer`),
