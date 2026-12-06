@@ -142,7 +142,7 @@ for lite dispatch also live in this repo
   (`bdProcess.ts`, `bdServe.ts`: no event loop left to await); the setup page's `beadsTracked`, the cold
   first read of origin before anything primed it, Stealth init's exclude path and its `bd init`
   (`stealth.ts`: the user is setting up, once); `targetBranch.ts` (Set Target Branch validates one name,
-  once); and the first read of a repo's settings layer (`settingsLayers.ts`, bw-btnm: once per repo, then
+  once); and the first read of a repo's project settings layer (`settingsLayers.ts`, bw-btnm: once per repo, then
   refreshed asynchronously). **Not covered by the guard:** the shared kit resolver
   [`kit/hooks/lib/main-branch.js`](../../kit/hooks/lib/main-branch.js) behind `resolveMainRef` still runs git
   synchronously (it is plain JS the hooks share) and is memoised for 30 s; the async `resolveMainRefAsync`

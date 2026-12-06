@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const SHOW = path.join(__dirname, 'show.js');
 
 // A stand-in for dist/bw.js: reads the fixture policy (FIXTURE_POLICY, a JSON file of {gate: mode} per layer) and prints what
-// `bw gates show` would -- the team (repo) layer over the built-in default. The real reader is covered by bw.test.ts.
+// `bw gates show` would -- the project layer over the built-in default. The real reader is covered by bw.test.ts.
 const STUB = `
 const fs = require('node:fs');
 const [, , verb, sub, gate, ...flags] = process.argv;

@@ -45,7 +45,7 @@ const FIXTURES = {
   },
 
   'three-layers': {
-    story: 'The three layers at once (bw-uvke.5). Global sets a Launch check, the local file sets Plan to review after, and the team sets Plan, locks Merge and adds a kit-hooks rule. The page shows each entry with its own layer chip (global, local, team); Plan reads review after from local because the team did not lock it, and Merge is Locked.',
+    story: 'The three layers at once (bw-uvke.5). The user layer sets a Launch check, the local file sets Plan to review after, and the project sets Plan, locks Merge and adds a kit-hooks rule. The page shows each entry with its own layer chip (user, local, project); Plan reads review after from local because the project did not lock it, and Merge is Locked.',
     globalSettings: { gates: { launch: { entries: [{ type: 'check', mode: 'human-before' }] } } },
     projectSettings: { gates: { plan: { entries: [human('human-after')] } } },
     teamSettings: {
@@ -60,23 +60,23 @@ const FIXTURES = {
     },
     expect: {
       modes: { plan: 'human-after', launch: 'human-before', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
-      lines: ['gates.launch  check human-before  (global)', 'gates.plan  human human-after  (local)', 'gates.merge.lock  human-before  (repo)', 'areas.kit-hooks  ["kit/hooks/"]  (repo)'],
+      lines: ['gates.launch  check human-before  (user)', 'gates.plan  human human-after  (local)', 'gates.merge.lock  human-before  (project)', 'areas.kit-hooks  ["kit/hooks/"]  (project)'],
     },
   },
 
   'merge-locked': {
-    story: 'The team locks Merge at approval before. The global and local files both try to loosen Merge to automatic; the page shows the gate Locked with a padlock, says no layer can go below the floor, and lists both loosening layers as ignored with the reason "it is looser than the team’s lock, which is approval before".',
+    story: 'The project locks Merge at approval before. The user and local files both try to loosen Merge to automatic; the page shows the gate Locked with a padlock, says no layer can go below the floor, and lists both loosening layers as ignored with the reason "it is looser than the project’s lock, which is approval before".',
     globalSettings: { gates: { merge: { entries: [human('automatic')] } } },
     projectSettings: { gates: { merge: { entries: [human('sampled')].map((e) => ({ ...e, sample: 5 })) } } },
     teamSettings: { gates: { merge: { lock: { minimum: 'human-before' }, entries: [human('human-before')] } } },
     expect: {
       modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
-      lines: ['gates.merge.lock  human-before  (repo)', 'gates.merge  human human-before  (repo)', 'warning: gates.merge: local ignored'],
+      lines: ['gates.merge.lock  human-before  (project)', 'gates.merge  human human-before  (project)', 'warning: gates.merge: local ignored'],
     },
   },
 
   'area-rule': {
-    story: 'One rule applies to one area. The team defines the kit-hooks area and asks for an AI review at Merge only for beads in it. The project view shows both Merge entries; choosing the kit-hooks area in the scope picker shows the rule applying, and another area does not.',
+    story: 'One rule applies to one area. The project defines the kit-hooks area and asks for an AI review at Merge only for beads in it. The project view shows both Merge entries; choosing the kit-hooks area in the scope picker shows the rule applying, and another area does not.',
     teamSettings: {
       areas: { 'kit-hooks': ['kit/hooks/'], docs: ['docs/'] },
       gates: { merge: { entries: [human('human-before'), { type: 'ai-review', mode: 'human-after', when: { areas: ['kit-hooks'] } }] } },
@@ -87,12 +87,12 @@ const FIXTURES = {
     ],
     expect: {
       modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
-      lines: ['gates.merge  human human-before  (repo)', 'areas.kit-hooks  ["kit/hooks/"]  (repo)', 'areas.docs  ["docs/"]  (repo)'],
+      lines: ['gates.merge  human human-before  (project)', 'areas.kit-hooks  ["kit/hooks/"]  (project)', 'areas.docs  ["docs/"]  (project)'],
     },
   },
 
   'invalid-settings': {
-    story: 'Two layers that cannot be used. The global file is not JSON at all and the local file names a mode that does not exist. The page still draws every gate, from the built-in default, and says which layers it could not read or ignored, and why, instead of failing or showing nothing.',
+    story: 'Two layers that cannot be used. The user file is not JSON at all and the local file names a mode that does not exist. The page still draws every gate, from the built-in default, and says which layers it could not read or ignored, and why, instead of failing or showing nothing.',
     globalSettings: '{ "gates": { "merge": ',
     projectSettings: { gates: { merge: { entries: [{ type: 'human', mode: 'sometimes' }] } } },
     expect: {
@@ -118,7 +118,7 @@ const FIXTURES = {
     },
     expect: {
       modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic', close: 'human-before' },
-      lines: LONG_AREAS.map((n) => `areas.${n}  ["src/${n}/"]  (repo)`),
+      lines: LONG_AREAS.map((n) => `areas.${n}  ["src/${n}/"]  (project)`),
     },
   },
 };

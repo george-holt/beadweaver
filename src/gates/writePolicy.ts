@@ -19,7 +19,7 @@ import type { IssueBackend, Issue } from '../backend/types';
 import { projectSettingsPath } from '../settings/projectSettings';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
 import { beadGateOverride, effectiveGates } from './readPolicy';
-import { entryProblem, modeProblem, strictness, GATE_NAMES, type GateEntry, type GateMode, type GateName, type GateSettings, type GateValue } from './policy';
+import { entryProblem, layerName, modeProblem, strictness, GATE_NAMES, type GateEntry, type GateMode, type GateName, type GateSettings, type GateValue } from './policy';
 
 export const TEAM_SETTINGS_FILE = '.beadweaver/settings.json';
 export const META_GATE_OVERRIDE = 'gate_override';
@@ -52,7 +52,7 @@ export function lockProblem(source: ReadSettingsInput, layer: 'global' | 'local'
   return {
     ok: false,
     offer: 'team',
-    reason: `The ${gate} gate is locked by the team: nothing may go below "${lock}", and ${loosest(value.entries)} is looser. The ${layer} layer cannot loosen it; use the team layer instead, which is reviewed and merged like any change.`,
+    reason: `The ${gate} gate is locked by the project settings: nothing may go below "${lock}", and ${loosest(value.entries)} is looser. The ${layerName(layer)} layer cannot loosen it; use the project layer instead, which is reviewed and merged like any change.`,
   };
 }
 
@@ -147,7 +147,7 @@ export async function teamGateEdit(i: TeamEditInput): Promise<TeamEditResult> {
   }
   const ref = i.baseRef;
   const base = await git.resolve(ref);
-  if (base === undefined) { return { ok: false, reason: `${ref} does not exist yet, so there is no landed team layer to change; land something first` }; }
+  if (base === undefined) { return { ok: false, reason: `${ref} does not exist yet, so there is no landed project layer to change; land something first` }; }
   const landedText = await git.show(ref, TEAM_SETTINGS_FILE);
   let current: Record<string, unknown> = {};
   if (landedText !== undefined) {
@@ -155,15 +155,15 @@ export async function teamGateEdit(i: TeamEditInput): Promise<TeamEditResult> {
   }
   const next = i.gate && i.value ? withGate(current, i.gate, i.value) : withAreas(current, i.areas ?? {});
   const created = await backend.create({
-    title: `Team gate settings: change the ${what}`,
+    title: `Project gate settings: change the ${what}`,
     issueType: 'task',
     priority: 2,
-    description: `Requested by ${i.by} from the Gates page (team layer). Changes only ${TEAM_SETTINGS_FILE}; it takes effect once it lands through the merge queue.`,
+    description: `Requested by ${i.by} from the Gates page (project layer). Changes only ${TEAM_SETTINGS_FILE}; it takes effect once it lands through the merge queue.`,
     acceptanceCriteria: `1. The branch changes only ${TEAM_SETTINGS_FILE}.\n2. ${TEAM_SETTINGS_FILE} is valid JSON and keeps every other key it had.`,
     labels: ['gates-team-edit'],
   });
   const branch = `bead/${created.id}`;
-  await git.commitFile(base, branch, TEAM_SETTINGS_FILE, JSON.stringify(next, null, 2) + '\n', `Team gate settings: change the ${what} (${created.id})`);
+  await git.commitFile(base, branch, TEAM_SETTINGS_FILE, JSON.stringify(next, null, 2) + '\n', `Project gate settings: change the ${what} (${created.id})`);
   return { ok: true, beadId: created.id, branch };
 }
 

@@ -32,6 +32,14 @@ export type GateLayerName = (typeof LAYERS)[number];
 /** Where a resolved value came from: a layer, or the built-in default. */
 export type GateSource = GateLayerName | 'default';
 
+/**
+ * The name a reader sees for a layer (bw-egej.4): Claude Code's own words, user, project and local. The identifiers `global` and
+ * `repo` stay inside the code; nothing shown uses them, so route every shown layer through here.
+ */
+export function layerName(layer: GateSource): string {
+  return layer === 'global' ? 'user' : layer === 'repo' ? 'project' : layer === 'default' ? 'built-in default' : layer;
+}
+
 export interface GateWhen {
   /** Bead type, one or several. */
   type?: string | string[];
@@ -212,7 +220,7 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
   const lock = isMode(rawLock) ? rawLock : undefined;
   for (const layer of LAYERS) {
     if (layer !== 'repo' && layers[layer]?.[gate]?.lock !== undefined) {
-      ignored.push(ignoredValue(layer, `a lock is honoured only in the repo layer, not ${layer}`, 'a lock counts only in the team settings'));
+      ignored.push(ignoredValue(layer, `a lock is honoured only in the project layer, not ${layerName(layer)}`, 'a lock counts only in the project settings'));
     }
   }
   if (layers.repo?.[gate]?.lock !== undefined && lock === undefined) {
@@ -245,7 +253,7 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
     if (usable.length === 0) { continue; }
 
     if (lock !== undefined && usable.some((e) => strictness(e.mode) > strictness(lock))) {
-      ignored.push(ignoredValue(layer, `looser than the repo lock (minimum ${lock})`, `it is looser than the team’s lock, which is ${MODE_WORDS[lock]}`));
+      ignored.push(ignoredValue(layer, `looser than the project lock (minimum ${lock})`, `it is looser than the project’s lock, which is ${MODE_WORDS[lock]}`));
       continue;
     }
     if (layer === 'bead' && loosens(usable, current.entries) && !hasHumanRecord(value)) {

@@ -104,8 +104,8 @@ suite('gate policy: read', () => {
   test('formatGatesShow prints each gate entry and area with its layer', () => {
     land({ areas: { kit: ['kit/'] }, gates: { merge: { entries: [{ type: 'human', mode: 'sampled', sample: 5 }] } } });
     const text = formatGatesShow(read());
-    assert.match(text, /^gates\.merge\s+human sampled 1 in 5\s+\(repo\)$/m);
+    assert.match(text, /^gates\.merge\s+human sampled 1 in 5\s+\(project\)$/m);
     assert.match(text, /^gates\.plan\s+human human-before\s+\(default\)$/m);
-    assert.match(text, /^areas\.kit\s+\["kit\/"\]\s+\(repo\)$/m);
+    assert.match(text, /^areas\.kit\s+\["kit\/"\]\s+\(project\)$/m);
   });
 });

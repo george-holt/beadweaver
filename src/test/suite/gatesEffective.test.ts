@@ -62,8 +62,8 @@ suite('gates: effective', () => {
 
   test('with three layers each value shows the layer it came from', () => {
     const html = page();
-    assert.ok(policyOf(html, 'launch').includes('data-layer="global"') && policyOf(html, 'launch').includes('from global'));
-    assert.ok(policyOf(html, 'merge').includes('data-layer="repo"') && policyOf(html, 'merge').includes('from team'));
+    assert.ok(policyOf(html, 'launch').includes('data-layer="global"') && policyOf(html, 'launch').includes('from user'));
+    assert.ok(policyOf(html, 'merge').includes('data-layer="repo"') && policyOf(html, 'merge').includes('from project'));
     assert.ok(policyOf(html, 'plan').includes('data-layer="local"') && policyOf(html, 'plan').includes('from local'));
     assert.ok(policyOf(html, 'afterMerge').includes('from built-in default'));
   });
@@ -120,7 +120,7 @@ suite('gates: effective', () => {
     const card = mergeCard(page());
     assert.ok(card.includes('unit-tests'), card);
     assert.ok(!card.includes('No automatic checks are declared'), card);
-    assert.ok(card.includes('come from the team settings, not from this project’s validations table'), card);
+    assert.ok(card.includes('come from the project settings, not from this project’s validations table'), card);
   });
 
   test('bw-ksqs: with no checks from any layer the Merge card still says none are declared', () => {
@@ -133,13 +133,13 @@ suite('gates: effective', () => {
   test('a team-locked value shows a lock word and icon', () => {
     const merge = policyOf(page(), 'merge');
     assert.ok(/<span class="chip lock"><span class="icon" aria-hidden="true"><svg [^>]*>.*?<\/svg><\/span><span class="word">Locked<\/span>/.test(merge), 'the entry carries the lock icon and word');
-    assert.ok(merge.includes('Locked</span> by the team'), 'the gate says it is locked by the team');
+    assert.ok(merge.includes('Locked</span> by the project settings'), 'the gate says it is locked by the project settings');
     assert.ok(!policyOf(page(), 'launch').includes('class="chip lock"'), 'an unlocked gate shows no lock');
   });
 
   test('a loosened local value shows "loosened" naming the team value', () => {
     const plan = policyOf(page(), 'plan');
-    assert.ok(/<span class="word">Loosened<\/span> from team’s approval before/.test(plan), plan);
+    assert.ok(/<span class="word">Loosened<\/span> from project’s approval before/.test(plan), plan);
     assert.ok(!policyOf(page(), 'launch').includes('Loosened'));
   });
 
@@ -157,7 +157,7 @@ suite('gates: effective', () => {
     });
     const b = bead({ labels: ['trivial'], description: 'Footprint: kit/hooks/x.js\n' });
     assert.ok(policyOf(page('bead:bw-t', [b]), 'launch').includes('from local'));
-    assert.ok(policyOf(page('project', [b]), 'launch').includes('from global'));
+    assert.ok(policyOf(page('project', [b]), 'launch').includes('from user'));
     assert.ok(policyOf(page('bead:bw-t', [b]), 'merge').includes('AI review'), 'the footprint is in kit-hooks');
   });
 
@@ -194,14 +194,14 @@ suite('gates: effective', () => {
       load('area-rule');
       const merge = rules(page(), 'merge');
       assert.ok(merge.includes('AI review') && merge.includes('data-area="kit-hooks"') && merge.includes('in area kit-hooks'), merge);
-      assert.ok(merge.includes('data-layer="repo"') && merge.includes('from team'), merge);
+      assert.ok(merge.includes('data-layer="repo"') && merge.includes('from project'), merge);
       assert.ok(policyOf(page(), 'merge').includes('User'), 'the unconditioned entry stays in the effective policy');
     });
 
     test('three-layers: the team kit-hooks rule is listed', () => {
       load('three-layers');
       const merge = rules(page(), 'merge');
-      assert.ok(merge.includes('AI review') && merge.includes('in area kit-hooks') && merge.includes('from team'), merge);
+      assert.ok(merge.includes('AI review') && merge.includes('in area kit-hooks') && merge.includes('from project'), merge);
       assert.ok(!page().includes('data-area-rules="plan"'), 'a gate with no area rule lists none');
     });
 
@@ -212,7 +212,7 @@ suite('gates: effective', () => {
       assert.strictEqual(areas.length, 8);
       for (const a of areas) { assert.ok(merge.includes(`data-area="${a}"`) && merge.includes(`in area ${a}`), `lists ${a}`); }
       assert.strictEqual((merge.match(/class="entry policy-entry area-rule"/g) ?? []).length, 8);
-      assert.strictEqual((merge.match(/from team/g) ?? []).length, 8);
+      assert.strictEqual((merge.match(/from project/g) ?? []).length, 8);
     });
 
     test('an area view and a bead view do not repeat the list (their rules already apply)', () => {

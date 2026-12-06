@@ -211,12 +211,13 @@ suite('bw cli', () => {
       const result = await runCli(['settings', 'show'], { ...depsFor(new FakeRepo(), new MemoryBackend([])), settings: () => report });
       assert.strictEqual(result.exitCode, 0);
       for (const f of FIELDS) {
-        assert.ok(new RegExp(`^${f.key}\\s+.+\\s+\\((local|repo|global|default)\\)$`, 'm').test(result.stdout), `${f.key} is printed with its layer:\n${result.stdout}`);
+        assert.ok(new RegExp(`^${f.key}\\s+.+\\s+\\((local|project|user|default)\\)$`, 'm').test(result.stdout), `${f.key} is printed with its layer:\n${result.stdout}`);
       }
       assert.match(result.stdout, /^idPrefix\s+"l-"\s+\(local\)$/m);
-      assert.match(result.stdout, /^landStrategy\s+"merge"\s+\(repo\)$/m);
-      assert.match(result.stdout, /^catchUpMinutes\s+2\s+\(global\)$/m);
-      assert.match(result.stdout, /^warning: repo settings: allowedCommands ignored/m);
+      assert.match(result.stdout, /^landStrategy\s+"merge"\s+\(project\)$/m);
+      assert.match(result.stdout, /^catchUpMinutes\s+2\s+\(user\)$/m);
+      assert.match(result.stdout, /^warning: project settings: allowedCommands ignored/m);
+      assert.doesNotMatch(result.stdout, /\((repo|global|team)\)|\b(repo|global|team) settings/);
     });
 
     test('also prints the gates and areas with the layer each came from (bw-uvke.4)', async () => {
@@ -227,9 +228,9 @@ suite('bw cli', () => {
         warnings: [],
       });
       const result = await runCli(['settings', 'show'], { ...depsFor(new FakeRepo(), new MemoryBackend([])), settings: () => resolveSettings({}), gates });
-      assert.match(result.stdout, /^gates\.merge\s+human sampled 1 in 3\s+\(repo\)$/m);
+      assert.match(result.stdout, /^gates\.merge\s+human sampled 1 in 3\s+\(project\)$/m);
       assert.match(result.stdout, /^gates\.launch\s+check automatic\s+\(default\)$/m);
-      assert.match(result.stdout, /^areas\.kit\s+\["kit\/"\]\s+\(global\)$/m);
+      assert.match(result.stdout, /^areas\.kit\s+\["kit\/"\]\s+\(user\)$/m);
     });
 
     test('gates show prints one gate\'s effective mode, and rejects an unknown gate (bw-uvke.13)', async () => {

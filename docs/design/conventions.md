@@ -2235,7 +2235,7 @@ the extension would show that right after the toast saying it merged ([decision]
 2. **Land on the integration ref.** What has landed is the local ref `refs/beadweaver/<main>`
    ([main-authority.md 4.1-4.3](main-authority.md#41-the-integration-ref)), which nothing checks out and the user's `main` never pins. In a
    temporary detached worktree of the ref's current tip the bead is committed by the project's `landStrategy`
-   ([Settings](#settings-local-repo-global-bw-mjzh9)): `squash` (the default) is `git merge --squash bead/<id>`, one commit whose
+   ([Settings](#settings-user-project-local-bw-mjzh9)): `squash` (the default) is `git merge --squash bead/<id>`, one commit whose
    message is `<title> (<id>)` plus the handoff `summary` as the body; `merge` is a merge commit over the bead's own
    commits. This is the only step that knows which; everything after it is strategy-blind. The ref then moves by
    **compare-and-swap** (`git update-ref <ref> <new> <old>`); a lost swap means another land moved it first, so the
@@ -2842,15 +2842,15 @@ repo's kit config sets `dispatchHumanLabel`; **the kit's claim script stamps it,
 
 The Revert… verb (merged bead, user reason) reuses bw-zwmx.3's revert bead (`reverts_commit`, branch from origin/main, system handoff naming the reason, `dispatch-merging`). On the reverted bead it writes `revert_bead` (the revert), `revert_reason` (the user's text, also in `failure_reason` and notes), a `blocks` edge on the revert bead, clears `dispatch-*`, `merged_commit`, `handoff_at`, `verify`, and reopens it. `reverted_by` is written when the revert merges (R12b). A revert that does not apply creates no bead or branch and changes nothing.
 
-## Settings: local, repo, global (bw-mjzh.9)
+## Settings: user, project, local (bw-mjzh.9)
 
-Design: [main-authority.md §4.11](main-authority.md#411-settings-local-repo-global). Code: `src/settings/settingsLayers.ts` over `projectSettings.ts`; the extension and `bw` read through it.
+The layers are named as Claude Code names its own, user, project and local, in the same order of precedence (bw-egej.4). Design: [main-authority.md §4.11](main-authority.md#411-settings-user-project-local). Code: `src/settings/settingsLayers.ts` over `projectSettings.ts`; the extension and `bw` read through it.
 
 | layer | file | reaches |
 |---|---|---|
 | **local** | `~/.beadweaver/projects/<name>-<code>/settings.json` | this user, this project, this machine |
-| **repo** | `.beadweaver/settings.json`, committed | everyone who clones the repo |
-| **global** | `~/.beadweaver/settings.json` | every project on this machine |
+| **project** | `.beadweaver/settings.json`, committed | everyone who clones the repo |
+| **user** | `~/.beadweaver/settings.json` | every project on this machine |
 
 **The local file's folder (bw-egej.5).** `<name>` is the main checkout's folder name and `<code>` the first six hex digits of a
 SHA-1 of its full path (lower-cased on Windows and macOS, forward slashes), so two clones in folders of the same name keep
@@ -2869,11 +2869,11 @@ The folder also holds `location.json` (the main checkout it was made for), writt
   own folder name was taken as the project. No checkout has such a name, so nothing moves or adopts them; they stay where they
   are, unused, and can be deleted by hand.
 
-- **Per field, in the order local, repo, global, built-in default.** A field present but invalid in a layer (wrong type, unknown enum value) is logged and falls back to the *next* layer, not the default. A missing or unparseable file is no layer. Keep local files to the keys you mean to override: a key written at its default (the one-time migration from `.vscode/settings.json` writes every key) still wins over the repo and global layers.
-- **The repo layer is the landed tree.** It is `git show refs/beadweaver/<main>:.beadweaver/settings.json` (one local git call, no fetch), never a working tree or a bead branch. A bead that edits the file is verified and landed under its base's settings; the next bead sees the new values once the queue has moved the ref. No ref, or no file at it: no repo layer.
-- **Not repo-settable: `allowedCommands`, `intervalCommands`, `shadowTiers`, `validations`, `queueRerun`, `testSlotLimit`, `testPriority`, and `sessionCap`** (the session cap is VS Code's `beadweaver.lite.maxSessions`, user scope). They constrain what a session may run or what the host runs unattended, so a landed change would widen the next session with only the merge as review. A repo file that sets one has it ignored, with a logged line naming the key (R12); local and global still set them. (`validations`, `queueRerun`, `testSlotLimit` and `testPriority` are not named in the design table; they are classed with the host-unattended and capacity keys.)
+- **Per field, in the order local, project, user, built-in default.** A field present but invalid in a layer (wrong type, unknown enum value) is logged and falls back to the *next* layer, not the default. A missing or unparseable file is no layer. Keep local files to the keys you mean to override: a key written at its default (the one-time migration from `.vscode/settings.json` writes every key) still wins over the project and user layers.
+- **The project layer is the landed tree.** It is `git show refs/beadweaver/<main>:.beadweaver/settings.json` (one local git call, no fetch), never a working tree or a bead branch. A bead that edits the file is verified and landed under its base's settings; the next bead sees the new values once the queue has moved the ref. No ref, or no file at it: no project layer.
+- **Not project-settable: `allowedCommands`, `intervalCommands`, `shadowTiers`, `validations`, `queueRerun`, `testSlotLimit`, `testPriority`, and `sessionCap`** (the session cap is VS Code's `beadweaver.lite.maxSessions`, user scope). They constrain what a session may run or what the host runs unattended, so a landed change would widen the next session with only the merge as review. A project file that sets one has it ignored, with a logged line naming the key (R12); local and user still set them. (`validations`, `queueRerun`, `testSlotLimit` and `testPriority` are not named in the design table; they are classed with the host-unattended and capacity keys.)
 - **Takes all three layers:** `landStrategy` (default `squash`), `catchUpMinutes` (default 5, `0` off; an explicit `beadweaver.git.catchUpMinutes` in VS Code Settings still wins), `mergePath`, `onPostMergeFailure`, `idPrefix`, `gateCommands`, `gatePaths`, `intervalMinutes`, `quietWindows`.
-- `bw settings show` prints every field, its value and the layer it came from (`local`, `repo`, `global` or `default`), then a `warning:` line for each ignored or fallen-back value.
+- `bw settings show` prints every field, its value and the layer it came from (`local`, `project`, `user` or `default`), then a `warning:` line for each ignored or fallen-back value.
 
 ## Target branch (bw-rjqy)
 
@@ -2882,7 +2882,7 @@ One setting, one resolver, every caller follows it.
 
 - **The setting** is `targetBranch` (a branch name, e.g. `gholt/report-generator`) in the **local** layer only:
   `~/.beadweaver/projects/<name>-<code>/settings.json`, where `mode` and `storeLocation` live, so a Stealth repo's tree is never written
-  to. It is not a repo-layer or global key: a landed file could not redirect where the next bead lands, and the
+  to. It is not a project-layer or user key: a landed file could not redirect where the next bead lands, and the
   resolver reads the local file directly. `<name>-<code>` is the *main checkout's* key, also when asked from a bead
   worktree (`projectKey` in `kit/hooks/lib/project-key.js`: a walk up to the nearest `.git`, following a linked worktree's `gitdir:` file back to the
   main checkout, with no git process, so the decision screen's render path stays free of one). Absent, blank or unreadable means none recorded,
@@ -3006,7 +3006,7 @@ every run, about nine hours that could say nothing new.
 (`src/dispatch/explainerValidations.ts`). A merge touching none of those runs none of them. One command per entry, so a
 red run files `Red main: command failed: <that take's command>` and the take is named; `onPostMergeFailure` then
 responds as for any post-merge failure.
-- *Where it is declared.* In the user's local project file, not the repo: `validations` is not repo-settable
+- *Where it is declared.* In the user's local project file, not the repo: `validations` is not project-settable
   (`settingsLayers.ts`, R12), since a landed file could add commands that run on the user's machine. The command
   **Beadweaver: Install Explainer Checks** writes the three entries there (`addProjectValidations`); it adds only names
   the table lacks, so it never overwrites a hand edit and is safe to run again.

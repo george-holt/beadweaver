@@ -1,10 +1,11 @@
 /**
  * Settings in three layers (docs/design/main-authority.md 4.11, bw-mjzh.9), over projectSettings.ts: local
- * (`~/.beadweaver/projects/<name>.json`), repo (`.beadweaver/settings.json`) and global (`~/.beadweaver/settings.json`),
- * resolved per field -- local, then repo, then global, then the built-in default. A field that is present but invalid in
- * one layer falls back to the next.
+ * (`~/.beadweaver/projects/<name>.json`), project (`.beadweaver/settings.json`) and user (`~/.beadweaver/settings.json`),
+ * resolved per field -- local, then project, then user, then the built-in default (bw-egej.4: Claude Code's names; the
+ * identifiers `repo` and `global` stay in `RawLayers` and the gate policy, never shown). A field that is present but
+ * invalid in one layer falls back to the next.
  *
- * The repo layer is read from the landed tree, `git show refs/beadweaver/<main>:.beadweaver/settings.json`, never from a
+ * The project layer is read from the landed tree, `git show refs/beadweaver/<main>:.beadweaver/settings.json`, never from a
  * working tree: a session that edits the file changes nothing until the edit lands through the queue, and the verify and
  * land of that very bead run under the settings of its base. A setting that constrains what a session may do is not
  * repo-settable (`REPO_FORBIDDEN`): a landed change to it would widen the next session with only the merge as review.
@@ -19,7 +20,8 @@ import { promisify } from 'util';
 import { resolveMainRef, resolveMainRefAsync } from '../dispatch/mainBranch';
 import { parseProjectSettings, projectSettingsPath, type ProjectSettings } from './projectSettings';
 
-export type Layer = 'local' | 'repo' | 'global' | 'default';
+/** The layers as shown (bw-egej.4, Claude Code's words): `project` is `RawLayers.repo`, `user` is `RawLayers.global`. */
+export type Layer = 'local' | 'project' | 'user' | 'default';
 export type LandStrategy = 'squash' | 'merge';
 
 export const DEFAULT_CATCH_UP_MINUTES = 5;
@@ -31,7 +33,7 @@ export type LayeredSettings = ProjectSettings & { landStrategy: LandStrategy; ca
 
 interface Field {
   key: keyof LayeredSettings;
-  /** False: a session-constraining or host-unattended setting, local and global only. */
+  /** False: a session-constraining or host-unattended setting, local and user only. */
   repo: boolean;
   valid(raw: unknown): boolean;
 }
@@ -56,7 +58,7 @@ export const FIELDS: readonly Field[] = [
   { key: 'intervalMinutes', repo: true, valid: isPosInt },
   { key: 'quietWindows', repo: true, valid: isStrings },
   { key: 'passGroupSize', repo: true, valid: isPosInt },
-  // Constrain a session, or run on the host unattended: local and global only.
+  // Constrain a session, or run on the host unattended: local and user only.
   { key: 'allowedCommands', repo: false, valid: isStrings },
   { key: 'intervalCommands', repo: false, valid: isStrings },
   { key: 'shadowTiers', repo: false, valid: Array.isArray },
@@ -108,7 +110,7 @@ export function resolveSettings(layers: RawLayers): SettingsReport {
   const forbidden = new Set<string>([...FIELDS.filter((f) => !f.repo).map((f) => f.key as string), ...REPO_FORBIDDEN_EXTRA]);
   for (const key of Object.keys(repo)) {
     if (forbidden.has(key)) {
-      warnings.push(`repo settings: ${key} ignored -- it constrains what a session may do (R12), so it is local and global only`);
+      warnings.push(`project settings: ${key} ignored -- it constrains what a session may do (R12), so it is local and user only`);
     }
   }
 
@@ -119,7 +121,7 @@ export function resolveSettings(layers: RawLayers): SettingsReport {
 
   for (const field of FIELDS) {
     const key = field.key as string;
-    const order: [Layer, Record<string, unknown>][] = [['local', local], ...(field.repo ? [['repo', repo] as [Layer, Record<string, unknown>]] : []), ['global', global]];
+    const order: [Layer, Record<string, unknown>][] = [['local', local], ...(field.repo ? [['project', repo] as [Layer, Record<string, unknown>]] : []), ['user', global]];
     let found: Layer = 'default';
     let value: unknown = defaults[key];
     for (const [layer, obj] of order) {
@@ -247,9 +249,9 @@ export interface ReadSettingsInput {
 export async function readRawLayersAsync(i: ReadSettingsInput): Promise<RawLayers & { warnings: string[] }> {
   const warnings: string[] = [];
   const local = readJsonObject(projectSettingsPath(i.home, i.name), 'local', warnings);
-  const global = readJsonObject(path.join(i.home, 'settings.json'), 'global', warnings);
+  const global = readJsonObject(path.join(i.home, 'settings.json'), 'user', warnings);
   const repoText = i.repoRoot ? await (i.showRepoAsync ?? showRepoSettingsAsync)(i.repoRoot, i.mainRef) : undefined;
-  const repo = repoText === undefined ? undefined : parseLayer(repoText, 'repo', warnings);
+  const repo = repoText === undefined ? undefined : parseLayer(repoText, 'project', warnings);
   return { local, repo, global, warnings };
 }
 
@@ -263,9 +265,9 @@ export function readRawLayers(i: ReadSettingsInput): RawLayers & { warnings: str
   }
   const warnings: string[] = [];
   const local = readJsonObject(projectSettingsPath(i.home, i.name), 'local', warnings);
-  const global = readJsonObject(path.join(i.home, 'settings.json'), 'global', warnings);
+  const global = readJsonObject(path.join(i.home, 'settings.json'), 'user', warnings);
   const repoText = i.repoRoot ? (i.showRepo ?? showRepoSettings)(i.repoRoot, i.mainRef) : undefined;
-  const repo = repoText === undefined ? undefined : parseLayer(repoText, 'repo', warnings);
+  const repo = repoText === undefined ? undefined : parseLayer(repoText, 'project', warnings);
   return { local, repo, global, warnings };
 }
 

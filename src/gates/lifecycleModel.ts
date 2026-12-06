@@ -153,7 +153,7 @@ export interface LayerNotice {
   gate?: string;
   /** For `ignored`, the layer whose value was dropped. */
   layer?: GateSource;
-  /** For `unreadable`, what is ignored, as a noun phrase ("the global settings file"). */
+  /** For `unreadable`, what is ignored, as a noun phrase ("the user settings file"). */
   subject?: string;
   /** The subject is plural ("are ignored"). */
   plural?: boolean;
@@ -163,7 +163,8 @@ export interface LayerNotice {
   detail?: string;
 }
 
-const WARNING_LAYER = (label: string): string => (label === 'repo' ? 'team' : label);
+/** The readers already name layers user, project and local in their warnings (`layerName`), so the label is shown as it came. */
+const WARNING_LAYER = (label: string): string => label;
 
 /**
  * One reader warning (`EffectiveGates.warnings`, whose raw text `bw settings show` prints) as a page notice. The readers'
@@ -190,8 +191,8 @@ export function noticeOfWarning(w: string): LayerNotice {
   if (m) { return unreadable(`the gate override on ${m[1]}`, 'it must be an object'); }
   m = /^(\S+) gate_override settings: gates\.(\S+) must be an object, ignored$/.exec(w);
   if (m) { return unreadable(`the ${m[2]} gate in the gate override on ${m[1]}`, 'it must be an object'); }
-  m = /^repo settings: (\S+) ignored -- it constrains what a session may do \(R12\), so it is local and global only$/.exec(w);
-  if (m) { return unreadable(`the team’s ${m[1]} setting`, 'it limits what a session may do, so only local and global settings can set it'); }
+  m = /^project settings: (\S+) ignored -- it constrains what a session may do \(R12\), so it is local and user only$/.exec(w);
+  if (m) { return unreadable(`the project’s ${m[1]} setting`, 'it limits what a session may do, so only local and user settings can set it'); }
   m = /^(\S+) settings: (\S+) is invalid \(.*\), falling back to the next layer$/s.exec(w);
   if (m) { return unreadable(`the ${WARNING_LAYER(m[1])} value for ${m[2]}`, 'it is not a valid value', w); }
   return unreadable('a setting', 'it could not be used', w);

@@ -45,19 +45,19 @@ export function gatesEditDeps(env: GatesEditEnv): GatesEditDeps {
       const value = { entries };
       if (layer === 'team') {
         const team = teamSource();
-        if (!team) { return { ok: false, text: 'Open a project folder first: the team layer is the project’s own settings file.' }; }
+        if (!team) { return { ok: false, text: 'Open a project folder first: the project layer is the project’s own settings file.' }; }
         const r = await teamGateEdit({ git: team.git, backend: env.backend(), gate, value, by: whoOf(env), baseRef: team.baseRef });
         return r.ok
           ? { ok: true, text: `Created ${r.beadId} on branch ${r.branch}. It changes only .beadweaver/settings.json and takes effect once it merges through the merge queue.` }
           : { ok: false, text: r.reason };
       }
       const r = writeGateLayer(env.source(), layer, gate, value);
-      return r.ok ? { ok: true, text: `Written to the user’s ${layer === 'local' ? 'project' : 'global'} settings and read back. It takes effect now.` } : { ok: false, text: r.reason };
+      return r.ok ? { ok: true, text: `Written to the ${layer === 'local' ? 'local' : 'user'} settings and read back. It takes effect now.` } : { ok: false, text: r.reason };
     },
     async saveAreas(layer: EditLayer, areas: Record<string, string[]>) {
       if (layer === 'team') {
         const team = teamSource();
-        if (!team) { return { ok: false, text: 'Open a project folder first: the team layer is the project’s own settings file.' }; }
+        if (!team) { return { ok: false, text: 'Open a project folder first: the project layer is the project’s own settings file.' }; }
         const r = await teamGateEdit({ git: team.git, backend: env.backend(), areas, by: whoOf(env), baseRef: team.baseRef });
         return r.ok ? { ok: true, text: `Created ${r.beadId} on branch ${r.branch}. It takes effect once it merges.` } : { ok: false, text: r.reason };
       }

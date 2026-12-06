@@ -64,7 +64,7 @@ suite('gates: write', () => {
       assert.strictEqual(r.ok, false);
       if (r.ok) { return; }
       assert.strictEqual(r.offer, 'team');
-      assert.ok(r.reason.includes('locked by the team') && r.reason.includes('human-before') && r.reason.includes('team layer'), r.reason);
+      assert.ok(r.reason.includes('locked by the project settings') && r.reason.includes('human-before') && r.reason.includes('project layer') && !/\bteam\b/.test(r.reason), r.reason);
     }
     assert.ok(!fs.existsSync(projectSettingsPath(home, 'proj')) && !fs.existsSync(path.join(home, 'settings.json')), 'nothing written');
     // Not looser than the floor: allowed.
@@ -75,7 +75,10 @@ suite('gates: write', () => {
     landed = JSON.stringify({ gates: { merge: { lock: { minimum: 'human-before' } } } });
     const html = renderGateEditor('merge', effectiveGates(source()).policy.merge, { nonce: 'n', cspSource: 'c' });
     assert.ok(html.includes('data-layer-choice="team"') && html.includes('data-layer-choice="local"') && html.includes('data-layer-choice="global"'));
-    assert.ok(html.includes('locked by the team'), 'says the lock');
+    assert.ok(html.includes('locked by the project settings'), 'says the lock');
+    const visible = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, ' ');
+    assert.ok(!/\bteam\b|\bglobal\b/i.test(visible), `the editor shows no old layer name: ${visible}`);
+    assert.ok(visible.includes('User') && visible.includes('Project'), 'the editor names the user and project layers');
   });
 
   test('the sample field is present (shown) only on a sampled entry, and the toggle script and blank row follow the mode (bw-dych)', () => {

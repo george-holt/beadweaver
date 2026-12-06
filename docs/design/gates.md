@@ -35,8 +35,9 @@ The words the rest of the epic uses. Each is a definition, not yet a feature.
   can say "bugs in docs" or "anything under `kit/hooks`". Today the nearest thing is the kit's
   `components` list (`.claude/kit/config.json:11-29`), which maps paths to a spec page and gates
   nothing.
-- **layer**: where a setting lives, resolved most-specific-wins: global, then repo/team (checked
-  in), then local, then bead metadata, with the team layer able to lock a minimum. Today the
+- **layer**: where a setting lives, resolved most-specific-wins: user, then project (checked
+  in), then local, then bead metadata, with the project layer able to lock a minimum. The three
+  settings layers are named as Claude Code names its own (user, project, local; bw-egej.4). Today the
   layers are VS Code user and workspace settings plus the per-project file outside the repo
   (`src/settings/projectSettings.ts:21-69`); no gate setting exists in any of them.
 
@@ -186,10 +187,10 @@ other if the built-in check counts differ from the table's numbered items.
   settings-driven parts of the Merge gate vary on this page.
 - **Effective policy and its provenance** *(bw-uvke.5)*. The Plan, Launch, Merge and Landed gate cards each end with an
   *Effective policy* block drawn from `effectiveGates`, not from fixed modes: every entry says who checks, the mode in
-  words (approval before, review after, sampled 1 in N, automatic) and a chip for the layer it came from (*global*,
-  *team* for the repo layer, *local*, *bead*, or *built-in default*). A value the team has locked carries a **Locked**
+  words (approval before, review after, sampled 1 in N, automatic) and a chip for the layer it came from (*user*,
+  *project*, *local*, *bead*, or *built-in default*). A value the project settings have locked carries a **Locked**
   chip with a padlock, and the gate says no layer can go below the floor. A local or bead value looser than the value
-  beneath it carries a **Loosened** chip with a down arrow, naming that value ("Loosened from team’s approval
+  beneath it carries a **Loosened** chip with a down arrow, naming that value ("Loosened from project’s approval
   before"). Words and icons carry all of it, never colour alone.
   The chip's **shape** (icon and border) and its **word** both follow the entry's *effective mode* (bw-hagt), so they
   never disagree: a dashed ring means the entry decides alone (Automatic), a solid person means approval before, an
@@ -256,7 +257,7 @@ A settings key `gates` (areas, under `areas`, are G3's). Per gate (`plan`, `laun
         { "type": "human", "mode": "sampled", "sample": 5, "when": { "type": "bug" } },
         { "type": "check", "check": "unit", "mode": "automatic" }
       ],
-      "lock": { "minimum": "human-before" }   // repo layer only
+      "lock": { "minimum": "human-before" }   // project layer only
     }
   }
 }
@@ -268,17 +269,18 @@ A settings key `gates` (areas, under `areas`, are G3's). Per gate (`plan`, `laun
   of at least 1: review 1 in N), `automatic`.
 - **when** (all given conditions must hold): `type` (a bead type or a list), `labels` (any),
   `hasReview` (the bead has `[review]` criteria or not), `areas` (any). No `when` always matches.
-- **lock**: `{minimum: <mode>}`, honoured in the repo layer only; in any other layer it is ignored.
+- **lock**: `{minimum: <mode>}`, honoured in the project layer only; in any other layer it is ignored.
 - **by / at**: on a bead-layer value, the user record that lets it loosen (below).
 
 ### Precedence
 
-`resolveGatePolicy(layers {global, repo, local, bead}, beadFacts)` returns, per gate, `mode` (the
-strictest effective mode), `entries`, `lock` and `ignored`. Each entry carries `layer` (where it
-came from), `locked` (the gate has a repo lock) and `loosened` (a local or bead value is looser
+`resolveGatePolicy(layers {user, project, local, bead}, beadFacts)` returns, per gate, `mode` (the
+strictest effective mode), `entries`, `lock` and `ignored`. (In the code these two layers keep
+older identifiers; every name shown to a reader goes through `layerName` in `src/gates/policy.ts`.) Each entry carries `layer` (where it
+came from), `locked` (the gate has a project lock) and `loosened` (a local or bead value is looser
 than the value beneath it).
 
-1. **Most specific wins**: bead, then local, then repo, then global, then the built-in default. A
+1. **Most specific wins**: bead, then local, then project, then user, then the built-in default. A
    layer's entries **replace** the value beneath them as a whole (they are not merged), and only
    entries whose `when` matches the bead count: a layer with no matching entry is skipped, so a
    rule for docs leaves every other bead on the layer beneath.
@@ -286,14 +288,14 @@ than the value beneath it).
    Launch and After merge. With no layers the result is exactly the table above.
 3. **Strictest among matching**: entries for the same validation (type and `check`) that match
    together collapse to the strictest mode; entries for different validations all apply.
-4. **Lock is a floor**: if a repo `lock.minimum` exists, any layer whose matching entries include
-   a looser mode is ignored whole, with a reason (`looser than the repo lock`), and resolution
+4. **Lock is a floor**: if a project `lock.minimum` exists, any layer whose matching entries include
+   a looser mode is ignored whole, with a reason (`looser than the project lock`), and resolution
    continues beneath it. A default looser than the floor is raised to it.
 5. **Only a user loosens at bead level**: a bead value is a loosening when a validation stated
    beneath it is missing or less strict in it. Without a `by` (non-empty) and an `at` (a parseable
    date) it is ignored, with a reason (`loosens the gate without a user by/at record`). A
-   tightening needs none. Local and repo values need no record: they are the person's and the
-   team's own files, and the repo layer is trusted only once landed.
+   tightening needs none. Local and project values need no record: they are the person's and the
+   project's own files, and the project layer is trusted only once landed.
 6. **Malformed entries** (unknown type or mode, `sampled` without `sample`) are ignored one by one
    with a reason; the gate still resolves.
 
@@ -304,8 +306,8 @@ session is the kit guard's job (bw-uvke.8).
 
 `effectiveGates(source, bead?, files?)` in `src/gates/readPolicy.ts` is the one function every consumer
 (the Gates page, queue routing, eligibility, the plan-epic script) calls; no other module reads the `gates`
-settings key. It reads the layers through `readRawLayers` in `src/settings/settingsLayers.ts`: global
-`~/.beadweaver/settings.json`, repo `.beadweaver/settings.json` **from the landed tree**
+settings key. It reads the layers through `readRawLayers` in `src/settings/settingsLayers.ts`: user
+`~/.beadweaver/settings.json`, project `.beadweaver/settings.json` **from the landed tree**
 (`refs/beadweaver/<main>`, never a working tree or a bead branch, so a bead cannot change the policy it
 lands under), local `~/.beadweaver/projects/<name>.json`, and the bead's `gate_override` metadata (an object
 or JSON text of one, shaped like `gates`, with `by`/`at` where it loosens). It returns the resolver's policy,
@@ -313,7 +315,7 @@ the configured `areas` with the layer of each, the areas this bead is in, and `w
 could not read. It never throws: an unreadable layer is a warning and no layer.
 
 `areas` is a map from a name to path prefixes (`"src/dispatch/"`) or exact paths. The same name in several
-layers is taken from the most specific (local, repo, global); a bead is in an area when any of `files` (its
+layers is taken from the most specific (local, project, user); a bead is in an area when any of `files` (its
 changed paths) falls under one of the area's paths, and `when.areas` matches on that. *(G3 has not landed an
 area resolver; this is the minimal shape the reader needs, to be replaced or confirmed by G3.)*
 
@@ -324,7 +326,7 @@ default `dist/bw.js`). **`/plan-epic` runs `show.js plan`**: `human-before` show
 surface that lists it is *not built*; the Merge gate's own `human-after`, below, is built); `automatic` creates without asking; `sampled` or an unreadable gate is
 treated as `human-before`.
 
-`bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (repo)`), each repo lock and
+`bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (project)`), each project lock and
 each area with the layer it came from, and a line for anything ignored.
 
 ### Why
@@ -460,20 +462,20 @@ Each effective-policy block on the Gates page has **Edit this gate…**, and the
 gate's entries (who checks, mode, `sample`, a `check` picked **by name from the validations table**, and rules: type, label,
 `[review]` criteria, area) and asks **who the change is for**, one choice with its consequence written beside it:
 
-- **Just this user, on this project** (`local`) and **Just this user, on every project** (`global`): written at once to
+- **Local: just this user, on this project** and **User: just this user, on every project**: written at once to
   `~/.beadweaver/projects/<name>.json` or `~/.beadweaver/settings.json`, keeping every other key, then **read back**; a mismatch
   throws (`writeGateLayer`, `writeAreasLayer`).
-- **The whole team** (`team`): the repo layer is read only from the landed tree, so it is never written in place.
+- **Project: everyone on this project**: the project layer is read only from the landed tree, so it is never written in place.
   `teamGateEdit` creates a bead (labelled `gates-team-edit`, with acceptance criteria) and the branch `bead/<id>` whose one
   commit changes only `.beadweaver/settings.json` (the landed file with this gate or the areas replaced, every other key
   kept). Git plumbing through a temporary index (`realGitPort`): no checkout, working tree or `refs/beadweaver/main` is
   touched, and an existing branch of that name is never moved. It reaches `main` through the merge queue like any change, and
   the live policy is unchanged until it lands (the reader looks at the landed ref, not the branch). With no landed ref the
   edit is refused and no bead is made.
-- **A team lock is a floor**: an edit from `local`, `global` or a bead that goes below the repo `lock.minimum` is **refused with
-  the reason** ("The merge gate is locked by the team … use the team layer instead"), naming the layer to offer (`offer:
-  'team'`), instead of being left for the resolver to ignore silently. A gate that is locked opens its editor with *Locked by the
-  team* and the team layer preselected.
+- **A project lock is a floor**: an edit from the local or user layer or a bead that goes below the project `lock.minimum` is **refused with
+  the reason** ("The merge gate is locked by the project settings … use the project layer instead"), naming the layer to offer (`offer:
+  'team'`, an internal identifier), instead of being left for the resolver to ignore silently. A gate that is locked opens its editor with *Locked by the
+  project settings* and the project layer preselected.
 
 **Gates for this bead…** is a button in the bead panel's *Gates* section (the same section lists the bead's `gate_override` with
 who set it and when). It asks which gate and how strictly, then `setBeadOverride` writes `gate_override` (JSON of
@@ -481,7 +483,7 @@ who set it and when). It asks which gate and how strictly, then `setBeadOverride
 (D2). A blank person is refused. That the writer is a user and not a session is still bw-uvke.8's guard.
 
 Epic demo *(bw-uvke.16)*: `npm run demo:capture -- gates-demo` (`scripts/demo/run-gates-demo.js`, driver
-`src/test/demo/gatesDemo.demo.ts`) sets a team policy (bugs in `docs/**` merge automatically, `kit/hooks/**` needs a person before
+`src/test/demo/gatesDemo.demo.ts`) sets a project policy (bugs in `docs/**` merge automatically, `kit/hooks/**` needs a person before
 launch and merge, decisions reviewed after merge), dispatches three scripted beads and writes `docs/demos/bw-uvke/` (README,
 screenshots, recording): one merges with no user, one is held at launch until Approve launch, one lands and waits in Review.
 

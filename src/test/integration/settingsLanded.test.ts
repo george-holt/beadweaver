@@ -42,7 +42,7 @@ suite('settings: landed tree', function () {
 
   test('the repo layer comes from the ref: an edit in the working tree or on a bead branch changes nothing until it lands, then the next read sees it', () => {
     assert.deepStrictEqual(read().settings.gateCommands, ['gate-base']);
-    assert.strictEqual(read().sources.gateCommands, 'repo');
+    assert.strictEqual(read().sources.gateCommands, 'project');
 
     fs.writeFileSync(path.join(repo, SETTINGS), JSON.stringify({ gateCommands: ['dirty'] })); // the checkout is never read
     assert.deepStrictEqual(read().settings.gateCommands, ['gate-base'], 'a working-tree edit is not the landed tree');
@@ -69,7 +69,7 @@ suite('settings: landed tree', function () {
     fs.writeFileSync(projectSettingsPath(home, 'repo'), JSON.stringify({ landStrategy: 'merge' }));
     const r = read();
     assert.deepStrictEqual([r.settings.landStrategy, r.sources.landStrategy], ['merge', 'local']);
-    assert.deepStrictEqual([r.settings.gateCommands, r.sources.gateCommands], [['gate-base'], 'repo']);
+    assert.deepStrictEqual([r.settings.gateCommands, r.sources.gateCommands], [['gate-base'], 'project']);
 
     git(repo, 'update-ref', '-d', 'refs/beadweaver/main');
     const none = read();
@@ -83,6 +83,6 @@ suite('settings: landed tree', function () {
     git(repo, 'update-ref', 'refs/beadweaver/main', git(repo, 'rev-parse', 'main'));
     const r = read();
     assert.deepStrictEqual(r.settings.gateCommands, []);
-    assert.ok(r.warnings.some((w) => /repo/.test(w) && /JSON/i.test(w)), r.warnings.join('\n'));
+    assert.ok(r.warnings.some((w) => /project/.test(w) && /JSON/i.test(w)), r.warnings.join('\n'));
   });
 });

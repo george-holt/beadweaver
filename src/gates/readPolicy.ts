@@ -1,23 +1,26 @@
 /**
  * Reading the gate policy (bw-uvke.4): the one function every consumer calls. It reads the `gates` and `areas` keys from the
- * three settings layers -- global, repo (from the landed tree, never a working tree, bw-mjzh.9) and local -- plus the bead's
+ * three settings layers -- user, project (from the landed tree, never a working tree, bw-mjzh.9) and local -- plus the bead's
  * `gate_override` metadata, and hands them to the pure resolver (policy.ts). No other module reads these keys.
  *
  * Pure of `vscode`: the extension and the `bw` CLI read identical values.
  *
  * Areas (G3's name for a part of the product): `areas` maps a name to path prefixes (`"src/dispatch/"`) or exact paths. The
- * same name in several layers is taken from the most specific layer (local, repo, global); a bead is in an area when any of
+ * same name in several layers is taken from the most specific layer (local, project, user); a bead is in an area when any of
  * `files` (its changed paths) falls under one of the area's paths.
  */
 
 import type { Issue } from '../backend/types';
-import { readRawLayers, type Layer, type ReadSettingsInput } from '../settings/settingsLayers';
-import { entryProblem, GATE_NAMES, modeProblem, resolveGatePolicy, type BeadFacts, type GateEntry, type GateLayers, type GateName, type GateSettings, type ResolvedGatePolicy } from './policy';
+import { readRawLayers, type ReadSettingsInput } from '../settings/settingsLayers';
+import { entryProblem, GATE_NAMES, layerName, modeProblem, resolveGatePolicy, type BeadFacts, type GateEntry, type GateLayers, type GateName, type GateSettings, type ResolvedGatePolicy } from './policy';
+
+/** The three settings files' layers (the `bead` layer is metadata, not a file), by their internal identifiers: `layerName` is what is shown. */
+type FileLayer = 'global' | 'repo' | 'local';
 
 /** One configured entry limited to some areas (`when.areas`), with the layer that wrote it (bw-yswa). */
 export interface AreaRule {
   entry: GateEntry;
-  layer: Exclude<Layer, 'default'>;
+  layer: FileLayer;
   areas: string[];
 }
 
@@ -32,7 +35,7 @@ export interface EffectiveGates {
   /** The whole-project scope (no bead, no area): the page then lists `areaRules` beneath each gate's effective policy. */
   wholeProject?: boolean;
   /** Each configured area with the layer that defined it. */
-  areas: Record<string, { paths: string[]; layer: Exclude<Layer, 'default'> }>;
+  areas: Record<string, { paths: string[]; layer: FileLayer }>;
   /** The areas this bead is in (from `files`). */
   beadAreas: string[];
   /** Layers or overrides that could not be read, one line each. */
@@ -113,9 +116,9 @@ export function effectiveGates(source: ReadSettingsInput, bead?: Issue, files: r
   const areas: EffectiveGates['areas'] = {};
   // Least specific first, so a more specific layer's area of the same name replaces it.
   for (const layer of ['global', 'repo', 'local'] as const) {
-    const gates = gatesOf(raw[layer], layer, warnings);
+    const gates = gatesOf(raw[layer], layerName(layer), warnings);
     if (gates) { layers[layer] = gates; }
-    for (const [name, paths] of Object.entries(areasOf(raw[layer], layer, warnings))) { areas[name] = { paths, layer }; }
+    for (const [name, paths] of Object.entries(areasOf(raw[layer], layerName(layer), warnings))) { areas[name] = { paths, layer }; }
   }
   const override = beadGateOverride(bead, warnings);
   if (override) { layers.bead = override; }
@@ -154,14 +157,14 @@ export function formatGatesShow(eff: EffectiveGates): string {
     for (const e of g.entries) {
       const what = e.check ? `${e.type}:${e.check}` : e.type;
       const mode = e.mode === 'sampled' ? `sampled 1 in ${e.sample}` : e.mode;
-      lines.push(`gates.${gate}  ${what} ${mode}  (${e.layer})`);
+      lines.push(`gates.${gate}  ${what} ${mode}  (${e.layer === 'default' ? 'default' : layerName(e.layer)})`);
     }
-    if (g.lock) { lines.push(`gates.${gate}.lock  ${g.lock}  (repo)`); }
-    for (const i of g.ignored) { lines.push(`warning: gates.${gate}: ${i.layer} ignored -- ${i.reason}`); }
+    if (g.lock) { lines.push(`gates.${gate}.lock  ${g.lock}  (${layerName('repo')})`); }
+    for (const i of g.ignored) { lines.push(`warning: gates.${gate}: ${layerName(i.layer)} ignored -- ${i.reason}`); }
   }
   const names = Object.keys(eff.areas);
   if (names.length === 0) { lines.push('areas  {}  (default)'); }
-  for (const n of names) { lines.push(`areas.${n}  ${JSON.stringify(eff.areas[n].paths)}  (${eff.areas[n].layer})`); }
+  for (const n of names) { lines.push(`areas.${n}  ${JSON.stringify(eff.areas[n].paths)}  (${layerName(eff.areas[n].layer)})`); }
   for (const w of eff.warnings) { lines.push(`warning: ${w}`); }
   return lines.join('\n') + '\n';
 }

@@ -199,7 +199,7 @@ suite('Gates demo (bw-uvke.16)', function () {
     }
     await sleep(2000);
     const text = await inWebview<string>('document_.querySelector("select")', 'document.body.innerText');
-    assert.ok(/team/i.test(text), `the Gates page shows no team-layer value:\n${text.slice(0, 600)}`);
+    assert.ok(/project/i.test(text), `the Gates page shows no project-layer value:\n${text.slice(0, 600)}`);
     await step(
       'Open Gates: where work is checked, and the policy the team set',
       '01-gates-page',

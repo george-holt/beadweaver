@@ -36,7 +36,7 @@ detail, which names each file, states the rule and says where demo output goes i
   `resources/`, `media/`, the film sources under `docs/demos/`, and any `fixture(s)/` folder); both
   `public-history.js` and verify read it, so the rewrite and the check cannot disagree.
 - **Project setting.** `mediaFolders` in `~/.beadweaver/projects/<name>.json` (schemas/project-settings.schema.json) adds
-  repo-relative folders to the built-in list. Local and global files only: a branch cannot widen its own rule.
+  repo-relative folders to the built-in list. Local and user files only: a branch cannot widen its own rule.
 - **Every repo.** Unlike the Stealth leak check it runs in Shared repos too. A modified or deleted file never fails it.
 - **Test.** `src/test/integration/mediaRuleGit.test.ts` verifies real git branches adding `docs/demos/x/shot.png`
   (sent back, file named) and `docs/images/x.png` (passes).

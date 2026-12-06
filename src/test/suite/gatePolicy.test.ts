@@ -87,7 +87,7 @@ suite('gate policy: lock', () => {
   test('a lock outside the repo layer is ignored with a reason', () => {
     const p = resolveGatePolicy({ local: { merge: { lock: { minimum: 'automatic' } } } });
     assert.strictEqual(p.merge.lock, undefined);
-    assert.match(p.merge.ignored[0].reason, /repo layer/);
+    assert.match(p.merge.ignored[0].reason, /project layer/);
   });
 });
 

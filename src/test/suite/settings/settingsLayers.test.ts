@@ -18,7 +18,7 @@ suite('settingsLayers', () => {
     assert.strictEqual(r.settings.queueRerun, 'whenChanged');
     assert.deepStrictEqual(
       [r.sources.idPrefix, r.sources.intervalMinutes, r.sources.mergePath, r.sources.landStrategy, r.sources.queueRerun],
-      ['local', 'repo', 'global', 'repo', 'default'],
+      ['local', 'project', 'user', 'project', 'default'],
     );
   });
 
@@ -36,9 +36,9 @@ suite('settingsLayers', () => {
       local: { intervalMinutes: 'soon', landStrategy: 'rebase' },
     });
     assert.strictEqual(r.settings.intervalMinutes, 20, 'local invalid -> repo');
-    assert.strictEqual(r.sources.intervalMinutes, 'repo');
-    assert.strictEqual(r.settings.mergePath, 'pr', 'repo invalid -> global');
-    assert.strictEqual(r.sources.mergePath, 'global');
+    assert.strictEqual(r.sources.intervalMinutes, 'project');
+    assert.strictEqual(r.settings.mergePath, 'pr', 'project invalid -> user');
+    assert.strictEqual(r.sources.mergePath, 'user');
     assert.strictEqual(r.settings.landStrategy, 'squash', 'invalid everywhere -> default');
     assert.ok(r.warnings.some((w) => /local/.test(w) && /intervalMinutes/.test(w)), r.warnings.join('\n'));
   });
@@ -59,7 +59,7 @@ suite('settingsLayers', () => {
     assert.deepStrictEqual(r.settings.shadowTiers, []);
     assert.deepStrictEqual(r.settings.gateCommands, ['npm test'], 'a repo-settable field still takes effect');
     for (const key of ['allowedCommands', 'sessionCap', 'intervalCommands', 'shadowTiers']) {
-      assert.ok(r.warnings.some((w) => w.includes(key) && /repo/.test(w) && /ignored/.test(w)), `${key} is logged: ${r.warnings.join(' | ')}`);
+      assert.ok(r.warnings.some((w) => w.includes(key) && /^project settings/.test(w) && /ignored/.test(w) && /local and user only/.test(w)), `${key} is logged: ${r.warnings.join(' | ')}`);
     }
     assert.ok(!r.warnings.some((w) => w.includes('gateCommands')));
   });
@@ -94,8 +94,9 @@ suite('settingsLayers', () => {
 
   test('settings show prints every field with the layer it came from', () => {
     const text = formatSettingsShow(resolveSettings({ repo: { landStrategy: 'merge' }, global: { catchUpMinutes: 2 } }));
-    assert.ok(/^landStrategy\s+"merge"\s+\(repo\)$/m.test(text), text);
-    assert.ok(/^catchUpMinutes\s+2\s+\(global\)$/m.test(text), text);
+    assert.ok(/^landStrategy\s+"merge"\s+\(project\)$/m.test(text), text);
+    assert.ok(/^catchUpMinutes\s+2\s+\(user\)$/m.test(text), text);
+    assert.ok(!/\((repo|global|team)\)/.test(text), 'no old layer name is shown');
     assert.ok(/^gateCommands\s+\[\]\s+\(default\)$/m.test(text), text);
   });
 });

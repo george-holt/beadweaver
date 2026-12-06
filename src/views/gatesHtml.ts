@@ -1,5 +1,5 @@
 import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage } from '../gates/lifecycleModel';
-import { MODE_WORDS, type GateMode, type GateSource, type ResolvedEntry, type ResolvedGate, type ValidationType } from '../gates/policy';
+import { layerName, MODE_WORDS, type GateMode, type GateSource, type ResolvedEntry, type ResolvedGate, type ValidationType } from '../gates/policy';
 import type { AreaRule } from '../gates/readPolicy';
 import type { ScopeChoice } from '../gates/scope';
 import { esc, TOKEN_STYLE } from './html';
@@ -147,9 +147,9 @@ function entryRow(e: GateEntryView): string {
   return `<li class="entry">${entryBadgeHtml(e.type, e.mode)}<span class="step">${e.validation ? `<code>${esc(e.label)}</code>` : esc(e.label)}</span><span class="what muted">${esc(e.detail)}</span>${cmds}${history}</li>`;
 }
 
-/** The layer names a reader knows: the repo layer is the team's. */
+/** The layer names a reader knows: user, project and local, as in Claude Code (bw-egej.4). */
 export function layerLabel(layer: GateSource): string {
-  return layer === 'repo' ? 'team' : layer === 'default' ? 'built-in default' : layer;
+  return layerName(layer);
 }
 
 /** A mode as a short phrase, never the raw setting name. */
@@ -185,7 +185,7 @@ function policyBlock(p: ResolvedGate, editable: boolean, areaRules: readonly Are
   const rules = areaRules.length > 0
     ? `<h4>Rules for particular areas</h4><p class="muted">Each applies only to a bead in the area it names; choose the area, or a bead in it, to see it take effect.</p><ul class="entries" data-area-rules="${esc(p.gate)}">${areaRules.map(areaRuleRow).join('')}</ul>`
     : '';
-  const lock = p.lock ? `<p class="gate-note lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> by the team: no layer can go below ${esc(modePhrase(p.lock))}.</p>` : '';
+  const lock = p.lock ? `<p class="gate-note lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> by the project settings: no layer can go below ${esc(modePhrase(p.lock))}.</p>` : '';
   const edit = editable ? `<p><button type="button" class="btn-secondary" data-edit-gate="${esc(p.gate)}">Edit this gate…</button></p>` : '';
   return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${rules}${edit}</div>`;
 }
@@ -338,9 +338,9 @@ const TYPE_OPTIONS: readonly { value: ValidationType; label: string }[] = [
 ];
 
 const LAYER_CHOICES = [
-  { value: 'local', label: 'Just this user, on this project', why: 'Written now to the user’s project file. Only this user sees it; it takes effect at once.' },
-  { value: 'global', label: 'Just this user, on every project', why: 'Written now to the user’s global file. Only this user sees it; it takes effect at once.' },
-  { value: 'team', label: 'The whole team', why: 'Creates a bead that changes only .beadweaver/settings.json. It takes effect for everyone once it merges through the merge queue.' },
+  { value: 'local', label: 'Local: just this user, on this project', why: 'Written now to the user’s local file for this project. Only this user sees it; it takes effect at once.' },
+  { value: 'global', label: 'User: just this user, on every project', why: 'Written now to the user’s own settings file. Only this user sees it; it takes effect at once.' },
+  { value: 'team', label: 'Project: everyone on this project', why: 'Creates a bead that changes only .beadweaver/settings.json. It takes effect for everyone once it merges through the merge queue.' },
 ] as const;
 
 const selectHtml = (name: string, options: readonly { value: string; label: string }[], chosen: string): string =>
@@ -366,7 +366,7 @@ function entryEditRow(e: ResolvedEntry | undefined, checkNames: readonly string[
 
 function layerFieldset(locked: GateMode | undefined, what: string): string {
   const lockNote = locked
-    ? `<p class="lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> This gate is locked by the team: nothing may go below ${esc(modePhrase(locked))}. The user’s own layers cannot loosen this; to change it, choose <strong>The whole team</strong>, which is reviewed and merged like any change.</p>`
+    ? `<p class="lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> This gate is locked by the project settings: nothing may go below ${esc(modePhrase(locked))}. The user and local layers cannot loosen this; to change it, choose <strong>Project</strong>, which is reviewed and merged like any change.</p>`
     : '';
   return `<fieldset data-layers><legend>Who is this change for?</legend>${lockNote}
 ${LAYER_CHOICES.map((c, i) => `<div class="layer-opt"><input type="radio" name="layer" id="layer-${c.value}" value="${c.value}" data-layer-choice="${c.value}"${(locked ? c.value === 'team' : i === 0) ? ' checked' : ''}><label for="layer-${c.value}">${esc(c.label)}</label><span class="why muted">${esc(c.why)}</span></div>`).join('\n')}

@@ -94,8 +94,8 @@ The design must hold all of these at once. Each is checked in §9.
   session; a bead branch push is always a plain fast-forward.
 - R11 Both land strategies pass every test in §9 with the same code path; switching the setting between two
   lands of one project needs no migration and breaks no later read.
-- R12 Every setting resolves local, then repo, then global, then default, per field; the repo layer is read
-  from the landed tree; a session-constraining setting in the repo file is ignored with a logged reason.
+- R12 Every setting resolves local, then project, then user, then default, per field; the project layer is read
+  from the landed tree; a session-constraining setting in the project file is ignored with a logged reason.
 
 ## 4. Design
 
@@ -322,7 +322,11 @@ Gas City and Gas Town run sessions; "Beadweaver's verify gate and merge queue st
 so nothing changes for them. A Gas Town Refinery that lands on origin `main` itself shows up as a direct push:
 catch-up handles it (§4.4).
 
-### 4.11 Settings: local, repo, global
+### 4.11 Settings: user, project, local
+
+The layers carry Claude Code's names, user, project and local, in the same order of precedence (bw-egej.4). Some
+internal identifiers in the code keep their older names (`layerName` in `src/gates/policy.ts` maps them); nothing a
+reader sees uses them.
 
 Today every project setting lives in one place, `~/.beadweaver/projects/<name>.json`
 ([projectSettings.ts](../../src/settings/projectSettings.ts)), per the tool-and-workpiece decision: settings
@@ -331,37 +335,37 @@ project and by machine, so a user may set them in three places, and the most spe
 
 | layer | file | reaches | wins over |
 |---|---|---|---|
-| **local** | `~/.beadweaver/projects/<name>.json` (exists today) | this user, this project, this machine | repo, global |
-| **repo** | `.beadweaver/settings.json`, committed | everyone who clones the repo | global |
-| **global** | `~/.beadweaver/settings.json` | every project on this machine | the built-in default |
+| **local** | `~/.beadweaver/projects/<name>.json` (exists today) | this user, this project, this machine | project, user |
+| **project** | `.beadweaver/settings.json`, committed | everyone who clones the repo | user |
+| **user** | `~/.beadweaver/settings.json` | every project on this machine | the built-in default |
 
-Resolution is per field, not per file: a local file that sets two fields leaves the others to the repo, then
-global, then the default. Unknown or invalid fields fall back the way they do today.
+Resolution is per field, not per file: a local file that sets two fields leaves the others to the project, then
+user, then the default. Unknown or invalid fields fall back the way they do today.
 
-**The repo layer is read from the landed tree, never from a working tree.** The queue, verify and the launcher
+**The project layer is read from the landed tree, never from a working tree.** The queue, verify and the launcher
 read `.beadweaver/settings.json` with `git show refs/beadweaver/main:.beadweaver/settings.json`, the same move
 the kit's guard makes when it reads its config from the main checkout rather than the worktree. A dispatched
 session that edits the file changes nothing until that edit lands through the queue, and the re-check of that
 very bead still runs under the settings of its base. This is placement rule 1 applied to settings: declared in
 the repo, enforced where the actor cannot edit it.
 
-**Which settings may the repo set.** A setting that constrains what a session may do is not repo-settable at
+**Which settings may the project set.** A setting that constrains what a session may do is not project-settable at
 all, because a landed change to it would widen the next session's permissions with only the merge as review.
-Those stay local and global only. Everything else takes all three layers.
+Those stay local and user only. Everything else takes all three layers.
 
 | setting | layers | why |
 |---|---|---|
-| `landStrategy` (§4.9) | local, repo, global | project policy; default `squash` |
-| `catchUpMinutes` (§4.4) | local, repo, global | preference; default 5, `0` off |
-| `mergePath` | local, repo, global | project policy |
-| `onPostMergeFailure` | local, repo, global | project policy |
-| `idPrefix` | local, repo, global | belongs with the repo's beads; the kit's `idFormat` already lives in the repo |
-| `gateCommands`, `gatePaths` | local, repo, global | the project's own build and test commands belong with its code; read from the landed tree, so a bead cannot weaken its own gate |
-| `intervalMinutes` | local, repo, global | preference |
-| `gates`, `areas` ([gates.md](gates.md)) | local, repo, global | how strictly each point is checked; resolved per gate, not per field, by `src/gates/readPolicy.ts` (the one reader), and a repo `lock` is a floor the other layers cannot loosen. They loosen no session permission, so the repo may set them |
+| `landStrategy` (§4.9) | local, project, user | project policy; default `squash` |
+| `catchUpMinutes` (§4.4) | local, project, user | preference; default 5, `0` off |
+| `mergePath` | local, project, user | project policy |
+| `onPostMergeFailure` | local, project, user | project policy |
+| `idPrefix` | local, project, user | belongs with the repo's beads; the kit's `idFormat` already lives in the repo |
+| `gateCommands`, `gatePaths` | local, project, user | the project's own build and test commands belong with its code; read from the landed tree, so a bead cannot weaken its own gate |
+| `intervalMinutes` | local, project, user | preference |
+| `gates`, `areas` ([gates.md](gates.md)) | local, project, user | how strictly each point is checked; resolved per gate, not per field, by `src/gates/readPolicy.ts` (the one reader), and a project `lock` is a floor the other layers cannot loosen. They loosen no session permission, so the project may set them |
 | `sessionCap` | not a project-file key (bw-yava) | machine capacity, not project policy: it is VS Code's `beadweaver.lite.maxSessions`, user scope only |
-| `allowedCommands` | local, global | widens what a session may run: a constraint |
-| `intervalCommands`, `shadowTiers` | local, global | run on the host unattended; already "set only in this file" today |
+| `allowedCommands` | local, user | widens what a session may run: a constraint |
+| `intervalCommands`, `shadowTiers` | local, user | run on the host unattended; already "set only in this file" today |
 
 `bw settings show` (the CLI shares `projectSettings.ts`) prints each field with the layer it came from, so a
 surprising value is traceable in one command. It also prints each gate entry and each area with its layer
@@ -443,9 +447,9 @@ the bead store.
   squash-like view. Accepted as the project's own call.
 - **Provenance under `squash`** is weaker than Gas Town's: the tested head is gone once the branch is deleted.
   `checkLanded`'s tree assertion and `merged_commit` are what stand in for it, as today. Accepted.
-- **Decided (2026-11-02): settings have three layers**, local, repo and global, most specific first, for every
-  setting that is a preference or a project policy; settings that constrain a session are not repo-settable.
-  §4.11 says which is which and how the repo layer is read so a session cannot change its own constraints.
+- **Decided (2026-11-02): settings have three layers**, local, project and user, most specific first, for every
+  setting that is a preference or a project policy; settings that constrain a session are not project-settable.
+  §4.11 says which is which and how the project layer is read so a session cannot change its own constraints.
 
 ## 8. Decision-log entries
 
@@ -469,8 +473,8 @@ What each must say, as drafted:
    complexity existed only to push rewritten branches, and that the "a merge of main never helps" finding was
    true only under the rebase it is now replacing.
 3. Refining the tool-and-workpiece rule (bw-nqdy) for settings: *a setting may be declared locally, in the
-   repo, or globally, most specific first; the repo layer is read from the landed tree, never a working tree;
-   a setting that constrains a session is never repo-settable.* The entry must keep bw-nqdy's reason intact
+   project, or per user, most specific first; the project layer is read from the landed tree, never a working tree;
+   a setting that constrains a session is never project-settable.* The entry must keep bw-nqdy's reason intact
    (the tool is immune to the work) and show how reading from the landed tree preserves it.
 
 ## 9. Verification
@@ -493,7 +497,7 @@ Requirement checks, each one a test or a measurement that must exist before the 
 | R10 | integration test: a bead branch that merged the ref in after a conflict verifies and lands with no rebase; the branch's reflog shows no rewrite; the handoff push is a plain push (the `noForcePush` test extended to the queue and verify) |
 | R10 | kit test: `git rebase` on a `bead/*` branch is refused by the guard; `git merge refs/beadweaver/main` is allowed |
 | R11 | the whole §9 matrix runs twice, once per `landStrategy`, from one parameterised suite; plus one test that lands bead A as `squash`, flips the setting, lands bead B as `merge`, and then cleanup, `isOnMain`, self-heal by subject and lead time all answer correctly for both |
-| R12 | unit test: three files setting overlapping fields resolve per field in the stated order; a repo file setting `allowedCommands` is ignored and logged; integration test: a bead branch that edits `.beadweaver/settings.json` is verified and landed under the base's settings, and the next bead sees the new value |
+| R12 | unit test: three files setting overlapping fields resolve per field in the stated order; a project file setting `allowedCommands` is ignored and logged; integration test: a bead branch that edits `.beadweaver/settings.json` is verified and landed under the base's settings, and the next bead sees the new value |
 
 **Measured after bw-mjzh.1 to .9 landed (bw-mjzh.10, 2026-11-05, 05:19:38Z, 595 one-second samples, sessions live):** `stat` of
 `Z:/beadweaver/.git/FETCH_HEAD` changed **10 times** in ten minutes (05:21:10, :21:12, :21:54, :21:56, 05:24:12, :24:14,
@@ -522,13 +526,13 @@ so the next loop of this kind breaches the way a leaked worktree does.
 7. `landStrategy` setting and the `merge` land path: the commit-step switch, lead time off the merge, the
    contained check skipped for `merge`, the parameterised suite; R11 tests. Depends on 2, 6.
 8. The user's `main` in the cockpit: behind-count, *Update main*, *Sync with origin*. Depends on 3.
-9. Settings layering: global and repo files, per-field resolution, the repo layer read from the landed tree,
-   the not-repo-settable list, `bw settings show`; `catchUpMinutes` and `landStrategy` declared through it;
+9. Settings layering: user and project files, per-field resolution, the project layer read from the landed tree,
+   the not-project-settable list, `bw settings show`; `catchUpMinutes` and `landStrategy` declared through it;
    R12 tests. Depends on 1 (the ref to read from); 7 depends on this for its setting.
 10. Budget metric and the ten-minute measurement in this repo; spec pages and all three decision entries.
     Depends on all.
 11. Demo: a dirty `main`, a direct push, a conflict resolved once by merging, a land under each strategy, a
-    setting changed in the repo file taking effect after it lands, the cockpit's hint; what a user can now do
+    setting changed in the project file taking effect after it lands, the cockpit's hint; what a user can now do
     that they could not.
 
 bw-ewsm is absorbed by 1 and 5.
