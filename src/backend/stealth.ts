@@ -36,19 +36,18 @@ export interface ModeOption {
 export const MODE_OPTIONS: readonly ModeOption[] = [
   {
     mode: 'shared',
-    title: 'Shared',
-    summary: 'Beads is part of the project: the whole team can see and use it.',
+    title: 'Stealth off',
+    summary: 'Beadweaver leaves visible traces in the project’s history. The bead store itself stays on the user’s machine.',
     forYou: [
-      '.beads/ and the Beadweaver tools are committed to the repository.',
+      'The bead store is on this machine only: .beads/ is hidden with .git/info/exclude, has no remote and is never committed.',
       'Bead ids appear in commit subjects, which is how a merged bead is found again.',
       'Merge squashes onto main and pushes main for the user.',
-      'Bead data can sync through the remote (refs/dolt/data).',
     ],
-    teammateSees: ['A .beads/ folder and tool files in the tree.', 'bead/* branches on the remote.', 'Commits whose subjects end in a bead id.'],
+    teammateSees: ['bead/* branches on the remote.', 'Commits whose subjects end in a bead id.', 'No .beads/ folder and no bead data.'],
   },
   {
     mode: 'stealth',
-    title: 'Stealth',
+    title: 'Stealth on',
     summary: 'Beadweaver is the user’s alone: nothing of it is in the project, on its remote or in its history.',
     forYou: [
       'Nothing is added to the working tree: .beads/ is hidden with .git/info/exclude (a file inside .git, not shared).',
@@ -78,7 +77,7 @@ export const STORE_OPTIONS: readonly { location: StoreLocation; title: string; d
 
 /** Shown when Stealth is chosen in a repo that already tracks `.beads/` (AC3). */
 export const TRACKED_BEADS_WARNING =
-  'This repository already tracks .beads/, so the user’s teammates already see it. Stealth cannot hide files that are committed: they stay visible and Beadweaver will not remove them. Shared is usually the better fit here.';
+  'This repository already tracks .beads/, so the user’s teammates already see it. Stealth cannot hide files that are committed: they stay visible and Beadweaver will not remove them. Stealth off is usually the better fit here.';
 
 /** Whether the repo tracks `.beads/` only pre-selects the recommendation; it never decides the mode. */
 export function recommendedMode(beadsTracked: boolean): RepoMode {
@@ -388,12 +387,13 @@ export function isolatedHomeEnv(base: NodeJS.ProcessEnv, home: string, realHome:
 }
 
 /**
- * Initialize Beads in `repoRoot` the Stealth way: exclude `.beads/` first, then `bd init` with {@link STEALTH_INIT_ARGS}
+ * bw-egej.7: setup makes ONE kind of store whatever the Stealth choice: on this machine, no Dolt remote, no bd git hooks,
+ * nothing about it tracked in the repo. Initialize Beads in `repoRoot`: exclude `.beads/` first, then `bd init` with {@link STEALTH_INIT_ARGS}
  * in an isolated home ({@link isolatedHomeEnv}), then put bd's user-level config back if it changed anyway. `--stealth`
  * is the only flag that keeps `bd init` from editing the tracked .gitignore or committing, but it also rewrites that
  * config (docs/design/stealth.md). Returns whether it had to restore.
  */
-export function initializeBeadsStealth(repoRoot: string, options: { prefix?: string; env?: NodeJS.ProcessEnv; globalConfig?: string; storeDir?: string } = {}): { restoredGlobalConfig: boolean } {
+export function initializeBeadStore(repoRoot: string, options: { prefix?: string; env?: NodeJS.ProcessEnv; globalConfig?: string; storeDir?: string } = {}): { restoredGlobalConfig: boolean } {
   if (options.prefix !== undefined && !/^[A-Za-z][A-Za-z0-9-]*$/.test(options.prefix)) {
     throw new Error(`Not a usable bead prefix:${options.prefix}`);
   }
@@ -428,3 +428,6 @@ export function initializeBeadsStealth(repoRoot: string, options: { prefix?: str
   }
   return { restoredGlobalConfig: restored };
 }
+
+/** The earlier name, from when only Stealth repos were set up this way (bw-egej.7: every repo is). */
+export const initializeBeadsStealth = initializeBeadStore;

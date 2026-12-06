@@ -46,7 +46,7 @@ export function renderSetup(m: SetupModel, nonce: string): string {
   const stores = STORE_OPTIONS.map(
     (s) => `<label class="store"><input type="radio" name="store" value="${s.location}"${m.storeLocation === s.location ? ' checked' : ''}${s.available ? '' : ' disabled'}> <strong>${esc(s.title)}</strong> <span class="muted">${esc(s.detail)}</span></label>`,
   ).join('\n');
-  const why = m.beadsTracked ? 'This repository already tracks .beads/, so Shared is suggested.' : 'This repository does not track .beads/, so Stealth is suggested.';
+  const why = m.beadsTracked ? 'This repository already tracks .beads/, so Stealth off is suggested.' : 'This repository does not track .beads/, so Stealth on is suggested.';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
@@ -93,7 +93,7 @@ ${m.branches.map((b) => `<option value="${esc(b)}"${m.targetBranch === b ? ' sel
 <p><label class="store"><input type="checkbox" id="metrics-off" disabled> <strong>Turn off usage figures for both bd and Dolt</strong> <span class="muted" id="metrics-note">Checking the current setting.</span></label></p>
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
 <p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
-<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded)}.` : 'No choice recorded yet; Beadweaver behaves as Shared until the user chooses.'}</p>
+<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded === 'stealth' ? 'Stealth on' : 'Stealth off')}.` : 'No choice recorded yet; Beadweaver behaves as Stealth off until the user chooses.'}</p>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 const tracked = ${m.beadsTracked ? 'true' : 'false'};

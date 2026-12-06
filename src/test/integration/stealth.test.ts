@@ -4,11 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
-import { bdAvailable } from '../fakes/realBd';
+import { bdAvailable, runBd } from '../fakes/realBd';
 import { checkStore, profileFor, withEnv, workspaceEnv } from '../../backend/storageProfile';
 import { pinWorktreeStore } from '../../dispatch/beadWorkspaces';
 import { projectName } from '../../settings/projectSettings';
-import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTracked, commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, isolatedHomeEnv } from '../../backend/stealth';
+import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTracked, commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, initializeBeadStore, isolatedHomeEnv } from '../../backend/stealth';
 
 /**
  * bw-dfsv.1 AC5. Real git and bd in a temp repo, with a temp HOME and a temp GIT_CONFIG_GLOBAL: never the real home,
@@ -105,6 +105,54 @@ suite('stealth init (bw-dfsv.1)', function () {
     assert.strictEqual(lines.length, 1);
     assert.ok(STEALTH_INIT_ARGS.includes('--skip-hooks') && STEALTH_INIT_ARGS.includes('--stealth'));
   });
+});
+
+/**
+ * bw-egej.7 AC1. Setup in an empty folder (no code, no remote) makes a store for one person, whatever the Stealth choice:
+ * git tracks nothing of it and the store has no Dolt remote. Real git and bd, temp HOME, never the real one.
+ */
+suite('setup makes one local store (bw-egej.7)', function () {
+  this.timeout(180000);
+  let base = '';
+  let env: NodeJS.ProcessEnv;
+
+  suiteSetup(function () {
+    if (!bdInstalled()) {
+      this.skip();
+    }
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-onestore-'));
+    const home = path.join(base, 'home');
+    fs.mkdirSync(home);
+    const gitconfig = path.join(base, 'gitconfig');
+    fs.writeFileSync(gitconfig, '[user]\n\tname = Test\n\temail = test@example.com\n');
+    env = { ...process.env, HOME: home, USERPROFILE: home, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1', BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
+    delete env.BEADS_DIR;
+  });
+
+  suiteTeardown(() => {
+    try {
+      fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // a lingering Dolt handle on Windows; the OS reaps the temp folder
+    }
+  });
+
+  {
+    test('git ls-files shows nothing of the store and the store has no remote', () => {
+      const repo = path.join(base, 'empty');
+      fs.mkdirSync(repo);
+      const git = (...args: string[]): string => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env }).trim();
+      git('init', '-q', '.');
+      initializeBeadStore(repo, { prefix: 'zz', env });
+      assert.ok(fs.existsSync(path.join(repo, '.beads')), 'the store exists on this machine');
+      assert.strictEqual(git('ls-files'), '', 'git tracks nothing');
+      assert.strictEqual(git('status', '--porcelain'), '', 'git status shows nothing');
+      const remotes = runBd(['dolt', 'remote', 'list'], { cwd: repo, env });
+      assert.ok(!/https?:|git@|file:|ssh:|\borigin\b/i.test(remotes), `the store has no remote, bd said: ${remotes.trim()}`);
+      assert.strictEqual(spawnSync('git', ['config', '--get', 'core.hooksPath'], { cwd: repo, env }).status, 1, 'no bd git hooks path');
+      assert.ok(!fs.existsSync(path.join(repo, '.git', 'hooks', 'pre-commit')), 'bd installed no pre-commit hook');
+    });
+  }
 });
 
 /**

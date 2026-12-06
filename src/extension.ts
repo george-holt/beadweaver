@@ -158,7 +158,7 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
 import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthCommands';
-import { configuredRepositoryPath, initializeBeadsStealth, isStealth, originUrlOf, outsideStoreDir, refreshOriginUrl, repoMode, beadsTrackedAsync, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
+import { configuredRepositoryPath, initializeBeadStore, isStealth, originUrlOf, outsideStoreDir, refreshOriginUrl, repoMode, beadsTrackedAsync, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
@@ -3063,13 +3063,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         openSetup();
         return;
       }
-      if (repoMode(deps.home, deps.repoRoot).mode !== 'stealth') {
-        void vscode.window.showInformationMessage('Shared mode: run bd init in a terminal; it commits .beads/ for the user’s team.');
-        return;
-      }
       try {
-        initializeBeadsStealth(deps.repoRoot, { storeDir: outsideStoreDir(deps.home, deps.repoRoot) });
-        void vscode.window.showInformationMessage('Beads initialized in Stealth: nothing was added to the project.');
+        initializeBeadStore(deps.repoRoot, { storeDir: outsideStoreDir(deps.home, deps.repoRoot) });
+        void vscode.window.showInformationMessage('Beads initialized: the store is on this machine only, and nothing was added to the project.');
       } catch (err) {
         void vscode.window.showErrorMessage(`Initialize Beads: ${err instanceof Error ? err.message : String(err)}`);
       }

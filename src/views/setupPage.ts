@@ -54,7 +54,7 @@ export function setupModel(deps: SetupDeps): SetupModel {
 export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; message: string; warning?: string } {
   const m = message as { mode?: unknown; storeLocation?: unknown; targetBranch?: unknown; landing?: unknown } | undefined;
   if (m?.mode !== 'shared' && m?.mode !== 'stealth') {
-    return { ok: false, message: 'Choose Shared or Stealth first.' };
+    return { ok: false, message: 'Choose Stealth on or Stealth off first.' };
   }
   // bw-perw: how a Stealth repo's beads land; absent leaves the recorded choice alone, '' clears it, anything else unknown refuses the save.
   const landing = m.landing;
@@ -82,7 +82,7 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   }
   const warning = modeWarning(m.mode, (deps.tracked ?? beadsTracked)(deps.repoRoot));
   deps.onChosen?.(m.mode, warning);
-  return { ok: true, message: `Saved: ${m.mode === 'stealth' ? 'Stealth' : 'Shared'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
+  return { ok: true, message: `Saved: ${m.mode === 'stealth' ? 'Stealth on' : 'Stealth off'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
 }
 
 /** The setup page in an editor tab (bw-dfsv.1): opened by the walkthrough step and on first open of an unset repo. */

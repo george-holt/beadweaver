@@ -6,8 +6,14 @@ Stealth `bd init` are built (bw-dfsv.1), and so is the store outside the checkou
 ## What it is
 
 A developer who wants Beadweaver in a team repo that has not adopted Beads should not leave Beads or Beadweaver
-in the team's tree, remote or history. Each repository is therefore **Shared** or **Stealth**, by the user's own
-recorded choice. Why the choice is the user's, why it lives outside the repo, and why only local ignore
+in the team's tree, remote or history. Each repository is therefore **Stealth off** or **Stealth on** (stored as
+`shared` and `stealth`, renaming them is bw-gmwb), by the user's own recorded choice.
+
+**One store, either way (bw-egej.7).** The choice is only about what shows in the project's history and remote. The
+bead store itself is the same in both: on this machine, no Dolt remote, `.beads/` hidden by `.git/info/exclude` and never
+committed, no bd git hooks. `initializeBeadStore` (`src/backend/stealth.ts`) makes it for both, so the table's Shared
+column describes what *was*: the committed `.beads/`, `refs/dolt/data` and `bd init` hooks are gone. Someone running `bd sync` by hand can still share a store: unsupported. A repo whose store already syncs to its code remote gets a warning, not a block
+*(not built: a later child)*. What a Stealth-off merge should leave in the commit for later developers is bw-fhcx. Why the choice is the user's, why it lives outside the repo, and why only local ignore
 mechanisms are used: [docs/decisions.md](../decisions.md) ("Stealth is the user's explained choice at setup",
 "In Stealth, only local ignore mechanisms", "Stealth lands by pull request").
 
