@@ -49,7 +49,7 @@ suite('stealth no push', function () {
   const remoteRefs = (): string => git(repo, 'ls-remote', 'origin');
 
   test('a handoff in a Stealth repo leaves origin with no refs/heads/bead/* and no refs/dolt/*', async () => {
-    recordMode(home, repo, 'stealth');
+    recordMode(home, repo, 'stealthOn');
     const workspaces = gitBeadWorkspaces(repo, () => undefined, () => isStealth(home, repo));
     const pushed = await workspaces.push('bead/bw-a', wt);
     assert.strictEqual(pushed, undefined, 'nothing was pushed');
@@ -59,7 +59,7 @@ suite('stealth no push', function () {
   });
 
   test('control: the same handoff in a Shared repo does push the bead branch', async () => {
-    recordMode(home, repo, 'shared');
+    recordMode(home, repo, 'stealthOff');
     const workspaces = gitBeadWorkspaces(repo, () => undefined, () => isStealth(home, repo));
     assert.ok(await workspaces.push('bead/bw-a', wt), 'a tip was pushed');
     assert.match(remoteRefs(), /refs\/heads\/bead\/bw-a/);

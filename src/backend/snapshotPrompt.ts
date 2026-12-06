@@ -37,19 +37,19 @@ export function shouldPrompt(i: PromptInputs): boolean {
   if (readProjectSettings(i.home, projectName(i.repoRoot)).snapshotPromptDismissed) {
     return false;
   }
-  return !(repoMode(i.home, i.repoRoot).mode === 'stealth' && i.tracked);
+  return !(repoMode(i.home, i.repoRoot).mode === 'stealthOn' && i.tracked);
 }
 
 /** The notification text: it must not call `.beads/config.yaml` tracked when it is not. */
 export function promptText(i: { home: string; repoRoot: string; tracked: boolean }): string {
-  const stealth = repoMode(i.home, i.repoRoot).mode === 'stealth';
+  const stealth = repoMode(i.home, i.repoRoot).mode === 'stealthOn';
   const file = i.tracked ? 'Enabling it sets export.auto in .beads/config.yaml (a tracked file, so teammates get the change).' : 'Enabling it sets export.auto in .beads/config.yaml (not tracked here, so it stays on this machine).';
   return `Beadweaver can read beads ~100x faster from a snapshot bd keeps up to date. ${stealth ? 'Stealth: ' : ''}${file}`;
 }
 
 /** The scopes the user may pick for "Don't ask again": the team answer exists only where a committed file may be written. */
 export function dismissScopes(i: { home: string; repoRoot: string }): DismissScope[] {
-  return repoMode(i.home, i.repoRoot).mode === 'stealth' ? ['me'] : ['me', 'team'];
+  return repoMode(i.home, i.repoRoot).mode === 'stealthOn' ? ['me'] : ['me', 'team'];
 }
 
 /** Records "just me" under the home folder. The team answer is a workspace setting the caller writes through VS Code. */

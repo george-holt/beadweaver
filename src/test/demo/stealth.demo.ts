@@ -215,11 +215,11 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
     await until('the setup page', async () => (await inSetupPage<boolean>('true')) === true, 60_000);
     await sleep(1000);
     await step('The setup page: Shared or Stealth', '03-setup-page', 'The same comparison on the setup page. Stealth is suggested because this repository does not track `.beads/`.');
-    await inSetupPage(`(() => { document.getElementById('mode-stealth').click(); document.querySelector('input[name=store][value=home]').click(); return true; })()`);
+    await inSetupPage(`(() => { document.getElementById('mode-stealthOn').click(); document.querySelector('input[name=store][value=home]').click(); return true; })()`);
     await sleep(800);
     await step('Stealth, with the store in the home folder', '04-setup-stealth-home', 'Stealth chosen, and the bead store set to live in `~/.beadweaver/stores/team-app`: outside the checkout, so `git clean -fdx` cannot delete it and nothing is added to the tree.');
     await inSetupPage(`(() => { document.getElementById('save').click(); return true; })()`);
-    await until('the choice recorded under the home folder', () => fs.existsSync(projectFile()) && /"stealth"/.test(fs.readFileSync(projectFile(), 'utf8')), 60_000);
+    await until('the choice recorded under the home folder', () => fs.existsSync(projectFile()) && /"stealthOn"/.test(fs.readFileSync(projectFile(), 'utf8')), 60_000);
     await sleep(1000);
     await step('Saved in the home folder, not in the repo', '05-setup-saved', `The page confirms the choice. It is recorded in \`${path.basename(HOME)}/projects/\` (a folder named for the repo) under the home folder; the repository is untouched.`);
     assert.strictEqual(git(DEMO, 'status', '--porcelain'), '', 'choosing Stealth changed nothing in the repo');

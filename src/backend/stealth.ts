@@ -35,7 +35,7 @@ export interface ModeOption {
 /** The implications of each mode: the single source for the setup page and the walkthrough media (AC4). */
 export const MODE_OPTIONS: readonly ModeOption[] = [
   {
-    mode: 'shared',
+    mode: 'stealthOff',
     title: 'Stealth off',
     summary: 'Beadweaver leaves visible traces in the project’s history. The bead store itself stays on the user’s machine.',
     forYou: [
@@ -46,7 +46,7 @@ export const MODE_OPTIONS: readonly ModeOption[] = [
     teammateSees: ['bead/* branches on the remote.', 'Commits whose subjects end in a bead id.', 'No .beads/ folder and no bead data.'],
   },
   {
-    mode: 'stealth',
+    mode: 'stealthOn',
     title: 'Stealth on',
     summary: 'Beadweaver is the user’s alone: nothing of it is in the project, on its remote or in its history.',
     forYou: [
@@ -81,12 +81,12 @@ export const TRACKED_BEADS_WARNING =
 
 /** Whether the repo tracks `.beads/` only pre-selects the recommendation; it never decides the mode. */
 export function recommendedMode(beadsTracked: boolean): RepoMode {
-  return beadsTracked ? 'shared' : 'stealth';
+  return beadsTracked ? 'stealthOff' : 'stealthOn';
 }
 
 /** The warning to show for `mode` in a repo that does (or does not) track `.beads/`, or undefined. */
 export function modeWarning(mode: RepoMode, beadsTracked: boolean): string | undefined {
-  return mode === 'stealth' && beadsTracked ? TRACKED_BEADS_WARNING : undefined;
+  return mode === 'stealthOn' && beadsTracked ? TRACKED_BEADS_WARNING : undefined;
 }
 
 /** The walkthrough step's media panel (media/walkthrough/mode.md), rendered from {@link MODE_OPTIONS}. */
@@ -107,7 +107,7 @@ export function modeMarkdown(): string {
 }
 
 export interface RepoModeRead {
-  /** What the code should act on: the recorded mode, or `shared` when none is recorded. */
+  /** What the code should act on: the recorded mode, or `stealthOff` when none is recorded. */
   mode: RepoMode;
   /** Whether the user has recorded a choice (false: the setup page still has to be shown). */
   recorded: boolean;
@@ -117,11 +117,11 @@ export interface RepoModeRead {
 /** The one mode accessor (bw-dfsv.1): every later child consults this. Unset = Shared, today's behaviour. */
 export function repoMode(home: string, repoRoot: string): RepoModeRead {
   const s = readProjectSettings(home, projectName(repoRoot));
-  return { mode: s.mode ?? 'shared', recorded: s.mode !== undefined, ...(s.storeLocation ? { storeLocation: s.storeLocation } : {}) };
+  return { mode: s.mode ?? 'stealthOff', recorded: s.mode !== undefined, ...(s.storeLocation ? { storeLocation: s.storeLocation } : {}) };
 }
 
 export function isStealth(home: string, repoRoot: string): boolean {
-  return repoMode(home, repoRoot).mode === 'stealth';
+  return repoMode(home, repoRoot).mode === 'stealthOn';
 }
 
 /** Whether `url` is a GitHub remote (github.com over https, ssh or scp-like syntax). */
@@ -153,7 +153,7 @@ export function configuredRepositoryPath(home: string, workspaceFolder: string, 
 
 /** Records the user's pick under `home`. Touches nothing in the repo. */
 export function recordMode(home: string, repoRoot: string, mode: RepoMode, storeLocation?: StoreLocation): void {
-  writeProjectMode(home, projectName(repoRoot), mode, mode === 'stealth' ? (storeLocation ?? 'checkout') : undefined);
+  writeProjectMode(home, projectName(repoRoot), mode, mode === 'stealthOn' ? (storeLocation ?? 'checkout') : undefined);
 }
 
 /**
@@ -162,7 +162,7 @@ export function recordMode(home: string, repoRoot: string, mode: RepoMode, store
  */
 export function outsideStoreDir(home: string, repoRoot: string): string | undefined {
   const r = repoMode(home, repoRoot);
-  return r.mode === 'stealth' && r.storeLocation === 'home' ? outsideBeadsDir(home, repoRoot) : undefined;
+  return r.mode === 'stealthOn' && r.storeLocation === 'home' ? outsideBeadsDir(home, repoRoot) : undefined;
 }
 
 /** `BEADS_DIR` for every bd the extension, a bead worktree or a launched session runs against this repo; empty unless the store is outside. */

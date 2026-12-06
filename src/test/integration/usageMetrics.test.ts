@@ -24,7 +24,7 @@ suite('usage figures switch on the setup page (bw-egej.2)', function () {
   teardown(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
 
   const page = (): string =>
-    renderSetup({ repoName: 'r', beadsTracked: false, preselected: 'stealth', storeLocation: 'checkout', targetBranch: '', landing: '', branches: [] }, 'n');
+    renderSetup({ repoName: 'r', beadsTracked: false, preselected: 'stealthOn', storeLocation: 'checkout', targetBranch: '', landing: '', branches: [] }, 'n');
 
   test('the page states it and carries one switch, off until the user ticks it', () => {
     const html = page();
@@ -37,12 +37,12 @@ suite('usage figures switch on the setup page (bw-egej.2)', function () {
   });
 
   test('not choosing changes nothing: both stay on in the isolated home', async () => {
-    assert.strictEqual(await applyUsageMetricsChoice(run, { type: 'choose', mode: 'shared' }), undefined);
+    assert.strictEqual(await applyUsageMetricsChoice(run, { type: 'choose', mode: 'stealthOff' }), undefined);
     assert.deepStrictEqual(await readUsageMetrics(run), { bdOn: true, doltOn: true });
   });
 
   test('the switch on turns both off, and the switch off turns both back on, read back from bd and Dolt', async () => {
-    const off = await applyUsageMetricsChoice(run, { type: 'choose', mode: 'shared', usageMetricsOff: true });
+    const off = await applyUsageMetricsChoice(run, { type: 'choose', mode: 'stealthOff', usageMetricsOff: true });
     assert.strictEqual(off?.ok, true, off?.message);
     assert.deepStrictEqual(await readUsageMetrics(run), { bdOn: false, doltOn: false });
     assert.match(await run('bd', ['metrics']), /Anonymous usage metrics: OFF/);
@@ -50,7 +50,7 @@ suite('usage figures switch on the setup page (bw-egej.2)', function () {
     assert.ok(fs.existsSync(path.join(home, '.dolt', 'config_global.json')), "Dolt's config is in the isolated home");
     assert.ok(fs.existsSync(path.join(home, '.config', 'bd', 'config.yaml')), "bd's config is in the isolated home");
 
-    const on = await applyUsageMetricsChoice(run, { type: 'choose', mode: 'shared', usageMetricsOff: false });
+    const on = await applyUsageMetricsChoice(run, { type: 'choose', mode: 'stealthOff', usageMetricsOff: false });
     assert.strictEqual(on?.ok, true, on?.message);
     assert.deepStrictEqual(await readUsageMetrics(run), { bdOn: true, doltOn: true });
     assert.match(await run('bd', ['metrics']), /Anonymous usage metrics: ON/);

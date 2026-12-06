@@ -39,10 +39,10 @@ suite('snapshot prompt scope (bw-dfsv.1)', () => {
 
   test('just me keeps the other settings the file holds, including a recorded mode', () => {
     const f = fixture();
-    recordMode(f.home, f.repo, 'stealth', 'checkout');
+    recordMode(f.home, f.repo, 'stealthOn', 'checkout');
     dismissForMe(f.home, f.repo);
     const read = readProjectSettings(f.home, projectName(f.repo));
-    assert.deepStrictEqual({ mode: read.mode, dismissed: read.snapshotPromptDismissed }, { mode: 'stealth', dismissed: true });
+    assert.deepStrictEqual({ mode: read.mode, dismissed: read.snapshotPromptDismissed }, { mode: 'stealthOn', dismissed: true });
   });
 
   test('everyone on this repo: the workspace setting turns the prompt off, and the home file is not needed', () => {
@@ -58,15 +58,15 @@ suite('snapshot prompt scope (bw-dfsv.1)', () => {
   test('the team answer is offered in Shared and unset repos, never in Stealth', () => {
     const f = fixture();
     assert.deepStrictEqual(dismissScopes({ home: f.home, repoRoot: f.repo }), ['me', 'team']);
-    recordMode(f.home, f.repo, 'shared');
+    recordMode(f.home, f.repo, 'stealthOff');
     assert.deepStrictEqual(dismissScopes({ home: f.home, repoRoot: f.repo }), ['me', 'team']);
-    recordMode(f.home, f.repo, 'stealth', 'checkout');
+    recordMode(f.home, f.repo, 'stealthOn', 'checkout');
     assert.deepStrictEqual(dismissScopes({ home: f.home, repoRoot: f.repo }), ['me']);
   });
 
   test('Stealth over a tracked .beads/ is not prompted (it would edit a tracked file); untracked is', () => {
     const f = fixture();
-    recordMode(f.home, f.repo, 'stealth', 'checkout');
+    recordMode(f.home, f.repo, 'stealthOn', 'checkout');
     assert.strictEqual(shouldPrompt(inputs(f, { tracked: true })), false);
     assert.strictEqual(shouldPrompt(inputs(f, { tracked: false })), true);
   });
@@ -74,7 +74,7 @@ suite('snapshot prompt scope (bw-dfsv.1)', () => {
   test('the text says whether config.yaml is tracked, so Stealth is not told its file is shared', () => {
     const f = fixture();
     assert.match(promptText({ home: f.home, repoRoot: f.repo, tracked: true }), /a tracked file/);
-    recordMode(f.home, f.repo, 'stealth', 'checkout');
+    recordMode(f.home, f.repo, 'stealthOn', 'checkout');
     const text = promptText({ home: f.home, repoRoot: f.repo, tracked: false });
     assert.match(text, /not tracked here/);
     assert.doesNotMatch(text, /a tracked file/);

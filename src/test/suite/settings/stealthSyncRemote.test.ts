@@ -26,7 +26,7 @@ suite('stealth sync remote', () => {
   teardown(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
   test('a Stealth store whose sync.remote is origin is reported once, with the command that clears it', () => {
-    recordMode(home, repo, 'stealth');
+    recordMode(home, repo, 'stealthOn');
     config('sync.remote: "git+https://github.com/team/repo.git"\n');
     const reported = new Set<string>();
     const first = stealthSyncRemoteWarning(home, repo, ORIGIN, reported);
@@ -36,13 +36,13 @@ suite('stealth sync remote', () => {
   });
 
   test('a Shared repo is not reported', () => {
-    recordMode(home, repo, 'shared');
+    recordMode(home, repo, 'stealthOff');
     config('sync.remote: "git+https://github.com/team/repo.git"\n');
     assert.strictEqual(stealthSyncRemoteWarning(home, repo, ORIGIN), undefined);
   });
 
   test('a Stealth store with no sync.remote, or one that is not origin, is not reported', () => {
-    recordMode(home, repo, 'stealth');
+    recordMode(home, repo, 'stealthOn');
     config('issue-prefix: zz\n');
     assert.strictEqual(stealthSyncRemoteWarning(home, repo, ORIGIN), undefined);
     config('sync.remote: "git+https://example.com/elsewhere/backup.git"\n');

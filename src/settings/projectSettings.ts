@@ -13,7 +13,25 @@ import { parseValidation, resolveValidations, type Validation } from '../dispatc
 export type MergePath = 'queue' | 'pr';
 
 /** How Beadweaver lives in a repo (bw-dfsv.1, docs/design/stealth.md): committed and shared with the team, or invisible. */
-export type RepoMode = 'shared' | 'stealth';
+export type RepoMode = 'stealthOff' | 'stealthOn';
+
+/**
+ * A recorded `mode`, read: the current values, and the pre-bw-gmwb ones (`shared` was Stealth off, `stealth` was Stealth on) so a
+ * project file written before the rename keeps working. Anything else is unrecorded. Files are never rewritten for this: the next
+ * choice writes the new value.
+ */
+export function parseRepoMode(v: unknown): RepoMode | undefined {
+  switch (v) {
+    case 'stealthOff':
+    case 'shared':
+      return 'stealthOff';
+    case 'stealthOn':
+    case 'stealth':
+      return 'stealthOn';
+    default:
+      return undefined;
+  }
+}
 /** Where a Stealth repo's bead store lives: in the checkout (excluded via .git/info/exclude) or under ~/.beadweaver/stores/. */
 export type StoreLocation = 'checkout' | 'home';
 
@@ -237,7 +255,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     passGroupSize: positiveInt(r.passGroupSize, DEFAULT_PASS_GROUP_SIZE),
     // Present only when recorded, so an unset repo reads exactly as the defaults do.
     ...(r.onPostMergeFailure === 'revert' || r.onPostMergeFailure === 'fixForward' ? { onPostMergeFailureSet: true as const } : {}),
-    ...(r.mode === 'shared' || r.mode === 'stealth' ? { mode: r.mode } : {}),
+    ...(parseRepoMode(r.mode) ? { mode: parseRepoMode(r.mode) } : {}),
     ...(r.storeLocation === 'checkout' || r.storeLocation === 'home' ? { storeLocation: r.storeLocation } : {}),
     ...(r.snapshotPromptDismissed === true ? { snapshotPromptDismissed: true } : {}),
     ...(typeof r.repositoryPath === 'string' && r.repositoryPath.trim() !== '' ? { repositoryPath: r.repositoryPath } : {}),
@@ -293,7 +311,7 @@ export function writeProjectMode(home: string, name: string, mode: RepoMode, sto
     existing = { ...defaultProjectSettings() };
   }
   const next: Record<string, unknown> = { ...existing, mode };
-  if (mode === 'stealth' && storeLocation) {
+  if (mode === 'stealthOn' && storeLocation) {
     next.storeLocation = storeLocation;
   } else {
     delete next.storeLocation;

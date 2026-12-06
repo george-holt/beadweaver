@@ -23,12 +23,12 @@ suite('stealth landing choice', () => {
   teardown(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
   test('AC1: the choice is read from and written to the project settings file, beside mode', () => {
-    recordMode(home, repo, 'stealth');
+    recordMode(home, repo, 'stealthOn');
     assert.strictEqual(readProjectSettings(home, projectName(repo)).landing, undefined, 'absent until chosen');
     writeProjectLanding(home, projectName(repo),'local');
     const s = readProjectSettings(home, projectName(repo));
     assert.strictEqual(s.landing, 'local');
-    assert.strictEqual(s.mode, 'stealth', 'mode kept');
+    assert.strictEqual(s.mode, 'stealthOn', 'mode kept');
     writeProjectLanding(home, projectName(repo),'pullRequest');
     assert.strictEqual(readProjectSettings(home, projectName(repo)).landing, 'pullRequest');
     writeProjectLanding(home, projectName(repo),undefined);

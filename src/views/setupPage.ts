@@ -53,7 +53,8 @@ export function setupModel(deps: SetupDeps): SetupModel {
  */
 export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; message: string; warning?: string } {
   const m = message as { mode?: unknown; storeLocation?: unknown; targetBranch?: unknown; landing?: unknown } | undefined;
-  if (m?.mode !== 'shared' && m?.mode !== 'stealth') {
+  // Only the current values are accepted from the page; the old `shared`/`stealth` are read from files, never chosen (bw-gmwb).
+  if (m?.mode !== 'stealthOff' && m?.mode !== 'stealthOn') {
     return { ok: false, message: 'Choose Stealth on or Stealth off first.' };
   }
   // bw-perw: how a Stealth repo's beads land; absent leaves the recorded choice alone, '' clears it, anything else unknown refuses the save.
@@ -74,7 +75,7 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   }
   try {
     recordMode(deps.home, deps.repoRoot, m.mode, location);
-    if (m.mode === 'stealth' && landing !== undefined) {
+    if (m.mode === 'stealthOn' && landing !== undefined) {
       writeProjectLanding(deps.home, projectName(deps.repoRoot), landing === '' ? undefined : landing);
     }
   } catch (err) {
@@ -82,7 +83,7 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   }
   const warning = modeWarning(m.mode, (deps.tracked ?? beadsTracked)(deps.repoRoot));
   deps.onChosen?.(m.mode, warning);
-  return { ok: true, message: `Saved: ${m.mode === 'stealth' ? 'Stealth on' : 'Stealth off'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
+  return { ok: true, message: `Saved: ${m.mode === 'stealthOn' ? 'Stealth on' : 'Stealth off'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
 }
 
 /** The setup page in an editor tab (bw-dfsv.1): opened by the walkthrough step and on first open of an unset repo. */

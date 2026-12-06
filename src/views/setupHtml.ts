@@ -32,7 +32,7 @@ const list = (items: readonly string[]): string => `<ul>${items.map((i) => `<li>
 /** The setup page: one card per mode with its implications, the store choice for Stealth, and a Save button. */
 export function renderSetup(m: SetupModel, nonce: string): string {
   const cards = MODE_OPTIONS.map((o) => {
-    const recommended = (o.mode === 'shared') === m.beadsTracked;
+    const recommended = (o.mode === 'stealthOff') === m.beadsTracked;
     return `<label class="card" for="mode-${o.mode}">
   <input type="radio" name="mode" id="mode-${o.mode}" value="${o.mode}"${m.preselected === o.mode ? ' checked' : ''}>
   <span class="card-body">
@@ -65,7 +65,7 @@ export function renderSetup(m: SetupModel, nonce: string): string {
 <h1>How should Beadweaver live in ${esc(m.repoName)}?</h1>
 <p class="muted">${esc(why)} The suggestion only pre-selects a choice: nothing changes until the user presses Save. The choice is stored in the user's home folder, never in the repository, and the user can come back here to change it.</p>
 ${cards}
-<div id="store" ${m.preselected === 'stealth' ? '' : 'hidden'}>
+<div id="store" ${m.preselected === 'stealthOn' ? '' : 'hidden'}>
 <h2>Where should the bead store live?</h2>
 ${stores}
 <h2>How should finished beads land?</h2>
@@ -93,14 +93,14 @@ ${m.branches.map((b) => `<option value="${esc(b)}"${m.targetBranch === b ? ' sel
 <p><label class="store"><input type="checkbox" id="metrics-off" disabled> <strong>Turn off usage figures for both bd and Dolt</strong> <span class="muted" id="metrics-note">Checking the current setting.</span></label></p>
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
 <p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
-<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded === 'stealth' ? 'Stealth on' : 'Stealth off')}.` : 'No choice recorded yet; Beadweaver behaves as Stealth off until the user chooses.'}</p>
+<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded === 'stealthOn' ? 'Stealth on' : 'Stealth off')}.` : 'No choice recorded yet; Beadweaver behaves as Stealth off until the user chooses.'}</p>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 const tracked = ${m.beadsTracked ? 'true' : 'false'};
 const mode = () => document.querySelector('input[name=mode]:checked')?.value;
 const sync = () => {
-  document.getElementById('store').hidden = mode() !== 'stealth';
-  document.getElementById('warning').hidden = !(tracked && mode() === 'stealth');
+  document.getElementById('store').hidden = mode() !== 'stealthOn';
+  document.getElementById('warning').hidden = !(tracked && mode() === 'stealthOn');
 };
 document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', sync));
 sync();

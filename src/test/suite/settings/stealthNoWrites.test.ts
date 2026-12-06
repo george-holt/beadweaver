@@ -19,7 +19,7 @@ interface Fixture {
 }
 
 /** A temp git repo (one commit) with a sibling project that holds a `.beads`, and a temp home for ~/.beadweaver. */
-function fixture(mode: 'stealth' | 'shared'): Fixture {
+function fixture(mode: 'stealthOn' | 'stealthOff'): Fixture {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-stealth-nowrites-'));
   const repo = path.join(base, 'team-repo');
   const other = path.join(base, 'elsewhere');
@@ -67,7 +67,7 @@ function host(repo: string, other: string): { window: typeof vscode.window; work
 
 suite('stealth no writes (bw-dfsv.3)', () => {
   test('stealth no writes: Select Repository, a rank-mode change and enabling snapshot reads leave git status empty and create no .vscode/ or .claude/', async () => {
-    const f = fixture('stealth');
+    const f = fixture('stealthOn');
     const name = projectName(f.repo);
     const before = snapshot(f.repo);
     // Select Repository
@@ -104,24 +104,24 @@ suite('stealth no writes (bw-dfsv.3)', () => {
   });
 
   test('stealth no writes: the repository path in the project file is what the extension reads, over a workspace setting', () => {
-    const f = fixture('stealth');
+    const f = fixture('stealthOn');
     writeProjectValue(f.home, projectName(f.repo), 'repositoryPath', path.join(f.other, '.beads'));
     assert.strictEqual(configuredRepositoryPath(f.home, f.repo, '../old/.beads'), path.join(f.other, '.beads'));
-    const g = fixture('stealth');
+    const g = fixture('stealthOn');
     assert.strictEqual(configuredRepositoryPath(g.home, g.repo, '../old/.beads'), '../old/.beads', 'nothing recorded: the setting is used');
   });
 });
 
 suite('bw-dispatch via plugin (bw-dfsv.3)', () => {
   test('bw-dispatch via plugin: Stealth names the plugin-delivered command and does not offer Install Commands', () => {
-    const f = fixture('stealth');
+    const f = fixture('stealthOn');
     assert.strictEqual(dispatchCommandName(f.home, f.repo), 'beadweaver-kit:bw-dispatch-stealth');
     assert.strictEqual(installCommandsOffered(f.home, f.repo), false);
   });
 
   test('bw-dispatch via plugin: the command is in the built plugin, under the manifest name the launch uses', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')) as { name: string };
-    const f = fixture('stealth');
+    const f = fixture('stealthOn');
     assert.strictEqual(dispatchCommandName(f.home, f.repo), `${manifest.name}:bw-dispatch-stealth`);
     assert.ok(fs.existsSync(path.join(ROOT, 'plugin', 'commands', 'bw-dispatch-stealth.md')));
     assert.strictEqual(
@@ -133,7 +133,7 @@ suite('bw-dispatch via plugin (bw-dfsv.3)', () => {
 
 suite('shared mode unchanged (bw-dfsv.3)', () => {
   test('shared mode unchanged: the repository path still saves to workspace settings and the launch command is bw-dispatch', async () => {
-    const f = fixture('shared');
+    const f = fixture('stealthOff');
     const h = host(f.repo, f.other);
     let rebound = 0;
     await selectRepository(h.window, h.workspace, { home: f.home, onSaved: () => void rebound++ });
@@ -147,7 +147,7 @@ suite('shared mode unchanged (bw-dfsv.3)', () => {
   });
 
   test('shared mode unchanged: a repo with no recorded mode reads as Shared too', () => {
-    const f = fixture('shared');
+    const f = fixture('stealthOff');
     const unset = path.join(path.dirname(f.repo), 'unset-repo');
     assert.strictEqual(installCommandsOffered(f.home, unset), false);
     assert.strictEqual(dispatchCommandName(f.home, unset), 'beadweaver-kit:bw-dispatch');
@@ -155,7 +155,7 @@ suite('shared mode unchanged (bw-dfsv.3)', () => {
 
   test('bw-aqmr: Shared launches the plugin command, which exists in the built plugin under the manifest name', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')) as { name: string };
-    const f = fixture('shared');
+    const f = fixture('stealthOff');
     assert.strictEqual(dispatchCommandName(f.home, f.repo), `${manifest.name}:bw-dispatch`);
     assert.ok(fs.existsSync(path.join(ROOT, 'plugin', 'commands', 'bw-dispatch.md')));
   });

@@ -189,7 +189,7 @@ suite('stealth outside store (bw-dfsv.2)', function () {
     fs.writeFileSync(path.join(repo, 'README.md'), 'team code\n');
     git(repo, 'add', '.');
     git(repo, 'commit', '-qm', 'initial');
-    recordMode(home, repo, 'stealth', 'home');
+    recordMode(home, repo, 'stealthOn', 'home');
   });
 
   suiteTeardown(() => {
