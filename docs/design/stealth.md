@@ -47,6 +47,12 @@ Regenerate the file by writing `modeMarkdown()`'s output over it.
    not the default (empty = the default branch; a branch that exists neither locally nor on origin refuses the whole
    save). The walkthrough has a matching optional step after this one, and *Beadweaver: Set Target Branch* changes
    it later ([conventions.md, Target branch](conventions.md#target-branch-bw-rjqy)).
+   **Usage figures** (bw-egej.2): bd 1.3.1 and Dolt each send anonymous usage figures to their makers by default (bd:
+   command names, version, OS to gastownhall-eventsapi.com; Dolt: doltremoteapi.dolthub.com). The page says so
+   (`USAGE_METRICS_STATEMENT`) and offers one checkbox that turns both off (`bd metrics off`, `dolt config --global
+   --set metrics.disabled true`); unticking turns both on. The box starts at the real state, read when the page opens
+   (`src/backend/usageMetrics.ts`), and Save sends it only when the user changed it: not choosing changes nothing. Both
+   settings are user-global, so tests run with an isolated home (`src/test/integration/usageMetrics.test.ts`).
 4. **Recorded** in `~/.beadweaver/projects/<name>.json` as `mode` (and `storeLocation` for Stealth) by
    `writeProjectMode`, which keeps every other key in the file (`targetBranch`, when set, by `writeProjectTargetBranch`, the
    same way). Nothing is written into the repo. The page can be

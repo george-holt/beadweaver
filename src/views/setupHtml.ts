@@ -23,6 +23,10 @@ export interface SetupModel {
   saved?: string;
 }
 
+/** What the setup page (and the listing, bw-egej) says about bd's and Dolt's usage figures (bw-egej.2). */
+export const USAGE_METRICS_STATEMENT =
+  'bd and Dolt, which Beadweaver runs, send anonymous usage figures to their makers by default: which commands run, the tool version and the operating system, never the user\'s beads or files.';
+
 const list = (items: readonly string[]): string => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
 
 /** The setup page: one card per mode with its implications, the store choice for Stealth, and a Save button. */
@@ -84,6 +88,9 @@ ${m.branches.map((b) => `<option value="${esc(b)}"${m.targetBranch === b ? ' sel
     : ''
 }
 <p><label class="store"><strong>Target branch</strong> <input type="text" id="target" value="${esc(m.targetBranch)}" placeholder="${esc(m.defaultBranch ?? 'default branch')}" spellcheck="false"></label></p>
+<h2>Usage figures</h2>
+<p class="muted">${esc(USAGE_METRICS_STATEMENT)} Nothing changes unless the user ticks the box and presses Save, and the user can come back here to change it.</p>
+<p><label class="store"><input type="checkbox" id="metrics-off" disabled> <strong>Turn off usage figures for both bd and Dolt</strong> <span class="muted" id="metrics-note">Checking the current setting.</span></label></p>
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
 <p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
 <p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded)}.` : 'No choice recorded yet; Beadweaver behaves as Shared until the user chooses.'}</p>
@@ -103,10 +110,22 @@ if (list) {
   list.addEventListener('change', () => { field.value = list.value; });
   field.addEventListener('input', () => { list.selectedIndex = [...list.options].findIndex((o) => o.value === field.value.trim()); });
 }
+const metricsBox = document.getElementById('metrics-off');
+let metricsBase;
 document.getElementById('save').addEventListener('click', () => {
-  vscode.postMessage({ type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value });
+  const msg = { type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value };
+  if (metricsBase !== undefined && metricsBox.checked !== metricsBase) { msg.usageMetricsOff = metricsBox.checked; }
+  vscode.postMessage(msg);
 });
-window.addEventListener('message', (e) => { if (e.data?.type === 'status') { document.getElementById('status').textContent = e.data.message; } });
+window.addEventListener('message', (e) => {
+  if (e.data?.type === 'status') { document.getElementById('status').textContent = e.data.message; }
+  if (e.data?.type === 'metrics') {
+    metricsBase = e.data.off;
+    metricsBox.checked = e.data.off;
+    metricsBox.disabled = false;
+    document.getElementById('metrics-note').textContent = e.data.off ? 'Both are off now.' : 'Both are on now.';
+  }
+});
 </script>
 </body></html>`;
 }

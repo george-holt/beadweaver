@@ -5,6 +5,7 @@ import { PaintChannel } from '../metrics/paintTrace';
 import { beadsTracked, modeWarning, recommendedMode, recordMode, repoMode, type RepoMode, type StoreLocation } from '../backend/stealth';
 import { projectName, readProjectSettings, writeProjectLanding } from '../settings/projectSettings';
 import { setTargetBranch, type TargetResult } from '../dispatch/targetBranch';
+import { applyUsageMetricsChoice, readUsageMetrics, realMetricsRunner, type MetricsRunner } from '../backend/usageMetrics';
 import { renderSetup, type SetupModel } from './setupHtml';
 
 export const SETUP_VIEW_TYPE = 'beadweaver.setup';
@@ -24,6 +25,8 @@ export interface SetupDeps {
   setTarget?: (branch: string) => TargetResult;
   /** The repo's local branches, listed on the page to pick the target from (bw-rjqy); injected for the same reason as `defaultBranch`. */
   branches?: () => string[];
+  /** Runs bd and dolt for the usage-figures switch (bw-egej.2); the real processes by default, a fake or an isolated home in a test. */
+  metricsRunner?: MetricsRunner;
 }
 
 /** The model the page renders for `deps`: pure of the webview, so a test reads it directly. */
@@ -103,16 +106,33 @@ export class SetupPage {
   private constructor(private readonly deps: SetupDeps) {
     this.panel = vscode.window.createWebviewPanel(SETUP_VIEW_TYPE, 'Set up Beadweaver', vscode.ViewColumn.Active, { enableScripts: true });
     this.panel.onDidDispose(() => (SetupPage.current = undefined));
-    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('setup', m), this.handleMessage(m)));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('setup', m), void this.handleMessage(m)));
     this.paint.setHtml(() => renderSetup(setupModel(deps), crypto.randomBytes(16).toString('hex')));
+    void this.postMetricsStatus();
+  }
+
+  private get metricsRunner(): MetricsRunner {
+    return this.deps.metricsRunner ?? realMetricsRunner();
+  }
+
+  /** Tells the page whether bd and Dolt currently send usage figures, so its switch starts at the real state (bw-egej.2). */
+  private async postMetricsStatus(): Promise<void> {
+    const s = await readUsageMetrics(this.metricsRunner);
+    if (s.bdOn !== undefined) {
+      void this.paint.post({ type: 'metrics', off: !s.bdOn && !s.doltOn });
+    }
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */
-  handleMessage(message: unknown): void {
+  async handleMessage(message: unknown): Promise<void> {
     if ((message as { type?: unknown } | undefined)?.type !== 'choose') {
       return;
     }
     const r = applyChoice(this.deps, message);
-    void this.paint.post({ type: 'status', message: r.message });
+    const metrics = await applyUsageMetricsChoice(this.metricsRunner, message);
+    void this.paint.post({ type: 'status', message: metrics ? `${r.message} ${metrics.message}` : r.message });
+    if (metrics) {
+      await this.postMetricsStatus();
+    }
   }
 }
