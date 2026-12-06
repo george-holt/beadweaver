@@ -81,6 +81,12 @@ export interface ProjectSettings {
   /** Stealth only (bw-perw): how Merge lands a bead, `pullRequest` (push a neutral branch, open a PR) or `local` (squash onto the
    * local target branch, push nothing). Absent until chosen: `stealthLanding` (src/backend/stealth.ts) then decides from origin. */
   landing?: StealthLanding;
+  /** bw-vbsy.11: the merge queue pushes each land to a staging branch and advances `main` only once GitHub's checks on that
+   * commit pass (src/dispatch/landChecks.ts). Absent (the default) means it pushes `main` straight, as before. Local layer only,
+   * like `mode`: it is how this machine's queue behaves, not something a landed change should be able to turn off. */
+  requireChecks?: true;
+  /** Minutes the queue waits for those checks before it gives the bead back; absent means `DEFAULT_CHECKS_TIMEOUT_MINUTES`. */
+  checksTimeoutMinutes?: number;
 }
 
 /** How a Stealth repo's beads land (bw-perw, docs/design/stealth.md). */
@@ -201,6 +207,8 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     ...(typeof r.targetBranch === 'string' && r.targetBranch.trim() !== '' ? { targetBranch: r.targetBranch.trim() } : {}),
     ...(r.rankMode === 'epicFirst' || r.rankMode === 'priorityFirst' ? { rankMode: r.rankMode } : {}),
     ...(r.landing === 'pullRequest' || r.landing === 'local' ? { landing: r.landing } : {}),
+    ...(r.requireChecks === true ? { requireChecks: true as const } : {}),
+    ...(typeof r.checksTimeoutMinutes === 'number' && Number.isInteger(r.checksTimeoutMinutes) && r.checksTimeoutMinutes >= 1 ? { checksTimeoutMinutes: r.checksTimeoutMinutes } : {}),
   };
 }
 

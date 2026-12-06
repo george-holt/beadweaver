@@ -2546,6 +2546,13 @@ reason, and `test-results/runs.jsonl` gets a zero-count `source: "queue"` line w
 tree (main moved), no recorded tree (an older bead), or `always` reruns as before. A rerun that was overridden at Merge,
 skipped, or selected no command records no `verifiedTree`.
 
+#### Merge queue: `requireChecks` (bw-vbsy.11)
+
+The project settings file's `requireChecks: true` (absent by default; local layer only) makes the queue land behind GitHub's
+checks: it pushes the squash to a staging branch, waits for the checks on that commit (`checksTimeoutMinutes`, default 30),
+and pushes `main` only on a pass. A failed check leaves `main` alone and sends the bead to Needs You naming the check; a
+timeout or an unreadable GitHub returns it to Ready to merge. Design and the failure table: [main-authority.md 4.3.1](main-authority.md#431-landing-behind-githubs-checks-requirechecks-bw-vbsy11).
+
 #### Merge queue: `queueRerun: never` (bw-unfy.2)
 
 `queueRerun` may also be `never`: the queue lands a bead with no gate command run, but only when all three hold

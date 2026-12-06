@@ -22,13 +22,14 @@ import { resolveMainRef, targetProblem } from './mainBranch';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
-import { LandResult, OriginBranchState, QueueGit, MergeRefResult } from './mergeQueue';
+import { LandHooks, LandResult, OriginBranchState, QueueGit, MergeRefResult } from './mergeQueue';
 import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
 import { dependencyDir, GIT_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 import type { LandStrategy } from '../settings/settingsLayers';
+import { stagingBranch, waitForChecks, type ChecksGate } from './landChecks';
 
 /** The test-integrity rule's parsing, shared with verify and handoff.js (kit/hooks/lib/test-integrity.js). */
 const testIntegrity = require('../../kit/hooks/lib/test-integrity.js') as {
@@ -233,6 +234,8 @@ export function gitQueueGit(
   strategy: LandStrategyReader = squashStrategy,
   /** bw-perw: whether this repo lands locally (Stealth), so a commit on the local target branch counts as landed. */
   localLanding: () => boolean = () => false,
+  /** bw-vbsy.11: set when the project requires GitHub's checks (`requireChecks`), read fresh at each land; unset, a land pushes `main` straight. */
+  checks: () => ChecksGate | undefined = () => undefined,
 ): QueueGit {
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
@@ -345,7 +348,7 @@ export function gitQueueGit(
   }
 
   return {
-    async land(branch, message): Promise<LandResult> {
+    async land(branch, message, hooks): Promise<LandResult> {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
       const landing = strategy(); // read once per land: a flip applies from the next one
       let result: LandResult;
@@ -375,6 +378,18 @@ export function gitQueueGit(
         // in this temporary detached worktree, and the ref moves by compare-and-swap. A lost swap (another land moved
         // the ref first) re-reads it and squashes again on the new base. Local main and its checkout are never touched.
         await landedRef();
+        const gate = !localLanding() && (await hasOrigin()) ? checks() : undefined;
+        if (gate) {
+          // The checks run on the commit this land pushes, so the push of main must carry exactly that commit: no catch-up
+          // replay may rewrite it afterwards. Catching the ref up to origin first makes the squash's base origin's own tip.
+          const caught = await catchUpLandedRef(runner, repo, mainRef);
+          if (caught.kind === 'unreachable') {
+            return { ok: false, reason: `fetch of origin ${mainRef} failed: ${caught.reason}` };
+          }
+          if (caught.kind === 'refused' || caught.kind === 'conflict') {
+            return { ok: false, reason: caught.reason };
+          }
+        }
         let base = '';
         let commit = '';
         let kitCommit: string | undefined;
@@ -411,6 +426,9 @@ export function gitQueueGit(
           }
         }
         const tip = kitCommit ?? commit;
+        if (gate) {
+          return pushBehindChecks(gate, { base, tip, commit, kitCommit }, hooks);
+        }
         const pushed = await pushLandedRef(runner, repo, mainRef, { base, tip });
         if (pushed.kind === 'rejected') {
           return { ok: false, reason: pushed.reason };
@@ -429,6 +447,41 @@ export function gitQueueGit(
           case 'no-origin':
             return { ok: true, ...landed };
         }
+      }
+
+      /**
+       * The land with `requireChecks` (bw-vbsy.11): the tip goes to its own staging branch on origin, GitHub's checks on it are
+       * waited for, and only a pass pushes the ref to `main` -- a plain push, never forced, never replayed (a catch-up would
+       * make a commit the checks never saw). Anything else takes the land back off the ref and deletes the staging branch, so
+       * `main`, the ref and origin's `main` are exactly as they were.
+       */
+      async function pushBehindChecks(gate: ChecksGate, land: { base: string; tip: string; commit: string; kitCommit?: string }, hooks?: LandHooks): Promise<LandResult> {
+        const staging = stagingBranch(land.tip);
+        const takeBack = async (): Promise<void> => {
+          if ((await readLandedRef(runner, repo, mainRef)) === land.tip) {
+            await updateLandedRef(runner, repo, mainRef, land.base, land.tip);
+          }
+          await run(repo, ['push', 'origin', '--delete', staging]); // best effort: a branch that never got there is no error to report
+        };
+        const staged = await run(repo, ['push', 'origin', `${land.tip}:refs/heads/${staging}`]);
+        if (staged.code !== 0) {
+          await takeBack();
+          return { ok: false, checks: 'unreadable', reason: `could not push the staging branch ${staging}, so GitHub's checks could not run: ${staged.stderr || staged.stdout}` };
+        }
+        await hooks?.checks?.({ edge: 'started', detail: `waiting for GitHub's checks on ${land.tip.slice(0, 12)} (${staging})` });
+        const outcome = await waitForChecks(gate.host, land.tip, { timeoutMs: gate.timeoutMs, pollMs: gate.pollMs });
+        await hooks?.checks?.({ edge: 'ended', outcome: outcome.ok ? 'passed' : 'failed', detail: outcome.ok ? outcome.detail : outcome.reason });
+        if (!outcome.ok) {
+          await takeBack();
+          return { ok: false, checks: outcome.kind, reason: outcome.reason };
+        }
+        const push = await run(repo, ['push', 'origin', `${landedRefName(mainRef)}:refs/heads/${mainRef}`]);
+        if (push.code !== 0) {
+          await takeBack();
+          return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr || push.stdout}` };
+        }
+        await run(repo, ['push', 'origin', '--delete', staging]); // main holds it now; the staging branch has done its job
+        return { ok: true, commit: land.commit, ...(land.kitCommit === undefined ? {} : { kitCommit: land.kitCommit }), pushed: true };
       }
 
       function reinstallKit(commit: string, subject: string): Promise<KitReinstall> {

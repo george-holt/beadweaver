@@ -145,6 +145,35 @@ Replaces step 2 of today's queue. For a bead whose checks passed:
 5. The queue does not touch the user's `main`. The post-push `merge --ff-only` of today's step 2 is removed
    (R1). What the user sees instead is §4.6.
 
+#### 4.3.1 Landing behind GitHub's checks (`requireChecks`, bw-vbsy.11)
+
+For a repo whose `main` GitHub protects with a required-checks rule, step 3's straight push would be declined on every land.
+With `requireChecks: true` in the **local** layer (`~/.beadweaver/projects/<name>.json`; absent, the default, changes nothing)
+step 3 becomes, for a land with an origin (`src/dispatch/mergeGit.ts` `pushBehindChecks`, `src/dispatch/landChecks.ts`):
+
+0. Before step 1, the catch-up (§4.4) runs, so the squash's base is origin's own tip. The checks run on one commit; a catch-up
+   replay *after* them would make a commit they never saw, so this land never replays.
+1. After step 2, the tip is pushed to its own staging branch, `beadweaver/staging/<first 12 of the sha>`. One branch per
+   commit, because a plain push is never forced and a failed land's branch must not block the next.
+2. The queue polls GitHub (`gh api` for the commit's check runs and its combined status, every 20 seconds) until every check
+   passes, one fails, or `checksTimeoutMinutes` (default 30) pass. A failure is acted on at once, not waited out. The wait is
+   a `checks` step on the bead's timeline (started, then ended passed/failed with the check names).
+3. Only a pass pushes `refs/beadweaver/main:refs/heads/main`, plain. The staging branch is then deleted.
+4. Anything else takes the land back off the ref (compare-and-swap, as in step 3's rejection), deletes the staging branch and
+   returns the bead with the reason: a **failed** check is Stuck (`dispatch-waiting`, `failure_reason` names each check, the
+   user fixes it and Merges again); a **timeout**, an unreadable GitHub (gh missing or signed out, a network error) or a
+   staging push that origin refused is back at **Ready to merge**, since nothing is known to be wrong with the bead. A push of
+   `main` declined after a pass (origin moved during the wait) is the existing push race: the land is retried, which stages
+   and waits again.
+
+Beads queued behind a waiting one simply wait: the queue lands strictly one at a time, and a batch (one push of `main`) is
+never formed while the setting is on. Stealth and no-remote repos are unchanged (Stealth lands by pull request or locally;
+no origin has nothing to stage to). **Duplicate suites:** the queue's own re-check still runs before the squash, and GitHub's CI
+then runs on the same tree. `queueRerun: whenChanged` (the default) already skips the queue's rerun when the merged tree is the
+verified one, which is the common case; a project that wants CI to be the only post-merge suite can set `queueRerun: never`
+(its own conditions in `neverRerunFallback` still apply). The setting is local-only on purpose, like `mode`: a landed change
+must not be able to switch the protection off.
+
 ### 4.4 Catch-up: the only place origin is read after bootstrap
 
 `catchUp()` fetches `origin/main` once and compares it with the ref:

@@ -121,6 +121,7 @@ import { registerGitContent } from './views/gitContent';
 import { defaultBranchOf, recordedTarget, resolveMainRef } from './dispatch/mainBranch';
 import { landingBranches, localBranches, setTargetBranch } from './dispatch/targetBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
+import { CHECKS_POLL_SECONDS, DEFAULT_CHECKS_TIMEOUT_MINUTES, ghChecksHost, type ChecksGate } from './dispatch/landChecks';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { acquireQueueSlot } from './dispatch/queueSlot';
 import { ghPrHost } from './dispatch/prLanding';
@@ -311,7 +312,14 @@ function currentLayeredSettings(): LayeredSettings {
 
 /** The queue's git port with the project's `landStrategy` read fresh at each land (bw-mjzh.7), so a flip applies from the next one. */
 function queueGitFor(repo: string): QueueGit {
-  return gitQueueGit(repo, undefined, undefined, undefined, () => currentLayeredSettings().landStrategy, () => landsLocally(repo));
+  return gitQueueGit(repo, undefined, undefined, undefined, () => currentLayeredSettings().landStrategy, () => landsLocally(repo), () => checksGateOf(currentProjectSettings(), repo));
+}
+
+/** bw-vbsy.11: the wait for GitHub's checks, when this project's local settings require it (`requireChecks`); undefined otherwise. */
+function checksGateOf(settings: ProjectSettings, repo: string): ChecksGate | undefined {
+  return settings.requireChecks === true
+    ? { host: ghChecksHost(() => repo), timeoutMs: (settings.checksTimeoutMinutes ?? DEFAULT_CHECKS_TIMEOUT_MINUTES) * 60_000, pollMs: CHECKS_POLL_SECONDS * 1000 }
+    : undefined;
 }
 
 /** Whether `repo` is a Stealth repo whose beads land locally (bw-perw): the recorded choice, else origin's host. Read fresh each call. */
@@ -1875,8 +1883,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       close: (id, reason) => requireRealBackend().close(id, reason),
     },
     git: {
-      land: async (branch, message) => {
-        const landed = await queueGitFor(beadsFolder()?.uri.fsPath ?? '.').land(branch, message);
+      land: async (branch, message, hooks) => {
+        const landed = await queueGitFor(beadsFolder()?.uri.fsPath ?? '.').land(branch, message, hooks);
         if (landed.ok) {
           void raiseMainBehindNotice();
         }
@@ -1952,6 +1960,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       intervalGreen(await fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.json`)).get()),
     recordSkippedRun: (entry) => appendSkippedRun(entry, { cwd: beadsFolder()?.uri.fsPath }),
     // bw-vvke: groups of beadweaver.lite.mergeBatchSize ready beads are checked together (1 = one at a time).
+    checksRequired: () => currentProjectSettings().requireChecks === true,
     batchSize: () => mergeBatchSize((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
     // bw-unfy.8: one merging-class test slot per pass, taken before the batch is formed and passed down to the gate commands.
     acquireSlot: () => acquireQueueSlot(beadsFolder()?.uri.fsPath ?? '.', (m) => output.appendLine(`merge queue: ${m}`)),

@@ -92,7 +92,16 @@ export type LandResult =
       /** The ref reached origin in this land, so every earlier `push_pending` land is on origin too. */
       pushed?: true;
     }
-  | { ok: false; reason: string; kitInstall?: true };
+  /** `checks` (bw-vbsy.11): the land was refused by GitHub's checks (`requireChecks`), so `main` and the integration ref are as they were. */
+  | { ok: false; reason: string; kitInstall?: true; checks?: ChecksOutcomeKind };
+
+/** Why a land that waited for GitHub's checks did not reach `main`. */
+export type ChecksOutcomeKind = 'failed' | 'timeout' | 'unreadable';
+
+/** What a land reports while it runs (bw-vbsy.11): the wait for GitHub's checks starts and ends, so the bead's timeline shows it. */
+export interface LandHooks {
+  checks?(edge: { edge: 'started' | 'ended'; outcome?: 'passed' | 'failed'; detail?: string }): void | Promise<void>;
+}
 
 /**
  * `mergeRefInto`'s outcome (bw-hvjk). `ok: false` with a non-empty `conflicts` means the merge is left paused
@@ -117,8 +126,12 @@ export interface QueueGit {
    * touched `kit/` -- names the squash and stays true), `install.js --check` must then pass, and only then is
    * anything pushed. Either failing is `ok: false` with `kitInstall: true`, main untouched. Any other squash runs no
    * install.
+   *
+   * With the project's `requireChecks` on (bw-vbsy.11) the squash is first pushed to a staging branch and `main` is
+   * advanced only once GitHub's checks on that commit pass; a failed, timed-out or unreadable check is `ok: false` with
+   * `checks` set, the ref taken back to its base and the staging branch deleted. `hooks` is told when the wait starts and ends.
    */
-  land(branch: string, message: string): Promise<LandResult>;
+  land(branch: string, message: string, hooks?: LandHooks): Promise<LandResult>;
   /** The catch-up against origin (docs/design/main-authority.md 4.4, bw-mjzh.3): at activation, on the timer and from the Sync with origin verb. Absent on a port that has no integration ref. */
   catchUp?(): Promise<CatchUp>;
   /** `pass`: a reconcile pass's landed-ref memo (bw-ygrr), so N checks in one pass resolve the ref once. */
@@ -285,6 +298,8 @@ export interface MergeQueueDeps {
    */
   batchSize?(): number;
   batch?: BatchRunner;
+  /** Whether the project requires GitHub's checks before `main` moves (bw-vbsy.11, `requireChecks`), read fresh each pass: a batch is never formed then. */
+  checksRequired?(): boolean;
   /**
    * The project's `queueRerun` (bw-unfy.1), read fresh at each check: `whenChanged` skips the rerun when the merged tree
    * is the tree verify passed, `always` reruns. Absent: `whenChanged`, the setting's default.
@@ -773,7 +788,8 @@ export class MergeQueue {
   private async landQueued(queued: readonly Issue[], slotEnv?: Readonly<Record<string, string>>): Promise<QueueOutcome[]> {
     const outcomes: QueueOutcome[] = [];
     // Stealth (bw-dfsv.6) lands one pull request per bead: a batch is one push of main, which Stealth never makes.
-    const size = this.deps.batch && !this.deps.pullRequests?.stealth() ? Math.floor(this.deps.batchSize?.() ?? 1) : 1;
+    // Nor with `requireChecks` (bw-vbsy.11): a batch's one push of main would skip the staging branch and GitHub's checks.
+    const size = this.deps.batch && !this.deps.pullRequests?.stealth() && !this.deps.checksRequired?.() ? Math.floor(this.deps.batchSize?.() ?? 1) : 1;
     if (size >= 2) {
       for (let i = 0; i < queued.length; i += size) {
         const group = queued.slice(i, i + size);
@@ -945,6 +961,11 @@ export class MergeQueue {
     const landing = await this.landWithRecovery(issue, branch, message, ws, dir);
     if ('outcome' in landing) {
       return landing.outcome;
+    }
+    if (!landing.landed && landing.checks) {
+      // bw-vbsy.11: GitHub's checks refused the land and `main` is untouched. A failed check is the bead's (it waits on the user,
+      // the reason names the check); a timeout or an unreadable GitHub says nothing about it, so it is back at Ready to merge.
+      return landing.checks === 'failed' ? this.stuck(issue, `merge queue could not land ${id}: ${landing.reason}. ${this.landedOn()} was not changed; fix it, then Merge again.`) : this.returnToReady(issue, landing.reason);
     }
     if (!landing.landed) {
       // Recovery (bw-buqh): "adds nothing to main" with no merged_commit recorded means either this exact
@@ -1271,7 +1292,7 @@ export class MergeQueue {
     message: string,
     ws: VerifyWorkspace,
     dir: string,
-  ): Promise<{ landed: true; commit: string; warning?: string; pushPending?: true; pushed?: true } | { landed: false; reason: string } | { outcome: QueueOutcome }> {
+  ): Promise<{ landed: true; commit: string; warning?: string; pushPending?: true; pushed?: true } | { landed: false; reason: string; checks?: ChecksOutcomeKind } | { outcome: QueueOutcome }> {
     const { git } = this.deps;
     const id = issue.id;
     const cap = Math.max(1, this.deps.landRetries?.() ?? DEFAULT_LAND_RETRIES);
@@ -1282,7 +1303,14 @@ export class MergeQueue {
       // how a human reasons about a landing attempt (bw-ajwn.3) -- `squash` is the whole call's outcome except
       // when it is specifically a push failure, in which case the squash itself is known to have gone through.
       await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'started' });
-      const land = await git.land(branch, message);
+      const land = await git.land(branch, message, {
+        checks: async (e) => {
+          await this.deps.events?.record(id, { kind: 'step', step: 'checks', edge: e.edge, ...(e.outcome ? { outcome: e.outcome } : {}), ...(e.detail ? { detail: boundReason(e.detail) } : {}) });
+        },
+      });
+      if (!land.ok && land.checks) {
+        return { landed: false, reason: land.reason, checks: land.checks };
+      }
       if (!land.ok && SQUASH_CONFLICT_FAILURE.test(land.reason)) {
         await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'failed', detail: boundReason(land.reason) });
         if (dir === '' || mergeAttempted) {
