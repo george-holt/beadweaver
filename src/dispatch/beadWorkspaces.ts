@@ -76,7 +76,8 @@ async function ensureWorktreesIgnored(repoRoot: string): Promise<void> {
 }
 
 /**
- * bw-nakg: a bead worktree has its own tracked `.beads/metadata.json` + `config.yaml`. When `bd` there cannot ask git
+ * bw-nakg: a bead worktree used to have its own tracked `.beads/metadata.json` + `config.yaml` (untracked since bw-vbsy.6,
+ * so a worktree made now has none and the redirect is the only way bd finds the store). When `bd` there cannot ask git
  * for the main checkout, it falls back to that copy and auto-starts a Dolt server from the worktree's own config, which
  * has no database ("database ... not found"), so the session cannot write its handoff. An absolute `.beads/redirect`
  * (gitignored by bd's own .beads/.gitignore) makes bd use the main store without consulting git. Idempotent; skipped

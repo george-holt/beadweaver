@@ -73,8 +73,15 @@ db.sqlite
 bd.db
 # NOTE: Do NOT add negation patterns here.
 # They would override fork protection in .git/info/exclude.
-# Config files (metadata.json, config.yaml) are tracked by git by default
-# since no pattern above ignores them.
+
+# How the store is reached, its interaction log and bd's git hook shims (bw-vbsy.6). A store belongs to one
+# person on one machine, so none of this is the repo's business: it would change with the checked-out branch and
+# be published with the repo. Nothing Beadweaver relies on is read from a checked-out tracked file; a bead's
+# worktree reaches the store through the ignored `redirect` above (src/dispatch/beadWorkspaces.ts pinWorktreeStore).
+metadata.json
+config.yaml
+interactions.jsonl
+hooks/
 
 # Added by bd (missing required patterns)
 *.gate.lock*
