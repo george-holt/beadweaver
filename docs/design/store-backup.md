@@ -16,6 +16,20 @@ nothing nags. Code: `src/dispatch/storeBackup.ts`; the wiring is in `extension.t
 | Code remote | A destination that is the same repository as git `origin` gets one warning and proceeds. bd refuses to add such a remote unless told, so the add carries `--allow-git-origin`. |
 | What travels | Work items (the Dolt store) only. Media (`.beads/bw-media`), the event log (`.beads/bw-events`) and the store journal stay on the machine. |
 
+## What the store is for, where a backup goes, two computers
+
+*(decision: [A bead store belongs to one person](../decisions.md#a-bead-store-belongs-to-one-person-2026-12-06-bw-vbsy12-epic-bw-vbsy), amended bw-tunt)*
+
+- **Purpose.** The store helps one user turn ideas into working code. In a single-user project it can and should also
+  hold larger work items. Work shared with other people belongs in a shared tracker such as GitHub Issues.
+- **Where a backup goes.** One destination per store, never shared with another person or another store. The
+  destination is the namespace, so nothing separates two stores pointed at one place except the pause on a rejected
+  push above. Use a private repo of the user's own or a synced folder, not the code remote.
+- **Two computers.** One computer holds the live store at a time. To switch: back up on the first, then
+  [restore](store-restore.md) on the second. Nothing syncs them, and nothing is built to.
+- **Untested.** Use of one store by more than one person has never been tried. That a second person's use overwrites
+  or conflicts is reasoned, not observed.
+
 ## Why
 
 *Why a Dolt remote push and not `bd backup sync`:* `bd backup` writes a Dolt backup, which overwrites its

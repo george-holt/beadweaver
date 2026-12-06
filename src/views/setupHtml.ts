@@ -88,6 +88,10 @@ ${m.branches.map((b) => `<option value="${esc(b)}"${m.targetBranch === b ? ' sel
     : ''
 }
 <p><label class="store"><strong>Target branch</strong> <input type="text" id="target" value="${esc(m.targetBranch)}" placeholder="${esc(m.defaultBranch ?? 'default branch')}" spellcheck="false"></label></p>
+<h2>The bead store and its backup</h2>
+<p class="muted">The bead store helps one user turn ideas into working code. In a single-user project it can also hold larger work items; work shared with other people belongs in a shared tracker such as GitHub Issues.</p>
+<p class="muted">Give the store one backup destination of its own, never shared with another person or another store: a private repository of the user's own or a synced folder, not the code remote. Set it with <em>Beadweaver: Back up the bead store…</em>.</p>
+<p class="muted">To move to a second computer, back up on the first and restore on the second with <em>Beadweaver: Restore store from backup…</em>. Only one computer holds the live store at a time. Use of one store by more than one person has never been tested; that it overwrites or conflicts is reasoned, not observed.</p>
 <h2>Usage figures</h2>
 <p class="muted">${esc(USAGE_METRICS_STATEMENT)} Nothing changes unless the user ticks the box and presses Save, and the user can come back here to change it.</p>
 <p><label class="store"><input type="checkbox" id="metrics-off" disabled> <strong>Turn off usage figures for both bd and Dolt</strong> <span class="muted" id="metrics-note">Checking the current setting.</span></label></p>

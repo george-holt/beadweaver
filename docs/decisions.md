@@ -624,6 +624,11 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** Backup and restore of the bead store, anything that would pull into it, the shared-tracker path for work with other people.
 **Revisit if.** Beads gains a supported multi-user store, or the user asks for Beadweaver to support one.
 *The policy and correctness wording of backup belongs to the entry bw-mprz owes (epic bw-azps), not here.*
+*Amended 2026-12-06 (bw-tunt), direction set by the user in a planning session:*
+- **Purpose.** The store helps one user turn ideas into working code. For a single-user project it can and should also hold larger work items; work shared with other people lives in a shared tracker such as GitHub Issues.
+- **Backup destination.** One destination per store, never shared with another person or another store. The destination itself is the namespace, so no shared-namespace feature is built; the existing pause on a rejected push is what catches two stores pointed at one place. Suggested: a private repo of the user's own, or a synced folder, not the code remote.
+- **Two computers.** One computer holds the live store at a time. To switch, back up on one and restore on the other. Nothing new is built for this; the docs and the setup page say so.
+- **Untested.** Multi-person sync has never been tried. That a second person's use overwrites or conflicts is reasoned, not observed, and every place that warns about it says so.
 
 ## Nothing Beadweaver relies on is read from a checked-out tracked file (2026-12-06, bw-vbsy.12, epic bw-vbsy)
 

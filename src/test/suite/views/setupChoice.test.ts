@@ -204,6 +204,17 @@ suite('walkthrough mode step (bw-dfsv.1)', () => {
   });
 });
 
+suite('bead store purpose, backup and two computers (bw-tunt)', () => {
+  test('the page says what the store is for, where a backup goes, how to move it, and that multi-person use is untested', () => {
+    const f = fixture(false);
+    const html = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
+    assert.match(html, /turn ideas into working code/);
+    assert.match(html, /one backup destination of its own, never shared/);
+    assert.match(html, /back up on the first computer|back up on the first and restore on the second/);
+    assert.match(html, /never been tested/);
+  });
+});
+
 suite('stealth store choice (bw-dfsv.2)', () => {
   test('the page offers both locations, and the in-checkout text names git clean -fdx', () => {
     const f = fixture(false);
