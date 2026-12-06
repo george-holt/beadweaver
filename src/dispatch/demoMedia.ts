@@ -9,6 +9,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { formatEvent, parseEvent } from './events';
 
 const MEDIA_EXTENSIONS = new Set(['.mp4', '.png', '.gif']);
 
@@ -63,6 +64,82 @@ export function sharedDemoMediaOf(dir: string, id: string): string[] {
   const found: string[] = [];
   collectMedia(demoDirOf(dir, id), '', found);
   return found.sort();
+}
+
+/** The `step` event (journal) that records a bead's media was pruned by age; display only. */
+export const PRUNED_STEP = 'demo-media-pruned';
+
+/** The event to journal for bead `id`'s pruned media (`appendLocalEvent(root, id, text)`). */
+export const prunedEventText = (maxAgeDays: number, at: string): string =>
+  formatEvent({ kind: 'step', step: PRUNED_STEP, edge: 'ended', outcome: 'removed', detail: `older than ${maxAgeDays} days` }, at);
+
+/** Whether a bead's journal texts record that its demo media was pruned by age. */
+export const mediaWasPruned = (texts: readonly string[]): boolean =>
+  texts.some((t) => {
+    const e = parseEvent(t);
+    return e?.kind === 'step' && e.step === PRUNED_STEP;
+  });
+
+const DAY_MS = 86_400_000;
+
+/** The newest modification time (ms) of anything under `dir`, the folder itself included; 0 when unreadable. */
+function newestMtime(dir: string): number {
+  let newest = 0;
+  try {
+    newest = fs.statSync(dir).mtimeMs;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const child = path.join(dir, entry.name);
+      newest = Math.max(newest, entry.isDirectory() ? newestMtime(child) : fs.statSync(child).mtimeMs);
+    }
+  } catch {
+    // a file vanished mid-walk: what was seen stands
+  }
+  return newest;
+}
+
+export interface PruneDemoMediaOptions {
+  /** Maximum age in days; unset, 0 or negative removes nothing. */
+  maxAgeDays: number | undefined;
+  /** The clock, ms since the epoch. */
+  now: number;
+  /** Whether bead `id` is still open or waiting on the user, so its media is kept whatever its age. */
+  isLive: (id: string) => boolean;
+}
+
+/**
+ * Removes the folders under `<main checkout>/.beads/bw-media/` whose newest file is older than `maxAgeDays`, except a
+ * bead that is still live (bw-vbsy.3). Returns the ids removed, sorted, so the caller can journal them. A folder that
+ * cannot be removed is left and not reported. `dir` is any worktree or the main checkout.
+ */
+export function pruneDemoMedia(dir: string, opts: PruneDemoMediaOptions): string[] {
+  const { maxAgeDays, now, isLive } = opts;
+  if (maxAgeDays === undefined || !Number.isFinite(maxAgeDays) || maxAgeDays <= 0) {
+    return [];
+  }
+  const root = path.join(mainCheckoutOf(dir), ...BW_MEDIA_DIR.split('/'));
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const removed: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || isLive(entry.name)) {
+      continue;
+    }
+    const folder = path.join(root, entry.name);
+    if (now - newestMtime(folder) <= maxAgeDays * DAY_MS) {
+      continue;
+    }
+    try {
+      fs.rmSync(folder, { recursive: true, force: true });
+      removed.push(entry.name);
+    } catch {
+      // left in place; the next pass tries again
+    }
+  }
+  return removed.sort();
 }
 
 function collectMedia(dir: string, relPrefix: string, found: string[]): void {

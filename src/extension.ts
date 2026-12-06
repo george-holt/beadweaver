@@ -4,6 +4,8 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, BdRunner, execBd } from './backend/bdBackend';
 import { killAllBd } from './backend/bdProcess';
+import { appendLocalEvent } from './backend/localEvents';
+import { pruneDemoMedia, prunedEventText } from './dispatch/demoMedia';
 import { BdServeSupervisor, cliActor, serveRunner } from './backend/bdServe';
 import { configureTrace, traceAsync } from './metrics/trace';
 import { setSpanValidation } from './metrics/tracing';
@@ -1163,6 +1165,32 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       guardFrictionRunning = false;
     }
   };
+  // Demo media pruning (bw-vbsy.3): folders under .beads/bw-media/ older than beadweaver.demoMedia.maxAgeDays go, at
+  // activation and at most once a day (globalState stamp, so a reload does not rerun it); a bead still in the model
+  // (open, running, waiting) is kept. Unset or 0 removes nothing. Each pruned bead is journaled.
+  const DEMO_PRUNE_KEY = 'beadweaver.demoMedia.lastPruneAt';
+  const DEMO_PRUNE_EVERY_MS = 24 * 60 * 60 * 1000;
+  const pruneDemoMediaIfDue = () => {
+    const root = beadsFolder()?.uri.fsPath;
+    const maxAgeDays = vscode.workspace.getConfiguration('beadweaver').get<number>('demoMedia.maxAgeDays');
+    const now = Date.now();
+    if (!root || !maxAgeDays || maxAgeDays <= 0 || !store.model || now - context.globalState.get<number>(DEMO_PRUNE_KEY, 0) < DEMO_PRUNE_EVERY_MS) {
+      return;
+    }
+    try {
+      const live = new Set(store.model.items.map((i) => i.id));
+      const removed = pruneDemoMedia(root, { maxAgeDays, now, isLive: (id) => live.has(id) });
+      void context.globalState.update(DEMO_PRUNE_KEY, now);
+      for (const id of removed) {
+        appendLocalEvent(root, id, prunedEventText(maxAgeDays, new Date(now).toISOString()));
+      }
+      if (removed.length > 0) {
+        output.appendLine(`[demo-media] removed media older than ${maxAgeDays} days for ${removed.join(', ')}`);
+      }
+    } catch (err) {
+      output.appendLine(`[demo-media] prune failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
   void checkGuardFriction();
   const guardFrictionPoll = setInterval(() => void checkGuardFriction(), GUARD_FRICTION_CHECK_MS);
   context.subscriptions.push({ dispose: () => clearInterval(guardFrictionPoll) });
@@ -1313,6 +1341,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Merge and Verify now have a completed mark: the model refresh that resolves their pending mark (bw-pjwd.8).
   context.subscriptions.push(store.onDidChange(() => catalogueLatency?.snapshot()));
   // The next snapshot is what confirms or contradicts what a view showed of a state action (bw-pjwd.5); an unreadable one says nothing.
+  context.subscriptions.push(store.onDidChange(pruneDemoMediaIfDue));
   context.subscriptions.push(store.onDidChange(() => (store.model ? stateLatency.snapshot(modelReader(store.model.items), store.modelReadStartedAt) : undefined)));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
   bindSessionShown(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));

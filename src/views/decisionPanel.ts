@@ -16,7 +16,8 @@ import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
-import { demoDirOf, demoMediaOf, demoRelDir, sharedDemoMediaOf } from '../dispatch/demoMedia';
+import { demoDirOf, demoMediaOf, demoRelDir, mediaWasPruned, sharedDemoMediaOf } from '../dispatch/demoMedia';
+import { readLocalEvents } from '../backend/localEvents';
 import { planOpen } from '../dispatch/fileDiff';
 import { FilesChanged } from '../dispatch/filesChanged';
 import { gitUri, openDiffWithVscode } from './gitContent';
@@ -287,7 +288,9 @@ export class DecisionPanel {
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
         const repoRoot = this.deps.repoRoot?.();
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
-        state = { kind, issue, epic, demoMedia: await this.demoMediaFor(issue), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
+        const demoMedia = await this.demoMediaFor(issue);
+        const mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
+        state = { kind, issue, epic, demoMedia, ...(mediaPruned ? { mediaPruned } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };

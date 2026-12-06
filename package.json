@@ -705,6 +705,12 @@
           "minimum": 1,
           "description": "Days a held bead whose session is not live (session lost, needs input, failed, ready to merge, yours) may sit untouched before it is marked stale."
         },
+        "beadweaver.demoMedia.maxAgeDays": {
+          "type": "integer",
+          "minimum": 0,
+          "scope": "machine",
+          "description": "Days a bead's demo media (.beads/bw-media/<id>/) is kept on this machine. Older folders are removed on activation and at most daily, never for a bead that is still open or waiting on the user. Unset or 0: nothing is removed."
+        },
         "beadweaver.dispatch.preferNonOverlapping": {
           "type": "boolean",
           "default": true,

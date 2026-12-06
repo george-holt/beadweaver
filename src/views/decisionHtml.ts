@@ -34,6 +34,8 @@ export interface DecisionData {
   /** The bead's epic, when it has one; its `customerValueOf` is the fallback for the bead's own. */
   epic?: Issue;
   demoMedia: DecisionDemoItem[];
+  /** The bead's demo media was removed by the age setting (bw-vbsy.3): the Demo section says it is no longer kept. */
+  mediaPruned?: boolean;
   /** One per session the bead ever ran (bw-uzkw.2), for the Why section; undefined when nothing has read them yet. */
   costTimelines?: CostTimelineResult[];
   /** The bead branch's first commit time, for the Why section's "spend before first commit". */
@@ -247,7 +249,7 @@ interface PathChecks {
 }
 
 /** Demo media under `docs/demos/<id>/` (rel is relative to that folder); those a criterion shows inline are left out (bw-msxj.14). */
-function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks): string {
+function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks, mediaPruned = false): string {
   if (demoMedia.length > 0) {
     const claimed = new Set(rows.flatMap((r) => r.media.map(slashed)));
     const full = (m: DecisionDemoItem): string => `${m.dir ?? `docs/demos/${id}`}/${slashed(m.rel)}`;
@@ -259,9 +261,9 @@ function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionR
   }
   const pointers = rows.filter((r) => r.review && r.reviewNote);
   if (pointers.length === 0) {
-    return emptySection('Demo', 'no demo evidence on the branch and no review pointers recorded.');
+    return emptySection('Demo', mediaPruned ? 'media no longer kept (removed after the age set in beadweaver.demoMedia.maxAgeDays).' : 'no demo evidence on the branch and no review pointers recorded.');
   }
-  return section('Demo', `<ul>${pointers.map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${evidenceHtml(r.reviewNote ?? '', paths.exists, paths.folderExists)}</li>`).join('')}</ul>`);
+  return section('Demo', `${mediaPruned ? empty('Media no longer kept (removed after the age set in beadweaver.demoMedia.maxAgeDays).') : ''}<ul>${pointers.map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${evidenceHtml(r.reviewNote ?? '', paths.exists, paths.folderExists)}</li>`).join('')}</ul>`);
 }
 
 const isCheckResult = (e: unknown): e is CheckResult => {
@@ -781,7 +783,7 @@ ${conflictLine(state.files, state.landsOn)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
 ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue)}
 ${filesChangedSection(state.issue, state.files)}
-${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
+${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
 ${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
