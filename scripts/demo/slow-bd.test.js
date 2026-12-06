@@ -39,21 +39,27 @@ test('the shim runs the real bd with the same arguments and exit code, after the
   fs.writeFileSync(real, process.platform === 'win32' ? `@echo off\r\n"${process.execPath}" "${script}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
   fs.chmodSync(real, 0o755);
   const flag = path.join(dir, 'flag');
-  fs.writeFileSync(flag, '600');
+  // The delay is far larger than any process-spawn time a busy machine adds (spawn node, then a .cmd, then node again on Windows):
+  // load can only lengthen the write's wait, never shorten it, so the lower bound cannot flake; and a read has to miss the
+  // upper bound by seconds, not milliseconds (bw-zffp).
+  const DELAY = 4000;
+  fs.writeFileSync(flag, String(DELAY));
   const shimDir = installSlowBd(path.join(dir, 'shim'));
   const env = { ...process.env, BW_SLOW_BD_FLAG: flag, BW_REAL_BD: real };
   const slow = path.join(__dirname, 'slow-bd.js');
 
-  const t0 = Date.now();
+  const since = (t) => Number(process.hrtime.bigint() - t) / 1e6;
+
+  const t0 = process.hrtime.bigint();
   const r = spawnSync(process.execPath, [slow, 'update'], { env, encoding: 'utf8' });
   assert.strictEqual(r.status, 0);
   assert.deepStrictEqual(JSON.parse(r.stdout), ['update']);
-  assert.ok(Date.now() - t0 >= 550, 'a write waited for the delay');
+  assert.ok(since(t0) >= DELAY - 50, 'a write waited for the delay');
 
-  const t1 = Date.now();
-  const read = spawnSync(process.execPath, [slow, 'show'],{ env, encoding: 'utf8' });
+  const t1 = process.hrtime.bigint();
+  const read = spawnSync(process.execPath, [slow, 'show'], { env, encoding: 'utf8' });
   assert.deepStrictEqual(JSON.parse(read.stdout), ['show']);
-  assert.ok(Date.now() - t1 < 550, 'a read did not wait');
+  assert.ok(since(t1) < DELAY - 50, 'a read did not wait');
 
   const bad = spawnSync(process.execPath, [slow, 'show', '3'], { env, encoding: 'utf8' });
   assert.strictEqual(bad.status, 3, "the real bd's exit code is the shim's");
