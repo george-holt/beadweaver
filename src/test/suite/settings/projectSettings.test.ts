@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { beadweaverHome, migrateProjectSettings, projectName, projectSettingsPath, readProjectSettings } from '../../../settings/projectSettings';
+import { beadweaverHome, migrateProjectSettings, migrationNotice, projectName, projectSettingsPath, readProjectSettings } from '../../../settings/projectSettings';
 
 function fixtureHome(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'bw-settings-home-'));
@@ -234,5 +234,32 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
   test('a missing .vscode/settings.json is a no-op, not a throw', () => {
     const home = fixtureHome();
     assert.deepStrictEqual(migrateProjectSettings(home, 'demo', path.join(home, 'no-such-file.json')), { migrated: false });
+  });
+
+  test('the one-time notice says what was copied, where it lives and how to open it (bw-egej.6)', () => {
+    const home = fixtureHome();
+    const notice = migrationNotice(home, 'demo');
+    assert.ok(notice.includes('verify and allowed commands'), 'says what was copied');
+    assert.ok(notice.includes(projectSettingsPath(home, 'demo')), 'names the file it now lives in');
+    assert.ok(notice.includes('outside the repo'));
+    assert.ok(notice.includes('Beadweaver: Open Project Settings'), 'says how to open it');
+  });
+
+  test('the notice is due exactly once: only the migrating call reports migrated (bw-egej.6)', () => {
+    const home = fixtureHome();
+    const vscodeSettings = fixtureVscodeSettings({ 'beadweaver.lite.verifyCommands': ['npm test'] });
+    assert.strictEqual(migrateProjectSettings(home, 'demo', vscodeSettings).migrated, true);
+    assert.strictEqual(migrateProjectSettings(home, 'demo', vscodeSettings).migrated, false);
+  });
+
+  test('the two retired settings carry a retirement message pointing to Open Project Settings in package.json (bw-egej.6)', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'package.json'), 'utf8'));
+    const props = manifest.contributes.configuration.properties ?? manifest.contributes.configuration.flatMap?.((c: { properties: object }) => Object.entries(c.properties));
+    const find = (key: string): { deprecationMessage?: string } =>
+      Array.isArray(props) ? props.find(([k]: [string]) => k === key)?.[1] : props[key];
+    for (const key of ['beadweaver.lite.verifyCommands', 'beadweaver.lite.allowedCommands']) {
+      const message = find(key)?.deprecationMessage ?? '';
+      assert.ok(message.includes('Beadweaver: Open Project Settings'), `${key} has a retirement message`);
+    }
   });
 });

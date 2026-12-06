@@ -343,6 +343,17 @@ export function migrateProjectSettings(home: string, name: string, vscodeSetting
 }
 
 /**
+ * The one notice shown when `migrateProjectSettings` copied the workspace's commands out of `.vscode/settings.json`
+ * (bw-egej.6): what was copied, where it now lives (outside the repo, so an agent's branch cannot change commands
+ * Beadweaver runs unattended) and how to open it.
+ */
+export function migrationNotice(home: string, name: string): string {
+  return `Beadweaver copied this workspace's verify and allowed commands into ${projectSettingsPath(home, name)}, outside the repo. ` +
+    'That file is now the only one Beadweaver reads for them; the beadweaver.lite settings no longer do anything. ' +
+    'Run "Beadweaver: Open Project Settings" to change them.';
+}
+
+/**
  * Adds `entries` to the explicit `validations` table of `name`'s settings file under `home`, keeping every other key.
  * An entry whose name the table already holds is left exactly as the human wrote it (`kept`), so an install never
  * overwrites an edit; an entry that is not a usable validation is skipped. Writes only under `home`, never a repo.

@@ -902,6 +902,7 @@
             "type": "string"
           },
           "default": [],
+          "deprecationMessage": "Retired: editing this setting changes nothing. Beadweaver copied it once into ~/.beadweaver/projects/<name>.json, outside the repo. Run \"Beadweaver: Open Project Settings\" to change the allowed commands.",
           "description": "Extra commands a dispatched session may run, exact and with arguments (e.g. [\"node scripts/check.js\", \"python -m pytest\"]), beyond the defaults (read-only git, git add/commit, npm, node --test) and beadweaver.lite.verifyCommands. An entry with shell metacharacters is ignored. git push, git merge and bd close stay denied whatever is listed. Read only until migrated once into the project's settings file outside the repo (~/.beadweaver/projects/<name>.json, src/settings/projectSettings.ts); after that, editing this setting changes nothing the gate runs."
         },
         "beadweaver.lite.verifyCommands": {
@@ -910,6 +911,7 @@
             "type": "string"
           },
           "default": [],
+          "deprecationMessage": "Retired: editing this setting changes nothing. Beadweaver copied it once into ~/.beadweaver/projects/<name>.json, outside the repo. Run \"Beadweaver: Open Project Settings\" to change the verify commands.",
           "description": "Build and test commands the dispatcher reruns in a bead's worktree during verify (e.g. [\"npm run compile\", \"npm test\"]). Empty means verify fails: nothing was rerun, so nothing is verified. Read only until migrated once into the project's settings file outside the repo (~/.beadweaver/projects/<name>.json, src/settings/projectSettings.ts); after that, editing this setting changes nothing the gate runs."
         }
       }

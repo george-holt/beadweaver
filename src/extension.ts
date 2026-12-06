@@ -70,7 +70,7 @@ import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, read
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
 import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
-import { addProjectValidations, beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { addProjectValidations, beadweaverHome, defaultProjectSettings, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } from './settings/settingsLayers';
@@ -300,7 +300,13 @@ function currentLayeredSettings(): LayeredSettings {
   }
   const home = beadweaverHome();
   const name = projectName(workspace);
-  migrateProjectSettings(home, name, path.join(workspace, '.vscode', 'settings.json'));
+  if (migrateProjectSettings(home, name, path.join(workspace, '.vscode', 'settings.json')).migrated) {
+    void vscode.window.showInformationMessage(migrationNotice(home, name), 'Open Project Settings').then((choice) => {
+      if (choice) {
+        void vscode.commands.executeCommand('beadweaver.projectSettings');
+      }
+    });
+  }
   const report = readSettings({ home, name, repoRoot: workspace, showRepo: repoLayerCache });
   for (const w of report.warnings) {
     if (!loggedSettingsWarnings.has(w)) {
