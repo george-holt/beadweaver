@@ -30,11 +30,12 @@ test('--section 4,5,7 picks the sections 4-5-7 take and leaves the rest of the a
   assert.throws(() => run.parseSections(['--section', '4']), /4,5,7/);
 });
 
-test('each beat is held for its narration, as the film cuts it, the trust beat and Awareness among them (bw-zdzd.7, bw-zdzd.9)', () => {
+test('each beat is held for the script\'s own beat, as the film cuts it, the trust beat and Awareness among them (bw-zdzd.7, bw-zdzd.9, bw-vbsy.5)', () => {
   const { footageHolds } = require('./assemble');
-  const { voicedBeats } = require('./align');
-  const holds = s.beatHolds();
-  assert.deepStrictEqual(holds, footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections457);
+  const { scriptBeats } = require('./align');
+  const holds = s.beatHolds({ estimate: true });
+  assert.deepStrictEqual(holds, footageHolds(scriptBeats().beats).sections457);
+  for (const [mark, seconds] of Object.entries(holds)) assert.ok(seconds > 0, `${mark} is held for some time`);
   // The close is a blank slide and the title card: the take ends on the decision.
   assert.deepStrictEqual(Object.keys(holds), ['sling', 'parallel', 'trust', 'aware', 'ask', 'verify', 'decide']);
 });
@@ -104,7 +105,7 @@ test('the right-click and its pick are logged with a target each, and the sling 
   const demo = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'test', 'demo', 'explainerSections457.demo.ts'), 'utf8');
   assert.match(demo, /clicks\.assertLogged\(\[[^\]]*'Open the epic menu', 'Start Epic…', 'Confirm'/, 'clicks.json has an entry for opening the menu and one for Start Epic…');
   const { cueAt } = require('./cues');
-  const cues = s.beatCues().sling;
+  const cues = s.beatCues({ estimate: true }).sling;
   // From the pick (about the second after the right-click) to the page coming to its buttons, the list is on screen.
   const listS = cueAt(cues, s.CUES.sling.buttons) - cueAt(cues, s.CUES.sling.start);
   assert.ok(listS >= 8, `the preview's list is up for ${listS.toFixed(1)} s of narration, from the right-click to its buttons`);
@@ -112,7 +113,7 @@ test('the right-click and its pick are logged with a target each, and the sling 
 
 test('the merged bead hands off with evidence the decision screen embeds: a screenshot per criterion, committed on its branch', () => {
   for (const record of [true, false]) {
-    const env = s.sessionEnv({ record, holds: s.beatHolds() });
+    const env = s.sessionEnv({ record, holds: s.beatHolds({ estimate: true }) });
     const given = JSON.parse(env.BW_FAKE_EVIDENCE)[s.MERGE_BEAD];
     assert.deepStrictEqual(Object.keys(given.criteria), ['1', '2'], 'both of its criteria');
     for (const c of Object.values(given.criteria)) {
@@ -126,7 +127,7 @@ test('the merged bead hands off with evidence the decision screen embeds: a scre
 });
 
 test('the asking bead raises its question after Sling epic and stays Working to the end; the merged bead hands off as it goes up', () => {
-  const holds = s.beatHolds();
+  const holds = s.beatHolds({ estimate: true });
   const dry = s.sessionEnv({ record: false, holds });
   assert.strictEqual(dry.BW_FAKE_TERMINAL_ASK, s.ASK_BEAD);
   assert.match(dry.BW_FAKE_TERMINAL_ASK_INPUT, /farewell\(\)/);
@@ -149,7 +150,7 @@ test('the asking bead raises its question after Sling epic and stays Working to 
 
 test('the take runs its sessions quiet and supplies the Handoff sentence, so nothing on screen says the session is scripted (bw-decx)', () => {
   for (const record of [true, false]) {
-    const env = s.sessionEnv({ record, holds: s.beatHolds() });
+    const env = s.sessionEnv({ record, holds: s.beatHolds({ estimate: true }) });
     assert.strictEqual(env.BW_FAKE_QUIET, '1');
     assert.ok(env.BW_FAKE_HANDOFF && !/scripted|no real work/i.test(env.BW_FAKE_HANDOFF), env.BW_FAKE_HANDOFF);
     // The decision screen's Summary line too (bw-kjyw): the session's own words, never "Scripted session committed ...".
@@ -168,7 +169,7 @@ test('the verify gate runs pytest, relative to the bead\'s worktree (bw-harn AC1
 
 test('piece 1 commits a working hello.py and its six tests, and the Handoff names them (bw-harn AC1, AC2)', () => {
   const { execFileSync } = require('node:child_process');
-  const env = s.sessionEnv({ record: false, holds: s.beatHolds() });
+  const env = s.sessionEnv({ record: false, holds: s.beatHolds({ estimate: true }) });
   const out = JSON.parse(env.BW_FAKE_OUTPUT)[s.MERGE_BEAD];
   const files = Object.fromEntries([{ file: out.file, content: out.content }, ...out.also].map((f) => [f.file, f.content]));
   assert.deepStrictEqual(Object.keys(files).sort(), ['hello.py', 'test_args.py']);
@@ -203,7 +204,7 @@ test('clicks.json is checked against clicks.js and against the number of scripte
 
 test('every phrase the take acts on is spoken in its beat, in the order the take acts (bw-zdzd.9)', () => {
   const { cueAt } = require('./cues');
-  const cues = s.beatCues();
+  const cues = s.beatCues({ estimate: true });
   for (const [mark, phrases] of Object.entries(s.CUES)) {
     assert.ok(cues[mark], `${mark} is one of the take's beats`);
     const at = Object.values(phrases).map((p) => cueAt(cues[mark], p));

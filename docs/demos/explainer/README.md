@@ -264,7 +264,7 @@ Fixed on the way (bw-dnkp): the follow-camera check mapped a target in a sped-up
 ## For the listen (criterion 5)
 
 Play each Kokoro clip in `narration/` against the same beat of the read in `voiceover/` (rebuild
-those with `npm run demo:align-voiceover`; they are not committed), and check the pauses fall
+those with `npm run demo:align-voiceover`; the current cut is committed, bw-vbsy.5), and check the pauses fall
 where the read's do and no clip is cut off. Marks that come from the read's hesitations rather than
 its punctuation are the ones to judge, since they are kept as read: "Every (beat 0.42) plan"
 (07), "weakened to (beat 0.2) pass" (13), "the judgment is (beat 0.28) yours" (13), "The

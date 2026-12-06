@@ -54,7 +54,9 @@ docs/demos/explainer/take-*/
 docs/demos/cold-open/film-work/
 docs/demos/cold-open/footage/*/vscode-logs/
 docs/demos/cold-open/footage/*/console.log
-# The author's recorded voiceover cut into beats (bw-zdzd.8): rebuilt from Explainer.wav by npm run demo:align-voiceover
+# The author's recorded voiceover cut into beats (bw-zdzd.8): rebuilt from Explainer.wav by npm run demo:align-voiceover.
+# The current cut (the cold open and the script's 20 beats, listed in voiceover.json) is tracked, added with `git add -f`
+# (bw-vbsy.5); anything else a re-alignment leaves in the folder (older clips, `.from-*` copies) stays ignored.
 docs/demos/explainer/voiceover/
 
 # demo:verify-graph's diagnostic, written only when its setup fails (bw-mbhu)

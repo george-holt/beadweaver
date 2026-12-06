@@ -88,7 +88,7 @@ function fixtureWorktree(): string {
   fs.mkdirSync(path.join(wt, 'src', 'views'), { recursive: true });
   fs.writeFileSync(path.join(wt, 'src', 'views', 'greeting.ts'), 'export const greet = () => "hi";\n');
   // A real picture for the [review] criterion: bw-gswv's capture of the ask form about the --quiet flag.
-  fs.copyFileSync(path.resolve(__dirname, '../../../docs/demos/bw-gswv/screenshots/02-ask-form.png'), path.join(demos, 'quiet-flag.png'));
+  fs.copyFileSync(path.resolve(__dirname, '../../../src/test/fixtures/evidence/ask-form.png'), path.join(demos, 'quiet-flag.png'));
   fs.writeFileSync(path.join(demos, 'passing.svg'), DIAGRAM);
   return wt;
 }

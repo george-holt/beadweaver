@@ -63,11 +63,11 @@ function assertNoSidebar(take) {
   }
 }
 
-test('each beat is held for its narration, as the film cuts it: the clip and its tail (bw-zdzd.7)', () => {
+test('each beat is held for the script\'s own beat, as the film cuts it: its length and tail (bw-zdzd.7, bw-vbsy.5)', () => {
   const { footageHolds } = require('./assemble');
-  const { voicedBeats } = require('./align');
-  const holds = s.beatHolds();
-  assert.deepStrictEqual(holds, footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections23);
+  const { scriptBeats } = require('./align');
+  const holds = s.beatHolds({ estimate: true });
+  assert.deepStrictEqual(holds, footageHolds(scriptBeats().beats).sections23);
   assert.deepStrictEqual(Object.keys(holds), ['request', 'questions', 'spec', 'review', 'plan', 'state', 'graph'], 'the spec-driven sequence: State is the bead panel, then the plan drawn');
   for (const [mark, seconds] of Object.entries(holds)) assert.ok(seconds > 0, `${mark} ${seconds}`);
 });
@@ -108,8 +108,8 @@ test('the README piece is the bright rows, on the line and after yes; a take tha
 
 test('every phrase the take acts on is spoken in its beat, in the order the take acts (bw-zdzd.9)', () => {
   const { cueAt } = require('./cues');
-  const cues = s.beatCues();
-  assert.deepStrictEqual(Object.keys(s.CUES), Object.keys(s.beatHolds()));
+  const cues = s.beatCues({ estimate: true });
+  assert.deepStrictEqual(Object.keys(s.CUES), Object.keys(s.beatHolds({ estimate: true })));
   for (const [mark, phrases] of Object.entries(s.CUES)) {
     const at = Object.values(phrases).map((p) => cueAt(cues[mark], p));
     for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `${mark}: "${Object.values(phrases)[i]}" comes after "${Object.values(phrases)[i - 1]}"`);
@@ -132,7 +132,7 @@ test('the take empties the store and has no spec: the session writes the spec an
 test('the plan beat: /plan-epic, the README piece highlighted, then yes, all in the one beat; no hold on the Blocks lines', () => {
   const { cueAt } = require('./cues');
   assert.deepStrictEqual(Object.keys(s.CUES.plan), ['plan', 'print', 'line', 'yes']);
-  const cues = s.beatCues().plan;
+  const cues = s.beatCues({ estimate: true }).plan;
   const at = (k) => cueAt(cues, s.CUES.plan[k]);
   assert.ok(at('plan') < at('print') && at('print') < at('line') && at('line') < at('yes'), 'in the order the narration says them (bw-zpxm)');
   assert.ok(!('blocks' in s.CUES), 'the Dependencies graph shows what waits on what');
@@ -140,7 +140,7 @@ test('the plan beat: /plan-epic, the README piece highlighted, then yes, all in 
 
 test('State is the bead panel on "This is State"; then the plan drawn, its three Ready lit, then its five Blocked', () => {
   const { cueAt } = require('./cues');
-  const cues = s.beatCues();
+  const cues = s.beatCues({ estimate: true });
   assert.deepStrictEqual(Object.keys(s.CUES.state), ['bead', 'dependsOn']);
   assert.match(s.CUES.state.bead, /^This is State$/);
   assert.deepStrictEqual(Object.keys(s.CUES.graph), ['page', 'ready', 'blocked']);
@@ -149,7 +149,7 @@ test('State is the bead panel on "This is State"; then the plan drawn, its three
 
 test('the request and the questions share the Intent beat: the questions open on "help find gaps", answered from "A little time spent here"', () => {
   const { cueAt } = require('./cues');
-  const cues = s.beatCues();
+  const cues = s.beatCues({ estimate: true });
   assert.strictEqual(s.CUES.questions.askPlatform, 'help find gaps');
   assert.strictEqual(s.CUES.questions.askFeatures, 'A little time spent here');
   // The questions' cues are timed from where their footage starts, half way through the beat: never before it.

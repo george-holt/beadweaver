@@ -153,8 +153,8 @@ function checkGatesPage(g) {
 }
 
 /** Each beat's word times into this take's footage (cues.js takeCues). */
-function beatCues() {
-  return require('./cues').takeCues('sections457');
+function beatCues(options) {
+  return require('./cues').takeCues('sections457', options);
 }
 
 /** As sections23.js: off screen at 1600x1000 the promo's zoom 2 hides the Dispatch panel's epic list; zoomed out it does not. */
@@ -177,10 +177,10 @@ const STAYS_WORKING = 3600;
  * footageHolds, bw-zdzd.7) -- Sling epic, the agents working, the trust beat, Awareness, the ask, the verify (the
  * decision screen's Checks and evidence) and the decision.
  */
-function beatHolds() {
+function beatHolds({ estimate = false } = {}) {
   const { footageHolds } = require('./assemble');
-  const { voicedBeats } = require('./align');
-  return footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections457;
+  const { voicedBeats, scriptBeats } = require('./align');
+  return footageHolds(estimate ? scriptBeats().beats : voicedBeats(undefined, { trimmed: true }).beats).sections457;
 }
 
 /**

@@ -105,18 +105,18 @@ const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
  * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail (assemble.js
  * footageHolds, bw-zdzd.7) -- request, questions, spec, review, plan, state, graph.
  */
-function beatHolds() {
+function beatHolds({ estimate = false } = {}) {
   const { footageHolds } = require('./assemble');
-  const { voicedBeats } = require('./align');
-  return footageHolds(voicedBeats(undefined, { trimmed: true }).beats).sections23;
+  const { voicedBeats, scriptBeats } = require('./align');
+  return footageHolds(estimate ? scriptBeats().beats : voicedBeats(undefined, { trimmed: true }).beats).sections23;
 }
 
 /**
  * Each beat's word times into its footage (cues.js footageCues), from the voiced clips' faster-whisper timings cached
  * in narration/words.json (transcribed there first if a clip is new).
  */
-function beatCues() {
-  return require('./cues').takeCues('sections23');
+function beatCues(options) {
+  return require('./cues').takeCues('sections23', options);
 }
 
 /** Checks `<out>/clicks.json` is valid (clicks.js) and holds one entry per scripted click (`expected`); returns it. */

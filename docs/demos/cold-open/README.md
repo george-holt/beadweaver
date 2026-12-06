@@ -3,7 +3,7 @@
 A 23 s film of its own: product footage on one left-to-right camera move, voiced in the explainer's narrator
 (`bm_george`). It opens the explainer: `scripts/demo/explainer/assemble.js` joins it before the title card on every take
 (bw-fjvz, [explainer README](../explainer/README.md)), and the explainer is drawn at its 60 fps. It is still built on
-its own (below) and nothing under `docs/demos/explainer` is written by building it. Script: [script.md](script.md). Film: [film.mp4](film.mp4). Stills (one per shot at its
+its own (below) and nothing under `docs/demos/explainer` is written by building it. Script: [script.md](script.md). Film: `film.mp4`, built by the command below and not tracked. Stills (one per shot at its
 cue, the camera at rest at Merge, frames in and around every dissolve): [stills/](stills/), listed with their times in
 [film.json](film.json).
 

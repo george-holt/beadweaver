@@ -1,8 +1,15 @@
 # Demos
 
-Most folders here are one bead's demo evidence (`docs/demos/<bead-id>/` or a named walkthrough),
-committed with the bead. Five are longer-running video projects that coexist, each with its own
-folder, runner and rule for what git tracks:
+A bead's demo evidence is no longer tracked: it goes to `.beads/bw-media/<bead-id>/` in the main checkout, on the
+machine that made it ([data placement](../design/data-placement.md), bw-vbsy.1). The folders that used to live here
+(one per bead, and the named epic walkthroughs) were copied there, read back, and removed from the tree by
+`scripts/demo/archive-demos.js` (bw-vbsy.5), so a machine that ran those beads still shows their evidence. What stays
+tracked is each film's sources (scripts, plans, captions, slides, stills) and `explainer/voiceover/`, the author's own
+voice; the generated narration (`narration/`) and every video (`*.mp4`, `*.webm`) are rebuilt by the runners and not
+tracked. `npm run check:tree-media` fails if a tracked image, audio or video file is neither in an allowed folder nor
+named by a page or test, or if a page links media that is not there. Five are longer-running video projects that
+coexist, each with its own folder, runner and rule for what git tracks (rows below that mention a recording or narration
+clips as tracked describe how it was; those files are no longer in the tree):
 
 | Demo | Folder | Runner | Tracked |
 |---|---|---|---|

@@ -230,6 +230,10 @@ other if the built-in check counts differ from the table's numbered items.
 - Capture: `npm run demo:capture-gates` writes `docs/demos/bw-uvke.1/01-gates-page.png` (zoomed out so the whole
   page is in one image).
 
+![The gates page's project view](images/gates-project-view.png)
+
+![The gates page, zoomed out to one image](images/gates-page.png)
+
 ## Gate policy: schema and precedence
 
 *(Built by bw-uvke.2 as a pure resolver, `src/gates/policy.ts`, and read by bw-uvke.4 through

@@ -1,5 +1,0 @@
-BW_TEST_GREP='bw-yjdk.3' npm run test:integration  (exit 0)
-    bw-yjdk.3: a pre-land rerun killed by the timeout is infrastructure, retried once
-      ✔ AC2: a rerun killed by the timeout is retried once and a pass on the retry lands the bead (6084ms)
-      ✔ AC2: a second timeout goes Stuck with "infra" in the reason, is not sent to the session, and main is untouched (6296ms)
-  2 passing (13s)

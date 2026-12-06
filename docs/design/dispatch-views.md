@@ -1146,7 +1146,7 @@ word already say what state a bead is in. Instead:
 - **Cross-epic edges are labelled stubs at rest (bw-gkqm.4).** An edge whose two beads are in different epics (`cross`
   on the model's `GraphEdge`) no longer draws its full `routeEdge` path by default: a card's blocker/dependent chain
   used to run the full height of the canvas through every lane in between, uncrossable at a glance
-  (`docs/demos/working-card/screenshots/graph-v4-vczt6-03-selection-path.png`). At rest it draws instead as a short
+  ([the selected path, drawn in full](images/graph-v4-selection-path.png)). At rest it draws instead as a short
   22px flat stub out from each end's own card (`fromStub`/`toStub`, `src/views/dispatchEdges.ts`), labelled with the
   other end's short id and epic title (`GraphEdge.fromStubLabel`/`toStubLabel`, composed in `buildLanesView`, e.g.
   "→ doc3 · Documentation") -- never reaching the next column, let alone another lane's band. The full path is drawn
@@ -1171,7 +1171,7 @@ word already say what state a bead is in. Instead:
   | narrow-gutter | 8 | 0 | 0 | 12.66 | 8 | 331.73 |
 
   Already visible in `today-scenario.png`: one edge runs the full height of the canvas, through every lane in
-  between — the same shape as `docs/demos/working-card/screenshots/graph-v4-vczt6-03-selection-path.png` in the
+  between — the same shape as [the selected-path screenshot](images/graph-v4-selection-path.png) in the
   epic's description. `cross-epic-fanout`'s 8 shared segments and clearance pinned at exactly 4 (the bare
   `EDGE_MARGIN`, not a margin of comfort) are the numbers bw-gkqm.3/.4 are judged against.
 - **A real pathfinder, per-corridor lane assignment, and arc jumps (bw-gkqm.3, 2026-10-20).** `EDGE_MARGIN` stays

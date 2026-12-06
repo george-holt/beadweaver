@@ -170,12 +170,27 @@ test('--cold-open cuts the read\'s first segment as clip 00 and keeps it out of 
   // Three stretches of tone with a 1.5 s pause between: the cold open's line, then the script's two beats.
   const tone = 'if(between(t,0.5,2.0)+between(t,3.5,5.0)+between(t,6.5,8.0),0.5*sin(2*PI*440*t),0)';
   execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='${tone}':s=44100:d=9`, wav]);
-  const { alignment } = align.main(['--wav', wav, '--cold-open'], () => {}, dir);
+  // The narrator's cold-open clip is generated and not tracked, so the test brings its own 1.5 s stand-in as the ruler.
+  const ruler = path.join(dir, 'cold-open-ruler.wav');
+  execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.5*sin(2*PI*440*t)':s=44100:d=1.5", ruler]);
+  const { alignment } = align.main(['--wav', wav, '--cold-open'], () => {}, dir, ruler);
   assert.strictEqual(alignment.coldOpen.file, '00-cold-open.wav');
   assert.ok(Math.abs(alignment.coldOpen.speechStart - 0.5) < 0.05 && Math.abs(alignment.coldOpen.speechEnd - 2.0) < 0.05);
   assert.deepStrictEqual(alignment.beats.map((b) => b.file), ['01-open.wav', '02-close.wav']);
   assert.ok(Math.abs(alignment.beats[0].speechStart - 3.5) < 0.05, 'beat 1 starts after the cold open\'s line');
   assert.ok(fs.existsSync(path.join(dir, 'voiceover', '00-cold-open.wav')));
+});
+
+test('scriptBeats: the script\'s beats with a stand-in duration from their text and no clip on disk (bw-vbsy.5)', () => {
+  const { beats } = align.scriptBeats();
+  assert.ok(beats.length > 0);
+  for (const b of beats) {
+    assert.ok(b.duration > 0, `${b.slug} has a duration`);
+    assert.strictEqual(b.file, align.clipFile(b));
+  }
+  const long = beats.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+  const short = beats.reduce((a, b) => (b.text.length < a.text.length ? b : a));
+  assert.ok(long.duration > short.duration, 'a longer beat is held longer');
 });
 
 test('narrationSource is kokoro unless BW_NARRATION says voiceover', () => {

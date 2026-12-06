@@ -37,7 +37,7 @@ test('section 0 is the title card alone; the terminals\' poster is a still of th
   assert.ok(slideText(title).includes('Delegate more to AI without losing control of quality.'));
   const freeze = byId('terminals-zoom');
   assert.strictEqual(freeze.kind, 'frame');
-  assert.match(freeze.from.replace(/\\/g, '/'), /docs\/demos\/bw-jfdv\/recording\.mp4$/);
+  assert.match(freeze.from.replace(/\\/g, '/'), /\.beads\/bw-media\/bw-jfdv\/recording\.mp4$/);
 });
 
 const FONTS = { regular: 'r', bold: 'b', italic: 'i', semibold: 's' };

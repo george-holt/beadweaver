@@ -19,7 +19,7 @@
  * caption is drawn on a transparent frame, for the assembly to lay over footage. The gates diagram is the committed
  * svg, fitted into a page at the film's size and screenshotted by a headless browser.
  *
- * The terminals' poster is a still from the shared terminal-chaos take (bw-jfdv, docs/demos/bw-jfdv/recording.mp4
+ * The terminals' poster is a still from the shared terminal-chaos take (bw-jfdv, .beads/bw-media/bw-jfdv/recording.mp4
  * unless --chaos names another take folder), read only.
  */
 
@@ -31,7 +31,14 @@ const { execFileSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const SCRIPT = path.join(ROOT, 'docs', 'demos', 'explainer', 'script.md');
 const OUT_DIR = path.join(ROOT, 'docs', 'demos', 'explainer', 'slides');
-const CHAOS_DIR = path.join(ROOT, 'docs', 'demos', 'bw-jfdv');
+// bw-jfdv's take is demo evidence, so it lives in .beads/bw-media/ in the main checkout, not in the tree (bw-vbsy.5).
+// Resolved by path (a bead worktree is <main>/.beads/worktrees/<id>), so loading this file spawns nothing.
+const MAIN_CHECKOUT = (() => {
+  const parts = ROOT.split(path.sep);
+  const at = parts.lastIndexOf('worktrees');
+  return at > 1 && parts[at - 1] === '.beads' ? parts.slice(0, at - 1).join(path.sep) : ROOT;
+})();
+const CHAOS_DIR = path.join(MAIN_CHECKOUT, '.beads', 'bw-media', 'bw-jfdv');
 /** The film's frame (scripts/demo/dale/assemble.js OUTPUT). */
 const OUTPUT = { width: 1920, height: 1080 };
 /** Seconds into the chaos take for section 0's freeze: all four sessions settled, the question pane waiting. */

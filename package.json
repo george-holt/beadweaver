@@ -1716,6 +1716,7 @@
     "check:clean-install": "node scripts/clean-install/run.js",
     "check:package-activation": "node scripts/check-package-activation/run.js",
     "check:main-health": "node scripts/dispatch/check-main-health.js",
+    "check:tree-media": "node scripts/check-tree-media.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
     "survival:diff": "node scripts/survival/snapshot.js diff",
     "edges:dep-gallery": "npm run compile:tests && node scripts/edges/dep-gallery.js",

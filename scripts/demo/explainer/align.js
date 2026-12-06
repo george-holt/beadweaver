@@ -237,6 +237,28 @@ function voicedBeats(demoDir = DEMO_DIR, { source = narrationSource(), trimmed =
   };
 }
 
+/** Seconds a stand-in narration spends per character of a beat's text (about 15 characters a second, a natural read). */
+const STAND_IN_SECONDS_PER_CHAR = 1 / 15;
+
+/**
+ * The script's beats as `voicedBeats` shapes them, but with a duration estimated from each beat's text and no clip
+ * behind it (bw-vbsy.5): for checking how the takes are wired to script.md -- every phrase a take acts on is in its
+ * beat, in order; every take has its beats -- with no generated audio on disk. The film itself is cut from the real
+ * clips (`voicedBeats`); a change to the product the take drives is caught by the takes' own checks, not by audio.
+ */
+function scriptBeats(demoDir = DEMO_DIR) {
+  const { beats } = parseBeats(fs.readFileSync(path.join(demoDir, 'script.md'), 'utf8'));
+  return {
+    narrationDir: null,
+    beats: beats.map((b) => {
+      const parts = speechParts(b.text);
+      const pauses = parts.reduce((n, p) => n + (typeof p === 'number' ? p : 0), 0);
+      const chars = b.text.length;
+      return { ...b, file: clipFile(b), duration: round3(chars * STAND_IN_SECONDS_PER_CHAR + pauses) };
+    }),
+  };
+}
+
 /* ---------- CLI ---------- */
 
 function parseArgs(argv) {
@@ -271,7 +293,7 @@ function sha256File(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-function main(argv, log = console.log, demoDir = DEMO_DIR) {
+function main(argv, log = console.log, demoDir = DEMO_DIR, coldOpenReference = COLD_OPEN_REFERENCE) {
   const args = parseArgs(argv);
   if (!fs.existsSync(args.wav)) throw new Error(`no recording at ${args.wav}; pass --wav <path>`);
   const ffmpeg = rec.findTool('ffmpeg');
@@ -283,7 +305,10 @@ function main(argv, log = console.log, demoDir = DEMO_DIR) {
   // --cold-open: the read starts with the cold open's own line (docs/demos/cold-open), which is not a beat of script.md.
   // It is cut as clip 00 and kept out of `beats`, so the 20 beats still line up with the script.
   const lead = args.coldOpen ? [{ index: 0, slug: 'cold-open', text: '' }] : [];
-  if (lead.length) reference.unshift(audioDuration(ffprobe, COLD_OPEN_REFERENCE));
+  if (lead.length) {
+    if (!fs.existsSync(coldOpenReference)) throw new Error(`the cold open's narrator clip ${coldOpenReference} is the ruler for cutting your read; make it with: npm run demo:narrate -- cold-open`);
+    reference.unshift(audioDuration(ffprobe, coldOpenReference));
+  }
   const total = audioDuration(ffprobe, args.wav);
   const silences = parseSilences(detectSilences(ffmpeg, args.wav, args.noise, args.minPause), total);
   const span = speechSpan(silences, total);
@@ -337,6 +362,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseSilences, speechSpan, chooseBoundaries, beatSpans, clipCuts, voicedBeats, clipFile, textKey,
+  parseSilences, speechSpan, chooseBoundaries, beatSpans, clipCuts, voicedBeats, scriptBeats, clipFile, textKey,
   parseArgs, main, narrationSource, DEFAULT_WAV, CLIP_PAD_SECONDS, KEEP_TRAILING, trimTrailing, trailingSilence,
 };

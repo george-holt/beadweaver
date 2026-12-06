@@ -1,4 +1,0 @@
-.gitignore
-README.md
-app.py
-greeting.py

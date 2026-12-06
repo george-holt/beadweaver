@@ -1,5 +1,0 @@
-# Alerts: breaches first, then gaps, then passes
-# printed by: npm run metrics -- ~/source/beadweaver
-
-land rate (2026-W44): ok 89.04109589041096 (threshold >= 70)
-h to closed (2026-W44): ok 2.317762777777778 (threshold <= 24)

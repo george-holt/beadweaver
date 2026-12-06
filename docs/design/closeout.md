@@ -19,7 +19,7 @@ criterion they came from, then unmapped children, open follow-ups and `(not buil
 extension gathers the bundle from one raw `bd list --all --json`, because the backend's `Issue`
 carries no close reason. The page's only script is the evidence-path wiring below (nonce-tagged)
 and nothing loads; inline media, the reasoners' case for and against and the close verb come with
-bw-msxj.8, .7 and .11. Demo: `npm run demo:closeout` (`docs/demos/bw-msxj.2/`).
+bw-msxj.8, .7 and .11. Demo: `npm run demo:closeout` (its output is no longer tracked; the old run is in `.beads/bw-media/bw-msxj.2/` on the machine that made it).
 
 ## Evidence path actions (built: bw-fwnf)
 

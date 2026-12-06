@@ -89,9 +89,8 @@ test('clipWords reads a clip whose words.json entry matches its bytes without tr
   }
 });
 
-test('takeCues: one take\'s cues from the voiced clips and their cached word timings', () => {
-  const { voicedBeats } = require('./align');
-  const { narrationDir, beats: voiced } = voicedBeats(undefined, { trimmed: true });
-  assert.deepStrictEqual(c.takeCues('sections23'), c.footageCues(voiced, (b) => c.clipWords(narrationDir, b.file)).sections23);
-  assert.throws(() => c.takeCues('nope'), /no take nope/);
+test('takeCues: one take\'s cues from the script\'s own beats and their estimated word times, no clips needed (bw-vbsy.5)', () => {
+  const { scriptBeats } = require('./align');
+  assert.deepStrictEqual(c.takeCues('sections23', { estimate: true }), c.footageCues(scriptBeats().beats).sections23);
+  assert.throws(() => c.takeCues('nope', { estimate: true }), /no take nope/);
 });
