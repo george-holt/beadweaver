@@ -331,7 +331,7 @@ function selfTestLedgerCleanup() {
 // --- criterion 1: every ledger entry names an open bead ---------------------
 
 function beadIsOpen(id) {
-  const out = execFileSync('bd', ['show', id, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+  const { out } = runBd(['show', id, '--json']); // the kit's own runner: bd.exe directly, the launcher only as a fallback
   const parsed = JSON.parse(out);
   const bead = Array.isArray(parsed) ? parsed[0] : parsed;
   if (!bead) throw new Error(`bd show ${id} --json returned no bead`);

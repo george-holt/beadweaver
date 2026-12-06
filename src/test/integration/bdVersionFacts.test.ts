@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { ChildProcess, execFileSync, spawn } from 'child_process';
+import { ChildProcess, execFileSync, spawn, type StdioOptions } from 'child_process';
+import { runBd } from '../fakes/realBd';
 import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
@@ -21,18 +22,19 @@ import { BackendError, BackendErrorKind } from '../../backend/types';
  * port, as in the spike. Each case logs bd's captured message so the docs can quote the version it was seen on.
  */
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
-const SHELL = process.platform === 'win32';
 
+/** dolt is a real dolt.exe on PATH, so it needs no shell; bd goes through the shared helper (bw-ecuc). */
 function installed(cmd: string): string | undefined {
   try {
-    return execFileSync(cmd, ['version'], { shell: SHELL, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const stdio: StdioOptions = ['ignore', 'pipe', 'ignore'];
+    return (cmd === 'bd' ? runBd(['version'], { stdio }) : execFileSync(cmd, ['version'], { encoding: 'utf8', stdio })).trim();
   } catch {
     return undefined;
   }
 }
 
 function bd(args: string[], cwd: string, env: Record<string, string> = {}): string {
-  return execFileSync('bd', args, { cwd, shell: SHELL, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...ENV, ...env } });
+  return runBd(args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...ENV, ...env } });
 }
 
 function gitRepo(dir: string): string {

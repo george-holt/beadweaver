@@ -82,7 +82,8 @@ test('a repo with no bd store is refused', () => {
   assert.throws(() => repair({ repo: dir, list: () => [] }), /no \.beads\/metadata\.json/);
 });
 
-const have = (c) => spawnSync(c, ['version'], { shell: process.platform === 'win32', stdio: 'ignore' }).status === 0;
+const { bdSpawn } = require('../real-bd.js');
+const have = (c) => (c === 'bd' ? bdSpawn(['version'], { stdio: 'ignore' }) : spawnSync(c, ['version'], { stdio: 'ignore' })).status === 0;
 
 test('end to end with real bd: a per-worktree server is stopped and bd list there then reads the main store (bw-nakg AC3)', { skip: !(have('bd') && have('dolt')), timeout: 240000 }, () => {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-nakg-e2e-'));
@@ -95,7 +96,7 @@ test('end to end with real bd: a per-worktree server is stopped and bd list ther
   const nogit = process.env[pathKey].split(path.delimiter).filter((d) => !fs.existsSync(path.join(d, exe))).join(path.delimiter);
   const env = { ...process.env, BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false', BD_NO_METRICS: '1', HOME: home, USERPROFILE: home };
   delete env.BEADS_DIR;
-  const bd = (args, cwd, e = {}) => spawnSync('bd', args, { cwd, shell: process.platform === 'win32', encoding: 'utf8', env: { ...env, ...e } });
+  const bd = (args, cwd, e = {}) => bdSpawn(args, { cwd, env: { ...env, ...e } });
   const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env }).trim();
   const own = (wt) => listDoltProcesses().filter((p) => fwd(configOf(p.commandLine) ?? '').toLowerCase().startsWith(fwd(wt).toLowerCase()));
   try {

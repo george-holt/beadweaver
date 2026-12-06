@@ -321,6 +321,27 @@ window. `fake-claude.js` gained one knob for this, `BW_FAKE_ASK` (its own test: 
 so the needs-input path can run through the same `claude`-on-`PATH` trick as the other three paths while leaving
 `Launcher.resume` (refused once a `sessionCommand` override is set) exercisable.
 
+### How a test calls the real `bd` (bw-ecuc)
+
+A test that needs the real `bd` calls it through `runBd`, `bdSpawn` or `bdAvailable` from
+[src/test/fakes/realBd.ts](../src/test/fakes/realBd.ts) (script tests: `require('../real-bd.js')`, the plain
+CommonJS module it wraps; kit tests: the kit's own `runBd` in `kit/hooks/lib/bd-common.js`). **Never** write
+`spawnSync('bd', ..., { shell: process.platform === 'win32' })` or the like: `src/test/suite/realBdLint.test.ts`
+scans the test files and fails on it.
+
+- On Windows `bd` on PATH is `bd.cmd`, an npm launcher that can only be spawned through a shell (cmd.exe), and
+  cmd.exe re-splits a multi-word or multi-line argument. The helper starts `bd.exe` itself, with plain argv and no
+  shell, so any argument arrives as given.
+- It is found, not hard-coded: `BW_BD_EXE` if set, else the first PATH folder holding `bd.cmd` with
+  `node_modules/@beads/bd/bin/bd.exe` beside it, looked up once per process.
+- Where no `bd.exe` is found it falls back to the launcher through a shell, and tests still run. Elsewhere it is
+  plain `bd`.
+- `dolt` and `git` are real executables on Windows too: start them without `shell`.
+- This is a correctness and consistency rule, not a speed one. Measured in the integration tier (2026-12-05, 786
+  calls), the launcher adds a median 74 ms to a call that takes about 500 ms in `bd.exe` itself.
+- Tests that build a `BdBackend` reach bd through the product's own runner (`execBd`), the path customers use, and
+  keep doing so: this helper is only for the calls a test makes itself.
+
 ### `npm run test:kit` runs at bounded concurrency; median ~11 min on Windows (bw-zary, supersedes bw-wexg)
 
 `kit/test/run-all.js` ran every `kit/test/test-*.js` file as its own process, one at a time, kept

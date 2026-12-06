@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { DispatchStore } from '../../dispatch/store';
+import { bdAvailable } from '../fakes/realBd';
 import { configureTrace, TraceEvent } from '../../metrics/trace';
 import { PaintChannel } from '../../metrics/paintTrace';
 import { renderIssuesList } from '../../views/issuesListHtml';
@@ -13,14 +14,7 @@ import { initPreparedStore } from '../preparedStore';
 // Real bd: integration tier only (the unit tier selects *.fake.test.js from this folder; see suite/index.ts).
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
 
-function bdInstalled(): boolean {
-  try {
-    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const bdInstalled = bdAvailable;
 
 /**
  * bw-dkuz AC1: a real refresh over a real bd workspace, traced to a file, leaves a loadable trace with the
@@ -36,7 +30,7 @@ suite('Trace: a real refresh over real bd (bw-dkuz)', function () {
       this.skip();
     }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-trace-real-'));
-    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    const opts = { cwd: dir, stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     try {
       execFileSync('git', ['init', '-q', '.'], opts);
       initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);

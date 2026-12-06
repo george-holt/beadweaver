@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { execFileSync, spawnSync } from 'child_process';
+import { bdAvailable, bdSpawn } from '../fakes/realBd';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -49,37 +50,11 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 }
 
-function bdInstalled(): boolean {
-  try {
-    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const bdInstalled = bdAvailable;
 
-/**
- * On Windows, `shell: true` re-tokenizes a multi-word/multi-line argument through cmd.exe, splitting
- * `--acceptance "line one\nline two"` into several bare arguments bd then rejects as unknown issue ids
- * (the same problem scripts/dispatch/handoff.js's own `bdCommand` works around). This runs bd's underlying
- * `bd.js` with node directly when it can find one next to a `bd.cmd` on PATH, with no shell in between.
- */
-function bdCommand(): { cmd: string; pre: string[] } {
-  if (process.platform !== 'win32') {
-    return { cmd: 'bd', pre: [] };
-  }
-  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
-    const js = path.join(dir, 'node_modules', '@beads', 'bd', 'bin', 'bd.js');
-    if (dir && fs.existsSync(path.join(dir, 'bd.cmd')) && fs.existsSync(js)) {
-      return { cmd: process.execPath, pre: [js] };
-    }
-  }
-  return { cmd: 'bd', pre: [] };
-}
-
+/** Multi-word and multi-line arguments (`--acceptance "line one\nline two"`) need no shell: bd.exe is spawned directly. */
 function bd(cwd: string, args: string[]): string {
-  const { cmd, pre } = bdCommand();
-  const r = spawnSync(cmd, [...pre, ...args], { cwd, encoding: 'utf8', shell: false, env: { ...process.env, ...BD_ENV } });
+  const r = bdSpawn(args, { cwd, env: { ...process.env, ...BD_ENV } });
   if (r.status !== 0) {
     throw new Error(`bd ${args.join(' ')} failed in ${cwd}: ${r.stderr || String(r.error)}`);
   }

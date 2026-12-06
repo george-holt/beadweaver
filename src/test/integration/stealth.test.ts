@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
+import { bdAvailable } from '../fakes/realBd';
 import { checkStore, profileFor, withEnv, workspaceEnv } from '../../backend/storageProfile';
 import { pinWorktreeStore } from '../../dispatch/beadWorkspaces';
 import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTracked, commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, isolatedHomeEnv } from '../../backend/stealth';
@@ -12,9 +13,7 @@ import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTracked, commonExc
  * bw-dfsv.1 AC5. Real git and bd in a temp repo, with a temp HOME and a temp GIT_CONFIG_GLOBAL: never the real home,
  * the real global git config or bw-demo (docs/testing.md).
  */
-function bdInstalled(): boolean {
-  return spawnSync('bd', ['--version'], { shell: process.platform === 'win32' }).status === 0;
-}
+const bdInstalled = bdAvailable;
 
 suite('stealth init (bw-dfsv.1)', function () {
   this.timeout(180000);

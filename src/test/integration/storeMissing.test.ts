@@ -6,6 +6,7 @@ import * as path from 'path';
 import { execBd } from '../../backend/bdBackend';
 import { checkStore, detectStorageProfile } from '../../backend/storageProfile';
 import { BackendError } from '../../backend/types';
+import { bdAvailable, runBd } from '../fakes/realBd';
 
 /**
  * The 2026-10-19 incident against a REAL bd in a throwaway embedded workspace (bw-tcdq): the database directory
@@ -15,19 +16,12 @@ import { BackendError } from '../../backend/types';
  */
 const ENV = { ...process.env, BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
 
-function bdInstalled(): boolean {
-  try {
-    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const bdInstalled = bdAvailable;
 
 suite('a missing Dolt database, real bd (bw-tcdq)', function () {
   this.timeout(120000);
   let dir = '';
-  const bd = (...args: string[]) => execFileSync('bd', args, { cwd: dir, shell: process.platform === 'win32', encoding: 'utf8', env: ENV });
+  const bd = (...args: string[]) => runBd(args, { cwd: dir, env: ENV });
   const isMissing = (pattern: RegExp) => (e: unknown) => e instanceof BackendError && e.kind === 'database-not-found' && pattern.test(e.message) && /bd bootstrap --yes/.test(e.message);
 
   suiteSetup(function () {

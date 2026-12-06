@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { TextField } from '../../backend/types';
+import { bdAvailable } from '../fakes/realBd';
 import { initPreparedStore } from '../preparedStore';
 
 /**
@@ -14,14 +15,7 @@ import { initPreparedStore } from '../preparedStore';
  */
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
 
-function bdInstalled(): boolean {
-  try {
-    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const bdInstalled = bdAvailable;
 
 const FIELDS: TextField[] = ['title', 'description', 'acceptanceCriteria', 'design', 'notes'];
 
@@ -46,7 +40,7 @@ suite('text-write contract (real bd, bw-yzwf.1)', function () {
       this.skip();
     }
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-textwrite-'));
-    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    const opts = { cwd: dir, stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
     initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);

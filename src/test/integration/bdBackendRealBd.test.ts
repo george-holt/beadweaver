@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { execFileSync } from 'child_process';
+import { bdAvailable, runBd } from '../fakes/realBd';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -46,21 +47,14 @@ class NoopWorkspaces implements BeadWorkspaces {
  */
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
 
-function bdInstalled(): boolean {
-  try {
-    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const bdInstalled = bdAvailable;
 
 suite('BdBackend against real bd (bw-rdcs.14)', function () {
   this.timeout(120000);
   let dir = '';
   let backend: BdBackend;
   let id = '';
-  let opts: { cwd: string; shell: boolean; stdio: 'ignore'; env: NodeJS.ProcessEnv };
+  let opts: { cwd: string; stdio: 'ignore'; env: NodeJS.ProcessEnv };
 
   suiteSetup(async function () {
     if (!bdInstalled()) {
@@ -68,7 +62,7 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
       this.skip();
     }
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-realbd-'));
-    opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    opts = { cwd: dir, stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
     initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);
@@ -125,15 +119,14 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
   });
 
   test('an over-cap sling leaves the bead dispatch-queued with a wait reason and the sling record, against real bd (bw-hjrn.3)', async () => {
-    // A single word: `shell: true` on Windows does not re-quote a multi-word execFileSync argument for cmd.exe,
-    // so "It works." would arrive at bd as two arguments and be rejected as an unknown second issue id.
+    // A single word is enough here: bd is started without a shell (src/test/fakes/realBd.ts), so a multi-word argument would also be fine.
     const running = await backend.create({ title: 'running', priority: 2, issueType: 'task' });
-    execFileSync('bd', ['update', running.id, '--acceptance', 'ok'], opts);
+    runBd(['update', running.id, '--acceptance', 'ok'], opts);
     await backend.addLabel(running.id, 'dispatch-running');
     await backend.setStatus(running.id, 'in_progress');
 
     const target = await backend.create({ title: 'queued target', priority: 2, issueType: 'task' });
-    execFileSync('bd', ['update', target.id, '--acceptance', 'ok'], opts);
+    runBd(['update', target.id, '--acceptance', 'ok'], opts);
 
     const launcher = new Launcher(backend, new NoopTerminals(), () => 1, () => [], () => undefined, new NoopWorkspaces());
     const before = Date.now();

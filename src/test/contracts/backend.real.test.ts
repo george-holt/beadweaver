@@ -4,20 +4,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
+import { bdAvailable, runBd } from '../fakes/realBd';
 import { backendContract } from './backend.contract';
 import { initPreparedStore } from '../preparedStore';
 
 // Real bd: integration tier only (the unit tier selects *.fake.test.js from this folder; see suite/index.ts).
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
 
-function bdInstalled(): boolean {
-  try {
-    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const bdInstalled = bdAvailable;
 
 backendContract('real bd adapter', (ctx) => {
   if (!bdInstalled()) {
@@ -25,7 +19,7 @@ backendContract('real bd adapter', (ctx) => {
     ctx.skip();
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backend-contract-'));
-  const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+  const opts = { cwd: dir, stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
   execFileSync('git', ['init', '-q', '.'], opts);
   initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
   const backend = new BdBackend(dir, execBd, async () => ENV);
@@ -53,7 +47,7 @@ suite('Backend contract: create with kit idFormat "bw" (real bd, bw-yzwf.8)', fu
 
   function freshWorkspace(idFormat?: string): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backend-contract-idformat-'));
-    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    const opts = { cwd: dir, stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
     initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     if (idFormat !== undefined) {
@@ -117,7 +111,7 @@ suite('Backend contract: ready() past bd ready\'s default 100-row cap (real bd, 
 
   function freshWorkspace(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backend-contract-ready-cap-'));
-    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    const opts = { cwd: dir, stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
     initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     const batchFile = path.join(dir, 'ready-cap-batch.txt');
@@ -126,7 +120,7 @@ suite('Backend contract: ready() past bd ready\'s default 100-row cap (real bd, 
       lines.push(`create task 2 ready-cap-probe-${i}`);
     }
     fs.writeFileSync(batchFile, `${lines.join('\n')}\n`);
-    execFileSync('bd', ['batch', '-f', batchFile], opts);
+    runBd(['batch', '-f', batchFile], opts);
     return dir;
   }
 

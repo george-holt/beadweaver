@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
+import { bdSpawn } from '../fakes/realBd';
 
 /**
  * bw-nakg: a bead worktree carries its own tracked `.beads/metadata.json` + `config.yaml`. When `bd` there cannot ask
@@ -14,12 +15,11 @@ import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
  * Real bd, scratch repo, sealed HOME; the main store's server is stopped in teardown. Skipped when bd or dolt is absent.
  */
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false', BD_NO_METRICS: '1' };
-const SHELL = process.platform === 'win32';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 function available(cmd: string): boolean {
-  return spawnSync(cmd, ['version'], { shell: SHELL, stdio: 'ignore' }).status === 0;
+  return (cmd === 'bd' ? bdSpawn(['version'], { stdio: 'ignore' }) : spawnSync(cmd, ['version'], { stdio: 'ignore' })).status === 0;
 }
 
 /** PATH with every directory that holds git removed, so bd's `git rev-parse` cannot run. */
@@ -40,7 +40,7 @@ suite('bead worktrees are pinned to the main store (bw-nakg)', function () {
   let home = '';
 
   const bd = (args: string[], cwd: string, extra: Record<string, string> = {}) =>
-    spawnSync('bd', args, { cwd, shell: SHELL, encoding: 'utf8', env: { ...process.env, ...ENV, HOME: home, USERPROFILE: home, ...extra } });
+    bdSpawn(args, { cwd, env: { ...process.env, ...ENV, HOME: home, USERPROFILE: home, ...extra } });
 
   suiteSetup(function () {
     if (!available('bd') || !available('dolt')) {

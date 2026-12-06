@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { execFileSync } from 'child_process';
+import { bdAvailable } from '../fakes/realBd';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -182,14 +183,7 @@ suite('bead events (bw-vayz.1)', () => {
 
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
 
-function bdInstalled(): boolean {
-  try {
-    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const bdInstalled = bdAvailable;
 
 suite('bead events against real bd (bw-vayz.1)', function () {
   this.timeout(120000);
@@ -202,7 +196,7 @@ suite('bead events against real bd (bw-vayz.1)', function () {
       this.skip();
     }
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-events-'));
-    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    const opts = { cwd: dir, stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
     initPreparedStore(['--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);
