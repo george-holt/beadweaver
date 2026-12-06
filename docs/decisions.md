@@ -717,6 +717,15 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 
 ## Outside constraint
 
+## Sessions choose their own tests; the Merge gate's Build and tests is where required tests run (2026-12-05, bw-jxjg.1)
+
+**Rule.** The session instructions (`bw-dispatch.md`, `bead.md`, docs/testing.md "Test scope in a session") tell the agent to choose which tests to run before handing off; no category is required, and the old ban on unfiltered kit and integration runs is advice that states the cost. This replaces bw-cpfr's fixed scope (unit and script in full, heavy tiers only narrowed).
+**Why.** The user's decision. Required tests are enforced at the Merge gate (Build and tests, Re-check) and by Scheduled checks, whatever the session ran, so a fixed session scope duplicated enforcement and stopped the agent from running what its change needed. The cost the advice states: the project has one test slot, and a full integration run holds it for about 8 minutes (kit about 11).
+**Rejected.** Keeping bw-cpfr's fixed scope: it told every session the same thing whatever it changed. Dropping the cost advice: an agent would run full tiers by habit and queue every other session behind the one slot. No code-level mechanism makes this self-evident: it is wording an agent reads, so a record is the only place the reason survives.
+**Kind.** outside constraint
+**Applies to.** `.claude/commands/bw-dispatch.md` (Test scope), `kit/commands/bead.md` (Test scope in a session), docs/testing.md "Test scope in a session"; checked by `kit/test/test-session-test-scope.js`.
+**Revisit if.** Sessions routinely hand off beads the Merge gate then fails on tests the session could have run, or full-tier runs by sessions keep the test slot busy.
+
 ## Latency budgets are fixed targets from day one, not set from a baseline (2026-11-03, bw-pjwd)
 
 **Rule.** The action-latency budgets breach immediately: perceived/actual p95 <=100 ms to open a local form, <=1 s for an action that writes to bd, responsive <=300 ms after shown.

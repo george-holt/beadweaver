@@ -41,12 +41,15 @@ Do not reimplement it by hand.
 
 ## Test scope in a session
 
-Run the unit tier (`npm test`) and the script tier (`npm run test:scripts`) in full. Run the heavy
-tiers -- kit, integration and e2e -- only **narrowed to what you changed**: `BW_TEST_GREP='<name>'
-npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`), the one
-`npm run demo:*` script that drives your change. Do not run `npm run test:kit`,
-`npm run test:integration` or the whole demo set unfiltered; the interval and post-merge runs
-cover the full tiers. (docs/testing.md "Test scope in a session"; bw-cpfr.)
+Before you hand off, **you choose which tests to run** for what you changed; no category is
+required. What each costs: unit (`npm test`) runs in seconds; kit (`npm run test:kit`) takes about
+11 minutes; a full `npm run test:integration` takes about 8 minutes and holds the project's one
+test slot for that long, so every other session's and the merge gate's tests wait behind it.
+Narrowing is cheaper: `BW_TEST_GREP='<name>' npm run test:integration`, a single kit file
+(`node kit/test/test-<name>.js`), `node --test <file>`, the one `npm run demo:*` script that drives
+your change. Whatever the session ran, the Merge gate runs Build and tests on the bead before it
+lands, and Scheduled checks cover the full tiers. A criterion that names a test run is the
+exception: run it as written. (docs/testing.md "Test scope in a session"; bw-jxjg.1.)
 
 ## Editing files
 

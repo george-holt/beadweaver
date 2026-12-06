@@ -73,18 +73,19 @@ The download itself runs under a hard deadline (15 minutes, `BW_VSCODE_DOWNLOAD_
 per chunk, and a connection that stays open but sends nothing never trips it (two runs sat 36 minutes that way). Source and
 test: [scripts/vscode-test-cache.js](../scripts/vscode-test-cache.js), `node --test scripts/vscode-test-cache.test.js`.
 
-### Test scope in a session (bw-cpfr)
+### Test scope in a session (bw-jxjg.1, replacing bw-cpfr's fixed scope)
 
-A session (a dispatched `/bw-dispatch` or a manual `/bead`) runs the **unit** tier (`npm test`) and the **script**
-tier (`npm run test:scripts`) in full, and the **kit, integration and e2e** tiers only **narrowed to the files it changed**:
-`BW_TEST_GREP='<name>' npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`), the one
-`npm run demo:*` script that drives the change. Full kit, integration and e2e runs belong to the
-[interval and post-merge runs](#test-tiers), not the session. Why: a full heavy-tier run costs a session
-minutes to tens of minutes (kit ~11 min) and tokens for little catch rate; the decision memo's baseline is in
-`docs/drafts/test-placement/decision.md` (bead 5). The text lives in `.claude/commands/bw-dispatch.md` and
-`kit/commands/bead.md` (copied to `.claude/commands/bead.md`). Measure with `runs.jsonl`: `scope` is `"full"` for
-an unfiltered run and `"narrowed"` otherwise, so full heavy-tier lines with a session `scope` should fall
-by >=70% against the baseline over the week after this lands (not checkable at hand-off).
+Before the handoff, a session (a dispatched `/bw-dispatch` or a manual `/bead`) has the agent **choose which tests to run**
+for what it changed; no category is required. What each costs: unit (`npm test`) runs in seconds; kit (`npm run test:kit`) takes
+about 11 minutes; a full `npm run test:integration` takes about 8 minutes and holds the project's one test slot for that
+long, so every other session's and the merge gate's tests wait behind it. Narrowing is cheaper:
+`BW_TEST_GREP='<name>' npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`),
+`node --test <file>`, the one `npm run demo:*` script that drives the change. Whatever the session ran, the Merge gate
+runs Build and tests on the bead before it lands, and Scheduled checks (the
+[interval and post-merge runs](#test-tiers)) cover the full tiers. Why: required tests belong where they are enforced, at
+the Merge gate; the session knows best what its change can break. The text lives in `.claude/commands/bw-dispatch.md`
+and `kit/commands/bead.md` (copied to `.claude/commands/bead.md`). Test: `node kit/test/test-session-test-scope.js`.
+`runs.jsonl`'s `scope` (`"full"` or `"narrowed"`) still records what a session ran.
 
 **Naming the tests a change reaches (bw-qhkb.4).** `node scripts/select-tests.js [--json] [files...]` (default:
 the branch's diff against `main`) lists the integration (`src/test/integration`, `src/test/contracts`), kit

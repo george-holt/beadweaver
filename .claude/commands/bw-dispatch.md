@@ -55,12 +55,15 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   (compile, then the extension-host suite in a downloaded VS Code), `npm run demo:capture` and
   `npm run demo:verify-graph` (extest drives a real VS Code instance). A dispatched session
   ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
-- **Test scope: unit and script in full, heavy tiers narrowed (bw-cpfr).** Run `npm test` and
-  `npm run test:scripts` in full. Run kit, integration and e2e only narrowed to what you changed:
-  `BW_TEST_GREP='<name>' npm run test:integration`, a single kit test file (`node test-<name>.js` from the kit's test directory),
-  the one `npm run demo:*` script for your change. Never run `npm run test:kit` or an unfiltered
-  `npm run test:integration` in a session; the full tiers run on the interval and post-merge runs
-  (docs/testing.md "Test scope in a session"). A criterion that names a full heavy-tier run is the
+- **Test scope: you choose which tests to run (bw-jxjg.1).** Before you hand off, choose which tests
+  to run for what you changed; no category is required. What each costs: unit (`npm test`) runs in
+  seconds; kit (`npm run test:kit`) takes about 11 minutes; a full `npm run test:integration` takes
+  about 8 minutes and holds the project's one test slot for that long, so every other session's and
+  the merge gate's tests wait behind it. Narrowing is cheaper: `BW_TEST_GREP='<name>' npm run
+  test:integration`, a single kit test file (`node test-<name>.js` from the kit's test directory),
+  `node --test <file>`, the one `npm run demo:*` script for your change. Whatever the session ran,
+  the Merge gate runs Build and tests on the bead before it lands, and Scheduled checks cover the
+  full tiers (docs/testing.md "Test scope in a session"). A criterion that names a test run is the
   exception: run it as written.
 - **A failure that also fails on main is not yours to block on.** If a suite-wide criterion
   (`npm test` exit 0, "no new failures") fails only on tests that are already red on `main`,
