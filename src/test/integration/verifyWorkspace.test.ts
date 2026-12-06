@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { execFileSync, spawnSync } from 'child_process';
+import { execFileSync, spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -480,6 +480,81 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
       await ws.dispose!();
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('AC1 (bw-vrxh): a verify cut off after its first command passed does not rerun it on restart, and the interrupted run\'s child process is gone', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-resume-'));
+    const sleeper = path.join(tmpRoot, 'sleeper.js');
+    const pidFile = path.join(tmpRoot, 'child.pid');
+    fs.writeFileSync(sleeper, `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 600000);`);
+    const alive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    // The "host": a separate node process that starts a verify (first command passes, second hangs) and is then killed.
+    const hostScript = path.join(tmpRoot, 'host.js');
+    fs.writeFileSync(
+      hostScript,
+      `const { gitVerifyWorkspace } = require(${JSON.stringify(path.resolve(__dirname, '../../dispatch/verifyWorkspace'))});
+(async () => {
+  const ws = gitVerifyWorkspace(${JSON.stringify(dir)}, { tmpDir: ${JSON.stringify(tmpRoot)}, beadId: 'bw-x' });
+  await ws.prepare();
+  await ws.run('node -e "0"');
+  ws.run(${JSON.stringify(`node "${sleeper}"`)});
+})();`,
+    );
+    try {
+      const host = spawn(process.execPath, [hostScript], { stdio: 'ignore', windowsHide: true });
+      for (let i = 0; i < 300 && !fs.existsSync(pidFile); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(fs.existsSync(pidFile), 'the interrupted run\'s child never started');
+      const orphan = Number(fs.readFileSync(pidFile, 'utf8'));
+      assert.ok(alive(orphan));
+      // The owner marker names the command's own process (not only its shell) once the host has sampled the tree.
+      const namesOrphan = (): boolean =>
+        fs
+          .readdirSync(tmpRoot)
+          .filter((n) => n.endsWith('.owner'))
+          .some((n) => (JSON.parse(fs.readFileSync(path.join(tmpRoot, n), 'utf8')) as { children?: number[] }).children?.includes(orphan));
+      for (let i = 0; i < 150 && !namesOrphan(); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(namesOrphan(), 'the owner marker never named the running command');
+      host.kill('SIGKILL'); // the window reload: the host dies, its child is not killed with it on Windows
+      await new Promise((r) => host.once('exit', r));
+      // Restart: a new workspace (the restarted host) sweeps the dead owner's checkout, then runs the commands again.
+      const second = gitVerifyWorkspace(dir, { tmpDir: tmpRoot, beadId: 'bw-x' });
+      const markers = fs.readdirSync(tmpRoot).filter((n) => n.endsWith('.owner')).map((n) => fs.readFileSync(path.join(tmpRoot, n), 'utf8'));
+      await second.prepare!();
+      for (let i = 0; i < 50 && alive(orphan); i++) {
+        await new Promise((r) => setTimeout(r, 100)); // the kill is issued and finished; Windows reaps the process a moment later
+      }
+      assert.ok(!alive(orphan),`the interrupted run's child ${orphan} is still running; markers: ${markers.join(' | ')}; shell alive: ${alive(JSON.parse(markers[0]).children[0])}`);
+      const again = await second.run('node -e "0"');
+      assert.strictEqual(again.exitCode, 0);
+      assert.strictEqual((again as { reused?: boolean }).reused, true, 'the passed command was run again');
+      const other = await second.run('node -e "console.log(1)"');
+      assert.ok(!('reused' in other), 'a command that never passed was reported as reused');
+      await second.dispose!();
+    } finally {
+      if (fs.existsSync(pidFile)) {
+        try {
+          process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); // never leave the stand-in running if an assertion failed
+        } catch {
+          // already gone
+        }
+      }
+      try {
+        fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch {
+        // best effort: a still-held folder must not hide the assertion that failed
+      }
     }
   });
 

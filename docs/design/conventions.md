@@ -1442,6 +1442,17 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   Verifying (beaker). `verifyBead`'s own swap then removes it along with every other stray
   `dispatch-*` label when it adds the outcome label — the same generic step as always, needing no
   special case for the new label.
+- **A window reload does not throw away finished steps (bw-vrxh).** `gitVerifyWorkspace.run` records each command
+  that exits 0 in `<git-common-dir>/beadweaver/verify-passes/<id>.json`, keyed by the merged tree
+  (`mergedTree`). A restarted verify that reaches the same merged tree does not run that command again: it
+  returns exit 0 with `reused`, and the check's detail says "reused". `dispose` deletes the file, so only a verify
+  that was cut off leaves passes to reuse. The owner marker (`<checkout>.owner`) also lists the command
+  processes running; the next host's stale-checkout sweep kills those process trees (`taskkill /t`) before it
+  removes the checkout. On Windows the marker names the command's own processes, not only its shell: `cmd.exe`
+  dies with the host and a tree kill by its pid then reaches nothing, and spawning `detached` there (which would
+  keep the shell) loses the command's piped output, so the host samples the process tree (PowerShell CIM, 1 s
+  after a start and every 10 s) while a command runs. A process started and ended between samples is not
+  recorded. Test: `verifyWorkspace.test.ts` kills a real host process mid-verify.
 
 ### Resume and connect (bw-rdcs.8)
 

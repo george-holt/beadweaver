@@ -10,6 +10,7 @@
 
 import { execFile, spawn } from 'child_process';
 import { createHash } from 'crypto';
+import * as fsSync from 'fs';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -172,6 +173,29 @@ async function ownedByLiveVerify(dir: string): Promise<boolean> {
 }
 
 /**
+ * Kills the command processes a dead owner left running in `dir` (bw-vrxh): the owner marker lists every child verify
+ * started and has not seen end. On Windows `runCommand` does not detach, so a reload or crash leaves them running beside
+ * the restarted verify's own. Only reached for a checkout `ownedByLiveVerify` has said no live verify owns.
+ */
+async function killOrphanedChildren(dir: string): Promise<void> {
+  let owner: { children?: unknown };
+  try {
+    owner = JSON.parse(await fs.readFile(ownerFileOf(dir), 'utf8')) as { children?: unknown };
+  } catch {
+    return;
+  }
+  if (!Array.isArray(owner.children) || owner.children.length === 0) {
+    return;
+  }
+  for (const pid of owner.children) {
+    if (typeof pid === 'number' && Number.isInteger(pid) && pid > 0 && pid !== process.pid && pidAlive(pid)) {
+      await killTreeAndWait(pid);
+    }
+  }
+  await fs.writeFile(ownerFileOf(dir), JSON.stringify({ ...owner, children: [] })).catch(() => undefined);
+}
+
+/**
  * Removes the links a checkout keeps into the main checkout (`node_modules`, `.vscode-test`), the links only: `git
  * worktree remove --force` and a recursive remove can follow a junction and empty its target, which is what left the
  * main checkout's `node_modules` empty (bw-dzgy; the kit's own retire path guards the same case, bw-ncrj).
@@ -219,7 +243,10 @@ async function removeStaleCheckouts(
           return;
         }
         const hasOwner = await fs.stat(ownerFileOf(dir)).then(() => true, () => false);
-        if (hasOwner || Date.now() - st.mtimeMs >= UNOWNED_CHECKOUT_MS) {
+        if (hasOwner) {
+          await killOrphanedChildren(dir);
+        }
+        if (hasOwner ||Date.now() - st.mtimeMs >= UNOWNED_CHECKOUT_MS) {
           // bw-vszm: Windows can still hold the folder (EBUSY): retry briefly, then give up on this one and carry on.
           for (let attempt = 1; ; attempt++) {
             try {
@@ -312,8 +339,48 @@ export function vscodeTestCacheDir(): string {
   return path.join(beadweaverHome(), 'vscode-test-cache');
 }
 
+/** Like `killTree`, resolving once the kill has been issued and finished (bw-vrxh: a restarted verify must not start beside the old one's children). */
+function killTreeAndWait(pid: number): Promise<void> {
+  if (process.platform === 'win32') {
+    return new Promise((resolve) => execFile('taskkill', ['/pid', String(pid), '/t', '/f'], { windowsHide: true }, () => resolve()));
+  }
+  killTree(pid);
+  return Promise.resolve();
+}
+
+/** Every process's parent, by pid (Windows: PowerShell's CIM; the extension host has no cheaper way to walk a tree whose root may be gone). */
+function processTable(): Promise<Map<number, number>> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell',
+      ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'],
+      { windowsHide: true, maxBuffer: MAX_BUFFER },
+      (err, stdout) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        const table = new Map<number, number>();
+        for (const line of stdout.split(/\r?\n/)) {
+          const m = /^(\d+) (\d+)$/.exec(line.trim());
+          if (m) {
+            table.set(Number(m[1]), Number(m[2]));
+          }
+        }
+        resolve(table);
+      },
+    );
+  });
+}
+
+/** Tells a caller which child process a command started and when it ended (bw-vrxh: the owner marker lists them). */
+export interface ChildTracker {
+  start(pid: number): void;
+  end(pid: number): void;
+}
+
 /** Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. */
-export function runCommand(command: string, cwd: string, timeoutMs: number, extraEnv: Record<string, string> = {}): Promise<{ exitCode: number; output: string }> {
+export function runCommand(command: string, cwd: string, timeoutMs: number, extraEnv: Record<string, string> = {}, track?: ChildTracker): Promise<{ exitCode: number; output: string }> {
   return new Promise((resolve, reject) => {
     // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
     // otherwise every verify/batch-check command gets the same persistent cache, so concurrent
@@ -329,7 +396,14 @@ export function runCommand(command: string, cwd: string, timeoutMs: number, extr
       // bw-eawb: the caller's tag (runLogEnv) wins over whatever the host itself inherited.
       ...extraEnv,
     };
+    // Not detached on Windows: a detached child there loses its piped output. So a host that dies takes `cmd.exe` with
+    // it and the command's own process lives on, out of reach of a tree kill by the shell's pid; `ChildTracker` records
+    // the descendants too (bw-vrxh).
     const child = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32', env });
+    const childPid = child.pid;
+    if (track && childPid !== undefined) {
+      track.start(childPid);
+    }
     let output = '';
     let timedOut = false;
     const collect = (d: Buffer) => {
@@ -345,10 +419,16 @@ export function runCommand(command: string, cwd: string, timeoutMs: number, extr
     }, timeoutMs);
     child.on('error', (e) => {
       clearTimeout(timer);
+      if (track && childPid !== undefined) {
+        track.end(childPid);
+      }
       reject(e);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      if (track && childPid !== undefined) {
+        track.end(childPid);
+      }
       resolve(
         timedOut
           ? { exitCode: -1, output: `${output}
@@ -730,13 +810,97 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     }
   }
 
+  /** The command processes running now (bw-vrxh): in the owner marker, so a restarted host can kill what this one left behind. */
+  const children = new Set<number>();
+  // Synchronous (a few bytes): the marker must name a child before the command can outlive the host, and a late async write
+  // from one command's end must not overwrite the next one's start.
+  /** What the shells started, sampled while they run (Windows only, see `processTable`): the owner marker names them too. */
+  const descendants = new Set<number>();
+  const samplers = new Map<number, NodeJS.Timeout>();
+  function writeOwner(): void {
+    try {
+      if (checkout !== undefined) {
+        fsSync.writeFileSync(ownerFileOf(checkout), JSON.stringify({ pid: process.pid, at: new Date().toISOString(), children: [...children, ...descendants] }));
+      }
+    } catch {
+      // the marker is a safeguard, never a reason to fail a check
+    }
+  }
+  async function sample(): Promise<void> {
+    if (children.size === 0) {
+      return;
+    }
+    try {
+      const table = await processTable();
+      const before = descendants.size;
+      const stack = [...children];
+      while (stack.length > 0) {
+        const parent = stack.pop()!;
+        for (const [pid, ppid] of table) {
+          if (ppid === parent && !children.has(pid) && !descendants.has(pid)) {
+            descendants.add(pid);
+            stack.push(pid);
+          }
+        }
+      }
+      if (descendants.size !== before) {
+        writeOwner();
+      }
+    } catch {
+      // a sample that fails only leaves a descendant unrecorded
+    }
+  }
+  const tracker: ChildTracker = {
+    start: (pid) => {
+      children.add(pid);
+      writeOwner();
+      if (process.platform === 'win32') {
+        // Soon after the start (the shell has started its command) and then every few seconds (a tier starts more as it goes).
+        setTimeout(() => void sample(), 1000).unref();
+        const every = setInterval(() => void sample(), 10000);
+        every.unref();
+        samplers.set(pid, every);
+      }
+    },
+    end: (pid) => {
+      children.delete(pid);
+      const every = samplers.get(pid);
+      if (every) {
+        clearInterval(every);
+        samplers.delete(pid);
+      }
+      if (children.size === 0) {
+        descendants.clear();
+      }
+      writeOwner();
+    },
+  };
+
+  /** Passes recorded for this bead's merged tree (bw-vrxh), so a verify cut off by a reload does not rerun them. */
+  async function ledgerFile(): Promise<string | undefined> {
+    if (!options.beadId) {
+      return undefined;
+    }
+    const common = (await git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+    return path.join(common, 'beadweaver', 'verify-passes', `${options.beadId}.json`);
+  }
+  async function readLedger(file: string): Promise<{ tree?: string; passed: Record<string, string> }> {
+    try {
+      const j = JSON.parse(await fs.readFile(file, 'utf8')) as { tree?: unknown; passed?: unknown };
+      const passed = j.passed && typeof j.passed === 'object' ? (j.passed as Record<string, string>) : {};
+      return { tree: typeof j.tree === 'string' ? j.tree : undefined, passed };
+    } catch {
+      return { passed: {} };
+    }
+  }
+
   async function make(): Promise<Prepared> {
     const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
     await removeStaleCheckouts(tmpDir, worktree, options);
     const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     liveCheckouts.add(dir);
-    await fs.writeFile(ownerFileOf(dir), JSON.stringify({ pid: process.pid, at: new Date().toISOString() })).catch(() => undefined);
+    writeOwner();
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
     // bw-mjzh.2: the base is the integration ref (what a land squashes onto), a local read once bootstrapped, so a
     // land that has not reached origin yet is on it. The bootstrap's one fetch failing falls back to local `mainRef`.
@@ -871,6 +1035,11 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       if (dir === undefined) {
         return;
       }
+      // bw-vrxh: a verify that reached dispose finished (or failed) on its own: only an interrupted one leaves passes to reuse.
+      const ledger = await ledgerFile().catch(() => undefined);
+      if (ledger !== undefined) {
+        await fs.rm(ledger, { force: true }).catch(() => undefined);
+      }
       // unlink only the junctions: removing them recursively could delete the real node_modules
       await unlinkCheckoutLinks(dir);
       try {
@@ -960,8 +1129,31 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     async run(command) {
       const start = Date.now();
       const limit = options.timeoutMs !== undefined ? timeoutMs : timeoutForCommand(command);
-      const result = await runCommand(command, await root(), limit, runEnv);
+      const cwd = await root();
+      const file = await ledgerFile().catch(() => undefined);
+      if (file !== undefined && verifiedTree !== undefined) {
+        const ledger = await readLedger(file);
+        const at = ledger.tree === verifiedTree ? ledger.passed[command] : undefined;
+        if (at !== undefined) {
+          // bw-vrxh: an interrupted verify already passed this command on this same merged tree.
+          const result = { exitCode: 0, output: `reused: \`${command}\` already passed on this merged tree (${verifiedTree}) at ${at} in an interrupted verify; not run again`, reused: true as const };
+          await logRun(command, result, Date.now() - start);
+          return result;
+        }
+      }
+      const result = await runCommand(command, cwd, limit, runEnv, tracker);
       await logRun(command, result, Date.now() - start);
+      if (result.exitCode === 0 && file !== undefined && verifiedTree !== undefined) {
+        try {
+          const ledger = await readLedger(file);
+          const passed = ledger.tree === verifiedTree ? ledger.passed : {};
+          passed[command] = new Date().toISOString();
+          await fs.mkdir(path.dirname(file), { recursive: true });
+          await fs.writeFile(file, JSON.stringify({ tree: verifiedTree, passed }));
+        } catch {
+          // the ledger only saves a rerun: never fail a check over it
+        }
+      }
       return result;
     },
 

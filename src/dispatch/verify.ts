@@ -80,7 +80,7 @@ export interface VerifyWorkspace {
    */
   selectTests?(changed: string[]): Promise<TestSelection | undefined>;
   /** Run a shell command in the worktree. */
-  run(command: string): Promise<{ exitCode: number; output: string }>;
+  run(command: string): Promise<{ exitCode: number; output: string; reused?: true }>;
   /**
    * Path of this run's full-output log (bw-fgum: every rerun command's output and exit code, kept
    * until the bead's workspace is cleaned up), once a rerun command has executed and the adapter
@@ -174,6 +174,8 @@ export interface CommandRun {
   failing?: number;
   /** How long the command took to run (bw-ajwn.3). */
   durationMs?: number;
+  /** Not run: an earlier, interrupted verify already passed it on this same merged tree (bw-vrxh). */
+  reused?: true;
 }
 
 export interface CheckResult {
@@ -737,7 +739,7 @@ function describeRun(r: CommandRun, output: string): string {
   const c = [r.passing !== undefined ? `${r.passing} passing` : '', r.failing !== undefined ? `${r.failing} failing` : '']
     .filter(Boolean)
     .join(', ');
-  const base = `\`${r.command}\` exit ${r.exitCode}${c ? ` (${c})` : ''}`;
+  const base = `\`${r.command}\` exit ${r.exitCode}${c ? ` (${c})` : ''}${r.reused ? ' (reused: passed on this same merged tree in an interrupted run)' : ''}`;
   return r.exitCode === 0 ? base : `${base}\n${tailOf(output)}`;
 }
 
@@ -766,13 +768,16 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
       const startedAt = now();
       let exitCode: number;
       let output = '';
+      let reused = false;
       try {
-        ({ exitCode, output } = await ws.run(command));
+        const r = await ws.run(command);
+        ({ exitCode, output } = r);
+        reused = r.reused === true;
       } catch (e) {
         exitCode = -1;
         output = e instanceof Error ? e.message : String(e);
       }
-      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output) }, output });
+      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output), ...(reused ? { reused: true as const } : {}) }, output });
     }
   };
   await runAll(commands);
