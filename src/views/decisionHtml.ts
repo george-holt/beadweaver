@@ -22,6 +22,8 @@ export interface DecisionDemoItem {
   rel: string;
   uri: string;
   kind: 'image' | 'video';
+  /** The repo-relative folder `rel` is under, as shown: `.beads/bw-media/<id>` (default `docs/demos/<id>` for a demo committed before bw-vbsy.1). */
+  dir?: string;
 }
 
 export type DecisionKind = 'ready' | 'failed';
@@ -248,10 +250,11 @@ interface PathChecks {
 function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks): string {
   if (demoMedia.length > 0) {
     const claimed = new Set(rows.flatMap((r) => r.media.map(slashed)));
-    const unclaimed = demoMedia.filter((m) => !claimed.has(`docs/demos/${id}/${slashed(m.rel)}`));
+    const full = (m: DecisionDemoItem): string => `${m.dir ?? `docs/demos/${id}`}/${slashed(m.rel)}`;
+    const unclaimed = demoMedia.filter((m) => !claimed.has(full(m)));
     return section(
       'Demo',
-      unclaimed.length > 0 ? unclaimed.map((m) => mediaTag(m) + mediaPath(`docs/demos/${id}/${slashed(m.rel)}`)).join('') : empty('Every demo file is shown under the criterion it evidences.'),
+      unclaimed.length > 0 ? unclaimed.map((m) => mediaTag(m) + mediaPath(full(m))).join('') : empty('Every demo file is shown under the criterion it evidences.'),
     );
   }
   const pointers = rows.filter((r) => r.review && r.reviewNote);

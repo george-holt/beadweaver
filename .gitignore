@@ -16,6 +16,9 @@ plugin/
 coverage/
 .nyc_output/
 
+# Beads' demo media (bw-vbsy.1): one machine-local folder per bead in the main checkout, shared by every worktree; never committed
+.beads/bw-media/
+
 # Demo screenshot capture storage
 .demo-vscode/
 out/demo/

@@ -47,6 +47,16 @@ pushes nothing. Overwriting `refs/dolt/data` on the remote is the user's step, t
 | `bead` | current state and durable outcomes: handoff, evidence, verify result, merged commit, branch, worktree, cost total, the user's decisions | Another machine, the pack or a later session reads it after the fact, and it is written once per lifecycle transition |
 | `journal` | what happened, and every measurement: `<beads dir>/bw-events/<id>.jsonl`, on this machine, never committed or synced | Display, telemetry or a value rewritten at every attempt; nothing on another machine needs it |
 | `coordination` | machine-local leases: `<beads dir>/bw-coord/` | Only processes on this machine read it, and it is refreshed while it is held |
+| `media` | a bead's demo output, text and media: `.beads/bw-media/<bead-id>/` in the main checkout, on this machine, ignored by git and excluded from search (bw-vbsy.1) | Large, binary or machine-specific, and shown to the user at Merge and after it; it must not enter the repo's history |
+
+`media` is a fourth, machine-local class beside the journal, and is not a metadata home: no bead key holds a file. One
+folder serves every worktree of the checkout: a session resolves it from its worktree through git's common dir
+(`node scripts/demo/media-dir.js <id>` creates and prints it), the evidence readers (`demoMediaOf` and
+`sharedDemoMediaOf` in `src/dispatch/demoMedia.ts`: the decision screen and the close-out bundle) read it by path, and
+`handoff.js` records the folder in the bead's `demo_media` metadata when it holds a file. The folder outlives the bead's
+worktree, so the demo still shows after the merge; a demo made on another machine is not here. A bead demoed before
+bw-vbsy.1 has its demo committed under `docs/demos/<id>/`, which the readers fall back to when the shared folder is
+empty. Film takes keep their own ignored folders under `docs/demos/`.
 
 Check a key's readers before choosing: if the pack, another clone, or a view that must survive a lost local disk reads
 it, it is a `bead` key. The pack reads `git_branch`, `git_worktree_path` and the handoff keys, so they stay on the bead.

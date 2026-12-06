@@ -174,11 +174,13 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   scope in your handoff ("Deferred from `$0` mid-work: `<scope>`") so the user files it. `Drop` —
   leave the scope out and keep going.
 - **Demo evidence for a `user-facing` bead.** If the bead carries the label `user-facing`, before
-  writing the handoff leave `docs/demos/<bead-id>/` on this branch: a recording or a few
-  screenshots of the change, using the existing recorder under `scripts/demo/` (frame-to-video
-  encoding, the GIF fallback, or plain screenshots dropped in directly — whichever fits what you
-  built; it need not be a full extest-driven runner). Commit it with everything else. Point any
-  `[review]` criterion's `review` field at it by path, not only in prose
+  writing the handoff leave the bead's demo in `.beads/bw-media/<bead-id>/` of the main checkout
+  (`node scripts/demo/media-dir.js <bead-id>` creates and prints that folder from your worktree):
+  a recording or a few screenshots of the change, using the existing recorder under `scripts/demo/`
+  (frame-to-video encoding, the GIF fallback, or plain screenshots dropped in directly — whichever
+  fits what you built; it need not be a full extest-driven runner). **Do not commit it**: the folder
+  is ignored, shared by every worktree and kept after yours is removed, and `handoff.js` records its
+  path. Point any `[review]` criterion's `review` field at it by that path, not only in prose
   (`docs/design/conventions.md` "Demo evidence for a `[review]` criterion").
 
 ## Steps

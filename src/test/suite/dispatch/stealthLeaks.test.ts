@@ -112,6 +112,6 @@ suite('stealth dispatch contract', () => {
   test('stealth dispatch contract: the built plugin ships it as bw-dispatch-stealth, the shared contract untouched', () => {
     const shipped = fs.readFileSync(path.join(ROOT, 'plugin', 'commands', 'bw-dispatch-stealth.md'), 'utf8');
     assert.strictEqual(shipped, stealthDispatchContract(base));
-    assert.match(base, /docs\/demos/);
+    assert.match(base, /\.beads\/bw-media/); // the demo bullet the Stealth contract replaces (bw-vbsy.1 moved it from docs/demos)
   });
 });

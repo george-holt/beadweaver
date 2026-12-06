@@ -16,7 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { approvedReviewCriteria, META_MERGED_COMMIT, META_REVIEW_APPROVAL } from '../dispatch/conventions';
-import { demoMediaOf, isDemoMedia } from '../dispatch/demoMedia';
+import { demoMediaOf, demoRelDir, isDemoMedia, sharedDemoMediaOf } from '../dispatch/demoMedia';
 import { MainFiles } from '../dispatch/mainFiles';
 import { criteriaOf } from '../dispatch/verify';
 
@@ -69,7 +69,7 @@ export interface ChildEvidence {
   closedAt?: string;
   /** `merged_commit`, else the commit a "Merged to main in <sha>" close reason names. */
   mergedCommit?: string;
-  /** Repo-relative paths of the child's demo media (docs/demos/<id>/). */
+  /** Repo-relative paths of the child's demo media (.beads/bw-media/<id>/, or docs/demos/<id>/ for a demo committed before bw-vbsy.1). */
   demoMedia: string[];
   /** Sentences of the close reason that cite a command, an exit code or a test count. */
   verification: string[];
@@ -193,11 +193,20 @@ function deferredOf(source: BeadSource, child: RawBead): FollowUpRef[] {
  * branch the main checkout has out; an unmerged child's is in its own worktree. Without either, `repoRoot`.
  */
 function demoMediaFor(child: RawBead, merged: boolean, repoRoot: string, mainFiles: MainFiles | undefined): string[] {
-  if (merged && mainFiles) {
-    return mainFiles.files(`docs/demos/${child.id}`).filter(isDemoMedia);
+  // bw-vbsy.1: a demo is in the main checkout's shared .beads/bw-media/<id>/, merged or not; those paths come back repo-relative.
+  const shared = sharedDemoMediaOf(repoRoot, child.id);
+  if (shared.length > 0) {
+    return shared.map((f) => `${demoRelDir(child.id)}/${f}`);
   }
-  const worktree = child.metadata?.git_worktree_path;
-  return demoMediaOf(!merged && typeof worktree === 'string' && worktree.trim() !== '' ? worktree : repoRoot, child.id);
+  const legacyDir = `docs/demos/${child.id}`;
+  let legacy: string[];
+  if (merged && mainFiles) {
+    legacy = mainFiles.files(legacyDir).filter(isDemoMedia);
+  } else {
+    const worktree = child.metadata?.git_worktree_path;
+    legacy = demoMediaOf(!merged && typeof worktree === 'string' && worktree.trim() !== '' ? worktree : repoRoot, child.id);
+  }
+  return legacy.map((f) => `${legacyDir}/${f}`);
 }
 
 function childEvidence(source: BeadSource, child: RawBead, repoRoot: string, mainFiles: MainFiles | undefined): ChildEvidence {
@@ -212,7 +221,7 @@ function childEvidence(source: BeadSource, child: RawBead, repoRoot: string, mai
     ...(child.close_reason ? { closeReason: child.close_reason } : {}),
     ...(child.closed_at ? { closedAt: child.closed_at } : {}),
     ...(mergedCommit ? { mergedCommit } : {}),
-    demoMedia: demoMediaFor(child, mergedCommit !== undefined, repoRoot, mainFiles).map((f) => `docs/demos/${child.id}/${f}`),
+    demoMedia: demoMediaFor(child, mergedCommit !== undefined, repoRoot, mainFiles),
     verification: verificationOf(child.close_reason),
     acEvidence: acEvidenceOf(child.metadata?.ac_evidence),
     deferredFollowUps: deferredOf(source, child),

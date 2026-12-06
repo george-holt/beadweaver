@@ -1195,11 +1195,16 @@ same handoff this rule was written to prevent (bw-uczr.6, 2026-10-18), before an
 > ```
 
 **Demo evidence for a `[review]` criterion (bw-jmqz.4).** A bead the author labels `user-facing`
-is told by `/bw-dispatch` (`.claude/commands/bw-dispatch.md`) to leave `docs/demos/<bead-id>/` on
-its own branch — a recording or screenshots, built with the existing recorder under
-`scripts/demo/` — and to point its `review` field there, instead of only prose. `demoMediaOf`
+is told by `/bw-dispatch` (`.claude/commands/bw-dispatch.md`) to leave its demo in
+`.beads/bw-media/<bead-id>/` of the main checkout (bw-vbsy.1; `node scripts/demo/media-dir.js <id>`
+prints it from any worktree), **not committed**: the folder is ignored, shared by every worktree and
+outlives them ([data-placement](data-placement.md), the `media` class). The demo is a recording or
+screenshots, built with the existing recorder under `scripts/demo/`, and the session points its
+`review` field there instead of only prose; `handoff.js` records the folder in the bead's
+`demo_media` metadata. (Before bw-vbsy.1 the demo was committed under `docs/demos/<bead-id>/`, which
+the readers still fall back to.) `demoMediaOf`
 (`src/dispatch/demoMedia.ts`) finds that directory's mp4/png/gif files, recursively, for a viewer
-to show *(not built: the decision screen, bw-jmqz.5, is `demoMediaOf`'s first reader)*; a bead
+to show (the decision screen and the close-out bundle read it); a bead
 with no such directory, or with none of these three extensions in it, gets an empty result, not
 an error, and the viewer falls back to showing the `review` field as text — it never waits on the
 recorder. `user-facing` is a convention read only by the dispatch contract text, not an

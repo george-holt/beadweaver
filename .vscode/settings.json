@@ -10,6 +10,7 @@
     ".beads/worktrees": true
   },
   "search.exclude": {
-    ".beads/worktrees": true
+    ".beads/worktrees": true,
+    ".beads/bw-media": true
   }
 }

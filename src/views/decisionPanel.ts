@@ -16,7 +16,7 @@ import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
-import { demoMediaOf } from '../dispatch/demoMedia';
+import { demoDirOf, demoMediaOf, demoRelDir, sharedDemoMediaOf } from '../dispatch/demoMedia';
 import { planOpen } from '../dispatch/fileDiff';
 import { FilesChanged } from '../dispatch/filesChanged';
 import { gitUri, openDiffWithVscode } from './gitContent';
@@ -208,6 +208,20 @@ export class DecisionPanel {
    * each file, bw-axzc.2), an unmerged bead's from its own worktree; `[]` without either or without evidence.
    */
   private async demoMediaFor(issue: Issue): Promise<DecisionDemoItem[]> {
+    // bw-vbsy.1: the demo lives in the main checkout's shared, ignored .beads/bw-media/<id>/, merged or not, worktree gone or not.
+    const recorded = issue.metadata?.git_worktree_path;
+    const base = this.deps.repoRoot?.() ?? (typeof recorded === 'string' && recorded.trim() !== '' ? recorded : undefined);
+    if (base !== undefined) {
+      const shared = sharedDemoMediaOf(base, issue.id);
+      if (shared.length > 0) {
+        const folder = demoDirOf(base, issue.id);
+        return shared.flatMap((rel) => {
+          const kind = MEDIA_KIND[path.extname(rel).toLowerCase()];
+          return kind ? [{ rel, kind, dir: demoRelDir(issue.id), uri: this.panel.webview.asWebviewUri(vscode.Uri.file(path.join(folder, rel))).toString() }] : [];
+        });
+      }
+    }
+    // Nothing shared: a bead demoed before bw-vbsy.1 has its demo committed under docs/demos/<id>/.
     const main = isMerged(issue) ? this.deps.mainFiles?.() : undefined;
     if (main) {
       await main.ready(); // main's tree listing, one async git call (bw-qmry)

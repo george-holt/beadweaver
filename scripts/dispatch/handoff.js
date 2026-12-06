@@ -84,6 +84,27 @@ function gitIn(cwd) {
   };
 }
 
+const DEMO_MEDIA_KEY = 'demo_media';
+
+/**
+ * The repo-relative folder of bead `id`'s demo (`.beads/bw-media/<id>`, in the main checkout, shared by every worktree)
+ * when it holds a file, else undefined. A bead worktree sits at `<main>/.beads/worktrees/<id>`; any other `cwd` is taken
+ * to be the main checkout. Same layout as src/dispatch/demoMedia.ts and scripts/demo/media-dir.js.
+ */
+function demoMediaPath(id, cwd) {
+  const at = cwd.replace(/\\/g, '/').toLowerCase().indexOf('/.beads/worktrees/');
+  const main = at < 0 ? cwd : cwd.slice(0, at);
+  const rel = `.beads/bw-media/${id}`;
+  const hasFile = (dir) => {
+    try {
+      return fs.readdirSync(dir, { withFileTypes: true }).some((e) => e.isFile() || (e.isDirectory() && hasFile(path.join(dir, e.name))));
+    } catch {
+      return false;
+    }
+  };
+  return hasFile(path.join(main, ...rel.split('/'))) ? rel : undefined;
+}
+
 /**
  * `io` replaces the process's bd, git branch reader and output streams; the extension-host parity test runs main
  * in-process with fakes (handoffParity.test.ts, bw-xncg.1), since that tier may not start a process.
@@ -139,10 +160,13 @@ function main(argv, io = {}) {
   }
   // One write: the handoff keys, handoff_at and the move to dispatch-verifying (bw-xncg.1).
   const change = labelChange(bead.labels);
-  run(['update', id, ...metadataArgs(handoff), ...labelArgs(bead.labels)]);
+  // bw-vbsy.1: the demo's path is evidence too: recorded when the shared folder holds files.
+  const demo = demoMediaPath(id, io.cwd || process.cwd());
+  const demoArgs = demo ? ['--set-metadata', `${DEMO_MEDIA_KEY}=${demo}`] : [];
+  run(['update', id, ...metadataArgs(handoff), ...demoArgs, ...labelArgs(bead.labels)]);
   const after = JSON.parse(run(['show', id, '--json']))[0];
   const written = after.metadata || {};
-  const missing = [...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].filter((k) => written[k] === undefined);
+  const missing = [...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT, ...(demo ? [DEMO_MEDIA_KEY] : [])].filter((k) => written[k] === undefined);
   if (missing.length > 0) {
     stderr.write(`Wrote ${id} but read-back is missing: ${missing.join(', ')}\n`);
     return 1;
@@ -159,4 +183,4 @@ function main(argv, io = {}) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, bd, main };
+module.exports = { CONTRACT, demoMediaPath, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, bd, main };
