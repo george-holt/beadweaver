@@ -45,17 +45,6 @@ export function appendSkippedRun(entry: { bead: string; commands: readonly strin
   );
 }
 
-/**
- * One `runs.jsonl` line for a scheduled check that was stopped because a bead landed on the target (bw-jxjg.2): zero counts and
- * `stopped: true`, so the run log shows it as stopped, never as failed. `cwd` is the repo, `logFile` a test seam.
- */
-export function appendStoppedRun(entry: { source: string; commands: readonly string[]; durationMs: number }, opts: { cwd?: string; logFile?: string } = {}): void {
-  testLog.appendRun(
-    { tier: 'pass', command: entry.commands.join(' && '), passed: 0, failed: 0, skipped: 0, failingTests: [], durationMs: entry.durationMs, stopped: true, tag: { source: entry.source, beads: [] } },
-    opts,
-  );
-}
-
 /** The grep/filter and file list a run was narrowed to (`scripts/test-log.js`); absent when the run covered the whole suite. */
 export interface TestRunScope {
   grep?: string;
@@ -83,8 +72,6 @@ export interface TestRun {
   /** Absent on lines from before bw-xscq, which kept titles only. */
   failures?: TestFailure[];
   durationMs: number;
-  /** A scheduled check stopped for a landing bead (bw-jxjg.2): not a pass, not a failure. */
-  stopped?: true;
 }
 
 function toTestRun(raw: unknown, beadId: string): TestRun | undefined {
@@ -117,7 +104,6 @@ function toTestRun(raw: unknown, beadId: string): TestRun | undefined {
     durationMs: r.durationMs,
     ...(scope !== undefined ? { scope } : {}),
     ...(failures !== undefined ? { failures } : {}),
-    ...(r.stopped === true ? { stopped: true as const } : {}),
   };
 }
 

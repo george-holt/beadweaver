@@ -36,27 +36,11 @@ suite('project settings (bw-smgt.1)', () => {
       intervalCommands: [],
       intervalMinutes: 30,
       shadowTiers: [], validations: [], quietWindows: [],
-      passGroupSize: 5,
       onPostMergeFailure: 'revert',
       queueRerun: 'whenChanged',
       testSlotLimit: 2,
       testPriority: 'merging', // bw-hmmn: merge > session > background by default
     });
-  });
-
-  test('passGroupSize (bw-jxjg.2): a positive whole number is the group size of a scheduled check; 5 applies when it is not set or invalid', () => {
-    const home = fixtureHome();
-    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
-    const read = (v: unknown) => {
-      fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify(v === undefined ? {} : { passGroupSize: v }));
-      return readProjectSettings(home, 'p').passGroupSize;
-    };
-    assert.strictEqual(read(undefined), 5);
-    assert.strictEqual(read(3), 3);
-    assert.strictEqual(read(12), 12);
-    for (const bad of [0, -1, 2.5, '3', null, true, [3]]) {
-      assert.strictEqual(read(bad), 5, `${JSON.stringify(bad)} reads as 5`);
-    }
   });
 
   test('projectSettings onPostMergeFailure (bw-zwmx.2): revert and fixForward round-trip; a missing or invalid value reads as revert', () => {
@@ -129,7 +113,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', testSlotLimit: 1, testPriority: 'merging', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'], passGroupSize: 3 };
+    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', testSlotLimit: 1, testPriority: 'merging', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'] };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -196,7 +180,6 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       intervalCommands: [],
       intervalMinutes: 30,
       shadowTiers: [], validations: [], quietWindows: [],
-      passGroupSize: 5,
       onPostMergeFailure: 'revert',
       onPostMergeFailureSet: true, // the migrated file now names it (bw-unfy.2)
       queueRerun: 'whenChanged',

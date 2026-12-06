@@ -1191,15 +1191,6 @@ users enough that list price should lead.
 **Applies to.** `src/dispatch/verify.ts` `checkRerun`, `src/dispatch/testSelection.ts`, `scripts/select-tests.js`, `scripts/run-selected.js`, the project's `gateCommands` (`~/.beadweaver/projects/<name>.json`), docs/testing.md.
 **Revisit if.** The full pass on main (bw-qhkb.6) shows the selection missing breakage often enough that landing-time failures cost more than the handoff time saved.
 
-## A scheduled check restarts for a bead that lands, up to the group size, replacing bw-qhkb.6's "a merge mid-run waits for the next run" (2026-12-05, bw-jxjg.2, epic bw-jxjg)
-
-**Rule.** A scheduled check (the full pass) that covers fewer than `passGroupSize` beads (project setting, default 5) is stopped when the target moves, and a new run starts on the new tip with the same group start. A check that covers the group size finishes, and the beads that land during it form the next group. A stopped run is not a failure: no test process is left, the test slot is freed, no red-main bead is filed, and the run log marks it `stopped`.
-**Why.** The user decided it on 2026-12-05: a bead that landed in the first minutes of an hour-long run waited for the whole run, and then for a second one, before anything checked it; the result of a run on a tip main has already left says nothing about what main is now. The bound is the other half: restarting without limit would let a busy day finish no run at all. A capable agent would see the restart as wasted work and put the wait back, or see a stopped run as a lost one and move the group start to it, which makes the bisect over the group (bw-zwmx) lose the earlier beads.
-**Rejected.** Always wait for the run in progress (bw-qhkb.6's rule: the delay above); restart with no bound (a busy day finishes nothing); stop by elapsed time instead of by beads covered (a run's cost is in what it covers, not in how long it has gone).
-**Kind.** outside constraint
-**Applies to.** `src/dispatch/fullPass.ts`, `src/dispatch/verifyWorkspace.ts` `runInCleanCheckout`, `src/settings/projectSettings.ts` `passGroupSize`, docs/design/conventions.md "The full pass".
-**Revisit if.** Stopped runs outnumber finished ones on a normal week, or the group size of 5 lets a bad bead hide among too many for the bisect to name quickly.
-
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

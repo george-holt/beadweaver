@@ -55,7 +55,6 @@ export const FIELDS: readonly Field[] = [
   { key: 'gatePaths', repo: true, valid: (v) => isObject(v) && Object.values(v as object).every(isStrings) },
   { key: 'intervalMinutes', repo: true, valid: isPosInt },
   { key: 'quietWindows', repo: true, valid: isStrings },
-  { key: 'passGroupSize', repo: true, valid: isPosInt },
   // Constrain a session, or run on the host unattended: local and global only.
   { key: 'allowedCommands', repo: false, valid: isStrings },
   { key: 'intervalCommands', repo: false, valid: isStrings },

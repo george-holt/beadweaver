@@ -2148,20 +2148,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const repo = validationRepo();
       return repo ? queueGitFor(repo).mainSha().catch(() => undefined) : undefined;
     },
-    run: (sha, c, signal) => runInCleanCheckout(validationRepo() ?? '.', sha, [...c.commands], { timeoutMs: 30 * 60 * 1000, signal }, 'pass', { BW_NO_CACHE: '1' }),
-    groupSize: () => currentProjectSettings().passGroupSize,
-    // One squash commit per bead on the target (bw-jxjg.2): the merges in (since, sha] are its first-parent commits.
-    mergeCount: (since, sha) =>
-      new Promise<number>((resolve) => {
-        if (!since) {
-          resolve(1);
-          return;
-        }
-        cp.execFile('git', ['rev-list', '--count', '--first-parent', `${since}..${sha}`], { cwd: validationRepo() ?? '.', windowsHide: true }, (err, out) => {
-          const n = Number.parseInt(out, 10);
-          resolve(err || !Number.isFinite(n) ? Number.MAX_SAFE_INTEGER : n); // unreadable: do not stop a run on a guess
-        });
-      }),
+    run: (sha, c) => runInCleanCheckout(validationRepo() ?? '.', sha, [...c.commands], { timeoutMs: 30 * 60 * 1000 }, 'pass', { BW_NO_CACHE: '1' }),
     known: () => knownFailureTitles(requireRealBackend()),
     fileNew: (c, titles, sha, since) => fileAndRespond(titles, sha, since, c.name, c.commands, 'pass'),
     settle: async (run, sha, c) => {
@@ -2176,9 +2163,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const fullPassTick = setInterval(() => {
     void fullPass.tick().then(
       (r) => {
-        if (r.kind === 'stopping') {
-          output.appendLine(`full pass: a bead landed on main while ${r.sha} was running; stopping it and starting again on the new tip`);
-        }
         if (r.kind === 'done') {
           output.appendLine(`full pass: main ${r.sha} (since ${r.since ?? 'the start'}): ${r.failed.length ? `failed ${r.failed.join(', ')}; new: ${r.newFailures.join('; ') || 'none'}` : 'green'}`);
           source.requestRefresh();

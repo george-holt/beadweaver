@@ -62,9 +62,6 @@ export interface ProjectSettings {
   validations: Validation[];
   /** Local-time windows (`"22:00-06:00"`) inside which a cron or condition validation never starts. */
   quietWindows: string[];
-  /** How many beads one scheduled check (the full pass) covers before a bead that lands no longer stops it and restarts it
-   * on the new tip (bw-jxjg.2); default 5. A bead that lands during a run of this size starts the next group. */
-  passGroupSize: number;
   /** The user's recorded choice for this repo (bw-dfsv.1); absent until they choose, and absent means today's (Shared) behaviour. */
   mode?: RepoMode;
   /** Where a Stealth repo's store lives; absent until chosen. Read through src/backend/stealth.ts. */
@@ -101,10 +98,9 @@ export type TestPriority = 'sessions' | 'balanced' | 'merging';
 
 export const DEFAULT_INTERVAL_MINUTES = 30;
 export const DEFAULT_TEST_SLOT_LIMIT = 2;
-export const DEFAULT_PASS_GROUP_SIZE = 5;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', validations: [], quietWindows: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -197,7 +193,6 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     testPriority: r.testPriority === 'sessions' || r.testPriority === 'balanced' ? r.testPriority : 'merging',
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
-    passGroupSize: positiveInt(r.passGroupSize, DEFAULT_PASS_GROUP_SIZE),
     // Present only when recorded, so an unset repo reads exactly as the defaults do.
     ...(r.onPostMergeFailure === 'revert' || r.onPostMergeFailure === 'fixForward' ? { onPostMergeFailureSet: true as const } : {}),
     ...(r.mode === 'shared' || r.mode === 'stealth' ? { mode: r.mode } : {}),

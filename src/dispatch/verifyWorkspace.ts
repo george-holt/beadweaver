@@ -25,7 +25,6 @@ import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNI
 import { markWaiting, transition } from './lifecycle';
 import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
-import { appendStoppedRun } from './testRuns';
 import { withoutAsar } from './noAsarFs';
 import type { TestSelection } from './testSelection';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
@@ -94,8 +93,6 @@ export interface GitVerifyOptions {
   mainRef?: string;
   /** Per-command limit for `run`; a command over it is killed and fails. Default 10 minutes. */
   timeoutMs?: number;
-  /** `runInCleanCheckout` only (bw-jxjg.2): aborting it kills the running command and its children and ends the run as stopped. */
-  signal?: AbortSignal;
   /** Where temporary checkouts live. Default `os.tmpdir()`. */
   tmpDir?: string;
   /** Longest a single stale checkout may take to remove before it is skipped (a locked directory). Default 5 s; the sweep stops at the first skipped entry. */
@@ -407,14 +404,7 @@ export interface ChildTracker {
 }
 
 /** Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. */
-export function runCommand(
-  command: string,
-  cwd: string,
-  timeoutMs: number,
-  extraEnv: Record<string, string> = {},
-  track?: ChildTracker,
-  signal?: AbortSignal,
-): Promise<{ exitCode: number; output: string }> {
+export function runCommand(command: string, cwd: string, timeoutMs: number, extraEnv: Record<string, string> = {}, track?: ChildTracker): Promise<{ exitCode: number; output: string }> {
   return new Promise((resolve, reject) => {
     // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
     // otherwise every verify/batch-check command gets the same persistent cache, so concurrent
@@ -451,15 +441,8 @@ export function runCommand(
       timedOut = true;
       killTree(child.pid);
     }, timeoutMs);
-    // bw-jxjg.2: a stop (the caller aborts) ends the command and everything it started, like a timeout does.
-    const onAbort = () => killTree(child.pid);
-    if (signal?.aborted) {
-      onAbort();
-    }
-    signal?.addEventListener('abort', onAbort, { once: true });
     child.on('error', (e) => {
       clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
       if (track && childPid !== undefined) {
         track.end(childPid);
       }
@@ -467,7 +450,6 @@ export function runCommand(
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
       if (track && childPid !== undefined) {
         track.end(childPid);
       }
@@ -760,12 +742,10 @@ export async function runInCleanCheckout(
   options: GitVerifyOptions,
   logTag: string | RunTag,
   extraEnv: Record<string, string> = {},
-): Promise<{ failingTests: string[]; failedCommands: string[]; stopped?: true }> {
+): Promise<{ failingTests: string[]; failedCommands: string[] }> {
   const env = { ...extraEnv, ...runLogEnv(typeof logTag === 'string' ? { source: logTag, beads: [] } : logTag) };
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const { signal } = options;
-  const startedAt = Date.now();
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-baseline-'));
   let linked = false;
   try {
@@ -780,21 +760,13 @@ export async function runInCleanCheckout(
         // could not link: the commands must provide what they need
       }
     } else if (lockfile) {
-      await runCommand('npm ci', dir, timeoutMs, {}, undefined, signal);
+      await runCommand('npm ci', dir, timeoutMs);
     }
     const failedCommands: string[] = [];
     for (const command of commands) {
-      if (signal?.aborted) {
-        break;
-      }
-      if ((await runCommand(command, dir, timeoutMs, env, undefined, signal)).exitCode !== 0) {
+      if ((await runCommand(command, dir, timeoutMs, env)).exitCode !== 0) {
         failedCommands.push(command);
       }
-    }
-    if (signal?.aborted) {
-      // bw-jxjg.2: stopped, not failed: no failing tests are read and the run log gets a line that says so.
-      appendStoppedRun({ source: typeof logTag === 'string' ? logTag : logTag.source, commands, durationMs: Date.now() - startedAt }, { cwd: repo });
-      return { failingTests: [], failedCommands: [], stopped: true };
     }
     return { failingTests: (await readFailingTests(dir, sha)) ?? [], failedCommands };
   } finally {
