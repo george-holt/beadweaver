@@ -31,9 +31,17 @@ The full spec is in [docs/design/](docs/design/index.md).
 
 ## Status
 
-Early development, pre-release. Nothing is published to any marketplace, and this repository is
-private. Work is tracked in Beads in this repo — run `bd ready` to see what's next, or `bd list`
-for everything.
+Early development, pre-release. Nothing is published to any marketplace. Work is tracked in Beads
+in this repo — run `bd ready` to see what's next, or `bd list` for everything.
+
+## Reporting problems and contributing
+
+- **Found a problem?** Open a GitHub issue using the
+  [problem report template](.github/ISSUE_TEMPLATE/bug_report.md). Issues are welcome, and GitHub
+  Issues is where support happens.
+- **Found a security problem?** Report it privately; see [SECURITY.md](SECURITY.md).
+- **Want to contribute?** Pull requests are not yet accepted, and
+  [CONTRIBUTING.md](CONTRIBUTING.md) says why.
 
 ## Development
 
