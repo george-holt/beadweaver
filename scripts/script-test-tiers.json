@@ -164,6 +164,7 @@
     "scripts/metrics/tests.test.js",
     "scripts/pass-cache.test.js",
     "scripts/promote/promote.test.js",
+    "scripts/public-history.test.js",
     "scripts/quiet-launch.test.js",
     "scripts/run-integration.test.js",
     "scripts/run-script-tests.test.js",
