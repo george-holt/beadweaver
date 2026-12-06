@@ -90,4 +90,25 @@ under `merged_commit` and keeps the old one under `merged_commit_old`.
 - **Verify** with `scripts/dispatch/check-merged-commits.js` in the public repo: it reports none missing.
   `scripts/rewrite-merged-commits.test.js` does this on a fixture store and table.
 
-Not here: pushing and GitHub settings.
+## The rehearsal *(built, bw-vbsy.13)*
+
+```
+node scripts/public-cut-rehearsal.js --source <repo> --private <private.json> --scratch <empty private repo> --report <dir> --work <new short dir> [--store <dir>] [--decisions <file>] [--verify "<cmd>"]...
+```
+
+`--work` is required and should be short on Windows (`C:/bwcut`): `npm test` passes every test file's absolute path to
+mocha on one command line, and from a long path that line exceeds the OS limit and the run exits 1 silently.
+
+Runs the cut's sequence against a private scratch repo: rewrite, scan, push to the scratch repo, clone it back
+(same head and commit count as what was pushed) and measure it, remap `merged_commit` on a **copy** of the store's
+`.beads`, then run the verify commands (default `npm ci`, `npm run compile`, `npm test`) in the clone. It writes
+`report.json` and `report.md` (clone size, undecided findings, remapped beads, a row per step) and exits 0 only
+when every step passed, no finding is undecided and no bead is left unmapped. The report holds no private string.
+
+- **No second way to publish.** It refuses a `--scratch` that is the source or already has a branch, and never
+  forces a push.
+- **The store is copied, not opened.** Stop the store's Dolt server first if the store has one: a copy of running
+  files is not a store. `scripts/public-cut-rehearsal.test.js` checks the original bead is unchanged.
+- The real cut's steps, who does each and how to undo them: [runbooks/public-cut.md](../runbooks/public-cut.md).
+
+Not here: pushing the real repo and GitHub settings (the runbook's USER steps).

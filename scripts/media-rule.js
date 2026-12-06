@@ -19,6 +19,9 @@ const ALLOWED_MEDIA_DIRS = [
   'docs/demos/flagship-dale/',
   'docs/demos/explainer/',
   'docs/demos/cold-open/',
+  // files the demo scripts' tests read; the rehearsal (bw-vbsy.13) found the rewrite dropped them and `npm test` failed in the clone
+  'scripts/demo/make-tests-pass/samples/',
+  'scripts/demo/dale/toast.png',
 ];
 
 /** Test fixture folders, wherever they are (a regex source, matched from the start of the path). */
