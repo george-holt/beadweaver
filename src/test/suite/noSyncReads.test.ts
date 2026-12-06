@@ -21,6 +21,7 @@ const ALLOWED: Record<string, string> = {
   'dispatch/stableScripts.ts': 'the extension\'s own scripts, copied at activation',
   // Split so this file does not name the compaction module: its test (bw-dsca AC2) fails any other file that does.
   ['dispatch/store' + 'Compaction.ts']: 'its own small journal file',
+  'dispatch/storeRestore.ts': 'its own small journal and the store\'s small dolt-backup.json, read when the user runs a restore',
   'dispatch/toolVersion.ts': 'one small tool.json',
   'dispatch/verifyClaimFile.ts': 'one small claim file per verify run',
   'views/metricsStatus.ts': 'a small breaches file',

@@ -109,6 +109,9 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'updateMain', command: 'beadweaver.updateMain', withId: false, surfaces: [] },
   // bw-dsca: Compact store squashes the bead store's history and force pushes the backup, on the user's confirmation; project-level.
   { kind: 'compactStore', command: 'beadweaver.compactStore', withId: false, surfaces: [] },
+  // bw-egej.9: Restore store from backup replaces the whole bead store (after saving it); Undo restore puts it back. Project-level.
+  { kind: 'restoreStore', command: 'beadweaver.restoreStore', withId: false, surfaces: [] },
+  { kind: 'undoRestoreStore', command: 'beadweaver.undoRestoreStore', withId: false, surfaces: [] },
   // bw-egej.8: Back up the bead store pushes work items to the destination the user chose; project-level.
   { kind: 'backupStore', command: 'beadweaver.backupStore', withId: false, surfaces: [] },
 
@@ -161,6 +164,8 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.syncWithOrigin', reason: 'project-level, not a bead action: it catches the integration ref up with origin, so neither bead surface has a row to offer it on; the command palette reaches it' },
   { command: 'beadweaver.updateMain', reason: 'project-level, not a bead action: it fast-forwards the human\'s main to the integration ref, so neither bead surface has a row to offer it on; the command palette reaches it' },
   { command: 'beadweaver.compactStore', reason: 'project-level, not a bead action: it compacts the bead store and force pushes the backup, so neither bead surface has a row to offer it on; the command palette reaches it' },
+  { command: 'beadweaver.restoreStore', reason: 'project-level, not a bead action: it replaces the whole bead store from a backup, so neither bead surface has a row to offer it on; the command palette reaches it' },
+  { command: 'beadweaver.undoRestoreStore', reason: 'project-level, not a bead action: it puts back the store a restore replaced, so neither bead surface has a row to offer it on; the command palette reaches it' },
   { command: 'beadweaver.backupStore', reason: 'project-level, not a bead action: it backs up the bead store to the destination the user chose, so neither bead surface has a row to offer it on; the command palette reaches it' },
   { command: 'beadweaver.dismissRunawayBead', reason: 'sidebar-only: it dismisses a Needs You row (over-spend / no-commit), an alert on top of the in-session state, which the panel menu keys on and has no row for' },
   { command: 'beadweaver.approveLaunchBead', reason: 'sidebar-only: it answers a Needs You row for a bead held for launch approval before any session exists; the Dispatch panel has no row for a bead that has not started, and the command palette reaches it regardless' },

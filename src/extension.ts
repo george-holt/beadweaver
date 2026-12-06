@@ -59,6 +59,7 @@ import { resolveClaudeExecutableAsync } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdBackupPorts, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
 import { bdCompactionPorts,compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
+import { bdRestorePorts, describeConfirm as describeRestoreConfirm, describeResult as describeRestoreResult, RestorePorts, RestoreResult, restoreStore, undoRestore } from './dispatch/storeRestore';
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, noticeAfterLand, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -2040,6 +2041,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
   });
   catchUpTimer.start();
+  // bw-egej.9: one run of a restore or an undo, with the host's busy check and confirmation dialog.
+  const runStoreRestore = async (root: string, run: (ports: RestorePorts) => Promise<RestoreResult>): Promise<void> => {
+    const env = workspaceEnv(root, context.secrets);
+    const ports = bdRestorePorts(root, async (args) => (await execBd(args, root, undefined, await env())).stdout, {
+      busyReason: () =>
+        terminals.terminalSessions().length > 0 ? 'a session is running. Restore when no session is running.' : mergeQueue.busy() ? 'a merge is in progress. Restore when it finishes.' : undefined,
+      confirm: async (plan) => (await vscode.window.showWarningMessage(describeRestoreConfirm(plan), { modal: true }, plan.kind === 'undo' ? 'Undo restore' : 'Replace the store')) !== undefined,
+    });
+    const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Restoring the bead store…' }, () => run(ports)).then(undefined, (e: unknown) => ({ kind: 'failed' as const, message: `The restore failed: ${e instanceof Error ? e.message : String(e)}` }));
+    output.appendLine(`[store-restore] ${describeRestoreResult(result)}`);
+    void (result.kind === 'restored' || result.kind === 'declined' ? vscode.window.showInformationMessage(describeRestoreResult(result)) : vscode.window.showWarningMessage(describeRestoreResult(result)));
+    source.requestRefresh();
+  };
   context.subscriptions.push(
     { dispose: () => catchUpTimer.dispose() },
     registerTimed('beadweaver.syncWithOrigin', async () => {
@@ -2079,6 +2093,28 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       output.appendLine(`[store-compaction] ${describeResult(result)}`);
       void (result.kind === 'compacted' || result.kind === 'declined' ? vscode.window.showInformationMessage(describeResult(result)) : vscode.window.showWarningMessage(describeResult(result)));
       source.requestRefresh();
+    }),
+    // Restore store from backup / Undo restore (bw-egej.9, docs/design/store-restore.md): replaces the whole store, never merges;
+    // the current store is saved first, and neither starts while a session or a merge is running.
+    registerTimed('beadweaver.restoreStore', async () => {
+      const root = beadsFolder()?.uri.fsPath;
+      if (!root) {
+        void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
+        return;
+      }
+      const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Restore from this backup', title: 'Choose the bead store backup folder' });
+      if (!picked?.[0]) {
+        return;
+      }
+      await runStoreRestore(root, (ports) => restoreStore(ports, picked[0].fsPath));
+    }),
+    registerTimed('beadweaver.undoRestoreStore', async () => {
+      const root = beadsFolder()?.uri.fsPath;
+      if (!root) {
+        void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
+        return;
+      }
+      await runStoreRestore(root, (ports) => undoRestore(ports));
     }),
   );
   // Store backup (bw-egej.8, docs/design/store-backup.md): optional, off until the user names a destination, pushed on a
