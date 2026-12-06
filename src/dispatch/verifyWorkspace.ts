@@ -64,6 +64,30 @@ export function timeoutForCommand(command: string, fallback: number = DEFAULT_TI
 }
 const MAX_BUFFER = 64 * 1024 * 1024;
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const testSlot = require('../../scripts/test-slot.js') as {
+  acquire(opts: { env: NodeJS.ProcessEnv; cwd: string; command?: string }): Promise<{ env: Record<string, string>; release(): void; inherited?: boolean }>;
+};
+
+/** A command whose runner takes a machine test slot (npm test / test:* scripts, run-selected, run-integration, test-slot.js). */
+const SLOT_TAKING = /\bnpm\s+(?:run\s+)?test\b|\btest:|run-selected\.js|run-integration\.js|test-slot\.js/;
+
+/**
+ * Takes the machine test slot for `command` before its limit starts (bw-asvn), and hands it down as `BW_TEST_SLOT_HELD` so
+ * the command's own runners take nothing more. `undefined` for a command that takes no slot, or when one is already held.
+ */
+async function takeTestSlot(command: string, project: string, runEnv: Record<string, string>): Promise<{ env: Record<string, string>; release(): void } | undefined> {
+  if (!SLOT_TAKING.test(command) || runEnv.BW_TEST_SLOT_HELD || process.env.BW_TEST_SLOT_HELD) {
+    return undefined;
+  }
+  try {
+    const slot = await testSlot.acquire({ env: { ...process.env, ...runEnv }, cwd: project, command });
+    return slot.inherited ? undefined : slot;
+  } catch {
+    return undefined; // the slot only orders runs: never fail a check because it could not be taken (the command queues itself)
+  }
+}
+
 export interface GitVerifyOptions {
   /** The branch the bead branch was cut from. Default: the repo's main branch (mainBranch.ts). */
   mainRef?: string;
@@ -1141,7 +1165,15 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
           return result;
         }
       }
-      const result = await runCommand(command, cwd, limit, runEnv, tracker);
+      // bw-asvn: a command that takes a test slot is timed only from when verify holds it, so the wait (once, however many
+      // times the command's own runners would have queued) never counts against its limit; a hang while holding still does.
+      const slot = await takeTestSlot(command, worktree, runEnv);
+      let result: { exitCode: number; output: string };
+      try {
+        result = await runCommand(command, cwd, limit, { ...runEnv, ...slot?.env }, tracker);
+      } finally {
+        slot?.release();
+      }
       await logRun(command, result, Date.now() - start);
       if (result.exitCode === 0 && file !== undefined && verifiedTree !== undefined) {
         try {

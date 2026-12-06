@@ -150,6 +150,103 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.ok(/timed out/i.test(r.output), r.output);
   });
 
+  suite('slot wait (bw-asvn): a command is timed from when verify holds the test slot', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const slotScript = require('../../../scripts/test-slot.js') as { acquire(o: { env: NodeJS.ProcessEnv; cwd: string; project: string; pollMs: number }): Promise<{ release(): void }> };
+    const slotJs = path.resolve(__dirname, '../../../scripts/test-slot.js');
+    const saved: Record<string, string | undefined> = {};
+    const KEYS = ['BEADWEAVER_HOME', 'BW_TEST_SLOT_DIR', 'BW_TEST_SLOT_PROJECT', 'BW_TEST_SLOT_POLL_MS', 'BW_TEST_SLOT_HELD'];
+    let home: string;
+
+    setup(() => {
+      for (const k of KEYS) saved[k] = process.env[k];
+      home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-slotwait-'));
+      fs.writeFileSync(path.join(home, 'machine.json'), JSON.stringify({ testSlots: 1 }));
+      process.env.BEADWEAVER_HOME = home;
+      process.env.BW_TEST_SLOT_DIR = path.join(home, 'slots');
+      process.env.BW_TEST_SLOT_PROJECT = 'slotwait';
+      process.env.BW_TEST_SLOT_POLL_MS = '50';
+      delete process.env.BW_TEST_SLOT_HELD;
+    });
+    teardown(() => {
+      for (const k of KEYS) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+      fs.rmSync(home, { recursive: true, force: true });
+    });
+
+    const holdSlot = () => slotScript.acquire({ env: process.env, cwd: dir, project: 'slotwait', pollMs: 50 });
+    /** A slot-taking command that runs `ms` of work under the slot. */
+    const work = (ms: number, pidFile = '') => {
+      const sleeper = path.join(home, 'sleeper.js');
+      fs.writeFileSync(sleeper, `if (process.argv[3]) require('fs').writeFileSync(process.argv[3], String(process.pid)); setTimeout(() => {}, Number(process.argv[2]));\n`);
+      return `node "${slotJs}" node "${sleeper}" ${ms} ${pidFile ? `"${pidFile}"` : ''}`;
+    };
+
+    test('slot wait: a command that waits for the slot longer than its limit, then runs and passes, is reported as passed', async () => {
+      const held = await holdSlot();
+      const ws = gitVerifyWorkspace(dir, { timeoutMs: 1500 });
+      const running = ws.run(work(100));
+      await new Promise((r) => setTimeout(r, 2500)); // past the 1500 ms limit, still waiting
+      held.release();
+      const r = await running;
+      await ws.dispose!();
+      assert.strictEqual(r.exitCode, 0, r.output);
+    });
+
+    test('slot wait: a command that takes the slot twice with a wait between is not stopped for the waiting', async () => {
+      const held = await holdSlot();
+      const ws = gitVerifyWorkspace(dir, { timeoutMs: 4000 });
+      const script = path.join(home, 'twice.js');
+      fs.writeFileSync(
+        script,
+        `const { spawnSync } = require('child_process');
+for (let i = 0; i < 2; i++) {
+  const r = spawnSync(process.execPath, [process.argv[2], process.execPath, process.argv[3], '400'], { stdio: 'inherit' });
+  if (r.status) process.exit(r.status);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, i === 0 ? 800 : 0);
+}
+`,
+      );
+      work(1); // writes sleeper.js
+      const running = ws.run(`node "${script}" "${slotJs}" "${path.join(home, 'sleeper.js')}"`);
+      await new Promise((r) => setTimeout(r, 4500)); // the wait alone is past the limit
+      held.release();
+      const r = await running;
+      await ws.dispose!();
+      assert.strictEqual(r.exitCode, 0, r.output);
+    });
+
+    test('slot wait: a command that hangs while holding the slot is still stopped, timed out, and leaves no process', async () => {
+      const pidFile = path.join(home, 'child.pid');
+      const ws = gitVerifyWorkspace(dir, { timeoutMs: 800 });
+      const r = await ws.run(work(30000, pidFile));
+      await ws.dispose!();
+      assert.notStrictEqual(r.exitCode, 0);
+      assert.ok(/timed out/i.test(r.output), r.output);
+      const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+      await new Promise((res) => setTimeout(res, 300));
+      let alive = true;
+      try {
+        process.kill(pid, 0);
+      } catch {
+        alive = false;
+      }
+      assert.strictEqual(alive, false, `process ${pid} still running`);
+      const again = await holdSlot();
+      again.release(); // the slot was released when the command was stopped
+    });
+
+    test('slot wait: three runs at once on one slot all pass when each one\'s own time is under the limit and the total is over it', async () => {
+      const limit = 2500;
+      const runs = [0, 1, 2].map(() => gitVerifyWorkspace(dir, { timeoutMs: limit }));
+      const results = await Promise.all(runs.map((ws) => ws.run(work(1200))));
+      await Promise.all(runs.map((ws) => ws.dispose!()));
+      for (const r of results) assert.strictEqual(r.exitCode, 0, r.output);
+    });
+  });
+
   test('run: with a beadId, every command is logged with its full output and exit code, in one file that survives dispose (bw-fgum)', async () => {
     const ws = gitVerifyWorkspace(dir, { beadId: 'bw-log' });
     const r1 = await ws.run('node -e "console.log(\'first output\')"');
