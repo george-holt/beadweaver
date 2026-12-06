@@ -80,6 +80,7 @@
     "scripts/metrics/slots.test.js",
     "scripts/metrics/transcripts.test.js",
     "scripts/quarantine.test.js",
+    "scripts/release/check.test.js",
     "scripts/run-selected.test.js",
     "scripts/run-unit.test.js",
     "scripts/script-test-guard.test.js",
