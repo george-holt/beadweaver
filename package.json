@@ -1757,6 +1757,7 @@
     "demo:guide-read": "node scripts/demo/guide-read.js",
     "demo:decisions-kit": "node scripts/demo/run-decisions-kit-demo.js",
     "check:clean-install": "node scripts/clean-install/run.js",
+    "check:clean-windows": "node scripts/clean-windows/run.js",
     "check:package-activation": "node scripts/check-package-activation/run.js",
     "check:main-health": "node scripts/dispatch/check-main-health.js",
     "check:tree-media": "node scripts/check-tree-media.js",

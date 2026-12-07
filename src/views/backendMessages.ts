@@ -1,9 +1,17 @@
 import { STORE_RECOVERY } from '../backend/storageProfile';
 import { BackendError } from '../backend/types';
+import { getMissingPrerequisites, prerequisiteMessage } from '../prerequisites';
 
 /** A `BackendError` kind, or any other thrown value, as the message a status/error surface shows a human. */
 export function messageFor(err: unknown): string {
   if (err instanceof BackendError) {
+    // bw-egej.11: on a machine without git, bd or Claude Code, "no workspace" / "bd not found" hides the real first problem.
+    if (err.kind === 'no-workspace' || err.kind === 'bd-missing') {
+      const needs = prerequisiteMessage(getMissingPrerequisites());
+      if (needs) {
+        return needs;
+      }
+    }
     switch (err.kind) {
       case 'no-workspace':
         return 'No Beads workspace (.beads) in this folder.';

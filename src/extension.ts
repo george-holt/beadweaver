@@ -56,6 +56,7 @@ import { fileKeptRateStore, KEPT_RATE_FILE, resolveCapacityCost } from './dispat
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutableAsync } from './dispatch/claudeExecutable';
+import { probePrerequisites, setMissingPrerequisites } from './prerequisites';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdBackupPorts, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
 import { bdCompactionPorts,compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
@@ -496,6 +497,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     return entry.run;
   };
   sessionLogDir = path.join(context.globalStorageUri.fsPath, 'sessions');
+  // bw-egej.11: which of git, bd and Claude Code are missing, so the views can say so (views/backendMessages.ts) instead of only
+  // "No Beads workspace". Async and not awaited; the views refresh once the answer is in. `source` is assigned later in
+  // activation, and this callback runs after activation returns.
+  void probePrerequisites().then((missing) => {
+    setMissingPrerequisites(missing);
+    if (missing.length > 0) {
+      source.requestRefresh();
+    }
+  });
   context.subscriptions.push(
     vscode.window.onDidStartTerminalShellExecution(captureSessionOutput),
     { dispose: () => [...serves.values()].forEach((s) => s.sup.stop()) },
@@ -688,8 +698,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       error: (m) => void vscode.window.showErrorMessage(m),
     },
     requestRefresh: () => source.requestRefresh(),
-    log: (line) => output.info(line),
-    // bw-xncg.2: this window's verify claim (a file under <beads dir>/bw-coord/, bw-akqa), refreshed at half the takeover time so a running verify never goes stale.
+    log: (line) => output.info(line),    // bw-xncg.2: this window's verify claim (a file under <beads dir>/bw-coord/, bw-akqa), refreshed at half the takeover time so a running verify never goes stale.
     verifyClaim: () => {
       const root = beadsFolder()?.uri.fsPath;
       return root ? { root, windowId: vscode.env.sessionId, refreshMs: verifyStartMs(readBeadweaver) / 2 } : undefined;
