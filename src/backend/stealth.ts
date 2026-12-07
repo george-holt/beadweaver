@@ -173,7 +173,7 @@ export function storeEnv(home: string, repoRoot: string): Record<string, string>
 
 /**
  * bw-dfsv.5: a store whose `sync.remote` is the repo's own origin pushes `refs/dolt/data` there, which a teammate can see.
- * The notice for it is in syncNotice.ts (bw-uang); this is the command that clears it.
+ * Stealth backups stay on this machine, so that is worth one warning with the command that clears it.
  */
 export const CLEAR_SYNC_REMOTE_COMMAND = 'bd config unset sync.remote';
 
@@ -199,6 +199,36 @@ export function remoteIdentity(url: string): string {
     .replace(/\/+$/, '')
     .replace(/\.git$/, '')
     .toLowerCase();
+}
+
+/**
+ * The warning for a Stealth repo whose store syncs to its own origin, or undefined: not Stealth, no `sync.remote`, or one
+ * that is not origin. `reported` makes it once per repo and remote for as long as the caller keeps the set.
+ */
+export function stealthSyncRemoteWarning(home: string, repoRoot: string, originUrl: string | undefined, reported: Set<string> = new Set()): string | undefined {
+  if (!originUrl || !isStealth(home, repoRoot)) {
+    return undefined;
+  }
+  const beads = outsideStoreDir(home, repoRoot) ?? path.join(repoRoot, '.beads');
+  let remote: string | undefined;
+  try {
+    remote = readSyncRemote(fs.readFileSync(path.join(beads, 'config.yaml'), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!remote || remoteIdentity(remote) !== remoteIdentity(originUrl)) {
+    return undefined;
+  }
+  const key = `${repoRoot}\n${remote}`;
+  if (reported.has(key)) {
+    return undefined;
+  }
+  reported.add(key);
+  const where = outsideStoreDir(home, repoRoot) ? `BEADS_DIR=${beads} ` : '';
+  return (
+    `This Stealth repo's bead store syncs to its origin (sync.remote ${remote}), so its data is pushed to refs/dolt/data on the team's remote. ` +
+    `Stealth keeps backups on the user’s machine. To stop it, run: ${where}${CLEAR_SYNC_REMOTE_COMMAND}`
+  );
 }
 
 // ---- git and bd (real processes; never called from the unit tier) ----

@@ -13,16 +13,6 @@
  * Extension-host code with no `vscode` import: every effect is a port, so the sequence is tested without a window.
  */
 
-import { syncNoticeFor, type SyncNotice } from '../backend/syncNotice';
-
-/**
- * What `warnCodeRemote` shows (bw-uang): the same notice a store that already syncs to the code remote gets, not a second
- * one worded differently. The host shows it with its two choices.
- */
-export function codeRemoteBackupNotice(destination: string): SyncNotice {
-  return syncNoticeFor(destination);
-}
-
 /** The Dolt remote Beadweaver owns. It is never `origin`, which the store's other sync and compaction use. */
 export const BACKUP_REMOTE_NAME = 'beadweaver-backup';
 

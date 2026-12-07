@@ -1,9 +1,7 @@
 import * as assert from 'assert';
-import { KEEP_SYNCING, MOVE_TO_BACKUP, syncNoticeFor, type SyncNotice } from '../../../backend/syncNotice';
 import {
   BackupPorts,
   classifyPushFailure,
-  codeRemoteBackupNotice,
   describeBackupNotice,
   isCodeRemote,
   normaliseRemote,
@@ -107,15 +105,6 @@ suite('store backup (bw-egej.8)', () => {
     assert.deepStrictEqual(await b.tick(), { kind: 'pushed', codeRemoteWarned: false });
     assert.strictEqual(log.filter((l) => l.startsWith('warn')).length, 1);
     assert.ok(log.includes('remote git+https://GitHub.com/o/r true'));
-  });
-
-  test('bw-uang AC4: the code-remote backup warning is the sync notice itself, with the same two choices, not a second one', async () => {
-    const shown: SyncNotice[] = [];
-    const { ports } = fakes({ destination: () => 'git+https://GitHub.com/o/r', warnCodeRemote: (d) => void shown.push(codeRemoteBackupNotice(d)) });
-    await new StoreBackup(ports, 0).tick();
-    assert.strictEqual(shown.length, 1);
-    assert.deepStrictEqual(shown[0], syncNoticeFor('git+https://GitHub.com/o/r'));
-    assert.deepStrictEqual(shown[0].choices, [MOVE_TO_BACKUP, KEEP_SYNCING]);
   });
 
   test('remote comparison ignores git+, case, .git and a trailing slash', () => {
