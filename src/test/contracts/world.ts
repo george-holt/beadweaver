@@ -14,12 +14,6 @@ export interface ContractWorld {
   readonly git: QueueGit;
   /** A bead branch with one commit adding `file`, pushed to origin, checked out in its own worktree. */
   makeBead(id: string, file: string, content?: string): { branch: string; dir: string };
-  /** A bead branch at main's tip with no commit of its own, checked out in its own worktree and not on origin (bw-qcrz). */
-  makeUnpushedBead(id: string): { branch: string; dir: string };
-  /** The bead branch's current tip pushed to origin (bw-qcrz): origin's copy becomes the local tip. */
-  pushBranch(branch: string): void;
-  /** An untracked file removed from the worktree again (bw-qcrz). */
-  removeUntracked(dir: string, file: string): void;
   /** One more commit on the bead branch, in its worktree, not pushed (origin falls behind it). */
   commitBranch(branch: string, file: string, content?: string): string;
   /** What a local rebase does (bw-rkyk): the branch's tip is replaced by a commit that does not descend from it, not pushed. */
