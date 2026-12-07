@@ -1730,7 +1730,6 @@
     "demo:criterion-layout": "npm run compile && npm run compile:tests && node scripts/demo/run-criterion-layout-demo.js",
     "demo:evidence-cards":"npm run compile && npm run compile:tests && node scripts/demo/run-evidence-cards-demo.js",
     "demo:decision-page": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-page-demo.js",
-    "demo:commit-message": "npm run compile && npm run compile:tests && node scripts/demo/run-commit-message-demo.js",
     "demo:decision-handoff":"npm run compile && npm run compile:tests && node scripts/demo/run-decision-handoff-demo.js",
     "demo:closeout": "npm run compile && npm run compile:tests && node scripts/demo/run-closeout-demo.js",
     "demo:progress": "npm run compile && npm run compile:tests && node scripts/demo/progress-run.js",

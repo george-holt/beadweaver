@@ -291,7 +291,7 @@ How a bead's commits appear on main varies by project, so it is a setting next t
 
 | | `squash` | `merge` |
 |---|---|---|
-| what lands | one commit, `<title> (<id>)` plus the handoff summary and criteria (section 6) | a `merge --no-ff` commit with the same message; the branch's commits underneath |
+| what lands | one commit, `<title> (<id>)` plus the handoff summary | a `merge --no-ff` commit with the same message; the branch's commits underneath |
 | `merged_commit` | the squash | the merge commit |
 | is the branch tip on main? | never | always |
 | "contained" check for deleting origin's branch (step 0, cleanup) | needed: the tip is not on main, so it must be the local tip, an ancestor, or a reflog entry | unnecessary: `merge-base --is-ancestor <tip> ref` answers it |
@@ -417,16 +417,7 @@ What deliberately still names both: `forbidden-actions-guard.js` protects `main`
 
 ## 6. What this does not change
 
-The land message, whichever strategy (bw-fhcx): `<title> (<id>)`, the handoff summary, then an `## Acceptance criteria`
-list, one `- [x]` or `- [ ]` line per criterion (met or not) with its evidence, so a developer who debugs the code later
-finds why it changed without the bead store. With Stealth off the ids stay; with Stealth on the same text is written with
-every bead id and every mention of Beadweaver stripped (`prBody`, `src/dispatch/prLanding.ts`), in the commit and the PR
-body alike. At Ready to merge, Stealth on or off, the summary is editable text (in Stealth it is shown already stripped);
-Merge saves an edit to the bead's `summary` first, so the store and the commit agree and a retried merge reuses it, and
-the criteria stay read-only because they are what verify checked. A tick box, on by default, puts the text in the
-message; unticked, Merge records `commit_body: none` and the commit and PR carry the subject alone. When the Merge gate
-has no approval step (automatic, review after, sampled) the Gates page says the text goes into commits unread, and
-choosing that mode is the user's standing sign-off. The four verify checks (one
+The land message `<title> (<id>)` plus the handoff summary, whichever strategy; the four verify checks (one
 of them now `merge` rather than `rebase`) and the re-check in a fresh checkout; `checkLanded`'s tree
 comparison; the kit reinstall commit; `[review]` approval; `merged_commit` as the record of a land; the ban on
 force-pushing or rewriting `main`; the merge gate and queue-only enforcement; the session's deny list; Dolt and

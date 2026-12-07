@@ -80,7 +80,7 @@ pack reads them).
 `ai_review`, `gate_approval`, `gate_decision`, `gate_override` (verify, review and approval: the user's recorded
 judgments and the check result).
 
-`merged_commit`, `merged_unverified`, `push_pending`, `pr_url`, `pr_branch`, `commit_body` (the user's choice to send no summary or criteria with the commit, bw-fhcx), `cleanup_terminal` (landing).
+`merged_commit`, `merged_unverified`, `push_pending`, `pr_url`, `pr_branch`, `cleanup_terminal` (landing).
 
 `red_main_test`, `red_main_commit`, `red_main_since`, `red_main_tier`, `culprit_commit`, `culprit_bead`, `reverts_commit`, `revert_bead`,
 `revert_conflict`, `reverted_by`, `revert_reason` (red main and revert).

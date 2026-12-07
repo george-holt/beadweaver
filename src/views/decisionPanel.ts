@@ -15,8 +15,7 @@ import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
-import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_COMMIT_BODY, META_MERGED_COMMIT } from '../dispatch/conventions';
-import { stripBeadIds } from '../dispatch/prLanding';
+import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoDirOf, demoMediaOf, demoRelDir, mediaWasPruned, sharedDemoMediaOf } from '../dispatch/demoMedia';
 import { readLocalEvents } from '../backend/localEvents';
 import { planOpen } from '../dispatch/fileDiff';
@@ -67,12 +66,6 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
    * defaulting to a private instance, so a fixture exercising none of this need not supply one.
    */
   pending?: PendingActions;
-  /** Whether the repo is in Stealth mode (bw-fhcx); absent: not. Decides whether the summary is editable and the commit-message notice shows. */
-  stealth?: () => boolean;
-  /** Saves the summary edited at Ready to merge to the bead (bw-fhcx), so the commit and the store agree. Absent: the page offers no edit. */
-  saveSummary?: (id: string, summary: string) => Promise<void>;
-  /** Records the user's choice to send no summary or criteria with the commit (`none`), or to send them (empty) (bw-fhcx). */
-  saveCommitBody?: (id: string, value: '' | 'none') => Promise<void>;
   /** The main checkout (bw-tqme): evidence paths resolve here once the bead is merged; before, in its worktree. */
   repoRoot?: () => string | undefined;
   /** The main ref's files (bw-axzc.2): a merged bead's evidence and demo media are read from here, not the checkout's branch. */
@@ -297,7 +290,7 @@ export class DecisionPanel {
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
         const demoMedia = await this.demoMediaFor(issue);
         const mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
-        state = { kind, issue, epic, demoMedia, ...(mediaPruned ? { mediaPruned } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...(this.deps.stealth?.() ? { stealth: true } : {}), ...(this.deps.saveSummary ? { summaryEditable: true } : {}),...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
+        state = { kind, issue, epic, demoMedia, ...(mediaPruned ? { mediaPruned } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -339,7 +332,7 @@ export class DecisionPanel {
 
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */
   async handleMessage(message: unknown): Promise<void> {
-    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; summary?: unknown; include?: unknown; path?: unknown; line?: unknown; index?: unknown } | undefined;
+    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown; index?: unknown } | undefined;
     if (m && (m as { type?: unknown }).type === 'pageState') {
       // The page's typed input and place (pageState.ts); remembered, never a reason to redraw.
       this.pageState = parsePageState((m as { state?: unknown }).state) ?? this.pageState;
@@ -386,26 +379,6 @@ export class DecisionPanel {
           // The rating is optional (bw-gmcr): a skipped radio leaves `m.rating` out of the posted message entirely.
           const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
           const note = typeof m?.note === 'string' ? m.note : '';
-          // bw-fhcx: a summary edited here is saved to the bead first, so the commit and the store agree and a retried merge reuses it.
-          if (this.deps.saveSummary && (typeof m?.summary === 'string' || typeof m?.include === 'boolean')) {
-            const meta = (await this.deps.backend.show(this.id)).metadata ?? {};
-            // In Stealth the box shows the text with bead ids stripped, so an unchanged box is compared against that, not the stored text.
-            const stored = typeof meta.summary === 'string' ? meta.summary : '';
-            const unchanged = this.deps.stealth?.() ? stripBeadIds(stored) : stored;
-            try {
-              if (typeof m.summary === 'string' && m.summary !== unchanged) {
-                await this.deps.saveSummary(this.id, m.summary);
-              }
-              const wasNone = meta[META_COMMIT_BODY] === 'none';
-              if (typeof m.include === 'boolean' && m.include === wasNone) {
-                await this.deps.saveCommitBody?.(this.id, m.include ? '' : 'none');
-              }
-            } catch (err) {
-              this.pendingActions.fail(this.id, `The summary was not saved, so nothing was merged: ${err instanceof Error ? err.message : String(err)}`);
-              this.deps.report('Not merged: the summary was not saved.');
-              break;
-            }
-          }
           const r = await this.deps.actions.merge(this.id, { review: true, rating, note });
           if (r.queued) {
             this.deps.report(`${this.id} queued for merge.`);

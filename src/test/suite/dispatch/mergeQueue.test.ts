@@ -3,7 +3,6 @@ import { Issue } from '../../../backend/types';
 import { META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON, META_PUSH_PENDING, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
 import { BeadEvent, boundReason } from '../../../dispatch/events';
 import { MainBaselineGate } from '../../../dispatch/mainBaseline';
-import { prBody } from '../../../dispatch/prLanding';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit, withOverride } from '../../../dispatch/mergeQueue';
 import type { IntegrationFailure, MergeFixOutcome } from '../../../dispatch/retry';
 import { batchRunTag, MergeBatch } from '../../../dispatch/mergeBatch';
@@ -63,48 +62,6 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.strictEqual(repo.localBranchExists('bead/bw-a'), false, 'local branch deleted');
     assert.strictEqual(repo.remoteBranchExists('bead/bw-a'), false, 'remote branch deleted');
     assert.ok(!repo.folderExists(wt), 'worktree removed');
-  });
-
-  test('bw-fhcx AC1: with Stealth off the squash body carries the summary, each criterion with met or not met, its evidence, and keeps bead ids', async () => {
-    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
-    const base = bead('bw-a', wt);
-    const evidence = [
-      { criterion: 1, met: true, evidence: 'ran it for bw-a' },
-      { criterion: 2, met: true, evidence: 'timed it' },
-    ];
-    const backend = memoryBackend([{ ...base, acceptanceCriteria: '1. it works\n2. it is fast', metadata: { ...base.metadata, ac_evidence: JSON.stringify(evidence) } }]);
-    await queueFor(backend).process([...backend.all.values()]);
-    const body = repo.commitMessage(repo.mainSha());
-    assert.match(body, /^Title of bw-a \(bw-a\)\n\nSummary of bw-a/);
-    assert.match(body, /- \[x\] it works: ran it for bw-a/);
-    assert.match(body, /- \[x\] it is fast: timed it/);
-  });
-
-  test('bw-fhcx AC5: a bead whose user chose to send nothing is squashed under its subject line alone', async () => {
-    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
-    const base = bead('bw-a', wt);
-    const backend = memoryBackend([{ ...base, metadata: { ...base.metadata, commit_body: 'none' } }]);
-    await queueFor(backend).process([...backend.all.values()]);
-    assert.strictEqual(repo.commitMessage(repo.mainSha()), 'Title of bw-a (bw-a)');
-  });
-
-  test('bw-fhcx AC1: a criterion that was not met is marked [ ] in the body; Stealth strips the id, Stealth off keeps it', () => {
-    const args = { id: 'bw-a', summary: 'Did bw-a', criteria: '1. one 2. two', evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'ok' }, { criterion: 2, met: false, evidence: 'deferred' }]) };
-    assert.strictEqual(prBody({ ...args, keepIds: true }), 'Did bw-a\n\n## Acceptance criteria\n\n- [x] one: ok\n- [ ] two: deferred');
-    assert.strictEqual(prBody({ ...args, summary: 'Did bw-a in Beadweaver' }), 'Did in\n\n## Acceptance criteria\n\n- [x] one: ok\n- [ ] two: deferred', 'Stealth: no id, no Beadweaver');
-    assert.strictEqual(prBody({ ...args, metadata: { commit_body: 'none' } }), '', 'the user chose to send nothing');
-    assert.strictEqual(prBody(args), 'Did\n\n## Acceptance criteria\n\n- [x] one: ok\n- [ ] two: deferred');
-  });
-
-  test('bw-fhcx AC3: a summary saved before Merge is what the commit carries', async () => {
-    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
-    const backend = memoryBackend([bead('bw-a', wt)]);
-    await backend.setMetadata('bw-a', 'summary', 'Reworded by the user');
-    await queueFor(backend).process([...backend.all.values()]);
-    const body = repo.commitMessage(repo.mainSha());
-    assert.match(body, /Reworded by the user/);
-    assert.doesNotMatch(body, /Summary of bw-a/);
-    assert.strictEqual(((backend.all.get('bw-a') as Issue).metadata ?? {}).summary, 'Reworded by the user');
   });
 
   test('bw-bbjt AC2 mergeQueue: an after-merge bead moves from dispatch-merging to dispatch-review in one relabel write, and stays open', async () => {
@@ -2076,12 +2033,12 @@ suite('MergeQueue (in-memory repo)', () => {
         assert.strictEqual(repo.remoteBranchExists(branch), false);
       });
 
-      test('a bead with an empty summary is squashed under its subject line and its criteria, with no summary text (bw-fhcx)', async () => {
+      test('a bead with an empty summary is squashed under its subject line alone', async () => {
         const { dir: wt } = repo.makeBead('bw-s', 's.txt');
         const backend = memoryBackend([bead('bw-s', wt, { metadata: { ...bead('bw-s', wt).metadata, summary: '' } })]);
         const out = await queueFor(backend).process([...backend.all.values()]);
         assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
-        assert.strictEqual(repo.commitMessage(repo.mainSha()), 'Title of bw-s (bw-s)\n\n## Acceptance criteria\n\n- [x] it works: ran it');
+        assert.strictEqual(repo.commitMessage(repo.mainSha()), 'Title of bw-s (bw-s)');
       });
 
       test('the close reason names the squash commit (closeout/evidence.ts reads it back)', async () => {

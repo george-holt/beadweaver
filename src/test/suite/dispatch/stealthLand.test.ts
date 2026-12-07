@@ -91,31 +91,6 @@ suite('stealth land', () => {
     assert.deepStrictEqual((after.labels ?? []).filter((l) => l.startsWith('dispatch-')), ['dispatch-pr-open'], 'PR open, and only that dispatch label (bw-dfsv.7)');
   });
 
-  test('bw-fhcx AC5: the commit and PR body carry the summary and each criterion with its evidence, with no bead id and no mention of Beadweaver', async () => {
-    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
-    const base = bead('bw-a', wt);
-    const host = shimHost();
-    const backend = memoryBackend([{ ...base, metadata: { ...base.metadata, summary: 'Built it in Beadweaver for bw-a' } }]);
-    await stealthQueue(backend, host).process([...backend.all.values()]);
-    const commit = repo.originBranchTip(repo.remoteBranchNames().filter((b) => b !== 'bead/bw-a')[0]);
-    for (const text of [repo.commitMessage(commit), host.creates[0].body]) {
-      assert.match(text, /Built it in for/);
-      assert.match(text, /- \[x\] it works: ran it/);
-      assert.doesNotMatch(text, /bw-a|beadweaver/i);
-    }
-  });
-
-  test('bw-fhcx AC5: a user who chose to send nothing gets a PR and commit with no body', async () => {
-    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
-    const base = bead('bw-a', wt);
-    const host = shimHost();
-    const backend = memoryBackend([{ ...base, metadata: { ...base.metadata, commit_body: 'none' } }]);
-    await stealthQueue(backend, host).process([...backend.all.values()]);
-    const commit = repo.originBranchTip(repo.remoteBranchNames().filter((b) => b !== 'bead/bw-a')[0]);
-    assert.strictEqual(repo.commitMessage(commit), 'Title of');
-    assert.strictEqual(host.creates[0].body, '');
-  });
-
   test('opens PR: a second bead with the same title gets a different branch, and each bead its own PR', async () => {
     const a = repo.makeBead('bw-a', 'a.txt');
     const b = repo.makeBead('bw-b', 'b.txt');
@@ -241,12 +216,6 @@ suite('stealth land', () => {
       assert.strictEqual(stripBeadIds('Fix the thing (bw-kdnq)'), 'Fix the thing');
       assert.strictEqual(stripBeadIds('see bw-kdnq.12 and bw-7z1, done'), 'see and, done');
       assert.strictEqual(stripBeadIds('own xyz-1 id', 'xyz-1'), 'own id');
-    });
-
-    test('bw-fhcx: stripBeadIds changes nothing but the ids: spacing, indentation and blank lines elsewhere stay as written', () => {
-      const text = 'Run  `a ;  b` (bw-kdnq)\n\n\n    indented , odd\n- item bw-kdnq.2';
-      assert.strictEqual(stripBeadIds(text), 'Run  `a ;  b`\n\n\n    indented , odd\n- item');
-      assert.strictEqual(stripBeadIds('Built it in Beadweaver today'), 'Built it in today');
     });
 
     test('uniqueBranch numbers a taken slug', () => {

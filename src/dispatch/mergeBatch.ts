@@ -20,7 +20,6 @@ import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_PUSH_PENDING, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
 import { markWaiting, transition } from './lifecycle';
 import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
-import { prBody } from './prLanding';
 import { touchesPaths } from './shadowRuns';
 import { checkBead, CommandPaths, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import type { RemovalJudge } from './removalJudge';
@@ -230,9 +229,9 @@ export class MergeBatch {
           outcomes.push(await this.stuck(issue, divergedReason(id, branch, origin)));
           continue;
         }
-        const body = prBody({ id, summary: text(meta.summary), criteria: issue.acceptanceCriteria, evidence: meta.ac_evidence, keepIds: true, metadata: meta }); // bw-fhcx
+        const summary = text(meta.summary);
         const changed = this.deps.commandPaths ? (await ws.changedFiles()).map((f) => f.path) : [];
-        candidates.push({ id, branch, message: `${issue.title} (${id})${body === '' ? '' : `\n\n${body}`}`, changed });
+        candidates.push({ id, branch, message: `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}`, changed });
       } catch (e) {
         outcomes.push({ kind: 'error', id, message: e instanceof Error ? e.message : String(e) });
       }

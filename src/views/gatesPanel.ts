@@ -39,7 +39,8 @@ export interface GatesPanelDeps {
   /** Where the gate policy layers are read from. */
   policySource(): ReadSettingsInput;
   /** The beads the picker offers; may fail, in which case it offers none. */
-  beads(): Promise<Issue[]>;}
+  beads(): Promise<Issue[]>;
+}
 
 export class GatesPanel {
   private static current: GatesPanel | undefined;
@@ -121,7 +122,8 @@ export class GatesPanel {
         scopes: choices,
         scope: this.scope,
         nonce: crypto.randomBytes(16).toString('hex'),
-        editable: this.deps.edit !== undefined,      });
+        editable: this.deps.edit !== undefined,
+      });
     } catch (err) {
       this.panel.webview.html = renderGatesMessage(err instanceof Error ? err.message : String(err));
     }

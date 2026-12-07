@@ -16,30 +16,12 @@ suite('usage figures switch on the setup page (bw-egej.2)', function () {
   let home: string;
   let run: ReturnType<typeof realMetricsRunner>;
 
-  // bd's off switches. Another test file in the same mocha worker (bdServe, through scripts/demo-workspace.js) sets DO_NOT_TRACK for
-  // the rest of the process, which turns bd's metrics OFF in the isolated home and made this suite fail only in a full batch.
-  const OFF_SWITCHES = ['DO_NOT_TRACK', 'BD_NO_METRICS'];
-  const savedSwitches: Record<string, string | undefined> = {};
-
   setup(() => {
-    for (const k of OFF_SWITCHES) {
-      savedSwitches[k] = process.env[k];
-      delete process.env[k];
-    }
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-metrics-'));
     run = realMetricsRunner({ HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') });
   });
   // bd's event flusher can hold eventkit.lock for a moment after the command returns; the sealed run temp is removed with the run.
-  teardown(() => {
-    for (const k of OFF_SWITCHES) {
-      if (savedSwitches[k] === undefined) {
-        delete process.env[k];
-      } else {
-        process.env[k] = savedSwitches[k];
-      }
-    }
-    fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
-  });
+  teardown(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
 
   const page = (): string =>
     renderSetup({ repoName: 'r', beadsTracked: false, preselected: 'stealthOn', storeLocation: 'checkout', targetBranch: '', landing: '', branches: [] }, 'n');

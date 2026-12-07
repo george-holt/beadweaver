@@ -82,8 +82,6 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     assert.strictEqual(git(repo, 'rev-list', '--count', 'refs/beadweaver/main'), '2');
     assert.strictEqual(git(origin, 'rev-parse', 'main'), squash, 'main pushed');
     assert.match(git(repo, 'log', '-1', '--format=%B', squash), /Title of bw-a[\s\S]*Summary of bw-a/);
-    // bw-fhcx AC1: with Stealth off the body also carries each criterion, met or not, with its evidence, and the bead ids stay.
-    assert.match(git(repo, 'log', '-1', '--format=%B', squash), /^Title of bw-a \(bw-a\)\n\nSummary of bw-a\n\n## Acceptance criteria\n\n- \[x\] it works: ran it/);
     const done = backend.all.get('bw-a') as Issue;
     assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], squash);
     assert.strictEqual(done.status, 'closed');
