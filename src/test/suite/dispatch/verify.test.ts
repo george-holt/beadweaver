@@ -1032,7 +1032,7 @@ suite('bw-kxnt: the committed gate runs the five quick source checks, each selec
     { name: 'assertion-free tests', command: 'node --test scripts/check-test-assertions.test.js', breaks: 'src/test/suite/x.test.ts' },
     { name: 'bare mkdtemp', command: 'node --test scripts/temp-workspace.test.js', breaks: 'scripts/run-something.js' },
     { name: 'demo labels', command: 'node --test scripts/check-demo-labels.test.js', breaks: 'src/test/demo/a.demo.ts' },
-    { name: 'windowsHide', command: 'node node_modules/mocha/bin/mocha.js out/test/integration/windowsHide.test.js', breaks: 'src/dispatch/spawnThing.ts' },
+    { name: 'windowsHide', command: 'node node_modules/mocha/bin/mocha.js --ui tdd out/test/integration/windowsHide.test.js', breaks: 'src/dispatch/spawnThing.ts' },
   ];
 
   for (const c of CASES) {
@@ -1046,6 +1046,14 @@ suite('bw-kxnt: the committed gate runs the five quick source checks, each selec
       assert.ok(ran.includes(c.command), 'the check ran because the changed path selects it');
     });
   }
+
+  test('a gate command that runs mocha selects the tdd ui, since the tests use suite() (bw-qcrz)', () => {
+    const mocha = settings.gateCommands.filter(c => c.includes('mocha'));
+    assert.ok(mocha.length > 0, 'the committed gate runs at least one mocha file');
+    for (const c of mocha) {
+      assert.ok(/--ui[= ]tdd\b/.test(c), `bare mocha dies with "suite is not defined": ${c}`);
+    }
+  });
 
   test('a docs-only bead runs none of the five', async () => {
     const ran: string[] = [];

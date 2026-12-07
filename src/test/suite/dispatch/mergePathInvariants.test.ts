@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { FakeRepo } from '../../fakes/fakeRepo';
-import { GridWorld, ROWS, Row, rowName, runRow } from '../../merge/invariantGrid';
+import { GridWorld, ROWS, Row, rowName, assertRow } from '../../merge/invariantGrid';
 
 /**
  * The merge-path invariant grid (bw-jztx.7), all 36 rows, against the in-memory FakeRepo (bw-qcrz). The postconditions are
@@ -49,5 +49,5 @@ suite('Merge path invariants (FakeRepo, all rows)', () => {
     assert.strictEqual(new Set(ROWS.map(rowName)).size, 36);
   });
 
-  for (const row of ROWS) test(`row ${rowName(row)}`, () => runRow(row, fakeGrid));
+  for (const row of ROWS) test(`row ${rowName(row)}`, () => assertRow(row, fakeGrid));
 });

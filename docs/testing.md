@@ -839,7 +839,7 @@ The technique earned its place in bw-yyqq: 1,984 combinations in 7 ms, where a S
 - **A rule the code does not keep is a finding, not a deletion.** It goes in the file's known-gap list (`todo` test, `claim-guard-invariants-gaps.json`,
   `KNOWN_GAPS`) with the bug bead filed for it. A known gap that starts to pass fails the run, so the entry must be removed when the bug is fixed.
 - **The merge-path grid runs twice, from one set of postconditions (bw-qcrz).** `src/test/merge/invariantGrid.ts` holds the 36 rows and one
-  `runRow` that asserts every postcondition through a small `GridWorld` interface. The unit tier builds a `FakeRepo` world and runs all 36 rows;
+  `assertRow` that asserts every postcondition through a small `GridWorld` interface. The unit tier builds a `FakeRepo` world and runs all 36 rows;
   the integration tier builds a real-git world and runs a sample of 5 (a plain land, a land after main moved, a dirty worktree left as
   cleanup-pending, a conflict, an unapproved `[review]`). Only real git can show what its `extra()` checks: no `bw-land-*` scratch checkout left in
   the temp dir, only the main checkout and the bead's own worktree registered, the sealed temp root gone. A rule real git breaks but the fake

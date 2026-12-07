@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { gitQueueGit } from '../../dispatch/mergeGit';
 import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
-import { GridWorld, ROWS, Row, rowName, runRow } from '../merge/invariantGrid';
+import { GridWorld, ROWS, Row, rowName, assertRow } from '../merge/invariantGrid';
 
 /**
  * The merge-path invariant grid (bw-jztx.7) over REAL git in sealed temp repos: a sampled subset of the 36 rows (bw-qcrz).
@@ -157,6 +157,6 @@ suite('Merge path invariants (real git, sealed temp repos, sampled rows)', funct
   });
 
   for (const row of rows) {
-    test(`row ${rowName(row)}`, () => runRow(row, (r) => realGrid(tmpRoot, r)));
+    test(`row ${rowName(row)}`, () => assertRow(row, (r) => realGrid(tmpRoot, r)));
   }
 });

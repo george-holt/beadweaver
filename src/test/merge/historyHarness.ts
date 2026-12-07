@@ -157,7 +157,7 @@ export async function runSequence(makeWorld: () => Promise<HistoryWorld>, ops: r
 }
 
 /** Runs one sequence; a failure is shrunk, then reported with the shortest history that still fails. */
-export async function checkHistory(label: string, ops: readonly Op[], makeWorld: () => Promise<HistoryWorld>, fault: Fault | undefined, replayTier: string): Promise<void> {
+export async function assertHistory(label: string, ops: readonly Op[], makeWorld: () => Promise<HistoryWorld>, fault: Fault | undefined, replayTier: string): Promise<void> {
   const first = await runSequence(makeWorld, ops, fault);
   if (first === undefined) return;
   const shortest = await shrink(applied(ops), async (candidate) => (await runSequence(makeWorld, candidate, fault)) !== undefined);

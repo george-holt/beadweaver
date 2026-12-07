@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { gitQueueGit } from '../../dispatch/mergeGit';
 import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
-import { checkHistory, HistoryWorld, Observed, REGRESSIONS } from '../merge/historyHarness';
+import { assertHistory, HistoryWorld, Observed, REGRESSIONS } from '../merge/historyHarness';
 import { BASE, fileFor, generate, Op, sharedFor } from '../merge/mergeModel';
 
 /**
@@ -186,7 +186,7 @@ suite('Merge path histories (model-based, real git, sealed temp repos)', functio
 
   const check = async (label: string, ops: readonly Op[]): Promise<void> => {
     ran += 1;
-    await checkHistory(label, ops, async () => realWorld(tmpRoot), FAULT, "npm run test:integration (BW_TEST_GREP='replay')");
+    await assertHistory(label, ops, async () => realWorld(tmpRoot), FAULT, "npm run test:integration (BW_TEST_GREP='replay')");
   };
 
   for (const seed of SEEDS) test(`seed ${seed}`, () => check(`seed ${seed}`, generate(seed, LENGTH)));

@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { FakeRepo } from '../../fakes/fakeRepo';
-import { checkHistory, HistoryWorld, Observed, REGRESSIONS, runSequence } from '../../merge/historyHarness';
+import { assertHistory, HistoryWorld, Observed, REGRESSIONS, runSequence } from '../../merge/historyHarness';
 import { applied, BASE, fileFor, Fault, generate, Op, sharedFor, shrink } from '../../merge/mergeModel';
 
 /**
@@ -86,21 +86,22 @@ async function fakeWorld(): Promise<HistoryWorld> {
 const REPLAY_TIER = "npm test (BW_TEST_GREP='replay')";
 
 suite('Merge path histories (model-based, FakeRepo)', function () {
-  const check = (label: string, ops: readonly Op[]): Promise<void> => checkHistory(label, ops, fakeWorld, FAULT, REPLAY_TIER);
+  // Named assert*: the assertion lint (scripts/check-test-assertions.js) trusts a helper by that prefix.
+  const assertOnFake = (label: string, ops: readonly Op[]): Promise<void> => assertHistory(label, ops, fakeWorld, FAULT, REPLAY_TIER);
 
-  for (const seed of SEEDS) test(`seed ${seed}`, () => check(`seed ${seed}`, generate(seed, FIXED_LENGTH)));
+  for (const seed of SEEDS) test(`seed ${seed}`, () => assertOnFake(`seed ${seed}`, generate(seed, FIXED_LENGTH)));
 
   test(`${GENERATED} generated sequences of ${GENERATED_LENGTH} steps (seeds 1000..${1000 + GENERATED - 1})`, async () => {
     for (let k = 0; k < GENERATED; k++) {
       const seed = 1000 + k;
-      await check(`generated sequence, seed ${seed}`, generate(seed, GENERATED_LENGTH));
+      await assertOnFake(`generated sequence, seed ${seed}`, generate(seed, GENERATED_LENGTH));
     }
   });
 
-  for (const r of REGRESSIONS) test(`regression: ${r.name}`, () => check(r.name, r.ops));
+  for (const r of REGRESSIONS) test(`regression: ${r.name}`, () => assertOnFake(r.name, r.ops));
 
   if (process.env.BW_MERGE_SEQ_REPLAY) {
-    test('replay', () => check('replay', process.env.BW_MERGE_SEQ_REPLAY!.split(',') as Op[]));
+    test('replay', () => assertOnFake('replay', process.env.BW_MERGE_SEQ_REPLAY!.split(',') as Op[]));
   }
 
   test('the shrinker reduces a failing history to the shortest that still fails', async () => {
@@ -134,7 +135,7 @@ suite('Merge path histories (model-based, FakeRepo)', function () {
       assert.ok(why !== undefined, 'the wrong model must be caught');
       const shortest = await shrink(applied(f.history), async (c) => (await runSequence(fakeWorld, c, f.fault)) !== undefined);
       assert.deepStrictEqual(shortest, f.shortest);
-      await assert.rejects(checkHistory(f.fault, f.history, fakeWorld, f.fault, REPLAY_TIER), /shortest failing history/);
+      await assert.rejects(assertHistory(f.fault, f.history, fakeWorld, f.fault, REPLAY_TIER), /shortest failing history/);
     });
   }
 });

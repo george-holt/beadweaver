@@ -77,7 +77,7 @@ export interface GridWorld {
 }
 
 /** Runs one row against the world `make` builds, asserting every postcondition. */
-export async function runRow(row: Row, make: (row: Row) => GridWorld): Promise<void> {
+export async function assertRow(row: Row, make: (row: Row) => GridWorld): Promise<void> {
   const world = make(row);
   try {
     const mainBefore = world.localMain();
