@@ -123,6 +123,13 @@ export function realWorld(): LocalMainContractWorld {
       git(dir, 'push', '-q', '-u', 'origin', `bead/${id}`);
       return { branch: `bead/${id}`, dir };
     },
+    makeUnpushedBead(id) {
+      const dir = path.join(repo, '.beads', 'worktrees', id);
+      git(repo, 'worktree', 'add', '-q', '-b', `bead/${id}`, dir, 'refs/beadweaver/main');
+      return { branch: `bead/${id}`, dir };
+    },
+    pushBranch: (branch) => void git(path.join(repo, '.beads', 'worktrees', branch.replace(/^bead\//, '')), 'push', '-q', '-u', 'origin', branch),
+    removeUntracked: (dir, file) => fs.rmSync(path.join(dir, file), { force: true }),
     commitBranch: (branch, file, content = file) => commitIn(path.join(repo, '.beads', 'worktrees', branch.replace(/^bead\//, '')), file, content),
     rewriteBranch(branch, file) {
       const dir = path.join(repo, '.beads', 'worktrees', branch.replace(/^bead\//, ''));
