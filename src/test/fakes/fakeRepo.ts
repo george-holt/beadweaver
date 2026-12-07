@@ -557,38 +557,6 @@ export class FakeRepo implements LocalMainContractWorld {
     return { branch, dir };
   }
 
-  makeUnpushedBead(id: string): { branch: string; dir: string } {
-    const branch = `bead/${id}`;
-    const dir = `/fake/repo/.beads/worktrees/${id}`;
-    this.setBranch(branch, this.ref);
-    this.worktrees.set(dir, { branch, linked: true, untracked: new Set() });
-    this.folders.add(dir);
-    return { branch, dir };
-  }
-
-  pushBranch(branch: string): void {
-    this.remoteBranches.set(branch, this.tipOf(branch, 'pushBranch'));
-  }
-
-  removeUntracked = (dir: string, file: string): void => void this.worktrees.get(dir)?.untracked.delete(file);
-
-  // --- read-only views the history tests compare against their model (bw-qcrz) ------------------------------------
-
-  /** The files of the integration ref, as a plain object. */
-  mainFiles = (): Record<string, string> => Object.fromEntries(this.files(this.ref));
-  /** The files of `branch`'s tip, undefined when the local branch is gone. */
-  branchFiles = (branch: string): Record<string, string> | undefined => {
-    const tip = this.branches.get(branch);
-    return tip === undefined ? undefined : Object.fromEntries(this.files(tip));
-  };
-  /** The commits on the ref that `base` does not reach, oldest first. */
-  commitsSince = (base: string): string[] => {
-    const have = this.ancestors(base);
-    return [...this.ancestors(this.ref)].filter((c) => !have.has(c)).sort();
-  };
-  isAncestor = (ancestor: string, of: string): boolean => this.ancestors(of).has(ancestor);
-  hasUntracked = (dir: string, file: string): boolean => this.worktrees.get(dir)?.untracked.has(file) ?? false;
-
   commitMain(file: string, content = file): string {
     this.ref = this.commit([this.ref], new Map(this.files(this.ref)).set(file, content), `add ${file}`);
     this.origin = this.ref;
