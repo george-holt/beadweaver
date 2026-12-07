@@ -38,6 +38,19 @@ function sh(cmd, args, cwd) {
   return r.stdout;
 }
 
+/**
+ * The VS Code binary, from the main checkout's shared `.vscode-test` (bw-hfgj). test-electron's own default is
+ * `<cwd>/.vscode-test`, which in the interval run's temporary clean checkout (src/dispatch/verifyWorkspace.ts
+ * `runInCleanCheckout`) is empty every time: each run re-downloaded ~380 MB, and a stalled or failed download
+ * failed the check on a commit that did not touch it. Same cache and hard deadline `npm test` uses (bw-yjqx).
+ */
+async function locateVSCode(download, repoRoot, env = process.env) {
+  const { resolveVscodeTestCache, downloadDeadlineMs, withDeadline } = require('../vscode-test-cache.js');
+  const cachePath = resolveVscodeTestCache({ repoRoot, env });
+  const ms = downloadDeadlineMs(env);
+  return withDeadline(download({ cachePath }), ms, 'downloading VS Code');
+}
+
 async function main() {
   await takeSlot({ cwd: ROOT }); // bw-unfy.10: before the build and the VS Code launch; released at exit
   // A VS Code-hosted terminal sets this, which makes the downloaded binary reject its own flags, printing
@@ -64,7 +77,7 @@ async function main() {
   }
 
   console.error('downloading/locating a VS Code test binary ...');
-  const vscodeExecutablePath = await downloadAndUnzipVSCode();
+  const vscodeExecutablePath = await locateVSCode(downloadAndUnzipVSCode, ROOT);
   // Not resolveCliArgsFromVSCodeExecutablePath: it fills in its OWN default --extensions-dir/--user-data-dir
   // (under the shared .vscode-test cache, nested under the repo's own ancestry) whenever those flags are not
   // already present in the args array it is given, which is exactly the isolation this check cannot have.
@@ -93,8 +106,12 @@ async function main() {
   console.log('RESULT: PASS (the packaged VSIX activated with no repo node_modules present)');
 }
 
-main().catch((err) => {
-  console.error('RESULT: FAIL');
-  console.error(err.message || err);
-  process.exit(1);
-});
+module.exports = { locateVSCode };
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('RESULT: FAIL');
+    console.error(err.message || err);
+    process.exit(1);
+  });
+}

@@ -2,6 +2,7 @@
   "unit": [
     "scripts/bench/latency.test.js",
     "scripts/check-dep-graph-stacking.test.js",
+    "scripts/check-package-activation/run.test.js",
     "scripts/clean-install/lib.test.js",
     "scripts/public-repo-files.test.js",
     "scripts/clean-install/scenarios.test.js",
