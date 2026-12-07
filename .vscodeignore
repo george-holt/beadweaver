@@ -39,6 +39,7 @@ kit/**
 !.claude/commands/*.md
 
 !package.json
-!README.md
+# No `!README.md`: the Marketplace page is docs/marketplace/README.md, passed as `vsce package --readme-path` (bw-phvr),
+# and vsce refuses a package holding both it (as readme.md) and the developer README.md (same case-insensitive path).
 !CHANGELOG.md
 !LICENSE

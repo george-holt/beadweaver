@@ -50,6 +50,12 @@ test('an encoded space and an anchor still resolve to the tracked file', () => {
   assert.deepStrictEqual(dead, []);
 });
 
+test('the Marketplace README, whose images vsce resolves from the repo root, may link them by repo path; no other page may', () => {
+  const tree = { 'docs/images/marketplace/a.png': '', 'docs/marketplace/README.md': '![a](docs/images/marketplace/a.png) ![b](docs/images/marketplace/gone.png)', 'docs/other/README.md': '![a](docs/images/marketplace/a.png)' };
+  const { dead } = run(tree);
+  assert.deepStrictEqual(dead.map((d) => `${d.file}: ${d.link}`), ['docs/marketplace/README.md: docs/images/marketplace/gone.png', 'docs/other/README.md: docs/images/marketplace/a.png']);
+});
+
 test('this repo: no tracked media outside the allowed folders unless a page or test names it, and no dead image link', () => {
   const repo = path.resolve(__dirname, '..');
   const files = trackedFiles(repo);

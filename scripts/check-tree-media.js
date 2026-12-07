@@ -40,6 +40,13 @@ const MEDIA_PATH = /[A-Za-z0-9_@.%/\\ -]*[A-Za-z0-9_@%-]\.(?:png|jpe?g|gif|webp|
 // ![alt](target), [text](target), <img src="target">, <source src=...>, <video src=...>
 const LINK_TARGET = /!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|<(?:img|source|video|audio)\b[^>]*?\bsrc=["']([^"']+)["']/gi;
 
+/**
+ * Pages whose image links `vsce package --readme-path` resolves from the repo root, not from the page's own folder
+ * (bw-phvr): the Marketplace README is written `docs/images/...` so the packaged copy gets
+ * `github.com/<repo>/raw/HEAD/docs/images/...` URLs that load. Every other page's links resolve relative to the page, as GitHub renders them.
+ */
+const ROOT_RELATIVE_PAGES = new Set(['docs/marketplace/README.md']);
+
 const inFolder = (file, folder) => file.startsWith(`${folder}/`);
 
 /** Every candidate path `ref`, written in text file `from`, could name: relative to that file, or to the repo root. */
@@ -77,7 +84,8 @@ function check(files, read) {
       }
       const path1 = path.posix.normalize(path.posix.join(path.posix.dirname(f), decoded));
       const path2 = decoded.startsWith('/') ? decoded.slice(1) : null;
-      if (!tracked.has(path1) && !(path2 && tracked.has(path2))) dead.push({ file: f, link: target });
+      const path3 = ROOT_RELATIVE_PAGES.has(f) ? path.posix.normalize(decoded) : null;
+      if (!tracked.has(path1) && !(path2 && tracked.has(path2)) && !(path3 && tracked.has(path3))) dead.push({ file: f, link: target });
     }
   }
   const stray = media.filter((f) => !ALLOWED_FOLDERS.some((d) => inFolder(f, d)) && !named.has(f));

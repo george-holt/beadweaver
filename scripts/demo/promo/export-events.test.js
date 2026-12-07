@@ -282,6 +282,10 @@ test('readWorkspaceComments with ids reads only those beads and never lists the 
     );
     process.env.BW_EXPORT_EVENTS_BD = fakeBd;
     assert.deepStrictEqual(readWorkspaceComments(dir, ['bw-eeee']), [['bw-eeee', ['c-bw-eeee']]]);
+    // bw-phvr: `sling` is a line in the local journal since bw-kszn, so a take only has dispatched/running if it is read too.
+    fs.mkdirSync(path.join(dir, '.beads', 'bw-events'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.beads', 'bw-events', 'bw-eeee.jsonl'), 'bw-event {"v":1,"kind":"sling"}\n');
+    assert.deepStrictEqual(readWorkspaceComments(dir, ['bw-eeee']), [['bw-eeee', ['c-bw-eeee', 'bw-event {"v":1,"kind":"sling"}']]]);
   } finally {
     if (saved === undefined) delete process.env.BW_EXPORT_EVENTS_BD;
     else process.env.BW_EXPORT_EVENTS_BD = saved;

@@ -24,6 +24,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const localEvents = require('../../../kit/hooks/lib/local-events.js');
 
 const EVENT_PREFIX = 'bw-event ';
 const KNOWN_KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict', 'conflict-resolved']);
@@ -160,8 +161,20 @@ function readWorkspaceComments(workspace, ids) {
   const beadIds = ids ?? bd(['list', '--all', '--json'], workspace).map((b) => b.id);
   return beadIds.map((id) => {
     const rows = bd(['comments', id, '--json'], workspace);
-    return [id, rows.map((r) => (typeof r.text === 'string' ? r.text : ''))];
+    // Since bw-kszn `sling` (and other high-frequency events) are lines in the local journal, not Dolt comments:
+    // without them a take has no `dispatched` or `running` event (docs/decisions.md, bw-kszn).
+    return [id, [...rows.map((r) => (typeof r.text === 'string' ? r.text : '')), ...readJournalLines(workspace, id)]];
   });
+}
+
+/** Bead `id`'s local event-journal lines (`<beads dir>/bw-events/<id>.jsonl`), empty when it has none. */
+function readJournalLines(workspace, id) {
+  try {
+    const file = localEvents.eventFile(localEvents.beadsDirOf(workspace), id);
+    return fs.readFileSync(file, 'utf8').split('\n').filter((line) => line !== '');
+  } catch {
+    return [];
+  }
 }
 
 function main(argv) {

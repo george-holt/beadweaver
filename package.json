@@ -1,7 +1,7 @@
 {
   "name": "beadweaver",
   "displayName": "Beadweaver",
-  "description": "Delegate work to AI agents without supervising the machinery: Beads (bd) work items with customer value and a definition of done, run in parallel, checked, and brought to the user only for the decisions that are the user’s.",
+  "description": "Delegate more to AI without losing control of quality.",
   "version": "0.1.0",
   "preview": true,
   "license": "MIT",
@@ -15,8 +15,24 @@
     "vscode": "^1.90.0"
   },
   "categories": [
+    "AI",
     "Other"
   ],
+  "keywords": [
+    "claude code",
+    "ai agents",
+    "parallel agents",
+    "delegation",
+    "acceptance criteria",
+    "human review",
+    "beads",
+    "bd"
+  ],
+  "galleryBanner": {
+    "color": "#0e1a2b",
+    "theme": "dark"
+  },
+  "preview": true,
   "main": "./dist/extension.js",
   "activationEvents": [
     "onStartupFinished"
@@ -1654,7 +1670,7 @@
     "compile": "tsc -p ./ --noEmit && tsc -p tsconfig.kit.json && tsc -p webview && node esbuild.js && node scripts/kit/build-plugin.js && node scripts/check-shipped-network.js",
     "vscode:prepublish": "npm run compile",
     "vendor:sdk": "node scripts/vendor-sdk/run.js",
-    "package": "npm run compile && npm run vendor:sdk && npm run check:network && vsce package",
+    "package": "npm run compile && npm run vendor:sdk && npm run check:network && vsce package --readme-path docs/marketplace/README.md",
     "promote": "node scripts/promote/promote.js",
     "compile:tests": "node scripts/clean-test-output.js && tsc -p ./ --outDir out",
     "watch": "node esbuild.js --watch",
