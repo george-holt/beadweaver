@@ -197,9 +197,13 @@ build (`scripts/kit/stealth-contract.js`): evidence goes on the bead (`bd commen
   `pushBeadBranch` when the repo is Stealth (the mode is read at each push). The only branch Stealth ever pushes is the
   neutral PR branch of [landing by pull request](#landing-by-pull-request-bw-dfsv6).
 - **No `refs/dolt/data`.** Stealth init sets no `sync.remote`. A store that has one equal to the repo's `origin`
-  (`git+https://…`, `git@…:` and plain URLs compare as one remote, `remoteIdentity`) is reported once per session with
-  `bd config unset sync.remote` (`stealthSyncRemoteWarning`, `src/backend/stealth.ts`), at activation and when Stealth is
-  chosen. A Shared repo is never reported. The extension does not run the command; it is the user's to confirm.
+  (`git+https://…`, `git@…:` and plain URLs compare as one remote, `remoteIdentity`) gets the one sync notice
+  (`syncNoticeForRepo`, `src/backend/syncNotice.ts`, bw-uang), at activation and when a mode is chosen. The notice is
+  the same for Shared and Stealth and for a backup destination that is the code remote: it says the push is an
+  off-machine copy, that anyone with access to the remote can read the beads, and that a store serves one person
+  (unsupported otherwise, not a measured failure). Choices: **Move to a backup** (asks for a destination, backs up,
+  and runs `bd config unset sync.remote` only after that backup succeeded) and **Keep syncing** (remembered per repo and
+  remote in the extension's global state, so the notice does not return). It informs and never refuses.
 - **The kit's `bd-dolt-autopush.js` must respect the mode if the kit is ever shipped to customers.** It is not today
   (clean-install.md); if bw-thax.4 ships it, it must skip the push in a Stealth repo, or it recreates leak 8.
 

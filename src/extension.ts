@@ -57,7 +57,7 @@ import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOu
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutableAsync } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
-import { bdBackupPorts, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
+import { bdBackupPorts, codeRemoteBackupNotice, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
 import { bdCompactionPorts,compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
 import { bdRestorePorts, describeConfirm as describeRestoreConfirm, describeResult as describeRestoreResult, RestorePorts, RestoreResult, restoreStore, undoRestore } from './dispatch/storeRestore';
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, noticeAfterLand, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
@@ -158,7 +158,8 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
 import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthCommands';
-import { configuredRepositoryPath, initializeBeadStore, isStealth, originUrlOf, outsideStoreDir, refreshOriginUrl, repoMode, beadsTrackedAsync, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
+import { configuredRepositoryPath, initializeBeadStore, isStealth, originUrlOf, outsideStoreDir, refreshOriginUrl, repoMode, beadsTrackedAsync, stealthLanding, storeEnv } from './backend/stealth';
+import { KEEP_SYNCING, keepSyncing, keptKey, moveToBackup, MOVE_TO_BACKUP, storeSyncRemote, syncNoticeForRepo, type KeptChoices, type SyncNotice } from './backend/syncNotice';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
@@ -948,13 +949,34 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, deps ? repoMode(deps.home, deps.repoRoot).recorded : false);
   };
   markModeChosen();
-  // bw-dfsv.5: a Stealth store that syncs to the team's origin is warned about once per session, with the command that clears it.
-  const syncRemoteReported = new Set<string>();
+  // bw-uang: a store that syncs to the code remote (Stealth or not) gets one notice, shared with a backup destination that is
+  // that remote. Keep syncing is remembered per repo and remote; the notice informs and never refuses.
+  const KEPT_SYNC_KEY = 'beadweaver.keptSyncRemotes';
+  const keptSync: KeptChoices = {
+    has: (k) => (context.globalState.get<string[]>(KEPT_SYNC_KEY) ?? []).includes(k),
+    add: (k) => void context.globalState.update(KEPT_SYNC_KEY, [...new Set([...(context.globalState.get<string[]>(KEPT_SYNC_KEY) ?? []), k])]),
+  };
+  /** Set by the backup block below: backs up to a destination the user names, then stops the sync. */
+  let moveSyncToBackup: (() => Promise<void>) | undefined;
+  const showSyncNotice = (notice: SyncNotice, remote: string): void => {
+    const repoRoot = beadsFolder()?.uri.fsPath;
+    void vscode.window.showWarningMessage(notice.text, ...notice.choices).then((choice) => {
+      if (choice === KEEP_SYNCING && repoRoot) {
+        keepSyncing(repoRoot, remote, keptSync);
+      } else if (choice === MOVE_TO_BACKUP) {
+        void moveSyncToBackup?.();
+      }
+    });
+  };
+  const syncNoticeShown = new Set<string>();
   const warnStealthSyncRemote = (): void => {
     const deps = setupDeps();
-    const message = deps && stealthSyncRemoteWarning(deps.home, deps.repoRoot, originUrlOf(deps.repoRoot), syncRemoteReported);
-    if (message) {
-      void vscode.window.showWarningMessage(message);
+    const notice = deps && syncNoticeForRepo(deps.home, deps.repoRoot, originUrlOf(deps.repoRoot), keptSync);
+    const remote = deps && notice ? storeSyncRemote(deps.home, deps.repoRoot) : undefined;
+    // Once per session while the user has not chosen; Keep syncing ends it for good.
+    if (notice && remote && !syncNoticeShown.has(remote)) {
+      syncNoticeShown.add(remote);
+      showSyncNotice(notice, remote);
     }
   };
   // origin's URL is read once, off the host thread, before anything asks for it synchronously (bw-qmry).
@@ -2181,8 +2203,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           },
           busyReason: () => (mergeQueue.busy() ? 'a merge is in progress' : undefined),
           idle: () => terminals.terminalSessions().length === 0,
-          warnCodeRemote: (d) =>
-            void vscode.window.showWarningMessage(`The backup destination ${d} is the code remote. Beadweaver backs up to it anyway; the bead store lands beside the code in that repository.`),
+          // bw-uang: the same notice a syncing store gets, not a second one; it counts as shown for this remote.
+          warnCodeRemote: (d) => {
+            syncNoticeShown.add(d);
+            if (!keptSync.has(keptKey(backupRoot, d))) {
+              showSyncNotice(codeRemoteBackupNotice(d), d);
+            }
+          },
           now: () => Date.now(),
         }),
         () => Math.max(5, backupCfg().get<number>('backup.intervalMinutes', 30)) * 60_000,
@@ -2220,6 +2247,36 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         if (now) {
           void vscode.window.showInformationMessage(describeAttempt(attempt));
         }
+      };
+      moveSyncToBackup = async (): Promise<void> => {
+        const url = await vscode.window.showInputBox({ title: 'Move to a backup', prompt: 'Where to back the bead store up: a Dolt remote URL or a folder as file:///... . Syncing to the code remote stops once this backup succeeds.', ignoreFocusOut: true });
+        if (!url?.trim()) {
+          return;
+        }
+        const stopped = await moveToBackup(
+          {
+            backUpTo: async (destination) => {
+              await backupCfg().update('backup.destination', destination, vscode.ConfigurationTarget.Workspace);
+              backup.resume();
+              // Naming the destination also starts the change handler's own run; wait that one out rather than call it a failure.
+              let attempt = await backup.backupNow();
+              for (let i = 0; i < 150 && attempt.kind === 'skipped' && /already running/.test(attempt.reason); i++) {
+                await new Promise((r) => setTimeout(r, 2000));
+                attempt = await backup.backupNow();
+              }
+              show();
+              return attempt.kind === 'pushed' || attempt.kind === 'up-to-date';
+            },
+            clearSyncRemote: async () => void (await execBd(['config', 'unset', 'sync.remote'], backupRoot, undefined, await env())),
+          },
+          url.trim(),
+        ).catch((e: unknown) => {
+          output.appendLine(`[store-backup] Move to a backup failed: ${e instanceof Error ? e.message : String(e)}`);
+          return false;
+        });
+        void (stopped
+          ? vscode.window.showInformationMessage('The bead store is backed up and no longer syncs to the code remote.')
+          : vscode.window.showWarningMessage('The backup did not succeed, so the store still syncs to the code remote. Nothing was changed there.'));
       };
       const tick = setInterval(() => void run(false), 5 * 60_000);
       context.subscriptions.push(
