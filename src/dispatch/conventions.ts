@@ -395,6 +395,8 @@ export const META_PUSH_PENDING = 'push_pending';
  */
 export const META_PR_URL = 'pr_url';
 export const META_PR_BRANCH = 'pr_branch';
+/** `none`: the user chose at Ready to merge to send no summary or criteria text with this bead's commit or PR (bw-fhcx). Absent: send it. */
+export const META_COMMIT_BODY = 'commit_body';
 
 /**
  * metadata key holding a stack rank (bw-aggm): on an epic, its order among epics; on a bead, its order within its epic.

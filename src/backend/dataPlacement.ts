@@ -76,6 +76,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   push_pending: bead('state: a land that has not reached origin'),
   pr_url: bead('a durable outcome of a Stealth land'),
   pr_branch: bead('a durable outcome of a Stealth land'),
+  commit_body: bead("the user's choice at Ready to merge to send no summary or criteria with the commit; the merge queue reads it on any later pass (bw-fhcx)"),
   cleanup_terminal: bead('state: a cleanup no retry can fix'),
   // Red main and revert
   red_main_test: bead('state of a red-main bead'),

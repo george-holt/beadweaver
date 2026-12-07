@@ -204,10 +204,21 @@ function noticesBlock(notices: readonly LayerNotice[]): string {
   return `<section class="layer-notices" data-layer-notices aria-label="Layers not used"><h2><span class="word">Some settings are not used</span></h2><ul>${notices.map(item).join('')}</ul></section>`;
 }
 
+/**
+ * With no one approving the merge first (bw-fhcx), Stealth on or off, the commit message carries the summary and the criteria
+ * unread. Choosing that mode is the user's standing sign-off, as for the Close gate; the page says so where the mode is shown.
+ */
+function unreadCommitNote(g: GateView): string {
+  if (g.id !== 'merge' || !g.policy || g.policy.mode === 'human-before') {
+    return '';
+  }
+  return `<p class="gate-note commit-note" data-commit-note>With this mode, each bead's summary and acceptance criteria, with their evidence, go into its commit message without the user reading them first. Choosing it is the user's sign-off for every merge.</p>`;
+}
+
 function gateCard(g: GateView, s: LifecycleStage, editable: boolean): string {
   const stage = s.id;
   const entries = g.entries.filter((e) => e.stage === stage);
-  const policy = g.policy && g.stage === stage ? policyBlock(g.policy, editable, g.areaRules) : '';
+  const policy = g.policy && g.stage === stage ? unreadCommitNote(g) +policyBlock(g.policy, editable, g.areaRules) : '';
   const note = entries.some((e) => e.validation) ? undefined : settingsChecksNote(g.policy && g.stage === stage ? g.policy : undefined) ?? EMPTY_NOTES[`${g.id}:${stage}`];
   if (entries.length === 0 && !note && !policy) {
     return '';

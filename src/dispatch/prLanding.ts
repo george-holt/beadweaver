@@ -9,6 +9,7 @@
 
 import { execFile } from 'child_process';
 import { isGitHubUrl } from '../backend/stealth';
+import { criteriaOf } from './verify';
 
 /** The host side of a landing. Every method resolves; a failure is a value, never a throw, except `find`/`create` on a broken gh. */
 export interface PrHost {
@@ -111,16 +112,12 @@ export function parsePrState(stdout: string): PrState {
 
 /** A bead id (`bw-kdnq`, `bw-kdnq.1`, grandfathered `bw-7z1`) or the bead's own id, wherever it stands in `text`. */
 export function stripBeadIds(text: string, ...ids: string[]): string {
-  let out = text.replace(/\(\s*\bbw-[a-z0-9]+(?:\.\d+)*\b\s*\)/gi, ' ').replace(/\bbw-[a-z0-9]+(?:\.\d+)*\b/gi, ' ');
-  for (const id of ids.filter((i) => i !== '')) {
-    out = out.split(id).join(' ');
-  }
-  return out
-    .replace(/\(\s*\)/g, ' ')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/ +([,.;:])/g, '$1')
-    .replace(/^ +| +$/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
+  const own = ids.filter((i) => i !== '').map((i) => i.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const token = ['\\(\\s*\\bbw-[a-z0-9]+(?:\\.\\d+)*\\b\\s*\\)', '\\bbw-[a-z0-9]+(?:\\.\\d+)*\\b', ...own, '\\bbeadweaver\\b'].join('|'); // bw-fhcx: a Stealth repo's text never names Beadweaver either
+  // Only the removed token and the one space beside it change (bw-fhcx): the rest of the text, spacing and line breaks included, is
+  // left exactly as written, so Stealth and Shared commit messages differ by the ids and nothing else.
+  return text
+    .replace(new RegExp(`([ \\t]?)(?:${token})([ \\t]?)`, 'gi'), (_m, before: string, after: string) => (before !== '' && after !== '' ? ' ' : ''))
     .trim();
 }
 
@@ -161,7 +158,10 @@ interface EvidenceEntry {
  * The PR body: the handoff summary and, per acceptance criterion, the evidence that it was met, every bead id stripped.
  * `criteria` is the bead's acceptance-criteria field; `evidence` the `ac_evidence` metadata (a JSON array or its text).
  */
-export function prBody(args: { id: string; summary: string; criteria: string | undefined; evidence: unknown }): string {
+export function prBody(args: { id: string; summary: string; criteria: string | undefined; evidence: unknown; keepIds?: boolean; metadata?: Record<string, unknown> }): string {
+  if (args.metadata?.commit_body === 'none') {
+    return ''; // bw-fhcx: the user chose at Ready to merge to send nothing
+  }
   let entries: EvidenceEntry[] = [];
   try {
     const parsed = typeof args.evidence === 'string' ? JSON.parse(args.evidence) : args.evidence;
@@ -169,7 +169,7 @@ export function prBody(args: { id: string; summary: string; criteria: string | u
   } catch {
     entries = [];
   }
-  const criteria = (args.criteria ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const criteria = criteriaOf(args.criteria);
   const lines: string[] = [];
   if (args.summary.trim() !== '') {
     lines.push(args.summary.trim(), '');
@@ -178,9 +178,10 @@ export function prBody(args: { id: string; summary: string; criteria: string | u
     lines.push('## Acceptance criteria', '');
     for (const e of entries) {
       const n = typeof e.criterion === 'number' ? e.criterion : 0;
-      const text = (n >= 1 && criteria[n - 1] ? criteria[n - 1].replace(/^\d+[.)]\s*/, '') : '').trim();
+      const text = (n >= 1 && criteria[n - 1] ? criteria[n - 1] : '').trim();
       lines.push(`- ${e.met === false ? '[ ]' : '[x]'} ${text}${text === '' ? '' : ': '}${(e.evidence ?? '').trim()}`);
     }
   }
-  return stripBeadIds(lines.join('\n'), args.id);
+  // bw-fhcx: Stealth strips every bead id; with Stealth off the ids stay, so a later developer can find the bead.
+  return args.keepIds === true ? lines.join('\n') : stripBeadIds(lines.join('\n'), args.id);
 }

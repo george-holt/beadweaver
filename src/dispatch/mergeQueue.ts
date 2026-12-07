@@ -866,9 +866,10 @@ export class MergeQueue {
     }
 
     const branch = text(meta.git_branch) || `bead/${id}`;
-    const summary = text(meta.summary);
     const subject = `${issue.title} (${id})`;
-    const message = `${subject}${summary === '' ? '' : `\n\n${summary}`}`;
+    // bw-fhcx: the commit body is the summary, then each criterion with met or not met and its evidence; the ids stay (Stealth is off here).
+    const body = prBody({ id, summary: text(meta.summary), criteria: issue.acceptanceCriteria, evidence: meta.ac_evidence, keepIds: true, metadata: meta });
+    const message = `${subject}${body === '' ? '' : `\n\n${body}`}`;
     const dir = text(meta.git_worktree_path);
 
     // bw-rkyk: origin's copy of the branch must hold nothing the local branch never had, or the squash (of the local
@@ -1195,7 +1196,8 @@ export class MergeQueue {
       }
     }
     const title = prTitle(issue.title, id);
-    const first = text(meta.summary) === '' ? title : `${title}\n\n${prBody({ id, summary: text(meta.summary), criteria: undefined, evidence: undefined })}`;
+    const localBody = prBody({ id, summary: text(meta.summary), criteria: issue.acceptanceCriteria, evidence: meta.ac_evidence, metadata: meta });
+    const first = localBody === '' ? title : `${title}\n\n${localBody}`; // bw-fhcx: the same text as a Stealth-off commit, every bead id stripped
     await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'started' });
     const landed = await git.landLocal(branch, first);
     if (!landed.ok) {
@@ -1231,8 +1233,8 @@ export class MergeQueue {
       return this.stuck(issue, `${id}: this repository's git adapter cannot land by pull request; nothing was pushed`);
     }
     const title = prTitle(issue.title, id);
-    const summary = prBody({ id, summary: text(meta.summary), criteria: issue.acceptanceCriteria, evidence: meta.ac_evidence });
-    const first = text(meta.summary) === '' ? title : `${title}\n\n${prBody({ id, summary: text(meta.summary), criteria: undefined, evidence: undefined })}`;
+    const summary = prBody({ id, summary: text(meta.summary), criteria: issue.acceptanceCriteria, evidence: meta.ac_evidence, metadata: meta });
+    const first = summary === '' ? title : `${title}\n\n${summary}`; // bw-fhcx: the commit carries what the PR body carries, ids stripped
     let prBranch = text(meta[META_PR_BRANCH]);
     let url = text(meta[META_PR_URL]);
     try {

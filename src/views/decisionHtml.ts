@@ -1,7 +1,8 @@
 import { Issue } from '../backend/types';
 import { mergeConfirmText } from './mergeReview';
 import { billOf, whyOf } from '../dispatch/bill';
-import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
+import { META_COMMIT_BODY, META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
+import { stripBeadIds } from '../dispatch/prLanding';
 import type { CapacityReading } from '../dispatch/capacity';
 import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf, usesPlanCapacity } from '../dispatch/capacityCost';
 import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/extraUsage';
@@ -65,6 +66,10 @@ export interface DecisionData {
   readings?: readonly CapacityReading[];
   /** The branch this bead will land on, only when it is not the repo's default branch (bw-rjqy); shown beside the state word. */
   landsOn?: string;
+  /** The repo is in Stealth mode (bw-fhcx): the commit carries the text with every bead id stripped, and the summary is not offered for editing here. */
+  stealth?: boolean;
+  /** Ready to merge offers the summary as editable text (bw-fhcx): Stealth off and the host can save it. */
+  summaryEditable?: boolean;
   /**
    * The files the bead changes, from git (bw-xjhp.6). `loading` while the panel is still reading them: the rest of the
    * page is shown first and the section fills in after. Undefined: the host reads no files (a fixture), and the section says so.
@@ -520,13 +525,31 @@ ${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}<
   return section('Acceptance criteria', `${checksCard(issue)}\n${body}`);
 }
 
+/**
+ * The summary as editable text at Ready to merge, with Stealth off (bw-fhcx). Merge saves an edit to the bead's summary first,
+ * so the commit and the store agree and a retried merge reuses it. The criteria stay read-only: they are what verify checked.
+ */
+function summaryEditor(summary: string, stealth: boolean, include: boolean): string {
+  // Stealth: the box shows the text as it will be written, with no bead id or Beadweaver name in it.
+  const shown = stealth ? stripBeadIds(summary) : summary;
+  const notice = stealth
+    ? 'The user can edit this summary. It and the acceptance criteria, each marked met or not met with its evidence, go into the commit message and pull request on Merge, with every bead id and any mention of Beadweaver removed.'
+    : 'The user can edit this summary. It and the acceptance criteria, each marked met or not met with its evidence, go into the commit message on Merge, with the bead ids.';
+  return `<h3>Summary</h3>
+<textarea id="summary-edit" rows="6" aria-label="Summary">${esc(shown)}</textarea>
+<p><label><input type="checkbox" id="commit-include"${include ? ' checked' : ''}> Put the summary and criteria in the commit message</label></p>
+<p class="muted summary-notice">${notice} Untick the box to send neither.</p>`;
+}
+
 /** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
-function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: string | undefined): string {
+function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: string | undefined, editSummary = false, stealth = false): string {
   const h = readHandoff(issue);
   const parts = [
     // bw-xjhp.1: the customer value reads together with the summary and the handoff, in one section.
     `<h3>Customer value</h3>${customerValue ? `<p>${esc(customerValue)}</p>` : empty('none recorded on the bead or its epic.')}`,
-    h?.summary ? `<h3>Summary</h3>${notesParagraphs(h.summary, paths.exists, paths.folderExists)}` : '',
+    editSummary
+      ? summaryEditor(h?.summary ?? '', stealth, issue.metadata?.[META_COMMIT_BODY] !== 'none')
+      : h?.summary ? `<h3>Summary</h3>${notesParagraphs(h.summary, paths.exists, paths.folderExists)}` : '',
     h?.handoff ? `<h3>Handoff</h3>${notesParagraphs(h.handoff, paths.exists, paths.folderExists)}` : '',
   ].filter(Boolean);
   return section('What the agent reported', parts.join(''));
@@ -736,6 +759,10 @@ document.getElementById('btn-merge')?.addEventListener('click', () => {
   const checkedRating = document.querySelector('input[name="dx-rating"]:checked');
   const msg = { type: 'merge', note: (document.getElementById('dx-note') || {}).value || '' };
   if (checkedRating) { msg.rating = Number(checkedRating.value); }
+  const summary = document.getElementById('summary-edit');
+  if (summary) { msg.summary = summary.value; }
+  const include = document.getElementById('commit-include');
+  if (include) { msg.include = !!include.checked; }
   vscode.postMessage(msg);
 });
 // The Note field appears once a rating is picked (bw-xjhp.2); neither is ever needed to Merge.
@@ -779,7 +806,7 @@ ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undef
 ${state.actionFailure ? `<p class="problem" role="alert">${esc(state.actionFailure)}</p>` : ''}
 ${conflictLine(state.files, state.landsOn)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
-${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue)}
+${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue, state.kind === 'ready' && state.summaryEditable === true, state.stealth === true)}
 ${filesChangedSection(state.issue, state.files)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}

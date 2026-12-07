@@ -1836,6 +1836,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           refresh();
         },
         pending: pendingActions,
+        stealth: () => {
+          const repoRoot = beadsFolder()?.uri.fsPath;
+          return repoRoot !== undefined && isStealth(beadweaverHome(), repoRoot);
+        },
+        saveSummary: (beadId, summary) => requireRealBackend().setMetadata(beadId, 'summary', summary),
+        saveCommitBody: (beadId, value) => requireRealBackend().setMetadata(beadId, 'commit_body', value),
         repoRoot: () => beadsFolder()?.uri.fsPath,
         mainFiles,
         why: whyDeps,
@@ -2857,8 +2863,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           return { validations: validationsOf(s), mergePath: s.mergePath, onPostMergeFailure: s.onPostMergeFailure };
         },
         policySource: () => ({ home: beadweaverHome(), name: folder ? projectName(folder) : '', ...(folder ? { repoRoot: folder } : {}) }),
-        beads: () => requireRealBackend().list(),
-        edit: gatesEditDeps(gatesEnv()),
+        beads: () => requireRealBackend().list(),        edit: gatesEditDeps(gatesEnv()),
       });
     }),
     registerTimed('beadweaver.enableSnapshotReads', async () => {
