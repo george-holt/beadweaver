@@ -712,7 +712,10 @@ that runs the same assertions against the fake and against the real adapter. Fak
   against `gitQueueGit` over a scratch repo and a bare origin (`realWorld.ts`, integration tier). `BW_TEST_GREP='QueueGit contract' npm run test:integration` runs both.
 - `queueGitDrift.fake.test.ts` breaks one behaviour of the fake at a time and requires the named scenario to fail, so the contract is itself tested.
 - The merge queue's logic suite is `src/test/suite/dispatch/mergeQueue.test.ts` (FakeRepo + `fakes/memoryBackend.ts`); one end-to-end run over real
-  git stays in `src/test/integration/mergeQueue.test.ts`.
+  git stays in `src/test/integration/mergeQueue.test.ts`. The merge path's invariant grid and model-based histories follow the same split
+  (bw-qcrz): all 36 rows and hundreds of generated histories on `FakeRepo` in the unit tier, a sample of rows and two fixed seeds on real git
+  (see [Invariant tests](#invariant-tests-for-the-gates-and-the-merge-path-bw-jztx7)). The catch-up timer's tests (`CatchUpTimer` + `FakeClock`,
+  no git) are `src/test/suite/dispatch/catchUpTimer.test.ts`.
 
 **Semantic ports, not scripted git (bw-ktag).** A module that reads a repository asks a port named for what Beadweaver wants to know
 (`isAncestor`, `checkout`, `fastForwardCheckout`, `mergeCommit`, `check`), never for the git command that answers it. `FakeRepo`
@@ -828,13 +831,20 @@ The technique earned its place in bw-yyqq: 1,984 combinations in 7 ms, where a S
 | merge gate `decide()`, `pushTouchesMain()` | [scripts/dispatch/merge-gate.invariants.test.js](../scripts/dispatch/merge-gate.invariants.test.js) | `npm run test:scripts` | 4 dispatched shapes x 10 verify values x 10 review states x branchHasNoWork; 35 push arg shapes | ~0.1 s |
 | close guard decision | [kit/test/test-close-guard-invariants.js](../kit/test/test-close-guard-invariants.js) over [kit/hooks/lib/close-decision.js](../kit/hooks/lib/close-decision.js) | `npm run test:kit` | 122,912 fact combinations | ~0.1 s |
 | claim guard confinement | [kit/test/test-claim-guard-invariants.js](../kit/test/test-claim-guard-invariants.js) | `npm run test:kit` | wrapper x verb x target x placement, the real script over stdin in a bd sandbox | ~1-3 min |
-| merge path | [src/test/integration/mergePathInvariants.test.ts](../src/test/integration/mergePathInvariants.test.ts) | `npm run test:integration` | main moved x conflict x pushed x dirty x review, 36 rows of real git | ~3 min |
+| merge path | [src/test/suite/dispatch/mergePathInvariants.test.ts](../src/test/suite/dispatch/mergePathInvariants.test.ts) over [src/test/merge/invariantGrid.ts](../src/test/merge/invariantGrid.ts) | `npm test` | main moved x conflict x pushed x dirty x review, all 36 rows against `FakeRepo` | ~0.01 s |
+| merge path, real git | [src/test/integration/mergePathInvariants.test.ts](../src/test/integration/mergePathInvariants.test.ts) | `npm run test:integration` | 5 sampled rows of the same grid over real git, plus the real-only postconditions | ~15 s |
 
 - **Pure decisions are extracted, not mocked.** The close guard's decision lives in `close-decision.js`; `bd-close-guard.js` gathers facts
   and calls the same predicates, and the invariant test fails if the guard stops calling them.
 - **A rule the code does not keep is a finding, not a deletion.** It goes in the file's known-gap list (`todo` test, `claim-guard-invariants-gaps.json`,
   `KNOWN_GAPS`) with the bug bead filed for it. A known gap that starts to pass fails the run, so the entry must be removed when the bug is fixed.
-- **The merge-path grid is sealed:** one `mkdtemp` root, `TEMP/TMP/TMPDIR` pointed inside it so the queue's own `bw-land-*` checkouts are counted,
+- **The merge-path grid runs twice, from one set of postconditions (bw-qcrz).** `src/test/merge/invariantGrid.ts` holds the 36 rows and one
+  `runRow` that asserts every postcondition through a small `GridWorld` interface. The unit tier builds a `FakeRepo` world and runs all 36 rows;
+  the integration tier builds a real-git world and runs a sample of 5 (a plain land, a land after main moved, a dirty worktree left as
+  cleanup-pending, a conflict, an unapproved `[review]`). Only real git can show what its `extra()` checks: no `bw-land-*` scratch checkout left in
+  the temp dir, only the main checkout and the bead's own worktree registered, the sealed temp root gone. A rule real git breaks but the fake
+  does not is a drift in the fake: add a [QueueGit contract](#fakes-and-contract-tests) scenario, watch it fail on the fake, fix the fake.
+- **The real-git grid is sealed:** one `mkdtemp` root, `TEMP/TMP/TMPDIR` pointed inside it so the queue's own `bw-land-*` checkouts are counted,
   removed in `suiteTeardown`, which asserts it is gone.
 - **Kit tests that use a bd sandbox must be started from a directory outside the repo.** From inside a repo whose `.beads` redirects to the live
   store, bd 1.3.1 ignores `-C <sandbox>` and reads the live store, so every guard sees "no such bead" and allows; `test-close-guard.js` then reports
@@ -842,19 +852,27 @@ The technique earned its place in bw-yyqq: 1,984 combinations in 7 ms, where a S
 
 ### Model-based merge histories (bw-jztx.10)
 
-The grid above checks single steps; [mergeSequences.test.ts](../src/test/integration/mergeSequences.test.ts) checks *histories*. A seeded
-generator builds sequences over `commit`, `commitShared`, `dirty`/`clean`, `push`, `mainClean`/`mainConflict`, `queue`/`unqueue`,
-`merge`, `crashClose`/`crashStamp` (a pass whose `bd close` or `merged_commit` write fails once, a fresh `MergeQueue` on the next pass) and
-`cleanup`. Each runs against real git in a sealed temp repo, and after **every** step the repo and bead are compared with the pure reference
-model in [mergeModel.ts](../src/test/integration/mergeModel.ts): main's files and commit count (a bead lands once), origin, status,
-labels, `merged_commit`, and which of worktree / local branch / origin branch exist.
+The grid above checks single steps; *histories* are checked by a seeded generator that builds sequences over `commit`, `commitShared`,
+`dirty`/`clean`, `push`, `mainClean`/`mainConflict`, `queue`/`unqueue`, `merge`, `crashClose`/`crashStamp` (a pass whose `bd close` or
+`merged_commit` write fails once, a fresh `MergeQueue` on the next pass) and `cleanup`. After **every** step the repo and bead are compared with
+the pure reference model in [mergeModel.ts](../src/test/merge/mergeModel.ts): main's files and commit count (a bead lands once), origin, status,
+labels, `merged_commit`, and which of worktree / local branch / origin branch exist. The comparison is one runner,
+[historyHarness.ts](../src/test/merge/historyHarness.ts), over a `HistoryWorld`, and it runs in two tiers (bw-qcrz):
 
-- **Size:** 2 fixed seeds + 4 generated sequences of 8 steps + 4 named regression histories, about 1.5-3 min (it is the long pole of
-  `test:integration`). `BW_MERGE_SEQ_SEEDS='1,2,...'` and `BW_MERGE_SEQ_N=<count>` size a longer, machine-time run.
+- **Unit tier, `FakeRepo`:** [suite/dispatch/mergeHistories.test.ts](../src/test/suite/dispatch/mergeHistories.test.ts), under `npm test`. 2 fixed seeds,
+  500 generated sequences of 12 steps, the named `REGRESSIONS`, and a test per wrong-model fault that the run fails and shrinks to its shortest
+  history. A sequence costs well under a millisecond, so a failure shrinks in milliseconds and the seed count can be large.
+  `BW_MERGE_SEQ_SEEDS='1,2,...'` and `BW_MERGE_SEQ_N=<count>` size it.
+- **Integration tier, real git:** [mergeSequences.test.ts](../src/test/integration/mergeSequences.test.ts), the thin wiring check: the same 2 fixed
+  seeds and the same named regressions in a sealed temp repo, plus what only real git has (no `bw-land-*` scratch checkout, only the main checkout
+  and the bead's worktree registered, the temp root gone). Shrinking here runs real git per candidate, so a failing run costs minutes: reproduce a
+  failure in the unit tier first (`BW_MERGE_SEQ_REPLAY` works in both).
 - **A failure is shrunk** (chunk removal until no single step can go) and printed with the shortest history: replay it with
   `BW_MERGE_SEQ_REPLAY='commitShared,mainConflict,queue,merge'`. Keep a fixed one as a named entry in `REGRESSIONS`.
 - **Proving the harness bites:** `BW_MERGE_SEQ_FAULT=conflictMerges|dirtyCleans|closeKeepsQueued` makes the *model* wrong on purpose; the run must fail
-  and shrink. Shrinking runs real git per candidate, so a failing run costs minutes.
+  and shrink, in either tier.
+- **A history that passes on the fake and fails on real git is a fake that drifted:** add the missing behaviour as a QueueGit contract scenario
+  (see [Fakes and contract tests](#fakes-and-contract-tests)); the fake gained `makeUnpushedBead`, `pushBranch` and `removeUntracked` that way.
 - **The model is a three-way merge of (base, main, branch) file maps.** It does not model a rebase that succeeds, a diverged origin branch,
   `[review]` criteria or a pull-request landing; the grid covers the last two.
 - These env knobs are on `scripts/test-env.js`'s allowlist, since the runner seals the environment.

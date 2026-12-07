@@ -150,6 +150,46 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'a worktree reads clean again once its untracked file is removed (bw-qcrz)',
+    run: async (w) => {
+      const { dir } = w.makeBead('bw-u', 'u.txt');
+      w.makeUntracked(dir, 'scratch.txt');
+      assert.strictEqual(await w.git.worktreeDirty(dir), true);
+      w.removeUntracked(dir, 'scratch.txt');
+      assert.strictEqual(await w.git.worktreeDirty(dir), false);
+    },
+  },
+  {
+    title: 'a bead branch with no commit of its own and not pushed: absent on origin, already on main as its own tip, whatever main does next; pushing it makes origin contain it (bw-qcrz)',
+    run: async (w) => {
+      const { branch, dir } = w.makeUnpushedBead('bw-e');
+      const tip = w.branchTip(branch);
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'absent' });
+      assert.strictEqual(await w.git.branchMergedTip(branch), tip, 'a branch that adds nothing is already on main');
+      w.commitMain('later.txt');
+      assert.strictEqual(await w.git.branchMergedTip(branch), tip, 'still, once main has moved on');
+      const squash = await w.git.land(branch, 'nothing');
+      assert.strictEqual(squash.ok, false, 'there is nothing to squash');
+      assert.match((squash as { reason: string }).reason, /adds nothing/);
+      w.pushBranch(branch);
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'contained', originTip: tip });
+      assert.strictEqual(await w.git.worktreeExists(dir), true);
+    },
+  },
+  {
+    title: 'a bead branch pushed once and committed on again is still contained in origin\'s older copy; pushing again moves origin to the new tip (bw-qcrz)',
+    run: async (w) => {
+      const { branch } = w.makeUnpushedBead('bw-p');
+      w.commitBranch(branch, 'p1.txt');
+      w.pushBranch(branch);
+      const pushed = w.branchTip(branch);
+      w.commitBranch(branch, 'p2.txt');
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'contained', originTip: pushed });
+      w.pushBranch(branch);
+      assert.strictEqual(w.originBranchTip(branch), w.branchTip(branch));
+    },
+  },
+  {
     title: 'an allow-listed tool-config edit alone is not worktree dirt, but it does not mask real dirt alongside it (bw-ftbk)',
     run: async (w) => {
       const { dir } = w.makeBead('bw-k', 'k.txt');
