@@ -126,26 +126,6 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | a session asking the user in its own terminal (Show Session) | end-to-end | bw-eptd.10's `npm run demo:live-sessions` (extest in a real window) | `createDemoRun` |
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
 | the **packaged VSIX itself** activates (its own `node_modules`, not the repo's devDependencies) | end-to-end | `npm run check:package-activation` | `--extensions-dir`/`--user-data-dir` under the OS temp dir, no ancestor `node_modules` anywhere |
-| the VSIX **installs and opens on a clean Windows** (nothing of this machine's VS Code, git, bd or Claude Code) | end-to-end, needs Windows Sandbox | `npm run check:clean-windows` (`-- --status` reads the last run) | Windows Sandbox: a throwaway Windows, the output kept under `%LOCALAPPDATA%\Beadweaver\clean-windows` |
-
-**Clean Windows install (bw-egej.11).** `npm run check:clean-windows`
-([scripts/clean-windows/run.js](../scripts/clean-windows/run.js)) builds the VSIX, writes a Windows Sandbox
-configuration (`.wsb`) mapping a staging folder into the guest, and starts the sandbox. Inside it
-[guest.ps1](../scripts/clean-windows/guest.ps1) installs VS Code and the VSIX, opens a folder, runs `View: Show Beadweaver`
-and screenshots the window, twice: with nothing else installed (the detect-and-guide path, which must say plainly what is
-missing), then with git, bd and Claude Code installed first. The log, screenshots and `last-run.json` (date, pass or fail,
-extension version) are kept on this machine, outside the repo (`BW_CLEAN_WINDOWS_DIR` moves them).
-`npm run check:clean-windows -- --status [--max-age-days N]` prints that date and result and exits 1 when there is no passing
-run, the last run failed, or it is older than N days: it is what the release check reads. A scenario passes only when every
-step in [lib.js](../scripts/clean-windows/lib.js) (`REQUIRED_STEPS`, plus `TOOL_STEPS` for the second) reports `ok`; what the
-screenshots show (the message about the missing tool) is judged by looking at them. Needs the Windows Sandbox optional
-feature (Windows Pro or Enterprise), a reboot after enabling it, and network access. Not run by `npm test` or on an
-interval: it takes about 15 minutes. The helpers are unit-tested without Sandbox (`scripts/clean-windows/lib.test.js`). First
-real run: 2026-12-07, PASS, both screenshots read by the agent: with nothing installed the sidebar names git, bd and
-Claude Code as missing (`src/prerequisites.ts`, shown through `messageFor`); with them installed it shows the normal
-"No Beads workspace" message. The runner gives up when the guest's log is quiet for 20 minutes. **Do not force-kill
-the sandbox's processes** (`Stop-Process` on `WindowsSandbox*`): it orphans the VM and the next run fails with "too many
-sessions"; close the window, or restart the `vmcompute` service from an elevated prompt.
 
 **Why `npm run check:package-activation` exists and the other tiers cannot replace it (bw-jeuj).** Every other tier's
 `extensionTestsPath`/`extensionDevelopmentPath` is the repo root itself ([src/test/runTest.ts](../src/test/runTest.ts)), which
