@@ -190,5 +190,10 @@ suite('dispatch conventions', () => {
     assert.ok(!/take it over/.test(noSessionMessage('bw-a', {})));
     assert.match(noSessionMessage('bw-a', { dispatch_sling: '2026-10-06T05:44:00.000Z/r1' }), /started before session tracking.*Relaunch.*fresh session/);
     assert.ok(!/run \/bead/.test(noSessionMessage('bw-a', { dispatch_session: 'not-a-uuid' })));
+    // bw-dagv: a Beadweaver-made revert bead is told to retry Merge or start /bead, not to resume.
+    const revert = noSessionMessage('bw-r', { reverts_commit: 'abc1234' });
+    assert.match(revert, /press Merge/);
+    assert.match(revert, /run \/bead bw-r/);
+    assert.ok(!/no dispatch_session to resume/.test(revert));
   });
 });

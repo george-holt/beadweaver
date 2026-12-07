@@ -45,6 +45,7 @@ import {
   LEGACY_LABEL_HUMAN,
   LEGACY_LABEL_SUBMITTED,
   META_DISPATCH_SESSION,
+  isSessionless,
   META_BILLING_MODE,
   META_DISPATCH_STARTED_AT,
   poolFromWaitReason,
@@ -974,6 +975,12 @@ export interface DispatchItem {
    */
   manualClaim: boolean;
   /**
+   * A bead Beadweaver wrote itself (an auto-revert, `reverts_commit`) that records no `dispatch_session` by design (bw-dagv):
+   * the cockpit treats it like a manual claim for the verbs that resume a session (Show Session is not offered), leaving Merge.
+   * Set only when true.
+   */
+  sessionless?: true;
+  /**
    * Waiting on the user, with a recorded dispatcher session that never wrote a transcript (bw-jrmm): Show Session and
    * the verify retry have nothing to resume, so Relaunch is offered in these states for it (`VerbSpec.neverStartedStates`).
    */
@@ -1464,6 +1471,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       stale,
       onHold: isHeld(i),
       manualClaim,
+      ...(isSessionless(i.metadata) ? { sessionless: true as const } : {}),
       neverStarted: (state === 'needs-input' || state === 'failed') && (snapshot.neverStarted?.has(i.id) ?? false),
       sessionDead,
       neverClaimed,

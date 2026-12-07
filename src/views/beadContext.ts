@@ -413,14 +413,15 @@ export interface MenuFacts {
 
 /** The facts for `item` (undefined: a closed or unread bead, or an epic with `epic`), and whether it has a live pending ask or is a closed row. */
 export function menuFactsOf(
-  item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> & { neverStarted?: boolean } | undefined,
+  item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> & { neverStarted?: boolean; sessionless?: boolean } | undefined,
   opts: { epic?: boolean; asking?: boolean; closed?: boolean } = {},
 ): MenuFacts {
   return {
     state: item?.state ?? '',
     session: Boolean(item?.session?.trim()),
     terminal: Boolean(item?.terminal),
-    manual: Boolean(item?.manualClaim),
+    // A Beadweaver-made bead (bw-dagv) has no session to resume either: hide the same verbs a manual claim hides.
+    manual: Boolean(item?.manualClaim || item?.sessionless),
     epic: opts.epic === true,
     held: Boolean(item?.onHold),
     ended: Boolean(item?.endedNoHandoff),

@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { WAITING_REASONS } from '../../../dispatch/conventions';
 import { DispatchState, STATES, waitingFamilyOf } from '../../../dispatch/model/dispatch';
-import { BEAD_MENU, MenuFacts, VERB_TABLE, beadContext, bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown, contextAttr, menuFactsOf, menuFor, treeMenuSuffix, verbOffered } from '../../../views/beadContext';
+import { BEAD_MENU, MenuFacts, VERB_TABLE, beadContext, bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown, contextAttr, menuFactsOf, menuFor, menuForFacts, treeMenuSuffix, verbOffered } from '../../../views/beadContext';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { idOf, NOTHING } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
@@ -213,6 +213,24 @@ suite('menuFor and beadContext: a manual claim (bw-vsnu)', () => {
     assert.strictEqual(beadContext('bw-a', 'yours', undefined, false, true).beadManual, true);
     assert.strictEqual(beadContext('bw-a', 'yours', undefined, false, false).beadManual, false, 'false when not manual');
     assert.strictEqual(beadContext('bw-a', 'yours').beadManual, false, 'defaults to not manual');
+  });
+});
+
+suite('a failed Beadweaver-made revert bead offers no resume (bw-dagv)', () => {
+  const failed = (extra: { sessionless?: boolean }) => ({ state: 'failed' as DispatchState, session: undefined, terminal: false, manualClaim: false, onHold: false, endedNoHandoff: false, stalled: false, labelConflict: undefined, mergedUnverified: false, ...extra });
+  const cmds = (items: { command: string }[]) => items.map((m) => m.command.replace('beadweaver.', ''));
+
+  test('the tree/graph menu hides Show Session and keeps Merge', () => {
+    const revert = cmds(menuForFacts(menuFactsOf(failed({ sessionless: true }))));
+    assert.ok(!revert.includes('showSessionBead'), `offered: ${revert.join(',')}`);
+    assert.ok(revert.includes('mergeBead'));
+    assert.ok(cmds(menuForFacts(menuFactsOf(failed({})))).includes('showSessionBead'), 'a session bead still gets Show Session');
+  });
+
+  test('the inspector offers Merge, not Show Session', () => {
+    const kinds = verbsOf({ state: 'failed', sessionless: true }).map((a) => a.kind);
+    assert.ok(!kinds.includes('showSession'));
+    assert.ok(kinds.includes('merge'));
   });
 });
 

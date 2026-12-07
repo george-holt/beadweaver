@@ -674,6 +674,14 @@ export const META_PLAN_SHARE = 'dispatch_plan_share';
 export const META_PARKED_ON = 'parked_on';
 
 /**
+ * A bead Beadweaver wrote itself (an auto-revert: `reverts_commit` set, bw-sreq) with no `dispatch_session`, by design
+ * (bw-dagv). A session has nothing to resume on it, so the cockpit offers no resume and the failure names Merge and /bead.
+ */
+export function isSessionless(meta: Record<string, unknown> | undefined): boolean {
+  return String(meta?.[META_REVERTS_COMMIT] ?? '').trim() !== '' && String(meta?.[META_DISPATCH_SESSION] ?? '').trim() === '';
+}
+
+/**
  * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before
  * session tracking (bw-rdcs.2); say so and name the next step, instead of a bare "records no resumable session" (bw-buck).
  * A bead with no sling record and no session at all was never started by Beadweaver or a `/bead` claim (bw-eptd.6:
@@ -681,6 +689,9 @@ export const META_PARKED_ON = 'parked_on';
  */
 export function noSessionMessage(id: string, meta: Record<string, unknown> | undefined): string {
   const session = String(meta?.[META_DISPATCH_SESSION] ?? '').trim();
+  if (isSessionless(meta)) {
+    return `${id} was written by Beadweaver and has no session to send the failure to: press Merge to retry the merge check, or run /bead ${id} to start a session on it, then Submit.`;
+  }
   if (meta?.[META_SLING] === undefined && session === '') {
     return `${id} has no dispatch_session to resume: run /bead ${id} to start a session on it, then Submit.`;
   }

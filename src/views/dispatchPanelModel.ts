@@ -1006,9 +1006,9 @@ const OPEN_DIFF: PanelAction = { kind: 'openDiff', label: 'Open diff' };
 const VIEW_DECISION: PanelAction = { kind: 'viewDecision', label: 'View decision…' };
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean; neverStarted?: boolean }): PanelAction[] {
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; sessionless?: boolean; onHold?: boolean; stalled?: boolean; neverStarted?: boolean }): PanelAction[] {
   const stalled = i.stalled === true && i.endedNoHandoff !== true;
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled, i.neverStarted)).map((v) => ({
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim || i.sessionless, i.onHold, stalled, i.neverStarted)).map((v) => ({
     kind: v.kind,
     label: PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));
