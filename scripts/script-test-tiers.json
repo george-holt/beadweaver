@@ -108,6 +108,7 @@
     "scripts/check-test-assertions.test.js",
     "scripts/check-tree-media.test.js",
     "scripts/clean-install/run.test.js",
+    "scripts/clean-windows/lib.test.js",
     "scripts/coverage-summary.test.js",
     "scripts/decisions-merge-attr.test.js",
     "scripts/demo-lock.test.js",
