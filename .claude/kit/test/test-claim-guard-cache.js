@@ -354,11 +354,16 @@ function main() {
       '10. the claim bumps the stamp under the key the guard reads, whatever the case and slash spelling of the repo path (bw-mpen AC2)',
       () => {
         const workspaceDir = resolveWorkspaceDir(sandbox);
-        const variants = [
-          workspaceDir.replace(/\//g, '\\'),
-          workspaceDir.replace(/\\/g, '/').toUpperCase(),
-          workspaceDir.replace(/\\/g, '/').toLowerCase(),
-        ];
+        // Case and backslash spellings name the same directory only where the filesystem folds them (Windows).
+        // On Linux a backslash is a filename character and /TMP is another directory, so there is no variant to test.
+        const variants =
+          process.platform === 'win32'
+            ? [
+                workspaceDir.replace(/\//g, '\\'),
+                workspaceDir.replace(/\\/g, '/').toUpperCase(),
+                workspaceDir.replace(/\\/g, '/').toLowerCase(),
+              ]
+            : [workspaceDir];
         for (const v of variants) {
           assert.strictEqual(
             guardCache.stampFile(v),

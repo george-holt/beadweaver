@@ -373,7 +373,9 @@ function main() {
       const other = createBead(sandbox, 'Dirty sibling', 'task');
       claim(sandbox, other);
       const otherWt = path.join(sandbox, '.beads', 'worktrees', other);
-      fs.writeFileSync(path.join(otherWt, 'wip.txt'), 'work in progress\n');
+      // Not wip.txt: an earlier scenario merged a wip.txt into master with this same content, so on a filesystem with
+      // no CRLF conversion (Linux) rewriting it changes nothing and the worktree is clean.
+      fs.writeFileSync(path.join(otherWt, `wip-${other}.txt`), 'work in progress\n');
 
       const reason = assertAsks(runGuard(`bd close ${clean} ${other}`, sandbox));
       assert.ok(reason.includes(other), 'the dirty Bead must be named');

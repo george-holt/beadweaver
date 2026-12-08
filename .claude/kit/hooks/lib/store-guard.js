@@ -140,6 +140,11 @@ function nearestExistingDir(p, maxHops = 2) {
 function isProtectedTarget(dir) {
   const probe = nearestExistingDir(dir);
   if (!probe) return true;
+  // The home-level default store is protected by NAME, not only by what exists: on a machine with no ~/.claude yet
+  // (a fresh Linux CI runner), the probe above walks up to ~ itself and would exempt a `cd ~/.claude`.
+  const homeDir = normalize(os.homedir());
+  const target = normalize(dir);
+  if (isPathInside(`${homeDir}/.claude`, target) || isPathInside(`${homeDir}/.beads`, target)) return true;
   const governing = governingRoot();
   if (governing) {
     const root = repoRootOrNull(probe);
