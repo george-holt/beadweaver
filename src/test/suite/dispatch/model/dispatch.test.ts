@@ -1541,12 +1541,18 @@ suite('deriveDispatch: Gas City held states from gc.* fields and hold labels (bw
     ];
     const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-c08']) }), PREFS);
     assert.deepStrictEqual(Object.fromEntries(m.items.map((i) => [i.id, i.state])), {
-      'bw-c01': 'yours', 'bw-c02': 'yours', 'bw-c03': 'verifying', 'bw-c04': 'verifying', 'bw-c05': 'failed', 'bw-c06': 'failed',
+      'bw-c01': 'ready', 'bw-c02': 'ready', 'bw-c03': 'verifying', 'bw-c04': 'verifying', 'bw-c05': 'failed', 'bw-c06': 'failed',
       'bw-c07': 'queued', 'bw-c08': 'in-session', 'bw-c09': 'session-lost', 'bw-c10': 'outside', 'bw-c11': 'ready', 'bw-c12': 'ready',
     });
     assert.deepStrictEqual([item(m, 'bw-c05').waitingReason, item(m, 'bw-c05').blocked], ['checks-failed', false]);
     assert.deepStrictEqual([item(m, 'bw-c06').waitingReason, item(m, 'bw-c06').blocked], ['blocked', true]);
     assert.ok(m.needsYou.some((n) => n.id === 'bw-c06' && n.kind === 'blocked'));
+  });
+
+  test('a Gas City hold label is the Held flag over the bead\'s own state, never a state (bw-hfze.9)', () => {
+    const m = deriveDispatch(snap({ issues: [city('bw-h01', { labels: ['hold:mayor'] }), city('bw-h02', { labels: ['hold:external'], status: 'in_progress' }), city('bw-h03')], liveSessions: new Set() }), PREFS);
+    assert.deepStrictEqual(m.items.map((i) => [i.id, i.state, i.onHold]), [['bw-h01', 'ready', true], ['bw-h02', 'outside', true], ['bw-h03', 'ready', false]]);
+    assert.ok(!m.items.some((i) => (i.state as string) === 'yours'));
   });
 });
 

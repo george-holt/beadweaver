@@ -25,7 +25,7 @@ suite('dispatch model: city state, read from Gas City\'s own fields (bw-hs8.10)'
       issue: city('c-system', { status: 'in_progress', metadata: { 'gc.routed_to': 'agent-1' } }),
       state: 'in-session', group: 'system', attention: 'glance',
     },
-    'c-yours': { issue: city('c-yours', { status: 'in_progress', labels: ['hold:external'] }), state: 'yours', group: 'yours', attention: 'glance' },
+    'c-yours': { issue: city('c-yours', { status: 'in_progress', labels: ['hold:external'] }), state: 'outside', group: 'yours', attention: 'glance' },
     'c-you': {
       issue: city('c-you', { status: 'in_progress', metadata: { 'gc.work_outcome': 'blocked' } }),
       state: 'failed', group: 'you', attention: 'act',

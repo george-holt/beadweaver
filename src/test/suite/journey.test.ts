@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { StoredEvent } from '../../dispatch/events';
-import { journeyOf } from '../../dispatch/model/journey';
+import { STATE_EVENT_WORD, journeyOf } from '../../dispatch/model/journey';
 
 function state(at: string, to: string, over: Record<string, unknown> = {}): StoredEvent {
   return { v: 1, at, kind: 'state', to, ...over } as StoredEvent;
@@ -44,6 +44,21 @@ suite('journeyOf (bw-aftb.3)', () => {
     const none = journeyOf([{ v: 1, at: '2026-11-01T10:00:00.000Z', kind: 'sling' } as StoredEvent]);
     assert.strictEqual(none.incomplete, true);
     assert.strictEqual(none.states.length, 0);
+  });
+
+  test('journeyOf names each state with the conventions.md table\'s word, not the log\'s internal name (bw-hfze.9)', () => {
+    const j = journeyOf([
+      state('2026-11-01T10:00:00.000Z', 'queued'),
+      state('2026-11-01T10:01:00.000Z', 'running'),
+      state('2026-11-01T10:02:00.000Z', 'verifying'),
+      state('2026-11-01T10:03:00.000Z', 'needs-merge'),
+      state('2026-11-01T10:04:00.000Z', 'merged'),
+    ]);
+    assert.deepStrictEqual(j.states.map((s) => s.word), ['Queued', 'Working', 'Verifying', 'Ready to merge', 'Done']);
+    for (const [to, word] of Object.entries(STATE_EVENT_WORD)) {
+      assert.ok(!/needs-|^running$|^merged$|^parked$/.test(word), `${to} -> ${word}`);
+    }
+    assert.strictEqual(STATE_EVENT_WORD.parked, 'Merging');
   });
 
   test('journeyOf flags a reported cause that a later observed event contradicts', () => {

@@ -357,7 +357,10 @@ fixed, since nothing yet needs a bead-id-keyed Gas City `SessionControl` (see ab
 `startSession` and `setAside`, `BdBackend.defer`.)* **The old Hand Back-to-queue verb is gone**: it removed the
 labels and reopened the bead, so a bead the user did not want could be slung again
 ([decision](../decisions/archive/product.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-replace-hand-back-2026-10-07-bw-rdcs9)).
-**There are no ownership states any more (bw-eptd.6, D1):** *Take over* and *Hand back to system* are gone with
+**There are no ownership states any more (bw-eptd.6, D1; applied to the code in bw-hfze.9):** the word *Yours* is on no
+screen, and Gas City's `hold:mayor`/`hold:external` are the **Held** flag (`isOnHold`) over the bead's own state, not a
+state. The internal `yours` state survives only for a legacy `dispatch-human` label the reconciler has not yet migrated
+and for a manual claim; the table files it under Working and no view groups a bead under it. *Take over* and *Hand back to system* are gone with
 `dispatch-human`. A bead's session is the user's to talk to whoever started it: *Show Session* brings a live one
 forward (or resumes it), and its next handoff is verified like any other ([Verify](#verify)). The RCA behind this:
 31 of 99 hand-backs (2026-10-12..19) re-failed at once on the stale handoff, and a taken-over bead lost the
@@ -814,6 +817,11 @@ Out of scope, kept as is (the sling precedent above): command ids (`beadweaver.c
 view id `beadweaver.epics`, code identifiers (`Issue`, `IssueBackend`), persisted data, and text quoting bd output.
 
 ## Vocabulary: one on-screen word per state and verb (bw-hfze.1)
+
+**The journey reads the table's words too (bw-hfze.9).** The event log stores internal names (`StateEventTo`: `running`,
+`needs-merge`, `merged`, `parked`...); `journeyOf` adds a `word` to every state from `STATE_EVENT_WORD`
+(`src/dispatch/model/journey.ts`): Queued · Working · Verifying · Ready to merge · Checks failed · Needs the user · Done ·
+Merging. A screen shows `word`, never `state`.
 
 **Every screen says the same word for the same state, and no word means two things.** This is the tier-1 list: the words
 a PM or engineer reads on any surface. Engine words (sling, handoff, worktree, slot, pool) are tier 2, decided with

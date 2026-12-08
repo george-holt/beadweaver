@@ -14,8 +14,25 @@ export interface JourneyAttached {
   label: string;
 }
 
+/**
+ * The words a user reads for each state event (bw-hfze.9): docs/design/conventions.md "Vocabulary", the same words as
+ * `STATE_PRESENTATION`. `StateEventTo` names are internal (the log's stored values) and never reach a screen.
+ */
+export const STATE_EVENT_WORD: Record<StateEventTo, string> = {
+  queued: 'Queued',
+  running: 'Working',
+  verifying: 'Verifying',
+  'needs-merge': 'Ready to merge',
+  failed: 'Checks failed',
+  'needs-input': 'Needs the user',
+  merged: 'Done',
+  parked: 'Merging',
+};
+
 export interface JourneyState {
   state: StateEventTo;
+  /** What a screen shows for `state` ({@link STATE_EVENT_WORD}). */
+  word: string;
   startedAt: string;
   /** To the next state's start; undefined while the state is still current. */
   durationMs?: number;
@@ -61,6 +78,7 @@ export function journeyOf(events: StoredEvent[]): Journey {
     if (e.kind === 'state') {
       states.push({
         state: e.to,
+        word: STATE_EVENT_WORD[e.to] ?? e.to,
         startedAt: e.at,
         source: e.source ?? 'unknown',
         attached: [],

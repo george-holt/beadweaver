@@ -368,6 +368,12 @@ export const META_GC_ROUTED_TO = 'gc.routed_to';
 export const META_GC_WORK_OUTCOME = 'gc.work_outcome';
 export const LABEL_HOLD_MAYOR = 'hold:mayor';
 export const LABEL_HOLD_EXTERNAL = 'hold:external';
+
+/** The Held flag (bw-hfze.9): Lite's `hold` overlay or Gas City's `hold:mayor`/`hold:external`; never a state of its own. */
+export function isOnHold(i: { labels?: readonly string[] }): boolean {
+  const labels = i.labels ?? [];
+  return isHeld(i) || labels.includes(LABEL_HOLD_MAYOR) || labels.includes(LABEL_HOLD_EXTERNAL);
+}
 function sessionOf(metadata: Issue['metadata']): string | undefined {
   for (const key of [META_DISPATCH_SESSION, META_SESSION_ID]) {
     const v = String(metadata?.[key] ?? '').trim();
@@ -1464,7 +1470,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       // bw-eptd.2: a registered session terminal still alive (idle after its handoff, or waiting on the human) holds its slot too.
       usesSlot: usesSlot(i, snapshot.terminalSessions),
       stale,
-      onHold: isHeld(i),
+      onHold: isOnHold(i),
       manualClaim,
       ...(isSessionless(i.metadata) ? { sessionless: true as const } : {}),
       neverStarted: (state === 'needs-input' || state === 'failed') && (snapshot.neverStarted?.has(i.id) ?? false),
@@ -1815,9 +1821,9 @@ function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number, verifyInF
 
 /**
  * The held state a Gas City-backend bead is in, read from Gas City's own fields alone (never a
- * `dispatch-*` label, which only a Lite-launched bead ever carries): `hold:mayor`/`hold:external`
- * outrank everything else (excluded from automatic pickup, but still owned -- `yours`, same as a
- * human claim); `gc.work_outcome`, once Gas City's run ends, says whether the result is ready for
+ * `dispatch-*` label, which only a Lite-launched bead ever carries): `hold:mayor`/`hold:external` are
+ * not a state but the Held flag ({@link isOnHold}, bw-hfze.9), over whatever state the bead is otherwise in;
+ * `gc.work_outcome`, once Gas City's run ends, says whether the result is ready for
  * Beadweaver's own verify (`shipped`/`no-op` -> `verifying`) or needs a human first (`blocked`/
  * `abandoned` -> `failed`); otherwise `gc.routed_to` says whether anything has claimed the bead at
  * all, and `live` -- standing in for Gas City's session-event stream -- says whether that claim
@@ -1826,10 +1832,6 @@ function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number, verifyInF
 function cityHeldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undefined {
   if (i.status === 'closed') {
     return undefined;
-  }
-  const labels = i.labels ?? [];
-  if (labels.includes(LABEL_HOLD_MAYOR) || labels.includes(LABEL_HOLD_EXTERNAL)) {
-    return 'yours';
   }
   const outcome = asText(i.metadata?.[META_GC_WORK_OUTCOME]);
   if (outcome !== undefined) {

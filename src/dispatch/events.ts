@@ -11,6 +11,7 @@ import type { ReconcileKind } from './reconcile';
 export const EVENT_PREFIX = 'bw-event ';
 export const EVENT_VERSION = 1;
 
+/** Internal names stored in the log; a screen shows `STATE_EVENT_WORD` (`model/journey.ts`), never these (bw-hfze.9). */
 export type StateEventTo = 'queued' | 'running' | 'verifying' | 'needs-merge' | 'failed' | 'needs-input' | 'merged' | 'parked';
 
 /**
