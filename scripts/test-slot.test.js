@@ -487,3 +487,117 @@ test('npm test runner takes a slot before launching VS Code', () => {
   assert.match(pkg.scripts['test:integration-host'], /out\/test\/runTest\.js/, 'the host half launches the runTest.js that takes the slot');
   assert.match(pkg.scripts['test:integration'], /scripts\/run-integration\.js/);
 });
+
+// bw-qtcj: slot n is an OS lock (scripts/os-lock.js), so the slot frees the moment its holder exits.
+const HOLDER_CODE = "const {acquire}=require(process.argv[1]);acquire({env:{BW_TEST_SLOT_DIR:process.argv[2],BEADWEAVER_HOME:process.argv[3]},log(){}}).then(()=>{console.log('held');setInterval(()=>{},1000);});";
+
+// AC1
+test('killed holder frees its slot', async () => {
+  const dir = tempDir();
+  const home = homeWith(1);
+  let child;
+  try {
+    child = spawn(process.execPath, ['-e', HOLDER_CODE, path.join(__dirname, 'test-slot.js'), dir, home]);
+    await new Promise((resolve, reject) => {
+      child.stdout.on('data', (d) => /held/.test(String(d)) && resolve());
+      child.on('exit', () => reject(new Error('holder exited before holding')));
+    });
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: home };
+    const lines = [];
+    let got;
+    const waiter = acquire({ env, log: (m) => lines.push(m), pollMs: 20, reportMs: 50 }).then((s) => { got = Date.now(); return s; });
+    await waitFor(() => lines.length >= 1, 5000, 'the waiter to wait');
+    assert.strictEqual(got, undefined, 'a live holder keeps the slot');
+    const killedAt = Date.now();
+    child.kill('SIGKILL');
+    const s = await Promise.race([waiter, new Promise((_, reject) => setTimeout(() => reject(new Error('the killed holder still holds the slot')), 5000))]);
+    assert.ok(got - killedAt < 2000, `took ${got - killedAt} ms`);
+    s.release();
+  } finally {
+    child?.kill('SIGKILL');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// AC2
+test('handover stress', async () => {
+  const dir = tempDir();
+  try {
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1, { p: 1 }) };
+    let inside = 0;
+    let max = 0;
+    let runs = 0;
+    const worker = async () => {
+      for (let i = 0; i < 12; i++) {
+        const s = await acquire({ env, project: 'p', log: () => {}, pollMs: 2 });
+        max = Math.max(max, ++inside);
+        runs++;
+        await new Promise((r) => setImmediate(r));
+        inside--;
+        s.release();
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]); // a rejection here is a permission or busy error
+    assert.strictEqual(runs, 48);
+    assert.strictEqual(max, 1, 'one slot, one holder at a time');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// AC3
+test('old and new slots never overlap', async () => {
+  const dir = tempDir();
+  try {
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1, { p: 1 }) };
+    const file = path.join(dir, 'slot-0.lock');
+    // 1. A live old-style lock file counts as held: the new run waits until its holder is gone.
+    const oldHolder = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)']);
+    try {
+      fs.writeFileSync(file, JSON.stringify({ pid: oldHolder.pid, token: 'old', at: new Date().toISOString(), class: 'session', project: 'p' }));
+      const lines = [];
+      let got = false;
+      const w = acquire({ env, project: 'p', log: (m) => lines.push(m), pollMs: 20, reportMs: 50 }).then((s) => { got = true; return s; });
+      await waitFor(() => lines.length >= 1, 5000, 'the new run to wait on the old lock');
+      await new Promise((r) => setTimeout(r, 150));
+      assert.strictEqual(got, false, 'the old holder is alive, so the slot is held');
+      oldHolder.kill('SIGKILL');
+      (await w).release();
+    } finally {
+      oldHolder.kill('SIGKILL');
+    }
+    // 2. An old-style taker (a wx lock file, as the pinned install does) and new runs, interleaved: never two inside.
+    let inside = 0;
+    let max = 0;
+    const oldWorker = async () => {
+      for (let i = 0; i < 25; i++) {
+        for (;;) {
+          try {
+            fs.writeFileSync(file, JSON.stringify({ pid: process.pid, token: `old${i}`, at: new Date().toISOString() }), { flag: 'wx' });
+            break;
+          } catch (e) {
+            if (!['EEXIST', 'EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+            await new Promise((r) => setTimeout(r, 1));
+          }
+        }
+        max = Math.max(max, ++inside);
+        await new Promise((r) => setImmediate(r));
+        inside--;
+        fs.unlinkSync(file);
+      }
+    };
+    const newWorker = async () => {
+      for (let i = 0; i < 25; i++) {
+        const s = await acquire({ env, project: 'p', log: () => {}, pollMs: 1 });
+        max = Math.max(max, ++inside);
+        await new Promise((r) => setImmediate(r));
+        inside--;
+        s.release();
+      }
+    };
+    await Promise.all([oldWorker(), newWorker(), newWorker()]);
+    assert.strictEqual(max, 1, 'old and new never both hold slot 0');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

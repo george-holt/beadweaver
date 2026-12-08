@@ -33,6 +33,7 @@ const os = require('node:os');
 const { execFileSync, spawnSync } = require('node:child_process');
 // The one function that names a project's settings folder (bw-egej.5); a slot's project is its key.
 const { projectKey, projectSettingsFile } = require('../kit/hooks/lib/project-key.js');
+const osLock = require('./os-lock.js');
 
 const DEFAULT_SLOTS = 2;
 const REPORT_MS = 20_000;
@@ -113,12 +114,16 @@ function isStale(file) {
   }
 }
 
+// On Windows a file that another process is reading or deleting at this moment answers EPERM/EBUSY/EACCES instead of
+// EEXIST; all of them mean "not yours right now", never a failure of the run (bw-qtcj).
+const OCCUPIED = new Set(['EEXIST', 'EPERM', 'EBUSY', 'EACCES']);
+
 function createExclusive(file, body) {
   try {
     fs.writeFileSync(file, body, { flag: 'wx' });
     return true;
   } catch (e) {
-    if (e.code === 'EEXIST') return false;
+    if (OCCUPIED.has(e.code)) return false;
     throw e;
   }
 }
@@ -134,29 +139,65 @@ function removeIfStale(file) {
   }
 }
 
-function tryTake(dir, slots, body) {
+/**
+ * Slot n is the OS lock `test-slot-<n>` (scripts/os-lock.js, bw-qtcj): the OS frees it the moment its holder exits, however
+ * it exits, so no pid is judged. A directory other than the real one (tests) gets its own lock names, so two test dirs
+ * never contend. `slot-<n>.lock` stays as a display copy (the Background runs pane and metrics read it) and as the way an
+ * older Beadweaver, which still excludes by that file, sees this holder: a live old-style file counts as held.
+ */
+function lockName(dir, i) {
+  const real = path.join(os.homedir(), '.beadweaver', 'test-slots');
+  if (path.resolve(dir) === path.resolve(real)) return `test-slot-${i}`;
+  return `test-slot-${crypto.createHash('sha1').update(path.resolve(dir).toLowerCase()).digest('hex').slice(0, 10)}-${i}`;
+}
+
+function slotFile(dir, i) {
+  return path.join(dir, `slot-${i}.lock`);
+}
+
+/** The display copy of a slot, when its holder is alive: the old-style lock file, or this code's own copy. */
+function liveFileEntry(dir, i) {
+  const e = readEntry(slotFile(dir, i));
+  return e && typeof e.pid === 'number' && isAlive(e.pid) ? e : undefined;
+}
+
+/**
+ * Takes the first free slot: its OS lock, then the display file. A live file already there is an old-style holder, so the
+ * OS lock is given back and the slot counts as held; a dead one is reclaimed. Resolves `{ file, slot }` or undefined.
+ */
+async function tryTake(dir, slots, body) {
   for (let i = 0; i < slots; i++) {
-    const file = path.join(dir, `slot-${i}.lock`);
-    if (createExclusive(file, body)) return file;
-    removeIfStale(file);
-    if (createExclusive(file, body)) return file;
+    const got = await osLock.take(lockName(dir, i), JSON.parse(body));
+    if (!got.held) continue;
+    const file = slotFile(dir, i);
+    let wrote = createExclusive(file, body);
+    if (!wrote && !liveFileEntry(dir, i)) {
+      removeIfStale(file);
+      wrote = createExclusive(file, body);
+    }
+    if (wrote) return { file, slot: got };
+    await got.release();
   }
   return undefined;
 }
 
-function holderEntries(dir, slots) {
-  const entries = [];
-  for (let i = 0; i < slots; i++) {
-    const e = readEntry(path.join(dir, `slot-${i}.lock`));
-    // A dead holder holds nothing (bw-zphx): counting it let a project's killed runs fill its limit, so no waiter
-    // got a turn and tryTake never reached the lock to reclaim it. The dead lock itself is reclaimed by tryTake.
-    if (e && typeof e.pid === 'number' && isAlive(e.pid)) entries.push(e);
-  }
-  return entries;
+/**
+ * Who holds slot `i`: its OS lock's record; when the holder is busy and does not answer (bw-dsrq, e.g. blocked in
+ * spawnSync), the display file it wrote; else a live old-style file. A dead holder holds nothing (bw-zphx).
+ */
+async function slotRecord(dir, i) {
+  const got = await osLock.holder(lockName(dir, i));
+  if (got && !got.silent) return got;
+  return liveFileEntry(dir, i);
 }
 
-function holders(dir, slots) {
-  return holderEntries(dir, slots).map((e) => e.pid);
+async function holderEntries(dir, slots) {
+  const entries = [];
+  for (let i = 0; i < slots; i++) {
+    const e = await slotRecord(dir, i);
+    if (e && typeof e.pid === 'number') entries.push(e);
+  }
+  return entries;
 }
 
 /**
@@ -279,7 +320,7 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
   const limit = projectSlotLimit(env, project);
   const poll = pollMs ?? (Number(env.BW_TEST_SLOT_POLL_MS) || POLL_MS);
   fs.mkdirSync(dir, { recursive: true });
-  const inherited = inheritedSlot(dir, slots, env);
+  const inherited = await inheritedSlot(dir, slots, env);
   if (inherited) return inherited;
   const token = crypto.randomUUID();
   const cls = runClass(env);
@@ -297,10 +338,10 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
   try {
     for (;;) {
       const k = position(dir, waitName);
-      const turn = nextWaiter(liveWaiters(dir, waitName), holderEntries(dir, slots), (p) => (p === project ? limit : projectSlotLimit(env, p)), { priorityOf: (p) => projectPriority(env, p) });
+      const turn = nextWaiter(liveWaiters(dir, waitName), await holderEntries(dir, slots), (p) => (p === project ? limit : projectSlotLimit(env, p)), { priorityOf: (p) => projectPriority(env, p) });
       if (turn?.name === waitName) {
-        const file = tryTake(dir, slots, body);
-        if (file) {
+        const taken = await tryTake(dir, slots, body);
+        if (taken) {
           // bw-cbqz.3: a caller reading this run's output (the merge queue's verify) tells "never got a slot" from
           // "got one, then the tests failed" by whether a wait message is followed by this one.
           if (lastReport !== 0) log(GOT_SLOT_MESSAGE);
@@ -308,16 +349,17 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
           // Others still queued behind this run at grant: our own wait file is still there, so it is not counted.
           const depth = fs.readdirSync(dir).filter((n) => n.startsWith('wait-') && n !== waitName).length;
           logRecord(dir, { kind: 'grant', token, project, at: new Date(grantedAt).toISOString(), pid: process.pid, class: cls, slots, waitMs: grantedAt - startedAt, depth, behind });
-          return held(file, token, dir, cls, grantedAt);
+          return held(taken, token, dir, cls, grantedAt);
         }
       }
-      for (const e of holderEntries(dir, slots)) {
+      const current = await holderEntries(dir, slots);
+      for (const e of current) {
         const c = e.class || 'session';
         if (e.token !== token && !behind.includes(c)) behind.push(c);
       }
       if (Date.now() - lastReport >= reportMs) {
         lastReport = Date.now();
-        log(`waiting for a test slot (position ${k}) -- ${slots} slot(s) on this machine, ${limit} for ${project}, held by pid ${holders(dir, slots).join(', ') || '?'}; machine.json testSlots and the project's testSlotLimit set them`);
+        log(`waiting for a test slot (position ${k}) -- ${slots} slot(s) on this machine, ${limit} for ${project}, held by pid ${current.map((e) => e.pid).join(', ') || '?'}; machine.json testSlots and the project's testSlotLimit set them`);
       }
       await new Promise((r) => setTimeout(r, poll));
     }
@@ -331,26 +373,27 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
  * A slot passed down by its holder (bw-unfy.8): the merge queue takes one, then starts gate commands that would each
  * queue for a second. `BW_TEST_SLOT_HELD` names the holder's token; it is honoured only while a live lock carries it.
  */
-function inheritedSlot(dir, slots, env) {
+async function inheritedSlot(dir, slots, env) {
   const token = env.BW_TEST_SLOT_HELD;
   if (!token) return undefined;
   for (let i = 0; i < slots; i++) {
-    const file = path.join(dir, `slot-${i}.lock`);
-    const e = readEntry(file);
-    if (e && e.token === token && typeof e.pid === 'number' && isAlive(e.pid)) return { file, token, env: { BW_TEST_SLOT_HELD: token }, inherited: true, release() {} };
+    const e = await slotRecord(dir, i);
+    if (e && e.token === token && typeof e.pid === 'number') return { file: slotFile(dir, i), token, env: { BW_TEST_SLOT_HELD: token }, inherited: true, release() {} };
   }
   return undefined;
 }
 
-function held(file, token, dir, cls, grantedAt) {
-  let released = false;
+function held({ file, slot }, token, dir, cls, grantedAt) {
+  let released;
+  // Synchronous on exit: the display file goes first, then the OS lock (which the OS frees anyway when the process ends).
+  // File before lock, so a run that takes the freed lock never finds this run's file and mistakes it for an old holder.
   const release = () => {
-    if (released) return;
-    released = true;
+    if (released) return released;
     process.removeListener('exit', release);
     logRecord(dir, { kind: 'release', token, at: new Date().toISOString(), class: cls, heldMs: Date.now() - grantedAt });
-    // Only our own lock: if it was reclaimed from under us (pid reuse aside, it should not be), leave the new one.
     if (readEntry(file)?.token === token) removeQuietly(file);
+    released = slot.release();
+    return released;
   };
   process.on('exit', release);
   return { file, token, env: { BW_TEST_SLOT_HELD: token }, release };
