@@ -186,7 +186,7 @@ export const NOTHING: Record<CandidateKind, string> = {
   showSession: 'No bead has a session to talk to.',
   hideSession: 'No bead has a live session to hide.',
   hold: 'No open bead to hold.',
-  releaseHold: 'No bead is held.',
+  releaseHold: 'No bead is on hold.',
 };
 
 /** What each `dispatch-*` label means, for Resolve Label Conflict…'s quick pick (bw-yzwf.5; conventions.ts has the full story per label). */
@@ -654,7 +654,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('holdBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'hold', 'Hold which bead?');
       if (id) {
-        await timedState('hold', 'Not held:', id, async () => {
+        await timedState('hold', 'Not put on hold:', id, async () => {
           const r = await actions.hold(id);
           return r.held ? { ok: true } : { ok: false, message: r.message };
         });

@@ -1,10 +1,11 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ACTIVE_BEADS_NODE_LABEL, STATE_PRESENTATION, VISIBLE_GROUP_LABEL } from '../../dispatch/model/dispatch';
+import { ACTIVE_BEADS_NODE_LABEL, STATE_PRESENTATION, VISIBLE_GROUP_LABEL, WAITING_REASON_PRESENTATION } from '../../dispatch/model/dispatch';
 import { KIND_LABEL } from '../../views/cardAnatomy';
-import { STATE_BAR_GROUPS, UNBLOCK_GROUP_LABEL } from '../../views/dispatchPanelModel';
+import { STATE_BAR_GROUPS, UNBLOCK_GROUP_LABEL, stateLabelOf } from '../../views/dispatchPanelModel';
 import { ACTIVE_BEADS_GROUP_LABEL } from '../../views/dispatchTrees';
+import { PRESENTATION } from '../../views/needsYouModel';
 import { BOARD_COLUMNS, LANE_COLUMN_LABELS } from '../../views/planningModel';
 
 /**
@@ -93,6 +94,75 @@ suite('vocabulary: the waiting group says "Needs the user", never "Needs you" (b
   test('the guard scan fails on an old word', () => {
     assert.ok(OLD_WAITING_WORDS.test('Needs you') && OLD_WAITING_WORDS.test('2 need you') && OLD_WAITING_WORDS.test('Waiting on you · Question'));
     assert.ok(!OLD_WAITING_WORDS.test('Needs the user') && !OLD_WAITING_WORDS.test('2 need the user'));
+  });
+});
+
+/**
+ * bw-hfze.4: four overloaded words each get one meaning on screen (docs/design/conventions.md "Vocabulary"). "Blocked" is
+ * retired as a word on screen (a dependency wait says "Waiting on other beads", a session's decision point says "Decision
+ * needed"); "stale" on a claim says "Claim idle", on a judgment "outdated"; "parked" for a red main says "Paused"; "hold" is
+ * the verb and the state is "on hold". Internal names (`blocked`, `stale`, `parked`, `hold:mayor`, the `blocked` outcome) stay.
+ */
+const RETIRED_SCREEN_WORDS = /\b(blocked|stale|parked)\b/i;
+const SCREEN_ALLOWED = new Set(['stale-banner', 'blocked', 'stale', 'parked', 'queue-stale']);
+
+const screenFiles = (): string[] => {
+  const ts = (dir: string, ext: string): string[] => fs.readdirSync(dir).filter((f) => f.endsWith(ext) && !NOT_SCREENS.has(f)).map((f) => path.join(dir, f));
+  return [
+    ...ts(path.join(SRC, 'views'), '.ts'),
+    path.join(SRC, 'dispatch', 'model', 'dispatch.ts'),
+    path.join(SRC, 'dispatch', 'model', 'whyBar.ts'),
+    path.join(SRC, 'gates', 'lifecycleModel.ts'),
+    path.join(ROOT, 'webview', 'dispatch', 'components.tsx'),
+    path.join(ROOT, 'webview', 'dispatch', 'planner.tsx'),
+  ];
+};
+
+/** String literals that carry a retired word and are neither an identifier nor a log/hint (those are developer-facing). */
+const retiredLiterals = (file: string): Array<{ line: number; text: string }> => {
+  const out: Array<{ line: number; text: string }> = [];
+  fs.readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, i) => {
+    const t = raw.trim();
+    if (t.startsWith('//') || t.startsWith('/*') || t.startsWith('*') || t.startsWith('import ') || /\bfrom\s+['"]/.test(t)) { return; }
+    for (const m of raw.replace(/\$\{[^}]*\}/g, '').matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`\n]*)`/g)) {
+      const text = m[1] ?? m[2] ?? m[3] ?? '';
+      // Only a literal with a space or a capital is prose; a lone lower-case token (a state id, a CSS class, a key) is internal.
+      if (RETIRED_SCREEN_WORDS.test(text) && !SCREEN_ALLOWED.has(text) && /[A-Z ]/.test(text) && !/^[a-z-]+$/.test(text)) { out.push({ line: i + 1, text }); }
+    }
+  });
+  return out;
+};
+
+suite('vocabulary: Blocked, stale, parked and hold each mean one thing (bw-hfze.4)', () => {
+  test('no state, group, reason or badge word says Blocked / stale / parked', () => {
+    const found = screenFiles().flatMap((f) => retiredLiterals(f).map((g) => `${path.relative(ROOT, f)}:${g.line}: ${g.text}`));
+    // The remaining hits are prose the developer or a hint reads (sentences naming the internal concept), listed so a new one fails.
+    assert.deepStrictEqual(found.filter((s) => /\b(Blocked|Parked|Stale)\b/.test(s.split(': ').slice(1).join(': '))), []);
+  });
+
+  test('a dependency wait says "Waiting on other beads", never "Blocked"', () => {
+    assert.strictEqual(STATE_PRESENTATION.waiting.word, 'Waiting on other beads');
+    assert.strictEqual(ACTIVE_BEADS_NODE_LABEL.blocked, 'Waiting on other beads');
+    assert.ok(!Object.values(STATE_PRESENTATION).some((p) => /\bblocked\b/i.test(p.word)));
+    assert.ok(!Object.values(WAITING_REASON_PRESENTATION).some((p) => /\bblocked\b/i.test(p.word)));
+  });
+
+  test('the outcome "blocked" and the wait reason render "Decision needed", distinct from the dependency wait', () => {
+    assert.strictEqual(WAITING_REASON_PRESENTATION.blocked.word, 'Decision needed');
+    assert.strictEqual(PRESENTATION.blocked.label, 'Needs the user · Decision needed');
+    assert.notStrictEqual(WAITING_REASON_PRESENTATION.blocked.word, STATE_PRESENTATION.waiting.word);
+  });
+
+  test('stale: a claim says "Claim idle", a queue says "Still queued", and none says "Stale"', () => {
+    assert.strictEqual(PRESENTATION.stale.label, 'Claim idle');
+    assert.strictEqual(PRESENTATION['queue-stale'].label, 'Still queued');
+    assert.notStrictEqual(PRESENTATION.stale.label, PRESENTATION['queue-stale'].label);
+  });
+
+  test('parked: a red main is never shown as "Parked"; the hold overlay says "on hold"', () => {
+    assert.ok(!/parked/i.test(STATE_PRESENTATION.parked.word));
+    assert.strictEqual(stateLabelOf('queued', true), 'Queued - on hold');
+    assert.strictEqual(stateLabelOf('queued', false), 'Queued');
   });
 });
 

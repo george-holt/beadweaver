@@ -289,7 +289,7 @@ export function BeadList({
                             {b.stateLabel}
                             {b.manualClaim ? ` · session ${shortSession(b.session)}` : ''}
                             {b.sessionDead ? ' · ended' : ''}
-                            {b.stale ? ' · stale' : ''}
+                            {b.stale ? ' · claim idle' : ''}
                           </>
                         )}
                       </span>
@@ -380,7 +380,7 @@ const WHY_LABEL: Record<string, string> = { value: 'Value', flywheel: 'Flywheel'
 
 /** The score as stacked contributions (bw-1wr.15); hatched where unjudged, with the trust marks beneath. Draws the model's `WhyBar` as is. */
 function WhyBarView({ bar }: { bar: NonNullable<BeadColumn['whyBar']> }) {
-  const marks = [bar.unjudged && 'Unjudged', bar.stale && 'Judgment stale', bar.humanSet && 'Human-set', bar.moved && 'Planner moved this'].filter(Boolean);
+  const marks = [bar.unjudged && 'Unjudged', bar.stale && 'Judgment outdated', bar.humanSet && 'Human-set', bar.moved && 'Planner moved this'].filter(Boolean);
   return (
     <div class="why-bar" aria-label={`Score ${bar.score.toFixed(1)}`}>
       <div class="why-bar-track">

@@ -239,7 +239,7 @@ suite('Working rows flag the heuristics that left Needs You (bw-hbeg)', () => {
     assert.match(rows.get('bw-nocommit')!.description, / · no commit for 90m/);
     assert.strictEqual(rows.get('bw-nocommit')!.icon, 'git-commit');
     assert.match(rows.get('bw-queuestale')!.description, / · still queued/);
-    assert.match(rows.get('bw-stale')!.description, / · stale/);
+    assert.match(rows.get('bw-stale')!.description, / · claim idle/);
     assert.strictEqual(rows.get('bw-stale')!.icon, 'history');
   });
 });

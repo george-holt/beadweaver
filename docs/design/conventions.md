@@ -866,6 +866,23 @@ on a card whose criteria gate fails, and the label's own name (Needs design) whe
 **Checks failed**, **Review** (merged, with [after-merge] steps left for the user), **Cleanup pending** (Done when retryable), **In progress elsewhere** (a bead claimed outside Beadweaver,
 including a manual claim, which also reads Working) and **Later** (deferred, and a bead two or more steps from ready).
 
+**Overloaded words split (bw-hfze.4).** Four words each named several things. Each meaning gets its own on-screen word;
+internal names (`blocked`, `stale`, `parked`, `hold:mayor`, the handoff outcome `blocked`, `dispatch_wait_reason: blocked`)
+are unchanged. `src/test/suite/vocabulary.test.ts` fails on a screen string that says "Blocked", "Stale" or "Parked".
+
+| Internal meaning | On-screen word |
+|---|---|
+| `waiting` state, Active Beads' `blocked` node, the Beads list's bd status `blocked`, the graph card "Blocked by N" | **Waiting on other beads** (graph card: "Waiting on N") |
+| handoff outcome / `waiting_reason: blocked` (the session needs the user's choice) | **Decision needed** |
+| a claim with no activity past `dispatch.staleAfterDays` (`stale`, the `yours`+stale card) | **Claim idle** (row suffix "· claim idle", card "Claim idle 5d") |
+| a planner judgment whose children changed (`judgmentStale`) | **Judgment outdated** |
+| a queued bead past `waitAlertMinutes` (`queue-stale`) | **Still queued** (already on the flags list) |
+| `parked` state, tests already fail on main | **Merging** (graph: "Merging · main is red"; the word list files it under Working) |
+| the hold overlay (verb Hold / Release hold) | the verb is **Hold**; the state is **on hold** ("Running - on hold") |
+
+Capacity ("Held for capacity") is a separate meaning, settled in [Gate vocabulary on screen](#gate-vocabulary-on-screen-bw-uvke15),
+and keeps its words.
+
 **Why.** Measured on 2026-10-26 (kit and panel inventories): waiting on the user had three names, working had four, one
 idea ("what this unblocks") had five, and readiness was cut five ways across five views, so a user could not tell whether
 two labels meant the same thing. About seven separate state-to-view mappings in `src/dispatch/model/dispatch.ts` disagree with

@@ -48,7 +48,7 @@ suite('cardLook: yours (bw-vsnu)', () => {
 
   test('a taken-over bead keeps the plain Yours/Stale word and the person icon, same as before', () => {
     assert.deepStrictEqual(yours(), { icon: 'person', word: 'Working' });
-    assert.deepStrictEqual(yours({ stale: true }), { icon: 'person', word: 'Stale' });
+    assert.deepStrictEqual(yours({ stale: true }), { icon: 'person', word: 'Claim idle' });
   });
 
   test('a manual claim with a live session is visibly different: its own icon, plus a short owning session id', () => {
@@ -121,8 +121,8 @@ suite('cardLook: durations and counts', () => {
   });
 
   test('yours+stale carries the touched age; a missing age falls back to the bare word', () => {
-    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', stale: true, touchedAgeMs: 5 * 24 * 60 * 60_000 }), { icon: 'person', word: 'Stale 5d' });
-    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', stale: true }), { icon: 'person', word: 'Stale' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', stale: true, touchedAgeMs: 5 * 24 * 60 * 60_000 }), { icon: 'person', word: 'Claim idle 5d' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', stale: true }), { icon: 'person', word: 'Claim idle' });
   });
 
   test('plain yours (not stale) and merging stay bare: no source for take-over time or a merge count', () => {

@@ -257,7 +257,7 @@ export const BUILT_IN_CHECKS: readonly BuiltInCheck[] = [
   auto('merge', 'C7', 'Remote branch check', 'The remote copy of the branch holds nothing the local branch lacks'),
   auto('merge', 'C7', 'Pull request opens', 'Stealth repos only: a pull request can be opened'),
   auto('merge', 'C7', 'Verify again', 'The verify checks rerun against a freshly fetched origin/main'),
-  auto('merge', 'C7', 'Parked on a red main', 'If the only failures already fail on main, the bead waits until main moves'),
+  auto('merge', 'C7', 'Paused on a red main', 'If the only failures already fail on main, the bead waits until main moves'),
   auto('merge', 'C7', 'Sent back to the agent', 'A merge conflict or post-merge test failure returns to the bead’s own session; a changed diff returns for the user’s approval'),
   auto('merge', 'C7', 'Squash and push', 'Squashed and pushed, never forced; the kit reinstalls when kit/ changed'),
   auto('merge', 'C7', 'Squashed tree check', 'The squashed tree must equal the tree that was tested, else the bead is Stuck'),

@@ -63,7 +63,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   // bw-eptd.3: one state, Waiting on you; these kinds are its reasons' groups, and each row also names its own reason
   // (a `failed` row may be a failed check or a conflict). bw-eptd.7: every reason offers the same five verbs.
   failed: { label: 'Needs the user · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
-  blocked: { label: 'Needs the user · Decision needed', hint: "The session reported it's blocked on a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: 'charts.yellow' },
+  blocked: { label: 'Needs the user · Decision needed', hint: "The session reported it needs a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: 'charts.yellow' },
   // bw-derz: the handoff came back and failed its acceptance criteria; the decision form shows the unmet ones with the agent's evidence.
   'criteria-unmet': { label: 'Needs the user · Acceptance criteria not met', hint: "The session handed off but did not meet its acceptance criteria: View Decision shows the unmet criteria and the agent's evidence, Show Session to send it back", icon: 'checklist', color: 'charts.yellow' },
   'needs-input': { label: 'Needs the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
@@ -73,7 +73,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there and the reconciler will not remove it on its own (a dirty worktree, or no merged_commit on main): look at it, then remove it', icon: 'trash', color: 'charts.yellow' },
   'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
-  stale: { label: 'Stale', hint: 'Held by the user and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
+  stale: { label: 'Claim idle', hint: 'Held by the user and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
   'gate-label': { label: 'Needs setup', hint: 'Carries a blocking label (dispatch.gateLabels): the user must clear it', icon: 'lock' },
   'billing-mismatch': { label: 'Billed differently', hint: "Its recorded billing mode differs from what the user's plan reports now (billing_mode vs the capacity probe). Nothing was stopped: check how it is being charged, then Stop it or carry on", icon: 'credit-card', color: 'charts.orange' },

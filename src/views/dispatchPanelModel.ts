@@ -64,7 +64,7 @@ export const STATE_LABEL: Record<DispatchState, string> = Object.fromEntries(STA
 export function stateLabelOf(state: DispatchState, onHold: boolean, waitingReason?: WaitingReason): string {
   // bw-eptd.3: a Waiting-on-you bead names its reason too ("Waiting on you · Question").
   const word = waitingWordOf({ waitingReason }) ?? STATE_LABEL[state];
-  return onHold ? `${word} - held` : word;
+  return onHold ? `${word} - on hold` : word;
 }
 
 /** One short line of what a state's colour/pattern means, for a tooltip alongside `STATE_LABEL` (bw-fnjd). */
@@ -73,7 +73,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   'session-lost': 'marked running, but its terminal is gone — needs the user',
   'runner-offline': 'its backend is unreachable right now — wait for it, or Set aside',
   'needs-input': 'waiting on the user: the session asked a question',
-  failed: 'waiting on the user: a check failed, the session is blocked on a decision, or a conflict',
+  failed: 'waiting on the user: a check failed, the session needs a decision, or a conflict',
   'awaiting-merge': 'finished and verified, waiting on the user to merge — needs the user',
   review: 'merged to main; do its after-merge steps, then Done or Didn’t work… — needs the user',
   yours: 'claimed by the user outside the dispatcher; Show Session or Set aside',
@@ -84,9 +84,9 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   merging: 'in the merge queue',
   'pr-open': 'a pull request is open; it merges when GitHub merges it',
   'cleanup-pending': 'merged, but its worktree or branch is still there — needs the user',
-  parked: 'tests already fail on main; parked until main changes',
+  parked: 'tests already fail on main; paused until main changes',
   deferred: 'deferred',
-  waiting: 'blocked on other beads',
+  waiting: 'waiting on other beads',
   gated: 'needs the user before it can start',
   ready: 'eligible to start now',
 };
@@ -937,7 +937,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
     case 'cleanup-pending':
       return 'Merged, but its worktree or branch has not been removed';
     case 'parked':
-      return 'Main itself already fails the same tests; parked until main changes';
+      return 'Main itself already fails the same tests; paused until main changes';
     case 'deferred':
       return 'Deferred';
   }

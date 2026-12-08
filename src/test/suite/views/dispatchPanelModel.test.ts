@@ -21,20 +21,20 @@ const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-des
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
 const HATCHED: DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
 
-suite('buildDispatchView: the hold overlay shows as "<state> - held" (bw-eptd.5)', () => {
+suite('buildDispatchView: the hold overlay shows as "<state> - on hold" (bw-eptd.5)', () => {
   const liveSessions = new Set([...LIVE_SESSIONS, 'bw-held']);
   const held = deriveDispatch({ issues: [...syntheticIssues(), bead('bw-held', { status: 'in_progress', labels: ['dispatch-running', 'hold'], parent: 'bw-e1' })], liveSessions, now: NOW }, PREFS);
 
   test('the beads row stateLabel carries the overlay; an unheld bead in the same state does not', () => {
     const row = buildDispatchView(held, undefined).beads.find((b) => b.id === 'bw-held')!;
-    assert.strictEqual(row.stateLabel, 'Running - held');
+    assert.strictEqual(row.stateLabel, 'Running - on hold');
     const plain = buildDispatchView(held, undefined).beads.find((b) => b.id === 'bw-run')!;
     assert.strictEqual(plain.stateLabel, 'Running');
   });
 
   test('the selected bead column carries it too', () => {
     const column = buildDispatchView(held, 'bw-held').selected!;
-    assert.strictEqual(column.stateLabel, 'Running - held');
+    assert.strictEqual(column.stateLabel, 'Running - on hold');
   });
 });
 

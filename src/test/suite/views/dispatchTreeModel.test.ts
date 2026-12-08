@@ -101,7 +101,7 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
       assert.ok(STATE_PRESENTATION[s].icon, s);
     }
     const stale = allBeadNodes(model()).find((n) => n.id === 'bw-fail')!;
-    assert.match(stale.description, /stale/);
+    assert.match(stale.description, /claim idle/);
   });
 
   test('the context value names the state, so a menu can offer only the actions that apply', () => {
@@ -752,7 +752,7 @@ suite('All Issues filters (bw-nzzt.4 AC3): the view description builder', () => 
     assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, statuses: ['closed', 'open'] }), 'Status: Open, Closed');
     assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, types: ['bug', 'task'] }), 'Type: bug, task');
     assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, text: ' login ' }), '"login"');
-    assert.strictEqual(issueFilterDescription({ statuses: [...ISSUE_STATUSES], types: ['bug'], text: 'login' }), 'Status: Open, In progress, Blocked, Deferred, Closed · Type: bug · "login"');
+    assert.strictEqual(issueFilterDescription({ statuses: [...ISSUE_STATUSES], types: ['bug'], text: 'login' }), 'Status: Open, In progress, Waiting on other beads, Deferred, Closed · Type: bug · "login"');
     assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, statuses: [] }), 'Status: none');
   });
 

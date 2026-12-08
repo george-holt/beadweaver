@@ -573,7 +573,7 @@ export function cardLook(
       }
       // No source for time since take-over/claim (bw-vczt.12, docs/design/dispatch-views.md's Why): "Yours" stays bare.
       return i.stale
-        ? { icon: 'person', word: i.touchedAgeMs !== undefined ? `Stale ${formatDuration(i.touchedAgeMs)}` : 'Stale' }
+        ? { icon: 'person', word: i.touchedAgeMs !== undefined ? `Claim idle ${formatDuration(i.touchedAgeMs)}` : 'Claim idle' }
         : { icon: 'person', word: 'Working' };
     case 'outside':
       return { icon: 'link-external', word: 'In progress elsewhere' };

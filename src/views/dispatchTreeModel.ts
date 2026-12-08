@@ -181,7 +181,7 @@ function beadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${badge}${i.prUrl ? ` · ${i.prUrl}` : ''}`,
+    description: `${word}${manualNote}${i.stale ? ' · claim idle' : ''}${badge}${i.prUrl ? ` · ${i.prUrl}` : ''}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
     icon,
@@ -243,7 +243,7 @@ function activeBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${word}${flag?.note ?? ''}${manualNote}${i.stale ? ' · stale' : ''}${pill}`,
+    description: `${word}${flag?.note ?? ''}${manualNote}${i.stale ? ' · claim idle' : ''}${pill}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
     icon,
@@ -475,7 +475,7 @@ export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 export const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = {
   open: 'Open',
   in_progress: 'In progress',
-  blocked: 'Blocked',
+  blocked: 'Waiting on other beads',
   deferred: 'Deferred',
   closed: 'Closed',
 };
