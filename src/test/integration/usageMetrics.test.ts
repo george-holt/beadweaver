@@ -18,7 +18,8 @@ suite('usage figures switch on the setup page (bw-egej.2)', function () {
 
   setup(() => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-metrics-'));
-    run = realMetricsRunner({ HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') });
+    // DO_NOT_TRACK pinned to '' (bd reads '' as ON): this process's own value must not decide what the test reads (bw-ttnk).
+    run = realMetricsRunner({ DO_NOT_TRACK: '', HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') });
   });
   // bd's event flusher can hold eventkit.lock for a moment after the command returns; the sealed run temp is removed with the run.
   teardown(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));

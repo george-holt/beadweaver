@@ -28,7 +28,7 @@ const { SCENARIOS } = require('./scenarios');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { acquire, lockPath } = require('../demo-lock.js');
 const { installKit, mergeHooks } = require('../kit/install.js');
-const { createDemoWorkspace } = require('../demo-workspace.js');
+const { createDemoWorkspace, bdNoTelemetry } = require('../demo-workspace.js');
 const { appendRun } = require('../test-log.js');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('../temp-workspace.js');
 
@@ -256,6 +256,7 @@ async function main() {
   args.keep = args.keep || keepTemp(); // bw-qtsp: BW_KEEP_TEMP=1 is --keep
   if (!args.demo) {
     // No --demo: a fresh isolated workspace (bw-evtx), not ~/source/bw-demo. The scenarios run in a bead worktree on bead/demo-shout.
+    bdNoTelemetry(); // bw-ttnk: createDemoWorkspace no longer sets it for the process; this run's later bd calls need it
     const fresh = createDemoWorkspace();
     args.demo = fresh.path;
     if (!args.keep) process.on('exit', fresh.cleanup);

@@ -185,6 +185,7 @@ function writeDaleProfile(profile, { home, workspace, sessionCap = SESSION_CAP }
 module.exports = { seedDale, clearBeads, importDale, createDaleWorkspace, writeDaleProfile, readGlobalState, EPIC, CHILDREN, EPIC_ID, EXTENSION_ID, POLICY_ACK_KEY, SESSION_CAP, DALE_STORE };
 
 if (require.main === module) {
+  require('../../demo-workspace.js').bdNoTelemetry(); // bw-ttnk: the CLI run's later bd calls, as createDemoWorkspace used to set
   const args = process.argv.slice(2);
   const take = (name) => {
     const i = args.indexOf(name);

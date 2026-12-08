@@ -74,9 +74,23 @@ const STORES = ['embedded', 'server'];
  * records its owner in owner.pid, and every call first reaps roots whose owner is dead (bw-qsgz): on Windows a Job
  * Object kills the watchdog with its owner while the self-daemonizing Dolt server survives.
  */
-function createDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = true } = {}) {
-  if (!STORES.includes(store)) throw new Error(`unknown store ${store}; expected one of ${STORES.join(', ')}`);
+function createDemoWorkspace(opts = {}) {
+  // bw-ttnk: metrics are off for the bd runs that build the workspace, but the process's own env is put back as found.
+  // A library caller (a test in a shared mocha process) must not have metrics switched off for everything after it; a demo
+  // run's CLI entry point calls bdNoTelemetry() (createDemoRun does) for what the run starts later.
+  const had = Object.prototype.hasOwnProperty.call(process.env, 'DO_NOT_TRACK');
+  const saved = process.env.DO_NOT_TRACK;
   bdNoTelemetry();
+  try {
+    return buildDemoWorkspace(opts);
+  } finally {
+    if (had) process.env.DO_NOT_TRACK = saved;
+    else delete process.env.DO_NOT_TRACK;
+  }
+}
+
+function buildDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = true } = {}) {
+  if (!STORES.includes(store)) throw new Error(`unknown store ${store}; expected one of ${STORES.join(', ')}`);
   reapOrphans(BD); // bw-qsgz: runs whose watchdog died with them (Windows Job Objects) leave a live Dolt server behind
   const runId = crypto.randomBytes(4).toString('hex');
   const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
@@ -242,4 +256,4 @@ function ensureVSCode({ download } = {}) {
   return withExclusive(path.join(os.tmpdir(), 'bw-evtx-vscode-download.lock'), () => downloadAndUnzipVSCode({ cachePath }));
 }
 
-module.exports = { createDemoWorkspace, createDemoRun, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };
+module.exports = { createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };

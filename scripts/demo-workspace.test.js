@@ -30,15 +30,32 @@ test('createDemoWorkspace builds a fresh seeded workspace named bw-demo, and cle
 // bw-nrqa: a bd command spawns a detached `bd send-metrics` (the anonymous usage-metrics flush) that inherits the
 // command's cwd and lives 10-20 s under load; on Windows a process's cwd locks that directory, so the workspace's
 // own removal failed with EBUSY (rmdir bw-demo) about 1 run in 20. bd's documented off switch is DO_NOT_TRACK.
-test('every bd run in a demo workspace has usage metrics off, so no detached send-metrics holds the directory (bw-nrqa)', () => {
+test('every bd run in a demo workspace has usage metrics off, so no detached send-metrics holds the directory (bw-nrqa)', async () => {
   const saved = process.env.DO_NOT_TRACK;
   delete process.env.DO_NOT_TRACK;
-  const ws = createDemoWorkspace();
+  const run = await require('./demo-workspace.js').createDemoRun();
   try {
-    assert.match(sh(ws.path, BD, ['metrics']), /^Anonymous usage metrics: OFF/, 'bd reports metrics off in the workspace');
+    assert.match(sh(run.demo, BD, ['metrics']), /^Anonymous usage metrics: OFF/, 'bd reports metrics off in the workspace');
     assert.strictEqual(process.env.DO_NOT_TRACK, '1', 'the run\'s later children (VS Code, extest, the extension\'s bd) inherit it');
   } finally {
-    ws.cleanup();
+    run.cleanup();
+    if (saved === undefined) delete process.env.DO_NOT_TRACK;
+    else process.env.DO_NOT_TRACK = saved;
+  }
+});
+
+// bw-ttnk: createDemoWorkspace is a library function; a test file in a shared mocha process (bdServe.test.ts) calls it, and
+// switching metrics off for the whole process broke every later file that reads bd's metrics setting (usageMetrics.test.ts).
+test('createDemoWorkspace leaves DO_NOT_TRACK as it found it, unset or set (bw-ttnk)', () => {
+  const saved = process.env.DO_NOT_TRACK;
+  try {
+    delete process.env.DO_NOT_TRACK;
+    createDemoWorkspace().cleanup();
+    assert.ok(!('DO_NOT_TRACK' in process.env), 'unset stays unset');
+    process.env.DO_NOT_TRACK = '';
+    createDemoWorkspace().cleanup();
+    assert.strictEqual(process.env.DO_NOT_TRACK, '', 'an empty value stays empty');
+  } finally {
     if (saved === undefined) delete process.env.DO_NOT_TRACK;
     else process.env.DO_NOT_TRACK = saved;
   }

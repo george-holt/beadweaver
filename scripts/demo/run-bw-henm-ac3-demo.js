@@ -23,7 +23,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const { createDemoWorkspace } = require('../demo-workspace.js');
+const { createDemoWorkspace, bdNoTelemetry } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -66,6 +66,7 @@ function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
 
+  bdNoTelemetry(); // bw-ttnk: createDemoWorkspace no longer sets it for the process; this run's later bd calls need it
   const ws = createDemoWorkspace({ scenario: 'basic' });
   let handoffResult;
   let shown;
