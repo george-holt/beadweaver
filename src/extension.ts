@@ -31,6 +31,7 @@ import { CatalogueLatency, setCatalogueLatency, timedCommand } from './metrics/c
 import { ACTION_CATALOGUE } from './views/actionCatalogue';
 import { modelReader, setStateLatency, StateLatency, StateViewRegistration, stateDigestFor } from './metrics/stateLatency';
 import { LatencyTreeProvider, TreeExpansion } from './metrics/treeLatency';
+import { SelfHealingTreeProvider } from './views/treeSelfHeal';
 import { activeBeadsStateView, epicsStateView, panelStateViews, treeModelReader, treeRowDigest } from './views/stateViews';
 import { setPaintListener, setResponsiveListener } from './metrics/paintTrace';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
@@ -2575,7 +2576,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // The native trees report a row's arrival to the state samples (bw-pjwd.3, bw-pjwd.5): a proxy, never forced.
   const treeModelContent = () => stateDigestFor(treeModelReader(() => store.model, pendingActions));
   const activeBeadsObserved = new LatencyTreeProvider<Parameters<typeof activeBeadsProvider.getTreeItem>[0], vscode.TreeItem>(activeBeadsProvider, actionLatency, 'activeBeads', treeRowDigest(() => store.model, pendingActions), treeModelContent);
-  const activeBeadsView = vscode.window.createTreeView<Parameters<typeof activeBeadsProvider.getTreeItem>[0]>(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsObserved });
+  // bw-unhg: a refresh VS Code rejects ("No tree item with id ... found") never reaches the provider; fire it again until the root is asked for.
+  let activeBeadsVisible = false;
+  const activeBeadsHealing = new SelfHealingTreeProvider(activeBeadsObserved, { visible: () => activeBeadsVisible });
+  const activeBeadsView = vscode.window.createTreeView<Parameters<typeof activeBeadsProvider.getTreeItem>[0]>(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsHealing });
+  activeBeadsVisible = activeBeadsView.visible;
+  context.subscriptions.push(activeBeadsHealing, activeBeadsView.onDidChangeVisibility((e) => void (activeBeadsVisible = e.visible)));
   // bw-szyr.5: the pane opens at the bottom of Working, once (a refresh never moves it); Jump to now brings it back.
   const workingReveal = new WorkingReveal(activeBeadsView, activeBeadsProvider);
   context.subscriptions.push(activeBeadsView.onDidChangeVisibility(() => void workingReveal.onShown()), store.onDidChange(() => void workingReveal.onShown()));

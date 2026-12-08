@@ -1974,6 +1974,17 @@ on: Settings, search `beadweaver.log.verbs`, tick it (no reload); lines appear i
 **Why:** on 2026-11-07 verbs increasingly showed the picker instead of acting on the bead they were run on. Which
 surface sends an arg with no id is not knowable from the code; this records it instead of guessing at a fix.
 
+### Active Beads redraws after a rejected refresh (bw-unhg) *(built)*
+
+`SelfHealingTreeProvider` (`src/views/treeSelfHeal.ts`) wraps the Active Beads provider. A change event that VS Code
+does not follow with a request for the root rows while the view is visible is fired again after 1.5 s, up to 3 times;
+the next real change starts over. A hidden view is left alone (VS Code refreshes it when shown).
+
+**Why:** on 2026-11-19 the pane kept drawing bw-jewa as Session lost for 9 hours while the store said Ready to merge;
+the Code log showed `No tree item with id '1/active.done' found` at the reload. A refresh VS Code rejects never reaches
+the provider, so nothing on our side could see the pane was stale. Unverified: that the error was the cause; the fix
+makes any lost refresh recover, whatever lost it.
+
 ### Tree row ids must not encode state (bw-xcza) *(built)*
 
 An Active Beads bead row's `TreeItem.id` is `bead:<id>` (`dep:<id>` under a Waiting on / Unblocks header, an ask row's
