@@ -93,7 +93,8 @@ export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefi
   const needsYou = activeBeadsNeedsYouRows(model, asks);
   const working = workingNode(model, undefined, true);
   const cleanups = doneNode(model).children.filter((c) => c.contextValue === CLEANUP_RETRYABLE_CONTEXT);
-  const done = model.landed.map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs }));
+  const cleanupIds = new Set(cleanups.map((c) => c.id));
+  const done = model.landed.filter((l) => !cleanupIds.has(l.id)).map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs }));
 
   // The cards (bw-byxb): the Graph's own card for each bead, built here so the page only draws them.
   const items = new Map(model.items.map((i) => [i.id, i]));

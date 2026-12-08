@@ -214,6 +214,15 @@ suite('Active Beads Done: retryable cleanup (bw-hbeg AC7)', () => {
     assert.ok(!activeBeadsNeedsYouRows(model).some((r) => r.id === 'bw-cleanretry'));
   });
 
+  test('bw-ecuk AC1: a bead both cleanup-pending and landed is one Done row, the cleanup row', () => {
+    const both = bead('bw-both', { status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { merged_commit: 'abc' }, closedAt: new Date(NOW - 3_600_000).toISOString() });
+    const m = deriveDispatch({ issues: [both], liveSessions: new Set(), now: NOW }, PREFS);
+    assert.ok(m.landed.some((l) => l.id === 'bw-both'), 'the bead is in model.landed');
+    const rows = doneNode(m).children.filter((n) => n.id === 'bw-both');
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(rows[0].contextValue, 'bead.cleanup-retryable');
+  });
+
   test('a non-retryable cleanup is in Needs You, not Done', () => {
     const done = doneNode(model).children.map((n) => n.id);
     for (const id of ['bw-cleanstuck', 'bw-cleannocommit']) {

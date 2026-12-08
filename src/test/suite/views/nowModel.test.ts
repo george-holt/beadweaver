@@ -60,6 +60,15 @@ suite('nowModel: the Now tab groups beads as Working / Needs You / Done, the way
     }
   });
 
+  test('bw-ecuk AC2: a bead both cleanup-pending and landed is in cleanups, not in done', () => {
+    const both = bead('bw-both', { status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { merged_commit: 'abc' }, closedAt: new Date(NOW - HOUR).toISOString() });
+    const m = deriveDispatch({ issues: [both, bead('bw-landed1', { status: 'closed', closedAt: new Date(NOW - HOUR).toISOString() })], liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.ok(m.landed.some((l) => l.id === 'bw-both'), 'the bead is in model.landed');
+    const v = buildNowView(m, undefined);
+    assert.deepStrictEqual(v.cleanups.map((c) => c.id), ['bw-both']);
+    assert.deepStrictEqual(v.done.map((l) => l.id), ['bw-landed1']);
+  });
+
   test('AC4: Working is the Active Beads Working group; a retryable cleanup is Done with its warning icon, a stuck one is Needs You', () => {
     assert.deepStrictEqual(nowView.working, workingNode(model, undefined, true));
     const working = nowView.working.children.map((c) => c.id);

@@ -373,7 +373,9 @@ function cleanupDoneNode(i: DispatchItem, pending?: PendingView): BeadNode {
  */
 export function doneNode(model: DispatchModel, pending?: PendingView): LandedNode {
   const cleanups = model.items.filter((i) => activeBeadsGroupOf(i) === 'done').map((i) => cleanupDoneNode(i, pending));
-  const children = [...cleanups, ...(landedNode(model, pending)?.children ?? [])];
+  // A closed bead still labelled cleanup-pending is in both lists; keep its cleanup row (it carries Retry cleanup) (bw-ecuk).
+  const cleanupIds = new Set(cleanups.map((c) => c.id));
+  const children = [...cleanups, ...(landedNode(model, pending)?.children ?? []).filter((c) => !cleanupIds.has(c.id))];
   return {
     kind: 'landed',
     id: 'active.done',
