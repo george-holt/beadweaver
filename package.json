@@ -1787,6 +1787,7 @@
     "demo:capture-bw-hxxz": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hxxz --script out/demo/capture-bw-hxxz.js --capture",
     "demo:capture-bw-ruag": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ruag --script out/demo/capture-bw-ruag.js --capture --scenario complex --stage --out docs/demos/bw-ruag",
     "demo:capture-bw-vfhe": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-vfhe --script out/demo/capture-bw-vfhe.js --capture --stage",
+    "demo:capture-bw-uang": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-uang --script out/demo/capture-bw-uang.js --capture --out docs/demos/bw-uang",
     "demo:capture-main-behind": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-main-behind --script out/demo/capture-main-behind.js --capture --out docs/demos/bw-mjzh.8",
     "demo:capture-bw-qhkb-7": "npm run compile && npm run compile:tests && node scripts/demo/run-handoff-cost-demo.js",
     "demo:capture-gates": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-gates --script out/demo/capture-bw-uvke-1.js --capture --out docs/demos/bw-uvke.1",

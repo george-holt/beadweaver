@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execBd } from '../../backend/bdBackend';
+import { moveToBackup } from '../../backend/syncNotice';
 import { BackupPorts, bdBackupPorts, StoreBackup } from '../../dispatch/storeBackup';
 import { bdAvailable } from '../fakes/realBd';
 import { initPreparedStore } from '../preparedStore';
@@ -131,5 +132,36 @@ suite('Store backup against real bd (bw-egej.8)', function () {
     assert.strictEqual(warned.length, 1, 'the warning is given once per destination');
     const state = backup.getState();
     assert.ok(state.kind === 'active' && state.codeRemote);
+  });
+
+  test('bw-uang AC5: Move to a backup stops the sync only after the backup to the new destination succeeded', async () => {
+    const store = scratchStore('move');
+    const codeRemote = 'git+https://example.invalid/team/repo.git';
+    await execBd(['config', 'set', 'sync.remote', codeRemote], store, undefined, ENV);
+    const syncRemote = async (): Promise<string> => (await execBd(['config', 'get', 'sync.remote'], store, undefined, ENV)).stdout.trim();
+    assert.ok((await syncRemote()).includes('example.invalid'), 'the scratch store syncs to the scratch code remote');
+    await create(store, 'moving');
+    const move = (destination: string) => {
+      const backup = backupFor(store, destination);
+      return moveToBackup(
+        {
+          backUpTo: async () => {
+            const a = await backup.backupNow();
+            return a.kind === 'pushed' || a.kind === 'up-to-date';
+          },
+          clearSyncRemote: async () => void (await execBd(['config', 'unset', 'sync.remote'], store, undefined, ENV)),
+        },
+        destination,
+      );
+    };
+    // A destination that cannot take the push: the backup fails, so the sync is left alone.
+    assert.strictEqual(await move('https://example.invalid/backup/none'), false);
+    assert.ok((await syncRemote()).includes('example.invalid'), 'still syncing after a failed backup');
+    // A destination that works: the backup succeeds, then the sync stops.
+    const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backup-dest-'));
+    dirs.push(dest);
+    assert.strictEqual(await move(fileUrl(dest)), true);
+    assert.ok(fs.readdirSync(dest).length > 0, 'the destination holds the store');
+    assert.strictEqual((await syncRemote()).includes('example.invalid'), false, 'no longer syncing');
   });
 });
