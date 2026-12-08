@@ -13,14 +13,16 @@
  * One long-lived PowerShell process prints a sample per interval (host-sample.js psScript), so
  * sampling pays PowerShell's start-up once, not every 15 s; if it dies it is restarted.
  *
- * At most one collector runs per host directory (`collector.pid`; a lock whose pid is gone is
- * taken over). The Scheduled Task fires every 5 minutes -- an ONLOGON trigger needs admin rights,
+ * At most one collector runs per host directory (an OS-owned lock, scripts/os-lock.js: freed the
+ * moment its holder exits, however it exits). The Scheduled Task fires every 5 minutes -- an ONLOGON trigger needs admin rights,
  * a MINUTE one does not -- and a fire that finds a live collector exits at once, so the task is a
  * restart-after-logon/crash, not a second sampler. It starts the collector through wscript.exe
  * and a small .vbs written next to the samples, so no console window opens on the desktop.
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const osLock = require('../os-lock.js');
 const { spawn, spawnSync } = require('node:child_process');
 const { defaultHome } = require('./frame.js');
 const hostSample = require('./host-sample.js');
@@ -80,50 +82,25 @@ function record(dir, sample, state = {}) {
 // Single instance.
 // ---------------------------------------------------------------------------
 
-function lockFile(dir) {
-  return path.join(dir, 'collector.pid');
+/** The os-lock name for a host directory: one lock per directory, so a test's temp dir and the real one never clash. */
+function lockName(dir) {
+  return `host-collector-${crypto.createHash('sha1').update(path.resolve(dir)).digest('hex').slice(0, 16)}`;
 }
 
-/** Takes the collector lock for this process, or returns the live pid already holding it. */
-function takeLock(dir, { pid = process.pid, isAlive = hostSample.pidAlive } = {}) {
+/** Takes the collector lock for this process (bw-rrde: an OS-owned lock, freed the moment the holder exits however it
+ * exits, so a killed collector never blocks the next). Resolves to `{ taken: true, heldBy: null, release }`, or
+ * `{ taken: false, heldBy: <pid of the running collector> }`, which comes from asking the holder. */
+async function takeLock(dir, { pid = process.pid } = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  const file = lockFile(dir);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      fs.writeFileSync(file, JSON.stringify({ pid, startedAt: new Date().toISOString() }), { flag: 'wx' });
-      return { taken: true, heldBy: null };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-    }
-    const held = readLock(dir);
-    if (held && isAlive(held.pid)) return { taken: false, heldBy: held.pid };
-    try {
-      fs.unlinkSync(file);
-    } catch {
-      /* someone else removed it first */
-    }
-  }
-  return { taken: false, heldBy: null };
+  const got = await osLock.take(lockName(dir), { pid, startedAt: new Date().toISOString() });
+  if (got.held) return { taken: true, heldBy: null, release: got.release };
+  return { taken: false, heldBy: got.holder && typeof got.holder.pid === 'number' ? got.holder.pid : null };
 }
 
-function readLock(dir) {
-  try {
-    const v = JSON.parse(fs.readFileSync(lockFile(dir), 'utf8'));
-    return v && typeof v.pid === 'number' ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-function releaseLock(dir, pid = process.pid) {
-  const held = readLock(dir);
-  if (held && held.pid === pid) {
-    try {
-      fs.unlinkSync(lockFile(dir));
-    } catch {
-      /* already gone */
-    }
-  }
+/** The pid of the collector running for `dir`, or null. */
+async function runningCollector(dir) {
+  const rec = await osLock.holder(lockName(dir));
+  return rec && typeof rec.pid === 'number' ? rec.pid : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +205,7 @@ function mainRepoRoot(cwd = __dirname) {
 
 /** Installs or uninstalls the task. `dryRun` prints what would run and changes nothing. Returns an
  * exit code. `run(args) -> {status, stdout, stderr}` is injectable. */
-function manageTask(action, { dryRun = false, home = defaultHome(), repoRoot = mainRepoRoot(), slotDir = hostSample.defaultSlotDir(), nodePath = process.execPath, run = runSchtasks, out = console.log, err = console.error, isAlive = hostSample.pidAlive } = {}) {
+async function manageTask(action, { dryRun = false, home = defaultHome(), repoRoot = mainRepoRoot(), slotDir = hostSample.defaultSlotDir(), nodePath = process.execPath, run = runSchtasks, out = console.log, err = console.error, running = runningCollector } = {}) {
   const args = schtasksArgs(action, { home });
   if (action === 'install') {
     const collectorPath = repoRoot ? path.join(repoRoot, 'scripts', 'metrics', 'host-collector.js') : null;
@@ -247,8 +224,8 @@ function manageTask(action, { dryRun = false, home = defaultHome(), repoRoot = m
     fs.writeFileSync(launcher, launcherVbs({ nodePath, collectorPath, home, slotDir }));
   } else if (dryRun) {
     out(commandLine(args));
-    const held = readLock(hostDir(home));
-    if (held && isAlive(held.pid)) out(`would stop the running collector (pid ${held.pid})`);
+    const pid = await running(hostDir(home));
+    if (pid) out(`would stop the running collector (pid ${pid})`);
     return 0;
   }
   const r = run(args);
@@ -258,13 +235,13 @@ function manageTask(action, { dryRun = false, home = defaultHome(), repoRoot = m
   }
   out((r.stdout || '').trim() || `${commandLine(args)}: done`);
   if (action === 'uninstall') {
-    const held = readLock(hostDir(home));
-    if (held && isAlive(held.pid)) {
+    const pid = await running(hostDir(home));
+    if (pid) {
       try {
-        process.kill(held.pid);
-        out(`stopped the running collector (pid ${held.pid})`);
+        process.kill(pid);
+        out(`stopped the running collector (pid ${pid})`);
       } catch (e) {
-        err(`could not stop the running collector (pid ${held.pid}): ${e.message}`);
+        err(`could not stop the running collector (pid ${pid}): ${e.message}`);
       }
     }
   }
@@ -290,12 +267,11 @@ async function main(argv) {
   if (argv.includes('--install')) return manageTask('install', { dryRun, home });
   if (argv.includes('--uninstall')) return manageTask('uninstall', { dryRun, home });
   const dir = hostDir(home);
-  const lock = takeLock(dir);
+  const lock = await takeLock(dir);
   if (!lock.taken) {
     console.log(lock.heldBy ? `host-collector: already running (pid ${lock.heldBy})` : 'host-collector: could not take the lock');
     return 0;
   }
-  process.on('exit', () => releaseLock(dir));
   const slotsArg = opt(argv, '--slots');
   const written = await collect({
     dir,
@@ -321,8 +297,7 @@ module.exports = {
   prune,
   record,
   takeLock,
-  readLock,
-  releaseLock,
+  runningCollector,
   collect,
   launcherVbs,
   schtasksArgs,

@@ -510,7 +510,7 @@ dies. The loop checks its parent collector's pid each pass, so killing the colle
 
 **Why a MINUTE trigger and a .vbs.** An `ONLOGON` trigger needs admin rights; `/SC MINUTE /MO 5`
 with no `/RU` runs as the current user while they are logged on and does not. Each fire that finds
-a live collector (`collector.pid`) exits at once, so the task is a restart after logon or a crash,
+a live collector (an OS-owned lock, `scripts/os-lock.js`, freed the moment a killed collector dies) exits at once, so the task is a restart after logon or a crash,
 not a second sampler. It starts the collector through `wscript.exe` and a `.vbs` written next to
 the samples (window style 0), so no console window opens. Install points the task at the **main
 checkout's** copy of the script and refuses if that copy is missing — a bead worktree's copy is

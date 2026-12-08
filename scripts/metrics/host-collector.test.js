@@ -5,9 +5,10 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
-const { INTERVAL_SECONDS, TASK_NAME, hostDir, prune, record, takeLock, collect, schtasksArgs, manageTask, launcherVbs } = require('./host-collector.js');
+const { INTERVAL_SECONDS, TASK_NAME, hostDir, prune, record, takeLock, runningCollector, collect, schtasksArgs, manageTask, launcherVbs } = require('./host-collector.js');
 
 const FAKE_PS = fs.readFileSync(path.join(__dirname, 'fixtures', 'host', 'ps-sample.txt'), 'utf8').trim();
 
@@ -75,18 +76,54 @@ test('AC2: recording the first sample of a new day prunes', () => {
   }
 });
 
-test('one collector per host directory: a live holder keeps the lock, a dead one is taken over', () => {
+/** A real second process that takes the collector lock for `dir` and holds it until killed. */
+function spawnHolder(dir) {
+  const code = `const { takeLock } = require(${JSON.stringify(path.join(__dirname, 'host-collector.js'))});
+takeLock(process.argv[1]).then((l) => { console.log(l.taken ? 'ready ' + process.pid : 'busy'); setInterval(() => {}, 1000); });`;
+  const child = spawn(process.execPath, ['-e', code, dir], { stdio: ['ignore', 'pipe', 'inherit'] });
+  return new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.stdout.setEncoding('utf8');
+    child.stdout.once('data', (line) => (line.startsWith('ready') ? resolve(child) : reject(new Error(`holder said: ${line}`))));
+  });
+}
+
+test('starting the collector while another is running names the running one and starts nothing', async () => {
   const dir = tmpDir();
+  const holder = await spawnHolder(dir);
   try {
-    assert.deepStrictEqual(takeLock(dir, { pid: 10, isAlive: () => true }), { taken: true, heldBy: null });
-    assert.deepStrictEqual(takeLock(dir, { pid: 11, isAlive: () => true }), { taken: false, heldBy: 10 });
-    assert.deepStrictEqual(takeLock(dir, { pid: 12, isAlive: () => false }), { taken: true, heldBy: null });
+    const second = await takeLock(dir);
+    assert.strictEqual(second.taken, false);
+    assert.strictEqual(second.heldBy, holder.pid);
+    assert.strictEqual(second.release, undefined, 'nothing was taken');
+    assert.strictEqual(await runningCollector(dir), holder.pid);
   } finally {
+    holder.kill();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('AC2: install adds a per-user Scheduled Task with no admin rights; --dry-run prints the schtasks command and changes nothing', () => {
+test('killed collector: the next start takes the lock at once', async () => {
+  const dir = tmpDir();
+  const holder = await spawnHolder(dir);
+  try {
+    assert.strictEqual((await takeLock(dir)).taken, false);
+    const exited = new Promise((resolve) => holder.once('exit', resolve));
+    holder.kill('SIGKILL');
+    await exited;
+    const next = await takeLock(dir);
+    assert.strictEqual(next.taken, true);
+    assert.strictEqual(next.heldBy, null);
+    assert.strictEqual(await runningCollector(dir), process.pid);
+    await next.release();
+    assert.strictEqual(await runningCollector(dir), null);
+  } finally {
+    holder.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AC2: install adds a per-user Scheduled Task with no admin rights; --dry-run prints the schtasks command and changes nothing', async () => {
   const home = tmpDir();
   try {
     const args = schtasksArgs('install', { home });
@@ -95,7 +132,7 @@ test('AC2: install adds a per-user Scheduled Task with no admin rights; --dry-ru
     assert.ok(!args.includes('ONLOGON'), 'an ONLOGON trigger would need admin');
     const out = [];
     const calls = [];
-    const code = manageTask('install', { dryRun: true, home, repoRoot: '/main', slotDir: '/main/.git/bw-test-slots', nodePath: '/bin/node', run: (a) => calls.push(a), out: (l) => out.push(l) });
+    const code = await manageTask('install', { dryRun: true, home, repoRoot: '/main', slotDir: '/main/.git/bw-test-slots', nodePath: '/bin/node', run: (a) => calls.push(a), out: (l) => out.push(l) });
     assert.strictEqual(code, 0);
     assert.deepStrictEqual(calls, [], 'dry run runs nothing');
     assert.ok(!fs.existsSync(hostDir(home)), 'dry run writes nothing');
@@ -107,7 +144,7 @@ test('AC2: install adds a per-user Scheduled Task with no admin rights; --dry-ru
   }
 });
 
-test('AC2: install writes the hidden launcher and runs schtasks /Create; uninstall runs /Delete', () => {
+test('AC2: install writes the hidden launcher and runs schtasks /Create; uninstall runs /Delete', async () => {
   const home = tmpDir();
   const repo = tmpDir();
   try {
@@ -115,14 +152,14 @@ test('AC2: install writes the hidden launcher and runs schtasks /Create; uninsta
     fs.writeFileSync(path.join(repo, 'scripts', 'metrics', 'host-collector.js'), '');
     const calls = [];
     const run = (a) => (calls.push(a), { status: 0, stdout: 'SUCCESS' });
-    assert.strictEqual(manageTask('install', { home, repoRoot: repo, slotDir: null, nodePath: 'C:\\node.exe', run, out: () => {} }), 0);
+    assert.strictEqual(await manageTask('install', { home, repoRoot: repo, slotDir: null, nodePath: 'C:\\node.exe', run, out: () => {} }), 0);
     assert.strictEqual(calls[0][0], '/Create');
     const vbs = fs.readFileSync(path.join(hostDir(home), 'run-collector.vbs'), 'utf8');
     assert.match(vbs, /\.Run "".*node\.exe"" "".*host-collector\.js"" --home "".*"", 0, False/);
-    assert.strictEqual(manageTask('uninstall', { home, run, out: () => {} }), 0);
+    assert.strictEqual(await manageTask('uninstall', { home, run, out: () => {} }), 0);
     assert.deepStrictEqual(calls[1], ['/Delete', '/TN', TASK_NAME, '/F']);
     const printed = [];
-    assert.strictEqual(manageTask('uninstall', { dryRun: true, home, run: () => assert.fail('dry run'), out: (l) => printed.push(l) }), 0);
+    assert.strictEqual(await manageTask('uninstall', { dryRun: true, home, run: () => assert.fail('dry run'), out: (l) => printed.push(l) }), 0);
     assert.deepStrictEqual(printed, ['schtasks /Delete /TN "Beadweaver host metrics" /F']);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
@@ -130,11 +167,11 @@ test('AC2: install writes the hidden launcher and runs schtasks /Create; uninsta
   }
 });
 
-test('install refuses when the main checkout has no collector, rather than point the task into a worktree', () => {
+test('install refuses when the main checkout has no collector, rather than point the task into a worktree', async () => {
   const home = tmpDir();
   try {
     const errs = [];
-    assert.strictEqual(manageTask('install', { home, repoRoot: path.join(home, 'nope'), run: () => assert.fail('must not run'), out: () => {}, err: (l) => errs.push(l) }), 1);
+    assert.strictEqual(await manageTask('install', { home, repoRoot: path.join(home, 'nope'), run: () => assert.fail('must not run'), out: () => {}, err: (l) => errs.push(l) }), 1);
     assert.match(errs.join(), /not found/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
