@@ -125,11 +125,11 @@
 }
 
 .matrix-grid .epic-band.stripe-orange {
-  border-bottom-color: var(--vscode-charts-orange);
+  border-bottom-color: var(--st-needs-user);
 }
 
 .matrix-grid .epic-band.stripe-purple {
-  border-bottom-color: var(--vscode-charts-purple);
+  border-bottom-color: var(--st-queued);
 }
 
 .matrix-grid .epic-band.stripe-neutral {
@@ -152,11 +152,11 @@
 }
 
 .matrix-grid .epic-row-label.stripe-orange th {
-  border-left-color: var(--vscode-charts-orange);
+  border-left-color: var(--st-needs-user);
 }
 
 .matrix-grid .epic-row-label.stripe-purple th {
-  border-left-color: var(--vscode-charts-purple);
+  border-left-color: var(--st-queued);
 }
 
 /* Cells. Outlined epic blocks (the square where a row and column share the same epic): a 2px edge on the

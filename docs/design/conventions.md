@@ -902,6 +902,57 @@ idea ("what this unblocks") had five, and readiness was cut five ways across fiv
 two labels meant the same thing. About seven separate state-to-view mappings in `src/dispatch/model/dispatch.ts` disagree with
 one another and with the Lifecycle table above, which is the label layer only and does not cover every state.
 
+## State colours: one theme colour per state (bw-hfze.7)
+
+**Every surface paints a state in the colour in this table, and a colour is on exactly one row.** The table is the
+`STATE_COLOURS` constant in `src/dispatch/model/stateColours.ts`; `src/test/suite/views/stateColours.test.ts` fails when this
+page and the constant disagree, and `node scripts/check-state-colours.js` fails when a file in `webview/` or
+`src/views/` uses a state-family theme colour (`charts.*`, `testing.*`, `editorWarning.*`, `errorForeground`,
+`disabledForeground`, a status-bar warning) that is not a row here. Each stylesheet defines `--st-<key>` from the table
+(`stateCssBlock()` prints the block) and reads that, never a raw `--vscode-charts-*`; tree items read the token through
+`stateToken(key)`. Tokens are VS Code theme colours, so light, dark and high-contrast themes each supply their own value
+(bw-qzpx). The cue column is the non-colour channel: an icon on every row, so a colour-blind or high-contrast user
+reads the same state without the hue.
+
+| Word | Token | Cue (icon) | Surfaces |
+|---|---|---|---|
+| Needs the user | `charts.orange` | `bell` | Sidebar rows and group, Dispatch strip, Now/Graph/Board cards, state bar, status bar count, decision and close-out headers |
+| Working | `charts.blue` | `pulse` | Sidebar rows, strip, Now/Graph cards, state bar, session slots |
+| Queued | `charts.purple` | `clock` | Sidebar rows, strip, state bar, Now/Graph cards |
+| Ready | `charts.green` | `circle-large-outline` | Sidebar rows, strip, state bar, cards, planner |
+| Waiting on other beads | `descriptionForeground` | `circle-slash` | Sidebar rows, state bar, cards, Graph and Lanes |
+| Needs acceptance criteria / Needs + a gate label | `charts.yellow` | `checklist` | Sidebar rows, state bar, cards, Gates and planner |
+| Human only | `list.deemphasizedForeground` | `account` | Sidebar rows, state bar, cards (the user’s, in progress outside the dispatcher) |
+| Later | `disabledForeground` | `calendar` | Sidebar rows, Beads list, Board |
+| Done | `foreground` | `check` | Sidebar rows, cards, Graph, ledger, close-out |
+| Won’t do | `charts.lines` | `close` | Beads list, Graph (a bead set aside) |
+| Unblocks | `textLink.foreground` | `arrow-right` | Graph and Dependencies highlight, minimap, planner |
+| Critical path | `charts.red` | `flame` | Graph card outline, Dependencies edges, minimap |
+| Met / passed | `testing.iconPassed` | `pass` | Decision and close-out criteria, bead panel, file add |
+| Not met / failed | `testing.iconFailed` | `error` | Decision and close-out criteria, bead panel, file delete, conflicts |
+| Engine alert | `editorWarning.foreground` | `warning` | Status bar background (capacity, tool version, main behind, push pending), capacity meters, planner full |
+| Error | `errorForeground` | `error` | Form errors, Delete and Close buttons, a refused sling |
+
+**Decisions in the table.**
+- **A reason is not a state.** Question, Decision needed, Checks failed, Merge conflict, Ready to merge, Session ended,
+  Runner offline, Needs repair and the flags that ask the user to act (Stalled, No commit, Over spend limit, Still
+  queued, Stale, Billed differently) are all **Needs the user**: one colour, told apart by their own icon and word. A
+  failed check is not a second red state; red is Critical path only.
+- **A gated bead stays Needs setup wherever it is drawn.** A bead held by a gate label (`needs-design`,
+  `needs-decision`) is in the Needs setup state: its sidebar row, its card (drawn with the blocked kind's dashed ring),
+  its Needs the user row if a list shows it there, and the state bar all use the Needs setup colour, never the
+  attention colour.
+- **Engine-health alerts do not share the attention colour.** A low-capacity, tool-version, main-behind or push-pending
+  alert is the engine's, not the user's: it uses the Engine alert row (the status bar's warning background and the
+  capacity meters), and the status-bar count of beads that need the user is the Needs the user colour on its text with a
+  `bell` icon. Two things the user must not confuse are therefore never one hue.
+- **Outcomes are not states.** A criterion met or unmet, and a file added or deleted, use `testing.iconPassed` and
+  `testing.iconFailed`, so green on a criterion is never the Ready green and the decision screen's one highlighted
+  criterion is drawn with a border and a marker, not a solid fill that reads as a text selection.
+- **Done recedes.** Done uses the plain foreground (a check says the rest); the state bar sizes by count, and a quiet
+  colour keeps the largest segment from being the loudest.
+- **Queued is not Working**: purple against blue, `clock` against `sync` ([vocabulary](#vocabulary-one-on-screen-word-per-state-and-verb-bw-hfze1)).
+
 ## Launch and takeover
 
 Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).

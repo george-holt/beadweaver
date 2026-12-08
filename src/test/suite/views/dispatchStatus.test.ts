@@ -126,7 +126,7 @@ suite('dispatch status: no capacity meters in the status bar (bw-hjrn.16)', () =
 
     await t.store.refresh();
     assert.ok(captured, 'registerDispatchStatus creates a status bar item');
-    assert.match(captured!.text, /^\$\(beadweaver-mark\) \$\(pulse\) \d+ need the user/);
+    assert.match(captured!.text, /^\$\(beadweaver-mark\) \$\(bell\) \d+ need the user/);
     assert.doesNotMatch(captured!.text, /Window|Week/);
     assert.match(String(captured!.tooltip), /^Window .* and week .* utilization/);
     t.dispose();

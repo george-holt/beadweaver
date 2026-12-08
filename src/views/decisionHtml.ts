@@ -149,9 +149,10 @@ const STYLE = `
   .bill-value { font-weight: var(--fw-semibold); }
   h2 button#btn-explain-cost, h3 button#btn-explain-cost { font-size: var(--fs-small, 0.85em); font-weight: normal; padding: 1px 8px; margin: 0 0 0 8px; vertical-align: middle; }
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
-  .met { color: var(--vscode-charts-green); }
-  .unmet, .problem { color: var(--vscode-charts-red); }
-  .review-row { background: var(--vscode-editor-selectionBackground); }
+  .met { color: var(--vscode-testing-iconPassed); }
+  .unmet, .problem { color: var(--vscode-testing-iconFailed); }
+  /* The criterion the user is to judge (bw-hfze.7): the Needs the user colour as a bar and the .status.review word, not a solid fill, which read as a text selection. */
+  .review-row { border-left: 4px solid var(--vscode-charts-orange); }
   a { color: var(--vscode-textLink-foreground); }
   textarea { width: 100%; box-sizing: border-box; min-height: 4em; margin: 4px 0; padding: 4px 6px; font-family: inherit; }
   textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
@@ -164,7 +165,7 @@ const STYLE = `
   .ac-judge { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; margin: 4px 0; }
   .ac-yesno { flex: 1; }
   .ac-yesno p { margin: 2px 0; }
-  .status.review { color: var(--vscode-charts-yellow); }
+  .status.review { color: var(--vscode-charts-orange); }
   .points { margin: 4px 0; padding-left: 20px; }
   .check code, .runs code { font-family: var(--vscode-editor-font-family); }
   .decision-ask { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 8px; }
@@ -178,15 +179,15 @@ const STYLE = `
   .media-path { margin: 0 0 8px; }
   .note { margin: 6px 0; font-family: var(--vscode-font-family); }
   .note-label { color: var(--vscode-descriptionForeground); }
-  .conflict-line { border: 1px solid var(--vscode-charts-red); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
+  .conflict-line { border: 1px solid var(--vscode-testing-iconFailed); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
   .moved-line { margin: 4px 0; }
   table.files { border-collapse: collapse; }
   table.files td { padding: 1px 10px 1px 0; vertical-align: baseline; }
   .file-status { font-weight: var(--fw-semibold); }
-  .file-status.added, .file-add { color: var(--vscode-charts-green); }
-  .file-status.deleted, .file-del { color: var(--vscode-charts-red); }
+  .file-status.added, .file-add { color: var(--vscode-testing-iconPassed); }
+  .file-status.deleted, .file-del { color: var(--vscode-testing-iconFailed); }
   .file-dir { color: var(--vscode-descriptionForeground); opacity: 0.8; }
-  .file-conflict { color: var(--vscode-charts-red); font-weight: var(--fw-semibold); }
+  .file-conflict { color: var(--vscode-testing-iconFailed); font-weight: var(--fw-semibold); }
   ${PATH_ACTIONS_STYLE}
   ${PAGE_STATE_STYLE}
 `;

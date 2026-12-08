@@ -178,10 +178,10 @@ suite('activeBeadsNeedsYouCount', () => {
 });
 
 suite('statusBarState', () => {
-  test('text is "$(pulse) n need you" with no Window/Week percentages: the meters live in the sidebar strip and the panel (bw-hjrn.16)', () => {
+  test('text is "$(bell) n need the user" with no Window/Week percentages: the meters live in the sidebar strip and the panel (bw-hjrn.16)', () => {
     const m = modelWithCapacity(READING());
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user`);
+    assert.strictEqual(s.text, `$(bell) ${activeBeadsNeedsYouCount(m)} need the user`);
     assert.doesNotMatch(s.text, /Window|Week|%/);
   });
 
@@ -193,7 +193,7 @@ suite('statusBarState', () => {
   test('with no reading, the text is unchanged and the tooltip says "—" and "no capacity reading yet" instead of "0%"', () => {
     const m = modelWithCapacity(undefined);
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user`);
+    assert.strictEqual(s.text, `$(bell) ${activeBeadsNeedsYouCount(m)} need the user`);
     assert.match(s.tooltip, /^Window — and week — utilization \(no capacity reading yet\)/);
     assert.strictEqual(s.warning, false);
   });
@@ -285,7 +285,7 @@ suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
     const m = modelWithCapacity(READING({ week: windowReading(80, WEEK_MS / 2) }));
     const s = statusBarState(m, 0, NOW);
     assert.strictEqual(s.warning, true);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user · $(warning) running low`);
+    assert.strictEqual(s.text, `$(bell) ${activeBeadsNeedsYouCount(m)} need the user · $(warning) running low`);
     assert.ok(s.tooltip.includes(capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }))!.text), s.tooltip);
   });
 
@@ -319,7 +319,7 @@ suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
   test('no reading: no low-fuel light and the text is unchanged', () => {
     const m = modelWithCapacity(undefined);
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user`);
+    assert.strictEqual(s.text, `$(bell) ${activeBeadsNeedsYouCount(m)} need the user`);
     assert.strictEqual(s.warning, false);
   });
 });
@@ -520,7 +520,7 @@ suite('Asking group (bw-qjxw.2)', () => {
     const base = activeBeadsNeedsYouCount(m);
     assert.strictEqual(activeBeadsNeedsYouCount(m, [bash, bash]), base + 2);
     assert.strictEqual(statusBarState(m, 0).text, statusBarState(m).text);
-    assert.match(statusBarState(m, 2).text, new RegExp(`^\\$\\(pulse\\) ${base + 2} need the user \\(2 asking\\)$`));
+    assert.match(statusBarState(m, 2).text, new RegExp(`^\\$\\(bell\\) ${base + 2} need the user \\(2 asking\\)$`));
   });
 });
 

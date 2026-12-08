@@ -45,9 +45,9 @@ const STYLE = `
   tbody tr:hover { background: var(--vscode-list-hoverBackground); }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-round); margin-right: 6px; background: var(--vscode-descriptionForeground); }
   .dot.s-in_progress { background: var(--vscode-charts-blue); }
-  .dot.s-blocked { background: var(--vscode-charts-red); }
-  .dot.s-hooked { background: var(--vscode-charts-purple); }
-  .dot.s-closed { background: var(--vscode-charts-green); }
+  .dot.s-blocked { background: var(--vscode-descriptionForeground); }
+  .dot.s-hooked { background: var(--vscode-charts-blue); }
+  .dot.s-closed { background: var(--vscode-foreground); }
   .dot.s-deferred, .dot.s-pinned { background: var(--vscode-disabledForeground); }
   .agent { padding: 1px 7px; border-radius: var(--r-chip); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
 `;

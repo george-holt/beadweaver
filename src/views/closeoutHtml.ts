@@ -42,9 +42,9 @@ const STYLE = `
   td ul { margin: 0; padding-left: 16px; }
   code { font-family: var(--vscode-editor-font-family); }
   .muted { color: var(--vscode-descriptionForeground); }
-  .met { color: var(--vscode-charts-green); }
-  .unmet { color: var(--vscode-charts-red); }
-  .partial { color: var(--vscode-charts-yellow); }
+  .met { color: var(--vscode-testing-iconPassed); }
+  .unmet { color: var(--vscode-testing-iconFailed); }
+  .partial { color: var(--vscode-descriptionForeground); }
   .ac-card { border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
   .ac-head { display: flex; gap: 8px; align-items: baseline; }
   .ac-n { color: var(--vscode-descriptionForeground); }
@@ -52,16 +52,16 @@ const STYLE = `
   .sub { font-size: var(--fs-meta); font-weight: var(--fw-semibold); margin: 8px 0 2px; }
   a { color: var(--vscode-textLink-foreground); }
   .verdict { margin: 6px 0; padding: 4px 8px; border-left: 3px solid var(--vscode-panel-border); }
-  .verdict.met { border-left-color: var(--vscode-charts-green); }
-  .verdict.not-met { border-left-color: var(--vscode-charts-red); }
-  .verdict.unclear { border-left-color: var(--vscode-charts-yellow); }
+  .verdict.met { border-left-color: var(--vscode-testing-iconPassed); }
+  .verdict.not-met { border-left-color: var(--vscode-testing-iconFailed); }
+  .verdict.unclear { border-left-color: var(--vscode-descriptionForeground); }
   .verdict-word { font-weight: var(--fw-semibold); }
   .cases { display: flex; gap: 12px; }
   .case { flex: 1; min-width: 0; }
   .case ul { margin: 0; padding-left: 16px; }
   .evidence-img { max-width: 100%; max-height: 260px; display: block; margin: 4px 0; border: 1px solid var(--vscode-panel-border); }
   .bar { display: inline-block; width: 120px; height: 8px; background: var(--vscode-panel-border); border-radius: 4px; vertical-align: middle; overflow: hidden; }
-  .bar > span { display: block; height: 100%; background: var(--vscode-charts-green); }
+  .bar > span { display: block; height: 100%; background: var(--vscode-testing-iconPassed); }
   button.rerun { margin-left: 8px; }
   ${PATH_ACTIONS_STYLE}
 `;

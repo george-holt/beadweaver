@@ -16,7 +16,7 @@
 }
 
 .planner-full {
-  color: var(--vscode-editorWarning-foreground, var(--muted));
+  color: var(--st-engine, var(--muted));
 }
 
 .planner-batch-note {

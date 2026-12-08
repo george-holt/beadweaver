@@ -18,6 +18,12 @@ import type { CapacityAsk } from '../dispatch/capacityGate';
 import type { Issue } from '../backend/types';
 import type { Ineligible } from '../dispatch/eligibility';
 import { LAUNCH_APPROVAL } from '../gates/launchGate';
+import { stateToken } from '../dispatch/model/stateColours';
+
+/** Every row in this model asks the user for something, so every row wears the one Needs the user colour (bw-hfze.7):
+ * the reason is told apart by its icon and word, never by a hue of its own. The one exception is `gate-label`, whose
+ * bead is in the Needs setup state and wears that state's colour on every surface. */
+const NEEDS_USER = stateToken('needs-user');
 
 // The low-fuel row (bw-hjrn.9) the status bar, the panel and the strip all show; its own module so the webview can bundle it.
 export type { CapacityWarning } from './capacityWarning';
@@ -52,32 +58,35 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
  * bare word "Blocked" -- that word now names the unrelated `waiting`/"Blocked" Active Beads node
  * (bw-nzzt.1, absorbing bw-uwrt's naming collision). */
 export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
-  'session-lost': { label: 'Session ended', hint: 'Its terminal is gone but it still holds a slot: Show Session resumes its session, or relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
-  'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
-  'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or Show Session, relaunch, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
-  stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
-  'session-waiting': { label: 'Needs the user', hint: 'Its session is waiting at its prompt for the user: Show Session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
-  'session-stopped': { label: 'Session stopped, waiting for the user', hint: 'Its session went idle without writing a handoff, and a dispatched session gets one prompt, so only the user continues it: Show Session brings it forward', icon: 'bell', color: 'charts.yellow' },
-  'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past a multiple of what similar beads cost (beadweaver.cost.runawayMultiple), or past beadweaver.lite.spendAlertUsd when it is billed in real money. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: 'charts.orange' },
-  'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: 'charts.orange' },
+  // The labels are main's words (bw-hfze.9: "Needs the user", "Session ended", "Claim idle"); every colour is this bead's
+  // (bw-hfze.7): one Needs the user colour, the reason told apart by icon and label.
+  'session-lost': { label: 'Session ended', hint: 'Its terminal is gone but it still holds a slot: Show Session resumes its session, or relaunch or set it aside', icon: 'debug-disconnect', color: NEEDS_USER },
+  'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: NEEDS_USER },
+  'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or Show Session, relaunch, or set it aside', icon: 'debug-disconnect', color: NEEDS_USER },
+  stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: NEEDS_USER },
+  'session-waiting': { label: 'Needs the user', hint: 'Its session is waiting at its prompt for the user: Show Session brings its terminal forward', icon: 'bell', color: NEEDS_USER },
+  'session-stopped': { label: 'Session stopped, waiting for the user', hint: 'Its session went idle without writing a handoff, and a dispatched session gets one prompt, so only the user continues it: Show Session brings it forward', icon: 'bell', color: NEEDS_USER },
+  'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past a multiple of what similar beads cost (beadweaver.cost.runawayMultiple), or past beadweaver.lite.spendAlertUsd when it is billed in real money. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: NEEDS_USER },
+  'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: NEEDS_USER },
   // bw-eptd.3: one state, Waiting on you; these kinds are its reasons' groups, and each row also names its own reason
   // (a `failed` row may be a failed check or a conflict). bw-eptd.7: every reason offers the same five verbs.
-  failed: { label: 'Needs the user · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
-  blocked: { label: 'Needs the user · Decision needed', hint: "The session reported it needs a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: 'charts.yellow' },
+  failed: { label: 'Needs the user · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: NEEDS_USER },
+  blocked: { label: 'Needs the user · Decision needed', hint: "The session reported it needs a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: NEEDS_USER },
   // bw-derz: the handoff came back and failed its acceptance criteria; the decision form shows the unmet ones with the agent's evidence.
-  'criteria-unmet': { label: 'Needs the user · Acceptance criteria not met', hint: "The session handed off but did not meet its acceptance criteria: View Decision shows the unmet criteria and the agent's evidence, Show Session to send it back", icon: 'checklist', color: 'charts.yellow' },
-  'needs-input': { label: 'Needs the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
-  'awaiting-merge': { label: 'Needs the user · Ready to merge', hint: 'Verified, waiting for the user to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
+  'criteria-unmet': { label: 'Needs the user · Acceptance criteria not met', hint: "The session handed off but did not meet its acceptance criteria: View Decision shows the unmet criteria and the agent's evidence, Show Session to send it back", icon: 'checklist', color: NEEDS_USER },
+  'needs-input': { label: 'Needs the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: NEEDS_USER },
+  'awaiting-merge': { label: 'Needs the user · Ready to merge', hint: 'Verified, waiting for the user to merge it; Show Session to change something first', icon: 'git-merge', color: NEEDS_USER },
   // bw-uvke.20: landed on main, kept open for its [after-merge] steps. "Review" here is this state; it is not the [review] criterion tag.
-  review: { label: 'Review', hint: 'Merged to main. Do the after-merge steps below, then Done if it worked, or Didn’t work… to note what failed and file a bug', icon: 'eye', color: 'charts.blue' },
-  'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
-  'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there and the reconciler will not remove it on its own (a dirty worktree, or no merged_commit on main): look at it, then remove it', icon: 'trash', color: 'charts.yellow' },
-  'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
-  stale: { label: 'Claim idle', hint: 'Held by the user and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
-  'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
-  'gate-label': { label: 'Needs setup', hint: 'Carries a blocking label (dispatch.gateLabels): the user must clear it', icon: 'lock' },
-  'billing-mismatch': { label: 'Billed differently', hint: "Its recorded billing mode differs from what the user's plan reports now (billing_mode vs the capacity probe). Nothing was stopped: check how it is being charged, then Stop it or carry on", icon: 'credit-card', color: 'charts.orange' },
-  'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one the user chooses and removes the rest', icon: 'warning', color: 'charts.orange' },
+  review: { label: 'Review', hint: 'Merged to main. Do the after-merge steps below, then Done if it worked, or Didn’t work… to note what failed and file a bug', icon: 'eye', color: NEEDS_USER },
+  'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: NEEDS_USER },
+  'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there and the reconciler will not remove it on its own (a dirty worktree, or no merged_commit on main): look at it, then remove it', icon: 'trash', color: NEEDS_USER },
+  'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: NEEDS_USER },
+  stale: { label: 'Claim idle', hint: 'Held by the user and untouched past dispatch.staleAfterDays', icon: 'history', color: NEEDS_USER },
+  'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: NEEDS_USER },
+  // A gated bead's state is Needs setup, not Needs the user: it wears that state's colour here as on its card and the state bar.
+  'gate-label': { label: 'Needs setup', hint: 'Carries a blocking label (dispatch.gateLabels): the user must clear it', icon: 'lock', color: stateToken('needs-setup') },
+  'billing-mismatch': { label: 'Billed differently', hint: "Its recorded billing mode differs from what the user's plan reports now (billing_mode vs the capacity probe). Nothing was stopped: check how it is being charged, then Stop it or carry on", icon: 'credit-card', color: NEEDS_USER },
+  'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one the user chooses and removes the rest', icon: 'warning', color: NEEDS_USER },
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work, or that cost money while nobody looks (bw-jbnb.8). */
@@ -173,7 +182,7 @@ function askNode(a: PendingAsk): AskNode {
 Click to answer. A closed notification does not answer it.`,
     contextValue: 'needsyou.asking',
     icon: 'comment-discussion',
-    color: 'charts.yellow',
+    color: NEEDS_USER,
   };
 }
 
@@ -183,7 +192,7 @@ function askingGroup(asks: readonly PendingAsk[]): AskingGroupNode {
     id: 'needsyou.asking',
     label: `Asking (${asks.length})`,
     icon: 'comment-discussion',
-    color: 'charts.yellow',
+    color: NEEDS_USER,
     children: asks.map(askNode),
   };
 }
@@ -360,7 +369,7 @@ export function guardFrictionNode(alert: GuardFrictionAlert): NeedsYouChild {
     ].join('\n'),
     contextValue: 'needsyou.guard-friction',
     icon: 'shield',
-    color: 'charts.orange',
+    color: NEEDS_USER,
   };
 }
 
@@ -380,7 +389,7 @@ export function capacityAskNode(ask: CapacityAsk): NeedsYouChild {
     tooltip: `${ask.text}\nNo answer holds the queued beads until the ${ask.period} resets (${ask.resetISO}); a running bead is never stopped.`,
     contextValue: 'needsyou.capacity-ask',
     icon: 'dashboard',
-    color: 'charts.orange',
+    color: NEEDS_USER,
   };
 }
 
@@ -397,7 +406,7 @@ export function launchApprovalNode(issue: Pick<Issue, 'id' | 'title' | 'priority
     tooltip: `${issue.id}: ${issue.title}\nNeeds the user · ${LAUNCH_APPROVAL_WORD}: ${message}. Approve launch lets it start; nothing runs until then.`,
     contextValue: `needsyou.${LAUNCH_APPROVAL}`,
     icon: 'rocket',
-    color: 'charts.yellow',
+    color: NEEDS_USER,
   };
 }
 
@@ -419,7 +428,7 @@ export function timedOutActionRows(
       tooltip: `${id}: ${t.message}. Check its state before trying again; starting the action again clears this.`,
       contextValue: 'needsyou.action-timeout',
       icon: 'warning',
-      color: 'charts.orange',
+      color: NEEDS_USER,
     };
   });
 }
@@ -530,7 +539,7 @@ export function statusBarState(model: DispatchModel, asking = 0, now: number = D
   const windowText = pct(capacity?.window);
   const weekText = pct(capacity?.week);
   return {
-    text: `$(pulse) ${need} need the user${asks}${lowFuel ? ' · $(warning) running low' : ''}`,
+    text: `$(bell) ${need} need the user${asks}${lowFuel ? ' · $(warning) running low' : ''}`,
     tooltip: `Window ${windowText} and week ${weekText} utilization${capacity ? '' : ' (no capacity reading yet)'}, ${need} need the user${asks}.${
       unused
         ? ` About ${Math.round(100 - (windowProjected ?? 100))}% of this window's capacity is projected to go unused at this pace (estimated) while ${ready} ready bead${ready === 1 ? '' : 's'} wait${ready === 1 ? 's' : ''}.`

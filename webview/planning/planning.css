@@ -2,7 +2,24 @@
 
 :root {
   --line: var(--vscode-panel-border);
-  --fill: var(--vscode-charts-green);
+  /* One colour per state (bw-hfze.7): the same block as dispatch.css, from src/dispatch/model/stateColours.ts. */
+  --st-needs-user: var(--vscode-charts-orange);
+  --st-working: var(--vscode-charts-blue);
+  --st-queued: var(--vscode-charts-purple);
+  --st-ready: var(--vscode-charts-green);
+  --st-waiting: var(--vscode-descriptionForeground);
+  --st-needs-setup: var(--vscode-charts-yellow);
+  --st-human-only: var(--vscode-list-deemphasizedForeground);
+  --st-later: var(--vscode-disabledForeground);
+  --st-done: var(--vscode-foreground);
+  --st-wont-do: var(--vscode-charts-lines);
+  --st-unblocks: var(--vscode-textLink-foreground);
+  --st-critical: var(--vscode-charts-red);
+  --st-met: var(--vscode-testing-iconPassed);
+  --st-unmet: var(--vscode-testing-iconFailed);
+  --st-engine: var(--vscode-editorWarning-foreground);
+  --st-error: var(--vscode-errorForeground);
+  --fill: var(--st-done);
   --gap-card: 8px;
 }
 
@@ -328,7 +345,7 @@ button.bead-card:focus-visible {
 }
 
 .gate {
-  color: var(--vscode-editorWarning-foreground);
+  color: var(--st-needs-setup);
   font-size: 0.9em;
 }
 

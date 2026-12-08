@@ -12,6 +12,7 @@ import { restoreMinimapMode } from '../../../views/minimapModel';
 import { CARD_W } from '../../../views/dispatchGraphModel';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
+import { STATE_COLOURS, stateCssVar } from '../../../dispatch/model/stateColours';
 import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
 
 /** The repo root, from `out/test/suite/views/`. */
@@ -121,11 +122,6 @@ const TOKENS: Record<string, string> = {
   mut: 'descriptionForeground',
   bd: 'panel-border',
   bd2: 'widget-border',
-  blue: 'charts-blue',
-  red: 'charts-red',
-  green: 'charts-green',
-  yellow: 'charts-yellow',
-  grey: 'disabledForeground',
   button: 'button-background',
   'button-secondary': 'button-secondaryBackground',
   'button-secondary-fg': 'button-secondaryForeground',
@@ -137,6 +133,12 @@ suite('the Dispatch page and strip: rev-4 design tokens', () => {
       const text = fs.readFileSync(path.join(PAGE, sheet), 'utf8');
       for (const [role, variable] of Object.entries(TOKENS)) {
         assert.ok(new RegExp(String.raw`--${role}:\s*var\(--vscode-${variable}[,)]`).test(text), `${sheet}: --${role} is not mapped to --vscode-${variable}`);
+      }
+      // bw-hfze.7: the hue roles are no longer raw chart colours; each names a State colours row, so a hue means one state.
+      const rows = new Set(STATE_COLOURS.map((c) => stateCssVar(c.key)));
+      for (const hue of ['blue', 'red', 'green', 'yellow', 'grey']) {
+        const m = new RegExp(String.raw`--${hue}:\s*var\((--st-[a-z-]+)\)`).exec(text);
+        assert.ok(m && rows.has(m[1]), `${sheet}: --${hue} does not name a State colours row (--st-*)`);
       }
       // bw-tzap.3: --edge is no longer the faint indent-guide colour; it is derived from the foreground so lines and group
       // borders reach 3:1 (npm run demo:dispatch-contrast measures it in a real window).

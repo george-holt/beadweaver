@@ -95,7 +95,7 @@ suite('view-model invariants over every generated dispatch item (bw-jztx.8)', ()
         const rows = activeBeadsNeedsYouRows(r.model).length;
         const text = statusBarState(r.model, 0, NOW).text;
         const withAsks = statusBarState(r.model, 3, NOW).text;
-        return activeBeadsNeedsYouCount(r.model) === rows && text.startsWith(`$(pulse) ${rows} need the user`) && withAsks.startsWith(`$(pulse) ${rows + 3} need the user (3 asking)`)
+        return activeBeadsNeedsYouCount(r.model) === rows && text.startsWith(`$(bell) ${rows} need the user`) && withAsks.startsWith(`$(bell) ${rows + 3} need the user (3 asking)`)
           ? []
           : [`rows ${rows}, text "${text}", with asks "${withAsks}"`];
       }),

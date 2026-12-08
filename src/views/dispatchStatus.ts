@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
+import { stateToken } from '../dispatch/model/stateColours';
 import { LocalMainBehind, localMainBehindText, localMainBehindTooltip } from '../dispatch/localMainBehind';
 import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../dispatch/toolVersion';
 import { AskSource } from './dispatchTrees';
@@ -69,8 +70,12 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     const pending = model.pushPending ?? 0;
     item.text = pending > 0 ? `${withStuck} · ${pushPendingText(pending)}` : withStuck;
     item.tooltip = `${s.tooltip}${toolTip}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}${pending > 0 ? ` ${pushPendingTooltip(pending)}` : ''}`;
-    item.backgroundColor =
-      s.warning || (gap?.guardrailCount ?? 0) > 0 || stuck || pending > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+    // bw-hfze.7: the count of beads that need the user is the Needs the user colour on its text; the background is the
+    // Engine alert row's alone (capacity, tool version, main behind, push pending), so the two are never one hue.
+    const engineAlert = s.warning || (gap?.guardrailCount ?? 0) > 0 || Boolean(stuck) || pending > 0;
+    item.backgroundColor = engineAlert ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+    // On the warning background the item keeps its own foreground (orange text on yellow would not read).
+    item.color = n > 0 && !engineAlert ? new vscode.ThemeColor(stateToken('needs-user')) : undefined;
     // bw-jaqb: showDispatchItem hides the whole item; the badge and notifications below are unchanged.
     if (settings.get<boolean>('showDispatchItem', true)) {
       item.show();

@@ -1799,6 +1799,7 @@
     "demo:capture-bw-ubdh": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ubdh --script out/demo/capture-bw-ubdh.js --capture --scenario complex --stage",
     "demo:capture-bw-yrxy": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-yrxy --script out/demo/capture-bw-yrxy.js --capture --scenario complex --stage --out docs/demos/bw-yrxy",
     "demo:capture-bw-cdjv": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-cdjv --script out/demo/capture-bw-cdjv.js --capture --scenario complex --stage",
+    "demo:capture-bw-hfze-7": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hfze-7 --script out/demo/capture-bw-hfze-7.js --capture --scenario complex --stage",
     "demo:capture-bw-byxb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-byxb --script out/demo/capture-bw-byxb.js --capture --scenario complex --stage",
     "demo:capture-bw-wxtv": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-wxtv --script out/demo/capture-bw-wxtv.js --capture --scenario complex --stage --out docs/demos/bw-wxtv",
     "demo:capture-bw-tsjb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-tsjb --script out/demo/capture-bw-tsjb.js --capture --scenario complex --stage --out docs/demos/bw-tsjb",

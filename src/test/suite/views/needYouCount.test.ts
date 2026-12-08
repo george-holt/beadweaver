@@ -29,7 +29,7 @@ suite('need you count (bw-hfze.3): one function behind the status bar, the badge
     assert.ok(model.needsYou.some((e) => e.kind === 'stale'), 'the fixture has a stale bead');
     assert.ok(n >= 3, `ask + stale + conflict count (${n})`);
 
-    assert.match(statusBarState(model, 1, NOW, n).text, new RegExp(`^\\$\\(pulse\\) ${n} need the user \\(1 asking\\)$`));
+    assert.match(statusBarState(model, 1, NOW, n).text, new RegExp(`^\\$\\(bell\\) ${n} need the user \\(1 asking\\)$`));
     assert.match(buildStripView(model, NOW, n).text, new RegExp(` · ${n} need the user · `));
 
     let badge: { value: number } | undefined;
@@ -43,7 +43,7 @@ suite('need you count (bw-hfze.3): one function behind the status bar, the badge
   test('the status bar and the strip default to the same count without being handed one', () => {
     const model = deriveDispatch({ issues: issues(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     const n = activeBeadsNeedsYouCount(model);
-    assert.match(statusBarState(model, 0, NOW).text, new RegExp(`^\\$\\(pulse\\) ${n} need the user`));
+    assert.match(statusBarState(model, 0, NOW).text, new RegExp(`^\\$\\(bell\\) ${n} need the user`));
     assert.match(buildStripView(model, NOW).text, new RegExp(` · ${n} need the user · `));
   });
 });

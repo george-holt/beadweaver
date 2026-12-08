@@ -26,6 +26,7 @@ import { StoredEvent } from '../events';
 import { timelineOf, TimelineEntryKind } from './timeline';
 import { landedBeads, LandedBead } from './landed';
 import { judgmentStale, whyBarOf, WhyBar, WhyTerm } from './whyBar';
+import { stateToken } from './stateColours';
 import {
   decodeSling,
   isDispatchLabel,
@@ -728,29 +729,31 @@ export function activeBeadsGroupOf(i: GroupedItem & Pick<DispatchItem, 'labelCon
  * graph itself is out of this bead's scope and keeps its own dynamic, duration-bearing word.
  */
 export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: string; color?: string }> = {
-  'in-session': { word: 'Running', icon: 'pulse', color: 'charts.blue' },
-  'session-lost': { word: 'Session ended', icon: 'debug-disconnect', color: 'charts.yellow' },
-  'runner-offline': { word: 'Runner offline', icon: 'debug-disconnect', color: 'charts.orange' },
+  // One colour per state (bw-hfze.7, `stateColours.ts`, conventions.md "State colours"): the colour is the state's row,
+  // the icon is the state's own shape. The words are the state words (bw-hfze.9).
+  'in-session': { word: 'Running', icon: 'pulse', color: stateToken('working') },
+  'session-lost': { word: 'Session ended', icon: 'debug-disconnect', color: stateToken('needs-user') },
+  'runner-offline': { word: 'Runner offline', icon: 'debug-disconnect', color: stateToken('needs-user') },
   // bw-eptd.3: one state to the user, Waiting on you; `needs-input` and `failed` are its two verb families
   // (`waitingFamilyOf`), and `WAITING_REASON_PRESENTATION` says why it waits.
-  'needs-input': { word: 'Needs the user', icon: 'bell', color: 'charts.yellow' },
-  failed: { word: 'Needs the user', icon: 'bell', color: 'charts.yellow' },
-  'awaiting-merge': { word: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
+  'needs-input': { word: 'Needs the user', icon: 'bell', color: stateToken('needs-user') },
+  failed: { word: 'Needs the user', icon: 'bell', color: stateToken('needs-user') },
+  'awaiting-merge': { word: 'Ready to merge', icon: 'git-merge', color: stateToken('needs-user') },
   // bw-uvke.20: the bead landed; a person still does its [after-merge] steps. The word and the icon both say so, never colour alone.
-  review: { word: 'Review', icon: 'eye', color: 'charts.blue' },
-  yours: { word: 'Working', icon: 'account' },
-  outside: { word: 'In progress elsewhere', icon: 'circle-outline', color: 'disabledForeground' },
-  queued: { word: 'Queued', icon: 'clock' },
-  retrying: { word: 'Running', icon: 'refresh' },
-  verifying: { word: 'Verifying', icon: 'beaker' },
-  merging: { word: 'Merging', icon: 'git-merge' },
-  'pr-open': { word: 'Merging', icon: 'git-pull-request' },
-  'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: 'charts.yellow' },
-  parked: { word: 'Merging', icon: 'circle-slash' },
-  deferred: { word: 'Later', icon: 'circle-slash' },
-  waiting: { word: 'Waiting on other beads', icon: 'circle-slash' },
-  gated: { word: 'Needs setup', icon: 'lock' },
-  ready: { word: 'Ready', icon: 'circle-large-outline' },
+  review: { word: 'Review', icon: 'eye', color: stateToken('needs-user') },
+  yours: { word: 'Working', icon: 'account', color: stateToken('human-only') },
+  outside: { word: 'In progress elsewhere', icon: 'circle-outline', color: stateToken('human-only') },
+  queued: { word: 'Queued', icon: 'clock', color: stateToken('queued') },
+  retrying: { word: 'Running', icon: 'refresh', color: stateToken('working') },
+  verifying: { word: 'Verifying', icon: 'beaker', color: stateToken('working') },
+  merging: { word: 'Merging', icon: 'git-merge', color: stateToken('working') },
+  'pr-open': { word: 'Merging', icon: 'git-pull-request', color: stateToken('working') },
+  'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: stateToken('done') },
+  parked: { word: 'Merging', icon: 'circle-slash', color: stateToken('working') },
+  deferred: { word: 'Later', icon: 'circle-slash', color: stateToken('later') },
+  waiting: { word: 'Waiting on other beads', icon: 'circle-slash', color: stateToken('waiting') },
+  gated: { word: 'Needs setup', icon: 'lock', color: stateToken('needs-setup') },
+  ready: { word: 'Ready', icon: 'circle-large-outline', color: stateToken('ready') },
 };
 
 /** The `reason`/metadata `verify` text to show for a needs-input or failed bead (rev-4 §2 inspector "why"): the
@@ -802,7 +805,7 @@ export function stateWordOf(i: Pick<DispatchItem, 'state' | 'waitingReason'>): s
 /** The state's codicon and colour, or for a waiting item its reason's codicon in the state's colour (bw-eptd.3). */
 export function stateIconOf(i: Pick<DispatchItem, 'state' | 'waitingReason'>): { icon: string; color?: string } {
   const p = STATE_PRESENTATION[i.state];
-  return i.waitingReason === undefined ? { icon: p.icon, color: p.color } : { icon: WAITING_REASON_PRESENTATION[i.waitingReason].icon, color: 'charts.yellow' };
+  return i.waitingReason === undefined ? { icon: p.icon, color: p.color } : { icon: WAITING_REASON_PRESENTATION[i.waitingReason].icon, color: stateToken('needs-user') };
 }
 
 /**

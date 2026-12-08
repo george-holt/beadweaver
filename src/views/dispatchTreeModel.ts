@@ -35,6 +35,7 @@ import { budgetFromWaitReason } from '../dispatch/conventions';
 import { foldQueue, foldRowId, foldRowLabel, QueueFoldRow } from './queueFold';
 import { PendingActionEntry, pendingLabel } from '../dispatch/pendingActions';
 import { DEFAULT_LANDED_WINDOW_MS, LandedBead } from '../dispatch/model/landed';
+import { stateToken } from '../dispatch/model/stateColours';
 
 /** What a node builder needs of the shared pending registry (`PendingActions`'s own public shape, so a test
  * can pass a stub implementing only these two methods): an in-flight mark overrides the row's word and icon
@@ -216,16 +217,16 @@ export const VISIBLE_GROUP_ICON: Record<VisibleGroup, string> = { queued: 'clock
  */
 function heuristicFlagOf(i: DispatchItem): { note: string; icon: string; color: string } | undefined {
   if (i.state === 'in-session' && i.stalled) {
-    return { note: ' · stalled', icon: 'clock', color: 'charts.yellow' };
+    return { note: ' · stalled', icon: 'clock', color: stateToken('needs-user') };
   }
   if (i.state === 'in-session' && i.runaway?.kind === 'no-commit') {
-    return { note: ` · no commit for ${i.runaway.minutes}m`, icon: 'git-commit', color: 'charts.orange' };
+    return { note: ` · no commit for ${i.runaway.minutes}m`, icon: 'git-commit', color: stateToken('needs-user') };
   }
   if (i.state === 'queued' && i.queueStale) {
-    return { note: ' · still queued', icon: 'clock', color: 'charts.yellow' };
+    return { note: ' · still queued', icon: 'clock', color: stateToken('needs-user') };
   }
   if (i.state === 'yours' && i.stale) {
-    return { note: '', icon: 'history', color: 'charts.yellow' };
+    return { note: '', icon: 'history', color: stateToken('needs-user') };
   }
   return undefined;
 }
@@ -369,7 +370,7 @@ export const CLEANUP_RETRYABLE_CONTEXT = 'bead.cleanup-retryable';
 /** A merged bead whose worktree/branch removal the reconciler will retry itself (bw-hbeg): its work landed, so it is
  * Done, with a warning icon because something is still left behind, and Retry cleanup to run it now. */
 function cleanupDoneNode(i: DispatchItem, pending?: PendingView): BeadNode {
-  const { word, icon, color } = pendingOverride({ word: 'Merged · cleanup pending', icon: 'warning', color: 'charts.yellow' }, i.id, pending);
+  const { word, icon, color } = pendingOverride({ word: 'Merged · cleanup pending', icon: 'warning', color: stateToken('done') }, i.id, pending);
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,

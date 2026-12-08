@@ -15,11 +15,28 @@
   --bd: var(--vscode-panel-border);
   --bd2: var(--vscode-widget-border);
   --edge: color-mix(in srgb, var(--vscode-foreground) 70%, transparent); /* see dispatch.css (bw-tzap.3) */
-  --blue: var(--vscode-charts-blue);
-  --red: var(--vscode-charts-red);
-  --green: var(--vscode-charts-green);
-  --yellow: var(--vscode-charts-yellow);
-  --grey: var(--vscode-disabledForeground);
+  /* One colour per state (bw-hfze.7): the same block as dispatch.css, from src/dispatch/model/stateColours.ts. */
+  --st-needs-user: var(--vscode-charts-orange);
+  --st-working: var(--vscode-charts-blue);
+  --st-queued: var(--vscode-charts-purple);
+  --st-ready: var(--vscode-charts-green);
+  --st-waiting: var(--vscode-descriptionForeground);
+  --st-needs-setup: var(--vscode-charts-yellow);
+  --st-human-only: var(--vscode-list-deemphasizedForeground);
+  --st-later: var(--vscode-disabledForeground);
+  --st-done: var(--vscode-foreground);
+  --st-wont-do: var(--vscode-charts-lines);
+  --st-unblocks: var(--vscode-textLink-foreground);
+  --st-critical: var(--vscode-charts-red);
+  --st-met: var(--vscode-testing-iconPassed);
+  --st-unmet: var(--vscode-testing-iconFailed);
+  --st-engine: var(--vscode-editorWarning-foreground);
+  --st-error: var(--vscode-errorForeground);
+  --blue: var(--st-working);
+  --red: var(--st-needs-user);
+  --green: var(--st-ready);
+  --yellow: var(--st-engine);
+  --grey: var(--st-human-only);
   --button: var(--vscode-button-background);
   --button-secondary: var(--vscode-button-secondaryBackground);
   --button-secondary-fg: var(--vscode-button-secondaryForeground);
@@ -121,25 +138,31 @@ body {
 }
 
 .grp-you {
-  --hue: var(--red);
+  --hue: var(--st-needs-user);
 }
 
-.grp-system,
+.grp-system {
+  --hue: var(--st-working);
+}
+
 .grp-queue {
-  --hue: var(--blue);
+  --hue: var(--st-queued);
 }
 
 .grp-yours {
-  --hue: var(--mut);
+  --hue: var(--st-human-only);
 }
 
 .grp-ready {
-  --hue: var(--green);
+  --hue: var(--st-ready);
 }
 
-.grp-blocked,
+.grp-blocked {
+  --hue: var(--st-waiting);
+}
+
 .grp-plan {
-  --hue: var(--mut);
+  --hue: var(--st-needs-setup);
 }
 
 /* The capacity meters (bw-hjrn.16; rules in capacityMeter.css, shared with the panel): the sidebar is too

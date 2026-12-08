@@ -67,10 +67,10 @@ const STYLE = `
   .meta span { margin-right: 14px; }
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
   code { font-family: var(--vscode-editor-font-family); }
-  .met { color: var(--vscode-charts-green); }
-  .unmet, .problem { color: var(--vscode-charts-red); }
+  .met { color: var(--vscode-testing-iconPassed); }
+  .unmet, .problem { color: var(--vscode-testing-iconFailed); }
   .tl-source { font-size: var(--fs-meta); }
-  .tl-outcome-failed { color: var(--vscode-charts-red); }
+  .tl-outcome-failed { color: var(--vscode-testing-iconFailed); }
   ${BEAD_FORM_STYLE}
 `;
 

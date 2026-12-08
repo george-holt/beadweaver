@@ -154,7 +154,7 @@
 }
 
 .now-sling-failed {
-  color: var(--red);
+  color: var(--st-error);
   font-size: var(--fs-meta);
 }
 

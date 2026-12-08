@@ -1,11 +1,28 @@
 /*
- * The Dispatch page. Colours come only from --vscode-* theme variables (docs/design/dispatch-views.md §5):
- * blue is in session, green eligible, red gated, yellow idle/stale/unblock path, grey blocked, purple
- * downstream (what a selection opens up), orange the epic's critical path. State is always carried by a
- * word as well as a colour; an epic is its rank number plus a thin stripe.
+ * The Dispatch page. Colours come only from --vscode-* theme variables, and a state's colour only from the --st-* block
+ * below (bw-hfze.7, docs/design/conventions.md "State colours": one theme colour per state, generated from
+ * src/dispatch/model/stateColours.ts and checked by stateColours.test.ts). State is always carried by a
+ * word and an icon as well as a colour; an epic is its rank number plus a thin stripe.
  */
 
 :root {
+  /* One colour per state (bw-hfze.7): never a raw --vscode-charts-* below this block. */
+  --st-needs-user: var(--vscode-charts-orange);
+  --st-working: var(--vscode-charts-blue);
+  --st-queued: var(--vscode-charts-purple);
+  --st-ready: var(--vscode-charts-green);
+  --st-waiting: var(--vscode-descriptionForeground);
+  --st-needs-setup: var(--vscode-charts-yellow);
+  --st-human-only: var(--vscode-list-deemphasizedForeground);
+  --st-later: var(--vscode-disabledForeground);
+  --st-done: var(--vscode-foreground);
+  --st-wont-do: var(--vscode-charts-lines);
+  --st-unblocks: var(--vscode-textLink-foreground);
+  --st-critical: var(--vscode-charts-red);
+  --st-met: var(--vscode-testing-iconPassed);
+  --st-unmet: var(--vscode-testing-iconFailed);
+  --st-engine: var(--vscode-editorWarning-foreground);
+  --st-error: var(--vscode-errorForeground);
   /* rev-4 design tokens (design handoff README, "Design tokens"): role -> theme variable. */
   --bg: var(--vscode-editor-background);
   --canvas: var(--vscode-sideBar-background);
@@ -18,14 +35,15 @@
   /* Connection lines and group borders (bw-tzap.3): foreground-derived, so they clear 3:1 (WCAG 1.4.11) against both the
      sidebar-coloured Graph canvas and the editor-coloured Dependencies canvas in every theme; a lit line is --fg itself. */
   --edge: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
-  --blue: var(--vscode-charts-blue);
+  /* The old hue names are aliases of a state row, so a page's `--red` is Needs the user, not an error (bw-hfze.7). */
+  --blue: var(--st-working);
   /* The age stamp's "now" look (bw-jzjz.2): bold blue text needs more contrast than the border/tint uses of --blue. */
   --blue-light: color-mix(in srgb, var(--blue) 65%, var(--fg) 35%);
-  --amber: var(--vscode-editorWarning-foreground);
-  --red: var(--vscode-charts-red);
-  --green: var(--vscode-charts-green);
-  --yellow: var(--vscode-charts-yellow);
-  --grey: var(--vscode-disabledForeground);
+  --amber: var(--st-needs-user);
+  --red: var(--st-needs-user);
+  --green: var(--st-ready);
+  --yellow: var(--st-needs-setup);
+  --grey: var(--st-human-only);
   --button: var(--vscode-button-background);
   --button-secondary: var(--vscode-button-secondaryBackground);
   --button-secondary-fg: var(--vscode-button-secondaryForeground);
@@ -46,13 +64,13 @@
   --gutter-near: 14px;
   --gutter-far: 78px;
   --pad-panel: 18px;
-  --in-session: var(--vscode-charts-blue);
-  --eligible: var(--vscode-charts-green);
-  --gated: var(--vscode-charts-red);
-  --idle: var(--vscode-charts-yellow);
-  --blocked: var(--vscode-disabledForeground);
-  --downstream: var(--vscode-charts-purple);
-  --critical: var(--vscode-charts-orange);
+  --in-session: var(--st-working);
+  --eligible: var(--st-ready);
+  --gated: var(--st-needs-setup);
+  --idle: var(--st-needs-user);
+  --blocked: var(--st-waiting);
+  --downstream: var(--st-unblocks);
+  --critical: var(--st-critical);
   --line: var(--vscode-panel-border);
   --splitter: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
   --muted: var(--vscode-descriptionForeground);
@@ -195,7 +213,7 @@ ul {
 
 .page-error pre {
   white-space: pre-wrap;
-  color: var(--vscode-errorForeground);
+  color: var(--st-error);
 }
 
 .meta {
@@ -282,7 +300,7 @@ ul {
    shape change as well as a colour change, so it reads without relying on hue alone. Wins over
    `.stale` above because every stale held bead also needs attention (`needsAttention`, bw-fnjd). */
 .cell.hatch.attention {
-  border: 2px solid var(--gated);
+  border: 2px solid var(--st-needs-user);
 }
 
 .cell[aria-pressed='true'],
@@ -490,11 +508,11 @@ ul {
 }
 
 .stripe-orange {
-  border-left-color: var(--vscode-charts-orange);
+  border-left-color: var(--st-needs-user);
 }
 
 .stripe-purple {
-  border-left-color: var(--vscode-charts-purple);
+  border-left-color: var(--st-queued);
 }
 
 .stripe-neutral {
@@ -1020,22 +1038,28 @@ main.graph {
   --hue: var(--red);
 }
 
-.grp-system,
+.grp-system {
+  --hue: var(--st-working);
+}
+
 .grp-queue {
-  --hue: var(--blue);
+  --hue: var(--st-queued);
 }
 
 .grp-yours {
-  --hue: var(--mut);
+  --hue: var(--st-human-only);
 }
 
 .grp-ready {
-  --hue: var(--green);
+  --hue: var(--st-ready);
 }
 
-.grp-blocked,
+.grp-blocked {
+  --hue: var(--st-waiting);
+}
+
 .grp-plan {
-  --hue: var(--mut);
+  --hue: var(--st-needs-setup);
 }
 
 .grp-queue.attn-glance,
@@ -1304,20 +1328,35 @@ main.graph {
 }
 
 .grp-you .codicon {
-  color: var(--red);
+  color: var(--st-needs-user);
 }
 
-.grp-system .codicon,
+.grp-system .codicon {
+  color: var(--st-working);
+}
+
 .grp-queue .codicon {
-  color: var(--blue);
+  color: var(--st-queued);
 }
 
 .grp-ready .codicon {
-  color: var(--green);
+  color: var(--st-ready);
+}
+
+.grp-blocked .codicon {
+  color: var(--st-waiting);
+}
+
+.grp-plan .codicon {
+  color: var(--st-needs-setup);
+}
+
+.grp-yours .codicon {
+  color: var(--st-human-only);
 }
 
 .card.on-path {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 35%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-critical) 35%, transparent);
 }
 
 .card.on-downstream {
@@ -1354,7 +1393,7 @@ main.graph {
 .card.sling-failed,
 .row.sling-failed {
   border-style: dashed;
-  border-color: var(--red);
+  border-color: var(--st-error);
 }
 
 /* Spotlight (rev-4 §2): what is outside it drops to .25 (edges .2) and never moves. */
@@ -1652,10 +1691,10 @@ main.graph {
 /* ---- Bead card redesign (bw-zwhb, docs/design/dispatch-views.md "Card anatomy") ----
    One colour per kind and, never alone, one icon SHAPE per kind. VS Code theme variables wherever one exists. */
 :root {
-  --k-running: var(--vscode-charts-blue);
-  --k-decision: var(--vscode-charts-yellow);
-  --k-failed: var(--vscode-charts-red);
-  --k-done: var(--vscode-charts-green);
+  --k-running: var(--st-working);
+  --k-decision: var(--st-needs-user);
+  --k-failed: var(--st-needs-user);
+  --k-done: var(--st-done);
   --fs-card: 12px;
   --fs-card-id: 13px;
   --fs-group: 15px;
@@ -1665,9 +1704,12 @@ main.graph {
   --k-neutral: var(--vscode-editorWidget-border, var(--bd2));
 }
 
-.kind-ready,
+.kind-ready {
+  --kc: var(--st-ready);
+}
+
 .kind-blocked {
-  --kc: var(--k-neutral);
+  --kc: var(--st-waiting);
 }
 
 .kind-running {
@@ -1684,6 +1726,12 @@ main.graph {
 
 .kind-done {
   --kc: var(--k-done);
+}
+
+/* A gated bead is drawn as the blocked kind (dashed ring), but its state is Needs setup: it wears that colour, as in
+   the sidebar and the state bar (bw-hfze.7). */
+.card.state-gated {
+  --kc: var(--st-needs-setup);
 }
 
 /* The state icon: an 11px circle whose SHAPE says the kind. */
@@ -2160,12 +2208,13 @@ main.graph {
 .why-seg {
   flex-basis: 0;
   min-width: 0;
-  background: var(--vscode-charts-blue);
+  background: color-mix(in srgb, var(--fg) 85%, transparent);
 }
 
-.why-seg.why-flywheel { background: var(--vscode-charts-purple); }
-.why-seg.why-unblocks { background: var(--vscode-charts-green); }
-.why-seg.why-inflight { background: var(--vscode-charts-orange); }
+/* The why-bar's terms are not states (bw-hfze.7): only the two that name one wear its colour. */
+.why-seg.why-flywheel { background: color-mix(in srgb, var(--fg) 60%, transparent); }
+.why-seg.why-unblocks { background: var(--st-unblocks); }
+.why-seg.why-inflight { background: var(--st-working); }
 .why-seg.why-age { background: var(--muted); }
 
 .why-seg.hatched {

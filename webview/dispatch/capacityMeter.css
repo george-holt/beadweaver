@@ -16,13 +16,15 @@
   flex-direction: column;
   gap: 2px;
   width: 176px;
-  --meter-accent: var(--blue);
+  /* Capacity is the engine's, not a bead state (bw-hfze.7): under pace is the progress-bar colour, never Working's blue,
+     and over pace is the Engine alert row. */
+  --meter-accent: var(--vscode-progressBar-background);
   --meter-accent-text: var(--fg);
 }
 
 .capacity-meter.accent-over {
-  --meter-accent: var(--yellow);
-  --meter-accent-text: color-mix(in srgb, var(--yellow) 65%, var(--fg) 35%);
+  --meter-accent: var(--st-engine);
+  --meter-accent-text: color-mix(in srgb, var(--st-engine) 65%, var(--fg) 35%);
 }
 
 .capacity-meter-row1 {
@@ -127,7 +129,7 @@
 
 .capacity-warning .codicon {
   flex: none;
-  color: var(--yellow);
+  color: var(--st-engine);
 }
 
 .capacity-warning-text {

@@ -15,7 +15,7 @@ const STYLE = `
   li { padding: 4px 0; }
   code { font-family: var(--vscode-editor-font-family); }
   .tier { display: inline-block; min-width: 4.5em; color: var(--vscode-descriptionForeground); }
-  .review { color: var(--vscode-editorWarning-foreground); font-weight: 600; }
+  .review { color: var(--vscode-charts-orange); font-weight: 600; }
   .muted { color: var(--vscode-descriptionForeground); }
   table { border-collapse: collapse; margin: 4px 0; }
   th { text-align: left; padding: 2px 10px 2px 0; color: var(--vscode-descriptionForeground); font-weight: normal; }

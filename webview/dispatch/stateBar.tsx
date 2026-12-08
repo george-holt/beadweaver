@@ -6,8 +6,8 @@ import { stateBarLabelsFit } from '../../src/views/dispatchPanelModel';
 /** The icon each segment leads with (rev-4 §1 hue and icon channels); always visible, even when the word moves to
  * mouseover (bw-reme.3's decision: colour, position and icon stay, only the word is conditional on room). */
 const SEG_ICON: Record<Group, string> = {
-  you: 'bell-dot',
-  system: 'sync',
+  you: 'bell',
+  system: 'pulse',
   queue: 'clock',
   yours: 'person',
   ready: 'circle-large-outline',
