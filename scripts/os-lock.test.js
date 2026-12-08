@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
 const { spawn, spawnSync } = require('node:child_process');
-const { take, holder } = require('./os-lock.js');
+const { take, holder, SILENT_HOLDER } = require('./os-lock.js');
 
 const MODULE = path.join(__dirname, 'os-lock.js');
 const unique = () => `test-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
@@ -47,6 +47,52 @@ test('busy names the holder', async () => {
     await exited;
   }
   assert.strictEqual(await holder(name), undefined, 'nobody holds it once the holder released');
+});
+
+/** A child that takes `name`, prints "held", then blocks its event loop in spawnSync for `blockMs`, then exits. */
+async function blockedHolder(name, blockMs) {
+  const code = `const { take } = require(${JSON.stringify(MODULE)});
+take(${JSON.stringify(name)}, { pid: 1 }).then((got) => {
+  console.log(got.held ? 'held' : 'busy');
+  setTimeout(() => { require('node:child_process').spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},${blockMs})']); process.exit(0); }, 50);
+});`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  const [line] = await new Promise((resolve) => readline.createInterface({ input: child.stdout }).once('line', (l) => resolve([l])));
+  assert.strictEqual(line, 'held');
+  await sleep(300); // let it enter spawnSync
+  return { child, exited };
+}
+
+test('busy holder: a holder blocked in spawnSync does not delay a waiter', async () => {
+  const name = unique();
+  const { child, exited } = await blockedHolder(name, 3000);
+  try {
+    const t0 = Date.now();
+    const got = await take(name, { pid: process.pid });
+    const ms = Date.now() - t0;
+    assert.strictEqual(got.held, false, 'the address is in use, so the lock is held');
+    assert.strictEqual(got.holder, undefined, 'a silent holder has no record');
+    assert.ok(ms < 500, `take returned in ${ms} ms, under 500`);
+  } finally {
+    kill(child);
+    await exited;
+  }
+});
+
+test('held but silent: holder() tells a silent holder from a free lock', async () => {
+  const name = unique();
+  assert.strictEqual(await holder(name), undefined, 'free before anyone takes it');
+  const { child, exited } = await blockedHolder(name, 3000);
+  try {
+    const got = await holder(name);
+    assert.deepStrictEqual(got, SILENT_HOLDER);
+    assert.notStrictEqual(got, undefined);
+  } finally {
+    kill(child);
+    await exited;
+  }
+  assert.strictEqual(await holder(name), undefined, 'free once the holder is gone');
 });
 
 test('a killed holder frees the lock at once', async () => {

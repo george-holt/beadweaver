@@ -1234,6 +1234,15 @@ users enough that list price should lead.
 **Applies to.** scripts/os-lock.js and every lock between processes.
 **Revisit if.** Beadweaver must run on macOS, which has no abstract sockets.
 
+## A held OS lock never depends on its holder answering (2026-12-08, bw-dsrq, epic bw-rgfh)
+
+**Rule.** A lock taken through scripts/os-lock.js is held whenever its address is in use. Nothing may treat a silent holder as a free lock or as a failure. Asking the holder who it is is best-effort, with a short timeout, and is used only for display. holder() tells 'held, no answer' apart from 'free'. Who holds a lock that is busy comes from a record the holder wrote beside it (for test slots, slot-<n>.lock).
+**Why.** The holder answers on its own event loop, and a blocked Node event loop cannot serve connections. A run that blocks it (spawnSync in scripts/run-integration.js and test-slot.js) cannot answer for minutes. A waiter that waited for the answer stalled 5 s per ask, up to 50 times, then threw. That is the silent stall this epic exists to remove, and it fails the opposite way from the original bug: nothing leaks, but the waiter hangs. The first design assumed the holder always answers; nothing in the code showed otherwise until bw-qtcj ran a real test runner as the holder.
+**Rejected.** Answering from a worker thread or child process in the holder: every holder must remember to start it, and a holder that forgets reintroduces the stall. Raising the ask timeout: slows every waiter and still fails on a long hold.
+**Kind.** outside constraint
+**Applies to.** scripts/os-lock.js and every caller of take() or holder().
+**Revisit if.** Holders move off the main event loop, or os-lock reads the record from the OS instead of asking the process.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

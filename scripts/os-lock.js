@@ -6,12 +6,16 @@
 // The lock is a listening socket: a named pipe \\.\pipe\beadweaver-<name> on Windows, an abstract socket
 // \0beadweaver-<name> on Linux. A second listen on the same address fails EADDRINUSE, and the OS frees the address the
 // moment the holder exits, however it exits, so there is no file to delete and no pid to judge. The holder answers a
-// connection with its record as one JSON line, which is how a waiter learns who holds it. The server is unref'd, so a
+// connection with its record as one JSON line, which is how a waiter learns who holds it, best-effort and with a short
+// timeout: an address in use means held even when the holder (blocked in spawnSync) never answers (bw-dsrq). The server is unref'd, so a
 // held lock never keeps a process alive. CommonJS, so scripts and src both require it.
 const net = require('node:net');
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 const CONNECT_RETRIES = 50;
+const ASK_TIMEOUT_MS = 200;
+/** What holder() resolves to for a lock that is held by a process that did not answer. */
+const SILENT_HOLDER = Object.freeze({ silent: true });
 
 function address(name) {
   if (typeof name !== 'string' || !NAME.test(name)) throw new Error(`os-lock: invalid lock name ${JSON.stringify(name)} (letters, digits, . _ - only)`);
@@ -20,24 +24,29 @@ function address(name) {
   throw new Error(`os-lock: unsupported platform ${process.platform} (needs Windows named pipes or Linux abstract sockets)`);
 }
 
-/** Ask whoever listens on `addr` for its record. Resolves to the record, or undefined when nobody listens. */
+/** Ask whoever listens on `addr` for its record, giving up after ASK_TIMEOUT_MS (bw-dsrq: the holder answers on its
+ * own event loop, which a spawnSync blocks for minutes). Resolves to `{ state: 'answered', record }`, `{ state: 'free' }`
+ * when the connect fails (nobody listens), or `{ state: 'silent' }` when someone listens but does not answer in time. */
 function ask(addr) {
   return new Promise((resolve) => {
     const socket = net.connect(addr);
     let data = '';
-    const done = (record) => {
+    let connected = false;
+    const done = (result) => {
+      clearTimeout(timer);
       socket.destroy();
-      resolve(record);
+      resolve(result);
     };
+    const timer = setTimeout(() => done({ state: 'silent' }), ASK_TIMEOUT_MS);
     socket.setEncoding('utf8');
-    socket.setTimeout(5000, () => done(undefined));
+    socket.on('connect', () => (connected = true));
     socket.on('data', (chunk) => (data += chunk));
-    socket.on('error', () => done(undefined));
+    socket.on('error', () => done(connected ? { state: 'silent' } : { state: 'free' }));
     socket.on('end', () => {
       try {
-        done(JSON.parse(data.split('\n')[0]));
+        done({ state: 'answered', record: JSON.parse(data.split('\n')[0]) });
       } catch {
-        done(undefined);
+        done({ state: 'silent' });
       }
     });
   });
@@ -76,17 +85,22 @@ async function take(name, record) {
     } catch (e) {
       if (e.code !== 'EADDRINUSE') throw e;
     }
-    const held = await ask(addr);
-    // undefined: the holder went away between our listen and our connect (or answers nothing), so try the listen again.
-    if (held !== undefined) return { held: false, holder: held };
+    // The address is in use, so the lock is held, whether or not the holder answers (bw-dsrq): the answer only names it.
+    const got = await ask(addr);
+    if (got.state === 'answered') return { held: false, holder: got.record };
+    if (got.state === 'silent') return { held: false };
+    // 'free': the holder went away between our listen and our connect, so try the listen again.
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  throw new Error(`os-lock: ${name} is in use but its holder does not answer`);
+  throw new Error(`os-lock: ${name} is in use but nothing listens on it`);
 }
 
-/** The record of whoever holds `name`, or undefined when nobody does. */
-function holder(name) {
-  return ask(address(name));
+/** The record of whoever holds `name`; undefined when nobody does; SILENT_HOLDER (`{ silent: true }`) when it is held
+ * by a process that does not answer in time. */
+async function holder(name) {
+  const got = await ask(address(name));
+  if (got.state === 'answered') return got.record;
+  return got.state === 'silent' ? SILENT_HOLDER : undefined;
 }
 
-module.exports = { take, holder, address };
+module.exports = { take, holder, address, SILENT_HOLDER };
