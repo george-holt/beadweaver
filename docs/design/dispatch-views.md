@@ -445,7 +445,8 @@ every state across the sidebar, Now, strip and graph card.
 **Regrouped (bw-eptd.7, D4; [conventions.md#lifecycle](conventions.md#lifecycle); flattened, bw-hbeg).** The Active
 Beads tree's root is flat groups: **Queued** (`active.queued`, bw-hfze.8), **Working** (`active.working`), **Needs You**
 (`active.needsYou`, no sub-groups, badge `activeBeadsNeedsYouCount`) and **Done** (`active.done`) — see "Built (bw-hbeg)"
-below for the mapping. The Now tab reads the same groups (§4.13, bw-rjtj); the Graph groups by `visibleGroupOf` (it sorts
+below for the mapping (seen in VS Code: [the sidebar](../demos/bw-hfze.8/screenshots/01-sidebar-queued-and-working.png),
+[the Now tab](../demos/bw-hfze.8/screenshots/02-now-tab-queued-and-working.png)). The Now tab reads the same groups (§4.13, bw-rjtj); the Graph groups by `visibleGroupOf` (it sorts
 its in-flight column Waiting on you first and its cards carry `visibleGroup`). The per-state
 tables below are what each group is built from; their own node names are superseded.
 

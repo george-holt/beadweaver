@@ -119,10 +119,11 @@ test('backupStore points the store at the destination, syncs, then puts the prev
   const repo = makeRepo();
   put(repo, '.beads/dolt-backup.json', JSON.stringify({ backup_url: 'file://Z:\\old\\place' }));
   const { bd, calls } = fakeBd(repo);
-  const r = lib.backupStore(repo, '/dest/bead-store', bd);
+  const dest = path.join(tmp(), 'bead-store');
+  const r = lib.backupStore(repo, dest, bd);
   assert.deepEqual(
     calls.map((c) => c.args.join(' ')),
-    ['backup init /dest/bead-store', 'backup sync', 'backup init Z:\\old\\place', 'list --all --limit 0 --json'],
+    [`backup init ${dest}`,'backup sync', 'backup init Z:\\old\\place', 'list --all --limit 0 --json'],
   );
   assert.ok(calls.every((c) => c.cwd === repo));
   assert.equal(r.restoredPrevious, true);
