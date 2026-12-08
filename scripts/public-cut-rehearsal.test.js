@@ -11,6 +11,7 @@ const { spawnSync } = require('child_process');
 
 const { runBd } = require('../kit/hooks/lib/bd-common');
 const { initStore } = require('../kit/test/prepared-store');
+const { stateDir } = require('../kit/hooks/lib/kit-location');
 const { rehearse, sameLocation, isolateStoreCopy, assertOwnPort, stopServer, checkRunbook, assertNoStoreRefs, storeRefsOn, RUNBOOK } = require('./public-cut-rehearsal');
 
 const SCRIPT = path.join(__dirname, 'public-cut-rehearsal.js');
@@ -252,7 +253,9 @@ function stopSession(store) {
   const hook = path.join(__dirname, '..', 'kit', 'hooks', 'bd-dolt-autopush.js');
   const workspace = runBd(['where', '-C', store], { cwd: store }).out.split(/\r?\n/)[0].trim();
   const key = require('crypto').createHash('sha1').update(workspace.toLowerCase()).digest('hex').slice(0, 16);
-  const stateFile = path.join(path.dirname(hook), 'state', `dolt-push-${key}.json`);
+  // Ask the hook's own resolver where its state goes: a checkout whose path holds `beadweaver/kit` (CI's
+  // /home/runner/work/beadweaver/beadweaver/kit) reads as a materialized kit, and state lands in <checkout>/state (bw-ajrp).
+  const stateFile = path.join(stateDir(path.join(path.dirname(hook), 'state')), `dolt-push-${key}.json`);
   fs.rmSync(stateFile, { force: true });
   try {
     const r = spawnSync(process.execPath, [hook], { input: JSON.stringify({ session_id: 'rehearsal-test', cwd: store }), encoding: 'utf8', env: { ...process.env, BD_DOLT_AUTOPUSH_DEBOUNCE_MS: '1' } });
