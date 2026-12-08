@@ -49,6 +49,7 @@ import { CapacitySource, CapacityStore, liveCapacitySource, makeCapacityQueryOpe
 import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
 import { validPriceMultiplier } from './dispatch/apiBudget';
 import { peerBaselineOf } from './dispatch/estimate';
+import { SESSION_END_LOG_FILE, SessionEndLog, nodeSessionEndLogFile } from './dispatch/sessionEndLog';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
@@ -1021,7 +1022,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     get: (id: string) => context.workspaceState.get<number>(`beadweaver.shellPid.${id}`),
     set: (id: string, pid: number | undefined) => void context.workspaceState.update(`beadweaver.shellPid.${id}`, pid),
   };
-  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellPids);
+  // bw-vwjf: every session end is logged with its cause under globalStorage; the log prunes itself.
+  const sessionEndLog = new SessionEndLog(nodeSessionEndLogFile(path.join(context.globalStorageUri.fsPath, SESSION_END_LOG_FILE)), undefined, (m) => output.appendLine(m));
+  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellPids, (end) => {
+    void source
+      .get()
+      .then(
+        (issues) => issues.find((i) => i.id === end.bead)?.metadata?.dispatch_session,
+        () => undefined,
+      )
+      .then((session) => sessionEndLog.record({ ...end, session: typeof session === 'string' ? session : undefined }));
+  });
   // A session ended (its terminal's command finished or closed): push its branch, then verify.
   terminals.onSessionEnded((id, exit, reason) => {
     // reason 'stopped' (bw-vbvr): the human's Stop verb already ended this session; endSession is a no-op for it.

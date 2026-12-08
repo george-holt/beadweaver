@@ -279,6 +279,19 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - **Relaunch / Resume** after an answer or a lost session is not built (the inbox notes the
   relaunch-after-answer gap). What command does a relaunch run? Q8.
 
+**Session-end log (built, bw-vwjf).** Every session end is appended as one JSON line to
+`session-ends.jsonl` under the extension's global storage (`context.globalStorageUri`, the same folder as
+`capacity-history`), by `src/dispatch/sessionEndLog.ts`, fed from `SessionRegistry`'s end paths. A record is
+`{bead, session, at, code, signal, cause}`: `session` is the bead's `dispatch_session`, `code` the exit code VS Code
+reported (`signal` names it when the code is 128 + a signal, so 137 reads `SIGKILL`), and `cause` is who ended it:
+`stop` (the Stop verb), `replace` (a new session took the terminal's place), `window-close` (the terminal closed) or
+`process-exit` (the command ended, or `adopt` found its shell gone after a reload). It is for explaining an end after
+the fact (bw-dnqf: a session cut off mid-tool-call at exit 137), not an input to any decision.
+*Retention* is built into the writer, with no other cleaner: each append may prune, at most once an hour (and on the
+first append after activation), dropping records older than 14 days and then the oldest records until the file is
+under 256 KiB. A line that does not parse is dropped at the same time. A failed write warns in the Beadweaver output
+channel and never blocks the session end.
+
 ### 4.7 Settings: handoff names vs existing names
 
 | handoff | existing | proposal |

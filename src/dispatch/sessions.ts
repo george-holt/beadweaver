@@ -6,6 +6,7 @@
  */
 
 import { AttachResult, MessageResult, SessionControl, SessionInfo, StopResult } from '../backend/types';
+import type { SessionEndCause } from './sessionEndLog';
 
 /**
  * How a session's process ended: its exit status and the file its output was saved to (bw-rdcs.18). The background mode
@@ -53,6 +54,9 @@ export interface TerminalWindow<T extends SessionTerminal = SessionTerminal> {
   onDidEndCommand(cb: (t: T, exit?: SessionExit) => void): Unsubscribe;
 }
 
+/** Receives one call per session end (bw-vwjf); `code` is the exit code when VS Code reported one. */
+export type SessionEndSink = (end: { bead: string; code?: number; cause: SessionEndCause }) => void;
+
 const PREFIX = 'bead ';
 
 /** The bead id in a terminal named `bead <id>`; undefined for any other name (including a bare `bead `). */
@@ -79,6 +83,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     private readonly window: TerminalWindow<T>,
     private readonly cwd: () => string | undefined,
     private readonly pids?: PidStore,
+    /** Where each session end is logged with its cause (bw-vwjf); the extension adds the session id and writes the log. */
+    private readonly endSink?: SessionEndSink,
   ) {
     this.subscriptions = [
       window.onDidClose((t, exit) => this.forget(t, exit)),
@@ -122,7 +128,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
         }
       }
     }
-    stale.forEach((id) => this.end(id));
+    stale.forEach((id) => this.end(id, undefined, undefined, 'process-exit'));
     return adopted;
   }
 
@@ -136,6 +142,9 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     const previous = this.byBead.get(beadId);
     const terminal = this.window.create({ name: `${PREFIX}${beadId}`, cwd: cwd ?? this.cwd(), hideFromUser: true });
     this.byBead.set(beadId, terminal);
+    if (previous !== undefined && !this.ended.has(beadId)) {
+      this.endSink?.({ bead: beadId, cause: 'replace' });
+    }
     this.ended.delete(beadId);
     previous?.dispose();
     void terminal.processId?.then((pid) => this.pids?.set(beadId, pid));
@@ -228,7 +237,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
       return { stopped: false, reason: 'no-session', message: `${beadId} has no live session to stop` };
     }
     const terminal = this.byBead.get(beadId);
-    this.end(beadId, undefined, 'stopped');
+    this.end(beadId, undefined, 'stopped', 'stop');
     terminal?.dispose();
     return { stopped: true };
   }
@@ -264,7 +273,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
   private commandEnded(terminal: T, exit?: SessionExit): void {
     for (const [id, t] of this.byBead) {
       if (t === terminal) {
-        this.end(id, exit);
+        this.end(id, exit, undefined, 'process-exit');
       }
     }
   }
@@ -273,15 +282,16 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     for (const [id, t] of this.byBead) {
       if (t === closed) {
         this.byBead.delete(id);
-        this.end(id, exit);
+        this.end(id, exit, undefined, 'window-close');
         this.changed();
       }
     }
   }
 
-  private end(beadId: string, exit?: SessionExit, reason?: 'stopped'): void {
+  private end(beadId: string, exit?: SessionExit, reason?: 'stopped', cause: SessionEndCause = 'process-exit'): void {
     if (!this.ended.has(beadId)) {
       this.ended.add(beadId);
+      this.endSink?.({ bead: beadId, code: exit?.code, cause });
       this.endedListeners.forEach((cb) => cb(beadId, exit, reason));
       this.changed();
     }
