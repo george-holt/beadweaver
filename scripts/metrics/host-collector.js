@@ -117,7 +117,7 @@ function collect({
   slotDir = null,
   spawnPs = spawnPowerShell,
   now = () => new Date(),
-  isAlive = hostSample.pidAlive,
+  heldSlots,
   log = () => {},
 } = {}) {
   return new Promise((resolve) => {
@@ -126,12 +126,14 @@ function collect({
     let child = null;
     let stopped = false;
     let restartTimer = null;
+    let pending = Promise.resolve();
     const stop = () => {
       if (stopped) return;
       stopped = true;
       clearTimeout(restartTimer);
       if (child) child.kill();
-      resolve(written);
+      // Samples still waiting on a holder's answer are written before the count is reported.
+      pending.then(() => resolve(written), () => resolve(written));
     };
     const start = () => {
       if (stopped) return;
@@ -145,10 +147,14 @@ function collect({
           const line = buf.slice(0, nl).trim();
           buf = buf.slice(nl + 1);
           if (!line.startsWith('{')) continue;
-          const sample = hostSample.parseSample(line, { now: now(), slots: hostSample.slotHolders(slotDir, isAlive) });
-          if (!sample) continue;
-          record(dir, sample, state);
-          written++;
+          const at = now();
+          // Who holds a slot is asked of the holders (bw-skzw), so a sample waits for the answer; samples stay in order.
+          pending = pending.then(async () => {
+            const sample = hostSample.parseSample(line, { now: at, slots: await hostSample.slotHolders(slotDir, heldSlots) });
+            if (!sample) return;
+            record(dir, sample, state);
+            written++;
+          }).catch((e) => log(`host-collector: a sample was not written (${e.message})`));
         }
       });
       child.on('error', (e) => log(`host-collector: PowerShell failed to start (${e.message})`));

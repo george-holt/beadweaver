@@ -40,8 +40,13 @@ export interface FinishedRun {
 const testSlot = require('../../scripts/test-slot.js') as {
   slotDir(opts?: { env?: NodeJS.ProcessEnv }): string;
   slotCount(env?: NodeJS.ProcessEnv): number;
+  heldSlots(opts?: { env?: NodeJS.ProcessEnv; dir?: string }): Promise<Array<Record<string, unknown>>>;
   projectPriority(env: NodeJS.ProcessEnv | undefined, project: string): 'sessions' | 'balanced' | 'merging';
 };
+
+/** Who holds each slot of `dir` right now, as the slot module's one query answers it (bw-skzw). */
+export type HeldSlots = (dir: string) => Promise<Array<Record<string, unknown>>>;
+const askHeldSlots: HeldSlots = (dir) => testSlot.heldSlots({ dir });
 
 export const slotDirectory = (env: NodeJS.ProcessEnv = process.env): string => testSlot.slotDir({ env });
 export const slotPriority = (project: string, env: NodeJS.ProcessEnv = process.env): 'sessions' | 'balanced' | 'merging' => testSlot.projectPriority(env, project);
@@ -56,29 +61,44 @@ function alive(pid: number): boolean {
 }
 
 /**
- * The live lock (`slot-<n>.lock`) and wait (`wait-*.json`) files of `project` in `dir`. `tierOf` names a bead's tier
- * from the live progress files (a lock records no tier of its own).
+ * The runs of `project` in `dir` that hold a slot (who really holds each one, asked of the slot module: a killed run's
+ * leftover lock file is not listed, bw-skzw) and those that wait for one (`wait-*.json`, a live pid). `tierOf` names a
+ * bead's tier from the live progress files (a lock records no tier of its own). Async, so the pane's refresh stays off
+ * the UI thread (bw-szyr.4).
  */
-export function readSlotEntries(dir: string, project: string, tierOf: (bead: string) => string | undefined = () => undefined): SlotEntry[] {
-  let names: string[];
+export async function readSlotEntries(
+  dir: string,
+  project: string,
+  tierOf: (bead: string) => string | undefined = () => undefined,
+  held: HeldSlots = askHeldSlots,
+): Promise<SlotEntry[]> {
+  const records: Array<{ state: SlotEntry['state']; e: Record<string, unknown> }> = [];
   try {
-    names = fs.readdirSync(dir);
-  } catch {
-    return [];
-  }
-  const out: SlotEntry[] = [];
-  for (const name of names.sort()) {
-    const state = /^slot-\d+\.lock$/.test(name) ? 'running' : /^wait-.*\.json$/.test(name) ? 'waiting' : undefined;
-    if (!state) {
-      continue;
+    for (const e of await held(dir)) {
+      records.push({ state: 'running', e });
     }
-    let e: Record<string, unknown>;
+  } catch {
+    // no answer from the slot module: list no running runs rather than guess from files
+  }
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => /^wait-.*\.json$/.test(n)).sort();
+  } catch {
+    /* no slot directory yet */
+  }
+  for (const name of names) {
     try {
-      e = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as Record<string, unknown>;
+      const e = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as Record<string, unknown>;
+      if (typeof e.pid === 'number' && alive(e.pid)) {
+        records.push({ state: 'waiting', e });
+      }
     } catch {
       continue;
     }
-    if (typeof e.pid !== 'number' || typeof e.token !== 'string' || e.project !== project || !alive(e.pid)) {
+  }
+  const out: SlotEntry[] = [];
+  for (const { state, e } of records) {
+    if (typeof e.pid !== 'number' || typeof e.token !== 'string' || e.project !== project) {
       continue;
     }
     const at = Date.parse(String(e.at));

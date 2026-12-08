@@ -201,6 +201,15 @@ async function holderEntries(dir, slots) {
 }
 
 /**
+ * The one query for who holds a slot right now (bw-skzw): each held slot's record, asked of its lock, never read from a
+ * `slot-<n>.lock` file alone, so a killed run's leftover file is not a holder. Async: it talks to the holders, so a
+ * caller on the extension host's UI thread (bw-szyr.4) awaits it. `dir` defaults to the machine's slot directory.
+ */
+function heldSlots({ env = process.env, dir } = {}) {
+  return holderEntries(dir ?? slotDir({ env }), slotCount(env));
+}
+
+/**
  * Who a run is, inferred from the caller (bw-unfy.5): the dispatcher and merge queue tag the runs they start with
  * BW_RUN_SOURCE / BW_RUN_SCOPE (src/dispatch/verifyWorkspace.ts runLogEnv); a run with neither is a session's own.
  * BW_TEST_SLOT_CLASS overrides.
@@ -420,4 +429,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { acquire, slotCount, projectSlotLimit, projectOf, nextWaiter, slotDir, runClass, classGroup, projectPriority, PRIORITY_BOUND_MS, REPORT_MS, GOT_SLOT_MESSAGE, WAITS_LOG };
+module.exports = { acquire, heldSlots, slotCount, projectSlotLimit, projectOf, nextWaiter, slotDir, runClass, classGroup, projectPriority, PRIORITY_BOUND_MS, REPORT_MS, GOT_SLOT_MESSAGE, WAITS_LOG };

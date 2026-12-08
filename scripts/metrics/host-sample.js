@@ -58,31 +58,30 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** Machine-wide test-slot holders now: `{holders: [{pid, at, worktree}], gap}`. `worktree` is the
  * last path segment of the holder's cwd (a bead worktree's name is its bead id) -- not the path,
- * and never the command it runs. A lock whose pid is gone is a leftover test-slot.js will reclaim,
- * not a holder. No slot directory known: a gap. One that does not exist yet: nobody has ever taken
- * a slot (test-slot.js creates it on first acquire), so no holders. */
-function slotHolders(dir, isAlive = pidAlive) {
+ * and never the command it runs. Who holds a slot is asked of test-slot.js's one query (`heldSlots`, bw-skzw), so a
+ * killed run's leftover lock file is not a holder. No slot directory known: a gap. One that does not exist yet: nobody
+ * has ever taken a slot (test-slot.js creates it on first acquire), so no holders. */
+async function slotHolders(dir, heldSlots = defaultHeldSlots) {
   if (!dir) return { holders: null, gap: 'test slots: no slot directory known (scripts/test-slot.js, bw-jbnb.7)' };
-  let names;
   try {
-    names = fs.readdirSync(dir);
+    fs.readdirSync(dir);
   } catch (e) {
     if (e.code === 'ENOENT') return { holders: [], gap: null };
     return { holders: null, gap: `test slots: could not read ${dir} (${e.code || e.message})` };
   }
-  const holders = [];
-  for (const name of names.filter((n) => /^slot-\d+\.lock$/.test(n)).sort()) {
-    let entry;
-    try {
-      entry = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-    } catch {
-      continue; // mid-write, or gone between readdir and read
-    }
-    if (!entry || typeof entry.pid !== 'number' || !isAlive(entry.pid)) continue;
-    holders.push({ pid: entry.pid, at: typeof entry.at === 'string' ? entry.at : null, worktree: typeof entry.cwd === 'string' ? path.basename(entry.cwd) : null });
+  let entries;
+  try {
+    entries = await heldSlots(dir);
+  } catch (e) {
+    return { holders: null, gap: `test slots: could not ask the holders (${e.message})` };
   }
+  const holders = entries
+    .filter((entry) => entry && typeof entry.pid === 'number')
+    .map((entry) => ({ pid: entry.pid, at: typeof entry.at === 'string' ? entry.at : null, worktree: typeof entry.cwd === 'string' ? path.basename(entry.cwd) : null }));
   return { holders, gap: null };
 }
+
+const defaultHeldSlots = (dir) => require('../test-slot.js').heldSlots({ dir });
 
 function pidAlive(pid) {
   try {
@@ -157,10 +156,10 @@ function defaultSlotDir() {
 }
 
 /** One sample now. `runPowerShell(script) -> stdout` is injectable so tests feed fake output. */
-function sample({ runPowerShell = runPowerShellOnce, slotDir = null, now = () => new Date(), isAlive = pidAlive } = {}) {
+async function sample({ runPowerShell = runPowerShellOnce, slotDir = null, now = () => new Date(), heldSlots } = {}) {
   const out = runPowerShell(psScript()) || '';
   const line = out.split(/\r?\n/).find((l) => l.trim().startsWith('{')) || '';
-  return parseSample(line, { now: now(), slots: slotHolders(slotDir, isAlive) });
+  return parseSample(line, { now: now(), slots: await slotHolders(slotDir, heldSlots) });
 }
 
 function runPowerShellOnce(script) {
@@ -171,12 +170,13 @@ function runPowerShellOnce(script) {
 if (require.main === module) {
   const argv = process.argv.slice(2);
   const at = argv.indexOf('--slots');
-  const s = sample({ slotDir: at >= 0 ? argv[at + 1] : defaultSlotDir() });
-  if (!s) {
-    console.error('host-sample: PowerShell printed no sample');
-    process.exit(1);
-  }
-  console.log(JSON.stringify(s));
+  sample({ slotDir: at >= 0 ? argv[at + 1] : defaultSlotDir() }).then((s) => {
+    if (!s) {
+      console.error('host-sample: PowerShell printed no sample');
+      process.exit(1);
+    }
+    console.log(JSON.stringify(s));
+  });
 }
 
 module.exports = { PROCESS_NAMES, psScript, psArgs, parseSample, slotHolders, sample, defaultSlotDir, pidAlive };

@@ -14,8 +14,8 @@ function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'bw-host-sample-'));
 }
 
-test('AC1: fake PowerShell output becomes one JSON line with memory, cpu, disk queue and grouped processes', () => {
-  const s = sample({ runPowerShell: () => `WARNING: noise\r\n${FAKE_PS}`, slotDir: null, now: () => NOW });
+test('AC1: fake PowerShell output becomes one JSON line with memory, cpu, disk queue and grouped processes', async () => {
+  const s = await sample({ runPowerShell: () => `WARNING: noise\r\n${FAKE_PS}`, slotDir: null, now: () => NOW });
   const line = JSON.stringify(s);
   assert.ok(!line.includes('\n'), 'one line');
   assert.deepStrictEqual(Object.keys(JSON.parse(line)).sort(), ['at', 'availableBytes', 'commitLimitBytes', 'committedBytes', 'cpuMaxCorePct', 'cpuTotalPct', 'diskQueueLength', 'gaps', 'processes', 'testSlots']);
@@ -52,18 +52,25 @@ test('AC1: a process name with nothing running reads zero; a missing counter is 
   assert.strictEqual(parseSample('not json', { now: NOW }), null);
 });
 
-test('AC1: active test-slot holders are included (live pid only, worktree name not path); no slot directory is a gap', () => {
+test('AC1: only slots that are really held are counted (worktree name not path); no slot directory is a gap', async () => {
   const dir = tmpDir();
   try {
+    // Two lock files on disk; the slot module's query says only slot 0 is held (slot 1's holder was killed).
     fs.writeFileSync(path.join(dir, 'slot-0.lock'), JSON.stringify({ pid: 111, token: 't', at: '2026-10-25T05:59:00.000Z', cwd: 'C:\\repo\\.beads\\worktrees\\bw-jbnb.9' }));
     fs.writeFileSync(path.join(dir, 'slot-1.lock'), JSON.stringify({ pid: 222, token: 't', at: '2026-10-25T05:58:00.000Z', cwd: '/repo' }));
     fs.writeFileSync(path.join(dir, 'wait-1-333.json'), '{}');
-    const alive = (pid) => pid === 111;
-    const s = sample({ runPowerShell: () => FAKE_PS, slotDir: dir, now: () => NOW, isAlive: alive });
+    const asked = [];
+    const heldSlots = async (d) => {
+      asked.push(d);
+      return [{ pid: 111, token: 't', at: '2026-10-25T05:59:00.000Z', cwd: 'C:\\repo\\.beads\\worktrees\\bw-jbnb.9' }];
+    };
+    const s = await sample({ runPowerShell: () => FAKE_PS, slotDir: dir, now: () => NOW, heldSlots });
+    assert.deepStrictEqual(asked, [dir]);
     assert.deepStrictEqual(s.testSlots, [{ pid: 111, at: '2026-10-25T05:59:00.000Z', worktree: path.basename('C:\\repo\\.beads\\worktrees\\bw-jbnb.9') }]);
     assert.deepStrictEqual(s.gaps, []);
-    assert.deepStrictEqual(slotHolders(path.join(dir, 'never-created')), { holders: [], gap: null });
-    const none = sample({ runPowerShell: () => FAKE_PS, slotDir: null, now: () => NOW });
+    assert.deepStrictEqual(await slotHolders(path.join(dir, 'never-created'), heldSlots), { holders: [], gap: null });
+    assert.strictEqual(asked.length, 1, 'a directory that does not exist is not asked about');
+    const none = await sample({ runPowerShell: () => FAKE_PS, slotDir: null, now: () => NOW });
     assert.strictEqual(none.testSlots, null);
     assert.match(none.gaps.join(), /test slots: no slot directory/);
   } finally {

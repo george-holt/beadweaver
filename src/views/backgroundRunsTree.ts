@@ -51,9 +51,10 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       return;
     }
     const now = this.sources.now?.() ?? Date.now();
+    const slots = await readSlotEntries(slotDirectory(), project);
     this.rows = backgroundRunRows({
       now,
-      slots: readSlotEntries(slotDirectory(), project),
+      slots,
       finished: logFile ? readFinishedRuns(logFile, now, FINISHED_RETENTION_MS) : [],
       redMainTests: await this.sources.redMainTests().catch(() => new Set<string>()),
       priority: slotPriority(project),
