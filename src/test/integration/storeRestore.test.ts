@@ -49,7 +49,11 @@ suite('Store restore against real bd (bw-egej.9)', function () {
   });
 
   suiteTeardown(() => {
-    for (const d of [dir, path.dirname(backupDir)]) {
+    // When suiteSetup skipped (no bd) both are still '': path.dirname('') is '.', the checkout, and rmSync('.') deleted it (bw-ufnv).
+    for (const d of [dir, backupDir ? path.dirname(backupDir) : '']) {
+      if (!d) {
+        continue;
+      }
       try {
         fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {

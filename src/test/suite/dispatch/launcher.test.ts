@@ -2135,7 +2135,8 @@ suite('Launcher.launch folder trust', () => {
   });
 
   test('a folder trusted itself or through an ancestor launches with no question (AC4)', async () => {
-    for (const trusted of [WORKTREE, 'C:/repo', 'c:\\REPO\\']) {
+    // Case folds only on Windows (folderTrust.ts normalize), so the upper-case spelling is a Windows case.
+    for (const trusted of [WORKTREE, 'C:/repo', ...(process.platform === 'win32' ? ['c:\\REPO\\'] : ['C:\\repo\\'])]) {
       fs.writeFileSync(file, JSON.stringify({ projects: { [trusted]: { hasTrustDialogAccepted: true } } }));
       const { terminals, launcher, asked } = build('cancel');
       assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true }, trusted);

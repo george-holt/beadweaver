@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as path from 'path';
 import { BdBackend, BdRunner, execBd } from '../../backend/bdBackend';
+import { bdAvailable } from '../fakes/realBd';
 import { BdServeSupervisor, cliActor, ServeProcess, serveRunner, spawnServe } from '../../backend/bdServe';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -27,8 +28,12 @@ suite('bd serve against a real server-mode store (bw-bjfw)', function () {
   let id = '';
   let other = '';
 
-  suiteSetup(async () => {
-    ws = createDemoWorkspace({ scenario: 'basic', store: 'server', watch: false });
+  suiteSetup(async function () {
+    if (!bdAvailable()) {
+      console.log('SKIPPED: bd is not installed, so the real bd serve test cannot run');
+      this.skip();
+    }
+    ws =createDemoWorkspace({ scenario: 'basic', store: 'server', watch: false });
     const port = await freePort();
     const env = async () => ENV;
     sup = new BdServeSupervisor(ws.path, {

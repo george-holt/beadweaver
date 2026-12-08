@@ -7,7 +7,7 @@ suite('realBd helper (bw-ecuc)', () => {
   const LAUNCHER_DIR = 'C:/nvm/nodejs';
   /** What the scan returns: path.join of the launcher folder and the exe's place under it. */
   const SCANNED = path.join(LAUNCHER_DIR, 'node_modules', '@beads', 'bd', 'bin', 'bd.exe');
-  const env: NodeJS.ProcessEnv = { PATH: ['C:/other', LAUNCHER_DIR].join(path.delimiter) };
+  const env: NodeJS.ProcessEnv = { PATH: ['C:/other', LAUNCHER_DIR].join(';') };
   const present = (...files: string[]) => {
     const set = new Set(files.map((f) => path.normalize(f)));
     return (p: string) => set.has(path.normalize(p));

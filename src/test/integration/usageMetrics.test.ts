@@ -1,5 +1,7 @@
 import * as assert from 'assert';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
+import { bdAvailable } from '../fakes/realBd';
 import * as os from 'os';
 import * as path from 'path';
 import { applyUsageMetricsChoice, readUsageMetrics, realMetricsRunner } from '../../backend/usageMetrics';
@@ -37,12 +39,23 @@ suite('usage figures switch on the setup page (bw-egej.2)', function () {
     assert.match(html, /if \(metricsBase !== undefined && metricsBox\.checked !== metricsBase\)/, 'Save sends the switch only when the user changed it');
   });
 
-  test('not choosing changes nothing: both stay on in the isolated home', async () => {
+  // The two tests below read the real bd and dolt; a machine without them (CI runs this tier before installing bd) skips them.
+  const toolsPresent = (): boolean => bdAvailable() && spawnSync('dolt', ['version'], { stdio: 'ignore' }).status === 0;
+
+  test('not choosing changes nothing: both stay on in the isolated home', async function () {
+    if (!toolsPresent()) {
+      console.log('SKIPPED: bd and dolt are not both installed');
+      this.skip();
+    }
     assert.strictEqual(await applyUsageMetricsChoice(run, { type: 'choose', mode: 'stealthOff' }), undefined);
     assert.deepStrictEqual(await readUsageMetrics(run), { bdOn: true, doltOn: true });
   });
 
-  test('the switch on turns both off, and the switch off turns both back on, read back from bd and Dolt', async () => {
+  test('the switch on turns both off, and the switch off turns both back on, read back from bd and Dolt', async function () {
+    if (!toolsPresent()) {
+      console.log('SKIPPED: bd and dolt are not both installed');
+      this.skip();
+    }
     const off = await applyUsageMetricsChoice(run, { type: 'choose', mode: 'stealthOff', usageMetricsOff: true });
     assert.strictEqual(off?.ok, true, off?.message);
     assert.deepStrictEqual(await readUsageMetrics(run), { bdOn: false, doltOn: false });

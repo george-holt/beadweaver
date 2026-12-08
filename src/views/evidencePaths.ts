@@ -24,7 +24,8 @@ export function resolveEvidencePath(root: string, rel: string): EvidencePath | u
   if (rel === '' || path.isAbsolute(rel) || /^[A-Za-z]:/.test(rel)) {
     return undefined;
   }
-  const full = path.resolve(root, rel);
+  // Evidence may be written with Windows separators; on Linux and macOS a backslash is not one (bw-ufnv).
+  const full = path.resolve(root, rel.replace(/\\/g, '/'));
   const inside = path.relative(path.resolve(root), full);
   if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) {
     return undefined;

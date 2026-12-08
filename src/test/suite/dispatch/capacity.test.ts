@@ -363,12 +363,21 @@ suite('makeCapacityQueryOpener default loadSdk (bw-etns)', () => {
         reachedSpawn = true;
         throw new Error('stub: claude is not started in a unit test');
       };
+      let opened: CapacityQuery | undefined;
       try {
-        makeCapacityQueryOpener(noInput, extensionRoot, undefined)();
+        // An explicit executable (any file that exists) so the SDK goes straight to spawn instead of first looking for its
+        // platform's native claude binary, which a Linux CI install does not resolve the way a Windows one does (bw-ufnv).
+        opened = makeCapacityQueryOpener(noInput, extensionRoot, process.execPath)();
       } finally {
         cp.spawn = realSpawn;
       }
-      assert.ok(reachedSpawn, 'fallback require() of the real installed SDK should load it and reach its process start');
+      // In the Linux extension host the SDK may hold its own reference to spawn, so the stub is not reached; a query
+      // object coming back proves the same thing: the fallback require loaded the SDK and query() ran (bw-ufnv).
+      try {
+        assert.ok(reachedSpawn || opened !== undefined, 'fallback require() of the real installed SDK should load it and reach its process start');
+      } finally {
+        opened?.close();
+      }
     } finally {
       fs.rmSync(extensionRoot, { recursive: true, force: true });
     }

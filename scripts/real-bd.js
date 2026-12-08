@@ -26,7 +26,9 @@ function exeBesideLauncher(dir, exists = fs.existsSync) {
 function resolveBdCommand(platform, env, exists = fs.existsSync) {
   if (platform !== 'win32') return { command: 'bd', shell: false };
   if (env.BW_BD_EXE && exists(env.BW_BD_EXE)) return { command: env.BW_BD_EXE, shell: false };
-  for (const dir of (env.PATH ?? env.Path ?? '').split(path.delimiter)) {
+  // PATH of the platform asked about (win32 is ';'), not of the host running the test: a Linux run of the win32 tests
+  // would otherwise split 'C:/nvm/nodejs' at its drive colon (bw-ufnv).
+  for (const dir of (env.PATH ?? env.Path ?? '').split(';')) {
     const exe = exeBesideLauncher(dir, exists);
     if (exe) return { command: exe, shell: false };
   }

@@ -619,10 +619,14 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
           .readdirSync(tmpRoot)
           .filter((n) => n.endsWith('.owner'))
           .some((n) => (JSON.parse(fs.readFileSync(path.join(tmpRoot, n), 'utf8')) as { children?: number[] }).children?.includes(orphan));
-      for (let i = 0; i < 150 && !namesOrphan(); i++) {
-        await new Promise((r) => setTimeout(r, 100));
+      // Off Windows the marker names the shell, which leads the command's own process group (spawn is detached there), and
+      // the sweep kills that whole group: the command's pid need not be listed, only that the restart removes it (bw-ufnv).
+      if (process.platform === 'win32') {
+        for (let i = 0; i < 150 && !namesOrphan(); i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        assert.ok(namesOrphan(), 'the owner marker never named the running command');
       }
-      assert.ok(namesOrphan(), 'the owner marker never named the running command');
       host.kill('SIGKILL'); // the window reload: the host dies, its child is not killed with it on Windows
       await new Promise((r) => host.once('exit', r));
       // Restart: a new workspace (the restarted host) sweeps the dead owner's checkout, then runs the commands again.

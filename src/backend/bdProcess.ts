@@ -1,4 +1,4 @@
-import { ChildProcess, ExecFileOptions, execFile, spawn, spawnSync } from 'child_process';
+import { ChildProcess, spawn, spawnSync } from 'child_process';
 import { traceInstant } from '../metrics/trace';
 
 /**
@@ -95,27 +95,56 @@ export function spawnBdProcess(
   return new Promise((resolve, reject) => {
     installExitHook();
     let settled = false;
-    // `detached` (its own process group off Windows, so the group can be killed) is a spawn option execFile
-    // passes through but its type omits.
-    const execOptions: ExecFileOptions & { detached?: boolean } = {
+    // spawn, not execFile: execFile on Node 20 drops `detached`, so off Windows the child shared the host's process
+    // group and killTree's group kill failed (ESRCH), leaving bd's own children running (bw-ufnv). `detached` gives
+    // the child its own group. Output is collected here, and a failure is shaped like execFile's: `code` is the exit
+    // code (or 'ENOENT'), with `stdout` and `stderr` attached.
+    const child = spawn(options.command ?? 'bd', args, {
       cwd,
-      maxBuffer: 64 * 1024 * 1024,
       shell: options.shell ?? process.platform === 'win32',
       windowsHide: true,
       detached: process.platform !== 'win32',
       env: env ? { ...process.env, ...env } : process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const out: Buffer[] = [];
+    const errOut: Buffer[] = [];
+    let size = 0;
+    const MAX_BUFFER = 64 * 1024 * 1024;
+    const collect = (into: Buffer[]) => (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BUFFER) {
+        killTree(child, false);
+        return;
+      }
+      into.push(chunk);
     };
-    const child = execFile(options.command ?? 'bd', args, { ...execOptions, windowsHide: true }, (err, stdout, stderr) => {
+    child.stdout?.on('data', collect(out));
+    child.stderr?.on('data', collect(errOut));
+    const finish = (err: (Error & { code?: unknown; killed?: boolean; signal?: string | null }) | undefined): void => {
       live.delete(child); // only here: a child sent a kill stays registered until it has really gone
       clearTimeout(timer);
       if (settled) {
         return;
       }
       settled = true;
+      const stdout = Buffer.concat(out).toString('utf8');
+      const stderr = Buffer.concat(errOut).toString('utf8');
       if (err) {
         reject(Object.assign(err, { stderr, stdout }));
       } else {
-        resolve({ stdout: String(stdout) });
+        resolve({ stdout });
+      }
+    };
+    child.on('error', (e: NodeJS.ErrnoException) => finish(e));
+    child.on('close', (code, signal) => {
+      if (size > MAX_BUFFER) {
+        finish(Object.assign(new Error('stdout maxBuffer length exceeded'), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }));
+      } else if (code === 0) {
+        finish(undefined);
+      } else {
+        const why = signal ? `killed by ${signal}` : `exit code ${code}`;
+        finish(Object.assign(new Error(`Command failed: ${options.command ?? 'bd'} ${args.join(' ')} (${why})\n${Buffer.concat(errOut).toString('utf8')}`), { code: code ?? undefined, killed: signal !== null, signal }));
       }
     });
     live.add(child);

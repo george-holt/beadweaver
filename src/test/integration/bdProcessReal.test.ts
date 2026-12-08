@@ -13,9 +13,16 @@ import { BD_TIMEOUT_CODE, coalesceRead, killAllBd, liveBdChildren, spawnBdProces
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
+  }
+  // A killed process nobody has reaped is a zombie: kill(pid, 0) still succeeds, but it is dead. On a CI container
+  // whose pid 1 does not reap orphans, every killed grandchild stays one (bw-ufnv).
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) !== 'Z';
+  } catch {
+    return true;
   }
 };
 

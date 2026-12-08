@@ -106,8 +106,10 @@ function istanbulFile(file, hits) {
 
 test('normalizeCoveragePath gives one spelling to file:///c:/, c:\\ and C:\\ forms', () => {
   const { normalizeCoveragePath } = require('./coverage-summary.js');
-  const want = normalizeCoveragePath('C:\\r\\src\\a.ts');
-  assert.strictEqual(normalizeCoveragePath('c:\\r\\src\\a.ts'), want);
+  // A backslash is a separator only where path is win32; elsewhere the forward-slash spellings are the ones that must agree (bw-ufnv).
+  const want = normalizeCoveragePath(process.platform === 'win32' ? 'C:\\r\\src\\a.ts' : 'C:/r/src/a.ts');
+  if (process.platform === 'win32') assert.strictEqual(normalizeCoveragePath('c:\\r\\src\\a.ts'), want);
+  assert.strictEqual(normalizeCoveragePath('c:/r/src/a.ts'), want);
   assert.strictEqual(normalizeCoveragePath('file:///c:/r/src/a.ts'), want);
   assert.strictEqual(normalizeCoveragePath('/r/src/a.ts'), path.normalize('/r/src/a.ts'));
 });
