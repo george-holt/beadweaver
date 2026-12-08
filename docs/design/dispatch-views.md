@@ -291,6 +291,10 @@ the fact (bw-dnqf: a session cut off mid-tool-call at exit 137), not an input to
 first append after activation), dropping records older than 14 days and then the oldest records until the file is
 under 256 KiB. A line that does not parse is dropped at the same time. A failed write warns in the Beadweaver output
 channel and never blocks the session end.
+*Investigation of an exit 137 (bw-hzqv) is still open.* Checked 2026-12-08: `session-ends.jsonl` did not exist in
+`globalStorage/george-holt.beadweaver/` (the log window covered is empty), so no 137 has been recorded. A record
+carries no in-flight tool call or process chain yet; if the first 137 cannot be explained from `{bead, session, at,
+code, signal, cause}` alone, extend the record then.
 
 ### 4.7 Settings: handoff names vs existing names
 
