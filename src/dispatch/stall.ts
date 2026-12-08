@@ -1,7 +1,8 @@
 /**
- * Stall timer (docs/design/lite-v0.md): while VS Code is open, a `dispatch-running` bead with no
- * worktree change and no bead update for N minutes (a setting) is stalled, for the attention
- * inbox. Clock, scheduler, bd and filesystem are injected; the real adapters are separate.
+ * Stall timer (docs/design/lite-v0.md): while VS Code is open, a `dispatch-running` bead whose session
+ * transcript has not grown for N minutes (a setting) and is not waiting at its prompt is stalled, for the
+ * attention inbox (bw-fwqk); a bead with no transcript yet falls back to no worktree change and no bead
+ * update for N minutes. Clock, scheduler, bd and filesystem are injected; the real adapters are separate.
  *
  * The same tick also reads each running bead's live spend and last commit (bw-jbnb.8): a session
  * whose transcript cost reaches a multiple of what similar beads cost (bw-stxq.6; `spendAlertUsd` stays a ceiling for
@@ -67,6 +68,11 @@ export interface StallDeps {
   noCommitMinutes?(): number;
   /** Size and modification time of the bead's live session transcript, or undefined when it has none. */
   transcriptStat?(issue: Issue): Promise<TranscriptStat | undefined>;
+  /**
+   * Whether the bead's session status file says it is waiting at its prompt (bw-fwqk). A waiting session is Needs you ·
+   * Question (reconciler R8), never Stalled. Absent means no session status is available: nothing is waiting.
+   */
+  sessionWaiting?(issue: Issue): boolean;
   /** The transcript's text; read only when its size changed since the last read. */
   readTranscript?(issue: Issue): Promise<string | undefined>;
   /** Commit time (ms) of the bead branch's tip, or undefined when unknown. */
@@ -233,9 +239,19 @@ export class StallMonitor {
           }
           seen.add(issue.id);
           if (enabled(limitMs)) {
-            const last = lastActivityMs(issue, await this.deps.worktreeActivityMs(issue));
-            if (last > 0 && now - last > limitMs) {
-              next.push(issue.id);
+            // bw-fwqk: a session with a transcript has stopped moving when the transcript has not grown for the
+            // window and it is not waiting at its prompt; files and bead updates do not count, since a session
+            // reading code or running tests changes neither. Without a transcript, fall back to those signals.
+            const tStat = await transcriptStat?.(issue);
+            if (tStat) {
+              if (now - tStat.mtimeMs > limitMs && !this.deps.sessionWaiting?.(issue)) {
+                next.push(issue.id);
+              }
+            } else {
+              const last = lastActivityMs(issue, await this.deps.worktreeActivityMs(issue));
+              if (last > 0 && now - last > limitMs) {
+                next.push(issue.id);
+              }
             }
           }
           if (extraUsageUsd) {

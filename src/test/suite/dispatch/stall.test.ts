@@ -178,6 +178,50 @@ suite('dispatch/stall', () => {
     h.monitor.stop();
     assert.strictEqual(h.cleared(), 1);
   });
+
+  suite('judged by the transcript (bw-fwqk)', () => {
+    const withTranscript = (transcriptMs: () => number, waiting: () => boolean = () => false) =>
+      harness({
+        issues: [running('a', 0)],
+        transcriptStat: async () => ({ size: 1, mtimeMs: transcriptMs() }),
+        sessionWaiting: () => waiting(),
+      });
+
+    test('a transcript that keeps growing is never stalled, with no worktree or bead change', async () => {
+      let t = T0;
+      const h = withTranscript(() => t);
+      h.monitor.start();
+      for (let i = 0; i < 6; i++) {
+        await h.advance(5);
+        t = T0 + (i + 1) * 5 * MIN;
+      }
+      assert.deepStrictEqual(h.monitor.stalled(), []);
+    });
+
+    test('a transcript that has not grown for the window, session not waiting, is stalled', async () => {
+      const h = withTranscript(() => T0);
+      h.monitor.start();
+      await h.advance(9);
+      assert.deepStrictEqual(h.monitor.stalled(), []);
+      await h.advance(2);
+      assert.deepStrictEqual(h.monitor.stalled(), ['a']);
+    });
+
+    test('a quiet transcript on a waiting session is not stalled (that is Needs you · Question)', async () => {
+      const h = withTranscript(() => T0, () => true);
+      h.monitor.start();
+      await h.advance(20);
+      assert.deepStrictEqual(h.monitor.stalled(), []);
+    });
+
+    test('file and bead changes do not hold off a stall once the transcript is quiet', async () => {
+      const h = withTranscript(() => T0);
+      h.worktree['a'] = T0 + 15 * MIN;
+      h.monitor.start();
+      await h.advance(15);
+      assert.deepStrictEqual(h.monitor.stalled(), ['a']);
+    });
+  });
 });
 
 /** A cost-state transcript line, as `claude` writes it (capacity.ts `usageFromTranscript`). */

@@ -865,7 +865,7 @@
           "type": "integer",
           "default": 30,
           "minimum": 1,
-          "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs the user (only while VS Code is open)."
+          "description": "Minutes the running session's transcript has not grown, with the session not waiting at its prompt, after which a running bead is marked stalled in Needs the user (only while VS Code is open). A session with no transcript yet is judged by worktree and bead changes instead."
         },
         "beadweaver.lite.useBdServe": {
           "type": "boolean",

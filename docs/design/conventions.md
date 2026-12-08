@@ -193,6 +193,11 @@ only when it is stuck or a decision is theirs
     60), while the transcript keeps growing — written after that commit and within the window. A transcript
     that went quiet is a stall, not this; when both apply, *Stalled* is shown, and *Over spend limit* outranks
     *No commit*. The row shows the minutes ("no commit for 72m").
+  - **Stalled** (bw-fwqk) means the session stopped moving: its transcript has not grown for
+    `beadweaver.lite.stallMinutes` (default 30) **and** its status file is not waiting (a waiting session is
+    Needs you · Question, reconciler R8). Worktree files and bead updates do not count, since a session reading
+    code or running tests changes neither; they are the fallback only for a bead with no transcript yet. The
+    bead stays Working (bw-hbeg: a heuristic).
 
   Nothing is stopped automatically: the user decides. Both rows offer **Stop** (the existing verb) and
   **Dismiss**, which clears the row and raises that bead's own limit to twice what the row showed (twice the

@@ -1319,6 +1319,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     runawayFloorUsd,
     noCommitMinutes,
     transcriptStat,
+    // bw-fwqk: a session waiting at its prompt is Needs you · Question (R8), not Stalled.
+    sessionWaiting: (issue) => attributeSessions(claudeSessions.sessions(), [issue], undefined, (s) => sessionAskedFromDisk(s)).waiting.has(issue.id),
     readTranscript,
     branchTipMs,
   });
