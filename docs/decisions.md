@@ -1225,6 +1225,15 @@ users enough that list price should lead.
 **Applies to.** `src/dispatch/fullPass.ts`, `src/dispatch/verifyWorkspace.ts` `runInCleanCheckout`, `src/settings/projectSettings.ts` `passGroupSize`, docs/design/conventions.md "The full pass".
 **Revisit if.** Stopped runs outnumber finished ones on a normal week, or the group size of 5 lets a bad bead hide among too many for the bisect to name quickly.
 
+## Cross-process locks are held by the OS, never by a pid file (2026-12-07, bw-rgfh)
+
+**Rule.** A lock between processes is taken through scripts/os-lock.js, which Windows (a named pipe) or Linux (an abstract socket) releases when the holder exits; no lock is a file created with 'wx' and judged stale by its pid.
+**Why.** On Windows a deleted file stays delete-pending while any handle is open, so a lock taken as another is released fails with EPERM; pid liveness misjudges reused pids; and check-then-unlink races. Four copies of this lock produced bw-ecca, bw-zphx, bw-nrqa and bw-patt-style fixes.
+**Rejected.** One hardened file lock (retry EPERM/EBUSY, rename before unlink): fixes today's error but keeps guessing ownership. proper-lockfile: mtime heartbeats, the same guessing.
+**Kind.** outside constraint
+**Applies to.** scripts/os-lock.js and every lock between processes.
+**Revisit if.** Beadweaver must run on macOS, which has no abstract sockets.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones
