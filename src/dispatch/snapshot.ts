@@ -96,7 +96,14 @@ export class SnapshotSource implements vscode.Disposable {
     if (!this.state) {
       await this.firstState();
     }
-    const state = this.state!;
+    // firstState() can return with no state if the read it joined was cut short by invalidate(): read again rather than dereference undefined (bw-qgee).
+    if (!this.state) {
+      await this.refresh();
+    }
+    const state = this.state;
+    if (!state) {
+      throw new BackendError('command-failed','The bead store could not be read');
+    }
     if (!state.ok) {
       throw state.error;
     }
@@ -109,7 +116,7 @@ export class SnapshotSource implements vscode.Disposable {
    */
   async getClosed(): Promise<Issue[]> {
     await this.get();
-    return this.state!.ok ? this.state!.closed : [];
+    return this.state?.ok ? this.state.closed : [];
   }
 
   /**
@@ -129,6 +136,11 @@ export class SnapshotSource implements vscode.Disposable {
   private firstState(): Promise<void> {
     return new Promise((resolve) => {
       const landed = this.changed.event(() => {
+        // notify() fires `changed` with no read behind it (the stall monitor and others do at activation): that is a
+        // redraw, not the first snapshot, so only an event with a state behind it counts as a read having landed (bw-qgee).
+        if (this.state === undefined) {
+          return;
+        }
         landed.dispose();
         resolve();
       });

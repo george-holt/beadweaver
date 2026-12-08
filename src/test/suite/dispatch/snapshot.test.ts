@@ -156,6 +156,25 @@ suite('SnapshotSource', () => {
     assert.strictEqual(reader.listCalls, 1);
   });
 
+  test('a notify() during the first read is not the first snapshot: get() waits for the read, never throws a TypeError on .ok (bw-qgee)', async () => {
+    // At activation the stall monitor, capacity store and others call source.notify() before any bead was read; the
+    // first get() (the reconciler's list port) must not treat that redraw event as "a read has landed".
+    const reader = new FakeReader([issue('a')]);
+    reader.delayMs = 30;
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    const box: { got?: Issue[]; err?: unknown } = {};
+    void source.get().then(
+      (g) => (box.got = g),
+      (e) => (box.err = e),
+    );
+    source.notify();
+    await reader.clock.advance(5);
+    assert.strictEqual(box.err, undefined, `get() failed on a redraw before the first read: ${String(box.err)}`);
+    await reader.clock.advance(100);
+    assert.strictEqual(box.err, undefined, String(box.err));
+    assert.strictEqual(box.got?.length, 1, 'get() resolved with the first snapshot');
+  });
+
   test('invalidate() forgets the snapshot so the next read is reported as a change', async () => {
     const reader = new FakeReader([issue('a')]);
     source = new SnapshotSource(() => reader, TIMING, reader.clock);
