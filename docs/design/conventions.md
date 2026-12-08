@@ -1959,8 +1959,11 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 
 **Claude Code's session files, reverse-engineered (bw-bxru).** `~/.claude/sessions/<pid>.json` carries `status`;
 Claude Code's own bundle maps it to its session list as `busy→running`, `waiting→waiting`, anything else (including
-`shell`, a running shell command) →idle. Only `busy` counts as "working" here — `waiting`, `shell`, `idle`, an
-unknown value and a missing one are all live but not working. A session is attributed to a bead by
+`shell`) →idle. `shell` is a turn that ended with a background shell job running (`run_in_background`); the session is
+woken by that job's task notification, so it is mid-work. Unlike Claude Code's list, `busy` and `shell` both count as
+"working" here (bw-ktkn, reversing bw-bxru's "only `busy`"): otherwise a bead moved to Needs You by a question stayed
+there while its session ran a background test. `waiting`, `idle`, an unknown value and a missing one are live but not
+working. A session is attributed to a bead by
 `metadata.claude_session_id` when set, else by `metadata.git_worktree_path` matching the file's `cwd`, since a
 session claiming a bead usually starts in the main checkout before the worktree is created on first edit. Live is
 terminals ∪ session files, so an unreadable or missing directory degrades to terminal-only liveness rather than

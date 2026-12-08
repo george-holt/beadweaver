@@ -158,7 +158,9 @@ export function attributeSessions(
       open.find((i) => typeof i.metadata?.git_worktree_path === 'string' && normalizePath(i.metadata.git_worktree_path) === cwd);
     if (bead) {
       live.add(bead.id);
-      if (s.status === 'busy') {
+      // bw-ktkn: `shell` is a turn that ended with a background shell running; the session is woken by its own task
+      // notification, so it is mid-work, not waiting on the user (reverses bw-bxru's "only busy is working").
+      if (s.status === 'busy' || s.status === 'shell') {
         working.add(bead.id);
       } else if (s.status === 'waiting') {
         if (asked?.(s) === false) {

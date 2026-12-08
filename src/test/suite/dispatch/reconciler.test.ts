@@ -5,6 +5,7 @@ import * as path from 'path';
 import { SnapshotFileReader } from '../../../backend/snapshotFile';
 import { Issue } from '../../../backend/types';
 import { QueueOutcome } from '../../../dispatch/mergeQueue';
+import { attributeSessions } from '../../../dispatch/claudeSessions';
 import { InFlightGuard, Reconciler, ReconcilerPorts, ReconcileQueue } from '../../../dispatch/reconciler';
 
 const GRACE = 120_000;
@@ -1120,6 +1121,24 @@ suite('Reconciler R8 session-waiting / session-busy (bw-eptd.3 AC2)', () => {
     const gone = withRelabel([running({ labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } })], { working: ['bw-a'] });
     await gone.rec.check();
     assert.deepStrictEqual(gone.beads[0].labels, ['dispatch-waiting']);
+  });
+
+  test('bw-ktkn AC2: a session reading shell (waiting on its own background job) moves a question bead back to running, and a running one is never moved to waiting', async () => {
+    const shellStatus = (beads: Issue[]) => {
+      const r = attributeSessions([{ pid: 1, sessionId: 's-a', cwd: 'c:\\elsewhere', status: 'shell' }], beads);
+      return { waiting: r.waiting, working: r.working, stopped: r.stopped };
+    };
+    const waiting = running({ labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question', claude_session_id: 's-a' } });
+    const moved = withRelabel([waiting], { live: ['bw-a'] });
+    (moved.rec as unknown as { ports: ReconcilerPorts }).ports.sessionStatus = shellStatus;
+    await moved.rec.check();
+    assert.deepStrictEqual(moved.beads[0].labels, ['dispatch-running']);
+    assert.deepStrictEqual(moved.writes, ['relabel +dispatch-running -dispatch-waiting']);
+    const stays = withRelabel([running({ metadata: { claude_session_id: 's-a' } })], { live: ['bw-a'] });
+    (stays.rec as unknown as { ports: ReconcilerPorts }).ports.sessionStatus = shellStatus;
+    await stays.rec.check();
+    assert.deepStrictEqual(stays.beads[0].labels, ['dispatch-running']);
+    assert.deepStrictEqual(stays.writes, []);
   });
 
   test('a failed check is not moved back to running by a busy session: only the question R8 itself set is', async () => {

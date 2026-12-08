@@ -247,7 +247,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   ([claudeSessions.ts](../../src/dispatch/claudeSessions.ts)), drops dead pids, and attributes a
   session to the open bead whose `claude_session_id` is its `sessionId`, else whose
   `git_worktree_path` is its `cwd`. A bead is live if a terminal **or** a session file says so, so
-  unreadable files fall back to the terminal registry. `status: busy` marks the bead *working*
+  unreadable files fall back to the terminal registry. `status: busy` or `shell` (a background job it will be woken by, bw-ktkn) marks the bead *working*
   (`DispatchItem.working`, `in-session` only); the slot cell pulses, and is still under
   `prefers-reduced-motion`. Vocabulary and rationale:
   [decisions/product.md](../decisions/archive/product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru).

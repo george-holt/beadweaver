@@ -83,7 +83,7 @@ export interface ReconcileFacts {
   live: boolean;
   /**
    * What that live session's own status file says (bw-eptd.2's signal, read by bw-eptd.3): `waiting` on the human at its
-   * prompt, or `busy` mid-turn. Undefined when not gathered, not live, or any other status (idle, shell).
+   * prompt, or `busy` mid-turn or with a background shell running (`shell`, bw-ktkn). Undefined when not gathered, not live, or idle.
    */
   sessionStatus?: 'waiting' | 'busy';
   /** bw-tagp: the session reads `waiting` but its transcript ends on the user's row: no question was put to the human. */

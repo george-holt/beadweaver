@@ -103,6 +103,15 @@ suite('attributeSessions', () => {
     assert.deepStrictEqual([...r.working], ['bw-a']);
   });
 
+  test('bw-ktkn AC1: a live session reading shell (a background shell it will be woken by) is working, not waiting or stopped', () => {
+    const issues = [bead('bw-sh', { status: 'in_progress', metadata: { claude_session_id: 's-sh' } })];
+    const r = attributeSessions([session({ sessionId: 's-sh', status: 'shell' })], issues, { now: 1 });
+    assert.deepStrictEqual([...r.live], ['bw-sh']);
+    assert.deepStrictEqual([...r.working], ['bw-sh']);
+    assert.deepStrictEqual([...r.waiting], []);
+    assert.deepStrictEqual([...r.stopped], []);
+  });
+
   test('bw-tagp AC1: a waiting session whose transcript ends on a request with no reply is stopped (dead turn), not waiting', () => {
     const issues = [bead('bw-d', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 's-d' } })];
     const r = attributeSessions([session({ sessionId: 's-d', status: 'waiting' })], issues, { now: 1 }, () => false);

@@ -486,6 +486,15 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** `src/dispatch/model/dispatch.ts` (`sessionPresenceOf`, `needsYouOf`), `src/dispatch/stall.ts`, `src/dispatch/stallAdapters.ts`, `src/views/dispatchTreeModel.ts` (badge and pill), `docs/design/dispatch-views.md`.
 **Revisit if.** Claude Code's session file gains a field that separates hung from idle, or the session file stops being written, which would remove the process signal this relies on.
 
+## A session whose status is `shell` is working, not waiting on the user (2026-12-08, bw-ktkn; reverses the "only `busy` is working" bullet of bw-bxru)
+
+**Rule.** `attributeSessions` counts a live session whose Claude Code status is `shell` (its turn ended with a `run_in_background` job) as working, exactly like `busy`. The reconciler therefore reads it as `busy`: R8 moves a `dispatch-waiting`/`question` bead back to `dispatch-running`, and never moves a running one to waiting. `waiting` and `idle` stay not-working.
+**Why.** bw-bxru ([archived](decisions/archive/product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru)) kept `shell` out of working for two reasons: Claude Code's own session list shows it as idle, and `shell` had never been seen in a file. It was seen on 2026-10-31 (bw-pctd, bw-jztx.7). After the user answered a question, each session ran briefly, then ended its turn with a background test and waited for that job's task notification. The session is mid-work, woken by its own task, and nothing waits on the user. Only the short `busy` windows between tool calls moved those beads back to Running, so they stayed in Needs You. Claude Code's list is built for a person watching one chat; Beadweaver asks "is anything waiting on the user", and there the answer is no. A capable agent reading Claude Code's mapping would plausibly restore "only `busy`".
+**Rejected.** Keeping "only `busy`" and relying on the reconciler to catch the `busy` windows (it can miss them, and a session can sit in `shell` for the whole test run); counting `idle` as working too (an idle session at its prompt does wait on the user, and the idle-grace stop detection needs it).
+**Kind.** contract
+**Applies to.** `src/dispatch/claudeSessions.ts` (`attributeSessions`), `src/dispatch/reconcile.ts` (R8 `session-waiting`/`session-busy`), `docs/design/conventions.md` (Claude Code's session files), `docs/design/dispatch-views.md`; every view that reads `working`.
+**Revisit if.** A finished session is shown to keep reading `shell` while a leftover background job runs, so it stays Working with nothing left to do (the idle-grace stop detection does not see it); Claude Code adds a status that separates a background job from a leftover one.
+
 ## Stealth lands by pull request; the queue never pushes main (2026-10-30, bw-dfsv)
 
 **Rule.** In Stealth, Merge squashes onto fresh origin/main, pushes one neutrally named branch and opens a PR via gh; no bead id appears in the branch name, commit subject or PR body; the bead is done when the PR merges on the host.
