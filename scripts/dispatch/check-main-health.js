@@ -78,6 +78,11 @@ function reportFailures(reportPath, since) {
   }
 }
 
+/** The one acceptance criterion every Red main bead is born with (bw-ndcu); src/dispatch/intervalChecks.ts's redMainAcceptance writes the same text. */
+function redMainAcceptance(title) {
+  return `"${title}" passes on main. Checked by: the first scheduled run of its tier after the fix merges shows it with no failure in test-results/runs.jsonl.`;
+}
+
 /** The open bead already filed for `title` (metadata red_main_test), or undefined. bd excludes closed issues by default. */
 function existingBead(repo, title) {
   const { out } = runBd(['list', '--metadata-field', `${META_TEST}=${title}`, '--json'], { cwd: repo });
@@ -103,7 +108,9 @@ function conformantId(repo) {
 function fileOrUpdate(repo, title, commit) {
   const existing = existingBead(repo, title);
   if (existing) {
-    runBd(['update', existing.id, '--set-metadata', `${META_COMMIT}=${commit}`, '--json'], { cwd: repo });
+    const args = ['update', existing.id, '--set-metadata', `${META_COMMIT}=${commit}`];
+    if (!String(existing.acceptance_criteria || '').trim()) args.push('--acceptance', redMainAcceptance(title));
+    runBd([...args, '--json'], { cwd: repo });
     return { id: existing.id, action: 'updated' };
   }
 
@@ -115,6 +122,7 @@ function fileOrUpdate(repo, title, commit) {
       title: `Red main: ${title}`,
       type: 'task',
       priority: 2,
+      acceptance_criteria: redMainAcceptance(title),
       description: `"${title}" is failing on main at commit ${commit}. Filed by scripts/dispatch/check-main-health.js (bw-auda.4).`,
     };
     fs.writeFileSync(file, JSON.stringify({ nodes: [node] }));
@@ -154,4 +162,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { parseArgs, currentCommit, runCommands, reportFailures, existingBead, conformantId, fileOrUpdate, main };
+module.exports = { redMainAcceptance, parseArgs, currentCommit, runCommands, reportFailures, existingBead, conformantId, fileOrUpdate, main };

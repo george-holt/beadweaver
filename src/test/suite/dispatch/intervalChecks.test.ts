@@ -10,6 +10,7 @@ import {
   fixForwardRedMain,
   fileIntervalStateStore,
   fileRedMain,
+  redMainAcceptance,
   closeFixedRedMain,
   CloseRedMainBackend,
   META_RED_TIER,
@@ -185,6 +186,7 @@ suite('fileRedMain (bw-ebra)', () => {
   function backend(issues: Issue[]) {
     const created: CreateIssueInput[] = [];
     const meta: [string, string, string][] = [];
+    const texts: [string, string, string][] = [];
     const b: RedMainBackend = {
       list: async () => issues,
       create: async (input) => {
@@ -193,8 +195,9 @@ suite('fileRedMain (bw-ebra)', () => {
         return issue;
       },
       setMetadata: async (id, k, v) => void meta.push([id, k, v]),
+      updateText: async (id, field, value) => void texts.push([id, field, value]),
     };
-    return { b, created, meta };
+    return { b, created, meta, texts };
   }
   const issue = (id: string, status: string, metadata: Record<string, unknown>): Issue => ({ id, title: id, status, priority: 2, issueType: 'bug', labels: [], dependencies: [], metadata });
 
@@ -219,6 +222,24 @@ suite('fileRedMain (bw-ebra)', () => {
       ['bw-old', META_RED_COMMIT, 'c'],
       ['bw-old', META_RED_SINCE, 'a'],
     ]);
+  });
+
+  test('a new bead is born with one acceptance criterion: its test passes on main, checked by the run log (bw-ndcu)', async () => {
+    const { b, created } = backend([]);
+    await fileRedMain(b, ['t1'], 'b', 'a');
+    assert.strictEqual(
+      created[0].acceptanceCriteria,
+      '"t1" passes on main. Checked by: the first scheduled run of its tier after the fix merges shows it with no failure in test-results/runs.jsonl.',
+    );
+  });
+
+  test('an open bead found again with no criteria gets the criterion; one with criteria keeps them (bw-ndcu)', async () => {
+    const bare = { ...issue('bw-bare', 'open', { [META_RED_TEST]: 't1' }) };
+    const kept = { ...issue('bw-kept', 'open', { [META_RED_TEST]: 't2' }), acceptanceCriteria: 'Mine.' };
+    const { b, created, texts } = backend([bare, kept]);
+    await fileRedMain(b, ['t1', 't2'], 'c', 'a');
+    assert.strictEqual(created.length, 0);
+    assert.deepStrictEqual(texts, [['bw-bare', 'acceptanceCriteria', redMainAcceptance('t1')]]);
   });
 
   test('a closed bead for the same test is not reused: failing again is a new regression', async () => {
@@ -279,6 +300,7 @@ suite('closeFixedRedMain (bw-xbqv)', () => {
       list: async () => [issue('bw-old', 'open', { [META_RED_TEST]: 't2' })],
       create: async (input) => ({ id: 'bw-new', title: input.title, status: 'open', priority: 2, issueType: 'bug', labels: [], dependencies: [] }),
       setMetadata: async (id, k, v) => void meta.push([id, k, v]),
+      updateText: async () => undefined,
     };
     await fileRedMain(b, ['t1', 't2'], 'b', 'a', 'scripts');
     assert.ok(meta.some((m) => m[0] === 'bw-new' && m[1] === META_RED_TIER && m[2] === 'scripts'));

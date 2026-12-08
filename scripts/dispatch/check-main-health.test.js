@@ -13,7 +13,7 @@ const path = require('path');
 
 const { runBd } = require('../../kit/hooks/lib/bd-common');
 const { initStore } = require('../../kit/test/prepared-store');
-const { main } = require('./check-main-health.js');
+const { main, redMainAcceptance } = require('./check-main-health.js');
 
 function git(args, cwd) {
   return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
@@ -82,6 +82,33 @@ test('a failing test files exactly one open bead naming the test and the commit;
     assert.strictEqual(beads.length, 1, 'the second run updates, not duplicates');
     assert.strictEqual(beads[0].id, firstId);
     assert.strictEqual(beads[0].metadata.red_main_commit, 'cafef00d');
+  } finally {
+    delete process.env.FIXTURE_FAIL;
+    teardown(sandbox);
+  }
+});
+
+test('a filed bead has the default acceptance criterion; found again with none it gains it, with its own it keeps them (bw-ndcu)', () => {
+  const sandbox = setup();
+  try {
+    const report = path.join(sandbox, 'test-results', 'timings.json');
+    process.env.FIXTURE_FAIL = '1';
+    const run = (sha) => main(['--repo', sandbox, '--report', report, '--cmd', 'node run-tests.js', '--commit', sha]);
+    const expected = redMainAcceptance('Suite failing test');
+
+    run('deadbeef');
+    let bead = openBeadsFor(sandbox, 'Suite failing test')[0];
+    assert.strictEqual(bead.acceptance_criteria, expected);
+
+    runBd(['update', bead.id, '--acceptance', 'Custom criteria.'], { cwd: sandbox });
+    run('cafef00d');
+    bead = openBeadsFor(sandbox, 'Suite failing test')[0];
+    assert.strictEqual(bead.acceptance_criteria, 'Custom criteria.', 'existing criteria kept');
+
+    runBd(['update', bead.id, '--acceptance', ' '], { cwd: sandbox });
+    run('f00dcafe');
+    bead = openBeadsFor(sandbox, 'Suite failing test')[0];
+    assert.strictEqual(bead.acceptance_criteria, expected, 'a bead with none gains the criterion');
   } finally {
     delete process.env.FIXTURE_FAIL;
     teardown(sandbox);

@@ -130,7 +130,12 @@ export function failureTitles(run: IntervalRun): string[] {
 // check-main-health.js's metadata keys (defined in conventions.ts, which the browser-bundled reconcile.ts can import).
 export { META_RED_COMMIT, META_RED_SINCE, META_RED_TEST, META_RED_TIER };
 
-export type RedMainBackend = Pick<IssueBackend, 'list' | 'create' | 'setMetadata'>;
+export type RedMainBackend = Pick<IssueBackend, 'list' | 'create' | 'setMetadata' | 'updateText'>;
+
+/** The one acceptance criterion every Red main bead is born with (bw-ndcu, bw-jqjb); check-main-health.js writes the same text. */
+export function redMainAcceptance(title: string): string {
+  return `"${title}" passes on main. Checked by: the first scheduled run of its tier after the fix merges shows it with no failure in test-results/runs.jsonl.`;
+}
 export type CloseRedMainBackend = Pick<IssueBackend, 'list' | 'close'>;
 
 /**
@@ -178,8 +183,12 @@ export async function fileRedMain(backend: RedMainBackend, titles: readonly stri
           issueType: 'bug',
           priority: 2,
           description: `"${title}" is failing on main at ${sha}, found by Beadweaver's interval checks (bw-ebra). Merges in range: ${range}.`,
+          acceptanceCriteria: redMainAcceptance(title),
         })
       ).id;
+    if (existing && !existing.acceptanceCriteria?.trim()) {
+      await backend.updateText(id, 'acceptanceCriteria', redMainAcceptance(title));
+    }
     if (!existing) {
       await backend.setMetadata(id, META_RED_TEST, title);
     }
