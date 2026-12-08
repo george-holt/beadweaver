@@ -416,6 +416,15 @@ export const META_CULPRIT_COMMIT = 'culprit_commit';
 export const META_CULPRIT_BEAD = 'culprit_bead';
 
 /**
+ * Run records (bw-tbws, docs/design/checks.md): the run that filed a red-main bead (id and the log's path), and the
+ * steps (runs) that decided its culprit, comma-joined. Pruning never removes a run an open red-main bead names.
+ */
+export const META_RED_RUN = 'red_main_run';
+export const META_RED_LOG = 'red_main_log';
+export const META_CULPRIT_RUNS = 'culprit_runs';
+export const META_CULPRIT_LOGS = 'culprit_logs';
+
+/**
  * metadata keys of the automatic revert (bw-zwmx.3). On the revert bead: the culprit commit it reverts. On the
  * red-main bead: the revert bead made for it, or why no revert could be made (a conflict); either one stops a
  * second pass from acting again.

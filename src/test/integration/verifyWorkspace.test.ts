@@ -1243,7 +1243,8 @@ suite("computeMainBaseline / runInCleanCheckout: main's own test baseline (bw-xj
     const compileError = 'node -e "process.exit(2)"';
 
     const r = await runInCleanCheckout(dir, sha, ['node report.js', compileError], { tmpDir: tmp }, 'interval');
-    assert.deepStrictEqual(r, { failingTests: [], failedCommands: [compileError] });
+    assert.deepStrictEqual({ failingTests: r.failingTests, failedCommands: r.failedCommands }, { failingTests: [], failedCommands: [compileError] });
+    assert.ok(r.runId && r.logPath, 'the run names its record and log (bw-tbws)');
     assertCheckoutRemoved();
   });
 
@@ -1251,7 +1252,7 @@ suite("computeMainBaseline / runInCleanCheckout: main's own test baseline (bw-xj
     const sha = commitFailing(['interval suite b fails']);
 
     const r = await runInCleanCheckout(dir, sha, ['node report.js'], { tmpDir: tmp }, 'interval');
-    assert.deepStrictEqual(r, { failingTests: ['interval suite b fails'], failedCommands: ['node report.js'] });
+    assert.deepStrictEqual({ failingTests: r.failingTests, failedCommands: r.failedCommands }, { failingTests: ['interval suite b fails'], failedCommands: ['node report.js'] });
     assertCheckoutRemoved();
   });
 

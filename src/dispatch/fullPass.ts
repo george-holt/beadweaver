@@ -11,7 +11,7 @@
  * fails closes the red-main beads it tracked (`closeFixedRedMain`). No `vscode` import.
  */
 
-import { IntervalRun, IntervalState, IntervalStateStore, failureTitles, META_RED_TEST } from './intervalChecks';
+import { filingRunOf, FilingRun, IntervalRun, IntervalState, IntervalStateStore, failureTitles, META_RED_TEST } from './intervalChecks';
 import type { Validation } from './validations';
 import type { IssueBackend } from '../backend/types';
 
@@ -54,7 +54,7 @@ export interface FullPassDeps {
   /** Titles an open red-main bead already tracks, read after the category's run so a bead filed meanwhile counts. */
   known(): Promise<ReadonlySet<string>>;
   /** Files, bisects over (since, sha] and responds to the new failures of one category. */
-  fileNew(category: PassCategory, titles: readonly string[], sha: string, since: string | undefined): Promise<void>;
+  fileNew(category: PassCategory, titles: readonly string[], sha: string, since: string | undefined, run?: FilingRun): Promise<void>;
   /** Every finished category run, green or red (closes the red-main beads it shows fixed). */
   settle?(run: IntervalRun, sha: string, category: PassCategory): Promise<void>;
   state: IntervalStateStore;
@@ -164,7 +164,7 @@ export class FullPass {
       const fresh = titles.filter((t) => !known.has(t));
       if (fresh.length > 0) {
         newFailures.push(...fresh);
-        await this.deps.fileNew(category, fresh, sha, since);
+        await this.deps.fileNew(category, fresh, sha, since, filingRunOf(run));
       }
     }
     return { failed, newFailures };

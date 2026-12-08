@@ -27,7 +27,8 @@ import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
-import { dependencyDir, GIT_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
+import { dependencyDir, GIT_IDENTITY, runCommand, runsDir, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
+import { pruneRunsQuietly, RunHandle } from './runRecord';
 import type { LandStrategy } from '../settings/settingsLayers';
 import { stagingBranch, waitForChecks, type ChecksGate } from './landChecks';
 
@@ -956,9 +957,28 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
         await runCommand('npm ci', dir, timeoutMs).catch(() => undefined);
       }
       const runs: { command: string; exitCode: number }[] = [];
-      for (const command of commands) {
-        const { exitCode } = await runCommand(command, dir, timeoutMs, env);
-        runs.push({ command, exitCode });
+      // bw-tbws: the batch's once-per-batch check keeps a record and its full log like every other run.
+      const keep = await runsDir(repo).catch(() => undefined);
+      const record = keep
+        ? new RunHandle(keep, {
+            check: 'batch',
+            source: env?.BW_RUN_SOURCE ?? 'queue',
+            beads: (env?.BW_RUN_BEADS ?? '').split(',').filter(Boolean),
+            commit: (await run(dir, ['rev-parse', 'HEAD']).then((r) => r.stdout.trim(), () => '')) || undefined,
+          })
+        : undefined;
+      try {
+        for (const command of commands) {
+          const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, undefined, onOutput);
+          const { exitCode } = await (record ? record.command(command, go) : go());
+          runs.push({ command, exitCode });
+        }
+        record?.finishFromCommands();
+      } finally {
+        record?.finish('failed'); // only a throw reaches this still running
+        if (keep) {
+          await pruneRunsQuietly(keep);
+        }
       }
       if (linked) {
         await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => undefined));

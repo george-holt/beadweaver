@@ -82,7 +82,7 @@ judgments and the check result).
 
 `merged_commit`, `merged_unverified`, `push_pending`, `pr_url`, `pr_branch`, `cleanup_terminal` (landing).
 
-`red_main_test`, `red_main_commit`, `red_main_since`, `red_main_tier`, `culprit_commit`, `culprit_bead`, `reverts_commit`, `revert_bead`,
+`red_main_test`, `red_main_commit`, `red_main_since`, `red_main_tier`, `culprit_commit`, `culprit_bead`, `red_main_run`, `red_main_log`, `culprit_runs`, `culprit_logs`, `reverts_commit`, `revert_bead`,
 `revert_conflict`, `reverted_by`, `revert_reason` (red main and revert).
 
 `stack_rank`, `rank_value`, `rank_flywheel`, `rank_size`, `judged_at`, `judged_children`, `footprint`,

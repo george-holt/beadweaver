@@ -8,7 +8,7 @@
  */
 
 import type { ShadowTier } from './shadowRuns';
-import { failureTitles, IntervalChecks, IntervalRun, IntervalState, IntervalStateStore, reachableSince } from './intervalChecks';
+import { failureTitles, filingRunOf, FilingRun, IntervalChecks, IntervalRun, IntervalState, IntervalStateStore, reachableSince } from './intervalChecks';
 
 /** `pass` (bw-qhkb.6) is Beadweaver's own: a category of the one full pass (fullPass.ts), run in table order after merges. */
 export type TriggerKind = 'cooldown' | 'cron' | 'condition' | 'event' | 'manual' | 'pass';
@@ -243,7 +243,7 @@ export interface ValidationsDeps {
   /** Runs `v.commands` against `sha` in a clean checkout; `source` tags the run log (`interval`, `cron`, `manual`). */
   run(sha: string, v: Validation, source: string): Promise<IntervalRun>;
   /** Files or updates one red-main bead per title (the same key interval checks use) and responds to it. */
-  file(titles: readonly string[], sha: string, since: string | undefined, v: Validation): Promise<void>;
+  file(titles: readonly string[], sha: string, since: string | undefined, v: Validation, run?: FilingRun): Promise<void>;
   /** Every finished run of `v`, green or red (bw-xbqv): closes the red-main beads of `v` the run shows fixed. */
   settle?(run: IntervalRun, sha: string, v: Validation, source: string): Promise<void>;
   /** A condition's check command: its exit code. */
@@ -303,7 +303,7 @@ export class Validations {
         mainTip: () => this.deps.mainTip(),
         ...(this.deps.onMain ? { onMain: this.deps.onMain } : {}),
         run: (sha) => this.deps.run(sha, v, 'interval'),
-        file: (titles, sha, since) => this.deps.file(titles, sha, since, v),
+        file: (titles, sha, since, run) => this.deps.file(titles, sha, since, v, run),
         settle: (run, sha) => this.deps.settle?.(run, sha, v, 'interval') ?? Promise.resolve(),
         state: this.deps.state(v.name),
         now: () => this.deps.now(),
@@ -354,7 +354,7 @@ export class Validations {
         await store.set({ ...state, lastRunSha: sha, lastCheckAt: this.deps.now(), lastGreenSha: sha });
         return { name: v.name, kind: 'green', sha };
       }
-      await this.deps.file(titles, sha, await reachableSince(state.lastGreenSha, sha, this.deps.onMain), v);
+      await this.deps.file(titles, sha, await reachableSince(state.lastGreenSha, sha, this.deps.onMain), v, filingRunOf(result));
       return { name: v.name, kind: 'red', sha, titles };
     } finally {
       this.running.delete(v.name);

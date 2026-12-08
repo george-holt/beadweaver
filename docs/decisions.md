@@ -431,6 +431,14 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** timeline.ts, verify.ts, the bead timeline view.
 **Revisit if.** Agent phase reports become independently checked (e.g. a hook confirms each Red had a failing run).
 
+**Amended 2026-12-08 (bw-tbws, epic bw-xtbk; approved by the user at planning).**
+**Rule.** A run the agent starts in its own session is shown to the user and never counts as verification evidence, even when Beadweaver's wrapper recorded its true exit code and full log. Build and tests and Re-check never skip or shorten their own run because a session run passed.
+**Why.** The agent chooses what to run, when, and on which state of its worktree; a recorded pass says the command passed there, not that the merged result passes. The record makes the run trustworthy as a fact about the session, which is exactly what makes it tempting to reuse.
+**Rejected.** Letting a passing session run on the same tree stand in for Build and tests (saves minutes per bead; moves the trust base into the session).
+**Kind.** contract (a one-way door: a trust boundary)
+**Applies to.** `src/dispatch/verify.ts`, `src/dispatch/mergeQueue.ts`, the kit's session wrapper, the Runs list and Merge screen wording.
+**Revisit if.** Sessions run in a sandbox whose tree Beadweaver itself builds and hashes.
+
 ## Promote build versioning: committed MAJOR.MINOR.0, patch is a commit count, sha stamped separately (2026-10-19, bw-tmhq)
 
 **Rule.** main's package.json always holds MAJOR.MINOR.0, bumped by hand only at milestones. `npm run promote` rewrites a throwaway build's (never committed) package.json version to MAJOR.MINOR.N, where N = `git rev-list --count` of the commit being promoted -- an ordinary, monotonically increasing integer, never the commit hash. The full sha is stamped separately, as `beadweaverBuildCommit` in that same package.json, and is what `promoteTo` later verifies the installed extension actually carries before recording the promote (merged with bw-hcrk's independent fix for the same bug: `--force` on every install, and resolving `code.cmd`'s absolute path on Windows so a bare `code` can't resolve to the GUI launcher).

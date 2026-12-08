@@ -140,7 +140,9 @@ import { ShadowRuns } from './dispatch/shadowRuns';
 import { FullPass, knownFailureTitles, passCategoriesOf } from './dispatch/fullPass';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
-import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, intervalGreen } from './dispatch/intervalChecks';
+import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen } from './dispatch/intervalChecks';
+import { redMainRunIds } from './dispatch/runProtection';
+import { setRunProtection } from './dispatch/runRecord';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -2385,10 +2387,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // in a clean checkout; each failing test files or updates a red-main bead (bw-ebra's filing, bisect and revert
   // unchanged). The event triggers are wired above (the queue's gate, shadowRuns); manual is the runValidation verb.
   const validationRepo = () => beadsFolder()?.uri.fsPath;
+  // bw-tbws: pruning old run logs never removes one an open Red main bead points at.
+  setRunProtection(async () => redMainRunIds(await requireRealBackend().list()));
   // Files the red-main beads of `titles`, then (with a range) bisects them and responds per onPostMergeFailure.
-  const fileAndRespond = async (titles: readonly string[], sha: string, since: string | undefined, tier: string, commands: readonly string[], source: string) => {
+  const fileAndRespond = async (titles: readonly string[], sha: string, since: string | undefined, tier: string, commands: readonly string[], source: string, run?: FilingRun) => {
     const backend = requireRealBackend();
-    await fileRedMain(backend, titles, sha, since, tier);
+    await fileRedMain(backend, titles, sha, since, tier, run);
     // bw-zwmx.1: with a range, find the commit that broke each test and record it (and its bead) on the red-main bead.
     const repo = validationRepo();
     if (repo && since) {
@@ -2424,7 +2428,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         });
       }),
     known: () => knownFailureTitles(requireRealBackend()),
-    fileNew: (c, titles, sha, since) => fileAndRespond(titles, sha, since, c.name, c.commands, 'pass'),
+    fileNew: (c, titles, sha, since, run) => fileAndRespond(titles, sha, since, c.name, c.commands, 'pass', run),
     settle: async (run, sha, c) => {
       const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: c.name, source: 'pass', sha });
       if (closed.length > 0) {
@@ -2466,7 +2470,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       new Promise<number>((resolve) => {
         cp.exec(command, { cwd: validationRepo() ?? '.', timeout: 60_000 }, (err) => resolve(err ? (typeof err.code === 'number' ? err.code : 1) : 0));
       }),
-    file: (titles, sha, since, v) => fileAndRespond(titles, sha, since, v.name, v.commands, 'interval'),
+    file: (titles, sha, since, v, run) => fileAndRespond(titles, sha, since, v.name, v.commands, 'interval', run),
     // bw-xbqv: a run that no longer fails a red-main bead's test closes that bead.
     settle: async (run, sha, v, source) => {
       const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha });

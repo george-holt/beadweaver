@@ -12,7 +12,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { IssueBackend } from '../backend/types';
-import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST, META_RED_TIER } from './conventions';
+import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_RED_COMMIT, META_RED_LOG, META_RED_RUN, META_RED_SINCE, META_RED_TEST, META_RED_TIER } from './conventions';
 
 /** What the last runs left: the tip each one ran on, and the last tip that ran green. */
 export interface IntervalState {
@@ -90,6 +90,15 @@ export function neverRerunFallback(i: NeverRerunInputs): string | undefined {
 export interface IntervalRun {
   failingTests: readonly string[];
   failedCommands: readonly string[];
+  /** The run's id and the path of its full log (bw-tbws, `runRecord.ts`); absent when the run could not keep a record. */
+  runId?: string;
+  logPath?: string;
+}
+
+/** The run that filed a red-main bead, so the bead can name its log. */
+export interface FilingRun {
+  runId: string;
+  logPath: string;
 }
 
 export interface IntervalChecksDeps {
@@ -107,7 +116,7 @@ export interface IntervalChecksDeps {
   /** Runs `commands` against `sha` in a clean checkout (never the human's own). */
   run(sha: string, commands: readonly string[]): Promise<IntervalRun>;
   /** Files or updates one bead per title; `since` is the last green tip, when there was one. */
-  file(titles: readonly string[], sha: string, since: string | undefined): Promise<void>;
+  file(titles: readonly string[], sha: string, since: string | undefined, run?: FilingRun): Promise<void>;
   /** Called with every finished run, green or red, before filing (bw-xbqv: closes the red-main beads the run shows fixed). */
   settle?(run: IntervalRun, sha: string): Promise<void>;
   state: IntervalStateStore;
@@ -183,7 +192,11 @@ export async function closeFixedRedMain(
  * `sha`; otherwise one bead is created and stamped. Closed beads are not reused: a test that fails again after
  * its bead closed is a new regression.
  */
-export async function fileRedMain(backend: RedMainBackend, titles: readonly string[], sha: string, since: string | undefined, tier?: string): Promise<void> {
+export function filingRunOf(run: IntervalRun): FilingRun | undefined {
+  return run.runId && run.logPath ? { runId: run.runId, logPath: run.logPath } : undefined;
+}
+
+export async function fileRedMain(backend: RedMainBackend, titles: readonly string[], sha: string, since: string | undefined, tier?: string, run?: FilingRun): Promise<void> {
   const open = (await backend.list()).filter((i) => i.status !== 'closed');
   for (const title of titles) {
     const existing = open.find((i) => i.metadata?.[META_RED_TEST] === title);
@@ -206,6 +219,11 @@ export async function fileRedMain(backend: RedMainBackend, titles: readonly stri
       await backend.setMetadata(id, META_RED_TEST, title);
     }
     await backend.setMetadata(id, META_RED_COMMIT, sha);
+    if (run) {
+      // bw-tbws: the run that filed (or last saw) the failure, so the user can read why it failed.
+      await backend.setMetadata(id, META_RED_RUN, run.runId);
+      await backend.setMetadata(id, META_RED_LOG, run.logPath);
+    }
     if (tier) {
       await backend.setMetadata(id, META_RED_TIER, tier);
     }
@@ -279,7 +297,7 @@ export class IntervalChecks {
         await this.deps.state.set({ ...state, lastRunSha: sha, lastCheckAt: now, lastGreenSha: sha });
         return { kind: 'green', sha };
       }
-      await this.deps.file(titles, sha, await reachableSince(state.lastGreenSha, sha, this.deps.onMain));
+      await this.deps.file(titles, sha, await reachableSince(state.lastGreenSha, sha, this.deps.onMain), filingRunOf(result));
       return { kind: 'red', sha, titles };
     } finally {
       this.running = false;

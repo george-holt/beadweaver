@@ -9,7 +9,7 @@
 
 import { execFile } from 'child_process';
 import { IssueBackend } from '../backend/types';
-import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_MERGED_COMMIT } from './conventions';
+import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_CULPRIT_LOGS, META_CULPRIT_RUNS, META_MERGED_COMMIT } from './conventions';
 import { failureTitles, IntervalRun, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './intervalChecks';
 
 export interface BisectDeps {
@@ -29,17 +29,20 @@ export async function bisectCulprits(
   since: string,
   until: string,
   titles: readonly string[],
+  /** bw-tbws: filled with, per title, the runs that decided it: the step at the culprit and the step at the last good commit before it. */
+  decided?: Map<string, IntervalRun[]>,
 ): Promise<Map<string, string | undefined>> {
   const commits = await deps.commits(since, until);
-  const cache = new Map<string, Promise<string[]>>();
-  const failingAt = (sha: string) => {
+  const cache = new Map<string, Promise<IntervalRun>>();
+  const runAt = (sha: string) => {
     let hit = cache.get(sha);
     if (!hit) {
-      hit = deps.run(sha, commands).then(failureTitles);
+      hit = deps.run(sha, commands);
       cache.set(sha, hit);
     }
     return hit;
   };
+  const failingAt = async (sha: string) => failureTitles(await runAt(sha));
   const found = new Map<string, string | undefined>();
   for (const title of titles) {
     let good = -1; // index of the last commit known good (-1: `since`)
@@ -53,6 +56,11 @@ export async function bisectCulprits(
       }
     }
     found.set(title, commits[bad]);
+    if (decided) {
+      // `until` itself is never run (known bad), and `since` is not a step: only commits that were tested decided it.
+      const steps = [good, bad].filter((i) => i >= 0 && cache.has(commits[i])).map((i) => commits[i]);
+      decided.set(title, await Promise.all(steps.map(runAt)));
+    }
   }
   return found;
 }
@@ -80,13 +88,20 @@ export async function locateCulprits(backend: CulpritBackend, deps: BisectDeps, 
   for (const group of byRange.values()) {
     const since = String(group[0].metadata?.[META_RED_SINCE]);
     const until = String(group[0].metadata?.[META_RED_COMMIT]);
-    const found = await bisectCulprits(deps, commands, since, until, group.map((g) => String(g.metadata?.[META_RED_TEST])));
+    const decided = new Map<string, IntervalRun[]>();
+    const found = await bisectCulprits(deps, commands, since, until, group.map((g) => String(g.metadata?.[META_RED_TEST])), decided);
     for (const bead of group) {
       const commit = found.get(String(bead.metadata?.[META_RED_TEST]));
       if (!commit) {
         continue;
       }
       await backend.setMetadata(bead.id, META_CULPRIT_COMMIT, commit);
+      // bw-tbws: name the logs of the steps that decided it.
+      const steps = (decided.get(String(bead.metadata?.[META_RED_TEST])) ?? []).filter((r) => r.runId && r.logPath);
+      if (steps.length > 0) {
+        await backend.setMetadata(bead.id, META_CULPRIT_RUNS, steps.map((r) => r.runId).join(','));
+        await backend.setMetadata(bead.id, META_CULPRIT_LOGS, steps.map((r) => r.logPath).join(','));
+      }
       const landed = all.find((i) => i.metadata?.[META_MERGED_COMMIT] === commit);
       if (landed) {
         await backend.setMetadata(bead.id, META_CULPRIT_BEAD, landed.id);

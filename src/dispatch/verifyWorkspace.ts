@@ -26,6 +26,7 @@ import { markWaiting, transition } from './lifecycle';
 import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
 import { appendStoppedRun } from './testRuns';
+import { pruneRunsQuietly, RunHandle } from './runRecord';
 import { withoutAsar } from './noAsarFs';
 import type { TestSelection } from './testSelection';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
@@ -416,6 +417,8 @@ export function runCommand(
   extraEnv: Record<string, string> = {},
   track?: ChildTracker,
   signal?: AbortSignal,
+  /** bw-tbws: called with each chunk of output as it arrives, so a run's log can be read while it is still going. */
+  onOutput?: (chunk: string) => void,
 ): Promise<{ exitCode: number; output: string }> {
   return new Promise((resolve, reject) => {
     // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
@@ -443,8 +446,10 @@ export function runCommand(
     let output = '';
     let timedOut = false;
     const collect = (d: Buffer) => {
+      const text = d.toString();
+      onOutput?.(text);
       if (output.length < MAX_BUFFER) {
-        output += d.toString();
+        output += text;
       }
     };
     child.stdout?.on('data', collect);
@@ -693,6 +698,15 @@ export async function verifyLogDir(cwd: string, id: string): Promise<string> {
   return path.join(common, 'beadweaver', 'verify-logs', id).split(path.sep).join('/');
 }
 
+/**
+ * `<git-common-dir>/beadweaver/runs` (bw-tbws): where every run's record and full log are kept (`runRecord.ts`),
+ * outside any disposable checkout, so a failure survives its cleanup. Forward-slashed like `verifyLogDir`.
+ */
+export async function runsDir(cwd: string): Promise<string> {
+  const common = (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+  return path.join(common, 'beadweaver', 'runs').split(path.sep).join('/');
+}
+
 export interface DependencyRepairResult {
   /** Whether anything was done: the main checkout's matching `node_modules` linked in (bw-esxq), or `npm ci` run. */
   repaired: boolean;
@@ -762,8 +776,12 @@ export async function runInCleanCheckout(
   options: GitVerifyOptions,
   logTag: string | RunTag,
   extraEnv: Record<string, string> = {},
-): Promise<{ failingTests: string[]; failedCommands: string[]; stopped?: true }> {
-  const env = { ...extraEnv, ...runLogEnv(typeof logTag === 'string' ? { source: logTag, beads: [] } : logTag) };
+): Promise<{ failingTests: string[]; failedCommands: string[]; stopped?: true; runId?: string; logPath?: string }> {
+  const tag = typeof logTag === 'string' ? { source: logTag, beads: [] as string[] } : logTag;
+  const env = { ...extraEnv, ...runLogEnv(tag) };
+  // bw-tbws: this run keeps a record and its full log; a repo with no git dir to keep them in runs without.
+  const dirForRuns = await runsDir(repo).catch(() => undefined);
+  const run = dirForRuns ? new RunHandle(dirForRuns, { check: tag.scope ?? tag.source, source: tag.source, beads: tag.beads, commit: sha }) : undefined;
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const { signal } = options;
@@ -782,24 +800,32 @@ export async function runInCleanCheckout(
         // could not link: the commands must provide what they need
       }
     } else if (lockfile) {
-      await runCommand('npm ci', dir, timeoutMs, {}, undefined, signal);
+      const install = (onOutput?: (chunk: string) => void) => runCommand('npm ci', dir, timeoutMs, {}, undefined, signal, onOutput);
+      await (run ? run.command('npm ci', install) : install());
     }
     const failedCommands: string[] = [];
     for (const command of commands) {
       if (signal?.aborted) {
         break;
       }
-      if ((await runCommand(command, dir, timeoutMs, env, undefined, signal)).exitCode !== 0) {
+      const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, signal, onOutput);
+      if ((await (run ? run.command(command, go) : go())).exitCode !== 0) {
         failedCommands.push(command);
       }
     }
     if (signal?.aborted) {
       // bw-jxjg.2: stopped, not failed: no failing tests are read and the run log gets a line that says so.
       appendStoppedRun({ source: typeof logTag === 'string' ? logTag : logTag.source, commands, durationMs: Date.now() - startedAt }, { cwd: repo });
-      return { failingTests: [], failedCommands: [], stopped: true };
+      run?.finish('stopped');
+      return { failingTests: [], failedCommands: [], stopped: true, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
     }
-    return { failingTests: (await readFailingTests(dir, sha)) ?? [], failedCommands };
+    run?.finishFromCommands();
+    return { failingTests: (await readFailingTests(dir, sha)) ?? [], failedCommands, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
   } finally {
+    run?.finish('failed'); // a no-op once finished above: only a throw (the checkout or a command could not start) reaches it running
+    if (dirForRuns) {
+      await pruneRunsQuietly(dirForRuns);
+    }
     if (linked) {
       await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => {}));
     }
@@ -862,6 +888,24 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     } catch {
       // logging is a convenience, not a check: never block or fail verify on it
     }
+  }
+
+  /** This verify's run record (bw-tbws), opened with its first command and finished at `dispose`: one run per verify, however many commands. */
+  let record: RunHandle | undefined;
+  let recordDir: string | undefined;
+  async function runRecord(cwd: string): Promise<RunHandle | undefined> {
+    if (record !== undefined || !options.beadId) {
+      return record;
+    }
+    try {
+      recordDir = await runsDir(worktree);
+      const tag = options.runTag ?? { source: 'verify', beads: [options.beadId] };
+      const commit = (await git(cwd, ['rev-parse', 'HEAD'])).trim();
+      record = new RunHandle(recordDir, { check: tag.source, source: tag.source, beads: tag.beads, commit });
+    } catch {
+      // a run with no place to keep its record still runs
+    }
+    return record;
   }
 
   /** The command processes running now (bw-vrxh): in the owner marker, so a restarted host can kill what this one left behind. */
@@ -1086,6 +1130,13 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       const dir = checkout;
       checkout = undefined;
       prepared = undefined;
+      if (record !== undefined) {
+        record.finishFromCommands();
+        record = undefined;
+        if (recordDir !== undefined) {
+          await pruneRunsQuietly(recordDir);
+        }
+      }
       if (dir === undefined) {
         return;
       }
@@ -1202,7 +1253,9 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       const slot = await takeTestSlot(command, worktree, runEnv);
       let result: { exitCode: number; output: string };
       try {
-        result = await runCommand(command, cwd, limit, { ...runEnv, ...slot?.env }, tracker);
+        const record = await runRecord(cwd);
+        const go = (onOutput?: (chunk: string) => void) => runCommand(command, cwd, limit, { ...runEnv, ...slot?.env }, tracker, undefined, onOutput);
+        result = await (record ? record.command(command, go) : go());
       } finally {
         slot?.release();
       }

@@ -1,6 +1,64 @@
-# Checks: what ran, how far, and why it failed
+# Checks, runs and their results
 
-Epic bw-xtbk. This page holds only the section below until bw-tbws (child 1) writes the rest.
+*(partly built, epic bw-xtbk; this page starts with bw-tbws, the run record. Everything below "Not built" is
+the epic's later children.)* Plan: the epic's `epic-plan.md` and `plan.md` (untracked drafts in the main checkout).
+
+## Words
+
+The user sees five terms and no others: **check** (a named thing Beadweaver runs: Build and tests, Re-check, a
+Scheduled check, a Post-merge check, the main baseline), **run** (one execution of a check), **step** (one command of
+a run), **test** (one test inside a command) and **log** (a run's full output). Screens that use other words
+(shadow run, interval check, full pass, verify) are renamed by later children; this page's code names
+(`verify`, `queue`, `interval`, `pass`, `shadow`, `baseline`, `culprit`, `batch`) are the record's `check` field.
+
+## Built (bw-tbws): every run keeps a record and a log
+
+Every run Beadweaver starts has an id, a record and a log, kept in one place and written as the run goes:
+
+- **Where:** `<git-common-dir>/beadweaver/runs/<id>.json` (the record) and `<id>.log` (the log), outside any checkout, so
+  they outlive the temporary checkout the commands ran in. Code: `src/dispatch/runRecord.ts`; the directory comes from
+  `runsDir` in `src/dispatch/verifyWorkspace.ts`. The id is `<UTC time>-<check>-<4 random>`.
+- **What starts a run:** the session-end verify and the merge queue's Re-check (`gitVerifyWorkspace.run`, one run per
+  verify however many commands), the queue's once-per-batch check (`gitBatchGit.run`), and every clean-checkout run
+  (`runInCleanCheckout`: Scheduled checks, full passes, Post-merge (shadow) runs, the main baseline and each culprit
+  search step). One change, at the points that call `runCommand`.
+- **The record holds:** id, `check`, `source` (what started it), the beads under test, the commit, `state`
+  (`running`, `passed`, `failed`, `stopped`), start and end times, and each command with its exit code and times.
+- **The log holds:** for each command, `$ <command>`, its full output as it arrives, then `[exit N, T ms]`. It is appended
+  as output arrives (`runCommand`'s `onOutput`), so it can be read while the run is still going; the record is
+  rewritten at the start, after each command and at the end, so a run that fails before any test starts (a compile
+  error, a command that cannot start) still leaves both. The output is the command's own, never a summary.
+- **Writes are best-effort.** A failed write to the record or log never fails the check it describes.
+- **The older verify log** (`verify-logs/<bead>/`, bw-fgum) is unchanged and still written for Build and tests and
+  Re-check; the run's log is the same output, kept under the run's id and not deleted at the bead's cleanup.
+
+### A Red main bead names its run, and a culprit names its steps
+
+A bead filed from a red run carries `red_main_run` (the run id) and `red_main_log` (the log's path); the filing run is
+the one that last saw the failure when the bead already existed. A bisect records, per found culprit,
+`culprit_runs` and `culprit_logs` (comma-joined): the step at the culprit commit and the step at the last good commit
+before it, the two runs that decided it. A step the bisect did not run (the range's end is known bad and never
+run) is not named. A run that could not keep a record names nothing.
+
+### Keeping and pruning
+
+Old runs are removed by this rule, after every run (`pruneRuns`, `runRecord.ts`):
+
+- **Kept:** the latest 20 runs of each check; every failed run of the last 14 days; any run still running (a run
+  marked running for over 24 hours is a dead host's and is treated as old); any run an open Red main bead names in
+  `red_main_run` or `culprit_runs` (`runProtection.ts`, registered by the extension host).
+- **Size:** if what is kept is over 1 GB, the oldest runs go first, never a running or a named one.
+- A removed run's record and log go together.
+
+**Why one `check` per source.** `runInCleanCheckout` is told only its source (`interval`, `pass`, `baseline`, ...), not
+which validation it runs, so "the latest 20 of each check" groups all runs of one source together for now; a later
+child that names checks for the Checks view can pass the validation's name and the rule then applies per name.
+
+## Not built
+
+The Checks view and Open Log (bw-ubrt), steps on the screen (bw-gtzc), the card words, the main row, bead panel list,
+Merge screen table, agent-run capture, failed-test rows, Test Results import and GitHub CI rows are later children of
+bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture
 
