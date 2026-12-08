@@ -8,7 +8,7 @@ type GroupKey = (typeof WHOSE_MOVE_GROUPS)[number];
 
 /** A whose-move group's header text (docs/design/dependency-graph.md §3.1's table, minus its "Yours, in progress" row, which this trace panel's own centre card already shows). */
 const GROUP_LABEL: Record<GroupKey, string> = {
-  you: 'Waiting on the user',
+  you: 'Needs the user',
   nobody: "Nobody's started it",
   notReady: 'Not ready to start',
   system: 'The system has it',

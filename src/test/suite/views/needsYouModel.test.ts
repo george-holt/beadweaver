@@ -411,7 +411,7 @@ suite('A session waiting on the human (bw-eptd.2 AC4)', () => {
     assert.deepStrictEqual(after.needsYou, [{ id: 'bw-w', kind: 'session-waiting' }], 'one Needs You entry');
     const groups = needsYouNodes(after).filter((n) => n.kind === 'group');
     assert.deepStrictEqual(groups.map((g) => `${g.needsYouKind}:${g.children.map((c) => c.id)}`), ['session-waiting:bw-w']);
-    assert.strictEqual(groups[0].label, 'Waiting on the user (1)');
+    assert.strictEqual(groups[0].label, 'Needs the user (1)');
     const raised = newNeedsYou(before.needsYou, after.needsYou, parseNotifyOn(undefined));
     assert.deepStrictEqual(raised, [{ id: 'bw-w', kind: 'session-waiting' }], 'exactly one notification, on by default');
     assert.strictEqual(notificationText(raised[0], 'title'), 'bw-w is waiting on the user');

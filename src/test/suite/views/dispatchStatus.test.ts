@@ -68,7 +68,7 @@ suite('dispatch status: sling gap (bw-aakp)', () => {
     await tick();
     assert.deepStrictEqual(t.store.model!.needsYou.map((n) => n.kind), ['session-lost']);
     assert.strictEqual(t.notes.length, 1);
-    assert.match(t.notes[0], /session lost/);
+    assert.match(t.notes[0], /session ended/);
     t.dispose();
   });
 

@@ -283,7 +283,7 @@ suite('Close, Set aside, Release, Relaunch, Retry cleanup and Delete origin bran
       await sleep();
       assert.ok(c.gate.reached && Date.now() - started < 150);
       assert.strictEqual(c.pending.get('bw-a')?.action, 'retryCleanup');
-      assert.match(`${PENDING_WORD.retryCleanup}…`, /^Retrying cleanup…/);
+      assert.match(`${PENDING_WORD.retryCleanup}…`, /^Cleaning up…/);
       c.gate.release();
       await running;
     });

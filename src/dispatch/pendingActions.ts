@@ -62,13 +62,13 @@ export const PENDING_WORD: Record<PendingActionKind, string> = {
   sling: 'Starting',
   merge: 'Merging',
   verify: 'Verifying',
-  retry: 'Retrying',
+  retry: 'Running',
   sort: 'Sorting',
   close: 'Closing',
   setAside: 'Setting aside',
   release: 'Releasing',
   relaunch: 'Relaunching',
-  retryCleanup: 'Retrying cleanup',
+  retryCleanup: 'Cleaning up',
   deleteBranch: 'Deleting branch',
 };
 

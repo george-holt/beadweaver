@@ -137,7 +137,7 @@
       },
       {
         "command": "beadweaver.startNext",
-        "title": "Beadweaver: Start Next Eligible Bead",
+        "title": "Beadweaver: Start Next Ready Bead",
         "icon": "$(play)"
       },
       {

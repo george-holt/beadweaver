@@ -52,22 +52,22 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
  * bare word "Blocked" -- that word now names the unrelated `waiting`/"Blocked" Active Beads node
  * (bw-nzzt.1, absorbing bw-uwrt's naming collision). */
 export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
-  'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: Show Session resumes its session, or relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'session-lost': { label: 'Session ended', hint: 'Its terminal is gone but it still holds a slot: Show Session resumes its session, or relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
   'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or Show Session, relaunch, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
-  'session-waiting': { label: 'Waiting on the user', hint: 'Its session is waiting at its prompt for the user: Show Session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
+  'session-waiting': { label: 'Needs the user', hint: 'Its session is waiting at its prompt for the user: Show Session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
   'session-stopped': { label: 'Session stopped, waiting for the user', hint: 'Its session went idle without writing a handoff, and a dispatched session gets one prompt, so only the user continues it: Show Session brings it forward', icon: 'bell', color: 'charts.yellow' },
   'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past a multiple of what similar beads cost (beadweaver.cost.runawayMultiple), or past beadweaver.lite.spendAlertUsd when it is billed in real money. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: 'charts.orange' },
   'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: 'charts.orange' },
   // bw-eptd.3: one state, Waiting on you; these kinds are its reasons' groups, and each row also names its own reason
   // (a `failed` row may be a failed check or a conflict). bw-eptd.7: every reason offers the same five verbs.
-  failed: { label: 'Waiting on the user · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
-  blocked: { label: 'Waiting on the user · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: 'charts.yellow' },
+  failed: { label: 'Needs the user · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
+  blocked: { label: 'Needs the user · Decision needed', hint: "The session reported it's blocked on a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: 'charts.yellow' },
   // bw-derz: the handoff came back and failed its acceptance criteria; the decision form shows the unmet ones with the agent's evidence.
-  'criteria-unmet': { label: 'Waiting on the user · Acceptance criteria not met', hint: "The session handed off but did not meet its acceptance criteria: View Decision shows the unmet criteria and the agent's evidence, Show Session to send it back", icon: 'checklist', color: 'charts.yellow' },
-  'needs-input': { label: 'Waiting on the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
-  'awaiting-merge': { label: 'Waiting on the user · Ready to merge', hint: 'Verified, waiting for the user to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
+  'criteria-unmet': { label: 'Needs the user · Acceptance criteria not met', hint: "The session handed off but did not meet its acceptance criteria: View Decision shows the unmet criteria and the agent's evidence, Show Session to send it back", icon: 'checklist', color: 'charts.yellow' },
+  'needs-input': { label: 'Needs the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
+  'awaiting-merge': { label: 'Needs the user · Ready to merge', hint: 'Verified, waiting for the user to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
   // bw-uvke.20: landed on main, kept open for its [after-merge] steps. "Review" here is this state; it is not the [review] criterion tag.
   review: { label: 'Review', hint: 'Merged to main. Do the after-merge steps below, then Done if it worked, or Didn’t work… to note what failed and file a bug', icon: 'eye', color: 'charts.blue' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
@@ -269,7 +269,7 @@ function runawayDetail(a: RunawayAlert): string {
 const REVIEW_AFTER_NOTE = 'review the diff, the handoff summary and the evidence';
 
 /** A kind's own word without the "Waiting on you · " lead-in, for a row already under the Needs You header (bw-hbeg). */
-const flatWord = (kind: NeedsYouKind): string => PRESENTATION[kind].label.replace(/^Waiting on the user · /, '');
+const flatWord = (kind: NeedsYouKind): string => PRESENTATION[kind].label.replace(/^Needs the user · /, '');
 
 /**
  * `flat` (bw-hbeg): the row stands directly under Needs You with no sub-group naming its kind, so its description
@@ -306,7 +306,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
         ? 'needsyou.ended-no-handoff-in-session'
         : // A stopped session is offered the verbs of a waiting one (Show Session first): package.json's menus key on `session-waiting`.
           `needsyou.${entry.kind === 'session-stopped' ? 'session-waiting' : entry.kind}`;
-  const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on the user · ${reason.word}`}` : '';
+  const word = reason ? ` · ${waitingWordOf(item) ?? `Needs the user · ${reason.word}`}` : '';
   const steps = entry.kind === 'review' ? (item.afterMergeSteps ?? []) : [];
   const stepsText = steps.length > 0 ? `\nAfter merge, the user will need to:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : '';
   const gateText = entry.kind === 'review' && item.gateReview
@@ -394,7 +394,7 @@ export function launchApprovalNode(issue: Pick<Issue, 'id' | 'title' | 'priority
     id: issue.id,
     label: `${issue.id} ${issue.title}`,
     description: `${LAUNCH_APPROVAL_WORD} · P${issue.priority}`,
-    tooltip: `${issue.id}: ${issue.title}\nWaiting on the user · ${LAUNCH_APPROVAL_WORD}: ${message}. Approve launch lets it start; nothing runs until then.`,
+    tooltip: `${issue.id}: ${issue.title}\nNeeds the user · ${LAUNCH_APPROVAL_WORD}: ${message}. Approve launch lets it start; nothing runs until then.`,
     contextValue: `needsyou.${LAUNCH_APPROVAL}`,
     icon: 'rocket',
     color: 'charts.yellow',

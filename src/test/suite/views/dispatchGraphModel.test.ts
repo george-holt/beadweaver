@@ -47,16 +47,16 @@ suite('cardLook: yours (bw-vsnu)', () => {
     cardLook({ state: 'yours', stale: false, stalled: false, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [], manualClaim: false, sessionDead: false, session: undefined, ...over });
 
   test('a taken-over bead keeps the plain Yours/Stale word and the person icon, same as before', () => {
-    assert.deepStrictEqual(yours(), { icon: 'person', word: 'The user’s' });
+    assert.deepStrictEqual(yours(), { icon: 'person', word: 'Working' });
     assert.deepStrictEqual(yours({ stale: true }), { icon: 'person', word: 'Stale' });
   });
 
-  test('a manual claim with a live session is visibly different: In chat, plus a short owning session id', () => {
-    assert.deepStrictEqual(yours({ manualClaim: true, session: 'chat-session-abc' }), { icon: 'comment-discussion', word: 'In chat chat-ses' });
+  test('a manual claim with a live session is visibly different: its own icon, plus a short owning session id', () => {
+    assert.deepStrictEqual(yours({ manualClaim: true, session: 'chat-session-abc' }), { icon: 'comment-discussion', word: 'Working chat-ses' });
   });
 
   test('a manual claim with no live process says so, without hover', () => {
-    assert.deepStrictEqual(yours({ manualClaim: true, sessionDead: true, session: 'chat-session-abc' }), { icon: 'debug-disconnect', word: 'In chat chat-ses · ended' });
+    assert.deepStrictEqual(yours({ manualClaim: true, sessionDead: true, session: 'chat-session-abc' }), { icon: 'debug-disconnect', word: 'Working chat-ses · ended' });
   });
 
   test('manualClaim never changes a non-yours state', () => {
@@ -126,7 +126,7 @@ suite('cardLook: durations and counts', () => {
   });
 
   test('plain yours (not stale) and merging stay bare: no source for take-over time or a merge count', () => {
-    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', touchedAgeMs: 999 }), { icon: 'person', word: 'The user’s' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', touchedAgeMs: 999 }), { icon: 'person', word: 'Working' });
     assert.deepStrictEqual(cardLook({ ...BASE, state: 'merging' }), { icon: 'git-merge', word: 'Merging' });
   });
 });
@@ -685,7 +685,7 @@ suite('buildLanesView: rev-4 §2 lanes and columns', () => {
     assert.strictEqual(a.group, 'ready');
     assert.strictEqual(a.word, 'Ready');
     assert.strictEqual(a.icon, 'circle-large-outline');
-    assert.strictEqual(v.lanes[0].columns[2][0].word, 'Blocked by 1');
+    assert.strictEqual(v.lanes[0].columns[2][0].word, 'Waiting on 1');
   });
 
   test('a legacy dispatch-submitted card reads as Verifying until the reconciler migrates it (bw-eptd.6)', () => {

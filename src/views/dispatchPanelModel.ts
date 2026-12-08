@@ -263,9 +263,9 @@ export interface PanelAction {
 export type UnblockGroup = 'start' | 'in-flight' | 'gated' | 'blocked';
 export const UNBLOCK_GROUP_LABEL: Record<UnblockGroup, string> = {
   start: 'Start now',
-  'in-flight': 'In flight',
+  'in-flight': 'Working',
   gated: 'Needs setup',
-  blocked: 'Also blocked',
+  blocked: 'Waiting on other beads',
 };
 
 export interface BeadColumn {
@@ -371,14 +371,14 @@ export interface StateBarSegment {
 
 /** The bar's seven segments, in the stated order, before each gets its count. Same groups, labels and attention
  * levels as the legend chips bw-reme.3 replaced, now drawn as one proportional bar instead of seven standalone chips. */
-const STATE_BAR_GROUPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }> = [
+export const STATE_BAR_GROUPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }> = [
   { group: 'you', label: 'Needs the user', attention: 'act' },
   { group: 'system', label: 'Working', attention: 'glance' },
   { group: 'queue', label: 'Queued', attention: 'glance' },
-  { group: 'yours', label: 'The user’s', attention: 'glance' },
+  { group: 'yours', label: 'In progress elsewhere', attention: 'glance' },
   { group: 'ready', label: 'Ready', attention: 'ignore' },
-  { group: 'blocked', label: 'Blocked', attention: 'ignore' },
-  { group: 'plan', label: 'Needs planning', attention: 'ignore' },
+  { group: 'blocked', label: 'Waiting on other beads', attention: 'ignore' },
+  { group: 'plan', label: 'Needs setup', attention: 'ignore' },
 ];
 
 /**
@@ -883,7 +883,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
   }
   switch (i.state) {
     case 'ready':
-      return `Eligible: #${rank} in the queue`;
+      return `Ready: #${rank} in the queue`;
     case 'gated':
       return `Needs the user first: ${i.gates.filter((g) => !g.ok).map((g) => g.detail).join('; ')}`;
     case 'waiting':
@@ -983,7 +983,7 @@ function fixLabel(b: DispatchItem): string | undefined {
   // A ready-to-merge blocker is freed by merging it, though Show Session leads its verbs (bw-eptd.7).
   const actions = actionsOf(b);
   const primary = (b.state === 'awaiting-merge' ? actions.find((a) => a.kind === 'merge') : undefined) ?? actions.find((a) => a.kind !== 'hold' && a.kind !== 'releaseHold');
-  return primary ? `${primary.label}, frees ${b.opens.length}` : undefined;
+  return primary ? `${primary.label}, unblocks ${b.opens.length}` : undefined;
 }
 
 /** `VERB_TABLE`'s kind, per state, to the inspector's own wording. */

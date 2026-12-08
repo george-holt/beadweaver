@@ -21,9 +21,9 @@ export const KIND_SHAPE: Record<CardKind, 'hollow' | 'ring-spin' | 'filled' | 'd
 export const KIND_LABEL: Record<CardKind, string> = {
   ready: 'Ready',
   running: 'Running',
-  decision: 'Needs decision',
-  blocked: 'Blocked',
-  failed: 'Failed',
+  decision: 'Needs the user',
+  blocked: 'Waiting on other beads',
+  failed: 'Checks failed',
   done: 'Done',
 };
 

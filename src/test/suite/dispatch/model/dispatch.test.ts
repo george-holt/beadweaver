@@ -278,7 +278,7 @@ suite('waitingFor (bw-yjdk.5)', () => {
   });
 
   test('pool: names the holder and its state; a holder waiting on the user says so', () => {
-    assert.strictEqual(waitingFor(q('pool:plan-jbnb-1 held by bw-y (needs-input)')), 'pool plan-jbnb-1, held by bw-y (Waiting on the user)');
+    assert.strictEqual(waitingFor(q('pool:plan-jbnb-1 held by bw-y (needs-input)')), 'pool plan-jbnb-1, held by bw-y (Needs the user)');
     assert.strictEqual(waitingFor(q('pool:plan-jbnb-1')), 'pool plan-jbnb-1');
   });
 
@@ -613,10 +613,10 @@ suite('dispatch-parked (bw-eptd.9 AC4): the word a view shows for a bead parked 
     deriveDispatch({ issues: [bead('bw-park', { status: 'in_progress', labels: ['dispatch-parked'], metadata: { parked_on: 'sha1' } })], liveSessions: new Set(), now: NOW }, PREFS)
       .items.find((i) => i.id === 'bw-park')!;
 
-  test('a dispatch-parked bead derives state "parked", shown as the word "Parked - main is red"', () => {
+  test('a dispatch-parked bead derives state "parked", shown as the word "Merging"', () => {
     const item = parked();
     assert.strictEqual(item.state, 'parked');
-    assert.strictEqual(STATE_PRESENTATION[item.state].word, 'Parked - main is red');
+    assert.strictEqual(STATE_PRESENTATION[item.state].word, 'Merging');
   });
 
   test('held (counts as in-flight for its epic), but needs no human: system, not you', () => {
@@ -1265,24 +1265,24 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
 
   test('the three visible groups, their order and their headings', () => {
     assert.deepStrictEqual([...VISIBLE_GROUP_ORDER], ['working', 'waitingOnYou', 'done']);
-    assert.deepStrictEqual(VISIBLE_GROUP_LABEL, { working: 'Working', waitingOnYou: 'Waiting on the user', done: 'Done' });
+    assert.deepStrictEqual(VISIBLE_GROUP_LABEL, { working: 'Working', waitingOnYou: 'Needs the user', done: 'Done' });
   });
 
   test('every Active Beads node has its heading', () => {
     assert.deepStrictEqual(ACTIVE_BEADS_NODE_LABEL, {
-      blocked: 'Blocked', queued: 'Queued', working: 'Working', verifying: 'Verifying', needsYou: 'Needs the user', readyToMerge: 'Ready to merge', merging: 'Merging',
+      blocked: 'Waiting on other beads', queued: 'Queued', working: 'Working', verifying: 'Verifying', needsYou: 'Needs the user', readyToMerge: 'Ready to merge', merging: 'Merging',
     });
   });
 
   test('the word each state shows, and each waiting reason', () => {
     assert.deepStrictEqual(Object.fromEntries(STATES.map((s) => [s, STATE_PRESENTATION[s].word])), {
-      'in-session': 'In session', 'session-lost': 'Session lost', 'runner-offline': 'Runner offline', 'needs-input': 'Waiting on the user', failed: 'Waiting on the user',
-      'awaiting-merge': 'Ready to merge', review: 'Review', yours: 'The user’s', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
-      verifying: 'Verifying', merging: 'Merging', 'pr-open': 'PR open', 'cleanup-pending': 'Cleanup pending', parked: 'Parked - main is red',
-      deferred: 'Deferred', waiting: 'Blocked', gated: 'Needs setup', ready: 'Eligible',
+      'in-session': 'Running', 'session-lost': 'Session ended', 'runner-offline': 'Runner offline', 'needs-input': 'Needs the user', failed: 'Needs the user',
+      'awaiting-merge': 'Ready to merge', review: 'Review', yours: 'Working', outside: 'In progress elsewhere', queued: 'Queued', retrying: 'Running',
+      verifying: 'Verifying', merging: 'Merging', 'pr-open': 'Merging', 'cleanup-pending': 'Cleanup pending', parked: 'Merging',
+      deferred: 'Later', waiting: 'Waiting on other beads', gated: 'Needs setup', ready: 'Ready',
     });
     assert.deepStrictEqual(Object.fromEntries(Object.entries(WAITING_REASON_PRESENTATION).map(([r, p]) => [r, p.word])), {
-      question: 'Question', blocked: 'Blocked on a decision', 'checks-failed': 'Checks failed', 'criteria-unmet': 'Acceptance criteria not met', conflict: 'Merge conflict', permission: 'Permission', 'ai-review': 'AI review found a problem', 'ready-to-merge': 'Ready to merge',
+      question: 'Question', blocked: 'Decision needed', 'checks-failed': 'Checks failed', 'criteria-unmet': 'Acceptance criteria not met', conflict: 'Merge conflict', permission: 'Permission', 'ai-review': 'AI review found a problem', 'ready-to-merge': 'Ready to merge',
     });
   });
 });

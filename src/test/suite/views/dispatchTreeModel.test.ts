@@ -73,13 +73,13 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     const nodes = allBeadNodes(m);
     assert.deepStrictEqual([...nodes.map((n) => n.id)].sort(), m.items.map((i) => i.id).sort());
     const expected: Record<string, string> = {
-      'bw-run': 'In session',
-      'bw-lost': 'Session lost',
-      'bw-input': 'Waiting on the user · Question',
-      'bw-fail': 'Waiting on the user · Checks failed',
+      'bw-run': 'Running',
+      'bw-lost': 'Session ended',
+      'bw-input': 'Needs the user · Question',
+      'bw-fail': 'Needs the user · Checks failed',
       'bw-merge': 'Ready to merge',
-      'bw-yours': 'The user’s',
-      'bw-out': 'In progress outside the dispatcher',
+      'bw-yours': 'Working',
+      'bw-out': 'In progress elsewhere',
     };
     const byId = new Map(nodes.map((n) => [n.id, n]));
     for (const [id, label] of Object.entries(expected)) {
@@ -134,7 +134,7 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
     const node = allBeadNodes(m).find((n) => n.id === 'bw-chat')!;
     assert.strictEqual(node.contextValue, 'session.yours-manual');
-    assert.strictEqual(node.description, 'The user’s · in chat chat-ses · ended');
+    assert.strictEqual(node.description, 'Working · session chat-ses · ended');
   });
 
   test('a manual claim with a live session is in chat, not ended, and carries no redundant session badge', () => {
@@ -143,7 +143,7 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     ];
     const m = deriveDispatch({ issues, liveSessions: new Set(['bw-chat']), now: NOW }, PREFS);
     const node = allBeadNodes(m).find((n) => n.id === 'bw-chat')!;
-    assert.strictEqual(node.description, 'The user’s · in chat chat-ses');
+    assert.strictEqual(node.description, 'Working · session chat-ses');
   });
 
   test('a taken-over yours bead keeps the plain session.yours context value', () => {
@@ -162,8 +162,8 @@ suite('dispatchTreeModel: current phase (bw-ajwn.6)', () => {
 
   test('no events: the row description is exactly what it was before this bead', () => {
     const m = model();
-    assert.strictEqual(allBeadNodes(m).find((n) => n.id === 'bw-run')!.description, 'In session · live');
-    assert.strictEqual(epicBeadNodes(m, 'bw-e1').find((n) => n.id === 'bw-run')!.description, 'In session · live');
+    assert.strictEqual(allBeadNodes(m).find((n) => n.id === 'bw-run')!.description, 'Running · live');
+    assert.strictEqual(epicBeadNodes(m, 'bw-e1').find((n) => n.id === 'bw-run')!.description, 'Running · live');
   });
 
   test('the Active Beads pane (bw-nzzt.2) shows the same current-phase text too, with its own session pill after it', () => {
@@ -232,7 +232,7 @@ suite('dispatchTreeModel: verify step word and fixing word (bw-xncg.5)', () => {
     const retried = bead('bw-f', { status: 'in_progress', labels: ['dispatch-running'], metadata: { merge_fix_count: '1', dispatch_retry_count: '1', dispatch_started_at: at(5), dispatch_session: SESSION } });
     assert.strictEqual(word(derive([retried], new Map([['bw-f', old]]), { retryBudget: 2 }, new Set(['bw-f'])), 'bw-f'), 'Working · fixing: failed check (1 of 2)');
     const relaunched = bead('bw-f', { status: 'in_progress', labels: ['dispatch-running'], metadata: { merge_fix_count: '1', dispatch_retry_count: '0', dispatch_started_at: at(5), dispatch_session: SESSION } });
-    assert.strictEqual(allBeadNodes(derive([relaunched], new Map([['bw-f', old]]), {}, new Set(['bw-f']))).find((n) => n.id === 'bw-f')!.description, 'In session · live');
+    assert.strictEqual(allBeadNodes(derive([relaunched], new Map([['bw-f', old]]), {}, new Set(['bw-f']))).find((n) => n.id === 'bw-f')!.description, 'Running · live');
   });
 
   test('the graph card word matches the tree row word for the same bead', () => {
@@ -286,7 +286,7 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     const expected: Record<string, string> = {
       'bw-w1': 'a session slot',
-      'bw-w3': 'pool plan-jbnb-1, held by bw-y (Waiting on the user)',
+      'bw-w3': 'pool plan-jbnb-1, held by bw-y (Needs the user)',
     };
     for (const [id, phrase] of Object.entries(expected)) {
       assert.ok(queueRow(m, 'queued', id).description.startsWith(phrase), `${id}: ${queueRow(m, 'queued', id).description}`);
@@ -577,7 +577,7 @@ suite('epicBeadNodes', () => {
     const nodes = epicBeadNodes(m, 'bw-e1');
     const run = nodes.find((n) => n.id === 'bw-run')!;
     assert.strictEqual(run.label, 'bw-run ' + m.items.find((i) => i.id === 'bw-run')!.title);
-    assert.match(run.description, /In session/);
+    assert.match(run.description, /Running/);
     assert.strictEqual(nodes.find((n) => n.id === 'bw-r1')!.contextValue, 'queue.bead');
   });
 

@@ -171,7 +171,7 @@ suite('Active Beads Needs You: flat, newest first, an icon per state (bw-hbeg AC
       'bw-awaitmerge': ['git-merge', /^Ready to merge · P2/],
       'bw-question': ['question', /^Question · P2/],
       'bw-failed': ['error', /^Checks failed · P2/],
-      'bw-lost': ['debug-disconnect', /^Session lost · P2/],
+      'bw-lost': ['debug-disconnect', /^Session ended · P2/],
       'bw-overspend': ['credit-card', /^Over spend limit · P2 · \$12\.00 spent/],
       'bw-gate': ['lock', /^Needs setup · P2 · needs-design/],
       'bw-conflict': ['warning', /^Label conflict · P2 · dispatch-queued, dispatch-running/],

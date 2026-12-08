@@ -130,7 +130,7 @@ suite('buildBoard: the Board tab (bw-1wr.3)', () => {
   test('the five columns, in order', () => {
     assert.deepStrictEqual(
       board().view.columns.map((c) => c.label),
-      ['In flight', 'Ready now', 'Ready, needs setup', 'One step', 'Further out'],
+      ['Working', 'Ready', 'Needs setup', 'Waiting on other beads', 'Later'],
     );
   });
 
@@ -212,7 +212,7 @@ suite('buildSwimlanes: epic lanes by steps-to-ready (bw-1wr.4)', () => {
   });
 
   test('the four columns: in flight, ready, 2, 3+', () => {
-    assert.deepStrictEqual(lanes().view.columnLabels, ['In flight', 'Ready', '2 steps', '3+ steps']);
+    assert.deepStrictEqual(lanes().view.columnLabels, ['Working', 'Ready', 'Waiting on other beads', 'Later']);
   });
 
   test('a bead sits in exactly one cell: its epic’s lane, the column of its readiness step (the dispatch tier)', () => {

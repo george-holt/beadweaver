@@ -229,7 +229,7 @@ export const CHECKPOINTS: readonly Checkpoint[] = [
   { id: 'C5', name: 'Verify', stage: 'verify', summary: 'Beadweaver merges the branch in a scratch copy and reruns the project’s build and tests.' },
   { id: 'C6', name: 'Ready to merge', stage: 'ready', summary: 'The user reads the evidence and chooses Merge or Reject.' },
   { id: 'C7', name: 'Merge', stage: 'merge', summary: 'The merge queue re-verifies against fresh main, then squashes and pushes.' },
-  { id: 'C8', name: 'Landed', stage: 'landed', summary: 'Post-merge validations run on main; a red main is reverted or fixed forward.' },
+  { id: 'C8', name: 'Done', stage: 'landed', summary: 'Post-merge validations run on main; a red main is reverted or fixed forward.' },
   { id: 'C9', name: 'Closed', stage: 'closed', summary: 'Close guards confirm the work is merged and the worktree is clean.' },
   { id: 'C10', name: 'Epic close', stage: 'closed', summary: 'An epic closes only when the user types confirm.' },
 ];
@@ -260,7 +260,7 @@ export const BUILT_IN_CHECKS: readonly BuiltInCheck[] = [
   auto('merge', 'C7', 'Parked on a red main', 'If the only failures already fail on main, the bead waits until main moves'),
   auto('merge', 'C7', 'Sent back to the agent', 'A merge conflict or post-merge test failure returns to the bead’s own session; a changed diff returns for the user’s approval'),
   auto('merge', 'C7', 'Squash and push', 'Squashed and pushed, never forced; the kit reinstalls when kit/ changed'),
-  auto('merge', 'C7', 'Landed tree check', 'The squashed tree must equal the tree that was tested, else the bead is Stuck'),
+  auto('merge', 'C7', 'Squashed tree check', 'The squashed tree must equal the tree that was tested, else the bead is Stuck'),
 ];
 
 const STAGES: readonly Omit<LifecycleStage, 'checkpoints' | 'summary' | 'builtIn'>[] = [
@@ -270,7 +270,7 @@ const STAGES: readonly Omit<LifecycleStage, 'checkpoints' | 'summary' | 'builtIn
   { id: 'verify', label: 'Verify' },
   { id: 'ready', label: 'Ready to merge', gate: 'merge' },
   { id: 'merge', label: 'Merge', gate: 'merge' },
-  { id: 'landed', label: 'Landed', gate: 'afterMerge' },
+  { id: 'landed', label: 'Done', gate: 'afterMerge' },
   { id: 'closed', label: 'Closed', gate: 'close' },
 ];
 

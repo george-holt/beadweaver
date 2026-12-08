@@ -119,12 +119,12 @@ suite('PR open shown', () => {
     const item = model.items.find((i) => i.id === 'bw-a')!;
     assert.strictEqual(item.state, 'pr-open');
     assert.strictEqual(item.prUrl, URL);
-    assert.strictEqual(STATE_PRESENTATION['pr-open'].word, 'PR open');
+    assert.strictEqual(STATE_PRESENTATION['pr-open'].word, 'Merging');
   });
 
   test('the sidebar row shows the PR open word and the PR URL', () => {
     const node = allBeadNodes(model).find((n) => n.id === 'bw-a')!;
-    assert.match(node.description, /PR open/);
+    assert.match(node.description, /Merging/);
     assert.ok(node.description.includes(URL), node.description);
     assert.ok(node.tooltip.includes(URL), node.tooltip);
   });
@@ -132,9 +132,9 @@ suite('PR open shown', () => {
   test('the Dispatch panel row and bead column show the PR open word and the PR URL', () => {
     const view = buildDispatchView(model, 'bw-a');
     const row = view.beads.find((b) => b.id === 'bw-a')!;
-    assert.strictEqual(row.stateLabel, 'PR open');
+    assert.strictEqual(row.stateLabel, 'Merging');
     assert.strictEqual(row.prUrl, URL);
-    assert.strictEqual(view.selected?.stateLabel, 'PR open');
+    assert.strictEqual(view.selected?.stateLabel, 'Merging');
     assert.strictEqual(view.selected?.prUrl, URL);
     assert.ok(view.selected?.reason.includes(URL), 'the column says which pull request it waits on');
   });

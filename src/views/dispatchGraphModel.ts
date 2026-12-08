@@ -514,13 +514,13 @@ export function cardLook(
   }
   switch (i.state) {
     case 'gated':
-      return { icon: 'lock', word: i.firstFailedGate === 'label' ? (i.gateLabels[0] ?? 'blocking label').replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'No criteria' };
+      return { icon: 'lock', word: i.firstFailedGate === 'label' ? (i.gateLabels[0] ?? 'blocking label').replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Needs acceptance criteria' };
     case 'ready':
       return { icon: 'circle-large-outline', word: 'Ready' };
     case 'waiting':
-      return { icon: 'circle-slash', word: `Blocked by ${i.unmet.length}` };
+      return { icon: 'circle-slash', word: `Waiting on ${i.unmet.length}` };
     case 'deferred':
-      return { icon: 'circle-slash', word: 'Deferred' };
+      return { icon: 'circle-slash', word: 'Later' };
     case 'queued':
       return { icon: 'clock', word: i.queuedAgeMs !== undefined ? `Queued ${formatDuration(i.queuedAgeMs)}` : 'Queued' };
     case 'in-session': {
@@ -545,9 +545,9 @@ export function cardLook(
       // No source for a merge attempt count (bw-vczt.12, docs/design/dispatch-views.md's Why): bare, like the handoff's own "Merging" absent a count, unless a step event names what it's doing (bw-ajwn.6).
       return { icon: 'git-merge', word: currentPhaseWord(i, 'Merging') };
     case 'pr-open':
-      return { icon: 'git-pull-request', word: 'PR open' };
+      return { icon: 'git-pull-request', word: 'Merging' };
     case 'session-lost':
-      return { icon: 'debug-disconnect', word: 'Session lost' };
+      return { icon: 'debug-disconnect', word: 'Session ended' };
     case 'runner-offline':
       return { icon: 'debug-disconnect', word: 'Runner offline' };
     case 'needs-input':
@@ -564,19 +564,19 @@ export function cardLook(
     case 'cleanup-pending':
       return { icon: 'trash', word: 'Cleanup' };
     case 'parked':
-      return { icon: 'circle-slash', word: 'Parked · main is red' };
+      return { icon: 'circle-slash', word: 'Merging · main is red' };
     case 'yours':
       // A manual claim is visibly different from a taken-over bead without hover (bw-vsnu): its own
       // word, plus the owning chat session so it is clear which session holds it.
       if (i.manualClaim) {
-        return { icon: i.sessionDead ? 'debug-disconnect' : 'comment-discussion', word: `In chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` };
+        return { icon: i.sessionDead ? 'debug-disconnect' : 'comment-discussion', word: `Working ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` };
       }
       // No source for time since take-over/claim (bw-vczt.12, docs/design/dispatch-views.md's Why): "Yours" stays bare.
       return i.stale
         ? { icon: 'person', word: i.touchedAgeMs !== undefined ? `Stale ${formatDuration(i.touchedAgeMs)}` : 'Stale' }
-        : { icon: 'person', word: 'The user’s' };
+        : { icon: 'person', word: 'Working' };
     case 'outside':
-      return { icon: 'link-external', word: 'Outside' };
+      return { icon: 'link-external', word: 'In progress elsewhere' };
   }
 }
 

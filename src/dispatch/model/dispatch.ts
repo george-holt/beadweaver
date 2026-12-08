@@ -536,7 +536,7 @@ export type ActiveBeadsNode = 'blocked' | 'queued' | 'working' | 'verifying' | '
 export const ACTIVE_BEADS_NODE_ORDER: readonly ActiveBeadsNode[] = ['blocked', 'queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging'];
 
 export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
-  blocked: 'Blocked',
+  blocked: 'Waiting on other beads',
   queued: 'Queued',
   working: 'Working',
   verifying: 'Verifying',
@@ -647,7 +647,7 @@ export type VisibleGroup = 'working' | 'waitingOnYou' | 'done';
 
 export const VISIBLE_GROUP_ORDER: readonly VisibleGroup[] = ['working', 'waitingOnYou', 'done'];
 
-export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { working: 'Working', waitingOnYou: 'Waiting on the user', done: 'Done' };
+export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { working: 'Working', waitingOnYou: 'Needs the user', done: 'Done' };
 
 /**
  * An open item's visible group, read off `activeNodeOf` so the two cannot disagree: Queued, Working, Verifying, Merging
@@ -727,29 +727,29 @@ export function activeBeadsGroupOf(
  * graph itself is out of this bead's scope and keeps its own dynamic, duration-bearing word.
  */
 export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: string; color?: string }> = {
-  'in-session': { word: 'In session', icon: 'pulse', color: 'charts.blue' },
-  'session-lost': { word: 'Session lost', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'in-session': { word: 'Running', icon: 'pulse', color: 'charts.blue' },
+  'session-lost': { word: 'Session ended', icon: 'debug-disconnect', color: 'charts.yellow' },
   'runner-offline': { word: 'Runner offline', icon: 'debug-disconnect', color: 'charts.orange' },
   // bw-eptd.3: one state to the user, Waiting on you; `needs-input` and `failed` are its two verb families
   // (`waitingFamilyOf`), and `WAITING_REASON_PRESENTATION` says why it waits.
-  'needs-input': { word: 'Waiting on the user', icon: 'bell', color: 'charts.yellow' },
-  failed: { word: 'Waiting on the user', icon: 'bell', color: 'charts.yellow' },
+  'needs-input': { word: 'Needs the user', icon: 'bell', color: 'charts.yellow' },
+  failed: { word: 'Needs the user', icon: 'bell', color: 'charts.yellow' },
   'awaiting-merge': { word: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
   // bw-uvke.20: the bead landed; a person still does its [after-merge] steps. The word and the icon both say so, never colour alone.
   review: { word: 'Review', icon: 'eye', color: 'charts.blue' },
-  yours: { word: 'The user’s', icon: 'account' },
-  outside: { word: 'In progress outside the dispatcher', icon: 'circle-outline', color: 'disabledForeground' },
+  yours: { word: 'Working', icon: 'account' },
+  outside: { word: 'In progress elsewhere', icon: 'circle-outline', color: 'disabledForeground' },
   queued: { word: 'Queued', icon: 'clock' },
-  retrying: { word: 'Retrying', icon: 'refresh' },
+  retrying: { word: 'Running', icon: 'refresh' },
   verifying: { word: 'Verifying', icon: 'beaker' },
   merging: { word: 'Merging', icon: 'git-merge' },
-  'pr-open': { word: 'PR open', icon: 'git-pull-request' },
+  'pr-open': { word: 'Merging', icon: 'git-pull-request' },
   'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: 'charts.yellow' },
-  parked: { word: 'Parked - main is red', icon: 'circle-slash' },
-  deferred: { word: 'Deferred', icon: 'circle-slash' },
-  waiting: { word: 'Blocked', icon: 'circle-slash' },
+  parked: { word: 'Merging', icon: 'circle-slash' },
+  deferred: { word: 'Later', icon: 'circle-slash' },
+  waiting: { word: 'Waiting on other beads', icon: 'circle-slash' },
   gated: { word: 'Needs setup', icon: 'lock' },
-  ready: { word: 'Eligible', icon: 'circle-large-outline' },
+  ready: { word: 'Ready', icon: 'circle-large-outline' },
 };
 
 /** The `reason`/metadata `verify` text to show for a needs-input or failed bead (rev-4 §2 inspector "why"): the
@@ -779,7 +779,7 @@ function whyOf(state: DispatchState, metadata: Record<string, unknown> | undefin
  */
 export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: string; icon: string }> = {
   question: { word: 'Question', icon: 'question' },
-  blocked: { word: 'Blocked on a decision', icon: 'debug-pause' },
+  blocked: { word: 'Decision needed', icon: 'debug-pause' },
   'checks-failed': { word: 'Checks failed', icon: 'error' },
   'criteria-unmet': { word: 'Acceptance criteria not met', icon: 'checklist' },
   conflict: { word: 'Merge conflict', icon: 'git-compare' },
@@ -790,7 +790,7 @@ export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: str
 
 /** "Waiting on you · Question" for a waiting item; undefined for any other (bw-eptd.3). */
 export function waitingWordOf(i: Pick<DispatchItem, 'waitingReason'>): string | undefined {
-  return i.waitingReason === undefined ? undefined : `Waiting on the user · ${WAITING_REASON_PRESENTATION[i.waitingReason].word}`;
+  return i.waitingReason === undefined ? undefined : `Needs the user · ${WAITING_REASON_PRESENTATION[i.waitingReason].word}`;
 }
 
 /** The state's word, or for a waiting item "Waiting on you · <reason>" (bw-eptd.3): what tree rows and the inspector show. */

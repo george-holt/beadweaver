@@ -777,7 +777,7 @@ suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason 
   });
 
   test("BeadWhy and Peek pill the other bead the reason names, with every flag explicit, and leave the bead's own id plain", () => {
-    for (const html of [render(h(BeadWhy, { column: view.selected, epics: view.epics, onSelect: noop })), render(h(Peek, { column: view.selected, epics: view.epics, card: { kind: 'decision', state: 'needs-input', word: 'Waiting on the user' }, onClose: noop, onSelect: noop, onSling: noop, onOpen: noop, onAction: noop }))]) {
+    for (const html of [render(h(BeadWhy, { column: view.selected, epics: view.epics, onSelect: noop })), render(h(Peek, { column: view.selected, epics: view.epics, card: { kind: 'decision', state: 'needs-input', word: 'Needs the user' }, onClose: noop, onSelect: noop, onSling: noop, onOpen: noop, onAction: noop }))]) {
       assert.deepStrictEqual(pills(html), [{ text: 'bw-r1', context: explicit('bw-r1', 'ready', false) }]);
       assert.match(html, /<p class="reason">Should <span class="bead-pill"[^>]*>bw-r1<\/span> land before bw-ask\?<\/p>/);
     }

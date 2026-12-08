@@ -177,7 +177,7 @@ export function FocusPane({
           <Node node={view.center} highlighted={highlighted === centerId} onSelect={() => undefined} nodeRef={(el) => register(centerId, el)} />
         </div>
         <div class="focus-side focus-unlocks">
-          <h2>Unlocks</h2>
+          <h2>Unblocks</h2>
           <div class="focus-cols">
             {unlocksLeftToRight.map((col) => (
               <Column key={`u${col.hop}`} hop={col.hop} nodes={col.nodes} more={col.more} highlighted={highlighted} onSelect={recentre} register={register} />

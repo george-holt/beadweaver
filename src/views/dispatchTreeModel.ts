@@ -175,7 +175,7 @@ function queueAwareWord(i: DispatchItem, p: { word: string }): string {
 function beadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   const p = presentationOf(i);
   const manual = i.state === 'yours' && i.manualClaim;
-  const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
+  const manualNote = manual ? ` · session ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const badge = manual ? '' : ` · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`;
   const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {
@@ -236,7 +236,7 @@ function activeBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   const flag = heuristicFlagOf(i);
   const p = flag ? { ...presentationOf(i), icon: flag.icon, color: flag.color } : presentationOf(i);
   const manual = i.state === 'yours' && i.manualClaim;
-  const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
+  const manualNote = manual ? ` · session ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
   const pill = pillWord ? ` · ${pillWord}` : '';
   const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);

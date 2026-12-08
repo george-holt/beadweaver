@@ -37,7 +37,7 @@ function OptionCardView(props: { card: OptionCard; position: number; max: number
         <span class="option-fill" style={{ width: `${(card.value / max) * 100}%` }} />
         <span class="option-value">{card.value}</span>
       </div>
-      <span class="option-opens">Opens {card.opens}</span>
+      <span class="option-opens">Unblocks {card.opens}</span>
       <span class="option-forgone">{card.forgone > 0 ? `Forgoes ${card.forgone} value` : 'Best value of these'}</span>
       <button class="option-sling" onClick={() => onSling(card.id)}>
         Sling

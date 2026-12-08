@@ -137,11 +137,11 @@ export function LedgerRow({
 }
 
 const GROUPS: Array<{ title: string; of: (b: BeadRow) => boolean }> = [
-  { title: 'Eligible', of: (b) => b.state === 'ready' },
-  { title: 'In flight', of: (b) => ['in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'].includes(b.state) },
-  { title: 'Gated', of: (b) => b.state === 'gated' },
-  { title: 'Blocked', of: (b) => b.state === 'waiting' },
-  { title: 'Deferred', of: (b) => b.state === 'deferred' },
+  { title: 'Ready', of: (b) => b.state === 'ready' },
+  { title: 'Working', of: (b) => ['in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'].includes(b.state) },
+  { title: 'Needs setup', of: (b) => b.state === 'gated' },
+  { title: 'Waiting on other beads', of: (b) => b.state === 'waiting' },
+  { title: 'Later', of: (b) => b.state === 'deferred' },
 ];
 
 /** The selected bead's detail under its row (bw-pqcq): why it is or is not ready, then its verbs. */
@@ -287,7 +287,7 @@ export function BeadList({
                         ) : (
                           <>
                             {b.stateLabel}
-                            {b.manualClaim ? ` · in chat ${shortSession(b.session)}` : ''}
+                            {b.manualClaim ? ` · session ${shortSession(b.session)}` : ''}
                             {b.sessionDead ? ' · ended' : ''}
                             {b.stale ? ' · stale' : ''}
                           </>
@@ -370,7 +370,7 @@ export function BeadWhy({ column, epics, onSelect }: { column: BeadColumn; epics
         </section>
       ))}
       <p class="meta">
-        Opens {column.opens.length} · Advances {column.advances.length} · Reach {column.unblockCount}
+        Unblocks {column.opens.length} · Partly unblocks {column.advances.length} · Unblocks overall {column.unblockCount}
       </p>
     </>
   );

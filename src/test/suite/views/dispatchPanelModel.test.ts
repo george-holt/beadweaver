@@ -27,14 +27,14 @@ suite('buildDispatchView: the hold overlay shows as "<state> - held" (bw-eptd.5)
 
   test('the beads row stateLabel carries the overlay; an unheld bead in the same state does not', () => {
     const row = buildDispatchView(held, undefined).beads.find((b) => b.id === 'bw-held')!;
-    assert.strictEqual(row.stateLabel, 'In session - held');
+    assert.strictEqual(row.stateLabel, 'Running - held');
     const plain = buildDispatchView(held, undefined).beads.find((b) => b.id === 'bw-run')!;
-    assert.strictEqual(plain.stateLabel, 'In session');
+    assert.strictEqual(plain.stateLabel, 'Running');
   });
 
   test('the selected bead column carries it too', () => {
     const column = buildDispatchView(held, 'bw-held').selected!;
-    assert.strictEqual(column.stateLabel, 'In session - held');
+    assert.strictEqual(column.stateLabel, 'Running - held');
   });
 });
 
@@ -185,7 +185,7 @@ suite('buildDispatchView: slot strip, held strip, state bar', () => {
     const m = model();
     const { stateBar } = buildDispatchView(m, undefined);
     assert.deepStrictEqual(stateBar.map((c) => c.group), ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan']);
-    assert.deepStrictEqual(stateBar.map((c) => c.label), ['Needs the user', 'Working', 'Queued', 'The user’s', 'Ready', 'Blocked', 'Needs planning']);
+    assert.deepStrictEqual(stateBar.map((c) => c.label), ['Needs the user', 'Working', 'Queued', 'In progress elsewhere', 'Ready', 'Waiting on other beads', 'Needs setup']);
     for (const c of stateBar) {
       assert.strictEqual(c.count, m.items.filter((i) => i.group === c.group).length, c.group);
     }
@@ -365,7 +365,7 @@ suite('buildDispatchView: bead column', () => {
     const need = buildDispatchView(m, 'bw-need').selected!;
     const inFlight = need.unblockPath.find((g) => g.group === 'in-flight')!;
     assert.deepStrictEqual(inFlight.beads.map((b) => b.id), ['bw-merge']);
-    assert.strictEqual(inFlight.beads[0].fix, 'Merge, frees 1');
+    assert.strictEqual(inFlight.beads[0].fix, 'Merge, unblocks 1');
   });
 
   test('a queued bead slung behind its blockers says so (bw-fuzw)', () => {

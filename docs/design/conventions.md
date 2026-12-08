@@ -855,11 +855,16 @@ Stale.
 Input needed, Send back, Take over, Talk, Waiting on you, Landed, Parked as a state word, and "Blocked" for a dependency
 wait. A Retry tooltip is retired with them.
 
-**Conflict to settle in bw-hfze.2:** the bucket above splits what the code now calls **Needs setup** (the `gated` state,
-`STATE_PRESENTATION.gated.word` in `src/dispatch/model/dispatch.ts`, "Ready, needs setup" in `BOARD_COLUMNS`) into
-**Needs acceptance criteria** and **Needs** + the label's name, as the 2026-11-05 proposal says. "Needs setup" is also
-named in [Gate vocabulary on screen](#gate-vocabulary-on-screen-bw-uvke15) and asserted by
-`src/test/suite/vocabulary.test.ts:53`, so bw-hfze.2 changes the code, that section and that test together.
+**Settled in bw-hfze.2 (Needs setup):** **Needs setup** stays as the one state-level word for the `gated` state
+(`STATE_PRESENTATION.gated.word`, the state bar, the Board and ledger columns, the Beads list group), because a
+state-level table has no room for the label's name. The specific reasons are detail under it: **Needs acceptance criteria**
+on a card whose criteria gate fails, and the label's own name (Needs design) when a gate label holds it. The
+[Gate vocabulary](#gate-vocabulary-on-screen-bw-uvke15) table keeps "Needs setup" for the same reason.
+
+**Words the surfaces use under these (asserted by `src/test/suite/vocabulary.test.ts`):** the state-level words are
+**Running**, **Verifying**, **Merging** (all inside Working), **Session ended**, **Runner offline**, **Decision needed**,
+**Checks failed**, **Review** (merged, with [after-merge] steps left for the user), **Cleanup pending** (Done when retryable), **In progress elsewhere** (a bead claimed outside Beadweaver,
+including a manual claim, which also reads Working) and **Later** (deferred, and a bead two or more steps from ready).
 
 **Why.** Measured on 2026-10-26 (kit and panel inventories): waiting on the user had three names, working had four, one
 idea ("what this unblocks") had five, and readiness was cut five ways across five views, so a user could not tell whether

@@ -129,11 +129,11 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
 
 /** The Board tab's columns (bw-1wr.3), one per bucket, left to right. */
 export const BOARD_COLUMNS: readonly { bucket: ReadinessBucket; label: string }[] = [
-  { bucket: 'in-flight', label: 'In flight' },
-  { bucket: 'ready-now', label: 'Ready now' },
-  { bucket: 'ready-gated', label: 'Ready, needs setup' },
-  { bucket: 'one-step', label: 'One step' },
-  { bucket: 'further-out', label: 'Further out' },
+  { bucket: 'in-flight', label: 'Working' },
+  { bucket: 'ready-now', label: 'Ready' },
+  { bucket: 'ready-gated', label: 'Needs setup' },
+  { bucket: 'one-step', label: 'Waiting on other beads' },
+  { bucket: 'further-out', label: 'Later' },
 ];
 
 /** The epic filter's value for work items with no epic. */
@@ -161,7 +161,7 @@ export interface BoardCard {
   held: boolean;
   /** Ready-gated only: which gate fails and why, e.g. `criteria: no acceptance criteria`. */
   gate?: string;
-  /** Open blockers, for the One step and Further out cards. */
+  /** Open blockers, for the Waiting on other beads and Later cards. */
   waitingOn: number;
 }
 
@@ -234,7 +234,7 @@ export function buildBoard(model: PlanningModel, items: readonly DispatchItem[],
 }
 
 /** The Lanes tab's columns (bw-1wr.4), indexed by readiness step: `DispatchItem.tier`, 0 held, else min(3, 1 + wait). */
-export const LANE_COLUMN_LABELS: readonly string[] = ['In flight', 'Ready', '2 steps', '3+ steps'];
+export const LANE_COLUMN_LABELS: readonly string[] = ['Working', 'Ready', 'Waiting on other beads', 'Later'];
 
 export interface SwimlaneCard {
   id: string;
