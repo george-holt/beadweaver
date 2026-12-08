@@ -134,6 +134,46 @@ suite('SnapshotFileReader', () => {
     assert.deepStrictEqual(issues.map((i) => i.id), ['a']);
   });
 
+  test('each read logs which source served it and the file mtime (bw-vxgp)', async () => {
+    const lines: string[] = [];
+    const reader = new SnapshotFileReader(file, fallback, { log: (l) => lines.push(l) });
+    await reader.list(); // no file yet
+    write(row('a'));
+    const t = new Date('2026-11-28T20:37:51.000Z');
+    fs.utimesSync(file, t, t);
+    await reader.list();
+    reader.noteWrite();
+    await reader.list(); // the export is older than our write
+    assert.deepStrictEqual(lines, [
+      'snapshot read: source=fallback:missing mtime=none size=none',
+      `snapshot read: source=snapshot mtime=2026-11-28T20:37:51.000Z size=${fs.statSync(file).size}`,
+      `snapshot read: source=fallback:stale mtime=2026-11-28T20:37:51.000Z size=${fs.statSync(file).size}`,
+    ]);
+  });
+
+  test('a write by another process (handoff.js) shows once the export lands, with no noteWrite and no reload (bw-vxgp)', async () => {
+    write(row('a', { labels: ['dispatch-waiting'] }));
+    const reader = new SnapshotFileReader(file, fallback);
+    assert.deepStrictEqual((await reader.list())[0].labels, ['dispatch-waiting']);
+    write(row('a', { labels: ['dispatch-needs-merge'] }));
+    touch(+2000);
+    assert.deepStrictEqual((await reader.list())[0].labels, ['dispatch-needs-merge']);
+    assert.strictEqual(fallback.listCalls, 0);
+  });
+
+  test('a write by the window (verify) reads through bd until the export catches up, then from the file (bw-vxgp)', async () => {
+    write(row('a', { labels: ['dispatch-waiting'] }));
+    touch(-5000);
+    const reader = new SnapshotFileReader(file, fallback);
+    reader.noteWrite();
+    await reader.list();
+    assert.strictEqual(reader.lastSource, 'fallback:stale', 'never the old label while the export is behind');
+    write(row('a', { labels: ['dispatch-needs-merge'] }));
+    touch(+2000);
+    assert.deepStrictEqual((await reader.list())[0].labels, ['dispatch-needs-merge']);
+    assert.strictEqual(reader.lastSource, 'snapshot');
+  });
+
   test('a corrupt file, or a row without id/title/status, falls back', async () => {
     fs.writeFileSync(file, row('a') + '\n{"_type":"issue","id":"b"\n');
     const reader = new SnapshotFileReader(file, fallback);

@@ -558,7 +558,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     if (snapshotFile?.root !== root || snapshotFile.file !== config.file) {
       // Another client can write a remote Dolt store without touching this file: reconcile by spawning now and then.
       const reconcileEveryMs = profileFor(root).mode === 'remote-service' ? 30_000 : undefined;
-      snapshotFile = { root, file: config.file, reader: new SnapshotFileReader(config.file, backend, { reconcileEveryMs }) };
+      snapshotFile = { root, file: config.file, reader: new SnapshotFileReader(config.file, backend, { reconcileEveryMs, log: (line) => output.info(line) }) };
     }
     return snapshotFile.reader;
   };

@@ -224,6 +224,21 @@ suite('SnapshotSource', () => {
     assert.strictEqual(reader.listCalls, 2, 'no third read: the confirming read changed nothing');
   });
 
+  test('an export landing inside the quiet window after a nothing-new read from the snapshot file is read, not dropped (bw-vxgp)', async () => {
+    // A read of the JSONL touches nothing in .beads, so an event after it is never its footprint: it is another process's export.
+    const reader = new FakeReader([issue('a', { labels: ['dispatch-waiting'] })]);
+    (reader as { lastSource?: string }).lastSource = 'snapshot';
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    await source.refresh();
+    source.requestRefresh(); // an early event (last-touched) before the export has landed
+    await reader.clock.advance(TIMING.quietMs);
+    assert.strictEqual(reader.listCalls, 2, 'the confirming read found nothing new');
+    reader.issues = [issue('a', { labels: ['dispatch-needs-merge'] })]; // the export lands, still inside the quiet window
+    source.requestRefresh();
+    await reader.clock.advance(TIMING.quietMs + TIMING.debounceMs + 60);
+    assert.deepStrictEqual((await source.get())[0].labels, ['dispatch-needs-merge'], 'the row follows the export with no reload');
+  });
+
   test('file events during a read caused only by that read do not schedule another read (bw-qrwj)', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 20;

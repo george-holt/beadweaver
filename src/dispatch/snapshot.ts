@@ -15,7 +15,11 @@ import { BackendError, Issue, IssueBackend } from '../backend/types';
  * What the source reads through; `IssueBackend` already satisfies it. `listAndClosed`, when the reader
  * has it (`SnapshotFileReader`), also hands over the closed beads its `list()` leaves out, for Landed alone (bw-mmqk).
  */
-export type SnapshotReader = Pick<IssueBackend, 'list' | 'ready'> & { listAndClosed?(): Promise<{ issues: Issue[]; closed: Issue[] }> };
+export type SnapshotReader = Pick<IssueBackend, 'list' | 'ready'> & {
+  listAndClosed?(): Promise<{ issues: Issue[]; closed: Issue[] }>;
+  /** Where the last read came from (`SnapshotFileReader`): `'snapshot'` is a read of the JSONL, which touches nothing in `.beads`. */
+  readonly lastSource?: string;
+};
 
 export interface SnapshotTiming {
   /** Wait this long after a file event before reading, so one bd write becomes one read. */
@@ -261,8 +265,9 @@ export class SnapshotSource implements vscode.Disposable {
     const startedAt = Date.now();
     let next: State;
     let nextHash: string;
+    let reader: SnapshotReader | undefined;
     try {
-      const reader = this.getReader();
+      reader = this.getReader();
       if (!reader) {
         throw new BackendError('no-workspace', 'No folder is open');
       }
@@ -280,7 +285,9 @@ export class SnapshotSource implements vscode.Disposable {
     } finally {
       this.quietUntil = this.clock.now() + this.timing.quietMs;
     }
-    this.confirmedNothing = confirming && nextHash === this.stateHash;
+    // A read of the export file leaves no footprint in `.beads`, so an event after it is another process's write, never this read's own: it must not be dropped (bw-vxgp).
+    const leftFootprint = reader?.lastSource !== 'snapshot';
+    this.confirmedNothing = confirming && nextHash === this.stateHash && leftFootprint;
     if (nextHash === this.stateHash) {
       // Same content, later read: a read that began after the write confirms what it holds, so the stamp moves up.
       this.stateReadStartedAt = startedAt;

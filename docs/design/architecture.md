@@ -348,7 +348,11 @@ answered from the snapshot, so the views still reach the bead store only through
   The store's own `bd comments`/`count`/`config` reads touch `.beads/embeddeddolt/**` too, outside any
   of the source's windows; those events are deferred the same way (never filtered by path: `bd comments
   add` and `bd label add` touch only Dolt's files, measured on bd 1.3.1), and their confirming read
-  finds nothing new, so the store starts no refresh (bw-nave).
+  finds nothing new, so the store starts no refresh (bw-nave). A read served from the export file
+  (`lastSource === 'snapshot'`) leaves no footprint, so it never counts as "confirmed nothing": an event
+  after it is another process's export and is read, not dropped (bw-vxgp). Each `SnapshotFileReader`
+  read logs `snapshot read: source=<kind> mtime=<iso> size=<n>` to the Beadweaver output, so a stale row
+  can be traced to the source that served it.
 - **The hash is over open and closed beads together, by id** (bw-nave): the file path splits them and
   the spawned `bd list --all` does not, so the same store read through either path is not a change.
   Hashing the two lists separately made every switch between paths (a stale export, the first read)

@@ -14,6 +14,14 @@ export interface SnapshotFileOptions {
    * write without touching the local file (a remote Dolt service): the snapshot cannot see those.
    */
   reconcileEveryMs?: number;
+  /** Called with one line per read: which source served it and the file's mtime, so a stale row can be traced (bw-vxgp). */
+  log?: (line: string) => void;
+}
+
+/** The log line for one read: `snapshot read: source=snapshot mtime=2026-11-28T20:37:51.000Z size=123` (mtime `none` when the file is missing). */
+export function snapshotReadLine(source: SnapshotSourceKind, mtimeMs: number | undefined, size: number | undefined): string {
+  const mtime = mtimeMs === undefined ? 'none' : new Date(mtimeMs).toISOString();
+  return `snapshot read: source=${source} mtime=${mtime} size=${size ?? 'none'}`;
 }
 
 interface ExportRow {
@@ -138,12 +146,22 @@ export class SnapshotFileReader implements ListReadyReader {
 
   /** The rows, or why the file cannot be used. */
   private load(): ExportRow[] | Exclude<SnapshotSourceKind, 'snapshot'> {
+    const result = this.loadRows();
+    this.options.log?.(snapshotReadLine(typeof result === 'string' ? result : 'snapshot', this.statted?.mtimeMs, this.statted?.size));
+    return result;
+  }
+
+  private statted: { mtimeMs: number; size: number } | undefined;
+
+  private loadRows(): ExportRow[] | Exclude<SnapshotSourceKind, 'snapshot'> {
     let mtimeMs: number;
     let size: number;
+    this.statted = undefined;
     try {
       const st = fs.statSync(this.file);
       mtimeMs = st.mtimeMs;
       size = st.size;
+      this.statted = { mtimeMs, size };
     } catch {
       return 'fallback:missing';
     }
