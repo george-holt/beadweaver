@@ -324,12 +324,14 @@ test('extest settings disable workspace trust: a fresh workspace and storage hav
   for (const [name, settings] of Object.entries(all)) assert.strictEqual(settings['security.workspace.trust.enabled'], false, name);
 });
 
-test('withExclusive runs critical sections one at a time and takes over a stale lock (concurrent first runs raced one VS Code download)', async () => {
+const lockName = () => `demo-workspace-test-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+
+test('withExclusive runs critical sections one at a time (concurrent first runs raced one VS Code download)', async () => {
   const { withExclusive } = require('./demo-workspace.js');
-  const lock = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-evtx-locktest-')), 'x.lock');
+  const name = lockName();
   let inside = 0;
   let overlap = false;
-  const job = () => withExclusive(lock, async () => {
+  const job = () => withExclusive(name, async () => {
     inside++;
     if (inside > 1) overlap = true;
     await new Promise((r) => setTimeout(r, 60));
@@ -337,11 +339,36 @@ test('withExclusive runs critical sections one at a time and takes over a stale 
   }, { pollMs: 10 });
   await Promise.all([job(), job(), job()]);
   assert.strictEqual(overlap, false);
-  assert.ok(!fs.existsSync(lock), 'released');
-  fs.writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345 })); // no such process
-  await withExclusive(lock, async () => {}, { pollMs: 10 });
-  assert.ok(!fs.existsSync(lock), 'a stale lock is taken over and released');
-  fs.rmSync(path.dirname(lock), { recursive: true, force: true });
+  assert.strictEqual(await require('./os-lock.js').holder(name), undefined, 'released');
+});
+
+test('withExclusive releases the lock when the work throws, and gives up with the holder named after waitMs', async () => {
+  const { withExclusive } = require('./demo-workspace.js');
+  const name = lockName();
+  await assert.rejects(withExclusive(name, async () => { throw new Error('boom'); }), /boom/);
+  await withExclusive(name, async () => {
+    await assert.rejects(withExclusive(name, async () => {}, { pollMs: 5, waitMs: 30 }), /held by \{"pid":\d+.*gave up waiting/);
+  });
+});
+
+test('killed holder: a run killed during the download frees the lock at once', async () => {
+  const { spawn, spawnSync } = require('node:child_process');
+  const readline = require('node:readline');
+  const { withExclusive } = require('./demo-workspace.js');
+  const name = lockName();
+  const code = `require(${JSON.stringify(path.join(__dirname, 'demo-workspace.js'))}).withExclusive(${JSON.stringify(name)}, () => { console.log('held'); return new Promise(() => setInterval(() => {}, 1000)); });`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  const [line] = await new Promise((resolve) => readline.createInterface({ input: child.stdout }).once('line', (l) => resolve([l])));
+  assert.strictEqual(line, 'held');
+  if (process.platform === 'win32') spawnSync('taskkill', ['/F', '/PID', String(child.pid)]);
+  else child.kill('SIGKILL');
+  await exited;
+  const started = Date.now();
+  let ran = false;
+  await withExclusive(name, async () => { ran = true; }, { pollMs: 1000, waitMs: 5000 });
+  assert.ok(ran);
+  assert.ok(Date.now() - started < 900, 'taken with no stale-lock wait');
 });
 
 test('a fresh workspace runs no git hooks, like the shared bw-demo (the store initialiser wires core.hooksPath, and every commit and merge of a demo paid for it)', () => {

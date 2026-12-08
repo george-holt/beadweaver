@@ -13,6 +13,7 @@ const { execFileSync, spawn } = require('node:child_process');
 
 const { seed, BD } = require('./seed-bw-demo.js');
 const { acquire } = require('./demo-lock.js');
+const { take } = require('./os-lock.js');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspace.js');
 
 // The seed-baseline tree of ~/source/bw-demo, minus its beads config directory (which the bd initialiser writes itself).
@@ -209,35 +210,22 @@ function parseRunArgs(argv) {
   return a;
 }
 
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return e.code === 'EPERM';
-  }
-};
-
-/** Runs `fn` while holding the exclusive lock file `file` (a live holder is waited for, a dead one's lock is taken over). */
-async function withExclusive(file, fn, { pollMs = 1000, waitMs = 20 * 60 * 1000 } = {}) {
+/**
+ * Runs `fn` while holding the OS lock `name` (scripts/os-lock.js, bw-dmcz): a live holder is waited for, and a holder
+ * that exits or is killed frees it at once, so there is no stale lock to take over.
+ */
+async function withExclusive(name, fn, { pollMs = 1000, waitMs = 20 * 60 * 1000 } = {}) {
   const deadline = Date.now() + waitMs;
-  for (;;) {
-    try {
-      fs.writeFileSync(file, JSON.stringify({ pid: process.pid }), { flag: 'wx' });
-      break;
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-    }
-    let holder;
-    try { holder = JSON.parse(fs.readFileSync(file, 'utf8')).pid; } catch { /* half-written: look again */ }
-    if (holder !== undefined && !alive(holder)) fs.rmSync(file, { force: true });
-    else if (Date.now() > deadline) throw new Error(`${file} is held by pid ${holder}; gave up waiting`);
-    else await new Promise((r) => setTimeout(r, pollMs));
+  let got = await take(name, { pid: process.pid, label: 'demo-workspace' });
+  while (!got.held) {
+    if (Date.now() > deadline) throw new Error(`${name} is held by ${JSON.stringify(got.holder)}; gave up waiting`);
+    await new Promise((r) => setTimeout(r, pollMs));
+    got = await take(name, { pid: process.pid, label: 'demo-workspace' });
   }
   try {
     return await fn();
   } finally {
-    fs.rmSync(file, { force: true });
+    await got.release();
   }
 }
 
@@ -253,7 +241,7 @@ function ensureVSCode({ download } = {}) {
   // starts. Pin it to the main checkout's copy, as npm test does (src/test/runTest.ts, bw-yjqx).
   const { resolveVscodeTestCache } = require('./vscode-test-cache.js');
   const cachePath = resolveVscodeTestCache({ repoRoot: path.resolve(__dirname, '..') });
-  return withExclusive(path.join(os.tmpdir(), 'bw-evtx-vscode-download.lock'), () => downloadAndUnzipVSCode({ cachePath }));
+  return withExclusive('vscode-download', () => downloadAndUnzipVSCode({ cachePath }));
 }
 
 module.exports = { createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };
