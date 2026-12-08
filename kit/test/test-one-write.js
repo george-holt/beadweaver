@@ -24,9 +24,14 @@ const PRELOAD = `
 const cp = require('child_process');
 const fs = require('fs');
 const READS = new Set(['show', 'list', 'where', 'count', 'ready', 'search', 'query', 'blocked', 'stats', 'memories', 'prime', 'config', 'version', 'help']);
+// On Linux, 'bd' is @beads/bd's node shim (bd.js), which re-spawns the native bd with the same args; this preload
+// reaches the shim through NODE_OPTIONS, so it would log the one write twice. The shim's own spawn is not a write.
+let inBdShim = false;
+try { inBdShim = /[\\\\/]bd\\.js$/.test(fs.realpathSync(process.argv[1] || '')); } catch { /* not a file */ }
 for (const fn of ['execFileSync', 'spawnSync', 'execFile', 'spawn']) {
   const orig = cp[fn];
   cp[fn] = function (file, args, ...rest) {
+    if (inBdShim) return orig.call(this, file, args, ...rest);
     const a = Array.isArray(args) ? args : [];
     const exe = String(file).replace(/\\\\/g, '/').split('/').pop().toLowerCase();
     if (/^bd(\\.exe)?$/.test(exe)) {

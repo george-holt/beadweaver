@@ -107,7 +107,9 @@ function waitForFinish(timeoutMs = 20000) {
  * run, and kept the run's output pipe open, so verify saw every `npm run test:kit` time out at 600 s and
  * finish 15 minutes after this file started (verify logs of bw-sreq and bw-qmry, 2026-11-30 and 2026-12-03).
  */
-const WINDOW_MS = 4000;
+// Each hook run makes several bd calls before it reads the state, and on a Linux CI runner those took longer than 4 s,
+// so the second Stop landed after the window ended and scheduled its own push. 20 s covers two such runs.
+const WINDOW_MS = process.platform === 'win32' ? 4000 : 20000;
 
 function setup() {
   sandbox = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-push-test-')).replace(/\\/g, '/');

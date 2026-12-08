@@ -46,18 +46,22 @@ jobs:
           git config --global init.defaultBranch main
       - run: bd version
       - run: npm run test:scripts
-      # test:kit and the latency bench do not pass on Linux yet (41 of 63 kit files in a Linux run; the rest fail or hit
-      # the per-file limit), so they report but do not fail the job until the follow-up bead fixes them (bw-ufnv).
-      # Remove continue-on-error from both steps when that bead lands.
-      - run: npm run test:kit
-        continue-on-error: true
+      # Every kit file builds throwaway embedded-Dolt bd stores and each bd call fsyncs. On the runner's disk a single
+      # bd call took seconds (a Linux container on a disk-backed /tmp: ~7 s per call, ~0 CPU; on tmpfs 0.3 s), which is
+      # what pushed nine files past the 1200 s per-file limit. run-all.js puts the files' sandboxes under TMPDIR, so
+      # point it at RAM (bw-syrv).
+      # Its own exec-enabled tmpfs: some kit tests write and run fake bd scripts, and /dev/shm may be noexec.
+      - name: Kit tests
+        run: |
+          sudo mkdir -p /mnt/ramtmp
+          sudo mount -t tmpfs -o exec,mode=1777,size=6g tmpfs /mnt/ramtmp
+          TMPDIR=/mnt/ramtmp npm run test:kit
       # Action latency bench (bw-pjwd.7). --report-only: CI NEVER fails on time. Hosted runners are noisy and share a
       # busy machine, so a median over a budget there says more about the runner than about the code; the budgets are
       # judged by `npm run bench:latency` on a developer machine. CI only records the numbers and uploads the JSON.
       # It still fails if the bench cannot run at all (the host does not start): that is a broken bench, not a slow one.
       - name: Latency bench (report only)
         run: xvfb-run -a npm run bench:latency -- --report-only
-        continue-on-error: true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
