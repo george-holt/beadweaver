@@ -36,6 +36,7 @@ import {
   neighborTile,
   onScreen,
   revealDue,
+  revealTargets,
   scrollContent,
   scrollTileIntoView,
   shortId,
@@ -423,6 +424,10 @@ function Canvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [routed],
   );
+  // Show Bead… scrolls to a card, or to an epic's lane when the id is an epic's (bw-spbf: an epic has no card).
+  const revealAt = revealTargets(layout.cards, (routed?.groups ?? []).map((g) => ({ id: g.id, epicId: lanes.lanes.find((l) => l.id === g.id)?.epicId, x: g.x, y: g.y })));
+  /** The epic whose lane the last Show Bead… landed on: its lane is outlined until the reader picks something else. */
+  const [markedEpic, setMarkedEpic] = useState<string | undefined>(undefined);
   const cards = new Map<string, LaneCard>();
   const targets = new Map<string, Target>();
   for (const l of lanes.lanes) {
@@ -558,7 +563,7 @@ function Canvas({
       const pr = p.getBoundingClientRect();
       const top = pr.top + (vp.closest('main.graph')?.querySelector<HTMLElement>('.graph-sticky')?.offsetHeight ?? 0);
       const onScreenNow = { scale: cam.scale, x: cam.x - vp.scrollLeft, y: vp.getBoundingClientRect().top - top + cam.y };
-      const moved = scrollTileIntoView(onScreenNow, layout.cards, todo.card, vp.clientWidth, pr.top + p.clientHeight - top);
+      const moved = scrollTileIntoView(onScreenNow, revealAt, todo.card, vp.clientWidth, pr.top + p.clientHeight - top);
       vp.scrollLeft -= moved.x - onScreenNow.x;
       p.scrollTop -= moved.y - onScreenNow.y;
     }
@@ -681,12 +686,17 @@ function Canvas({
 
   // Show Bead… (bw-twjg): scroll to and focus the requested card once per request, as soon as it is laid out.
   useEffect(() => {
-    const id = revealDue(reveal.request, reveal.handled, layout.cards);
+    const id = revealDue(reveal.request, reveal.handled, revealAt);
     if (id !== undefined && size.w > 0) {
       reveal.done(reveal.request!.n);
       scrollToCard(id);
-      setFocusedId(id);
-      cardRefs.current.get(id)?.focus();
+      if (layout.cards.has(id)) {
+        setMarkedEpic(undefined);
+        setFocusedId(id);
+        cardRefs.current.get(id)?.focus();
+      } else {
+        setMarkedEpic(id);
+      }
     }
   });
 
@@ -860,7 +870,7 @@ function Canvas({
                   const fold: Fold = { collapsed: isShut, onToggle: () => onToggleCollapse(box.id) };
                   return (
                     lane && (
-                      <section key={box.id} class={`lane${isShut ? ' collapsed' : ''}${laneLit(spotlight, box.id) ? '' : ' dim'}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
+                      <section key={box.id} class={`lane${isShut ? ' collapsed' : ''}${laneLit(spotlight, box.id) ? '' : ' dim'}${lane.epicId !== undefined && lane.epicId === markedEpic ? ' marked' : ''}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
                         {!isShut && <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} fold={fold} w={box.w} move={moveOf(lane.epicId)} />}
                       </section>
                     )

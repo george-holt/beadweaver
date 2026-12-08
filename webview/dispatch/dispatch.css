@@ -1364,6 +1364,12 @@ main.graph {
   opacity: 0.25;
 }
 
+/* The epic Show Bead… landed on (bw-spbf): an epic has no card to focus, so its lane is outlined. */
+.lane.marked {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .card,
   .lane,

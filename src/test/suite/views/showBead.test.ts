@@ -93,15 +93,15 @@ suite('showBead offers open epics, marked as epics, and picking one reveals it (
     assert.ok(text.includes('Beta'));
   });
 
-  test('choosing an epic reveals it in the Epics tree and leaves the graph showing every epic (bw-dmsk)', async () => {
+  test('search seeks to an epic: choosing one reveals it in the Epics tree and asks the graph to scroll to its lane (bw-spbf)', async () => {
     const { store, calls, deps } = await epicSetup();
     await showBeadOrEpic(deps, 'bw-e2');
-    assert.deepStrictEqual(calls, ['epicTree:bw-e2']);
+    assert.deepStrictEqual(calls, ['epicTree:bw-e2', 'graph:bw-e2']);
     assert.strictEqual(store.selectedBeadId, undefined, 'no card is selected for an epic, which has none');
     assert.ok(buildDispatchView(store.model!, store.selectedBeadId).lanes.lanes.length > 2, 'every epic lane is drawn');
   });
 
-  test('choosing a work bead behaves exactly as before', async () => {
+  test('search seeks to a bead: choosing a work bead behaves exactly as before', async () => {
     const { store, calls, deps } = await epicSetup();
     await showBeadOrEpic(deps, 'bw-r1');
     assert.strictEqual(store.selectedBeadId, 'bw-r1');

@@ -29,6 +29,7 @@ import {
   zoomAt,
   neighborTile,
   revealDue,
+  revealTargets,
   scrollTileIntoView,
   anchorScroll,
   tickerAdvance,
@@ -935,6 +936,25 @@ suite('the card\'s description excerpt (bw-hgdz)', () => {
     const cards = cardsOf(v);
     assert.strictEqual(cards.find((c) => c.id === 'bw-d')!.excerpt, 'Make the cards bigger.');
     assert.ok(!('excerpt' in cards.find((c) => c.id === 'bw-n')!));
+  });
+});
+
+suite('revealTargets: an epic id is a place the graph can scroll to (bw-spbf)', () => {
+  const cards = new Map([['bw-a', { x: 10, y: 20 }]]);
+  const lanes = [
+    { id: 'bw-e1', epicId: 'bw-e1', x: 0, y: 300 },
+    { id: 'no-epic', x: 0, y: 900 },
+  ];
+
+  test('search seeks to an epic: its lane box is a target at the box top-left', () => {
+    assert.deepStrictEqual(revealTargets(cards, lanes).get('bw-e1'), { x: 0, y: 300 });
+    assert.strictEqual(revealDue({ id: 'bw-e1', n: 1 }, 0, revealTargets(cards, lanes)), 'bw-e1');
+  });
+
+  test('search seeks to a bead: a card is still a target at its own place, and No epic is not one', () => {
+    const t = revealTargets(cards, lanes);
+    assert.deepStrictEqual(t.get('bw-a'), { x: 10, y: 20 });
+    assert.strictEqual(t.has('no-epic'), false);
   });
 });
 

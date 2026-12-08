@@ -262,6 +262,26 @@ export function anchorScroll(scale: number, scroll: Scroll, from: PlacedTile | u
  * counts them; `handled` is the last one acted on), and only once it is laid out, which after an epic switch is a
  * render later. Selection alone cannot do this: re-showing the bead already selected changes no selection.
  */
+/**
+ * What a Show Bead… request can scroll to (bw-spbf): every laid-out card, and each epic's lane box (an epic has no card,
+ * so its box's top-left is the place; a lane that is not an epic's, No epic, is not one). A card wins an id clash.
+ */
+export function revealTargets(
+  cards: ReadonlyMap<string, PlacedTile>,
+  lanes: readonly { id: string; epicId?: string; x: number; y: number }[],
+): Map<string, PlacedTile> {
+  const out = new Map<string, PlacedTile>();
+  for (const l of lanes) {
+    if (l.epicId !== undefined) {
+      out.set(l.epicId, { x: l.x, y: l.y });
+    }
+  }
+  for (const [id, at] of cards) {
+    out.set(id, at);
+  }
+  return out;
+}
+
 export function revealDue(request: { id: string; n: number } | undefined, handled: number, cards: ReadonlyMap<string, unknown>): string | undefined {
   return request && request.n !== handled && cards.has(request.id) ? request.id : undefined;
 }

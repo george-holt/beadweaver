@@ -152,13 +152,14 @@ export async function showBeadOnGraph(
   deps.showOnGraph(id);
 }
 
-/** Show Bead…'s choice (bw-etzv): an open epic has no card, so it is revealed in the Epics tree; anything else is shown on the graph. */
+/** Show Bead…'s choice (bw-etzv): an open epic has no card, so it is revealed in the Epics tree and the graph scrolls to its lane (bw-spbf); anything else is shown on the graph. */
 export async function showBeadOrEpic(
   deps: { store: Pick<DispatchStore, 'model' | 'select'> } & Pick<CommandDeps, 'reveal' | 'revealEpic' | 'showOnGraph'>,
   id: string,
 ): Promise<void> {
   if (deps.store.model?.epics.some((e) => e.id === id)) {
     await deps.revealEpic(id);
+    deps.showOnGraph(id);
   } else {
     await showBeadOnGraph(deps, id);
   }
