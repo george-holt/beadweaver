@@ -12,8 +12,8 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const bwDemoPath = process.argv[2] ?? path.join(os.homedir(), 'source', 'bw-demo');
-// Held while this script seeds and stages, released on exit: no other session reseeds bw-demo meanwhile (bw-vhyy).
-require('../demo-lock.js').acquire(bwDemoPath, 'setup-demo-state');
+// Held while this script seeds and stages: no other session reseeds bw-demo meanwhile (bw-vhyy).
+const { acquire } = require('../demo-lock.js');
 
 // Reuse the bd binary resolution from the seed script.
 function bdBinary() {
@@ -33,40 +33,54 @@ function bd(cwd, ...args) {
   return result.stdout.trim();
 }
 
-// 1. Seed with complex scenario.
-console.log(`Seeding ${bwDemoPath} with complex scenario…`);
-execFileSync(process.execPath, [
-  path.resolve(__dirname, '../seed-bw-demo.js'),
-  '--scenario', 'complex',
-  bwDemoPath,
-], { stdio: 'inherit' });
+function stage() {
+  // 1. Seed with complex scenario.
+  console.log(`Seeding ${bwDemoPath} with complex scenario…`);
+  execFileSync(process.execPath, [
+    path.resolve(__dirname, '../seed-bw-demo.js'),
+    '--scenario', 'complex',
+    bwDemoPath,
+  ], { stdio: 'inherit' });
 
-// 2. Stage dispatch labels on specific demo-play beads so all states are visible.
-//    demo-play1 → dispatch-running   (in-session: a Claude session is running)
-//    demo-play2 → dispatch-needs-merge (awaiting-merge: session filed done handoff, branch ready)
-//    eng4 already waits on you (dispatch-waiting, waiting_reason question) from the complex seed.
-//    cli4 already has draft from the complex seed.
-//    cli6/doc5 already have no acceptance criteria from the complex seed.
-const labels = [
-  { id: 'demo-play2', label: 'dispatch-needs-merge' },
-];
+  // 2. Stage dispatch labels on specific demo-play beads so all states are visible.
+  //    demo-play1 → dispatch-running   (in-session: a Claude session is running)
+  //    demo-play2 → dispatch-needs-merge (awaiting-merge: session filed done handoff, branch ready)
+  //    eng4 already waits on you (dispatch-waiting, waiting_reason question) from the complex seed.
+  //    cli4 already has draft from the complex seed.
+  //    cli6/doc5 already have no acceptance criteria from the complex seed.
+  const labels = [
+    { id: 'demo-play2', label: 'dispatch-needs-merge' },
+  ];
 
-for (const { id, label } of labels) {
-  console.log(`  ${id} → ${label}`);
-  bd(bwDemoPath, 'update', id, '--add-label', label);
-}
-
-// 3. Print summary so the caller can confirm state.
-console.log('\nDispatch state summary:');
-const running = bd(bwDemoPath, 'list', '--label=dispatch-running', '--format=json');
-const waiting = bd(bwDemoPath, 'list', '--label=dispatch-waiting', '--format=json');
-const needsMerge = bd(bwDemoPath, 'list', '--label=dispatch-needs-merge', '--format=json');
-for (const [state, json] of [['running', running], ['waiting', waiting], ['needs-merge', needsMerge]]) {
-  try {
-    const ids = JSON.parse(json).map((b) => b.id).join(', ');
-    console.log(`  ${state}: ${ids || '(none)'}`);
-  } catch {
-    console.log(`  ${state}: (parse error)`);
+  for (const { id, label } of labels) {
+    console.log(`  ${id} → ${label}`);
+    bd(bwDemoPath, 'update', id, '--add-label', label);
   }
+
+  // 3. Print summary so the caller can confirm state.
+  console.log('\nDispatch state summary:');
+  const running = bd(bwDemoPath, 'list', '--label=dispatch-running', '--format=json');
+  const waiting = bd(bwDemoPath, 'list', '--label=dispatch-waiting', '--format=json');
+  const needsMerge = bd(bwDemoPath, 'list', '--label=dispatch-needs-merge', '--format=json');
+  for (const [state, json] of [['running', running], ['waiting', waiting], ['needs-merge', needsMerge]]) {
+    try {
+      const ids = JSON.parse(json).map((b) => b.id).join(', ');
+      console.log(`  ${state}: ${ids || '(none)'}`);
+    } catch {
+      console.log(`  ${state}: (parse error)`);
+    }
+  }
+  console.log('\nReady. Launch VS Code with bw-demo, then run: npm run demo:capture\n');
 }
-console.log('\nReady. Launch VS Code with bw-demo, then run: npm run demo:capture\n');
+
+(async () => {
+  const release = await acquire(bwDemoPath, 'setup-demo-state');
+  try {
+    stage();
+  } finally {
+    await release();
+  }
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

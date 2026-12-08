@@ -1722,14 +1722,16 @@ Test: `node --test scripts/demo/screen-helper.test.js`.
 ### The shared workspace: the bw-demo lock
 
 `~/source/bw-demo` is for manual use. Concurrent sessions that do share it can reseed it under each other (bw-vhyy),
-so `scripts/demo-lock.js` serialises them: a lock file at `bw-demo/.git/bw-demo.lock` names its holder (pid, label,
-start time).
+so `scripts/demo-lock.js` serialises them with an OS lock (`scripts/os-lock.js`, bw-wntg): a listening socket named
+after the resolved demo path, which names its holder (pid, label, start time). There is no lock file; the OS frees the
+lock the moment its holder exits or is killed, so a waiter starts at once, never on a permission error (bw-ecca).
+`acquire` is asynchronous: callers `await` it and `await` its release.
 
 - **Who takes it.** `seed-bw-demo.js` (for the reseed), and any runner given an explicit path
   (`createDemoRun({ demo })`). `setup-demo-state.js` always; `clean-install/run.js` with `--demo`, while it copies.
 - **When it is taken.** A second run waits, printing `... is in use by <label> (pid N, since T); waiting...`, for up
-  to `BW_DEMO_LOCK_WAIT_MS` (default 20 minutes), then fails naming the holder. A lock whose process has exited
-  is stale and is taken over. A runner's own children (its `seed-bw-demo.js` call, the VS Code it drives) inherit
+  to `BW_DEMO_LOCK_WAIT_MS` (default 20 minutes), then fails naming the holder. A holder that has exited
+  or been killed frees the lock at once. A runner's own children (its `seed-bw-demo.js` call, the VS Code it drives) inherit
   `BW_DEMO_LOCK` and pass straight through.
 - **Not covered.** Running `extest` directly, `scripts/dev-host.js`, and a user using `bw-demo` by hand. To hold
   the workspace for ad-hoc work, wrap the command: `node scripts/demo-lock.js run --label "<what>" -- <command>`.

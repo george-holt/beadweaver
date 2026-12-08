@@ -1,13 +1,13 @@
 'use strict';
 // Run: node --test scripts/demo-lock.test.js
-// The bw-demo lock (bw-vhyy): one process at a time may reseed or drive bw-demo.
+// The bw-demo lock (bw-vhyy), now an OS lock (bw-wntg, scripts/os-lock.js): one process at a time may reseed or drive bw-demo.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { acquire, lockPath, ENV } = require('./demo-lock.js');
+const { acquire, lockName, ENV } = require('./demo-lock.js');
 
 const SCRIPT = path.join(__dirname, 'demo-lock.js');
 
@@ -17,113 +17,131 @@ function makeDemo() {
   return dir;
 }
 
-/** A process that stays alive until killed: a live holder that is not this test. */
-function liveProcess() {
-  return spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+/** A child that takes the lock through the module and says "held"; it then stays alive for `ms` (or until killed). */
+function holderProcess(dir, label, ms = 60000) {
+  const code = `require(${JSON.stringify(SCRIPT)}).acquire(${JSON.stringify(dir)}, ${JSON.stringify(label)}, { waitMs: 0 }).then(() => { process.stdout.write('held'); setTimeout(() => {}, ${ms}); })`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, [ENV]: '' } });
+  const held = new Promise((resolve, reject) => {
+    child.stdout.once('data', () => resolve());
+    child.once('exit', () => reject(new Error('the holder exited before it held the lock')));
+  });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  return { child, held, exited };
 }
 
-/** The pid of a process that has already exited. */
-function deadPid() {
-  return spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }).stdout.trim() * 1;
-}
-
-const writeLock = (dir, pid, label) => fs.writeFileSync(lockPath(dir), JSON.stringify({ pid, label, startedAt: new Date().toISOString() }));
 const withoutEnv = () => {
   const saved = process.env[ENV];
   delete process.env[ENV];
   return () => (saved === undefined ? delete process.env[ENV] : (process.env[ENV] = saved));
 };
 
-test('acquire writes a lock naming this process and its label; release removes it', () => {
+const rm = (dir) => fs.rmSync(dir, { recursive: true, force: true });
+
+test('acquire holds the lock for this process, writes no file in .git, and release frees it', async () => {
   const restore = withoutEnv();
   const dir = makeDemo();
   try {
-    const release = acquire(dir, 'unit test', { waitMs: 0 });
-    const held = JSON.parse(fs.readFileSync(lockPath(dir), 'utf8'));
-    assert.strictEqual(held.pid, process.pid);
-    assert.strictEqual(held.label, 'unit test');
-    assert.strictEqual(lockPath(dir), path.join(dir, '.git', 'bw-demo.lock'));
-    release();
-    assert.ok(!fs.existsSync(lockPath(dir)));
-  } finally {
-    restore();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a lock held by another live process is not taken: acquire gives up after waitMs, naming the holder', () => {
-  const restore = withoutEnv();
-  const dir = makeDemo();
-  const holder = liveProcess();
-  try {
-    writeLock(dir, holder.pid, 'demo:beads-ui');
-    assert.throws(() => acquire(dir, 'mine', { waitMs: 300, pollMs: 50, log: () => {} }), (e) => /demo:beads-ui/.test(e.message) && e.message.includes(String(holder.pid)));
-    assert.strictEqual(JSON.parse(fs.readFileSync(lockPath(dir), 'utf8')).pid, holder.pid, 'the holder keeps its lock');
-  } finally {
-    holder.kill();
-    restore();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a lock whose process is gone is stale: acquire takes it over', () => {
-  const restore = withoutEnv();
-  const dir = makeDemo();
-  try {
-    writeLock(dir, deadPid(), 'crashed run');
-    const release = acquire(dir, 'mine', { waitMs: 0, log: () => {} });
-    assert.strictEqual(JSON.parse(fs.readFileSync(lockPath(dir), 'utf8')).label, 'mine');
-    release();
-  } finally {
-    restore();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('acquire waits for a live holder that finishes, and a holder that exits releases its lock', () => {
-  const restore = withoutEnv();
-  const dir = makeDemo();
-  try {
-    // The holder takes the lock through the module and exits 600 ms later without calling release.
-    const holder = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(SCRIPT)}).acquire(${JSON.stringify(dir)}, 'holder', { waitMs: 0 }); process.stdout.write('held')`], {
-      encoding: 'utf8',
-      env: { ...process.env, [ENV]: '' },
-    });
-    assert.strictEqual(holder.stdout, 'held');
-    assert.ok(!fs.existsSync(lockPath(dir)), 'a holder that exits leaves no lock behind');
-
-    const waiter = spawn(process.execPath, ['-e', `const { acquire } = require(${JSON.stringify(SCRIPT)}); acquire(${JSON.stringify(dir)}, 'slow holder', { waitMs: 0 }); setTimeout(() => {}, 600)`], {
-      stdio: 'ignore',
-      env: { ...process.env, [ENV]: '' },
-    });
-    const start = Date.now();
-    while (!fs.existsSync(lockPath(dir)) && Date.now() - start < 5000);
-    assert.ok(fs.existsSync(lockPath(dir)), 'the slow holder took the lock');
-    const release = acquire(dir, 'mine', { waitMs: 10000, pollMs: 50, log: () => {} });
-    assert.ok(Date.now() - start >= 300, 'it waited for the holder');
-    assert.strictEqual(JSON.parse(fs.readFileSync(lockPath(dir), 'utf8')).label, 'mine');
-    release();
-    waiter.kill();
-  } finally {
-    restore();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a child of the holder (the env names this demo) passes straight through without touching the lock', () => {
-  const restore = withoutEnv();
-  const dir = makeDemo();
-  const holder = liveProcess();
-  try {
-    writeLock(dir, holder.pid, 'parent runner');
+    const release = await acquire(dir, 'unit test', { waitMs: 0 });
+    assert.strictEqual(process.env[ENV], path.resolve(dir));
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, '.git')), [], 'the old .git/bw-demo.lock file is no longer written');
+    delete process.env[ENV]; // a process that is not a child of the holder
+    await assert.rejects(() => acquire(dir, 'second', { waitMs: 0, log: () => {} }), /in use by unit test/);
     process.env[ENV] = path.resolve(dir);
-    const release = acquire(dir, 'child seed', { waitMs: 0 });
-    release();
-    assert.strictEqual(JSON.parse(fs.readFileSync(lockPath(dir), 'utf8')).label, 'parent runner');
+    await release();
+    assert.strictEqual(process.env[ENV], undefined);
+    const again = await acquire(dir, 'after release', { waitMs: 0 });
+    await again();
   } finally {
-    holder.kill();
     restore();
-    fs.rmSync(dir, { recursive: true, force: true });
+    rm(dir);
+  }
+});
+
+test('the lock name comes from the resolved demo path, so two workspaces never share one', () => {
+  const a = makeDemo();
+  const b = makeDemo();
+  try {
+    assert.strictEqual(lockName(a), lockName(path.join(a, '..', path.basename(a))));
+    assert.notStrictEqual(lockName(a), lockName(b));
+    assert.match(lockName(a), /^[A-Za-z0-9._-]+$/);
+  } finally {
+    rm(a);
+    rm(b);
+  }
+});
+
+test('a lock held by another live process is not taken: acquire gives up after waitMs, naming the holder', async () => {
+  const restore = withoutEnv();
+  const dir = makeDemo();
+  const holder = holderProcess(dir, 'demo:beads-ui');
+  try {
+    await holder.held;
+    await assert.rejects(
+      () => acquire(dir, 'mine', { waitMs: 300, pollMs: 50, log: () => {} }),
+      (e) => /demo:beads-ui/.test(e.message) && e.message.includes(String(holder.child.pid)),
+    );
+  } finally {
+    holder.child.kill();
+    await holder.exited;
+    restore();
+    rm(dir);
+  }
+});
+
+test('a second run waits while the first holds bw-demo, names it, and starts the moment it exits', async () => {
+  const restore = withoutEnv();
+  const dir = makeDemo();
+  const holder = holderProcess(dir, 'slow holder', 700);
+  try {
+    await holder.held;
+    const lines = [];
+    const start = Date.now();
+    const release = await acquire(dir, 'mine', { waitMs: 10000, pollMs: 25, log: (m) => lines.push(m) });
+    const waited = Date.now() - start;
+    assert.ok(waited >= 300, `it waited for the holder (${waited} ms)`);
+    assert.ok(waited < 3000, `and started soon after the holder exited (${waited} ms)`);
+    assert.ok(lines.some((l) => /slow holder/.test(l) && /waiting/.test(l)), `it named the holder: ${JSON.stringify(lines)}`);
+    await release();
+  } finally {
+    holder.child.kill();
+    restore();
+    rm(dir);
+  }
+});
+
+test('killed holder: a run killed partway through leaves bw-demo free for the next run', async () => {
+  const restore = withoutEnv();
+  const dir = makeDemo();
+  const holder = holderProcess(dir, 'doomed run');
+  try {
+    await holder.held;
+    holder.child.kill('SIGKILL');
+    await holder.exited;
+    const release = await acquire(dir, 'next run', { waitMs: 0, log: () => {} });
+    await release();
+  } finally {
+    holder.child.kill();
+    restore();
+    rm(dir);
+  }
+});
+
+test('a child of the holder (the env names this demo) passes straight through without touching the lock', async () => {
+  const restore = withoutEnv();
+  const dir = makeDemo();
+  const holder = holderProcess(dir, 'parent runner');
+  try {
+    await holder.held;
+    process.env[ENV] = path.resolve(dir);
+    const release = await acquire(dir, 'child seed', { waitMs: 0 });
+    await release();
+    delete process.env[ENV];
+    await assert.rejects(() => acquire(dir, 'someone else', { waitMs: 0, log: () => {} }), /in use by parent runner/);
+  } finally {
+    holder.child.kill();
+    await holder.exited;
+    restore();
+    rm(dir);
   }
 });
 
@@ -134,21 +152,22 @@ test('every runner that reseeds or drives a workspace takes the lock when given 
     assert.match(read(rel), /require\(['"]\.\.\/demo-workspace(\.js)?['"]\)/, `${rel} uses demo-workspace`);
     assert.match(read(rel), /\bcreateDemoRun\(/, `${rel} builds its run with createDemoRun`);
   }
-  assert.match(read('demo-workspace.js'), /\bacquire\(workspace,/, 'createDemoRun locks an explicit workspace');
+  assert.match(read('demo-workspace.js'), /\bawait acquire\(workspace,/, 'createDemoRun locks an explicit workspace');
+  assert.match(read('seed-bw-demo.js'), /\bawait acquire\(/, 'seed() takes it');
   // Scripts that reseed a named path directly still take the lock themselves.
   for (const rel of ['demo/setup-demo-state.js', 'clean-install/run.js']) {
     const src = read(rel);
     assert.match(src, /require\(['"]\.\.\/demo-lock(\.js)?['"]\)/, `${rel} loads the lock`);
-    assert.match(src, /\bacquire\(/, `${rel} takes it`);
+    assert.match(src, /\bawait acquire\(/, `${rel} takes it`);
   }
 });
 
-test('the run command, refused by a live holder, exits 1 naming the holder without a stack trace and never runs the command', () => {
+test('the run command, refused by a live holder, exits 1 naming the holder without a stack trace and never runs the command', async () => {
   const restore = withoutEnv();
   const dir = makeDemo();
-  const holder = liveProcess();
+  const holder = holderProcess(dir, 'session A');
   try {
-    writeLock(dir, holder.pid, 'session A');
+    await holder.held;
     const r = spawnSync(process.execPath, [SCRIPT, 'run', '--demo', dir, '--', 'node', '-e', 'process.exit(9)'], {
       encoding: 'utf8',
       env: { ...process.env, [ENV]: '', BW_DEMO_LOCK_WAIT_MS: '200' },
@@ -157,9 +176,10 @@ test('the run command, refused by a live holder, exits 1 naming the holder witho
     assert.match(r.stderr, /in use by session A/);
     assert.doesNotMatch(r.stderr, /at acquire|node:internal/);
   } finally {
-    holder.kill();
+    holder.child.kill();
+    await holder.exited;
     restore();
-    fs.rmSync(dir, { recursive: true, force: true });
+    rm(dir);
   }
 });
 
@@ -175,22 +195,24 @@ test('the run command passes each argument through intact, spaces and quotes inc
     assert.strictEqual(r.status, 5, r.stderr);
   } finally {
     restore();
-    fs.rmSync(dir, { recursive: true, force: true });
+    rm(dir);
   }
 });
 
-test('the run command holds the lock around a command, passes the env to it, and returns its exit code', () => {
+test('the run command holds the lock around a command, passes the env to it, answers who holds it, and returns its exit code', async () => {
   const restore = withoutEnv();
   const dir = makeDemo();
   try {
-    const r = spawnSync(process.execPath, [SCRIPT, 'run', '--demo', dir, '--', 'node', '-e', `process.exit(process.env.${ENV} ? 3 : 4)`], {
+    const probe = `const { acquire } = require(${JSON.stringify(SCRIPT)}); const e = process.env.${ENV}; delete process.env.${ENV}; acquire(process.env.BW_PROBE_DIR, 'probe', { waitMs: 100, pollMs: 20, log() {} }).then(() => process.exit(7), (err) => process.exit(/in use by held run/.test(err.message) && e ? 3 : 4))`;
+    const r = spawnSync(process.execPath, [SCRIPT, 'run', '--demo', dir, '--label', 'held run', '--', 'node', '-e', probe], {
       encoding: 'utf8',
-      env: { ...process.env, [ENV]: '' },
+      env: { ...process.env, [ENV]: '', BW_PROBE_DIR: dir },
     });
     assert.strictEqual(r.status, 3, r.stderr);
-    assert.ok(!fs.existsSync(lockPath(dir)), 'released afterwards');
+    const after = await acquire(dir, 'afterwards', { waitMs: 0, log: () => {} });
+    await after();
   } finally {
     restore();
-    fs.rmSync(dir, { recursive: true, force: true });
+    rm(dir);
   }
 });

@@ -104,7 +104,7 @@ module.exports = {
   BILLING_MODE,
 };
 
-if (require.main === module) {
+if (require.main === module) (async () => {
   const args = process.argv.slice(2);
   const take = (name) => {
     const i = args.indexOf(name);
@@ -115,7 +115,7 @@ if (require.main === module) {
   let workspace;
   if (args[0]) {
     workspace = path.resolve(args[0]);
-    seed(workspace, 'basic');
+    await seed(workspace, 'basic');
     seedExplainer(workspace);
   } else {
     workspace = createExplainerWorkspace().path; // kept: the caller records in it
@@ -127,4 +127,7 @@ if (require.main === module) {
     dale.writeDaleProfile(profile, { home, workspace, sessionCap: SESSION_CAP });
     console.log(`Profile: ${profile} (maxSessions ${SESSION_CAP}, dispatch policy acknowledged); BEADWEAVER_HOME: ${home}`);
   }
-}
+})().catch((e) => {
+  console.error(e.stack ?? e.message);
+  process.exit(1);
+});

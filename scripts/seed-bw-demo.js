@@ -193,31 +193,48 @@ const SCENARIOS = { basic: seedBasic, complex: seedComplex };
 
 // Waits for, or refuses, a workspace another process holds the bw-demo lock on (bw-vhyy); a runner that already
 // holds it (and so exported BW_DEMO_LOCK) passes straight through.
-function seed(target, scenario = 'basic') {
-  if (!SCENARIOS[scenario]) throw new Error(`unknown scenario ${scenario}; expected one of ${Object.keys(SCENARIOS).join(', ')}`);
-  assertDemoWorkspace(target);
-  const release = acquire(target, `seed-bw-demo --scenario ${scenario}`);
+async function seed(target, scenario = 'basic') {
+  checkSeedTarget(target, scenario);
+  const release = await acquire(target, `seed-bw-demo --scenario ${scenario}`);
   try {
-    const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
-    if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
-    resetCode(target);
-    const removed = removeUntrackedSettings(target);
-    SCENARIOS[scenario](target);
-    return { removed };
+    return seedUnlocked(target, scenario);
   } finally {
-    release();
+    await release();
   }
 }
 
-module.exports = { seed, SEEDS, BD };
+function checkSeedTarget(target, scenario) {
+  if (!SCENARIOS[scenario]) throw new Error(`unknown scenario ${scenario}; expected one of ${Object.keys(SCENARIOS).join(', ')}`);
+  assertDemoWorkspace(target);
+}
+
+/** The reset itself, without the lock: for a workspace the caller has just built in its own temp directory. */
+function seedUnlocked(target, scenario = 'basic') {
+  checkSeedTarget(target, scenario);
+  const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
+  if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
+  resetCode(target);
+  const removed = removeUntrackedSettings(target);
+  SCENARIOS[scenario](target);
+  return { removed };
+}
+
+module.exports = { seed, seedUnlocked, SEEDS, BD };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const i = args.indexOf('--scenario');
   const scenario = i >= 0 ? args.splice(i, 2)[1] : 'basic';
   const target = path.resolve(args[0] || path.join(os.homedir(), 'source', 'bw-demo'));
-  const { removed } = seed(target, scenario);
-  console.log(`Reset ${target} to the "${scenario}" seed`);
-  for (const f of removed) console.log(`  removed untracked ${f}`);
-  if (scenario === 'basic') for (const s of SEEDS) console.log(`  ${s.id}  ${s.title}`);
+  seed(target, scenario).then(
+    ({ removed }) => {
+      console.log(`Reset ${target} to the "${scenario}" seed`);
+      for (const f of removed) console.log(`  removed untracked ${f}`);
+      if (scenario === 'basic') for (const s of SEEDS) console.log(`  ${s.id}  ${s.title}`);
+    },
+    (e) => {
+      console.error(e.message);
+      process.exit(1);
+    },
+  );
 }

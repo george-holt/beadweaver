@@ -132,7 +132,7 @@ test('an epic of beads with no acceptance criteria sits beside the executable on
   assert.ok(!blocks.some((d) => d.id === 'demo-nac'), 'the epic itself is unblocked');
 });
 
-test('seed(dir, "complex") builds exactly that graph in a real bd workspace', () => {
+test('seed(dir, "complex") builds exactly that graph in a real bd workspace', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-complextest-'));
   const sh = (cmd, args) => execFileSync(cmd, args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   try {
@@ -141,7 +141,7 @@ test('seed(dir, "complex") builds exactly that graph in a real bd workspace', ()
     sh(BD, ['init', '--prefix', 'demo', '--quiet']);
     sh('git', ['tag', 'seed-baseline']);
 
-    seed(dir, 'complex');
+    await seed(dir, 'complex');
 
     const all = JSON.parse(sh(BD, ['list', '--all', '--json', '--limit', '0']));
     assert.strictEqual(all.length, sc.beads.length);

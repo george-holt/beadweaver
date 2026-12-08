@@ -10,7 +10,11 @@ const { discoverFiles, jobsFor } = require('./run-integration.js');
 
 const SCRIPT = path.resolve(__dirname, 'run-integration.js');
 const SLOT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-integration-slots-'));
-test.after(() => fs.rmSync(SLOT_DIR, { recursive: true, force: true }));
+const HOME_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-integration-home-'));
+test.after(() => {
+  fs.rmSync(SLOT_DIR, { recursive: true, force: true });
+  fs.rmSync(HOME_DIR, { recursive: true, force: true });
+});
 
 function fixture(name, contents) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-integration-'));
@@ -32,6 +36,10 @@ function runWith(files, jobs, extraEnv = {}) {
     BW_QUARANTINE_BEAD_STATUS: '{}',
     // bw-jbnb.7: a private slot directory, so these fixture runs never queue behind real test runs on the machine.
     BW_TEST_SLOT_DIR: SLOT_DIR,
+    // A home of its own: the run checks the home for files it did not create, so sharing the outer sealed home let a
+    // bd another test file ran at the same time (writing ~/.beads/machine-id) fail the run (bw-wntg).
+    HOME: HOME_DIR,
+    USERPROFILE: HOME_DIR,
     ...extraEnv,
   };
   return spawnSync(process.execPath, [SCRIPT], { env, encoding: 'utf8' });

@@ -31,7 +31,7 @@ function makeRepo() {
 const listAll = (dir) => JSON.parse(sh(dir, BD, ['list', '--all', '--json', '--limit', '0']));
 const ready = (dir) => JSON.parse(sh(dir, BD, ['ready', '--json']));
 
-test('seed() leaves exactly the documented beads, and the code at baseline', () => {
+test('seed() leaves exactly the documented beads, and the code at baseline', async () => {
   const dir = makeRepo();
   try {
     // Dirty it: a stray bead, a commit on main, a leftover bead branch.
@@ -40,7 +40,7 @@ test('seed() leaves exactly the documented beads, and the code at baseline', () 
     sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'drift']);
     sh(dir, 'git', ['branch', 'bead/demo-xxxx']);
 
-    seed(dir);
+    await seed(dir);
 
     const beads = listAll(dir);
     assert.deepStrictEqual(beads.map((b) => b.title).sort(), SEEDS.map((s) => s.title).sort());
@@ -55,17 +55,17 @@ test('seed() leaves exactly the documented beads, and the code at baseline', () 
     assert.strictEqual(ready(dir).length, 4);
 
     // Idempotent: a second run gives the same set, not eight beads.
-    seed(dir);
+    await seed(dir);
     assert.strictEqual(listAll(dir).length, 4);
   } finally {
     cleanup(dir);
   }
 });
 
-test('seed() refuses a directory that is not a demo-prefixed beads workspace', () => {
+test('seed() refuses a directory that is not a demo-prefixed beads workspace', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-seedtest-'));
   try {
-    assert.throws(() => seed(dir), /not a bw-demo/i);
+    await assert.rejects(() => seed(dir), /not a bw-demo/i);
   } finally {
     cleanup(dir);
   }
@@ -76,22 +76,25 @@ function cleanup(dir) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* ignore */ }
 }
 
-test('seed() will not reseed a workspace another live process holds the bw-demo lock on (bw-vhyy)', () => {
-  const { lockPath, ENV } = require('./demo-lock.js');
+test('seed() will not reseed a workspace another live process holds the bw-demo lock on (bw-vhyy)', async () => {
+  const { acquire, ENV } = require('./demo-lock.js');
   const dir = makeRepo();
-  const holder = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const code = `require(${JSON.stringify(path.join(__dirname, 'demo-lock.js'))}).acquire(${JSON.stringify(dir)}, 'demo:beads-ui', { waitMs: 0 }).then(() => { process.stdout.write('held'); setTimeout(() => {}, 60000); })`;
+  const holder = require('node:child_process').spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, [ENV]: '' } });
   const saved = { wait: process.env.BW_DEMO_LOCK_WAIT_MS, env: process.env[ENV] };
   try {
+    await new Promise((resolve) => holder.stdout.once('data', resolve));
     sh(dir, BD, ['cre' + 'ate', 'in use by the other run', '-t', 'task', '--silent']);
-    fs.writeFileSync(lockPath(dir), JSON.stringify({ pid: holder.pid, label: 'demo:beads-ui', startedAt: new Date().toISOString() }));
     process.env.BW_DEMO_LOCK_WAIT_MS = '300';
     delete process.env[ENV];
-    assert.throws(() => seed(dir), /in use by demo:beads-ui/);
+    await assert.rejects(() => seed(dir), /in use by demo:beads-ui/);
     assert.deepStrictEqual(listAll(dir).map((b) => b.title), ['in use by the other run'], 'nothing was deleted');
+    const exited = new Promise((resolve) => holder.once('exit', resolve));
     holder.kill();
-    fs.rmSync(lockPath(dir));
-    seed(dir);
-    assert.ok(!fs.existsSync(lockPath(dir)), 'a seed run on its own releases the lock when it is done');
+    await exited;
+    await seed(dir);
+    assert.strictEqual(process.env[ENV], undefined, 'a seed run on its own releases the lock when it is done');
+    await (await acquire(dir, 'free again', { waitMs: 0 }))();
   } finally {
     holder.kill();
     for (const [k, v] of [['BW_DEMO_LOCK_WAIT_MS', saved.wait], [ENV, saved.env]]) v === undefined ? delete process.env[k] : (process.env[k] = v);
@@ -99,7 +102,7 @@ test('seed() will not reseed a workspace another live process holds the bw-demo 
   }
 });
 
-test('seed() reinstalls the kit after a reset would otherwise remove it (bw-jygb)', () => {
+test('seed() reinstalls the kit after a reset would otherwise remove it (bw-jygb)', async () => {
   const dir = makeRepo();
   try {
     installKit(KIT_SOURCE_DIR, dir);
@@ -107,7 +110,7 @@ test('seed() reinstalls the kit after a reset would otherwise remove it (bw-jygb
     sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'install kit']);
     assert.ok(fs.existsSync(path.join(dir, '.claude', 'kit', 'VERSION')), 'kit present before the reseed');
 
-    seed(dir);
+    await seed(dir);
 
     assert.ok(fs.existsSync(path.join(dir, '.claude', 'kit', 'VERSION')), 'kit survives a reseed');
     const check = spawnSync(process.execPath, [INSTALL_SCRIPT, dir, '--check'], { encoding: 'utf8' });
@@ -115,7 +118,7 @@ test('seed() reinstalls the kit after a reset would otherwise remove it (bw-jygb
     assert.strictEqual(sh(dir, 'git', ['status', '--porcelain', '--', '.claude']).trim(), '', 'kit reinstall is committed, not left dirty');
 
     // Idempotent: a second reseed resets and reinstalls again without erroring or drifting.
-    seed(dir);
+    await seed(dir);
     const check2 = spawnSync(process.execPath, [INSTALL_SCRIPT, dir, '--check'], { encoding: 'utf8' });
     assert.strictEqual(check2.status, 0, check2.stdout + check2.stderr);
   } finally {
@@ -125,14 +128,14 @@ test('seed() reinstalls the kit after a reset would otherwise remove it (bw-jygb
 
 // bw-demo's beads use the demo- prefix, so its kit config sets no idFormat and the reinstalled
 // bd-create-guard lets a plain `bd create` through (docs/testing.md, "bw-demo carries the kit"; bw-mrmg).
-test('seed() reinstalls the kit without idFormat, so a plain bd create is not denied (bw-mrmg)', () => {
+test('seed() reinstalls the kit without idFormat, so a plain bd create is not denied (bw-mrmg)', async () => {
   const dir = makeRepo();
   try {
     installKit(KIT_SOURCE_DIR, dir);
     sh(dir, 'git', ['add', '-A']);
     sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'install kit']);
 
-    seed(dir);
+    await seed(dir);
 
     const config = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'kit', 'config.json'), 'utf8'));
     assert.ok(!('idFormat' in config), `config sets idFormat: ${JSON.stringify(config)}`);
@@ -148,26 +151,26 @@ test('seed() reinstalls the kit without idFormat, so a plain bd create is not de
   }
 });
 
-test('seed() does not install the kit into a workspace that never had one', () => {
+test('seed() does not install the kit into a workspace that never had one', async () => {
   const dir = makeRepo();
   try {
-    seed(dir);
+    await seed(dir);
     assert.ok(!fs.existsSync(path.join(dir, '.claude', 'kit')), 'a plain demo workspace stays kit-free');
   } finally {
     cleanup(dir);
   }
 });
 
-test('seed() removes an untracked .vscode/settings.json and says so (bw-phxb.10)', () => {
+test('seed() removes an untracked .vscode/settings.json and says so (bw-phxb.10)', async () => {
   const dir = makeRepo();
   try {
     const file = path.join(dir, '.vscode', 'settings.json');
     fs.mkdirSync(path.dirname(file));
     fs.writeFileSync(file, JSON.stringify({ 'beadweaver.lite.sessionCommand': 'node sleeper.js {id}' }));
-    const result = seed(dir);
+    const result = await seed(dir);
     assert.ok(!fs.existsSync(file), 'settings.json survived the reseed');
     assert.deepStrictEqual(result.removed, [file]);
-    assert.deepStrictEqual(seed(dir).removed, [], 'nothing to remove the second time');
+    assert.deepStrictEqual((await seed(dir)).removed, [], 'nothing to remove the second time');
   } finally {
     cleanup(dir);
   }

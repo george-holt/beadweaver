@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 
-const { seed, BD } = require('./seed-bw-demo.js');
+const { seedUnlocked, BD } = require('./seed-bw-demo.js');
 const { acquire } = require('./demo-lock.js');
 const { take } = require('./os-lock.js');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspace.js');
@@ -134,7 +134,7 @@ function buildDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = tr
     sh(dir, 'git', ['add', '-A']);
     sh(dir, 'git', [...GIT_ID, 'commit', '-q', '-m', 'enable snapshot reads']);
     sh(dir, 'git', ['tag', 'seed-baseline']); // after the store exists, so the tag includes .beads/
-    seed(dir, scenario);
+    seedUnlocked(dir, scenario); // a workspace this call just built in its own temp directory: no other run can hold it
   } catch (e) {
     cleanup();
     throw e;
@@ -172,7 +172,7 @@ async function createDemoRun({ demo, scenario = 'basic', store = 'embedded', kee
   let workspace;
   if (demo) {
     workspace = path.resolve(demo);
-    cleanups.push(acquire(workspace, label));
+    cleanups.push(await acquire(workspace, label));
   } else {
     const ws = createDemoWorkspace({ scenario, store, watch: !keep });
     workspace = ws.path;

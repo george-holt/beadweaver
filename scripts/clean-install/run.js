@@ -26,7 +26,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const { parseEvents, toolCalls, wereParallel, initOf, diffRuns, permissionRefusals, laneProblems, offLaneFlags, isolatedEnv, addHook } = require('./lib');
 const { SCENARIOS } = require('./scenarios');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { acquire, lockPath } = require('../demo-lock.js');
+const { acquire } = require('../demo-lock.js');
 const { installKit, mergeHooks } = require('../kit/install.js');
 const { createDemoWorkspace, bdNoTelemetry } = require('../demo-workspace.js');
 const { appendRun } = require('../test-log.js');
@@ -69,16 +69,15 @@ function sh(cmd, args, cwd) {
 
 /**
  * A fresh copy of the demo workspace; its bead worktrees are left out (their git links point at the original). The
- * copy is taken under the bw-demo lock (bw-vhyy), so it is never of a workspace another session is reseeding; the
- * lock file itself is not copied.
+ * copy is taken under the bw-demo lock (bw-vhyy), so it is never of a workspace another session is reseeding.
  */
-function copyDemo(demo, into) {
-  const skip = [path.join(demo, '.beads', 'worktrees'), path.join(demo, '.git', 'worktrees'), lockPath(demo)];
-  const release = acquire(demo, 'clean-install copy');
+async function copyDemo(demo, into) {
+  const skip = [path.join(demo, '.beads', 'worktrees'), path.join(demo, '.git', 'worktrees')];
+  const release = await acquire(demo, 'clean-install copy');
   try {
     fs.cpSync(demo, into, { recursive: true, filter: (src) => !skip.includes(src) });
   } finally {
-    release();
+    await release();
   }
   sh('git', ['worktree', 'prune'], into);
   // What the extension installs into a customer workspace (bw-dispatch, installCommands.ts), for scenarios that run it.
@@ -296,10 +295,10 @@ async function main() {
   const results = [];
   try {
     for (const profile of profiles) {
-      const ws = copyDemo(args.demo, path.join(tmp, `ws-${profile.name}`));
+      const ws = await copyDemo(args.demo, path.join(tmp, `ws-${profile.name}`));
       for (const scenario of wanted.filter((s) => !s.profiles || s.profiles.includes(profile.name))) {
         process.stderr.write(`${scenario.id} ${profile.name} ... `);
-        const scenarioWs = scenario.ownWorkspace ? copyDemo(args.demo, path.join(tmp, `ws-${profile.name}-${scenario.id}`)) : ws;
+        const scenarioWs = scenario.ownWorkspace ? await copyDemo(args.demo, path.join(tmp, `ws-${profile.name}-${scenario.id}`)) : ws;
         const r = await runScenario(mods, args, profile, scenarioWs, scenario, tmp);
         process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.refusals} permission refusals, ${(r.ms / 1000).toFixed(0)}s)\n`);
         results.push(r);
