@@ -17,7 +17,9 @@ const path = require('path');
 function beadweaverDir(dir = __dirname) {
   const parts = path.resolve(dir).split(path.sep);
   for (let i = parts.length - 1; i > 0; i -= 1) {
-    if (parts[i] === 'kit' && parts[i - 1] === 'beadweaver') return parts.slice(0, i).join(path.sep);
+    // kit/<tree id>/hooks: a checkout whose folder is named "beadweaver" (CI's /work/beadweaver/beadweaver/kit/hooks)
+    // also has beadweaver/kit, but its hooks folder sits right under kit, with no tree id between.
+    if (parts[i] === 'kit' && parts[i - 1] === 'beadweaver' && parts[i + 2] === 'hooks') return parts.slice(0, i).join(path.sep);
   }
   return null;
 }
