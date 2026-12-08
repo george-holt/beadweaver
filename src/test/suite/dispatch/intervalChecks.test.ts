@@ -116,6 +116,24 @@ suite('IntervalChecks (bw-ebra)', () => {
     assert.deepStrictEqual(await persisted.tick(), { kind: 'not-due' });
   });
 
+  test('bw-wxjn: a last-green sha that is not on main (history rewritten) is filed as "no green run recorded yet", not as a range', async () => {
+    const filed: (string | undefined)[] = [];
+    const make = (onMain: (c: string, t: string) => Promise<boolean>) =>
+      new IntervalChecks({
+        commands: () => ['x'],
+        intervalMinutes: () => 30,
+        mainTip: async () => 'new',
+        onMain,
+        run: async () => ({ failingTests: ['t1'], failedCommands: [] }),
+        file: async (_t, _s, since) => void filed.push(since),
+        state: { get: async () => ({ lastGreenSha: 'old-precut' }), set: async () => undefined },
+        now: () => 0,
+      });
+    await make(async () => false).tick();
+    await make(async () => true).tick();
+    assert.deepStrictEqual(filed, [undefined, 'old-precut']);
+  });
+
   test('a tick while a run is in flight does not start a second one', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

@@ -2442,6 +2442,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const repo = validationRepo();
       return repo ? queueGitFor(repo).mainSha().catch(() => undefined) : undefined;
     },
+    // bw-wxjn: a last-green sha that main's rewritten history no longer contains is not a range start.
+    onMain: (commit, tip) =>
+      new Promise<boolean>((resolve) => {
+        cp.execFile('git', ['merge-base', '--is-ancestor', commit, tip], { cwd: validationRepo() ?? '.' }, (err) => resolve(!err || typeof err.code !== 'number'));
+      }),
     run: (sha, v, source) => runInCleanCheckout(validationRepo() ?? '.', sha, v.commands, {}, source),
     check: (command) =>
       new Promise<number>((resolve) => {

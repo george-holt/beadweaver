@@ -8,7 +8,7 @@
  */
 
 import type { ShadowTier } from './shadowRuns';
-import { failureTitles, IntervalChecks, IntervalRun, IntervalState, IntervalStateStore } from './intervalChecks';
+import { failureTitles, IntervalChecks, IntervalRun, IntervalState, IntervalStateStore, reachableSince } from './intervalChecks';
 
 /** `pass` (bw-qhkb.6) is Beadweaver's own: a category of the one full pass (fullPass.ts), run in table order after merges. */
 export type TriggerKind = 'cooldown' | 'cron' | 'condition' | 'event' | 'manual' | 'pass';
@@ -238,6 +238,8 @@ export interface ValidationsDeps {
   /** Quiet windows, read fresh each tick: a cron or condition run never starts inside one. */
   quietWindows(): readonly string[];
   mainTip(): Promise<string | undefined>;
+  /** Whether `commit` is an ancestor of `tip` (bw-wxjn); see `IntervalChecksDeps.onMain`. */
+  onMain?(commit: string, tip: string): Promise<boolean>;
   /** Runs `v.commands` against `sha` in a clean checkout; `source` tags the run log (`interval`, `cron`, `manual`). */
   run(sha: string, v: Validation, source: string): Promise<IntervalRun>;
   /** Files or updates one red-main bead per title (the same key interval checks use) and responds to it. */
@@ -299,6 +301,7 @@ export class Validations {
         commands: () => this.deps.table().find((t) => t.name === v.name)?.commands ?? [],
         intervalMinutes: () => intervalMinutes(this.deps.table().find((t) => t.name === v.name)?.interval) ?? 30,
         mainTip: () => this.deps.mainTip(),
+        ...(this.deps.onMain ? { onMain: this.deps.onMain } : {}),
         run: (sha) => this.deps.run(sha, v, 'interval'),
         file: (titles, sha, since) => this.deps.file(titles, sha, since, v),
         settle: (run, sha) => this.deps.settle?.(run, sha, v, 'interval') ?? Promise.resolve(),
@@ -351,7 +354,7 @@ export class Validations {
         await store.set({ ...state, lastRunSha: sha, lastCheckAt: this.deps.now(), lastGreenSha: sha });
         return { name: v.name, kind: 'green', sha };
       }
-      await this.deps.file(titles, sha, state.lastGreenSha, v);
+      await this.deps.file(titles, sha, await reachableSince(state.lastGreenSha, sha, this.deps.onMain), v);
       return { name: v.name, kind: 'red', sha, titles };
     } finally {
       this.running.delete(v.name);

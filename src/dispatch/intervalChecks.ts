@@ -99,6 +99,11 @@ export interface IntervalChecksDeps {
   intervalMinutes(): number;
   /** `main`'s current tip (may fetch), or undefined when it cannot be read (no repo, no `main`). */
   mainTip(): Promise<string | undefined>;
+  /**
+   * Whether `commit` is an ancestor of `tip` (bw-wxjn). A recorded last-green sha that is not, because main's history was
+   * rewritten, is dropped before filing, so no range naming commits that are not on main is reported. Omitted: always true.
+   */
+  onMain?(commit: string, tip: string): Promise<boolean>;
   /** Runs `commands` against `sha` in a clean checkout (never the human's own). */
   run(sha: string, commands: readonly string[]): Promise<IntervalRun>;
   /** Files or updates one bead per title; `since` is the last green tip, when there was one. */
@@ -117,6 +122,14 @@ export type IntervalTick =
   | { kind: 'unchanged'; sha: string }
   | { kind: 'green'; sha: string }
   | { kind: 'red'; sha: string; titles: string[] };
+
+/** `since` when it is an ancestor of `tip` (or cannot be checked), otherwise undefined: "no green run recorded yet". */
+export async function reachableSince(since: string | undefined, tip: string, onMain?: (commit: string, tip: string) => Promise<boolean>): Promise<string | undefined> {
+  if (since === undefined || !onMain) {
+    return since;
+  }
+  return (await onMain(since, tip).catch(() => true)) ? since : undefined;
+}
 
 /** The titles a red run files: its failing tests, or, when a command failed without naming one (a compile
  * error, a suite with no reporter), the command itself -- check-main-health.js's own fallback. */
@@ -266,7 +279,7 @@ export class IntervalChecks {
         await this.deps.state.set({ ...state, lastRunSha: sha, lastCheckAt: now, lastGreenSha: sha });
         return { kind: 'green', sha };
       }
-      await this.deps.file(titles, sha, state.lastGreenSha);
+      await this.deps.file(titles, sha, await reachableSince(state.lastGreenSha, sha, this.deps.onMain));
       return { kind: 'red', sha, titles };
     } finally {
       this.running = false;
