@@ -13,7 +13,7 @@ import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { liveSessionIds } from './slots';
-import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, waitingLabelOf } from './conventions';
+import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, waitingLabelOf } from './conventions';
 import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
 import { HELD_STATE } from './pendingActions';
@@ -413,7 +413,8 @@ export class DispatchStore {
         shownMerges.add(i.id);
         return { ...i, labels: [...labels.filter((l) => l !== LABEL_NEEDS_MERGE), LABEL_MERGING] };
       }
-      if (wanted.has(i.id) && !labels.includes(LABEL_RUNNING)) {
+      // A Start can end running or queued (waiting on a blocker); a bead already carrying either is started, so no overlay (bw-wmuy).
+      if (wanted.has(i.id) && !labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_QUEUED)) {
         shown.add(i.id);
         return { ...i, labels: [...labels, LABEL_RUNNING] };
       }

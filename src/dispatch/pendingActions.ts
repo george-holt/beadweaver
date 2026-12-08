@@ -405,8 +405,10 @@ export class PendingActions {
         f.state = state;
       }
     }
-    for (const id of this.timedOutMap.keys()) {
-      if (stateOf(id) === undefined) {
+    // A "did not finish" row goes when its bead is gone, or has left the states the action was pending from (bw-wmuy).
+    for (const [id, timedOut] of this.timedOutMap) {
+      const state = stateOf(id, timedOut.action);
+      if (state === undefined || !PENDING_FROM_STATES[timedOut.action].includes(state)) {
         this.timedOutMap.delete(id);
         changed = true;
       }

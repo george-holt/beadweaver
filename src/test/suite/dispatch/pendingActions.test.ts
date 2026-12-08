@@ -145,6 +145,19 @@ suite('PendingActions (bw-tjvp): the shared host-side pending-mark registry', ()
     assert.strictEqual(p.has('bw-a'), false, 'but silence after the last report still times out');
   });
 
+  test('bw-wmuy: a timed-out entry is dropped once its bead has left the action\'s from-states, and kept while it has not', () => {
+    let clock = 0;
+    const p = new PendingActions(undefined, () => clock);
+    p.start('bw-a', 'sling');
+    clock += PENDING_LIMIT_MS.sling;
+    p.expire();
+    assert.strictEqual(p.timedOut().size, 1);
+    p.resolveAgainst(() => 'ready');
+    assert.strictEqual(p.timedOut().size, 1, 'still ready: the Start really did not finish');
+    p.resolveAgainst((_id, action) => (action === 'sling' ? 'queued' : undefined) ?? 'queued');
+    assert.strictEqual(p.timedOut().size, 0, 'the bead moved on (queued): the row goes');
+  });
+
   test('pendingLabel: the word alone, or with the phase appended once known', () => {
     assert.strictEqual(pendingLabel({ action: 'merge', startedAt: 0 }), 'Merging…');
     assert.strictEqual(pendingLabel({ action: 'verify', startedAt: 0, phase: 'rerunning checks' }), 'Verifying… rerunning checks');

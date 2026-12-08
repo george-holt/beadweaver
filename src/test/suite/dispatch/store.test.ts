@@ -6,6 +6,7 @@ import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { ClaudeSession } from '../../../dispatch/claudeSessions';
 import { formatEvent } from '../../../dispatch/events';
 import { InFlightGuard, Reconciler, ReconcilerPorts } from '../../../dispatch/reconciler';
+import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore, EVENT_REFRESH_MS } from '../../../dispatch/store';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 
@@ -753,5 +754,26 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
     const { store } = make();
     await store.refresh();
     assert.ok(store.model!.items.every((i) => i.currentPhase === undefined));
+  });
+});
+
+suite('DispatchStore: a Start that queues the bead (bw-wmuy)', () => {
+  test('a pending Start on a bead the store now shows queued resolves, shows the bead once, and never adds dispatch-running beside dispatch-queued', async () => {
+    const { source, store } = make();
+    const pending = new PendingActions();
+    store.attachPending(pending);
+    source.issues = [bead('bw-q', { status: 'open', labels: [] })];
+    await store.refresh();
+    pending.start('bw-q', 'sling');
+    // The Start queued the bead (waiting on a blocker): the store now reads dispatch-queued, never dispatch-running.
+    source.issues = [bead('bw-q', { status: 'open', labels: ['dispatch-queued'] })];
+    await store.refresh();
+    const item = store.model!.items.find((i) => i.id === 'bw-q')!;
+    assert.strictEqual(item.state, 'queued', 'shown as queued, not as a Start the overlay made look running');
+    assert.notStrictEqual(item.starting, true);
+    assert.strictEqual(store.observedState('bw-q', 'sling'), 'queued');
+    pending.resolveAgainst((id, action) => store.observedState(id, action));
+    assert.strictEqual(pending.has('bw-q'), false, 'the mark resolves: the Start did its work');
+    assert.strictEqual(store.model!.items.filter((i) => i.id === 'bw-q').length, 1);
   });
 });
