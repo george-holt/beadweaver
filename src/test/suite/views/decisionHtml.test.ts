@@ -84,6 +84,42 @@ suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
 
 const buttonTags =(html: string): string[] => html.match(/<button[^>]*>/g) ?? [];
 
+suite('decisionHtml: the AI review shows at Merge (bw-tras)', () => {
+  const review = JSON.stringify({
+    findings: [
+      { severity: 'high', summary: 'Merges without checking the lock', file: 'src/a.ts', line: 12 },
+      { severity: 'low', summary: 'Name is unclear' },
+    ],
+    cost: 0.42,
+    at: '2026-12-01T10:00:00Z',
+    effort: 'medium',
+    holdAt: 'high',
+  });
+
+  test('AC1: a Ready-to-merge bead with saved findings lists each finding and the review cost', () => {
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-r', { metadata: { ai_review: review } }), demoMedia: [] }, undefined);
+    assert.ok(html.includes('AI review'), 'the section heading');
+    assert.ok(html.includes('Merges without checking the lock'), 'the high finding');
+    assert.ok(html.includes('src/a.ts:12'), 'its place');
+    assert.ok(html.includes('Name is unclear'), 'the low finding');
+    assert.ok(html.includes('$0.42'), 'the review cost');
+  });
+
+  test('AC2: a bead held by the AI review (human-before mode, waiting_reason ai-review) shows its findings on the same screen', () => {
+    const held = issue('bw-h', { labels: ['dispatch-waiting'], metadata: { ai_review: review, waiting_reason: 'ai-review', merge_mode: 'human-before' } });
+    const html = renderDecisionPanel({ kind: 'ready', issue: held, demoMedia: [] }, undefined);
+    assert.ok(html.includes('Merges without checking the lock'));
+    assert.ok(html.includes('$0.42'));
+  });
+
+  test('no review recorded: no AI review section; a review that did not run says so', () => {
+    assert.ok(!renderDecisionPanel({ kind: 'ready', issue: issue('bw-n'), demoMedia: [] }, undefined).includes('AI review'));
+    const err = JSON.stringify({ findings: [], cost: 0, at: '', effort: 'medium', holdAt: 'high', error: 'claude not found' });
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-e', { metadata: { ai_review: err } }), demoMedia: [] }, undefined);
+    assert.ok(html.includes('did not run: claude not found'));
+  });
+});
+
 suite('decisionHtml: media that is no longer kept (bw-vbsy.2)', () => {
   test('a criterion whose media path is missing says "media no longer kept" in its place: no image, no error', () => {
     const evidence = [{ criterion: 1, met: true, evidence: 'shown', review: 'judge it', media: ['.beads/bw-media/bw-old/shot.png', '.beads/bw-media/bw-old/run.mp4'] }];

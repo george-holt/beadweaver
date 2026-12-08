@@ -430,7 +430,8 @@ stay verify's own.
 `holdAt` one of `low`/`medium`/`high`, default `high`) makes verify run an independent `claude -p` review of the bead's
 diff against main, in the bead's worktree with read-only tools (`src/dispatch/aiReviewRun.ts`; the prompt asks for a JSON
 list of findings, each with a severity). The record `ai_review {findings, cost, at, effort, holdAt[, error]}` is written
-whatever the `human` mode, and the bead panel's "AI review" section lists the findings and the cost, so a user merging
+whatever the `human` mode, and the "AI review" section lists the findings and the cost in the bead panel and on the
+Merge screen (`src/views/decisionHtml.ts`, bw-tras: before it, the Merge screen never read `ai_review`), so a user merging
 under `human-before` sees them first. Under `automatic` or a sampled bead that would be queued, a finding at or above
 `holdAt` holds the bead instead: `dispatch-waiting` with `waiting_reason: ai-review` (shown "AI review found a problem"),
 the `Merge gate` rule saying why. A review that cannot run (no `claude`, a timeout, unreadable output) is recorded with

@@ -1,5 +1,6 @@
 import { Issue } from '../backend/types';
 import { mergeConfirmText } from './mergeReview';
+import { META_AI_REVIEW, readAiReview } from '../dispatch/aiReview';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
 import type { CapacityReading } from '../dispatch/capacity';
@@ -358,6 +359,26 @@ export function billSection(issue: Issue, capacityCost?: CapacityCost, extraUsag
   const body = rows.map(([label, value]) => `<span class="bill-label">${esc(label)}</span><span class="bill-value">${esc(value)}</span>`).join('');
   // bw-xjhp.4: the heading is Costs, and Explain the cost is a small control on it (only where the page wires it).
   return `<h2>Costs${explain ? ` ${explainButton()}` : ''}</h2>\n<div class="bill">${body}</div>`;
+}
+
+/**
+ * The independent AI review (bw-tras, bw-uvke.10): every finding with severity and place, and what the review cost,
+ * so a high-severity finding is in front of the user who merges. Nothing when no review was recorded.
+ */
+function aiReviewSection(issue: Issue): string {
+  const review = readAiReview(issue.metadata?.[META_AI_REVIEW]);
+  if (!review) {
+    return '';
+  }
+  const head = `<p>Effort ${esc(review.effort)}, holds at ${esc(review.holdAt)}. Cost: ${esc(usd(review.cost))}${review.at ? ` (${esc(review.at)})` : ''}</p>`;
+  const body = review.error
+    ? `<p class="problem">The review did not run: ${esc(review.error)}</p>`
+    : review.findings.length === 0
+      ? empty('The review found nothing.')
+      : `<ul class="ai-findings">${review.findings
+          .map((f) => `<li class="${f.severity === 'high' ? 'unmet' : ''}"><strong>${esc(f.severity)}</strong>${f.file ? ` <code>${esc(f.file)}${f.line !== undefined ? `:${f.line}` : ''}</code>` : ''}: ${esc(f.summary)}</li>`)
+          .join('')}</ul>`;
+  return section('AI review', head + body);
 }
 
 /** The Stats section, last on the page (bw-xjhp.1): the command runs table, the bill, and the per-call numbers. */
@@ -785,6 +806,7 @@ ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exi
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
 ${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
+${aiReviewSection(state.issue)}
 ${state.kind === 'ready' ? decisionsApprovedSection(state.issue) : ''}
 ${actionsSection(state.kind,criterionRows(state.issue).some((r) => r.review))}
 ${statsSection(state)}`;
