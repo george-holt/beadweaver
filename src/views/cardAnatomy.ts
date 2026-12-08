@@ -4,8 +4,10 @@
  * line, and the epic header's one-segment-per-bead bar. The webview draws these; none of it touches the layout.
  */
 
-/** The six looks of a card. The model has more states (queued, verifying, parked...); each collapses to one of these. */
-export type CardKind = 'ready' | 'running' | 'decision' | 'blocked' | 'failed' | 'done';
+import { type CardKind, STATE_TABLE } from '../dispatch/model/dispatch';
+
+/** The six looks of a card. The model has more states (queued, verifying, parked...); each collapses to one of these (`STATE_TABLE`). */
+export type { CardKind };
 
 /** The shape each kind's icon draws (AC1): distinct by outline/fill/dash/motion alone, so a greyscale screenshot still tells them apart. */
 export const KIND_SHAPE: Record<CardKind, 'hollow' | 'ring-spin' | 'filled' | 'dashed' | 'filled-cross' | 'faint-filled'> = {
@@ -30,35 +32,26 @@ export const KIND_LABEL: Record<CardKind, string> = {
 /** The order the group header's bar and legend list the kinds in: done first, blocked last. */
 export const KIND_ORDER: readonly CardKind[] = ['done', 'running', 'decision', 'failed', 'ready', 'blocked'];
 
-const RUNNING_STATES: ReadonlySet<string> = new Set(['in-session', 'queued', 'retrying', 'verifying', 'merging', 'cleanup-pending', 'yours']);
-const FAILED_STATES: ReadonlySet<string> = new Set(['failed', 'session-lost', 'runner-offline', 'parked']);
-const BLOCKED_STATES: ReadonlySet<string> = new Set(['waiting', 'gated', 'deferred', 'outside']);
-
 /**
- * The kind a card is. A bead waiting on a person -- `needs-input`, a merge to approve, or any session/failure that
- * reports a `waitingReason` -- is a decision, not a failure or a run.
+ * The kind a card is: its state's `STATE_TABLE` row (the one state-to-group table, bw-hfze.8), with three overrides. A
+ * bead waiting on a person -- any session/failure that reports a `waitingReason` -- is a decision, not a failure or a
+ * run; a stalled live session reads as failed; and a queued bead held back by its own blockers is drawn dashed
+ * (bw-kvka): still in the Queued group, only the look says it is not about to start.
  */
 export function cardKindOf(c: { state: string; done?: boolean; waitingReason?: string; stalled?: boolean; queueWaitReason?: string }): CardKind {
   if (c.done || c.state === 'closed') {
     return 'done';
   }
-  if (c.state === 'needs-input' || c.state === 'awaiting-merge' || c.waitingReason !== undefined) {
+  if (c.waitingReason !== undefined) {
     return 'decision';
   }
-  if (FAILED_STATES.has(c.state) || (c.state === 'in-session' && c.stalled === true)) {
+  if (c.state === 'in-session' && c.stalled === true) {
     return 'failed';
   }
-  // A queued bead held back by its own blockers is waiting, not running (bw-kvka); other queue waits (slots, pools) are unchanged.
   if (c.state === 'queued' && c.queueWaitReason === 'blocked') {
     return 'blocked';
   }
-  if (RUNNING_STATES.has(c.state)) {
-    return 'running';
-  }
-  if (BLOCKED_STATES.has(c.state)) {
-    return 'blocked';
-  }
-  return 'ready';
+  return (STATE_TABLE as Record<string, { kind: CardKind } | undefined>)[c.state]?.kind ?? 'ready';
 }
 
 /**

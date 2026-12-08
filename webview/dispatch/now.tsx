@@ -109,13 +109,13 @@ function NeedsYouColumn({ rows, ...actions }: { rows: readonly (NeedsYouChild | 
   );
 }
 
-/** Working (bw-eptd.7): the system's move, each row naming its own state. */
-function WorkingColumn({ group, onShowQueue, ...actions }: { group: ActiveBeadsGroupNode; onShowQueue: (epicId: string | undefined) => void } & RowActions) {
+/** Queued (bw-hfze.8) and Working (bw-eptd.7): a column of the same rows; Working is the system's move, each row naming its own state, Queued is waiting for a free session. */
+function WorkingColumn({ group, title, empty, className, onShowQueue, ...actions }: { group: ActiveBeadsGroupNode; title: string; empty: string; className: string; onShowQueue: (epicId: string | undefined) => void } & RowActions) {
   return (
-    <section class="now-col now-inflight" aria-label="Working">
-      <h3>Working</h3>
+    <section class={`now-col ${className}`} aria-label={title}>
+      <h3>{title}</h3>
       {group.children.length === 0 ? (
-        <p class="now-empty">Nothing is being worked on right now.</p>
+        <p class="now-empty">{empty}</p>
       ) : (
         <ul>
           {group.children.map((c) =>
@@ -251,7 +251,8 @@ export function NowTab({
       {queueRequest && <QueueSection queue={queue} request={queueRequest} onSelect={onSelect} onClose={onCloseQueue} />}
       <div class="now-cols">
         <NeedsYouColumn rows={nowView.needsYou} {...shared} />
-        <WorkingColumn group={nowView.working} onShowQueue={onShowQueue} {...shared} />
+        <WorkingColumn group={nowView.queued} title="Queued" empty="Nothing is queued right now." className="now-queued" onShowQueue={onShowQueue} {...shared} />
+        <WorkingColumn group={nowView.working} title="Working" empty="Nothing is being worked on right now." className="now-inflight" onShowQueue={onShowQueue} {...shared} />
         <DoneColumn landed={nowView.done} cleanups={nowView.cleanups} {...shared} />
       </div>
       <UpNextStrip candidates={upNext} onSling={onSling} onOpenPlanner={onOpenPlanner} pending={pending} failures={failures} />

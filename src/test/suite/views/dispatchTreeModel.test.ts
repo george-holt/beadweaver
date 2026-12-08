@@ -5,7 +5,7 @@ import type { CapacityAsk } from '../../../dispatch/capacityGate';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
-import { allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
+import { allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queuedNode, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
 import { activeBeadsNeedsYouCount, activeBeadsNeedsYouRows, CAPACITY_ASK_ROW_ID } from '../../../views/needsYouModel';
 import { liveNameOf } from '../../../views/cardAnatomy';
 import { cardLook, laneCardOf } from '../../../views/dispatchGraphModel';
@@ -259,7 +259,7 @@ suite('dispatchTreeModel: verify step word and fixing word (bw-xncg.5)', () => {
 // bw-ajwn.7: the Active Beads pane's queued and merging rows -- the "Queue tree" of docs/design/dispatch-views.md, under
 // Working since bw-eptd.7 -- show each row's current step from child 3's step events, or the plain wait so far when it has none.
 suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design/progress.md)', () => {
-  const queueRow = (m: ReturnType<typeof deriveDispatch>, _node: 'queued' | 'merging', id: string) => workingNode(m).children.find((c) => c.id === id)!;
+  const queueRow = (m: ReturnType<typeof deriveDispatch>, _node: 'queued' | 'merging', id: string) => [...queuedNode(m).children, ...workingNode(m).children].find((c) => c.id === id)!;
 
   test('a queued bead with no step events shows today\'s wording: "Queued", with how long it has waited', () => {
     const issues = [...syntheticIssues(), bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: new Date(NOW - 3 * 60_000).toISOString() } })];
@@ -392,14 +392,16 @@ suite('workingNode: the Active Beads pane groups beads as Working / Waiting on y
     }
   });
 
-  test('queued, running, retrying, verifying, merging and parked are all Working, in that lifecycle order', () => {
+  test('running, retrying, verifying, merging and parked are all Working, in that lifecycle order; queued is its own group (bw-hfze.8)', () => {
     const issues = [...syntheticIssues(), held('bw-q', 'dispatch-queued'), held('bw-rt', 'dispatch-retrying'), held('bw-vf', 'dispatch-verifying'), held('bw-mg', 'dispatch-merging'), held('bw-pk', 'dispatch-parked')];
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     const ids = workingNode(m).children.map((c) => c.id);
-    for (const id of ['bw-q', 'bw-rt', 'bw-vf', 'bw-mg', 'bw-pk', 'bw-run']) {
+    for (const id of ['bw-rt', 'bw-vf', 'bw-mg', 'bw-pk', 'bw-run']) {
       assert.ok(ids.includes(id), id);
     }
-    assert.ok(ids.indexOf('bw-q') < ids.indexOf('bw-run') && ids.indexOf('bw-run') < ids.indexOf('bw-vf'), ids.join());
+    assert.ok(!ids.includes('bw-q'), 'queued is not Working');
+    assert.deepStrictEqual(queuedNode(m).children.map((c) => c.id), ['bw-q']);
+    assert.ok(ids.indexOf('bw-run') < ids.indexOf('bw-vf'), ids.join());
     assert.ok(ids.indexOf('bw-vf') < ids.indexOf('bw-mg') && ids.indexOf('bw-mg') < ids.indexOf('bw-pk'), ids.join());
     assert.ok(!ids.some((id) => waitingOnYouIds(m).includes(id)));
   });
@@ -432,10 +434,10 @@ suite('workingNode: the Active Beads pane groups beads as Working / Waiting on y
 });
 
 suite('activeBeadsNeedsYouCount (bw-hbeg AC8): the Needs You rows, Ready to merge included', () => {
-  test('counts the fixture model\'s Needs You beads: the gate-labelled one joins, the stale taken-over claim is Working now', () => {
+  test('counts the fixture model\'s Needs You beads: the gate-labelled one is Backlog (bw-hfze.8), the stale taken-over claim is Working now', () => {
     const m = model();
-    assert.deepStrictEqual(activeBeadsNeedsYouRows(m).map((r) => r.id).sort(), ['bw-fail', 'bw-gate', 'bw-input', 'bw-lost', 'bw-merge']);
-    assert.strictEqual(activeBeadsNeedsYouCount(m), 5);
+    assert.deepStrictEqual(activeBeadsNeedsYouRows(m).map((r) => r.id).sort(), ['bw-fail', 'bw-input', 'bw-lost', 'bw-merge']);
+    assert.strictEqual(activeBeadsNeedsYouCount(m), 4);
   });
 
   test('zero when nothing needs you', () => {
@@ -951,7 +953,7 @@ suite('dispatchTreeModel: the capacity gate in the sidebar (bw-yjdk.4)', () => {
     for (const period of ['window', 'week'] as const) {
       const issues = [...syntheticIssues(), bead('bw-h', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: `${period}:${resetISO}` } })];
       const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-      const row = workingNode(m).children.find((c) => c.id === 'bw-h')!;
+      const row = queuedNode(m).children.find((c) => c.id === 'bw-h')!;
       assert.strictEqual(row.description.split(' · ').slice(0, 2).join(' · '), `Held until ${period} reset · ${resetISO.slice(0, 16).replace('T', ' ')}Z`);
     }
   });

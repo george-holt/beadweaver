@@ -3,7 +3,7 @@ import { Issue } from '../../../backend/types';
 import { deriveDispatch, DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { buildLanesView } from '../../../views/dispatchGraphModel';
-import { workingNode } from '../../../views/dispatchTreeModel';
+import { queuedNode, workingNode } from '../../../views/dispatchTreeModel';
 import { activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
 import { buildNowView } from '../../../views/nowModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
@@ -71,6 +71,7 @@ suite('nowModel: the Now tab groups beads as Working / Needs You / Done, the way
 
   test('AC4: Working is the Active Beads Working group; a retryable cleanup is Done with its warning icon, a stuck one is Needs You', () => {
     assert.deepStrictEqual(nowView.working, workingNode(model, undefined, true));
+    assert.deepStrictEqual(nowView.queued, queuedNode(model, undefined, true));
     const working = nowView.working.children.map((c) => c.id);
     assert.ok(!working.includes('bw-cleanretry') && !working.includes('bw-cleanstuck'));
     assert.deepStrictEqual(nowView.cleanups.map((c) => [c.id, c.icon]), [['bw-cleanretry', 'warning']]);
@@ -85,7 +86,7 @@ suite('nowModel: the Now tab groups beads as Working / Needs You / Done, the way
   });
 
   test('an eligible, blocked or deferred bead is in none of the three', () => {
-    const shown = new Set([...nowView.needsYou.map((r) => r.id), ...nowView.working.children.map((c) => c.id)]);
+    const shown = new Set([...nowView.needsYou.map((r) => r.id), ...nowView.queued.children.map((c) => c.id), ...nowView.working.children.map((c) => c.id)]);
     for (const i of model.items.filter((x) => ['ready', 'waiting', 'deferred'].includes(x.state))) {
       assert.ok(!shown.has(i.id), `${i.id} (${i.state}) is shown`);
     }
@@ -108,6 +109,7 @@ suite('nowModel: every entry has the Graph\'s own card (bw-byxb AC1, AC2)', () =
   test('every Needs You, Working and Done entry has a card, and nothing else does', () => {
     const want = [
       ...nowView.needsYou.map((r) => ('treeId' in r ? r.treeId : r.id)),
+      ...nowView.queued.children.map((c) => c.id),
       ...nowView.working.children.map((c) => c.id),
       ...nowView.cleanups.map((c) => c.id),
       ...nowView.done.map((l) => l.id),
@@ -116,7 +118,7 @@ suite('nowModel: every entry has the Graph\'s own card (bw-byxb AC1, AC2)', () =
   });
 
   test('a bead\'s Now card is its Graph card (same facts, so the same contextProps), selection aside', () => {
-    const working = nowView.working.children.filter((c) => graphCards.has(c.id));
+    const working = [...nowView.queued.children, ...nowView.working.children].filter((c) => graphCards.has(c.id));
     assert.ok(working.length > 0);
     for (const n of working) {
       assert.deepStrictEqual({ ...nowView.cards[n.id], selected: false, onPath: false, onDownstream: false, onCriticalPath: false }, { ...graphCards.get(n.id)!, selected: false, onPath: false, onDownstream: false, onCriticalPath: false }, n.id);

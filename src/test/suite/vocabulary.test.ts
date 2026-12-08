@@ -142,7 +142,8 @@ suite('vocabulary: Blocked, stale, parked and hold each mean one thing (bw-hfze.
 
   test('a dependency wait says "Waiting on other beads", never "Blocked"', () => {
     assert.strictEqual(STATE_PRESENTATION.waiting.word, 'Waiting on other beads');
-    assert.strictEqual(ACTIVE_BEADS_NODE_LABEL.blocked, 'Waiting on other beads');
+    // A dependency wait is Backlog, so the Active Beads pane has no node for it (bw-hfze.8) and no node says Blocked.
+    assert.ok(!Object.values(ACTIVE_BEADS_NODE_LABEL).some((l) => /\bblocked\b/i.test(l)));
     assert.ok(!Object.values(STATE_PRESENTATION).some((p) => /\bblocked\b/i.test(p.word)));
     assert.ok(!Object.values(WAITING_REASON_PRESENTATION).some((p) => /\bblocked\b/i.test(p.word)));
   });

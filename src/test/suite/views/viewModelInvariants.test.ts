@@ -149,7 +149,8 @@ suite('view-model invariants over every generated dispatch item (bw-jztx.8)', ()
         }
         return r.model.items.flatMap((i) => {
           const nodes = seen.get(i.id) ?? [];
-          const want = i.state === 'waiting' ? (nodes.length === 0 ? [] : ['blocked']) : activeNodeOf(i) === undefined ? [] : [activeNodeOf(i)];
+          // bw-hfze.8: a `waiting` bead is Backlog, in no node: every bead sits exactly where activeNodeOf puts it.
+          const want = activeNodeOf(i) === undefined ? [] : [activeNodeOf(i)];
           return JSON.stringify(nodes) === JSON.stringify(want) ? [] : [`${i.id}: in ${nodes.join(',') || 'none'}, want ${want.join(',') || 'none'}`];
         });
       }),

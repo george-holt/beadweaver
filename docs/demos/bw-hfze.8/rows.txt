@@ -1,0 +1,92 @@
+Needs the user
+demo-eng4
+·
+Waiting on the user · Question
+1m
+Honorific rules
+Honorific rules. Fixture bead from the bw-demo "complex" seed (docs/testing.md); there is nothing to implement.
+Agent is asking
+
+---
+
+Queued
+demo-play1
+·
+Queued
+Add a wave() greeting
+wave(name) returns a waving greeting. Create wave.py and test_wave.py (pytest, like test_greet.py). Touch no other file.
+Waiting on demo-play9
+
+---
+
+Working
+demo-eng3
+·
+Outside
+Name normalisation
+Name normalisation. Fixture bead from the bw-demo "complex" seed (docs/testing.md); there is nothing to implement.
+demo-play3
+·
+Running
+Add a ROT13 cipher
+Verifying · starting
+steps unknown
+
+---
+
+Done (4h)
+demo-bug3
+·
+Done
+Greeting crashes on a blank name
+1m
+demo-spike1
+·
+Done
+Evaluate the ICU message format
+1m
+demo-cli1
+·
+Done
+Argument parser rewrite
+1m · unblocked demo-cli2, demo-cli4
+demo-eng1
+·
+Done
+Define the greeting data model
+1m · unblocked demo-doc1, demo-eng4
+demo-eng2
+·
+Done
+Template renderer
+1m · unblocked demo-i18n1
+demo-rel01
+·
+Done
+Freeze the feature branch
+1m
+demo-rel02
+·
+Done
+Bump the version
+1m
+demo-rel03
+·
+Done
+Update the changelog
+1m
+demo-rel04
+·
+Done
+Run unit tests
+1m
+demo-rel05
+·
+Done
+Run integration tests
+1m
+demo-rel06
+·
+Done
+Lint and type-check
+1m · unblocked demo-rel07

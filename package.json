@@ -1783,6 +1783,7 @@
     "demo:capture-bw-zwhb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-zwhb --script out/demo/capture-bw-zwhb.js --capture --scenario complex --stage",
     "demo:capture-bw-tzap-5": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-tzap-5 --script out/demo/capture-bw-tzap-5.js --capture --scenario complex --stage",
     "demo:capture-bw-rjtj": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-rjtj --script out/demo/capture-bw-rjtj.js --capture --scenario complex",
+    "demo:capture-bw-hfze-8": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hfze-8 --script out/demo/capture-bw-hfze-8.js --capture --scenario complex --out docs/demos/bw-hfze.8",
     "demo:capture-bw-hbeg":"npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hbeg --script out/demo/capture-bw-hbeg.js --capture --scenario complex",
     "demo:capture-bw-hxxz": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hxxz --script out/demo/capture-bw-hxxz.js --capture",
     "demo:capture-bw-ruag": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ruag --script out/demo/capture-bw-ruag.js --capture --scenario complex --stage --out docs/demos/bw-ruag",

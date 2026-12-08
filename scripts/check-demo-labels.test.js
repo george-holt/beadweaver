@@ -32,7 +32,7 @@ function withScenario(name, text, fn) {
 
 test('the labels are read from the source: Needs the user is a group, Waiting on the user is not, Graph is a tab', () => {
   const d = definedLabels();
-  assert.deepStrictEqual([...d.groups].sort(), ['Done', 'Needs the user', 'Working']);
+  assert.deepStrictEqual([...d.groups].sort(), ['Done', 'Needs the user', 'Queued', 'Working']); // Queued is its own group since bw-hfze.8
   assert.ok(d.tabs.has('Graph') && d.tabs.has('Now'));
   assert.ok(!d.tabs.has('Dispatch'));
 });

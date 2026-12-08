@@ -8,7 +8,6 @@ import {
   ACTIVE_BEADS_NODE_ORDER,
   ActiveBeadsNode,
   activeBeadsGroupsOf,
-  activeBlockerOf,
   activeNodeOf,
   DEFAULT_RETRY_BUDGET,
   descriptionExcerpt,
@@ -22,8 +21,9 @@ import {
   SESSION_STATES,
   SessionPresence,
   sessionPresenceOf,
-  SidebarGroup,
   sidebarGroupOf,
+  STATE_GROUP_ORDER,
+  StateGroup,
   startGraceLeftMs,
   STATE_PRESENTATION,
   STATES,
@@ -571,23 +571,24 @@ suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; 
 
   /** AC1: a unit test per state asserts its sidebar group, and its session badge, pinned on
    * docs/decisions.md's §4.12 "Proposed sidebar grouping" table. */
-  const EXPECTED: Record<string, { group: SidebarGroup; session: SessionPresence }> = {
-    'bw-run': { group: 'active', session: 'live' }, // in-session
-    'bw-rt': { group: 'active', session: 'live' }, // retrying, not dead
-    'bw-vf': { group: 'active', session: 'ended' }, // verifying: the agent's own session already exited
-    'bw-mg': { group: 'active', session: 'none' }, // merging: no agent session involved
+  // bw-hfze.8: the sidebar group is one of the five state groups (STATE_TABLE), no longer the seven old sidebar groups.
+  const EXPECTED: Record<string, { group: StateGroup; session: SessionPresence }> = {
+    'bw-run': { group: 'working', session: 'live' }, // in-session
+    'bw-rt': { group: 'working', session: 'live' }, // retrying, not dead
+    'bw-vf': { group: 'working', session: 'ended' }, // verifying: the agent's own session already exited
+    'bw-mg': { group: 'working', session: 'none' }, // merging: no agent session involved
     'bw-q': { group: 'queued', session: 'none' }, // queued
-    'bw-sub': { group: 'active', session: 'ended' }, // legacy dispatch-submitted reads as Verifying until migrated (bw-eptd.6)
+    'bw-sub': { group: 'working', session: 'ended' }, // legacy dispatch-submitted reads as Verifying until migrated (bw-eptd.6)
     // bw-yours is the fixture's stale example (10 days old, staleAfterDays 5): since bw-hbeg staleness is a
     // heuristic and no longer moves a taken-over `yours` bead into Needs you -- its base group stands.
-    'bw-yours': { group: 'yours', session: 'live' },
-    'bw-yours2': { group: 'yours', session: 'live' }, // yours, taken over, not stale: the base group
-    'bw-out': { group: 'yours', session: 'none' }, // outside
-    'bw-r1': { group: 'ready', session: 'none' }, // ready
-    'bw-xblk': { group: 'blocked', session: 'none' }, // waiting
-    'bw-def': { group: 'blocked', session: 'none' }, // deferred
-    'bw-draft': { group: 'needsPlanning', session: 'none' },
-    'bw-gate': { group: 'needsPlanning', session: 'none' }, // gated
+    'bw-yours': { group: 'working', session: 'live' },
+    'bw-yours2': { group: 'working', session: 'live' }, // yours, taken over, not stale: the base group
+    'bw-out': { group: 'working', session: 'none' }, // outside
+    'bw-r1': { group: 'backlog', session: 'none' }, // ready
+    'bw-xblk': { group: 'backlog', session: 'none' }, // waiting
+    'bw-def': { group: 'backlog', session: 'none' }, // deferred
+    'bw-draft': { group: 'backlog', session: 'none' },
+    'bw-gate': { group: 'backlog', session: 'none' }, // gated
     'bw-lost': { group: 'needsYou', session: 'ended' }, // session-lost
     'bw-input': { group: 'needsYou', session: 'ended' }, // needs-input
     'bw-fail': { group: 'needsYou', session: 'ended' }, // failed
@@ -604,21 +605,20 @@ suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; 
     });
   }
 
-  test('every item lands in exactly one of the seven sidebar groups', () => {
-    const GROUPS: readonly SidebarGroup[] = ['active', 'needsYou', 'queued', 'yours', 'ready', 'blocked', 'needsPlanning'];
+  test('every item lands in exactly one of the five state groups', () => {
     for (const i of m.items) {
-      assert.ok(GROUPS.includes(sidebarGroupOf(i)), `${i.id}: ${sidebarGroupOf(i)}`);
+      assert.ok(STATE_GROUP_ORDER.includes(sidebarGroupOf(i)), `${i.id}: ${sidebarGroupOf(i)}`);
     }
   });
 
   test('AC2: a bead walking queued -> in session -> submitted -> verifying -> awaiting-merge -> merging is in exactly one sidebar group at every step, never without one', () => {
-    const groupAt = (label: string, live: boolean): SidebarGroup => {
+    const groupAt = (label: string, live: boolean): StateGroup => {
       const walked = deriveDispatch({ issues: [bead('bw-walk', { status: 'in_progress', labels: [label] })], liveSessions: live ? new Set(['bw-walk']) : new Set(), now: NOW }, PREFS);
       return sidebarGroupOf(walked.items.find((i) => i.id === 'bw-walk')!);
     };
     assert.deepStrictEqual(
       ['dispatch-queued', 'dispatch-running', 'dispatch-submitted', 'dispatch-verifying', 'dispatch-needs-merge', 'dispatch-merging'].map((label) => groupAt(label, label === 'dispatch-running')),
-      ['queued', 'active', 'active', 'active', 'needsYou', 'active'], // legacy submitted reads as Verifying (bw-eptd.6)
+      ['queued', 'working', 'working', 'working', 'needsYou', 'working'], // legacy submitted reads as Verifying (bw-eptd.6)
     );
   });
 });
@@ -670,7 +670,7 @@ suite('activeNodeOf (docs/decisions.md §4.12, bw-nzzt.1, superseding bw-fvas\'s
     'bw-yours2': 'working', // yours, taken over, not stale: the base node
     'bw-out': 'working', // outside
     'bw-r1': undefined, // ready: no Active Beads node
-    'bw-xblk': undefined, // waiting: activeNodeOf never resolves it (activeBlockerOf does, below)
+    'bw-xblk': undefined, // waiting on other beads, not enqueued: Backlog (bw-hfze.8)
     'bw-def': undefined, // deferred
     'bw-draft': undefined, // draft
     'bw-gate': undefined, // gated
@@ -706,30 +706,16 @@ suite('activeNodeOf (docs/decisions.md §4.12, bw-nzzt.1, superseding bw-fvas\'s
   });
 });
 
-suite('activeBlockerOf and activeBeadsGroupsOf (AC2, AC7): a waiting bead is Blocked iff an open blocker is itself in an Active Beads node', () => {
+suite('activeBeadsGroupsOf (AC7; bw-hfze.8): a bead waiting on other beads is Backlog, in no active node', () => {
   const issues = [
     ...syntheticIssues(),
     bead('bw-waitActive', { parent: 'bw-e1', dependencies: blocks('bw-run') }), // bw-run is in-session: active
     bead('bw-waitIdle', { parent: 'bw-e1', dependencies: blocks('bw-r1') }), // bw-r1 is ready: not active
   ];
   const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-  const activeNodes = new Map(m.items.map((i) => [i.id, activeNodeOf(i)]));
-  const blockerOf = (id: string) => activeBlockerOf(m.items.find((i) => i.id === id)!, activeNodes);
 
-  test('AC2: a waiting bead blocked by an active (in-session) bead is Blocked, naming that blocker', () => {
-    assert.strictEqual(blockerOf('bw-waitActive'), 'bw-run');
-  });
-
-  test('AC2: a waiting bead blocked only by a ready (non-active) bead is not Blocked', () => {
-    assert.strictEqual(blockerOf('bw-waitIdle'), undefined);
-  });
-
-  test('AC2: a non-waiting bead is never Blocked, regardless of its own unmet field', () => {
-    assert.strictEqual(blockerOf('bw-r1'), undefined);
-  });
-
-  test('AC7: node order is Blocked, Queued, Working, Verifying, Needs you, Ready to merge, Merging', () => {
-    assert.deepStrictEqual(ACTIVE_BEADS_NODE_ORDER, ['blocked', 'queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging']);
+  test('AC7: node order is Queued, Working, Verifying, Needs you, Ready to merge, Merging', () => {
+    assert.deepStrictEqual(ACTIVE_BEADS_NODE_ORDER, ['queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging']);
   });
 
   test('AC7: activeBeadsGroupsOf follows that order and omits empty nodes', () => {
@@ -737,8 +723,11 @@ suite('activeBlockerOf and activeBeadsGroupsOf (AC2, AC7): a waiting bead is Blo
     const nodes = groups.map((g) => g.node);
     assert.deepStrictEqual(nodes, nodes.filter((n) => ACTIVE_BEADS_NODE_ORDER.includes(n)).sort((a, b) => ACTIVE_BEADS_NODE_ORDER.indexOf(a) - ACTIVE_BEADS_NODE_ORDER.indexOf(b)));
     assert.ok(groups.every((g) => g.ids.length > 0), 'no empty node is ever reported');
-    assert.ok(groups.find((g) => g.node === 'blocked')!.ids.includes('bw-waitActive'));
-    assert.ok(!groups.find((g) => g.node === 'blocked')?.ids.includes('bw-waitIdle'));
+  });
+
+  test('bw-hfze.8 AC3: a waiting bead is in no node whether or not an open blocker is active', () => {
+    const inAny = new Set(activeBeadsGroupsOf(m.items).flatMap((g) => g.ids));
+    assert.ok(!inAny.has('bw-waitActive') && !inAny.has('bw-waitIdle'));
   });
 });
 
@@ -1278,14 +1267,14 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
     assert.deepStrictEqual([...WAITING_STATES], ['needs-input', 'failed', 'awaiting-merge']);
   });
 
-  test('the three visible groups, their order and their headings', () => {
-    assert.deepStrictEqual([...VISIBLE_GROUP_ORDER], ['working', 'waitingOnYou', 'done']);
-    assert.deepStrictEqual(VISIBLE_GROUP_LABEL, { working: 'Working', waitingOnYou: 'Needs the user', done: 'Done' });
+  test('the four visible groups, their order and their headings (Queued split out of Working, bw-hfze.8)', () => {
+    assert.deepStrictEqual([...VISIBLE_GROUP_ORDER], ['queued', 'working', 'waitingOnYou', 'done']);
+    assert.deepStrictEqual(VISIBLE_GROUP_LABEL, { queued: 'Queued', working: 'Working', waitingOnYou: 'Needs the user', done: 'Done' });
   });
 
   test('every Active Beads node has its heading', () => {
     assert.deepStrictEqual(ACTIVE_BEADS_NODE_LABEL, {
-      blocked: 'Waiting on other beads', queued: 'Queued', working: 'Working', verifying: 'Verifying', needsYou: 'Needs the user', readyToMerge: 'Ready to merge', merging: 'Merging',
+      queued: 'Queued', working: 'Working', verifying: 'Verifying', needsYou: 'Needs the user', readyToMerge: 'Ready to merge', merging: 'Merging',
     });
   });
 
@@ -1420,13 +1409,7 @@ suite('deriveDispatch: the overrides that move a bead into Needs you, per surfac
   });
 });
 
-suite('activeBlockerOf, activeBeadsGroupsOf, visibleGroupsOf and waitingOnYouReasonOf: whole outputs (bw-jztx.5)', () => {
-  test('activeBlockerOf answers only for a waiting bead, even when another state carries an active unmet blocker', () => {
-    const nodes = new Map<string, ActiveBeadsNode | undefined>([['bw-run', 'working']]);
-    assert.strictEqual(activeBlockerOf({ state: 'waiting', unmet: ['bw-run'] }, nodes), 'bw-run');
-    assert.strictEqual(activeBlockerOf({ state: 'gated', unmet: ['bw-run'] }, nodes), undefined);
-  });
-
+suite('activeBeadsGroupsOf, visibleGroupsOf and waitingOnYouReasonOf: whole outputs (bw-jztx.5)', () => {
   const lifecycle = (): DispatchModel => {
     const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label] });
     const issues = [
@@ -1446,9 +1429,8 @@ suite('activeBlockerOf, activeBeadsGroupsOf, visibleGroupsOf and waitingOnYouRea
 
   test('activeBeadsGroupsOf: every node with exactly its ids, in node order', () => {
     assert.deepStrictEqual(activeBeadsGroupsOf(lifecycle().items), [
-      { node: 'blocked', ids: ['bw-b1'] },
-      { node: 'queued', ids: ['bw-a1', 'bw-a7'] },
-      { node: 'working', ids: ['bw-a2'] },
+      { node: 'queued', ids: ['bw-a1', 'bw-a7'] }, // bw-b1 waits on other beads: Backlog, in no node (bw-hfze.8)
+      { node: 'working', ids: ['bw-a2', 'bw-a8'] }, // bw-a8 is parked: Working, as the table says
       { node: 'verifying', ids: ['bw-a3'] },
       { node: 'needsYou', ids: ['bw-a4'] },
       { node: 'readyToMerge', ids: ['bw-a5'] },
@@ -1456,9 +1438,10 @@ suite('activeBlockerOf, activeBeadsGroupsOf, visibleGroupsOf and waitingOnYouRea
     ]);
   });
 
-  test('visibleGroupsOf: Working and Waiting on you with exactly their ids; a blocked or eligible bead is in neither', () => {
+  test('visibleGroupsOf: Queued, Working and Waiting on you with exactly their ids; a blocked or eligible bead is in none', () => {
     assert.deepStrictEqual(visibleGroupsOf(lifecycle().items), {
-      working: ['bw-a1', 'bw-a2', 'bw-a3', 'bw-a6', 'bw-a7', 'bw-a8'],
+      queued: ['bw-a1', 'bw-a7'],
+      working: ['bw-a2', 'bw-a3', 'bw-a6', 'bw-a8'],
       waitingOnYou: ['bw-a4', 'bw-a5'],
     });
   });

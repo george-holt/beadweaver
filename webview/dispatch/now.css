@@ -13,7 +13,7 @@
 
 .now-cols {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)); /* Needs the user, Queued, Working, Done (bw-hfze.8) */
   gap: var(--gap-card);
   align-items: start;
 }

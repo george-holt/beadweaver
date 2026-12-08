@@ -818,7 +818,8 @@ view id `beadweaver.epics`, code identifiers (`Issue`, `IssueBackend`), persiste
 **Every screen says the same word for the same state, and no word means two things.** This is the tier-1 list: the words
 a PM or engineer reads on any surface. Engine words (sling, handoff, worktree, slot, pool) are tier 2, decided with
 customers, and are not touched here. Applying the list to the screens is bw-hfze.2; the single state-to-group table every
-view reads is bw-hfze.8; splitting the overloaded words is bw-hfze.4. Source: the design review's vocabulary section
+view reads is bw-hfze.8 (built: `STATE_TABLE` in `src/dispatch/model/dispatch.ts`, see
+[dispatch-views.md §4.12](dispatch-views.md)); splitting the overloaded words is bw-hfze.4. Source: the design review's vocabulary section
 (`docs/drafts/design-review/02-design-review.md`, 2026-10-26) and the proposal agreed on 2026-11-05 and recorded as a
 comment on bw-hfze.1. Where the two differ, the later proposal wins.
 

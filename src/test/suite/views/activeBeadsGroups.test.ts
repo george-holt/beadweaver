@@ -3,7 +3,7 @@ import { activeBeadsGroupOf, ActiveBeadsGroupKey, deriveDispatch, DispatchPrefs,
 import { META_DISPATCH_BACKEND } from '../../../backend/backendSelection';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { reconcileBead } from '../../../dispatch/reconcile';
-import { doneNode, workingNode } from '../../../views/dispatchTreeModel';
+import { doneNode, queuedNode, workingNode } from '../../../views/dispatchTreeModel';
 import { activeBeadsNeedsYouCount, activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
 import { bead, DAY, NOW } from '../dispatch/model/fixture';
 import type { Issue } from '../../../backend/types';
@@ -73,18 +73,19 @@ const item = (id: string) => {
   return found!;
 };
 
-const MAPPING: [id: string, expectedState: string, group: ActiveBeadsGroupKey][] = [
+// bw-hfze.8: Queued is its own group, and a gate label is Backlog (in no active view), not Needs You.
+const MAPPING: [id: string, expectedState: string, group: ActiveBeadsGroupKey | 'backlog'][] = [
   ['bw-insession', 'in-session', 'working'],
   ['bw-retrying', 'retrying', 'working'],
   ['bw-verifying', 'verifying', 'working'],
   ['bw-merging', 'merging', 'working'],
-  ['bw-queued', 'queued', 'working'],
+  ['bw-queued', 'queued', 'queued'],
   ['bw-parked', 'parked', 'working'],
   ['bw-yours', 'yours', 'working'],
   ['bw-outside', 'outside', 'working'],
   ['bw-stalled', 'in-session + stalled', 'working'],
   ['bw-nocommit', 'in-session + no-commit', 'working'],
-  ['bw-queuestale', 'queued + queue-stale', 'working'],
+  ['bw-queuestale', 'queued + queue-stale', 'queued'],
   ['bw-stale', 'yours + stale', 'working'],
   ['bw-awaitmerge', 'awaiting-merge', 'needsYou'],
   ['bw-question', 'needs-input', 'needsYou'],
@@ -97,7 +98,7 @@ const MAPPING: [id: string, expectedState: string, group: ActiveBeadsGroupKey][]
   ['bw-ended', 'ended-no-handoff', 'needsYou'],
   ['bw-dead', 'session-dead', 'needsYou'],
   ['bw-offline', 'runner-offline', 'needsYou'],
-  ['bw-gate', 'gate-label', 'needsYou'],
+  ['bw-gate', 'gate-label', 'backlog'],
   ['bw-conflict', 'label-conflict', 'needsYou'],
   ['bw-cleanstuck', 'cleanup-pending, not retryable (offered)', 'needsYou'],
   ['bw-cleannocommit', 'cleanup-pending, no merged_commit', 'needsYou'],
@@ -124,12 +125,14 @@ suite('Active Beads groups: the technical-state mapping (bw-hbeg AC2)', () => {
 
   for (const [id, state, group] of MAPPING) {
     test(`${state} -> ${group}`, () => {
-      assert.strictEqual(activeBeadsGroupOf(item(id)), group);
+      assert.strictEqual(activeBeadsGroupOf(item(id)) ?? 'backlog', group);
     });
   }
 
-  test('the tree builders hold exactly the mapping: Working, Needs You and Done rows', () => {
+  test('the tree builders hold exactly the mapping: Queued, Working, Needs You and Done rows', () => {
     const want = (g: ActiveBeadsGroupKey) => MAPPING.filter(([, , x]) => x === g).map(([id]) => id).sort();
+    // A fold row (bw-szyr.5) stands for several queued beads; with two here there is none, so every row is a bead.
+    assert.deepStrictEqual(queuedNode(model, undefined, true).children.map((n) => n.id).sort(), want('queued'));
     assert.deepStrictEqual(workingNode(model, undefined, true).children.map((n) => n.id).sort(), want('working'));
     assert.deepStrictEqual(activeBeadsNeedsYouRows(model).map((n) => n.id).sort(), want('needsYou'));
     assert.deepStrictEqual(doneNode(model).children.map((n) => n.id), want('done'));
@@ -173,7 +176,6 @@ suite('Active Beads Needs You: flat, newest first, an icon per state (bw-hbeg AC
       'bw-failed': ['error', /^Checks failed · P2/],
       'bw-lost': ['debug-disconnect', /^Session ended · P2/],
       'bw-overspend': ['credit-card', /^Over spend limit · P2 · \$12\.00 spent/],
-      'bw-gate': ['lock', /^Needs setup · P2 · needs-design/],
       'bw-conflict': ['warning', /^Label conflict · P2 · dispatch-queued, dispatch-running/],
       'bw-cleanstuck': ['trash', /^Cleanup pending · P2/],
     };
@@ -191,11 +193,10 @@ suite('Active Beads Needs You: flat, newest first, an icon per state (bw-hbeg AC
     assert.strictEqual(rows[rows.length - 1].id, 'guard-friction');
   });
 
-  test('AC4: a gate-label bead and a label-conflict bead each appear in Needs You, once', () => {
+  test('AC4: a label-conflict bead appears in Needs You, once; a gate-label bead is Backlog and is not there (bw-hfze.8)', () => {
     const ids = activeBeadsNeedsYouRows(model).map((r) => r.id);
-    for (const id of ['bw-gate', 'bw-conflict']) {
-      assert.strictEqual(ids.filter((x) => x === id).length, 1, id);
-    }
+    assert.strictEqual(ids.filter((x) => x === 'bw-conflict').length, 1);
+    assert.ok(!ids.includes('bw-gate'));
     assert.ok(!workingNode(model, undefined, true).children.some((n) => n.id === 'bw-conflict'), 'the label-conflict bead left Working');
   });
 
@@ -233,7 +234,7 @@ suite('Active Beads Done: retryable cleanup (bw-hbeg AC7)', () => {
 
 suite('Working rows flag the heuristics that left Needs You (bw-hbeg)', () => {
   test('stalled, no commit, still queued and stale each say so on their Working row, with their own icon', () => {
-    const rows = new Map(workingNode(model, undefined, true).children.map((n) => [n.id, n]));
+    const rows = new Map([...queuedNode(model, undefined, true).children, ...workingNode(model, undefined, true).children].map((n) => [n.id, n]));
     assert.match(rows.get('bw-stalled')!.description, / · stalled/);
     assert.strictEqual(rows.get('bw-stalled')!.icon, 'clock');
     assert.match(rows.get('bw-nocommit')!.description, / · no commit for 90m/);

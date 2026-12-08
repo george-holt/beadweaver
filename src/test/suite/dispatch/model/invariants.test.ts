@@ -89,13 +89,15 @@ suite('deriveDispatch cross-field invariants, every input combination (bw-yyqq)'
   });
 
   // attentionGroupOf (dispatch.ts): ended-no-handoff moves into Needs you; since bw-hbeg a stalled in-session bead with a
-  // live session does not -- a stall is a heuristic -- so it keeps its base in-session glance / system.
+  // live session does not -- a stall is a heuristic -- so it keeps its base in-session glance / system. A session waiting on
+  // the user or stopped without a handoff is Needs the user in the ledger/strip too (bw-hfze.8: one table for every view).
   test('ended-no-handoff is always act / you; a live, stalled in-session bead not over spend is glance / system', () => {
     assert.deepStrictEqual(violations((r) => !r.item.endedNoHandoff || (r.item.attention === 'act' && r.item.group === 'you')), []);
+    assert.deepStrictEqual(violations((r) => !(r.item.sessionWaiting || r.item.sessionStopped) || (r.item.attention === 'act' && r.item.group === 'you')), []);
     assert.deepStrictEqual(
       violations(
         (r) =>
-          !(r.item.state === 'in-session' && r.item.stalled && !r.item.endedNoHandoff && r.item.runaway?.kind !== 'over-spend' && !r.item.mergedUnverified) ||
+          !(r.item.state === 'in-session' && r.item.stalled && !r.item.endedNoHandoff && r.item.runaway?.kind !== 'over-spend' && !r.item.mergedUnverified && !r.item.sessionWaiting && !r.item.sessionStopped) ||
           (r.item.attention === 'glance' && r.item.group === 'system'),
       ),
       [],

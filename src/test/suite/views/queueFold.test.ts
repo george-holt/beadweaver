@@ -1,13 +1,13 @@
 import * as assert from 'assert';
 import { deriveDispatch, DispatchModel, DispatchPrefs, DispatchSnapshot } from '../../../dispatch/model/dispatch';
 import { activeBeadsTree, ActiveBeadsTreeProvider, WorkingReveal } from '../../../views/dispatchTrees';
-import { workingNode } from '../../../views/dispatchTreeModel';
+import { queuedNode, workingNode } from '../../../views/dispatchTreeModel';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { foldQueue, foldRowId, queueList, QUEUE_NEXT_SHOWN } from '../../../views/queueFold';
 import { bead, NOW } from '../dispatch/model/fixture';
 import type { Issue } from '../../../backend/types';
 
-// bw-szyr.5: Working reads as a conveyor belt. Queued beads fold per epic at the top, the next few to start sit above
+// bw-szyr.5: the queue reads as a conveyor belt (its own Queued group above Working since bw-hfze.8). Queued beads fold per epic at the top, the next few to start sit above
 // the running rows (next starter lowest); one shared function feeds the sidebar and the Dispatch panel.
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 9, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -39,9 +39,11 @@ function modelOf(f = fixture()): DispatchModel {
 }
 
 suite('queue fold (bw-szyr.5)', () => {
-  test('Working fold: 500 queued beads across 20 epics fold to one row per epic, then the next starters, then running, verifying, merging', () => {
-    const working = workingNode(modelOf(), undefined, true);
-    const rows = working.children;
+  test('Queued fold: 500 queued beads across 20 epics fold to one row per epic, then the next starters; Working holds running, verifying, merging', () => {
+    const model = modelOf();
+    const queued = queuedNode(model, undefined, true);
+    const working = workingNode(model, undefined, true);
+    const rows = queued.children;
     const folds = rows.filter((r) => r.id.startsWith('fold:'));
     assert.strictEqual(folds.length, EPICS, 'one fold row per epic');
     // The first three beads to start are bw-q000..002, shown, not folded: 497 queued beads fold.
@@ -52,8 +54,9 @@ suite('queue fold (bw-szyr.5)', () => {
     assert.match(folds[0].label, /^bw-e\d\d: \d+ more queued$/);
     assert.ok(rows.slice(0, EPICS).every((r) => r.id.startsWith('fold:')), 'fold rows come first');
     const rest = rows.slice(EPICS).map((r) => r.id);
-    // The next starter (bw-q000) is lowest of the queued rows, directly above the first running row.
-    assert.deepStrictEqual(rest, ['bw-q002', 'bw-q001', 'bw-q000', 'bw-run', 'bw-ver', 'bw-mrg']);
+    // The next starter (bw-q000) is lowest of the queued rows, directly above Working (bw-hfze.8: Queued is its own group).
+    assert.deepStrictEqual(rest, ['bw-q002', 'bw-q001', 'bw-q000']);
+    assert.deepStrictEqual(working.children.map((r) => r.id), ['bw-run', 'bw-ver', 'bw-mrg']);
     // The epic that starts soonest is the lowest fold row.
     assert.strictEqual(folds[folds.length - 1].label.split(':')[0], 'bw-e00');
     // No row gains an expand arrow: a fold row is a plain leaf, and none carries dependency counts.
@@ -62,18 +65,21 @@ suite('queue fold (bw-szyr.5)', () => {
       assert.strictEqual(r.unblocksCount ?? 0, 0);
       assert.strictEqual(r.contextValue, 'queue.fold');
     }
-    assert.strictEqual(working.label, `Working (${EPICS * PER_EPIC + 3})`, 'the header still counts every bead');
+    assert.strictEqual(queued.label, `Queued (${EPICS * PER_EPIC})`, 'the header still counts every queued bead');
+    assert.strictEqual(working.label, 'Working (3)');
   });
 
-  test('Working fold: a short queue folds nothing', () => {
-    const working = workingNode(modelOf({ issues: [held('bw-a', 'dispatch-queued'), held('bw-b', 'dispatch-queued'), held('bw-c', 'dispatch-running')], live: new Set(['bw-c']) }), undefined, true);
-    assert.ok(working.children.every((r) => !r.id.startsWith('fold:')));
-    assert.strictEqual(working.children.length, 3);
+  test('Queued fold: a short queue folds nothing', () => {
+    const model = modelOf({ issues: [held('bw-a', 'dispatch-queued'), held('bw-b', 'dispatch-queued'), held('bw-c', 'dispatch-running')], live: new Set(['bw-c']) });
+    const queued = queuedNode(model, undefined, true);
+    assert.ok(queued.children.every((r) => !r.id.startsWith('fold:')));
+    assert.strictEqual(queued.children.length, 2);
+    assert.strictEqual(workingNode(model, undefined, true).children.length, 1);
   });
 
-  test('Working fold: beads with no epic fold under "No epic"', () => {
+  test('Queued fold: beads with no epic fold under "No epic"', () => {
     const issues = Array.from({ length: 6 }, (_, n) => held(`bw-n${n}`, 'dispatch-queued', { metadata: { dispatch_sling: `${minutesAgo(100 - n)}/r1` } }));
-    const folds = workingNode(modelOf({ issues, live: new Set() }), undefined, true).children.filter((r) => r.id.startsWith('fold:'));
+    const folds = queuedNode(modelOf({ issues, live: new Set() }), undefined, true).children.filter((r) => r.id.startsWith('fold:'));
     assert.deepStrictEqual(folds.map((f) => [f.id, f.label]), [[foldRowId(undefined), 'No epic: 3 more queued']]);
   });
 
@@ -101,7 +107,7 @@ suite('queue fold (bw-szyr.5)', () => {
   test('queue fold parity: the sidebar and the panel fold the same beads', () => {
     const model = modelOf();
     const fromSidebar = new Set(
-      workingNode(model, undefined, true).children.filter((r) => !r.id.startsWith('fold:') && model.items.find((i) => i.id === r.id)?.state === 'queued').map((r) => r.id),
+      queuedNode(model, undefined, true).children.filter((r) => !r.id.startsWith('fold:') && model.items.find((i) => i.id === r.id)?.state === 'queued').map((r) => r.id),
     );
     const queued = model.items.filter((i) => i.state === 'queued');
     const fold = foldQueue(queued);

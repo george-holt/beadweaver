@@ -11,7 +11,7 @@
 import type { PendingAsk } from '../dispatch/permissionBroker';
 import { DispatchModel, DispatchState } from '../dispatch/model/dispatch';
 import { LandedBead } from '../dispatch/model/landed';
-import { ActiveBeadsGroupNode, BeadNode, CLEANUP_RETRYABLE_CONTEXT, doneNode, workingNode } from './dispatchTreeModel';
+import { ActiveBeadsGroupNode, BeadNode, CLEANUP_RETRYABLE_CONTEXT, doneNode, queuedNode, workingNode } from './dispatchTreeModel';
 import { activeBeadsNeedsYouRows, AskNode, NeedsYouChild } from './needsYouModel';
 import { doneLaneCard, LaneCard, laneCardOf } from './dispatchGraphModel';
 
@@ -39,6 +39,8 @@ export interface NowNeighbourhood {
 export interface NowView {
   /** Needs You (bw-rjtj): Active Beads' flat list, pending asks first, then beads newest `updated_at` first. */
   needsYou: (NeedsYouChild | AskNode)[];
+  /** Queued: waiting for a free session (bw-hfze.8), not Working. */
+  queued: ActiveBeadsGroupNode;
   /** Working: the system's move. */
   working: ActiveBeadsGroupNode;
   /** Done: what landed in the window. */
@@ -92,6 +94,7 @@ export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefi
   const selected = nowNeighbourhood(model, selectedId);
   const needsYou = activeBeadsNeedsYouRows(model, asks);
   const working = workingNode(model, undefined, true);
+  const queued = queuedNode(model, undefined, true);
   const cleanups = doneNode(model).children.filter((c) => c.contextValue === CLEANUP_RETRYABLE_CONTEXT);
   const cleanupIds = new Set(cleanups.map((c) => c.id));
   const done = model.landed.filter((l) => !cleanupIds.has(l.id)).map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs }));
@@ -110,7 +113,7 @@ export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefi
     // A pending ask is a Needs decision card: the bead's own, worded "Asking", the question as its excerpt.
     cards[nowKey(n)] = 'ask' in n ? { ...beadCard(n), kind: 'decision', word: 'Asking', ...(n.description ? { excerpt: n.description } : {}) } : beadCard(n);
   }
-  for (const n of [...working.children, ...cleanups]) {
+  for (const n of [...queued.children, ...working.children, ...cleanups]) {
     // A fold row (bw-szyr.5) stands for many queued beads, not one: the page draws it as its own plain row, so it has no card.
     if (!n.fold) {
       cards[n.id] = beadCard(n);
@@ -119,7 +122,7 @@ export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefi
   for (const l of done) {
     cards[l.id] = doneLaneCard(l.id, l.title, isSelected(l.id), `${l.isNew ? 'New · ' : ''}${l.age}${l.unblocked.length > 0 ? ` · unblocked ${l.unblocked.join(', ')}` : ''}`);
   }
-  return { ...(selected ? { selected } : {}), needsYou, working, cleanups, done, cards };
+  return { ...(selected ? { selected } : {}), needsYou, queued, working, cleanups, done, cards };
 }
 
 /** A Needs You row's key in {@link NowView.cards}: an ask's `treeId` (a bead can have several), else the bead id. */

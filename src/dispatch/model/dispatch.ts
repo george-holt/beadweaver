@@ -407,86 +407,149 @@ export type Attention = 'act' | 'glance' | 'ignore';
 export type Group = 'you' | 'system' | 'queue' | 'yours' | 'ready' | 'blocked' | 'plan';
 
 /**
- * The base attention/group per state (rev-4 §1 "Attention levels" and the ledger row's legend
- * chips), before the stale/stalled/merged-unverified overrides `attentionGroupOf` applies. A
- * `Record` over `DispatchState` so a new state fails the build here, not silently.
- *
- * Two states have no rev-4 table entry and so are a judgement call, documented where made:
- * `outside` (a human already has it by hand, same as `yours`) and `deferred` (parked, same as a
- * blocked bead).
+ * The five groups every view puts a bead in (bw-hfze.8; words from docs/design/conventions.md "Vocabulary", bw-hfze.1).
+ * Backlog is not shown in the active views (Active Beads, Now); Queued is waiting for a free session, not Working;
+ * Working is only what is actually moving; Needs the user is what only a person can move; Done is what landed.
  */
-const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Group }> = {
-  'in-session': { attention: 'glance', group: 'system' },
-  'session-lost': { attention: 'act', group: 'you' },
-  'runner-offline': { attention: 'act', group: 'you' },
-  'needs-input': { attention: 'act', group: 'you' },
-  failed: { attention: 'act', group: 'you' },
-  'awaiting-merge': { attention: 'act', group: 'you' },
-  review: { attention: 'act', group: 'you' },
-  yours: { attention: 'glance', group: 'yours' },
-  outside: { attention: 'glance', group: 'yours' },
-  queued: { attention: 'glance', group: 'queue' },
-  retrying: { attention: 'glance', group: 'system' },
-  verifying: { attention: 'glance', group: 'system' },
-  merging: { attention: 'glance', group: 'system' },
-  'pr-open': { attention: 'glance', group: 'system' },
-  'cleanup-pending': { attention: 'act', group: 'you' },
-  parked: { attention: 'glance', group: 'system' },
-  deferred: { attention: 'ignore', group: 'blocked' },
-  waiting: { attention: 'ignore', group: 'blocked' },
-  gated: { attention: 'ignore', group: 'plan' },
-  ready: { attention: 'ignore', group: 'ready' },
-};
+export type StateGroup = 'backlog' | 'queued' | 'working' | 'needsYou' | 'done';
 
-/**
- * `ATTENTION_GROUP`, with the overrides that move a bead into Needs you regardless of its state
- * (rev-4 §1: "Stale `yours` moves out of Yours and into Needs you, so it is counted once";
- * `running+stalled` and `merged-unverified` are Act-now the same way). A `queued` bead waiting
- * longer than `waitAlertMinutes` joins them the same way (bw-hjrn.3, README §5 "Never in Needs
- * you, unless it waits longer than `dispatch.waitAlertMinutes`"). A manual claim whose owning
- * session has no live process (bw-vsnu) is Act-now too: unlike plain staleness (a day threshold),
- * this is a definite signal that the claim is orphaned.
- *
- * bw-hbeg: only definite human-only signals move a bead here now. A stalled or no-commit session, a stale `yours`
- * claim and a queued bead past `waitAlertMinutes` are heuristics -- the system may still be making progress -- so
- * they stay in their base group (Working, in the Active Beads pane), flagged on the row instead. Over spend stays:
- * money is being spent past a limit the human set.
- */
-function attentionGroupOf(i: { state: DispatchState; overSpend: boolean; mergedUnverified: boolean; endedNoHandoff: boolean; sessionDead: boolean }): { attention: Attention; group: Group } {
-  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.overSpend) || (i.state === 'yours' && i.sessionDead)) {
-    return { attention: 'act', group: 'you' };
-  }
-  return ATTENTION_GROUP[i.state];
+export const STATE_GROUP_ORDER: readonly StateGroup[] = ['backlog', 'queued', 'working', 'needsYou', 'done'];
+
+export const STATE_GROUP_WORD: Record<StateGroup, string> = { backlog: 'Backlog', queued: 'Queued', working: 'Working', needsYou: 'Needs the user', done: 'Done' };
+
+/** The six looks of a graph card (`views/cardAnatomy.ts` draws them): each state collapses to one. */
+export type CardKind = 'ready' | 'running' | 'decision' | 'blocked' | 'failed' | 'done';
+
+/** The detail inside a group the Active Beads pane orders rows by: Working's Verifying and Merging, Needs the user's Ready to merge. */
+export type ActiveBeadsNode = 'queued' | 'working' | 'verifying' | 'needsYou' | 'readyToMerge' | 'merging';
+
+export interface StateRow {
+  /** The one group every view puts a bead in this state in, before the overrides of {@link stateGroupOf}. */
+  group: StateGroup;
+  /** The ledger/strip chip (and graph lane) the state belongs to: a refinement of `group` ({@link STRIP_STATE_GROUP}). */
+  strip: Group;
+  /** rev-4 §1: how much attention a card needs. */
+  attention: Attention;
+  /** The Active Beads row detail, where the state has one. */
+  node?: ActiveBeadsNode;
+  /** The graph card's look. */
+  kind: CardKind;
 }
 
 /**
- * The old sidebar's groups (docs/decisions.md "Attention hierarchy", bw-fvas -- superseded by the
- * Active Beads pane, bw-nzzt.1, whose own node is `activeNodeOf` below): the graph's `Group` with
- * one split -- `system` becomes **Active** (something is executing on the bead right now).
- * Every other `Group` maps onto a sidebar group one-for-one. Takes `group`/`state` already
- * overridden by `attentionGroupOf`, so the stale/stalled/merged-unverified/ended-no-handoff moves
- * into Needs you are already folded in -- this function never re-derives them. Still read by
- * `sidebarGroupNodes` (`dispatchTreeModel.ts`) until bw-nzzt.2 rewires that tree onto Active Beads.
+ * THE state-to-group table (bw-hfze.8): every `DispatchState` in exactly one group, read by `attentionGroupOf`,
+ * `sidebarGroupOf`, `activeNodeOf`, `visibleGroupOf`, `activeBeadsGroupOf` and the graph card's `cardKindOf`. A `Record`
+ * over `DispatchState` so a new state fails the build here, not silently. Do not add a per-view state set elsewhere.
+ *
+ * Judgement calls, documented where made: `outside` (a human already has it by hand, same as `yours`) is Working; `parked`
+ * (main is red) is Working, as the bw-hfze.1 table says, and no longer a Failed card; `waiting` and `deferred` and
+ * `gated` are Backlog -- a bead waiting on other beads is Queued only once enqueued, which is the `queued` state itself.
  */
-export type SidebarGroup = 'active' | 'needsYou' | 'queued' | 'yours' | 'ready' | 'blocked' | 'needsPlanning';
+export const STATE_TABLE: Record<DispatchState, StateRow> = {
+  'in-session': { group: 'working', strip: 'system', attention: 'glance', node: 'working', kind: 'running' },
+  'session-lost': { group: 'needsYou', strip: 'you', attention: 'act', node: 'needsYou', kind: 'failed' },
+  'runner-offline': { group: 'needsYou', strip: 'you', attention: 'act', node: 'needsYou', kind: 'failed' },
+  'needs-input': { group: 'needsYou', strip: 'you', attention: 'act', node: 'needsYou', kind: 'decision' },
+  failed: { group: 'needsYou', strip: 'you', attention: 'act', node: 'needsYou', kind: 'failed' },
+  'awaiting-merge': { group: 'needsYou', strip: 'you', attention: 'act', node: 'readyToMerge', kind: 'decision' },
+  review: { group: 'needsYou', strip: 'you', attention: 'act', node: 'needsYou', kind: 'decision' },
+  yours: { group: 'working', strip: 'yours', attention: 'glance', node: 'working', kind: 'running' },
+  outside: { group: 'working', strip: 'yours', attention: 'glance', node: 'working', kind: 'blocked' },
+  queued: { group: 'queued', strip: 'queue', attention: 'glance', node: 'queued', kind: 'running' },
+  retrying: { group: 'working', strip: 'system', attention: 'glance', node: 'working', kind: 'running' },
+  verifying: { group: 'working', strip: 'system', attention: 'glance', node: 'verifying', kind: 'running' },
+  merging: { group: 'working', strip: 'system', attention: 'glance', node: 'merging', kind: 'running' },
+  'pr-open': { group: 'working', strip: 'system', attention: 'glance', node: 'merging', kind: 'running' },
+  'cleanup-pending': { group: 'needsYou', strip: 'you', attention: 'act', node: 'needsYou', kind: 'running' },
+  parked: { group: 'working', strip: 'system', attention: 'glance', node: 'working', kind: 'running' },
+  deferred: { group: 'backlog', strip: 'blocked', attention: 'ignore', kind: 'blocked' },
+  waiting: { group: 'backlog', strip: 'blocked', attention: 'ignore', kind: 'blocked' },
+  gated: { group: 'backlog', strip: 'plan', attention: 'ignore', kind: 'blocked' },
+  ready: { group: 'backlog', strip: 'ready', attention: 'ignore', kind: 'ready' },
+};
 
-export function sidebarGroupOf(i: Pick<DispatchItem, 'state' | 'group'>): SidebarGroup {
-  switch (i.group) {
-    case 'you':
-      return 'needsYou';
-    case 'system':
-      return 'active';
-    case 'queue':
-      return 'queued';
-    case 'yours':
-      return 'yours';
-    case 'ready':
-      return 'ready';
-    case 'blocked':
-      return 'blocked';
-    case 'plan':
-      return 'needsPlanning';
+/** The group each ledger/strip chip belongs to: the chips are a refinement of the five groups, never a second grouping. */
+export const STRIP_STATE_GROUP: Record<Group, StateGroup> = {
+  you: 'needsYou',
+  system: 'working',
+  yours: 'working',
+  queue: 'queued',
+  ready: 'backlog',
+  blocked: 'backlog',
+  plan: 'backlog',
+};
+
+/** The facts, beyond its state, that move a bead out of its table group. All are definite signals; heuristics (stalled, stale, still queued) never do (bw-hbeg). */
+export interface GroupFacts {
+  state: DispatchState;
+  mergedUnverified?: boolean;
+  endedNoHandoff?: boolean;
+  /** A manual claim whose owning session has no live process (bw-vsnu). */
+  sessionDead?: boolean;
+  /** A live session waiting on the user (bw-eptd.2), or stopped without a handoff (bw-dxyw). */
+  sessionWaiting?: boolean;
+  sessionStopped?: boolean;
+  /** An in-session bead over its spend limit (bw-jbnb.8): money is being spent past a limit the user set. */
+  overSpend?: boolean;
+  /** A merged bead whose cleanup the reconciler will retry on its own: its work landed, so Done (bw-hbeg). */
+  cleanupRetryable?: boolean;
+}
+
+/** Whether a fact moves the bead into Needs the user regardless of its state (rev-4 §1; merged-unverified and ended-no-handoff win over any state). */
+function movedToNeedsYou(f: GroupFacts): boolean {
+  return (
+    f.mergedUnverified === true ||
+    f.endedNoHandoff === true ||
+    (f.state === 'in-session' && (f.sessionWaiting === true || f.sessionStopped === true || f.overSpend === true)) ||
+    (f.state === 'yours' && f.sessionDead === true)
+  );
+}
+
+/** The one group a bead is in: its state's {@link STATE_TABLE} group, after the definite-signal overrides. */
+export function stateGroupOf(f: GroupFacts): StateGroup {
+  if (movedToNeedsYou(f)) {
+    return 'needsYou';
   }
+  if (f.state === 'cleanup-pending' && f.cleanupRetryable === true) {
+    return 'done';
+  }
+  return STATE_TABLE[f.state].group;
+}
+
+/** The facts of a built item, for {@link stateGroupOf}. */
+function factsOf(i: Pick<DispatchItem, 'state' | 'mergedUnverified' | 'endedNoHandoff' | 'sessionDead'> & Partial<Pick<DispatchItem, 'sessionWaiting' | 'sessionStopped' | 'runaway' | 'cleanupRetryable'>>): GroupFacts {
+  return {
+    state: i.state,
+    mergedUnverified: i.mergedUnverified,
+    endedNoHandoff: i.endedNoHandoff,
+    sessionDead: i.sessionDead,
+    sessionWaiting: i.sessionWaiting,
+    sessionStopped: i.sessionStopped,
+    overSpend: i.runaway?.kind === 'over-spend',
+    cleanupRetryable: i.cleanupRetryable,
+  };
+}
+
+/**
+ * The attention and ledger/strip chip of a bead: its state's table row, moved to Needs you by the same overrides
+ * {@link stateGroupOf} applies (rev-4 §1; `merged-unverified` and a dead manual claim are Act-now). bw-hbeg: only definite
+ * human-only signals move a bead; a stalled or no-commit session, a stale `yours` claim and a queued bead past
+ * `waitAlertMinutes` stay in their base group, flagged on the row instead.
+ */
+function attentionGroupOf(f: GroupFacts): { attention: Attention; group: Group } {
+  if (movedToNeedsYou(f)) {
+    return { attention: 'act', group: 'you' };
+  }
+  const row = STATE_TABLE[f.state];
+  return { attention: row.attention, group: row.strip };
+}
+
+/**
+ * The sidebar's group for an item: its ledger/strip chip's group ({@link STRIP_STATE_GROUP}). Reads the item's `group`,
+ * already overridden by `attentionGroupOf`, so the moves into Needs the user are folded in and never re-derived here.
+ */
+export function sidebarGroupOf(i: Pick<DispatchItem, 'state' | 'group'>): StateGroup {
+  return STRIP_STATE_GROUP[i.group];
 }
 
 /**
@@ -527,16 +590,13 @@ export function sessionPresenceOf(i: Pick<DispatchItem, 'state' | 'manualClaim' 
 /**
  * Active Beads' own lifecycle node (docs/decisions.md's "Attention hierarchy" entry, amended by
  * bw-nzzt.1 to supersede bw-fvas's sidebar grouping): the Active Beads pane groups every open bead
- * by what is happening to it, not by session presence. `Blocked`, `Queued`, `Working`,
+ * by what is happening to it, not by session presence. `Queued`, `Working`,
  * `Verifying`, `Needs you`, `Ready to merge`, `Merging` -- `ACTIVE_BEADS_NODE_ORDER` is the pane's
- * own display order.
+ * own display order. The type is declared with `STATE_TABLE` above.
  */
-export type ActiveBeadsNode = 'blocked' | 'queued' | 'working' | 'verifying' | 'needsYou' | 'readyToMerge' | 'merging';
-
-export const ACTIVE_BEADS_NODE_ORDER: readonly ActiveBeadsNode[] = ['blocked', 'queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging'];
+export const ACTIVE_BEADS_NODE_ORDER: readonly ActiveBeadsNode[] = ['queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging'];
 
 export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
-  blocked: 'Waiting on other beads',
   queued: 'Queued',
   working: 'Working',
   verifying: 'Verifying',
@@ -545,73 +605,21 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
   merging: 'Merging',
 };
 
-/**
- * Every item's node but `waiting`'s, which this function never resolves: whether a waiting bead is
- * Blocked depends on its blockers, not its own fields, so `activeBlockerOf` below decides that one
- * from the whole model instead. The same overrides `attentionGroupOf` checks first (merged
- * unverified, ended without a handoff, an in-session bead over its spend limit, a session-dead
- * `yours` claim) move a bead into `needsYou` here exactly as
- * they move it into the graph's `you` group there -- this is a second, Active-Beads-shaped read of
- * the same chain, not a new one. `ready`, `gated`, `draft`, `deferred`, and a `waiting` bead with no
- * active blocker have no Active Beads node at all (All Issues only, per the epic's description).
- */
-export function activeNodeOf(
-  i: Pick<DispatchItem, 'state' | 'stalled' | 'runaway' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale' | 'sessionWaiting'> & Partial<Pick<DispatchItem, 'sessionStopped'>>,
-): ActiveBeadsNode | undefined {
-  if (i.mergedUnverified || i.endedNoHandoff) {
-    return 'needsYou';
-  }
-  switch (i.state) {
-    case 'in-session':
-      // bw-eptd.2: a session waiting on the human is Needs you; so is one over its spend limit (bw-jbnb.8). A stalled or
-      // no-commit one is a heuristic, not a human-only signal, so it stays Working (bw-hbeg).
-      // bw-dxyw: so is a live session that stopped without a handoff -- a dispatched session gets one prompt, so only the human continues it.
-      return i.sessionWaiting || i.sessionStopped || i.runaway?.kind === 'over-spend' ? 'needsYou' : 'working';
-    case 'retrying':
-      return 'working';
-    case 'yours':
-      // A dead claiming session is definite; a stale one is a heuristic and stays Working (bw-hbeg).
-      return i.sessionDead ? 'needsYou' : 'working';
-    case 'outside':
-      return 'working';
-    case 'queued':
-      // Past waitAlertMinutes is still the system's move (a slot frees up): Queued, flagged on the row (bw-hbeg).
-      return 'queued';
-    case 'verifying':
-      return 'verifying';
-    case 'merging':
-    case 'pr-open':
-      // bw-dfsv.7: a PR open is the system's move too (GitHub merges it), so it sits in the Merging node.
-      return 'merging';
-    case 'awaiting-merge':
-      return 'readyToMerge';
-    case 'session-lost':
-    case 'runner-offline':
-    case 'needs-input':
-    case 'failed':
-    case 'cleanup-pending':
-    case 'review':
-      return 'needsYou';
-    default:
-      // waiting, deferred, ready, gated, draft
-      return undefined;
-  }
-}
+/** The item fields {@link stateGroupOf} reads. */
+type GroupedItem = Pick<DispatchItem, 'state' | 'mergedUnverified' | 'endedNoHandoff' | 'sessionDead'> & Partial<Pick<DispatchItem, 'sessionWaiting' | 'sessionStopped' | 'runaway' | 'cleanupRetryable'>>;
 
 /**
- * Active Beads' Blocked node (the epic's description): a `waiting` bead belongs to it iff at least
- * one of its open blockers (`unmet`) is itself in an Active Beads node right now -- i.e. something
- * is actively happening on it, not merely that it is still open. Returns the first such blocker, in
- * `unmet`'s own order, to name on the row; `undefined` for a `waiting` bead with no active blocker
- * and for every other state (not this function's concern). `activeNodes` is every item's own
- * `activeNodeOf` result, keyed by id, so this stays a pure lookup rather than re-deriving it per
- * blocker.
+ * The item's Active Beads node: its table row's `node` (`STATE_TABLE`), or `needsYou` when a definite signal moved it
+ * there (see {@link stateGroupOf}). Past `waitAlertMinutes`, stalled, no commit and stale are heuristics and change
+ * nothing (bw-hbeg). Backlog states (`waiting`, `gated`, `deferred`, `ready`) have no node: they are not in the active views.
  */
-export function activeBlockerOf(i: Pick<DispatchItem, 'state' | 'unmet'>, activeNodes: ReadonlyMap<string, ActiveBeadsNode | undefined>): string | undefined {
-  if (i.state !== 'waiting') {
-    return undefined;
+export function activeNodeOf(i: GroupedItem): ActiveBeadsNode | undefined {
+  const facts = factsOf(i);
+  if (movedToNeedsYou(facts)) {
+    return 'needsYou';
   }
-  return i.unmet.find((id) => activeNodes.get(id) !== undefined);
+  const group = stateGroupOf(facts);
+  return group === 'backlog' || group === 'done' ? undefined : STATE_TABLE[i.state].node;
 }
 
 export interface ActiveBeadsGroup {
@@ -620,15 +628,14 @@ export interface ActiveBeadsGroup {
 }
 
 /**
- * The Active Beads pane's own grouping (bw-nzzt.1): every item bucketed by `activeNodeOf` (plus
- * `activeBlockerOf` for `waiting` beads), in `ACTIVE_BEADS_NODE_ORDER`, empty nodes omitted. Pure
- * data only -- no labels, icons or tree shape; the UI wiring is bw-nzzt.2.
+ * The Active Beads pane's own grouping (bw-nzzt.1): every item bucketed by `activeNodeOf`, in
+ * `ACTIVE_BEADS_NODE_ORDER`, empty nodes omitted. Backlog beads (waiting on other beads, gated, deferred, ready) are in no
+ * node (bw-hfze.8). Pure data only -- no labels, icons or tree shape; the UI wiring is bw-nzzt.2.
  */
 export function activeBeadsGroupsOf(items: readonly DispatchItem[]): ActiveBeadsGroup[] {
-  const activeNodes = new Map(items.map((i) => [i.id, activeNodeOf(i)]));
   const byNode = new Map<ActiveBeadsNode, string[]>();
   for (const i of items) {
-    const node = i.state === 'waiting' ? (activeBlockerOf(i, activeNodes) !== undefined ? 'blocked' : undefined) : activeNodes.get(i.id);
+    const node = activeNodeOf(i);
     if (node === undefined) {
       continue;
     }
@@ -638,36 +645,29 @@ export function activeBeadsGroupsOf(items: readonly DispatchItem[]): ActiveBeads
 }
 
 /**
- * The three groups every view shows (bw-eptd.7, D4 in docs/decisions.md): **Working** is the system's move (queued,
- * running, retrying, verifying, merging, parked), **Waiting on you** is yours, with a reason (`waitingOnYouReasonOf`), and
- * **Done** is what landed (`model.landed`, closed beads, so never an item). The `dispatch-*` labels underneath are
- * unchanged -- the merge queue and merge gate still key on `dispatch-needs-merge` -- only the presentation groups them.
+ * The groups every active view shows (bw-eptd.7, D4 in docs/decisions.md; Queued split out of Working, bw-hfze.8):
+ * **Queued** waits for a free session, **Working** is the system's move (running, retrying, verifying, merging, parked),
+ * **Waiting on you** is yours, with a reason (`waitingOnYouReasonOf`), and **Done** is what landed (`model.landed`, closed
+ * beads, so never an item). The `dispatch-*` labels underneath are unchanged -- the merge queue and merge gate still key on
+ * `dispatch-needs-merge` -- only the presentation groups them.
  */
-export type VisibleGroup = 'working' | 'waitingOnYou' | 'done';
+export type VisibleGroup = 'queued' | 'working' | 'waitingOnYou' | 'done';
 
-export const VISIBLE_GROUP_ORDER: readonly VisibleGroup[] = ['working', 'waitingOnYou', 'done'];
+export const VISIBLE_GROUP_ORDER: readonly VisibleGroup[] = ['queued', 'working', 'waitingOnYou', 'done'];
 
-export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { working: 'Working', waitingOnYou: 'Needs the user', done: 'Done' };
+export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { queued: 'Queued', working: 'Working', waitingOnYou: 'Needs the user', done: 'Done' }; // literals: scripts/check-demo-labels.js reads them from source; stateGroups.test.ts pins them to STATE_GROUP_WORD
 
 /**
- * An open item's visible group, read off `activeNodeOf` so the two cannot disagree: Queued, Working, Verifying, Merging
- * and Parked are Working; Needs you and Ready to merge are Waiting on you. Undefined for a bead not in flight (eligible,
- * blocked, gated, draft, deferred): the views that show the three groups leave it out, as Active Beads always has.
+ * An open item's visible group, read off `stateGroupOf` so every view agrees. Undefined for a bead in the Backlog
+ * (ready, waiting on other beads, gated, deferred) or already Done: the views that show these groups leave it out.
  */
-export function visibleGroupOf(i: Parameters<typeof activeNodeOf>[0]): Exclude<VisibleGroup, 'done'> | undefined {
-  // A parked bead is the system's move (Working), unless it is merged-unverified: that override moves it into Needs you
-  // regardless of state, as attentionGroupOf and activeNodeOf do (bw-zxzt).
-  if (i.state === 'parked' && !i.mergedUnverified) {
-    return 'working';
-  }
-  switch (activeNodeOf(i)) {
+export function visibleGroupOf(i: GroupedItem): Exclude<VisibleGroup, 'done'> | undefined {
+  switch (stateGroupOf(factsOf(i))) {
     case 'queued':
+      return 'queued';
     case 'working':
-    case 'verifying':
-    case 'merging':
       return 'working';
     case 'needsYou':
-    case 'readyToMerge':
       return 'waitingOnYou';
     default:
       return undefined;
@@ -687,7 +687,7 @@ export function waitingOnYouReasonOf(i: Pick<DispatchItem, 'state' | 'waitingRea
 
 /** The ids in each open visible group, in model order (bw-eptd.7). */
 export function visibleGroupsOf(items: readonly DispatchItem[]): Record<Exclude<VisibleGroup, 'done'>, string[]> {
-  const out: Record<Exclude<VisibleGroup, 'done'>, string[]> = { working: [], waitingOnYou: [] };
+  const out: Record<Exclude<VisibleGroup, 'done'>, string[]> = { queued: [], working: [], waitingOnYou: [] };
   for (const i of items) {
     const g = visibleGroupOf(i);
     if (g !== undefined) {
@@ -698,24 +698,19 @@ export function visibleGroupsOf(items: readonly DispatchItem[]): Record<Exclude<
 }
 
 /**
- * The Active Beads pane's three flat groups (bw-hbeg): `visibleGroupOf`, plus the beads only a person can unstick that
- * no `activeNodeOf` node holds -- a label conflict and a gate label (no automatic repair exists for either) -- and the
- * split of `cleanup-pending` by who moves next: one the reconciler will retry itself is Done (its work landed), one it
- * cannot (`cleanupRetryable` false) is Needs You. Undefined for a bead the pane does not show.
+ * The Active Beads pane's flat groups (bw-hbeg; Queued split out, bw-hfze.8): `stateGroupOf`, plus a label conflict, which
+ * only a person can repair (Needs repair) and which no state carries. `cleanup-pending` splits by who moves next: one the
+ * reconciler will retry itself is Done (its work landed), one it cannot (`cleanupRetryable` false) is Needs You. A gate
+ * label is Backlog, not Needs You (bw-hfze.8). Undefined for a bead the pane does not show.
  */
-export type ActiveBeadsGroupKey = 'working' | 'needsYou' | 'done';
+export type ActiveBeadsGroupKey = 'queued' | 'working' | 'needsYou' | 'done';
 
-export function activeBeadsGroupOf(
-  i: Parameters<typeof activeNodeOf>[0] & Pick<DispatchItem, 'labelConflict' | 'gateLabels' | 'cleanupRetryable'>,
-): ActiveBeadsGroupKey | undefined {
-  if (i.state === 'cleanup-pending') {
-    return i.cleanupRetryable ? 'done' : 'needsYou';
-  }
-  if (i.labelConflict !== undefined || (!HELD.has(i.state) && i.gateLabels.length > 0)) {
+export function activeBeadsGroupOf(i: GroupedItem & Pick<DispatchItem, 'labelConflict' | 'cleanupRetryable'>): ActiveBeadsGroupKey | undefined {
+  const g = stateGroupOf(factsOf(i));
+  if (i.labelConflict !== undefined && g !== 'done' && i.state !== 'cleanup-pending') {
     return 'needsYou';
   }
-  const g = visibleGroupOf(i);
-  return g === 'waitingOnYou' ? 'needsYou' : g;
+  return g === 'backlog' ? undefined : g;
 }
 
 /**
@@ -1379,7 +1374,6 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const touchedAgeMs = Number.isNaN(touched) ? undefined : Math.max(0, snapshot.now - touched);
     const retryCount = state === 'retrying' ? asNumber(i.metadata?.[META_RETRY_COUNT]) : undefined;
     const retryBudget = state === 'retrying' ? prefs.retryBudget ?? DEFAULT_RETRY_BUDGET : undefined;
-    const { attention, group } = attentionGroupOf({ state, overSpend: runaway?.kind === 'over-spend', mergedUnverified, endedNoHandoff, sessionDead });
     const why = whyOf(state, i.metadata);
     // A Gas City bead carries no dispatch-* label: its `failed` comes from gc.work_outcome (cityHeldStateOf).
     const cityReason = (): WaitingReason => (asText(i.metadata?.[META_GC_WORK_OUTCOME]) === 'blocked' ? 'blocked' : 'checks-failed');
@@ -1413,6 +1407,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const sessionWaiting = state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined);
     // bw-dxyw: idle past the grace, still in-session, and no handoff newer than the last start/send (every send restamps dispatch_started_at).
     const sessionStopped = state === 'in-session' && !sessionWaiting && (snapshot.stoppedSessions?.has(i.id) ?? false) && !handedOffSinceStart(i.metadata);
+    const { attention, group } = attentionGroupOf({ state, overSpend: runaway?.kind === 'over-spend', mergedUnverified, endedNoHandoff, sessionDead, sessionWaiting, sessionStopped });
     const verifyStep = state === 'verifying' && snapshot.events ? verifyStepOf(i.metadata, events ?? [], prefs.verifyCommands) : undefined;
     const fixing = state === 'in-session' ? fixingOf(i.metadata, events ?? [], prefs) : undefined;
     const scored = scoreOf(i, epicOf(i), g.unblockCount, ageDays);

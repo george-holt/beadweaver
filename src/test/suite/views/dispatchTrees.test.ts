@@ -257,10 +257,10 @@ suite('dispatch trees: a shown session leaves the row as it was (bw-mzcx; no .sh
   });
 });
 
-// bw-hbeg AC1 (bw-eptd.7, bw-kbyk, bw-nzzt.6 before it): the Active Beads pane shows exactly three groups -- Working,
-// Needs You, Done -- each always present, an empty one as '<Label> (0)', each header words only, no icon.
+// bw-hbeg AC1 (bw-eptd.7, bw-kbyk, bw-nzzt.6 before it; Queued split out, bw-hfze.8): the Active Beads pane shows exactly four groups -- Queued,
+// Working, Needs the user, Done -- each always present, an empty one as '<Label> (0)', each header words only, no icon.
 suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg AC1, AC3, AC6)', () => {
-  const GROUPS = ['active.working', 'active.needsYou', 'active.done'];
+  const GROUPS = ['active.queued', 'active.working', 'active.needsYou', 'active.done'];
   const storeOf = (issues: ReturnType<typeof syntheticIssues>) =>
     new DispatchStore(
       { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
@@ -301,13 +301,13 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     }
   });
 
-  test('AC1: empty, they read "Working (0)", "Needs You (0)" and "Done (0)", with no arrow and no icon', async () => {
+  test('AC1: empty, they read "Queued (0)", "Working (0)", "Needs the user (0)" and "Done (0)", with no arrow and no icon', async () => {
     const store = storeOf([]);
     await store.refresh();
     const tree = activeBeadsTree(store);
     const items = tree.getChildren().map((g) => tree.getTreeItem(g));
-    assert.deepStrictEqual(items.map((i) => i.label), ['Working (0)', 'Needs the user (0)', 'Done (0)']);
-    assert.deepStrictEqual(items.map((i) => i.collapsibleState), [vscode.TreeItemCollapsibleState.None, vscode.TreeItemCollapsibleState.None, vscode.TreeItemCollapsibleState.None]);
+    assert.deepStrictEqual(items.map((i) => i.label), ['Queued (0)', 'Working (0)', 'Needs the user (0)', 'Done (0)']);
+    assert.deepStrictEqual(items.map((i) => i.collapsibleState), items.map(() => vscode.TreeItemCollapsibleState.None));
     for (const i of items) {
       assert.strictEqual(i.iconPath, undefined, String(i.label));
     }
@@ -375,15 +375,15 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     assert.deepStrictEqual([item.id, item.label, item.collapsibleState], ['active.done', 'Done (4h)', vscode.TreeItemCollapsibleState.Collapsed]);
     assert.deepStrictEqual(tree.getChildren(done).map((c) => ('id' in c ? c.id : undefined)), ['bw-landed']);
     await store.refresh();
-    assert.strictEqual(tree.getTreeItem(tree.getChildren()[2]).id, 'active.done', 'the same id after a refresh');
+    assert.strictEqual(tree.getTreeItem(tree.getChildren()[3]).id, 'active.done', 'the same id after a refresh');
   });
 
   test('AC7: a retryable cleanup is a Done row whose inline and context menus offer Retry cleanup', async () => {
     const store = storeOf([...syntheticIssues(), bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { merged_commit: 'abc' } })]);
     await store.refresh();
     const tree = activeBeadsTree(store);
-    const done = tree.getChildren()[2];
-    const row = tree.getChildren(done).find((c) => 'id' in c && c.id === 'bw-cl')!;
+    const done = groupOf(tree, 'active.done');
+    const row =tree.getChildren(done).find((c) => 'id' in c && c.id === 'bw-cl')!;
     const item = tree.getTreeItem(row);
     assert.strictEqual((item.iconPath as vscode.ThemeIcon).id, 'warning');
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'package.json'), 'utf8'));
@@ -425,7 +425,7 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     const tree = activeBeadsTree(store, asks);
     let badge: { value: number } | undefined;
     const status = registerDispatchStatus({ store, asks, setBadge: (b) => (badge = b), notifyOn: () => [], notify: () => undefined });
-    const label = String(tree.getTreeItem(tree.getChildren()[1]).label);
+    const label = String(tree.getTreeItem(groupOf(tree, 'active.needsYou')).label);
     assert.strictEqual(label, `Needs the user (${badge?.value})`);
     status.dispose();
   });

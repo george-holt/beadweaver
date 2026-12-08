@@ -801,7 +801,7 @@ export function doneLaneCard(id: string, title: string, selected: boolean, excer
 
 const FLIGHT_GROUPS: readonly Group[] = ['you', 'system', 'queue', 'yours'];
 /** The In flight column's visible groups, top first (bw-eptd.7); a card in neither sorts last. */
-const FLIGHT_VISIBLE_ORDER: readonly (VisibleGroup | undefined)[] = ['waitingOnYou', 'working', undefined];
+const FLIGHT_VISIBLE_ORDER: readonly (VisibleGroup | undefined)[] = ['waitingOnYou', 'working', 'queued', undefined];
 const ATTENTION_ORDER: Record<Attention, number> = { act: 0, glance: 1, ignore: 2 };
 
 /**

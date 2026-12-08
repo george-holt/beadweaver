@@ -36,7 +36,7 @@ suite('need you count (bw-hfze.3): one function behind the status bar, the badge
     const status = registerDispatchStatus({ store, asks, setBadge: (b) => (badge = b), notifyOn: () => [], notify: () => undefined });
     assert.strictEqual(badge?.value, n);
     const tree = activeBeadsTree(store, asks);
-    assert.strictEqual(String(tree.getTreeItem(tree.getChildren()[1]).label), `Needs the user (${n})`);
+    assert.strictEqual(String(tree.getTreeItem(tree.getChildren()[2]).label), `Needs the user (${n})`);
     status.dispose();
   });
 

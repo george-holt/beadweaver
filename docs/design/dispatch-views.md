@@ -431,11 +431,22 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 
 ### 4.12 The attention hierarchy: one table for the graph and the sidebar (bw-fvas)
 
+**One state-to-group table (bw-hfze.8).** `STATE_TABLE` in [dispatch.ts](../../src/dispatch/model/dispatch.ts) gives every
+`DispatchState` exactly one of five groups, Backlog · Queued · Working · Needs the user · Done
+([conventions.md "Vocabulary"](conventions.md#vocabulary-one-on-screen-word-per-state-and-verb-bw-hfze1)), plus its
+ledger/strip chip, attention, Active Beads row detail and graph-card look. `attentionGroupOf`, `sidebarGroupOf`,
+`activeNodeOf`, `visibleGroupOf`, `activeBeadsGroupOf` and the graph's `cardKindOf` read it, never a set of their own;
+`stateGroupOf` applies the definite-signal overrides (merged-unverified, ended without a handoff, a session waiting or
+stopped, over spend, a dead manual claim) once. Queued is its own group, not under Working; a bead waiting on other beads
+(`waiting`), gated or deferred is Backlog and in no active view (the Blocked node and `activeBlockerOf` are gone, as is
+Needs You's gate-label row); `parked` is Working, not a Failed card. `src/test/suite/views/stateGroups.test.ts` iterates
+every state across the sidebar, Now, strip and graph card.
+
 **Regrouped (bw-eptd.7, D4; [conventions.md#lifecycle](conventions.md#lifecycle); flattened, bw-hbeg).** The Active
-Beads tree's root is three flat groups: **Working** (`active.working`), **Needs You** (`active.needsYou`, no sub-groups,
-badge `activeBeadsNeedsYouCount`) and **Done** (`active.done`) — see "Built (bw-hbeg)" below for the mapping. The Now tab
-reads the same three groups (§4.13, bw-rjtj); the Graph groups by `visibleGroupOf` (it sorts its in-flight column
-Waiting on you first and its cards carry `visibleGroup`). The per-state
+Beads tree's root is flat groups: **Queued** (`active.queued`, bw-hfze.8), **Working** (`active.working`), **Needs You**
+(`active.needsYou`, no sub-groups, badge `activeBeadsNeedsYouCount`) and **Done** (`active.done`) — see "Built (bw-hbeg)"
+below for the mapping. The Now tab reads the same groups (§4.13, bw-rjtj); the Graph groups by `visibleGroupOf` (it sorts
+its in-flight column Waiting on you first and its cards carry `visibleGroup`). The per-state
 tables below are what each group is built from; their own node names are superseded.
 
 The graph groups beads by rev-4's attention weight (act/glance/ignore) and 7 legend groups
@@ -577,12 +588,10 @@ entry. The sidebar no longer shares the graph's grouping function at all: the gr
 are gone from this pane entirely — they live in All Issues instead, whose status/type/text filters
 are built in bw-nzzt.4, under "Built (bw-nzzt.4)" further down).
 
-**Built (bw-nzzt.1):** `activeNodeOf`, `activeBlockerOf` and `activeBeadsGroupsOf`
+**Built (bw-nzzt.1; Blocked node and `activeBlockerOf` removed, bw-hfze.8: a `waiting` bead is Backlog):** `activeNodeOf` and `activeBeadsGroupsOf`
 ([dispatch.ts](../../src/dispatch/model/dispatch.ts)) implement the table above as pure functions:
-`activeNodeOf` takes a `DispatchItem` and resolves every node but Blocked (`waiting` always comes
-back `undefined` from it, since Blocked depends on the bead's blockers, not its own fields);
-`activeBlockerOf` takes a `waiting` item plus every item's own `activeNodeOf` result and names the
-first open blocker that is itself active, or `undefined`; `activeBeadsGroupsOf` buckets a whole
+`activeNodeOf` takes a `DispatchItem` and resolves its node from `STATE_TABLE` (`waiting` and the other Backlog states
+come back `undefined`); `activeBeadsGroupsOf` buckets a whole
 item list into `ACTIVE_BEADS_NODE_ORDER`'s order, empty nodes omitted (the pure data only -- the
 Active Beads tree itself shows every node, empty ones included; see "Built (bw-kbyk)" below). `NEEDS_YOU_FIRST_MOVE`
 ([needsYouModel.ts](../../src/views/needsYouModel.ts)) maps every `NeedsYouKind` onto Answer /
@@ -773,10 +782,10 @@ is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction ro
 
 ### 4.13 Now view (bw-vkgh epic)
 
-**Three columns, the same as Active Beads (bw-eptd.7 D4; bw-hbeg; bw-rjtj):** *Needs You*, *Working* and *Done*
-(`NowView{needsYou, working, done, cleanups}` in [nowModel.ts](../../src/views/nowModel.ts); `NeedsYouColumn`,
-`WorkingColumn`, `DoneColumn` in `webview/dispatch/now.tsx`). They hold exactly what the sidebar's three groups hold:
-`activeBeadsNeedsYouRows` (§4.12) for Needs You, `workingNode(model, undefined, true)` (`activeBeadsGroupOf`) for
+**Four columns, the same as Active Beads (bw-eptd.7 D4; bw-hbeg; bw-rjtj; Queued split out of Working, bw-hfze.8):** *Needs You*, *Queued*, *Working* and *Done*
+(`NowView{needsYou, queued, working, done, cleanups}` in [nowModel.ts](../../src/views/nowModel.ts); `NeedsYouColumn`,
+`WorkingColumn` (drawn twice, for Queued and Working), `DoneColumn` in `webview/dispatch/now.tsx`). They hold exactly what the sidebar's groups hold:
+`activeBeadsNeedsYouRows` (§4.12) for Needs You, `queuedNode(model, undefined, true)` for Queued, `workingNode(model, undefined, true)` (`activeBeadsGroupOf`) for
 Working, and Done is the landed beads plus the retryable cleanup-pending beads. Column names below that differ
 (*Waiting on you*, first-move groups, *In flight*, *Landed*) are superseded.
 

@@ -709,6 +709,7 @@ const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1
  * to render even where the real one (`nowModel.ts`'s `buildNowView`) was never built for it. */
 const EMPTY_NOW_VIEW: NowView = {
   needsYou: [],
+  queued: { kind: 'activeBeadsGroup', id: 'active.queued', group: 'queued', label: 'Queued (0)', icon: 'clock', children: [] },
   working: { kind: 'activeBeadsGroup', id: 'active.working', group: 'working', label: 'Working (0)', icon: 'pulse', children: [] },
   done: [],
   cleanups: [],

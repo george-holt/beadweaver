@@ -4,7 +4,7 @@ import { canRevert, HumanRevertResult, revertReasonPrefill } from '../dispatch/a
 import { VISIBLE_GROUP_LABEL } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
 import { PendingActions, withPending } from '../dispatch/pendingActions';
-import { activeBeadRowId, ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
+import { activeBeadRowId, ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, queuedNode, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { pendingLabel, sortScopeKey } from '../dispatch/pendingActions';
@@ -293,7 +293,7 @@ export interface NeedsYouGroupNode {
 }
 
 /** The three group headers' words (bw-hbeg): "Needs You", on the Now tab's middle column too (bw-rjtj). */
-export const ACTIVE_BEADS_GROUP_LABEL = { working: VISIBLE_GROUP_LABEL.working, needsYou: 'Needs the user', done: VISIBLE_GROUP_LABEL.done } as const;
+export const ACTIVE_BEADS_GROUP_LABEL = { queued: VISIBLE_GROUP_LABEL.queued, working: VISIBLE_GROUP_LABEL.working, needsYou: 'Needs the user', done: VISIBLE_GROUP_LABEL.done } as const;
 
 type ActiveBeadsGroup = ActiveBeadsGroupNode | NeedsYouGroupNode | LandedNode;
 
@@ -411,8 +411,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     const rows = activeBeadsNeedsYouRows(model, this.asks?.pending(), this.pending, this.friction?.(), this.capacityAsk?.(), this.launchRows?.());
     const needsYou: NeedsYouGroupNode = { kind: 'needsYouGroup', id: 'active.needsYou', label: `${ACTIVE_BEADS_GROUP_LABEL.needsYou} (${rows.length})`, children: rows };
     const working = workingNode(model, this.pending, true);
-    // bw-szyr.5: Working's count is every bead in it, folded ones included, not the number of rows.
-    const groups: ActiveBeadsGroup[] = [working, needsYou, doneNode(model, this.pending)];
+    // bw-hfze.8: Queued is its own group, above Working. bw-szyr.5: a group's count is every bead in it, folded ones included, not the number of rows.
+    const groups: ActiveBeadsGroup[] = [queuedNode(model, this.pending, true), working, needsYou, doneNode(model, this.pending)];
     this.groups = groups;
     return groups;
   }
@@ -432,8 +432,9 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     if (this.groups.length === 0) {
       this.getChildren();
     }
-    const working = this.groups.find((g) => g.id === 'active.working');
-    return working ? (working.children as readonly BeadNode[])[working.children.length - 1] : undefined;
+    // Queued sits above Working (bw-hfze.8): the conveyor's lowest row is Working's last, or Queued's when nothing is Working.
+    const rows = ['active.queued', 'active.working'].flatMap((id) => (this.groups.find((g) => g.id === id)?.children ?? []) as readonly BeadNode[]);
+    return rows[rows.length - 1];
   }
 
   /** The node for `id` in the current list, if this tree shows it (the first match, in group order). */

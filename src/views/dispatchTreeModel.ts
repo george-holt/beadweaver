@@ -207,7 +207,7 @@ export interface ActiveBeadsGroupNode {
   children: BeadNode[];
 }
 
-export const VISIBLE_GROUP_ICON: Record<VisibleGroup, string> = { working: 'pulse', waitingOnYou: 'bell', done: 'history' };
+export const VISIBLE_GROUP_ICON: Record<VisibleGroup, string> = { queued: 'clock', working: 'pulse', waitingOnYou: 'bell', done: 'history' };
 
 /**
  * A Working bead flagged by a heuristic (bw-hbeg): stalled, no commit, still queued past `waitAlertMinutes`, or a stale
@@ -253,32 +253,47 @@ function activeBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   };
 }
 
-/** Working's rows in lifecycle order (bw-eptd.7): what is queued, then running, verifying, merging, and parked last. */
-const WORKING_ORDER: readonly (ActiveBeadsNode | 'parked')[] = ['queued', 'working', 'verifying', 'merging', 'parked'];
+/** Working's rows in lifecycle order (bw-eptd.7): running, then verifying, merging, and parked last. */
+const WORKING_ORDER: readonly (ActiveBeadsNode | 'parked')[] = ['working', 'verifying', 'merging', 'parked'];
+
+/** The group an item is in, as the view reads it: `activeBeadsGroupOf` for the sidebar pane and Now tab (bw-hbeg, bw-rjtj; it sends a label-conflicted bead to Needs You), `visibleGroupOf` otherwise. */
+const groupIn = (i: DispatchItem, activeBeads: boolean): string | undefined => (activeBeads ? activeBeadsGroupOf(i) : visibleGroupOf(i));
 
 /**
- * The Active Beads pane's Working group (bw-eptd.7): every bead whose next move is the system's (`visibleGroupOf`),
- * in `WORKING_ORDER`, each row naming its own state. Always returned, an empty one as 'Working (0)', so the rows
- * below it do not jump as beads move (bw-kbyk). `activeBeads` (the sidebar pane, bw-hbeg) reads `activeBeadsGroupOf`
- * instead, which sends a label-conflicted bead to Needs You; the Now tab reads it too (bw-rjtj).
+ * The Active Beads pane's Working group (bw-eptd.7): every bead actually moving (`visibleGroupOf`), in `WORKING_ORDER`,
+ * each row naming its own state. Queued beads are their own group, `queuedNode` (bw-hfze.8). Always returned, an empty one
+ * as 'Working (0)', so the rows below it do not jump as beads move (bw-kbyk).
  */
 export function workingNode(model: DispatchModel, pending?: PendingView, activeBeads = false): ActiveBeadsGroupNode {
   const step = (i: DispatchItem): number => WORKING_ORDER.indexOf(i.state === 'parked' ? 'parked' : activeNodeOf(i) ?? 'parked');
-  const inWorking = (i: DispatchItem): boolean => (activeBeads ? activeBeadsGroupOf(i) : visibleGroupOf(i)) === 'working';
-  const items = model.items.filter(inWorking).sort((a, b) => step(a) - step(b));
-  // bw-szyr.5: the conveyor. Queued beads fold per epic at the top, the next starters follow (next starter lowest),
-  // then the rest in lifecycle order. `foldQueue` is the one function the Dispatch panel's queue list reads too.
-  const queued = items.filter((i) => i.state === 'queued');
-  const { folds, shown } = foldQueue(queued);
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const ahead = [...folds.map((f) => foldNode(f)), ...shown.map((q) => activeBeadNode(byId.get(q.id)!, pending))];
+  const items = model.items.filter((i) => groupIn(i, activeBeads) === 'working').sort((a, b) => step(a) - step(b));
   return {
     kind: 'activeBeadsGroup',
     id: 'active.working',
     group: 'working',
     label: `${VISIBLE_GROUP_LABEL.working} (${items.length})`,
     icon: VISIBLE_GROUP_ICON.working,
-    children: [...ahead, ...items.filter((i) => i.state !== 'queued').map((i) => activeBeadNode(i, pending))],
+    children: items.map((i) => activeBeadNode(i, pending)),
+  };
+}
+
+/**
+ * The Active Beads pane's Queued group (bw-hfze.8): beads waiting for a free session, a bead that must finish or a usage
+ * reset -- not Working. bw-szyr.5: the conveyor. Queued beads fold per epic at the top, the next starters follow (next
+ * starter lowest). `foldQueue` is the one function the Dispatch panel's queue list reads too. Always returned, an empty one
+ * as 'Queued (0)'.
+ */
+export function queuedNode(model: DispatchModel, pending?: PendingView, activeBeads = false): ActiveBeadsGroupNode {
+  const items = model.items.filter((i) => groupIn(i, activeBeads) === 'queued');
+  const { folds, shown } = foldQueue(items);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return {
+    kind: 'activeBeadsGroup',
+    id: 'active.queued',
+    group: 'queued',
+    label: `${VISIBLE_GROUP_LABEL.queued} (${items.length})`,
+    icon: VISIBLE_GROUP_ICON.queued,
+    children: [...folds.map((f) => foldNode(f)), ...shown.map((q) => activeBeadNode(byId.get(q.id)!, pending))],
   };
 }
 
