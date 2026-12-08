@@ -22,6 +22,14 @@ agents use.
 failed gate**, reports every failure and still exits 1, so it shows exactly what a real run would refuse; with every gate
 met it prints `DRY RUN OK: nothing was published` and exits 0.
 
+**The outside-trial kit (bw-egej.13).** `npm run trial:kit` (`scripts/release/trial-kit.js`, tests in `trial-kit.test.js`)
+builds `out/trial-kit/`: the packaged `beadweaver-<version>.vsix` and `listing.html`, the Marketplace listing
+(`docs/marketplace/README.md`) rendered with `marked`, its images copied beside it under `images/`. The user sends that
+folder directly to one outside person while the repo is private; the tester works from the listing alone and reaches a
+first merged bead unassisted. `-- --no-pack` reuses an existing `out/release/*.vsix`. Choosing the person, sending the kit and
+recording the outcome are the user's steps: `bd update bw-egej.13 --set-metadata trial_result=reached-merged-bead`
+(what the release check reads), with where they stumbled and what they asked in a bead comment; each stumble becomes a bead.
+
 **Order and partial failure.** The Marketplace goes first; if it fails, Open VSX is not tried. If Open VSX fails after the
 Marketplace succeeded, the report says that version is already live on the Marketplace (a published version cannot be
 republished, so the next release bumps the version).
