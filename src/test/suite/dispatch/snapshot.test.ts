@@ -243,6 +243,36 @@ suite('SnapshotSource', () => {
     assert.strictEqual(reader.listCalls, 2, 'no third read: the confirming read changed nothing');
   });
 
+  test('a real write landing inside the quiet window after a nothing-new spawned read is read shortly after, not left to the safety poll (bw-qkja)', async () => {
+    // A spawned bd read touches .beads, so its confirming read drops events in the quiet window after it. A real write
+    // landing there was dropped too, and the row kept the old state until the 60 s safety poll (seen: Done kept "Closed now").
+    const reader = new FakeReader([issue('a', { labels: ['dispatch-needs-merge'] })]);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    await source.refresh();
+    source.requestRefresh(); // bd's own read touching .beads
+    await reader.clock.advance(TIMING.quietMs);
+    assert.strictEqual(reader.listCalls, 2, 'the confirming read found nothing new');
+    reader.issues = [issue('a', { labels: ['dispatch-cleanup-pending'] })]; // a real write, inside the quiet window
+    source.requestRefresh();
+    await reader.clock.advance(TIMING.quietMs + TIMING.debounceMs + 1000);
+    assert.deepStrictEqual((await source.get())[0].labels, ['dispatch-cleanup-pending'], 'the row follows the write within seconds');
+  });
+
+  test('the late check after a dropped event is one read, and its own footprint does not arm another (bw-qkja)', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    await source.refresh();
+    source.requestRefresh();
+    await reader.clock.advance(TIMING.quietMs); // the confirming read, nothing new
+    source.requestRefresh(); // dropped: arms the one late check
+    await reader.clock.advance(TIMING.quietMs + 1000);
+    const afterLate = reader.listCalls;
+    assert.strictEqual(afterLate, 3, 'one late check');
+    source.requestRefresh(); // the late check's own footprint, inside its quiet window
+    await reader.clock.advance(10_000);
+    assert.strictEqual(reader.listCalls, afterLate, 'no further read: the late check changed nothing');
+  });
+
   test('an export landing inside the quiet window after a nothing-new read from the snapshot file is read, not dropped (bw-vxgp)', async () => {
     // A read of the JSONL touches nothing in .beads, so an event after it is never its footprint: it is another process's export.
     const reader = new FakeReader([issue('a', { labels: ['dispatch-waiting'] })]);

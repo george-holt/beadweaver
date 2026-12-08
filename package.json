@@ -1749,6 +1749,7 @@
     "demo:decision-handoff":"npm run compile && npm run compile:tests && node scripts/demo/run-decision-handoff-demo.js",
     "demo:closeout": "npm run compile && npm run compile:tests && node scripts/demo/run-closeout-demo.js",
     "demo:progress": "npm run compile && npm run compile:tests && node scripts/demo/progress-run.js",
+    "demo:active-beads-fresh": "npm run compile && npm run compile:tests && node scripts/demo/run-active-beads-fresh-demo.js",
     "demo:bw-henm-ac3": "node scripts/demo/run-bw-henm-ac3-demo.js",
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",

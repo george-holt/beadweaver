@@ -37,6 +37,9 @@ export interface SnapshotClock {
   clearInterval(handle: unknown): void;
 }
 
+/** How long after a quiet window the late check for a dropped event reads (bw-qkja): well inside the 5 s a row may lag. */
+const LATE_CHECK_MS = 1000;
+
 const realClock: SnapshotClock = {
   now: () => Date.now(),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -70,6 +73,8 @@ export class SnapshotSource implements vscode.Disposable {
   private confirmingNext = false;
   /** The last read was such a confirmation and found nothing new: its own footprint must not schedule another. */
   private confirmedNothing = false;
+  /** An event was dropped in a quiet window and its one late check is scheduled or has run (bw-qkja). */
+  private lateCheckArmed = false;
   private pending: unknown;
   private poll: unknown;
   private disposed = false;
@@ -234,8 +239,12 @@ export class SnapshotSource implements vscode.Disposable {
     }
     const quiet = this.clock.now() < this.quietUntil;
     if (quiet && this.confirmedNothing) {
+      // Dropped, because it is probably the confirming read's own footprint. But a real write landing here is dropped too
+      // and would wait for the 60 s safety poll (a merged bead's Done row kept "Closed now", bw-qkja): one late check.
+      this.armLateCheck();
       return;
     }
+    this.lateCheckArmed = false;
     this.clock.clearTimeout(this.pending);
     this.confirmingNext = quiet;
     this.pending = this.clock.setTimeout(
@@ -245,6 +254,23 @@ export class SnapshotSource implements vscode.Disposable {
       },
       Math.max(this.timing.debounceMs, this.quietUntil - this.clock.now()),
     );
+  }
+
+  /**
+   * One read, LATE_CHECK_MS after the quiet window, for events dropped inside it (bw-qkja). It is a confirming read: if it
+   * finds nothing new its own footprint is dropped without arming another (`lateCheckArmed` stays set until a read changes
+   * something or an event arrives outside a quiet window), so an idle workspace reads once, not in a loop (bw-qrwj).
+   */
+  private armLateCheck(): void {
+    if (this.lateCheckArmed || this.disposed || this.pending !== undefined) {
+      return; // a read is already coming, or this window's check is: nothing more to arm
+    }
+    this.lateCheckArmed = true;
+    this.pending = this.clock.setTimeout(() => {
+      this.pending = undefined;
+      this.confirmingNext = true;
+      void this.refresh();
+    }, Math.max(0, this.quietUntil - this.clock.now()) + LATE_CHECK_MS);
   }
 
   /** A slow re-read for changes the file watcher missed; also keeps the stall monitor's view fresh. */
@@ -306,6 +332,7 @@ export class SnapshotSource implements vscode.Disposable {
       return;
     }
     this.stateReadStartedAt = startedAt;
+    this.lateCheckArmed = false; // something changed: a later dropped event may need its own check
     this.state = next;
     this.stateHash = nextHash;
     this.version++;
