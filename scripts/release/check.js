@@ -19,6 +19,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+const cleanWindows = require('../clean-windows/lib');
+
 const ROOT = path.resolve(__dirname, '..', '..');
 
 /** The four epics the release bar names; bd cannot make a task depend on an epic, so the check reads them. */
@@ -59,7 +61,7 @@ function checkHealth(deps) {
   return result('health', 'health check: no latency breach', true, `checked ${file.as_of ?? 'at an unknown time'}, no latency breach`);
 }
 
-/** Clean Windows install ran and passed on the current version (bw-egej.11 saves `{version, result, at}`). */
+/** Clean Windows install ran and passed on the current version (`readCleanInstall()` gives `{version, result, at}`, mapped from the runner's last-run.json). */
 function checkCleanInstall(deps) {
   const r = deps.readCleanInstall();
   const label = 'clean Windows install passed on this version';
@@ -158,7 +160,11 @@ function realDeps() {
     beadStatus: (id) => showBead(id)?.status,
     beadMetadata: (id, key) => showBead(id)?.metadata?.[key],
     readBreaches: () => readJson(path.join(home, 'metrics', 'breaches.json')),
-    readCleanInstall: () => readJson(path.join(home, 'release', 'clean-windows-install.json')),
+    // The sandbox runner's own record (scripts/clean-windows/lib.js writeLastRun: {at, passed, version}), mapped to the check's shape.
+    readCleanInstall: () => {
+      const last = cleanWindows.readLastRun(cleanWindows.keepDir());
+      return last && { version: last.version, result: last.passed ? 'pass' : 'fail', at: last.at };
+    },
     repoVisibility: () => {
       const r = run('gh', ['repo', 'view', REPO, '--json', 'visibility']);
       if (r.status !== 0) return undefined;

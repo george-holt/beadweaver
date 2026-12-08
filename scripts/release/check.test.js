@@ -53,6 +53,35 @@ test('clean install: missing, other version, failed all block', () => {
   assert.deepEqual(failing(good({ readCleanInstall: () => ({ version: '0.1.0', result: 'fail' }) })), ['clean-install']);
 });
 
+// bw-pmzq: the check reads what the sandbox runner (scripts/clean-windows) actually writes, not a file of its own.
+test('clean install: a result saved by the runner is what the release check reads', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const lib = require('../clean-windows/lib');
+  const { realDeps } = require('./check.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-pmzq-'));
+  const saved = process.env.BW_CLEAN_WINDOWS_DIR;
+  process.env.BW_CLEAN_WINDOWS_DIR = dir;
+  try {
+    const deps = realDeps();
+    assert.equal(deps.readCleanInstall(), undefined, 'no run saved yet');
+    const at = '2026-12-07T21:46:33.434Z';
+    lib.writeLastRun(dir, { at, passed: true, version: deps.version, runDir: 'x', problems: [] });
+    const passing = { ...good(), version: deps.version, readCleanInstall: deps.readCleanInstall };
+    assert.deepEqual(failing(passing), []);
+    assert.match(runChecks(passing).results.find((r) => r.id === 'clean-install').reason, new RegExp(`passed on ${deps.version}`));
+    lib.writeLastRun(dir, { at, passed: false, version: deps.version, runDir: 'x', problems: ['p'] });
+    assert.deepEqual(failing(passing), ['clean-install']);
+    lib.writeLastRun(dir, { at, passed: true, version: '0.0.1', runDir: 'x', problems: [] });
+    assert.deepEqual(failing(passing), ['clean-install']);
+  } finally {
+    if (saved === undefined) delete process.env.BW_CLEAN_WINDOWS_DIR;
+    else process.env.BW_CLEAN_WINDOWS_DIR = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('trial: unrecorded or a negative result blocks', () => {
   assert.deepEqual(failing(good({ beadMetadata: () => undefined })), ['trial']);
   assert.deepEqual(failing(good({ beadMetadata: () => 'stopped' })), ['trial']);

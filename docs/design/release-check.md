@@ -11,7 +11,7 @@ each reason, then passes, and ends `RELEASE ALLOWED` (exit 0) or `RELEASE NOT AL
 |---|---|---|
 | epics closed | `bw-thax`, `bw-qazu`, `bw-uevc`, `bw-pbpt` all have status `closed` | `bd show <id> --json` |
 | health check | the saved health check has no `latency.*` breach; no file at all fails (never checked) | `<home>/metrics/breaches.json` (`npm run metrics` writes it; [delivery-metrics.md](delivery-metrics.md#thresholds-and-breaches-bw-bfgh)) |
-| clean Windows install | last run's `version` equals `package.json`'s and `result` is `pass` | `<home>/release/clean-windows-install.json`, `{version, result, at}`, written by bw-egej.11's sandbox run |
+| clean Windows install | last run's `version` equals `package.json`'s and `result` is `pass` | the sandbox run's own record, `last-run.json` in `scripts/clean-windows`'s `keepDir()` (`%LOCALAPPDATA%\Beadweaver\clean-windows`, or `BW_CLEAN_WINDOWS_DIR`): `{at, passed, version}`, read through `scripts/clean-windows/lib.js` (bw-pmzq; before it the check read a file nothing wrote) |
 | outside trial | `bw-egej.13` has metadata `trial_result=reached-merged-bead` | `bd show bw-egej.13 --json` |
 | public repo | `gh repo view george-holt/beadweaver --json visibility` is `PUBLIC` | `gh` |
 | changelog | `CHANGELOG.md` has a `## 0.1.0` or `## [0.1.0]` heading for the `package.json` version | `CHANGELOG.md` |
@@ -19,7 +19,7 @@ each reason, then passes, and ends `RELEASE ALLOWED` (exit 0) or `RELEASE NOT AL
 
 `<home>` is `BEADWEAVER_HOME`, else `~/.beadweaver`.
 
-**Contracts the sibling beads must meet.** The clean-install file shape, the `trial_result` key and the
+**Contracts the sibling beads must meet.** The `trial_result` key and the
 `check:network` script name are defined here because the check had to read them before those beads landed; until
 they do, each check fails with a reason naming what is missing (a missing input is a blocker, never a pass).
 
