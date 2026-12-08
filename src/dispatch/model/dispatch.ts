@@ -1866,6 +1866,7 @@ function gatesOf(i: Issue, unmet: readonly string[], gateLabels: readonly string
   const messages = (rule: string): string[] => (verdict?.reasons ?? []).filter((r) => r.rule === rule).map((r) => r.message);
   const labelMessages = [
     ...messages('labelled'),
+    ...messages('status'),
     ...(i.labels ?? []).filter((l) => gateLabels.includes(l)).map((l) => `carries the "${l}" label`),
   ];
   const gate = (name: GateName, problems: string[]): GateResult =>

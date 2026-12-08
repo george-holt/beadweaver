@@ -537,6 +537,21 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
   });
 });
 
+suite('a bead whose bd status is blocked (bw-hfze.10)', () => {
+  test('with criteria and no unmet deps it is gated with the Decision needed word, not ready', () => {
+    const m = deriveDispatch(snap({ issues: [bead('bw-x', { status: 'blocked' })], liveSessions: new Set() }), PREFS);
+    const x = m.items[0];
+    assert.strictEqual(x.state, 'gated');
+    assert.deepStrictEqual(x.gates.find((g) => !g.ok), { gate: 'label', ok: false, detail: 'Decision needed: bd status is blocked' });
+  });
+
+  test('with an unmet dependency it still waits on it', () => {
+    const issues = [bead('bw-dep'), bead('bw-y', { status: 'blocked', dependencies: [{ dependsOnId: 'bw-dep', type: 'blocks' }] })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(m.items.find((i) => i.id === 'bw-y')!.state, 'waiting');
+  });
+});
+
 suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; implemented here, bw-xuxj)', () => {
   const held = (id: string, label: string, over: Partial<Issue> = {}) => bead(id, { status: 'in_progress', labels: [label], parent: 'bw-e1', ...over });
   const issues = [

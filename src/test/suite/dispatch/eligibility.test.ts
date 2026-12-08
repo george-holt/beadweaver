@@ -41,6 +41,14 @@ suite('checkEligibility', () => {
     assert.strictEqual(result.ineligible[0].flagged, false);
   });
 
+  // bw-hfze.10: bd's own `blocked` status is a decision the user owes; openStateOf and Sling both ignored it.
+  test('bd status blocked (bw-hfze.10): ineligible, reason says a decision is needed', () => {
+    const result = checkEligibility([bead('a', { status: 'blocked' })]);
+    assert.deepStrictEqual(result.eligible, []);
+    assert.deepStrictEqual(result.ineligible[0].reasons, [{ rule: 'status', message: 'Decision needed: bd status is blocked' }]);
+    assert.strictEqual(result.ineligible[0].flagged, false);
+  });
+
   test('any dispatch-* label, known or not: ineligible, reason names the label', () => {
     for (const label of ['dispatch-failed', 'dispatch-from-the-future']) {
       const result = checkEligibility([bead('a', { labels: ['area:x', label] })]);

@@ -9,7 +9,10 @@ import { Issue } from '../backend/types';
 import type { LaunchHold } from '../gates/launchGate';
 import { HUMAN_ONLY_REASON, isDispatchLabel, isPlanPool, LABEL_CLEANUP_PENDING, LABEL_HUMAN_ONLY, RETIRED_HOLD_LABELS, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, poolLabelName } from './conventions';
 
-export type EligibilityRule = 'labelled' | 'acceptance' | 'pool' | 'launch-gate';
+export type EligibilityRule = 'labelled' | 'acceptance' | 'pool' | 'launch-gate' | 'status';
+
+/** bd's own `blocked` status: a decision the user owes, worded as conventions.md's "Decision needed" (bw-hfze.1, bw-hfze.10). */
+export const BLOCKED_STATUS_REASON = 'Decision needed: bd status is blocked';
 
 export interface IneligibleReason {
   rule: EligibilityRule;
@@ -141,6 +144,10 @@ export function checkEligibility(ready: readonly Issue[], pools?: PoolAvailabili
       } else if (label === LABEL_HUMAN_ONLY) {
         reasons.push({ rule: 'labelled', message: HUMAN_ONLY_REASON });
       }
+    }
+
+    if (issue.status === 'blocked') {
+      reasons.push({ rule: 'status', message: BLOCKED_STATUS_REASON });
     }
 
     if (pools) {
