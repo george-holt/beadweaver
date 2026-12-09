@@ -39,6 +39,9 @@ function Sample {
   $o = @{ cpu = $cpu; processes = $procs }
   if ($mem) { $o.availableBytes = [int64]$mem.AvailableBytes; $o.committedBytes = [int64]$mem.CommittedBytes; $o.commitLimitBytes = [int64]$mem.CommitLimit }
   if ($disk) { $o.diskQueueLength = [int]$disk.CurrentDiskQueueLength }
+  $o.samplerCpuMs = [int64](Get-Process -Id $PID).TotalProcessorTime.TotalMilliseconds
+  $rows = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate,KernelModeTime,UserModeTime,ReadTransferCount,WriteTransferCount,WorkingSetSize | ForEach-Object { '{0};{1};{2};{3};{4};{5};{6}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc(), ([int64]$_.KernelModeTime + [int64]$_.UserModeTime), ([int64]$_.ReadTransferCount + [int64]$_.WriteTransferCount), [int64]$_.WorkingSetSize, $_.Name }
+  if ($rows) { $o.pt = ($rows -join [string][char]10) }
   [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4))
   [Console]::Out.Flush()
 }
@@ -98,7 +101,7 @@ function pidAlive(pid) {
  * A field PowerShell could not read is null and named in `gaps`, never a silent zero; a process
  * name with no running process is `{count: 0, workingSetBytes: 0}` (that is a reading, not a gap).
  * `null` when `line` is not a JSON object at all. */
-function parseSample(line, { now = new Date(), slots = { holders: null, gap: null } } = {}) {
+function parseSample(line, { now = new Date(), slots = { holders: null, gap: null }, load = null } = {}) {
   let raw;
   try {
     raw = JSON.parse(line);
@@ -132,7 +135,7 @@ function parseSample(line, { now = new Date(), slots = { holders: null, gap: nul
     processes[name] = { count: num(g.count) || 0, workingSetBytes: num(g.workingSetBytes) || 0 };
   }
   if (slots.gap) gaps.push(slots.gap);
-  return {
+  const out = {
     at: now.toISOString(),
     availableBytes,
     committedBytes,
@@ -144,6 +147,86 @@ function parseSample(line, { now = new Date(), slots = { holders: null, gap: nul
     testSlots: slots.holders,
     gaps,
   };
+  // bw-ykfx: the load by kind of work, from the process table (no command line is read). Only when the
+  // script printed one and the caller keeps `load` between samples: a delta needs the previous sample.
+  if (load && typeof raw.pt === 'string') {
+    const atMs = now.getTime();
+    const slotPids = (slots.holders || []).map((h) => h.pid);
+    const { kinds, next } = attribute(raw.pt, { prev: load.prev, slotPids });
+    out.cores = cores.length || null;
+    out.intervalMs = load.prev ? atMs - load.atMs : null;
+    out.kinds = load.prev ? kinds : null;
+    load.prev = next;
+    load.atMs = atMs;
+  }
+  if (num(raw.samplerCpuMs) !== null) out.sampler = { psCpuMs: raw.samplerCpuMs };
+  return out;
+}
+
+/** The kinds of work the load is split into: Beadweaver's own four, and everything else on the machine. */
+const KINDS = ['test', 'session', 'store', 'cockpit', 'other'];
+const STORE_NAMES = new Set(['dolt', 'bd']);
+
+/** `row` and its ancestors, nearest first; a parent created after its child is a reused pid and ends the chain. */
+function ancestry(row, byPid) {
+  const out = [];
+  for (let cur = row; cur && out.length < 30; ) {
+    out.push(cur);
+    const parent = byPid.get(cur.ppid);
+    cur = parent && parent.created <= cur.created ? parent : null;
+  }
+  return out;
+}
+
+/** The kind of the process `row`: a test if it is under a test slot's holder, else the nearest of itself and
+ * its ancestors that is one of Beadweaver's own (so a git a session starts is a session):
+ *   test    a process under a holder of a test slot (scripts/test-slot.js: every test run holds one), even a VS Code
+ *           (the downloaded test host) that a session started
+ *   store   dolt or bd
+ *   session claude
+ *   cockpit VS Code (its extension host, terminals, and what they start that is none of the above)
+ * otherwise `other`. Never reads a command line: name, parentage and the slot holders' pids are all it has. */
+function kindOf(row, byPid, slotPids) {
+  if (ancestry(row, byPid).some((p) => slotPids.includes(p.pid))) return 'test'; // whatever else it is, under a slot it is the test
+  for (const p of ancestry(row, byPid)) {
+    const name = p.name.toLowerCase().replace(/\.exe$/, '');
+    if (STORE_NAMES.has(name)) return 'store';
+    if (name === 'claude') return 'session';
+    if (name === 'code') return 'cockpit';
+  }
+  return 'other';
+}
+
+/** The process table text (`pid;ppid;created;cpu100ns;ioBytes;workingSet;name`, one process a line) made
+ * into `{kinds, next, cores}`. `kinds[kind] = {cpuMs, ioBytes, workingSetBytes, count}`: cpu time and I/O
+ * bytes the kind's processes used since `prev` (the `next` of the sample before; a process not in it is
+ * new, so all it has used counts), working set and count now. A process that came and went between two
+ * samples is not seen: the figures are a floor, most of all for the short-lived `bd` calls. */
+function attribute(text, { prev = null, slotPids = [] } = {}) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    const f = line.trim().split(';');
+    if (f.length < 7) continue;
+    const [pid, ppid, created, cpu, io, ws] = f.slice(0, 6).map(Number);
+    if (![pid, ppid, created, cpu, io, ws].every(Number.isFinite)) continue;
+    if (pid === 0) continue; // System Idle Process: its "cpu time" is the machine's idle time, not work
+    rows.push({ pid, ppid, created, cpu, io, ws, name: f.slice(6).join(';') });
+  }
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  const kinds = Object.fromEntries(KINDS.map((k) => [k, { cpuMs: 0, ioBytes: 0, workingSetBytes: 0, count: 0 }]));
+  const next = new Map();
+  for (const r of rows) {
+    const key = `${r.pid}:${r.created}`;
+    next.set(key, { cpu: r.cpu, io: r.io });
+    const k = kinds[kindOf(r, byPid, slotPids)];
+    const before = prev && prev.get(key);
+    k.cpuMs += Math.max(0, r.cpu - (before ? before.cpu : 0)) / 1e4; // 100 ns units
+    k.ioBytes += Math.max(0, r.io - (before ? before.io : 0));
+    k.workingSetBytes += r.ws;
+    k.count++;
+  }
+  for (const k of Object.values(kinds)) k.cpuMs = Math.round(k.cpuMs);
+  return { kinds, next };
 }
 
 /** The default slot directory (test-slot.js's own), or null outside a git checkout. */
@@ -179,4 +262,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { PROCESS_NAMES, psScript, psArgs, parseSample, slotHolders, sample, defaultSlotDir, pidAlive };
+module.exports = { PROCESS_NAMES, KINDS, kindOf, attribute, psScript, psArgs, parseSample, slotHolders, sample, defaultSlotDir, pidAlive };

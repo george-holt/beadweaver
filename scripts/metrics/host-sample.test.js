@@ -35,7 +35,8 @@ test('AC1: fake PowerShell output becomes one JSON line with memory, cpu, disk q
 
 test('AC1: never a command line -- the script reads only name, count and working set, and no output field carries more', () => {
   const script = psScript();
-  assert.doesNotMatch(script, /CommandLine|Win32_Process\b|\.Path\b/);
+  // bw-ykfx: Win32_Process is read for parentage and counters (the by-kind load), but never its CommandLine.
+  assert.doesNotMatch(script, /CommandLine|\.Path\b/);
   const withExtra = JSON.parse(FAKE_PS);
   withExtra.processes[0].commandLine = 'claude --secret-flag';
   const s = parseSample(JSON.stringify(withExtra), { now: NOW });

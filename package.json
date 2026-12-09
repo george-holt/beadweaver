@@ -1816,6 +1816,7 @@
     "metrics": "node scripts/metrics/report.js",
     "metrics:friction-file": "node scripts/metrics/friction-file.js",
     "metrics:host": "node scripts/metrics/host.js --summary",
+    "metrics:load": "node scripts/metrics/load.js",
     "metrics:host:install": "node scripts/metrics/host-collector.js --install",
     "metrics:host:uninstall": "node scripts/metrics/host-collector.js --uninstall",
     "metrics:backfill": "node scripts/metrics/backfill/deploys.js && node scripts/metrics/backfill/attribution.js",
