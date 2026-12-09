@@ -61,8 +61,10 @@ Regenerate the file by writing `modeMarkdown()`'s output over it.
    settings are user-global, so tests run with an isolated home (`src/test/integration/usageMetrics.test.ts`).
 4. **Recorded** in `~/.beadweaver/projects/<name>.json` as `mode` (and `storeLocation` for Stealth) by
    `writeProjectMode`, which keeps every other key in the file (`targetBranch`, when set, by `writeProjectTargetBranch`, the
-   same way). Nothing is written into the repo. The page can be
-   reopened with *Beadweaver: Choose Setup* and the choice changed.
+   same way). Nothing is written into the repo. A successful save **closes the page** (bw-hzqw) and its outcome is
+   shown as a VS Code notification instead (warning level when the save carried a warning, such as
+   `TRACKED_BEADS_WARNING`; information otherwise); a failed save keeps the page open with the error in its status
+   line. The page can be reopened with *Beadweaver: Choose Setup* (a fresh panel) and the choice changed.
 5. **Read** through `repoMode(home, repoRoot)` / `isStealth(...)` in `src/backend/stealth.ts`, the one accessor
    every later child consults.
 
