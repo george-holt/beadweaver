@@ -125,7 +125,9 @@ import { attributeSessions } from './dispatch/claudeSessions';
 import { sessionAskedFromDisk } from './dispatch/sessionAsked';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
 import { MergeBatch } from './dispatch/mergeBatch';
-import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
+import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp, readLandedRef } from './dispatch/landedRef';
+import { holdReason } from './dispatch/conflictOrder';
+import { LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_WAITING } from './dispatch/conventions';
 import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
 import { filesChanged } from './dispatch/filesChanged';
 import { registerGitContent } from './views/gitContent';
@@ -2169,6 +2171,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     afterMerge: (id, commit) => shadowRuns.enqueue(id, commit),
     // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
     landRetries: () => mergeLandRetries((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
+    // bw-wdea: beads whose branches conflict with each other are fixed one at a time, the smallest conflict first.
+    conflictHold: async (issue) => {
+      const root = beadsFolder()?.uri.fsPath;
+      if (!root) {
+        return undefined;
+      }
+      const branchOf = (i: { id: string; metadata?: Record<string, unknown> }) => {
+        const b = i.metadata?.git_branch;
+        return { id: i.id, branch: typeof b === 'string' && b.trim() !== '' ? b.trim() : `bead/${i.id}` };
+      };
+      const mainRef = recordedTarget(root) ?? resolveMainRef(root);
+      const target = (await readLandedRef(runGit, root, mainRef)) ?? (await runGit(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${mainRef}^{commit}`])).stdout;
+      if (!target) {
+        return undefined;
+      }
+      const peers = (await requireRealBackend().list())
+        .filter((i) => i.id !== issue.id && (i.labels ?? []).some((l) => l === LABEL_NEEDS_MERGE || l === LABEL_WAITING || l === LABEL_MERGING))
+        .map(branchOf);
+      return holdReason(runGit, root, target, branchOf(issue), peers);
+    },
     // bw-eptd.8: a merge conflict or a post-merge test failure goes back to the bead's own session, under its own
     // budget; a custom session command cannot be resumed, so it gets none (same rule as a verify retry).
     fixInSession: (issue, failure) =>

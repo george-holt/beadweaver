@@ -277,6 +277,12 @@ export interface MergeQueueDeps {
    */
   fixInSession?(issue: Issue, failure: IntegrationFailure): Promise<MergeFixOutcome>;
   /**
+   * bw-wdea (`conflictOrder.ts`): when the bead's conflict is one that conflicts with another unlanded bead's branch and
+   * that bead is to be fixed first, the reason it waits ("waiting for bw-x, which conflicts with it, to land first");
+   * undefined to send the fix now. Never called for a bead that conflicts with nothing else.
+   */
+  conflictHold?(issue: Issue): Promise<string | undefined>;
+  /**
    * Main's own test baseline (bw-eptd.9): what is already failing on `main` itself, keyed by `git.mainSha()`.
    * Absent: a re-check whose only failing check is `rerun` always goes straight to Stuck, same as before this
    * existed -- parking is never attempted with no gate configured.
@@ -1120,6 +1126,12 @@ export class MergeQueue {
     }
     const merge = await mergeRefInWorktree(this.deps, id, branch, dir);
     if (!merge.ok && merge.conflicts.length > 0) {
+      // bw-wdea: behind a bead it conflicts with, it waits its turn (nothing is sent) and is tried again once that one lands.
+      const behind = await this.deps.conflictHold?.(issue).catch(() => undefined);
+      if (behind) {
+        await this.deps.git.abortMerge(dir);
+        return { ok: false, outcome: await this.returnToReady(issue, behind) };
+      }
       return { ok: false, outcome: await this.sendBack(issue, { kind: 'conflict', files: [...merge.conflicts] }, dir, record) };
     }
     if (!merge.ok) {

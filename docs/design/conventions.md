@@ -2535,6 +2535,15 @@ comes back to the user as a changed diff to approve. `MergeQueue.integrate` ([me
    was not sent. A test failure's merge is not undone (it is a commit on the branch). With no `fixInSession` wired at all (tests), every
    integration failure waits on the user at once, and a `rerun` failure does not touch the worktree.
 
+6. **Conflicting beads go one at a time (bw-wdea).** Before a conflict is sent, the queue's `conflictHold` dep
+   ([conflictOrder.ts](../../src/dispatch/conflictOrder.ts)) checks the other unlanded beads (Ready to merge, Merging,
+   Waiting) with `git merge-tree --write-tree` (objects only; no worktree, index or branch is touched). Beads whose
+   branches conflict pairwise form a set; the one with the fewest conflicting files against the target goes first (one
+   already clear of the target, i.e. fixed and waiting to land, sorts first of all). The others are not sent: the paused
+   merge is aborted and the bead returns to Ready to merge with the reason "waiting for bw-x, which conflicts with it, to
+   land first", and is tried again when that one lands against the new target. A bead that conflicts with no other bead
+   is never held, and a branch git cannot read is never held. Nothing here stops a bead launching.
+
 Removed with this: `src/dispatch/conflictResolution.ts`, its settings `beadweaver.lite.conflictResolutionModel` /
 `conflictResolutionEffort`, its permission set, and the `auto_resolved_conflict` metadata the queue wrote after an
 auto-resolved land. The `conflict-resolved` event kind is still read, for older beads' event logs; nothing writes it.
