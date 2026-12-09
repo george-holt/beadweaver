@@ -77,7 +77,7 @@ export type GitText = (repoRoot: string, args: string[]) => Promise<string>;
 /** `tool.json`'s recorded `commit` and `version`, or undefined: the file is missing/unreadable, or has
  * no `commit` string -- the tool was never promoted. `version` is undefined on a tool.json written
  * before bw-tmhq stamped one. */
-function installedTool(home: string): { commit: string; version?: string } | undefined {
+function installedTool(home: string): { commit: string; version?: string; sourceRepo?: string } | undefined {
   try {
     const raw: unknown = JSON.parse(fs.readFileSync(path.join(home, 'tool.json'), 'utf8'));
     if (!raw || typeof raw !== 'object') {
@@ -88,22 +88,31 @@ function installedTool(home: string): { commit: string; version?: string } | und
       return undefined;
     }
     const version = (raw as Record<string, unknown>).version;
-    return { commit, version: typeof version === 'string' && version !== '' ? version : undefined };
+    const sourceRepo = (raw as Record<string, unknown>).sourceRepo;
+    return {
+      commit,
+      version: typeof version === 'string' && version !== '' ? version : undefined,
+      sourceRepo: typeof sourceRepo === 'string' && sourceRepo !== '' ? sourceRepo : undefined,
+    };
   } catch {
     return undefined;
   }
 }
 
 /**
- * The gap between `home`'s installed commit and `repoRoot`'s `origin/main`. Undefined when the tool was
- * never promoted, or either `git rev-list` call fails (no `origin/main`, not a git repo) -- never throws,
- * so a bad read never takes the status bar down.
+ * The gap between `home`'s installed commit and `origin/main` of the Beadweaver source checkout that
+ * `npm run promote` installed from (`tool.json`'s `sourceRepo`, bw-ywkp) -- never the workspace the window
+ * has open, whose history does not contain the commit. Undefined, with no git command run, when the tool was
+ * never promoted, `tool.json` records no checkout (written before bw-ywkp) or the recorded folder is gone;
+ * also undefined when a `git` call fails (no `origin/main`) -- never throws, so a bad read never takes the
+ * status bar down.
  */
-export async function readToolVersionGap(repoRoot: string, home: string = beadweaverHome(), run: GitText = gitText, mainRef: (repo: string) => Promise<string> = resolveMainRefAsync): Promise<ToolVersionGap | undefined> {
+export async function readToolVersionGap(home: string = beadweaverHome(), run: GitText = gitText, mainRef: (repo: string) => Promise<string> = resolveMainRefAsync): Promise<ToolVersionGap | undefined> {
   const tool = installedTool(home);
-  if (!tool) {
+  if (!tool?.sourceRepo || !fs.existsSync(tool.sourceRepo)) {
     return undefined;
   }
+  const repoRoot = tool.sourceRepo;
   try {
     const originMain = `origin/${await mainRef(repoRoot)}`; // the repo's own main branch (bw-ktag)
     const range = `${tool.commit}..${originMain}`;

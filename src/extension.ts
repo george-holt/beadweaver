@@ -1232,9 +1232,9 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     }
     toolVersionReading = true;
     void primeOriginUrl(); // keeps the remote's memoised URL fresh on the same slow timer
-    const root = beadsFolder()?.uri.fsPath;
+    const root = beadsFolder()?.uri.fsPath; // only where the Promote terminal opens; the gap itself reads the checkout tool.json names (bw-ywkp)
     try {
-      toolVersionGap = root ? await readToolVersionGap(root) : undefined;
+      toolVersionGap = await readToolVersionGap();
     } finally {
       toolVersionReading = false;
     }

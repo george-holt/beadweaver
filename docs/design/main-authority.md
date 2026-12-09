@@ -218,7 +218,10 @@ bw-bzhd retired it. Commits that belong to no bead take a bead and the queue lik
   ([verifyWorkspace.ts:609](../../src/dispatch/verifyWorkspace.ts#L609)).
 - `autoRevert` bases on the ref the same way. (`bd-merge.js`, the former no-bead-commits fallback, is retired.)
 - `toolVersion.ts`'s "how far origin/main has moved past the promoted tool" keeps reading `refs/remotes/origin/main`
-  as the fetch cache leaves it; it never fetched itself and needs no change.
+  as the fetch cache leaves it; it never fetched itself and needs no change. It reads that ref in **the Beadweaver
+  source checkout `npm run promote` installed from** (`sourceRepo` in `~/.beadweaver/tool.json`, bw-ywkp), never in the
+  workspace the window has open: any other repo's history does not contain the promoted commit. A `tool.json` with no
+  `sourceRepo` (written before bw-ywkp) or whose folder is gone shows no gap and runs no git command, silently, until the next promote.
 
 ### 4.6 The user's `main`
 
