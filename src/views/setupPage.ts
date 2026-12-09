@@ -7,6 +7,7 @@ import { projectName, readProjectSettings, writeProjectLanding } from '../settin
 import { setTargetBranch, type TargetResult } from '../dispatch/targetBranch';
 import { applyUsageMetricsChoice, readUsageMetrics, realMetricsRunner, type MetricsRunner } from '../backend/usageMetrics';
 import { renderSetup, type SetupModel } from './setupHtml';
+import { setupNeeds, validateIdPrefix, type FolderFacts } from './setupNeeds';
 
 export const SETUP_VIEW_TYPE = 'beadweaver.setup';
 /** Context key the walkthrough step completes on (the choice is not a VS Code setting). */
@@ -27,6 +28,8 @@ export interface SetupDeps {
   branches?: () => string[];
   /** Runs bd and dolt for the usage-figures switch (bw-egej.2); the real processes by default, a fake or an isolated home in a test. */
   metricsRunner?: MetricsRunner;
+  /** What the folder has (git, identity, init.defaultBranch) so the page asks only for what it lacks (bw-dmyj); git-backed in the extension. */
+  folder?: () => FolderFacts;
 }
 
 /** The model the page renders for `deps`: pure of the webview, so a test reads it directly. */
@@ -34,10 +37,15 @@ export function setupModel(deps: SetupDeps): SetupModel {
   const tracked = (deps.tracked ?? beadsTracked)(deps.repoRoot);
   const read = repoMode(deps.home, deps.repoRoot);
   const defaultBranch = deps.defaultBranch?.();
+  // Absent `folder` means an existing repo with a complete identity: nothing extra is asked.
+  const facts = deps.folder?.() ?? { hasGit: true, userName: 'set', userEmail: 'set' };
   return {
     repoName: projectName(deps.repoRoot),
     beadsTracked: tracked,
-    preselected: read.recorded ? read.mode : recommendedMode(tracked),
+    // bw-dmyj (human decision 2026-11-12): when setup will create the repo, no mode is preselected and none is suggested.
+    // For an existing repo the rule is unchanged: the recorded mode, else recommendedMode (stealth.ts). Pinned in setupModel.test.ts.
+    ...(read.recorded ? { preselected: read.mode } : facts.hasGit ? { preselected: recommendedMode(tracked) } : {}),
+    needs: setupNeeds(deps.repoRoot, facts),
     ...(read.recorded ? { recorded: read.mode } : {}),
     storeLocation: read.storeLocation ?? 'checkout',
     targetBranch: readProjectSettings(deps.home, projectName(deps.repoRoot)).targetBranch ?? '',
@@ -61,6 +69,14 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   const landing = m.landing;
   if (landing !== undefined && landing !== '' && landing !== 'pullRequest' && landing !== 'local') {
     return { ok: false, message: 'Landing must be pull request, local, or left to decide from origin.' };
+  }
+  // bw-dmyj: the id prefix is only validated here; bd init uses it in a later bead (bw-yqgh).
+  const idPrefix = (message as { idPrefix?: unknown }).idPrefix;
+  if (idPrefix !== undefined) {
+    const problem = typeof idPrefix === 'string' ? validateIdPrefix(idPrefix) : 'The id prefix must be text.';
+    if (problem) {
+      return { ok: false, message: problem };
+    }
   }
   const location: StoreLocation | undefined = m.storeLocation === 'checkout' || m.storeLocation === 'home' ? m.storeLocation : undefined;
   // bw-rjqy: the target branch is saved with the choice; a message without the field leaves the recorded target alone.
