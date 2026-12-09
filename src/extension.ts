@@ -75,6 +75,8 @@ import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
 import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
 import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateLegacyStore, recordProjectLocation } from './settings/projectFolder';
+import { activateDisabled, registerDisableCommands } from './disabledMode';
+import { activateOrDisabled } from './settings/disabledGate';
 import { addProjectValidations, beadweaverHome, defaultProjectSettings, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
@@ -487,7 +489,24 @@ function takeInProjectSettings(): void {
   }
 }
 
-export function activate(context: vscode.ExtensionContext): BeadweaverApi {
+/**
+ * bw-aztk (docs/design/disable.md): a project the user switched off never reaches `activateEnabled`, where every poll, the reconciler,
+ * the merge queue, catch-up fetches, validations, the setup page, kit installs and sessions start. It gets no API (`undefined`).
+ */
+export function activate(context: vscode.ExtensionContext): BeadweaverApi | undefined {
+  registerDisableCommands(context);
+  return activateOrDisabled(
+    { home: beadweaverHome(), workspace: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath },
+    () => activateEnabled(context),
+    () => {
+      activateDisabled(context);
+      return undefined;
+    },
+  );
+}
+
+function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
+  void vscode.commands.executeCommand('setContext', 'beadweaver.disabled', false);
   takeInProjectSettings();
   // Opt-in wall-clock trace (bw-dkuz): off unless the env var or setting names an output file.
   configureTrace(process.env.BEADWEAVER_TRACE || vscode.workspace.getConfiguration('beadweaver').get<string>('trace.path') || undefined);

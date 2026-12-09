@@ -63,7 +63,8 @@
           "id": "beadweaver.dispatchStrip",
           "name": "Dispatch",
           "type": "webview",
-          "initialSize": 1
+          "initialSize": 1,
+          "when": "!beadweaver.disabled"
         },
         {
           "id": "beadweaver.activeBeads",
@@ -78,11 +79,22 @@
         {
           "id": "beadweaver.backgroundRuns",
           "name": "Checks",
-          "initialSize": 1
+          "initialSize": 1,
+          "when": "!beadweaver.disabled"
         }
       ]
     },
     "viewsWelcome": [
+      {
+        "view": "beadweaver.activeBeads",
+        "contents": "Beadweaver is switched off for this project. Nothing runs here and nothing in the repo was changed.\n[Switch Beadweaver on](command:beadweaver.enableProject)",
+        "when": "beadweaver.disabled"
+      },
+      {
+        "view": "beadweaver.epics",
+        "contents": "Beadweaver is switched off for this project.\n[Switch Beadweaver on](command:beadweaver.enableProject)",
+        "when": "beadweaver.disabled"
+      },
       {
         "view": "beadweaver.backgroundRuns",
         "contents": "No checks have run lately. Build and tests, Re-checks, Scheduled checks, Post-merge checks and the Main baseline appear here while they run and for six hours after."
@@ -105,6 +117,14 @@
       {
         "command": "beadweaver.chooseSetup",
         "title": "Beadweaver: Choose Setup (Shared or Stealth)"
+      },
+      {
+        "command": "beadweaver.disableProject",
+        "title": "Beadweaver: Switch Off for This Project"
+      },
+      {
+        "command": "beadweaver.enableProject",
+        "title": "Beadweaver: Switch On for This Project"
       },
       {
         "command": "beadweaver.setTargetBranch",
