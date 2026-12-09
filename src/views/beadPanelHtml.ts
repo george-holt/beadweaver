@@ -4,13 +4,16 @@ import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudge
 import type { CapacityReading } from '../dispatch/capacity';
 import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf, usesPlanCapacity } from '../dispatch/capacityCost';
 import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/extraUsage';
-import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
+import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_MERGED_COMMIT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { costExplanationOf, META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { MIN_PEERS, OutlierPrefs, outlierOf, PeerBaseline } from '../dispatch/estimate';
 import { gateOverrideOf, META_GATE_OVERRIDE } from '../gates/writePolicy';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { META_AI_REVIEW, readAiReview } from '../dispatch/aiReview';
 import { CheckResult, afterMergeCriteriaOf, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
+import type { RunRecord } from '../dispatch/runRecord';
+import { beadRuns, VerifyNote } from './beadRunsModel';
+import { RUNS_SCRIPT, RUNS_STYLE, runsSection } from './beadRunsHtml';
 import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
 import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from './beadPanelModel';
 import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './beadForm';
@@ -58,6 +61,14 @@ export type BeadPanelState =
       readings?: readonly CapacityReading[];
       /** Whether a repo-relative media path is still on this machine (bw-vbsy.2); absent, no media is claimed gone. */
       mediaExists?: (rel: string) => boolean;
+      /** The run records of the project (`listRuns`, bw-vezu): the Runs list picks this bead's own; none when nothing has read them. */
+      runs?: RunRecord[];
+      /** The commits among `runs` that contain this bead's merged commit (a git ancestry read): the After merge group. */
+      coveredCommits?: ReadonlySet<string>;
+      /** Epoch ms the page is drawn at: how long a live run has run. Defaults to now; tests fix it. */
+      now?: number;
+      /** Open scrolled to the Runs list (Show All Runs for This Bead, bw-vezu). */
+      focusRuns?: boolean;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
@@ -72,11 +83,11 @@ const STYLE = `
   .tl-source { font-size: var(--fs-meta); }
   .tl-outcome-failed { color: var(--vscode-testing-iconFailed); }
   ${BEAD_FORM_STYLE}
+  ${RUNS_STYLE}
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
 const empty = (text: string): string => `<p class="muted">${esc(text)}</p>`;
-const textBlock = (value: string | undefined, none: string): string => (value?.trim() ? `<pre>${esc(value)}</pre>` : empty(none));
 
 /** Word + icon per kind (docs/design/progress.md): the word alone already carries the meaning
  * (colour-never-the-only-signal, bd memory); the icon is a glance-level reinforcement of it. */
@@ -196,50 +207,53 @@ const isCheckResult = (e: unknown): e is CheckResult => {
   return !!c && typeof c.name === 'string' && typeof c.ok === 'boolean' && typeof c.detail === 'string';
 };
 
-function verifySection(issue: Issue): string {
+/**
+ * What `metadata.verify` says, for the Runs list (bw-vezu): the verdict line the panel always showed, the checks that ran
+ * (bw-jmqz.2, e.g. "Verified: rerun, handoff, evidence, integrity (4 of 4)": lets a customer who switched a check off see a
+ * green state that is not a full one) and the log it kept. A value that is not JSON is shown as recorded, with no verdict.
+ */
+function verifyNoteOf(issue: Issue): VerifyNote | undefined {
   const v = issue.metadata?.[META_VERIFY];
   const raw = typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v);
   if (raw === '') {
-    return section('Verify', empty('No verify results recorded.'));
+    return undefined;
   }
-  let shown = raw;
   try {
     const parsed = JSON.parse(raw) as { passed?: unknown; reason?: unknown; at?: unknown; logPath?: unknown; checks?: unknown };
     const when = typeof parsed.at === 'string' ? ` (${parsed.at})` : '';
-    shown =
-      parsed.passed === true
-        ? `Verify: passed${when}`
-        : `Verify: FAILED${when}${typeof parsed.reason === 'string' && parsed.reason !== '' ? `: ${parsed.reason}` : ''}`;
-    // Which checks ran and how they ended (bw-jmqz.2), e.g. "Verified: rerun, handoff, evidence, integrity
-    // (4 of 4)": lets a customer who switched a check off see a green state that is not a full one.
     const checks = Array.isArray(parsed.checks) ? parsed.checks.filter(isCheckResult) : [];
-    if (checks.length > 0) {
-      shown += `\n${checkSummary(checks)}`;
-    }
-    if (typeof parsed.logPath === 'string' && parsed.logPath !== '') {
-      shown += `\nLog: ${parsed.logPath}`;
-    }
+    return {
+      passed: parsed.passed === true,
+      headline:
+        parsed.passed === true
+          ? `Verify: passed${when}`
+          : `Verify: FAILED${when}${typeof parsed.reason === 'string' && parsed.reason !== '' ? `: ${parsed.reason}` : ''}`,
+      ...(checks.length > 0 ? { checks: checkSummary(checks) } : {}),
+      ...(typeof parsed.logPath === 'string' && parsed.logPath !== '' ? { logPath: parsed.logPath } : {}),
+      ...(typeof parsed.at === 'string' ? { at: parsed.at } : {}),
+    };
   } catch {
-    // not JSON: show the raw value as recorded
+    return { headline: raw };
   }
-  return section('Verify', textBlock(shown, ''));
 }
 
-/** The AI review (bw-uvke.10): each finding with its severity and place, and what the review cost; nothing when none ran. */
-function aiReviewSection(issue: Issue): string {
-  const review = readAiReview(issue.metadata?.[META_AI_REVIEW]);
-  if (!review) {
-    return '';
-  }
-  const head = `<p>Effort ${esc(review.effort)}, holds at ${esc(review.holdAt)}. Cost: ${esc(usd(review.cost))}${review.at ? ` (${esc(review.at)})` : ''}</p>`;
-  const body = review.error
-    ? `<p class="problem">The review did not run: ${esc(review.error)}</p>`
-    : review.findings.length === 0
-      ? empty('The review found nothing.')
-      : `<ul class="ai-findings">${review.findings
-          .map((f) => `<li class="${f.severity === 'high' ? 'unmet' : ''}"><strong>${esc(f.severity)}</strong>${f.file ? ` <code>${esc(f.file)}${f.line !== undefined ? `:${f.line}` : ''}</code>` : ''}: ${esc(f.summary)}</li>`)
-          .join('')}</ul>`;
-  return section('AI review', head + body);
+/**
+ * Every run Beadweaver started for this bead, with the verify result and the AI review folded in (bw-vezu): the log opens
+ * from the run's row and the review's findings sit under its row, so the panel has no separate Verify or AI review section.
+ */
+function runsSectionOf(issue: Issue, runs: RunRecord[], now: number, covered: ReadonlySet<string> | undefined, focus: boolean): string {
+  return runsSection(
+    beadRuns({
+      beadId: issue.id,
+      now,
+      records: runs,
+      merged: typeof issue.metadata?.[META_MERGED_COMMIT] === 'string' && issue.metadata[META_MERGED_COMMIT] !== '',
+      covers: (commit) => covered?.has(commit) === true,
+      verify: verifyNoteOf(issue),
+      review: readAiReview(issue.metadata?.[META_AI_REVIEW]),
+    }),
+    focus,
+  );
 }
 
 /**
@@ -405,6 +419,7 @@ function bead(
   capacityCost?: CapacityCost,
   extraUsage?: ExtraUsageCost,
   mediaExists?: (rel: string) => boolean,
+  runs = '',
 ): string {
   const dispatch = dispatchLabelOf(issue);
   const labels = userLabels(issue.labels);
@@ -418,8 +433,7 @@ ${dependentsSection(dependents)}
 ${timelineSection(comments, testRuns)}
 ${commentsSection(comments)}
 ${handoffSection(issue, resolve, mediaExists)}
-${verifySection(issue)}
-${aiReviewSection(issue)}
+${runs}
 ${billSection(issue, priceMultiplier, peers, capacityCost, extraUsage)}
 ${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${gatesSection(issue)}
@@ -446,7 +460,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines), state.mediaExists)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines), state.mediaExists, runsSectionOf(state.issue, state.runs ?? [], state.now ?? Date.now(), state.coveredCommits, state.focusRuns === true))
       : state.kind === 'create'
         ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;
@@ -457,6 +471,6 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
 <style>${STYLE}</style></head>
 <body>
 ${body}
-${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT + BEAD_GATES_SCRIPT : ''}${BEAD_PAGE_STATE_SCRIPT}</script>` : ''}
+${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT + BEAD_GATES_SCRIPT + RUNS_SCRIPT : ''}${BEAD_PAGE_STATE_SCRIPT}</script>` : ''}
 </body></html>`;
 }

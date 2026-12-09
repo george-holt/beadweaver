@@ -140,6 +140,10 @@
         "title": "Open Log"
       },
       {
+        "command": "beadweaver.showBeadRuns",
+        "title": "Show All Runs for This Bead"
+      },
+      {
         "command": "beadweaver.refreshCi",
         "title": "Beadweaver: Refresh GitHub CI",
         "icon": "$(refresh)"
@@ -1033,6 +1037,10 @@
           "when": "false"
         },
         {
+          "command": "beadweaver.showBeadRuns",
+          "when": "false"
+        },
+        {
           "command": "beadweaver.openCiRun",
           "when": "false"
         },
@@ -1372,6 +1380,11 @@
           "command": "beadweaver.openRunLog",
           "when": "view == beadweaver.backgroundRuns && viewItem =~ /^backgroundRun\\..*\\.log$/",
           "group": "navigation@1"
+        },
+        {
+          "command": "beadweaver.showBeadRuns",
+          "when": "view == beadweaver.backgroundRuns && viewItem =~ /^backgroundRun\\.[a-z]+\\.bead/",
+          "group": "navigation@3"
         },
         {
           "command": "beadweaver.openCiRun",

@@ -60,7 +60,7 @@ suite('renderBeadPanel', () => {
   test('no handoff: says so, and nothing else breaks', () => {
     const html = render(issue());
     assert.ok(html.includes('No handoff recorded'));
-    assert.ok(html.includes('No verify results recorded'));
+    assert.ok(html.includes('No runs recorded for this bead'));
     assert.ok(!html.includes('undefined') && !html.includes('null'));
   });
 

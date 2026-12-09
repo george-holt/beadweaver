@@ -45,6 +45,18 @@ const SCREENS = {
     defaultFixture: 'defaults',
     about: 'The Gates page: where a bead is checked on its way to main, which layer set each entry, what is locked.',
   },
+  // bw-vezu: the bead panel, at its Runs list. The fixture (fixtures/beadRuns.js) names the bead to open (`openArgs`).
+  'bead-runs': {
+    open: 'bead-runs',
+    command: 'beadweaver.openBead',
+    viewType: 'beadweaver.bead',
+    target: 'webview',
+    captureSelector: undefined,
+    spec: 'docs/design/checks.md',
+    defaultFixture: 'bead-runs',
+    expect: 'Runs',
+    about: 'The bead panel, with every run Beadweaver started for the bead in one list: Merge gate and After merge, each with its steps, log and the AI review\'s findings.',
+  },
 };
 
 const REVIEW_GUIDE =
@@ -248,6 +260,11 @@ function createServer(deps) {
     if (!screens[screen]) throw oneOf('screen', screen, Object.keys(screens));
     const fixture = args.fixture ?? screens[screen].defaultFixture;
     if (!FIXTURES[fixture]) throw oneOf('fixture', fixture, Object.keys(FIXTURES));
+    // A fixture that names its screen is for that screen only (the bead panel's); one that names none is the Gates page's.
+    const forScreen = FIXTURES[fixture].screen;
+    if (forScreen !== undefined && forScreen !== screen) {
+      throw invalid(`fixture "${fixture}" is for the ${forScreen} screen, not ${screen}; fixtures for ${screen}: ${Object.entries(FIXTURES).filter(([, f]) => (f.screen ?? 'gates') === screen).map(([n]) => n).join(', ')}`);
+    }
     const theme = args.theme ?? 'dark';
     if (!THEME_NAMES.includes(theme)) throw oneOf('theme', theme, THEME_NAMES);
     return { screen, fixture, theme };
@@ -281,7 +298,7 @@ function createServer(deps) {
     if (state.theme !== theme) await window_.setTheme(theme);
     // A panel that is already open keeps what it drew: close it so the screen reads the fixture afresh.
     await window_.act({ command: 'workbench.action.closeAllEditors' });
-    await window_.open(sc.open);
+    await window_.open(sc.open, { ...(sc.expect ? { expect: sc.expect } : {}), ...(FIXTURES[fixture].openArgs ? { args: FIXTURES[fixture].openArgs } : {}) });
     Object.assign(state, { screen, fixture, theme });
   }
 
@@ -416,7 +433,7 @@ function main() {
   const server = createServer({
     preflight: () => assertBuilt(ROOT),
     openWindow: (o) => require('./window.js').openWindow(o),
-    fixtures: require('./fixtures/gates.js'),
+    fixtures: require('./fixtures/index.js'),
     log: (m) => process.stderr.write(`ui-review ${m}\n`),
   });
   const rl = readline.createInterface({ input: process.stdin });

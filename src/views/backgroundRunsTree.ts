@@ -16,6 +16,8 @@ import { githubCiRows, isCiStep } from './githubCiModel';
 
 export const BACKGROUND_RUNS_VIEW_ID = 'beadweaver.backgroundRuns';
 export const OPEN_RUN_LOG_COMMAND = 'beadweaver.openRunLog';
+/** A Checks row's verb: opens its bead's panel at the Runs list (bw-vezu). */
+export const SHOW_BEAD_RUNS_COMMAND = 'beadweaver.showBeadRuns';
 
 export const REFRESH_CI_COMMAND = 'beadweaver.refreshCi';
 export const OPEN_CI_RUN_COMMAND = 'beadweaver.openCiRun';
@@ -153,7 +155,8 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       node.state === 'running' ? 'sync~spin' : node.state === 'waiting' ? 'clock' : node.state === 'passed' ? 'check' : node.state === 'stopped' ? 'debug-stop' : 'error',
     );
     // A row with a log opens it on click and offers Open Log in its menu (bw-ubrt).
-    item.contextValue = `backgroundRun.${node.state}${node.logPath ? '.log' : ''}${node.ci ? '.ci' : ''}`;
+    // `.bead` (the run names a bead: Show All Runs for This Bead, bw-vezu) precedes `.log`, which the Open Log entry's pattern ends on.
+    item.contextValue = `backgroundRun.${node.state}${node.bead ? '.bead' : ''}${node.logPath ? '.log' : ''}${node.ci ? '.ci' : ''}`;
     if (node.logPath) {
       item.command = { command: OPEN_RUN_LOG_COMMAND, title: 'Open Log', arguments: [node] };
     } else if (node.ci) {

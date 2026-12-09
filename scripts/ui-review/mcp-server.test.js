@@ -380,9 +380,31 @@ test('tool descriptions and fixture stories name the parties user, agent and Bea
   }
 });
 
-test('the registry starts with gates only, and themes are dark, light, hc', () => {
-  assert.deepStrictEqual(Object.keys(SCREENS), ['gates']);
+test('the registry holds the Gates page and the bead panel\'s Runs list (bw-vezu), and themes are dark, light, hc', () => {
+  assert.deepStrictEqual(Object.keys(SCREENS), ['gates', 'bead-runs']);
   assert.strictEqual(SCREENS.gates.command, 'beadweaver.showGates');
   assert.strictEqual(SCREENS.gates.viewType, 'beadweaver.gates');
+  assert.strictEqual(SCREENS['bead-runs'].command, 'beadweaver.openBead');
+  assert.strictEqual(SCREENS['bead-runs'].viewType, 'beadweaver.bead');
   assert.deepStrictEqual(THEME_NAMES, ['dark', 'light', 'hc']);
+});
+
+test('a fixture that names its screen is shown on that screen only, and its open arguments reach the window (bw-vezu)', async () => {
+  const opens = [];
+  const w = {
+    loadFixture: async (fn) => fn({ workspace: '/w', home: '/h' }), setTheme: async () => {}, act: async () => {}, mark: () => 0, close: async () => {},
+    open: async (screen, o) => { opens.push([screen, o]); },
+    capture: async () => ({ png: Buffer.from('p'), window: Buffer.from('w'), snapshot: 'snap' }),
+  };
+  const fixtures = {
+    FIXTURES: { defaults: { story: 'gates story' }, 'bead-runs': { story: 'runs story', screen: 'bead-runs', openArgs: ['demo-x'] } },
+    applyFixture: () => undefined,
+  };
+  const server = createServer({ openWindow: async () => w, fixtures, resetLayers: () => undefined, checkout: 'checkout', buildStamp: () => ({}) });
+  const send = async (args) => (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'show', arguments: args } }));
+  const wrong = await send({ screen: 'gates', fixture: 'bead-runs' });
+  assert.match(wrong.error?.message ?? '', /fixture "bead-runs" is for the bead-runs screen, not gates/);
+  const right = await send({ screen: 'bead-runs', fixture: 'bead-runs' });
+  assert.ok(!right.error, JSON.stringify(right.error));
+  assert.deepStrictEqual(opens.at(-1), ['bead-runs', { expect: 'Runs', args: ['demo-x'] }]);
 });

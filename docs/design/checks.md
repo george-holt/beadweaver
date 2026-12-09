@@ -92,6 +92,36 @@ ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not
   `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
 - A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
 
+## Runs on the bead panel (bw-vezu)
+
+The bead panel has one **Runs** list: every run Beadweaver started for the bead, oldest first, in two groups, **Merge gate**
+(Build and tests, Re-check, the AI review) and **After merge** (each run on main that covered the bead's commit). It replaces the
+panel's separate Verify and AI review sections. Model `src/views/beadRunsModel.ts` (pure), page `src/views/beadRunsHtml.ts`,
+reads `src/views/beadRunsSource.ts`.
+
+- **Which runs:** a run record whose `beads` names the bead and whose check is a gate check (`verify`, `queue`, `batch`) is
+  Merge gate. After the bead has merged (`merged_commit` recorded) a run on main is After merge when its `beads` names the
+  bead, or when its `commit` contains the bead's `merged_commit` (`git merge-base --is-ancestor`, asked for the newest 40
+  distinct commits only). A run covering several beads reads `covers N beads` from its record's `beads`.
+- **Each row** says its state in words (`passed in 4m`, `failed in 1m`, `running 3m`, `could not run: <reason>`) and, for a run
+  with steps, the step words of the Checks view (`failed at step 3 of 5: npm test`), so a failed run shows its failed step with
+  no click. A failed, live or could-not-run run starts open, listing its steps as the Checks view does.
+- **Folded in:** the log opens from the run's row (and a step opens it at its line); the AI review is a row in the gate group
+  with its findings beneath it; a bead whose `verify` metadata has no run record (older than run records) keeps one Build and
+  tests row from that metadata, and one with a record gets the verify verdict and checks line under the record's row.
+- **Keyboard:** the list is a `role="tree"`; arrow keys move, Right/Left open and close then step in and out, Enter opens the
+  log (or opens/closes a group). The rules are one function (`TREE_MOVE_SOURCE`) that the page's script embeds and the unit
+  tests run, so what is tested is what the page runs.
+- **Show All Runs for This Bead** (`beadweaver.showBeadRuns`) is on a Checks row that names a bead; it opens that bead's panel
+  scrolled to the list with the first row focused.
+- **The page is not trusted with a path:** a row's `openRunLog` message is honoured only for a log the host read for this bead.
+
+### Why
+
+The list reads the run directory, not `runs.jsonl` or the verify metadata alone: the record is the one place that holds the
+steps, the log and the commit a run covered. A separate list for After merge was not needed: the same records, told apart by
+their check, answer "did main stay green after my commit".
+
 ## GitHub CI (bw-uwjy)
 
 GitHub's workflow runs appear in the Checks view as **GitHub CI** rows beside Beadweaver's own. `landChecks.ts` still reads only
@@ -105,8 +135,8 @@ through `gh` behind the `CiHost` seam.
   `bead/<id>` branch; a run on any other branch is not listed. A row is named by its workflow, a bead branch's run names its
   bead, and its jobs are its steps (`step 2 of 3: test`, `failed at step 2 of 3: test`). `ciRunsForBead` and `ciChecksForMerge`
   (only where `requireChecks` is on) are the bead's GitHub runs for the bead panel's Runs list and the Merge screen's checks
-  table. **Not wired yet:** those two screens belong to bw-vezu and bw-uerb, not merged when this was built; each reads these
-  functions when it lands.
+  table. **Not wired yet:** the Runs list (bw-vezu) and the Merge screen table (bw-uerb) landed without it; each reads these
+  functions when GitHub runs are added to it.
 - **Open on GitHub** (a row's click, and a job's when it passed) opens the run's or job's page in the browser, https only.
   **Open Log** on a failed job runs `gh run view <run> --job <job> --log-failed`, writes the text to a file under the
   temp folder and opens it in the same read-only tab as any run log. A fetch that fails is written into that file as one line, so
@@ -131,12 +161,12 @@ Re-check (`queue`/`batch`), from the run records (`listRuns`, filtered to the be
   record; its row comes from the recorded `rerun` result (`skipped`, `skipReason`) and reads "skipped: same tree as Build and
   tests" (the recorded text says "verify", a word the user does not see, so `skippedWords` rewrites it). It has no steps and
   no Open Log.
-- Only the latest run of each check is listed; every run of the bead is the bead panel's Runs list (a later child).
+- Only the latest run of each check is listed; every run of the bead is the bead panel's Runs list ("Runs on the bead panel" above).
 - GitHub CI runs are not in this table yet: `ciChecksForMerge` (GitHub CI, above) is ready for it; wiring it is open.
 
 ## Not built
 
-The card words, the main row, bead panel list, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows and the Test Results import are later children of
+The card words, the main row, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows and the Test Results import are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture

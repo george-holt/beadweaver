@@ -66,9 +66,15 @@ which is what happens when Claude Desktop quits. Tool calls run one at a time.
 | screen | command | view type | target | spec | default fixture |
 |---|---|---|---|---|---|
 | `gates` | `beadweaver.showGates` | `beadweaver.gates` | webview | [gates.md](gates.md) | `defaults` |
+| `bead-runs` | `beadweaver.openBead` | `beadweaver.bead` | webview | [checks.md](checks.md) | `bead-runs` |
 
 Fixtures for Gates (`scripts/ui-review/fixtures/gates.js`): `defaults`, `three-layers`,
 `merge-locked`, `area-rule`, `invalid-settings`, `long-names`.
+
+Fixtures for `bead-runs` (`scripts/ui-review/fixtures/beadRuns.js`, bw-vezu): `bead-runs`. A fixture that names its
+`screen` is shown on that screen only; it also carries `openArgs` (the bead id the command opens) and an `apply` that
+seeds the isolated workspace with run records, logs and the bead's own metadata, since this screen's state is the run
+directory and the bead, not a settings layer. `fixtures/index.js` joins both sets for the server.
 
 ## Adding a screen
 

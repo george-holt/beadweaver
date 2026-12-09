@@ -18,6 +18,8 @@ import type { StateOf } from './issuesListHtml';
 import { messageFor } from './backendMessages';
 import { WhyDeps, WhyHost } from './whyHost';
 import type { TestRunRecord } from '../dispatch/model/timeline';
+import type { BeadRunsRead } from './beadRunsSource';
+import { openRunLog } from './runLogDocument';
 import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { isHeld } from '../dispatch/conventions';
@@ -34,6 +36,17 @@ function mediaExistsIn(root: string | undefined): ((rel: string) => boolean) | u
   return (rel) => !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..') && fs.existsSync(path.join(main, rel));
 }
 
+/** The log a bead's recorded verify result names (written before verify kept run records): the Runs list opens it from that row. */
+function verifyLogOf(issue: Issue): string[] {
+  const raw = issue.metadata?.verify;
+  try {
+    const log = (typeof raw === 'string' ? (JSON.parse(raw) as { logPath?: unknown }) : (raw as { logPath?: unknown } | undefined))?.logPath;
+    return typeof log === 'string' && log !== '' ? [log] : [];
+  } catch {
+    return [];
+  }
+}
+
 /** What the panel needs to build its own `IssueActions` instance; `ui` is the panel's own webview-bridged confirm (bw-yzwf.11). */
 export interface BeadPanelActionsDeps {
   backend: IssueActionsBackend;
@@ -44,6 +57,8 @@ export interface BeadPanelActionsDeps {
   testRuns?(id: string): TestRunRecord[] | Promise<TestRunRecord[]>;
   /** "Gates for this bead..." (bw-uvke.6): asks what to change and writes `gate_override`; resolves with a refusal to show, or undefined. */
   editBeadGates?(id: string): Promise<string | undefined>;
+  /** The Runs list's reads (bw-vezu): the run records that name the bead and the main commits that covered it; absent, the list shows only the verify result and AI review the bead carries. */
+  runs?(issue: Issue): Promise<BeadRunsRead>;
 }
 
 type Mode = { kind: 'edit'; id: string } | (BeadFormMode & { kind: 'create' });
@@ -76,6 +91,11 @@ export class BeadPanel {
   private readonly why: WhyHost;
   private readonly testRunsOf: (id: string) => TestRunRecord[] | Promise<TestRunRecord[]>;
   private readonly beadGates: ((id: string) => Promise<string | undefined>) | undefined;
+  private readonly runsOf: ((issue: Issue) => Promise<BeadRunsRead>) | undefined;
+  /** The logs the page now shown may open: a row's `openRunLog` message is honoured only for one of these (the page is not trusted with a path). */
+  private openableLogs = new Set<string>();
+  /** The next page drawn opens scrolled to the Runs list (Show All Runs for This Bead). */
+  private wantRuns = false;
   private renderSeq = 0;
   private hasRenderedOnce = false;
   private editing = false;
@@ -145,6 +165,7 @@ export class BeadPanel {
     this.why = new WhyHost(actionsDeps.why);
     this.testRunsOf = actionsDeps.testRuns ?? (() => []);
     this.beadGates = actionsDeps.editBeadGates;
+    this.runsOf = actionsDeps.runs;
     if (mode.kind === 'edit') {
       BeadPanel.open.set(mode.id, this);
     }
@@ -200,10 +221,15 @@ export class BeadPanel {
         ]);
         // The parent's judgments, shown as inherited when this bead has none (bw-1wr.16); a failed read shows none.
         const epic = issue.parent ? await backend.show(issue.parent).catch(() => undefined) : undefined;
+        // The runs that name this bead and the main commits that covered it (bw-vezu); a failed read leaves the list with what the bead itself carries.
+        const read = await this.runsOf?.(issue).catch((): BeadRunsRead | undefined => undefined);
+        this.openableLogs = new Set([...(read?.records ?? []).map((r) => r.log), ...verifyLogOf(issue)]);
         const cfg = vscode.workspace.getConfiguration('beadweaver');
         const prefs = readOutlierPrefs((key) => cfg.get(key));
         state = {
           kind: 'bead', issue, comments, dependents, testRuns, knownLabels: known, epic,
+          ...(read ? { runs: read.records, coveredCommits: read.covered } : {}),
+          ...(this.wantRuns ? { focusRuns: true } : {}),
           priceMultiplier: validPriceMultiplier(cfg.get('cost.priceMultiplier')),
           peers: { baseline: peerBaselineOf(everyBead, issue.issueType, prefs.percentile, issue.id), prefs },
           ...this.why.state(issue),
@@ -253,6 +279,7 @@ export class BeadPanel {
   private show(state: BeadPanelState, fields: BeadFormFields | undefined): void {
     this.dropPendingRender();
     this.hasRenderedOnce = true;
+    this.wantRuns = false;
     this.lastRenderedFields = fields;
     this.shownContent = this.contentOf(state);
     this.showingForm = state.kind !== 'message';
@@ -281,7 +308,19 @@ export class BeadPanel {
 
   /** The page `state` draws, minus its per-render nonce: equal content means an identical page, whatever part of the read changed. */
   private contentOf(state: BeadPanelState): string {
-    return renderBeadPanel(state, undefined, this.stateOf);
+    // Where the page opens scrolled is not content: drawing it once with the Runs focus must not make the next read look changed.
+    return renderBeadPanel(state.kind === 'bead' && state.focusRuns ? { ...state, focusRuns: false } : state, undefined, this.stateOf);
+  }
+
+  /**
+   * Show All Runs for This Bead (bw-vezu): opens the page scrolled to the Runs list with its first row focused. A page
+   * already shown is told to scroll; one still being read opens there when it draws.
+   */
+  showRuns(): void {
+    this.wantRuns = true;
+    if (this.hasRenderedOnce) {
+      this.post({ type: 'showRuns' });
+    }
   }
 
   private dropPendingRender(): void {
@@ -343,6 +382,13 @@ export class BeadPanel {
       const backend = this.getBackend();
       if (backend && (await this.why.handle(id, m as { type?: unknown; index?: unknown }, () => backend.show(id))) && m.type === 'explainCost') {
         await this.render();
+      }
+      return;
+    }
+    if (m.type === 'openRunLog') {
+      const { logPath, line } = m as { logPath?: unknown; line?: unknown };
+      if (typeof logPath === 'string' && this.openableLogs.has(logPath)) {
+        await openRunLog(logPath, typeof line === 'number' ? line : undefined);
       }
       return;
     }

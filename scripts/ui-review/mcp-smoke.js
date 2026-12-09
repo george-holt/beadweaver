@@ -5,7 +5,8 @@
  *
  * A scripted stdio MCP client: starts the real scripts/ui-review/mcp-server.js, runs initialize and tools/list, calls
  * show(gates, three-layers, hc), and checks it got an image block whose data decodes to a valid PNG and text naming the
- * gates. Then it closes stdin, waits for the server to exit, and checks that no VS Code process and no <tmp>/bw-demo-*
+ * gates. Then it shows the bead panel's Runs list (bw-vezu, fixture bead-runs) in dark and light and checks the text carries
+ * both groups, a failed run's failed step, a run that covered several beads and the AI review's findings. Then it closes stdin, waits for the server to exit, and checks that no VS Code process and no <tmp>/bw-demo-*
  * folder of the run remains. Writes the images under .ui-review/mcp-smoke/. Exits non-zero on any problem.
  */
 const { spawn } = require('node:child_process');
@@ -112,6 +113,39 @@ async function main() {
       fs.writeFileSync(path.join(OUT, 'show.txt'), body);
       if (!/Gates/.test(body)) problems.push('the text does not name the gates');
       if (!/three-layers/.test(body)) problems.push('the text does not name the fixture');
+    }
+
+    // bw-vezu: the bead panel's Runs list, in both themes: in time order, states in words, a failed run's failed step on its row.
+    for (const theme of ['dark', 'light']) {
+      const t1 = Date.now();
+      const runs = await call('tools/call', { name: 'show', arguments: { screen: 'bead-runs', fixture: 'bead-runs', theme, full_page: true } }, CALL_TIMEOUT_MS);
+      console.log(`show(bead-runs, bead-runs, ${theme}) took ${((Date.now() - t1) / 1000).toFixed(1)} s`);
+      if (runs.error || runs.result?.isError) {
+        problems.push(`show bead-runs (${theme}) failed: ${JSON.stringify(runs.error ?? runs.result.content)}`);
+        continue;
+      }
+      const content = runs.result.content;
+      content.filter((c) => c.type === 'image').forEach((im, i) => {
+        try {
+          assertPng(Buffer.from(im.data, 'base64'));
+          fs.writeFileSync(path.join(OUT, `bead-runs-${theme}-${i}.png`), Buffer.from(im.data, 'base64'));
+        } catch (e) {
+          problems.push(`bead-runs ${theme} image ${i}: ${e.message}`);
+        }
+      });
+      const body = content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+      fs.writeFileSync(path.join(OUT, `bead-runs-${theme}.txt`), body);
+      for (const [what, re] of [
+        ['the Runs list', /Runs/],
+        ['the Merge gate group', /Merge gate/],
+        ['the After merge group', /After merge/],
+        ['a failed run\'s failed step on its row', /failed at step 3 of 4: npm test/],
+        ['a run that covered several beads', /covers 3 beads/],
+        ['the AI review row with its findings', /AI review[\s\S]*The shout flag upper-cases the name twice/],
+        ['a state in words', /passed in /],
+      ]) {
+        if (!re.test(body)) problems.push(`bead-runs ${theme}: the text lacks ${what}`);
+      }
     }
   } catch (e) {
     problems.push(e.message);

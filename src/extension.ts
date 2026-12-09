@@ -96,7 +96,8 @@ import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
 import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
 import { META_RED_TEST } from './dispatch/conventions';
-import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND } from './views/backgroundRunsTree';
+import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
+import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { WhyDeps } from './views/whyHost';
@@ -622,8 +623,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     return { source: () => ({ home: beadweaverHome(), name: folder ? projectName(folder) : '', ...(folder ? { repoRoot: folder } : {}) }), backend: () => requireRealBackend() };
   };
+  // The bead panel's Runs list (bw-vezu): the run records that name the bead, and which commits on main contain the one it merged as.
+  const beadRunsRead = (issue: Issue) => {
+    const folder = beadsFolder()?.uri.fsPath;
+    return readBeadRuns(
+      {
+        runsDir: async () => (folder ? runsDir(folder) : undefined),
+        isAncestor: async (ancestor, commit) => (folder ? (await runGit(folder, ['merge-base', '--is-ancestor', ancestor, commit])).code === 0 : false),
+      },
+      issue,
+    );
+  };
   const openBead = (id: string) =>
-    BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps, testRuns: beadTestRuns, editBeadGates: (beadId) => editBeadGatesFlow(gatesEnv(), beadId) }, stateOf, (mentioned) => resolveBead(store, mentioned));
+    BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps, testRuns: beadTestRuns, runs: beadRunsRead, editBeadGates: (beadId) => editBeadGatesFlow(gatesEnv(), beadId) }, stateOf, (mentioned) => resolveBead(store, mentioned));
   const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
@@ -2762,6 +2774,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     registerTimed(OPEN_RUN_LOG_COMMAND, async (row?: { logPath?: string; line?: number }) => {
       if (row?.logPath) {
         await openRunLog(row.logPath, row.line);
+      }
+    }),
+    // Show All Runs for This Bead (bw-vezu): a Checks row's bead, its panel opened at the Runs list.
+    registerTimed(SHOW_BEAD_RUNS_COMMAND, async (row?: { bead?: string }) => {
+      if (row?.bead) {
+        openBead(row.bead).showRuns();
       }
     }),
   );

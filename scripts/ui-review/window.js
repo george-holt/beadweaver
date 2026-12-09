@@ -30,7 +30,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const THEMES = { dark: 'Default Dark Modern', light: 'Default Light Modern', hc: 'Default High Contrast' };
 const THEME_CLASS = { dark: /vscode-dark/, light: /vscode-light/, hc: /vscode-high-contrast(?!-light)/ };
 // A screen name is shorthand for the command that shows it; anything else is taken as a command id.
-const SCREENS = { gates: 'beadweaver.showGates', sidebar: 'workbench.view.extension.beadweaver' };
+const SCREENS = { gates: 'beadweaver.showGates', sidebar: 'workbench.view.extension.beadweaver', 'bead-runs': 'beadweaver.openBead' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (p) => path.resolve(p).replace(/[\\/]+$/, '');
@@ -356,9 +356,9 @@ async function openWindow({ log = () => {} } = {}) {
       },
 
       /** Shows a screen (`gates`, `sidebar`) or runs any command id, and waits for a webview with content when `expect` is given. */
-      async open(screen, { expect } = {}) {
+      async open(screen, { expect, args } = {}) {
         const command = SCREENS[screen] ?? screen;
-        await send('executeCommand', { command });
+        await send('executeCommand', { command, ...(args ? { args } : {}) });
         if (screen === 'gates' || expect) await waitFor(() => webviewHolding(expect ?? 'Gates'), `the ${screen} webview to render`);
       },
 
