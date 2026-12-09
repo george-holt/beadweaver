@@ -21,6 +21,8 @@ export interface RunCommandRecord {
   exitCode?: number;
   /** 1-based line of the log where this command's `$ <command>` line is: what clicking the step opens (bw-gtzc). */
   logLine?: number;
+  /** The failed tests the command's runner wrote to a JUnit file (bw-nabw); absent when it wrote none. */
+  failedTests?: Array<{ name: string; message?: string }>;
 }
 
 /** What `<id>.json` holds. */
@@ -135,6 +137,15 @@ export class RunHandle {
       fsSync.appendFileSync(this.record.log, text);
     } catch {
       // see class comment
+    }
+  }
+
+  /** Keeps the failed tests a command's runner wrote on that command's record (bw-nabw). */
+  setFailedTests(command: string, tests: ReadonlyArray<{ name: string; message?: string }>): void {
+    const entry = [...this.record.commands].reverse().find((c) => c.command === command);
+    if (entry && tests.length > 0) {
+      entry.failedTests = tests.map((t) => ({ ...t }));
+      this.save();
     }
   }
 

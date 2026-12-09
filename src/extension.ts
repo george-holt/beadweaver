@@ -2126,7 +2126,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       // bw-unfa: a local land squashes onto the local target branch, so verify merges onto that same tip.
       const repoRoot = beadsFolder()?.uri.fsPath;
       const baseRef = repoRoot !== undefined && landsLocally(repoRoot) ? `refs/heads/${resolveMainRef(repoRoot)}` : undefined;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders, ...(baseRef ? { baseRef } : {}) }) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders, testResultsPaths: () => currentProjectSettings().testResultsPaths, ...(baseRef ? { baseRef } : {}) }) : undefined;
     },
     get commands() {
       return verifyCommands();
@@ -2156,7 +2156,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.', undefined, undefined, () => currentLayeredSettings().landStrategy),
           workspaceFor: (issue) => {
             const wt = issue.metadata?.git_worktree_path;
-            return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders }) : undefined;
+            return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders, testResultsPaths: () => currentProjectSettings().testResultsPaths }) : undefined;
           },
           commands: verifyCommands(),
           commandPaths: currentProjectSettings().gatePaths,

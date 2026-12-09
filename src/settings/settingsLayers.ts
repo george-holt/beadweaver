@@ -67,6 +67,7 @@ export const FIELDS: readonly Field[] = [
   { key: 'testPriority', repo: false, valid: oneOf('sessions', 'balanced', 'merging') },
   { key: 'validations', repo: false, valid: Array.isArray },
   { key: 'mediaFolders', repo: false, valid: isStrings },
+  { key: 'testResultsPaths', repo: false, valid: (v) => isObject(v) && Object.values(v as object).every((p) => typeof p === 'string') },
 ];
 
 /** Keys a repo file may not set that are not (or no longer) fields above: the session cap is VS Code's `beadweaver.lite.maxSessions` (bw-yava). */

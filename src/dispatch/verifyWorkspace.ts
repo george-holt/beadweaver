@@ -27,6 +27,7 @@ import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
 import { appendStoppedRun } from './testRuns';
 import { pruneRunsQuietly, RunHandle } from './runRecord';
+import { readResultsFile } from './stepTests';
 import { withoutAsar } from './noAsarFs';
 import type { TestSelection } from './testSelection';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
@@ -120,6 +121,8 @@ export interface GitVerifyOptions {
   baseRef?: string;
   /** The project's `mediaFolders` setting (bw-vbsy.4), read when the media rule is checked; a getter so a change applies to the next verify. */
   mediaFolders?: () => readonly string[];
+  /** The project's `testResultsPaths` setting (bw-nabw): where each command writes its JUnit XML; a getter so a change applies to the next run. */
+  testResultsPaths?: () => Record<string, string> | undefined;
 }
 
 /** What a test run started by the dispatcher or the merge queue records about who started it (scripts/test-log.js `runTag`). */
@@ -816,6 +819,11 @@ export async function runInCleanCheckout(
       const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, signal, onOutput);
       if ((await (run ? run.command(command, go) : go())).exitCode !== 0) {
         failedCommands.push(command);
+        // bw-nabw: the failed tests the runner wrote to a JUnit file are kept on the step, while the checkout still exists.
+        const tests = run ? await readResultsFile(dir, command, options.testResultsPaths?.()).catch(() => undefined) : undefined;
+        if (tests) {
+          run?.setFailedTests(command, tests);
+        }
       }
     }
     if (signal?.aborted) {

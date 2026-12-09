@@ -107,6 +107,9 @@ export interface ProjectSettings {
   requireChecks?: true;
   /** Minutes the queue waits for those checks before it gives the bead back; absent means `DEFAULT_CHECKS_TIMEOUT_MINUTES`. */
   checksTimeoutMinutes?: number;
+  /** Where a command writes its JUnit XML results (bw-nabw): `{ "<command>": "<path relative to the checkout>" }`. A command
+   * not named is looked for at the usual places (`DEFAULT_RESULT_PATHS`). Absent until set; local and global layers only. */
+  testResultsPaths?: Record<string, string>;
 }
 
 /** How a Stealth repo's beads land (bw-perw, docs/design/stealth.md). */
@@ -179,6 +182,20 @@ export function projectCodeOf(mainRoot: string): string {
 
 function stringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && s.trim() !== '') : [];
+}
+
+/** `{ command: path }` with every blank command or path dropped (bw-nabw). */
+export function resultsPaths(v: unknown): Record<string, string> {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+    return {};
+  }
+  const out: Record<string, string> = {};
+  for (const [command, p] of Object.entries(v)) {
+    if (command.trim() !== '' && typeof p === 'string' && p.trim() !== '') {
+      out[command] = p.trim();
+    }
+  }
+  return out;
 }
 
 function gatePaths(v: unknown): Record<string, string[]> {
@@ -262,6 +279,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     ...(typeof r.targetBranch === 'string' && r.targetBranch.trim() !== '' ? { targetBranch: r.targetBranch.trim() } : {}),
     ...(r.rankMode === 'epicFirst' || r.rankMode === 'priorityFirst' ? { rankMode: r.rankMode } : {}),
     ...(r.landing === 'pullRequest' || r.landing === 'local' ? { landing: r.landing } : {}),
+    ...(Object.keys(resultsPaths(r.testResultsPaths)).length > 0 ? { testResultsPaths: resultsPaths(r.testResultsPaths) } : {}),
     ...(r.requireChecks === true ? { requireChecks: true as const } : {}),
     ...(typeof r.checksTimeoutMinutes === 'number' && Number.isInteger(r.checksTimeoutMinutes) && r.checksTimeoutMinutes >= 1 ? { checksTimeoutMinutes: r.checksTimeoutMinutes } : {}),
   };

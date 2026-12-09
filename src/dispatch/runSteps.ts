@@ -16,6 +16,11 @@ export interface RunStep {
   durationMs?: number;
   /** 1-based line of the run log where the step starts, when it started. */
   logLine?: number;
+  /** Epoch ms the step's command started and ended, when it did (bw-nabw: matches the step to run-log lines). */
+  startedAt?: number;
+  endedAt?: number;
+  /** The failed tests the step's runner wrote to a JUnit file, as the record kept them (bw-nabw). */
+  failedTests?: Array<{ name: string; message?: string }>;
 }
 
 export function runSteps(record: RunRecord, now: number): RunStep[] {
@@ -34,7 +39,14 @@ export function runSteps(record: RunRecord, now: number): RunStep[] {
     if (!entry) {
       return { n, command, state: live ? 'waiting' : 'not-run' };
     }
-    const base = { n, command: entry.command, ...(entry.logLine !== undefined ? { logLine: entry.logLine } : {}) };
+    const base = {
+      n,
+      command: entry.command,
+      startedAt: Date.parse(entry.startedAt),
+      ...(entry.endedAt !== undefined ? { endedAt: Date.parse(entry.endedAt) } : {}),
+      ...(entry.logLine !== undefined ? { logLine: entry.logLine } : {}),
+      ...(entry.failedTests && entry.failedTests.length > 0 ? { failedTests: entry.failedTests } : {}),
+    };
     if (entry.endedAt === undefined) {
       return live
         ? { ...base, state: 'running', durationMs: Math.max(0, now - Date.parse(entry.startedAt)) }

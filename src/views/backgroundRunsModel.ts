@@ -10,6 +10,7 @@
 import type { FinishedRun, SlotEntry } from '../dispatch/backgroundRuns';
 import { LIVE_RUN_MS, type RunRecord } from '../dispatch/runRecord';
 import { runSteps, stepSummary, type RunStep } from '../dispatch/runSteps';
+import { capFailedTests, logFailuresForStep, noResultsWords, type FailedTest } from '../dispatch/stepTests';
 import { agentRunsOf, whatSessionSaw } from '../dispatch/sessionRuns';
 import { SlotGroup, SlotPriority, testSlotWaitView } from './testSlotWaitView';
 
@@ -29,6 +30,8 @@ export type FailureStatus = 'already-red' | 'new';
 export interface ClassifiedFailure {
   test: string;
   status: FailureStatus;
+  /** The runner's message for the failure, when it recorded one. */
+  message?: string;
   /** What the bead's agent session saw of this test (bw-dnek): "passed in the session at 14:02", "failed in the session too", "never run in the session". Absent when the session's logs cannot be read. */
   saw?: string;
 }
@@ -56,6 +59,8 @@ export interface RunRow {
   failures?: ClassifiedFailure[];
   /** The run's steps in order (bw-gtzc), from its record. */
   steps?: RunStep[];
+  /** The failed tests under each failed step, by step number (bw-nabw). */
+  stepTests?: Record<number, StepTests>;
   /** "step 3 of 5: npm test" while running; "failed at step 3 of 5: npm test" once failed. */
   stepWords?: string;
   /** Why the run's commands could not start: the row reads "could not run" with this, not "failed". */
@@ -64,16 +69,50 @@ export interface RunRow {
   ci?: { runId: number; url: string; branch: string; sha: string };
 }
 
+/** The failed tests under one step (bw-nabw): at most 20 shown, how many more, or why there is nothing to show. */
+export interface StepTests {
+  failures: ClassifiedFailure[];
+  more: number;
+  /** A failed step whose runner left no test-level results: says so. */
+  noResults?: string;
+}
+
+/** What a step's failed-test rows and "N more" row read. */
+export const moreFailedWords = (more: number): string => `and ${more} more failed ${more === 1 ? 'test' : 'tests'}`;
+
+/**
+ * The failed tests under each failed step: the JUnit results its runner wrote (kept on the record), else this repo's run log
+ * lines for the step; each marked new with this bead or already red on main (named by an open red-main bead).
+ */
+export function stepTestsFor(rec: RunRecord, steps: readonly RunStep[], finished: readonly FinishedRun[], redMainTests: ReadonlySet<string>): Record<number, StepTests> {
+  const out: Record<number, StepTests> = {};
+  for (const step of steps) {
+    if (step.state !== 'failed') {
+      continue;
+    }
+    const tests: FailedTest[] = step.failedTests && step.failedTests.length > 0 ? step.failedTests : logFailuresForStep(step, rec.source, finished);
+    if (tests.length === 0) {
+      out[step.n] = { failures: [], more: 0, noResults: noResultsWords(step.command) };
+      continue;
+    }
+    const { shown, more } = capFailedTests(tests);
+    out[step.n] = { failures: shown.map((t) => ({ test: t.name, status: redMainTests.has(t.name) ? 'already-red' : 'new', ...(t.message ? { message: t.message } : {}) })), more };
+  }
+  return out;
+}
+
 /** What a run's record adds to its row: log, steps, step words and a could-not-run reason. */
-function fromRecord(rec: RunRecord | undefined, now: number): Partial<RunRow> {
+function fromRecord(rec: RunRecord | undefined, now: number, ctx?: { finished: readonly FinishedRun[]; redMainTests: ReadonlySet<string> }): Partial<RunRow> {
   if (!rec) {
     return {};
   }
   const steps = runSteps(rec, now);
   const words = stepSummary(steps, rec.state);
+  const tests = ctx ? stepTestsFor(rec, steps, ctx.finished, ctx.redMainTests) : {};
   return {
     logPath: rec.log,
     ...(steps.length > 0 ? { steps } : {}),
+    ...(Object.keys(tests).length > 0 ? { stepTests: tests } : {}),
     ...(words ? { stepWords: words } : {}),
     ...(rec.couldNotRun ? { couldNotRun: rec.couldNotRun } : {}),
   };
@@ -159,6 +198,7 @@ function withSessionSaw(failures: ClassifiedFailure[], bead: string | undefined,
 const RESULT_SLACK_MS = 15_000;
 
 export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
+  const ctx = { finished: input.finished, redMainTests: input.redMainTests };
   const holders = input.slots.filter((s) => s.state === 'running');
   const records = (input.records ?? []).filter((r) => isBackground(r.source) || isBackground(r.check));
   const usedRecords = new Set<string>();
@@ -181,7 +221,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         id: `slot:${s.token}`,
         state: s.state,
         kind: kindLabel(s.class),
-        ...fromRecord(rec, input.now),
+        ...fromRecord(rec, input.now, ctx),
         ...(s.beads[0] !== undefined ? { bead: s.beads[0] } : {}),
         what: tierLabel(s.tier, s.command),
         at: s.at,
@@ -210,7 +250,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
       return {
         id: `run:${r.id}`,
         state: r.failed > 0 ? 'failed' : 'passed',
-        ...fromRecord(rec, input.now),
+        ...fromRecord(rec, input.now, ctx),
         kind: kindLabel(r.source),
         ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
         what: tierLabel(r.tier, r.command),
@@ -232,7 +272,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         id: `record:${r.id}`,
         state: r.state,
         kind: kindLabel(isBackground(r.source) ? r.source : r.check),
-        ...fromRecord(r, input.now),
+        ...fromRecord(r, input.now, ctx),
         ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
         what,
         at: r.state === 'running' ? startOf(r) : endOf(r),

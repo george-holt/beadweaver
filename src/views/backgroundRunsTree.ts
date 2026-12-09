@@ -7,7 +7,7 @@
  */
 
 import * as vscode from 'vscode';
-import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, backgroundRunRows, failureLabel, rowDescription, stepDescription } from './backgroundRunsModel';
+import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, backgroundRunRows, failureLabel, moreFailedWords, rowDescription, stepDescription } from './backgroundRunsModel';
 import type { RunStep } from '../dispatch/runSteps';
 import { readFinishedRuns, readSlotEntries, slotDirectory, slotPriority } from '../dispatch/backgroundRuns';
 import { listRuns } from '../dispatch/runRecord';
@@ -26,7 +26,8 @@ export const OPEN_CI_JOB_LOG_COMMAND = 'beadweaver.openCiJobLog';
 
 /** The one row that says GitHub CI cannot be read (gh missing or signed out): a row, never an error message. */
 type CiNotice = { notice: string };
-type Node = RunRow | { row: RunRow; failure: ClassifiedFailure } | { row: RunRow; waitingOn: string } | { row: RunRow; step: RunStep } | CiNotice;
+type StepChild = { row: RunRow; step: RunStep; test: ClassifiedFailure } | { row: RunRow; step: RunStep; more: number } | { row: RunRow; step: RunStep; noResults: string };
+type Node = RunRow | { row: RunRow; failure: ClassifiedFailure } | { row: RunRow; waitingOn: string } | { row: RunRow; step: RunStep } | StepChild | CiNotice;
 
 export interface BackgroundRunsSources {
   /** The project's name in the slot files (the main checkout's directory name). */
@@ -107,8 +108,21 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       return [
         ...(node.waitingOn ? [{ row: node, waitingOn: node.waitingOn }] : []),
         ...(node.steps ?? []).map((step) => ({ row: node, step })),
-        ...(node.failures ?? []).map((failure) => ({ row: node, failure })),
+        // Failed tests hang under the step that ran them (bw-nabw); the run's own list stays for a run with no step to hold them.
+        ...(Object.keys(node.stepTests ?? {}).some((n) => (node.stepTests?.[Number(n)]?.failures.length ?? 0) > 0)
+          ? []
+          : (node.failures ?? []).map((failure) => ({ row: node, failure }))),
       ];
+    }
+    if ('step' in node && !('test' in node) && !('more' in node) && !('noResults' in node)) {
+      const t = node.row.stepTests?.[node.step.n];
+      return t
+        ? [
+            ...t.failures.map((test): StepChild => ({ row: node.row, step: node.step, test })),
+            ...(t.more > 0 ? [{ row: node.row, step: node.step, more: t.more }] : []),
+            ...(t.noResults ? [{ row: node.row, step: node.step, noResults: t.noResults }] : []),
+          ]
+        : [];
     }
     return [];
   }
@@ -122,9 +136,28 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
         item.contextValue = 'backgroundRunNotice.ci';
         return item;
       }
+      if ('test' in node || 'more' in node || 'noResults' in node) {
+        const id = `${node.row.id}/step/${node.step.n}`;
+        if ('test' in node) {
+          const item = new vscode.TreeItem(failureLabel(node.test));
+          item.id = `${id}/fail/${node.test.test}`;
+          item.iconPath = new vscode.ThemeIcon(node.test.status === 'new' ? 'warning' : 'circle-slash');
+          if (node.test.message) {
+            item.tooltip = node.test.message;
+          }
+          return item;
+        }
+        const item = new vscode.TreeItem('more' in node ? moreFailedWords(node.more) : node.noResults);
+        item.id = `${id}/${'more' in node ? 'more' : 'no-results'}`;
+        item.iconPath = new vscode.ThemeIcon('more' in node ? 'ellipsis' : 'info');
+        return item;
+      }
       if ('step' in node) {
         const { step, row } = node;
-        const item = new vscode.TreeItem(`${step.n}. ${step.command}`);
+        const item = new vscode.TreeItem(
+          `${step.n}. ${step.command}`,
+          row.stepTests?.[step.n] ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None,
+        );
         item.id = `${row.id}/step/${step.n}`;
         item.description = stepDescription(step);
         item.iconPath = new vscode.ThemeIcon(

@@ -92,6 +92,24 @@ ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not
   `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
 - A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
 
+## Failed tests under a step (bw-nabw)
+
+A failed step expands to the tests that failed in it (`stepTestsFor`, `src/views/backgroundRunsModel.ts`), each marked
+**new with this bead** or **already red on main** (named by an open Red main bead, the same rule as a run's own failures).
+
+- **Two sources** (`src/dispatch/stepTests.ts`): JUnit XML the step's runner wrote (`parseJunit`: node --test, mocha and
+  pytest dialects; a `<failure>` or `<error>` counts, a skip does not), read by `runInCleanCheckout` from the temporary checkout
+  right after a failed command and kept on the record as `commands[].failedTests`; and, for this repo, the run log's own
+  `runs.jsonl` lines (`logFailuresForStep`: same run source, the step's command, ended while the step ran), so no JUnit file is
+  needed. JUnit wins when both exist.
+- **Cap:** the first 20 are listed, then `and N more failed tests`.
+- **No results:** a failed step with neither source reads `Beadweaver has no test-level results for `<command>``.
+- **Where a command writes its results:** the project setting `testResultsPaths` (`{ "<command>": "<path in the checkout>" }`,
+  local and global layers only). A command not named is looked up at `junit.xml`, `test-results/junit.xml`,
+  `reports/junit.xml`, `test-report.xml`. A path leaving the checkout is ignored.
+- Only runs started through `runInCleanCheckout` (Scheduled, Post-merge, Main baseline, culprit) keep JUnit results; Build and
+  tests and Re-check show failures from the run log.
+
 ## Runs on the bead panel (bw-vezu)
 
 The bead panel has one **Runs** list: every run Beadweaver started for the bead, oldest first, in two groups, **Merge gate**
