@@ -40,3 +40,34 @@ test('bw-nxjr: every phase-report line is rewritten, not only the first', () => 
   const text = stealthDispatchContract(fs.readFileSync(BASE, 'utf8'));
   assert.ok(!/bw-phase\.js/.test(text.replace(/node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/bw-phase\.js"/g, '')));
 });
+
+test('bw-mzwa AC5: an agent check run through the session wrapper adds nothing to the team\'s tree', () => {
+  const { spawnSync } = require('node:child_process');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'stealth-session-run-'));
+  const git = (...a) => {
+    const r = spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 't@example.com');
+  git('config', 'user.name', 'T');
+  fs.writeFileSync(path.join(repo, 'a.test.js'), "console.log('ok 1 - a');\n");
+  git('add', '-A');
+  git('commit', '-q', '-m', 'team commit');
+  git('checkout', '-q', '-b', 'bead/bw-stealth');
+  const hook = path.join(ROOT, 'kit', 'hooks', 'session-run-capture.js');
+  const out = spawnSync(process.execPath, [hook], {
+    encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'node --test a.test.js 2>&1 | tail -n 3' }, cwd: repo }),
+  });
+  const { command } = JSON.parse(out.stdout).hookSpecificOutput.updatedInput;
+  spawnSync('bash', ['-c', command], { cwd: repo, encoding: 'utf8' });
+  // Nothing untracked, ignored or modified: no .claude/, .beads/ or log folder in the checkout, no commit made.
+  assert.strictEqual(git('status', '--porcelain', '--ignored'), '');
+  assert.strictEqual(git('rev-list', '--count', 'main..HEAD'), '0');
+  // The record is under the git dir, which no push carries.
+  const runs = path.join(git('rev-parse', '--path-format=absolute', '--git-common-dir'), 'beadweaver', 'runs');
+  assert.ok(fs.readdirSync(runs).some((f) => f.endsWith('.json')), 'the record was kept');
+  fs.rmSync(repo, { recursive: true, force: true });
+});

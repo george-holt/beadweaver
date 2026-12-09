@@ -57,7 +57,7 @@ child that names checks for the Checks view can pass the validation's name and t
 ## Not built
 
 The Checks view and Open Log (bw-ubrt), steps on the screen (bw-gtzc), the card words, the main row, bead panel list,
-Merge screen table, agent-run capture, failed-test rows, Test Results import and GitHub CI rows are later children of
+Merge screen table, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows, Test Results import and GitHub CI rows are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture
@@ -126,3 +126,51 @@ Nothing needs a replacement design: child 9 (bw-mzwa) proceeds with a hook-rewri
 four cases. Its open point is the tool's exit code under a Bash pipeline (above): the wrapper cannot
 change what `tail` returns, so the criterion "the command's exit code is unchanged" holds for the
 unpiped command, and for a piped one the true code is in the record and the summary.
+
+## Built (bw-mzwa): an agent's checks keep their log and true result
+
+*(Built; the hook is registered by `kit/settings.fragment.json`, so a repo gets it on its next kit install.)*
+
+- **Hook:** `kit/hooks/session-run-capture.js` (`PreToolUse`, `Bash|PowerShell`). In a bead worktree (branch
+  `bead/<id>`) it answers a recognised command with `updatedInput.command` rewritten; otherwise it says nothing.
+  `BW_SESSION_RUNS=off` turns it off.
+- **Recognised** (`kit/hooks/lib/session-run.js`): a configured check command (`gateCommands` in the project's local
+  settings, or a command starting with one), a command that starts a recognised runner (`npm test`, `npm run test*`,
+  `check:*`, `lint*`, `compile`, `node --test`, `node <file>.test.js`, mocha, jest, vitest, tsc, eslint, c8, pytest,
+  `go|cargo|dotnet test`), or a pattern the project declares in `.claude/kit/config.json` `checkPatterns` (`*` matches
+  any run of non-space characters, so `node kit/test/test-*.js` covers every kit test file). **Demo commands and every
+  other command (git, bd, file listing) leave no record** unless the project declares them.
+- **Only the recognised stage is wrapped**, read with the kit's shell parser for Bash and the quote-aware split for
+  PowerShell. In `npm test 2>&1 | tail -n 3` the wrapper replaces `npm test 2>&1`, so the log is unfiltered and the
+  agent's own `tail` filters the summary; a trailing `&` and `run_in_background` are untouched.
+- **Fails open.** The hook rewrites nothing, and the command runs as typed, when it cannot read the command, when it holds
+  a substitution, a nested shell or an inline script, when a recognised stage writes standard output to a file, or when
+  any stage is neither a check nor a read-only companion (`tail`, `head`, `grep`, `cd`, `git status|diff|log|show`,
+  `bd show|list|ready`, `Select-Object`, ...). That last rule is a security one: the rewrite is answered `allow`, which
+  skips the user's permission prompt for the whole command, so it may only be given for a command that cannot do
+  anything else.
+- **Wrapper:** `kit/scripts/session-run.js` runs the command in the tool's own shell (`${BASH:-bash}`, or `pwsh` then
+  `powershell` with `; exit $LASTEXITCODE`), merges stderr into stdout at the file descriptor in Bash so the log keeps the
+  order the command wrote, appends the full output to the log as it arrives, and exits with the command's code. If it
+  cannot write a record it still runs the command and says "not kept".
+- **Record and log:** `<git-common-dir>/beadweaver/runs/<id>.json` and `<id>.log`, the same shape and folder as a run
+  Beadweaver starts (above), with `check: "session"`, `source: "agent"`, `agent: true`, the bead, the commit, the session
+  id, and `recognisedAs` (`configured`, `runner` or `declared`). It is outside every working tree, so a Stealth repo's
+  team tree gets nothing (`scripts/kit/stealth-contract.test.js`). The record's `commands[0].exitCode` is the command's
+  own, whatever the agent piped it through; `state` is `passed`, `failed`, or `stopped` when the wrapper was signalled.
+- **What the agent sees** (`kit/hooks/lib/run-summary.js`): `[beadweaver] <command>: exit N after S s; P passed, F failed`,
+  one `FAILED <name>: <message>` line per failed test (the first 20, then "and K more failed"), and last
+  `[beadweaver] full log: <path> (<n> lines)`. The counts and failures are read from node:test (TAP and spec), mocha,
+  jest, pytest and tsc output; an unknown runner shows the lines that look like failures, or says none could be read.
+- **The tool's exit code.** Unpiped, it is the command's own (the wrapper exits with it). Piped in Bash it stays the
+  agent's own pipeline's (`tail`'s), exactly as without the wrapper: the hook does not add `set -o pipefail`, which
+  would change what every piped command returns. The record and the summary carry the true code.
+- **Never evidence.** These runs are shown to the user as the agent's and never stand in for Build and tests or Re-check
+  (the epic's decision). Showing them is bw-dnek.
+
+**Why only a bead worktree.** The record names the bead it belongs to by the branch, which needs no `bd` call in a hook that
+runs on every shell command; a session in the main checkout has no bead to attribute a run to.
+
+**Not measured:** the agent's own `bash -c`, a wrapper killed by a timeout on Windows (a hard kill gives no signal to catch:
+the record then stays `running` until pruning treats a run over 24 hours old as abandoned), subagent sessions, and the
+share of piping after this lands: `node scripts/metrics/session-runs.js --since <date>` reports it beside the 56%.

@@ -175,6 +175,7 @@
     "scripts/metrics/report.test.js",
     "scripts/metrics/review-history.test.js",
     "scripts/metrics/session-alert.test.js",
+    "scripts/metrics/session-runs.test.js",
     "scripts/metrics/store.test.js",
     "scripts/metrics/tests.test.js",
     "scripts/os-lock.test.js",

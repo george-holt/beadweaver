@@ -208,6 +208,21 @@ Commands are judged per segment (`;`, `&&`, `||`, newlines), with `sudo`/`env`/`
 works. Not caught: another interpreter killing by name (`node -e`, python), `Invoke-CimMethod ... Terminate`, a name held
 in a variable. Tests: `node kit/test/test-process-kill-guard.js`.
 
+#### Session run capture (bw-mzwa)
+
+A `PreToolUse` hook (`.claude/kit/hooks/session-run-capture.js`, `Bash|PowerShell`) is not a guard: it denies nothing.
+In a bead worktree (branch `bead/<id>`) it rewrites a recognised check command (`updatedInput`) to run through
+`scripts/session-run.js`, which keeps the full log and a record under `<git-common-dir>/beadweaver/runs/` (outside every
+working tree, so nothing is added to a team's tree), prints a short summary where the output would be, and exits with the
+command's own code. Recognised: a project's `gateCommands` (local settings), a command that starts a recognised test runner,
+or a pattern in `.claude/kit/config.json` `checkPatterns` (`*` = any run of non-space characters). Demo commands are not,
+unless declared. Because the rewrite is answered `allow`, which skips the user's permission prompt for the command, it is
+given only when every stage is a check or a read-only companion (`tail`, `grep`, `cd`, `git status`, `bd show`, ...), never
+for a stage that writes a file or holds a substitution or a nested shell; anything else runs unchanged and unrecorded.
+`BW_SESSION_RUNS=off` turns it off. The record is marked `agent: true`, `source: agent`: the agent's own run, never
+verification evidence. Spec and the cases measured: `docs/design/checks.md` "Session capture". Tests:
+`node kit/test/test-session-run-capture.js`, `node kit/test/test-session-run-summary.js`.
+
 The deny message ends with a rule id in bw-vzgs.1's format, `[rule:<guard>/<rule> kit:<sha7-or-src>]` (inlined in the
 guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's table when it does):
 
