@@ -30,6 +30,7 @@ import { withoutAsar } from './noAsarFs';
 import { dependencyDir, GIT_IDENTITY, runCommand, runsDir, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 import { pruneRunsQuietly, RunHandle } from './runRecord';
 import type { LandStrategy } from '../settings/settingsLayers';
+import { isSpecPage, resolveConflictedText } from './specPageMerge';
 import { stagingBranch, waitForChecks, type ChecksGate } from './landChecks';
 
 /** The test-integrity rule's parsing, shared with verify and handoff.js (kit/hooks/lib/test-integrity.js). */
@@ -38,6 +39,28 @@ const testIntegrity = require('../../kit/hooks/lib/test-integrity.js') as {
   testNameOf(line: string): string | undefined;
   TEST_FILE: RegExp;
 };
+
+/**
+ * Settle the conflicted spec pages (docs/design/*.md) whose hunks only add or only remove lines on each side
+ * (specPageMerge.ts), staging each. Others are put back exactly as the merge left them. True when any page was resolved.
+ */
+async function resolveSpecPages(dir: string, conflicts: string[]): Promise<boolean> {
+  let any = false;
+  for (const file of conflicts.filter(isSpecPage)) {
+    if ((await run(dir, ['checkout', '--conflict=diff3', '--', file])).code !== 0) {
+      continue;
+    }
+    const full = path.join(dir, file);
+    const resolved = resolveConflictedText(await fs.readFile(full, 'utf8'));
+    if (resolved === undefined) {
+      await run(dir, ['checkout', '-m', '--', file]); // back to the merge's own markers
+      continue;
+    }
+    await fs.writeFile(full, resolved, 'utf8');
+    any = (await run(dir, ['add', '--', file])).code === 0 || any;
+  }
+  return any;
+}
 
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
 function run(cwd: string, args: string[], keepLeading = false): Promise<GitResult> {
@@ -744,7 +767,20 @@ export function gitQueueGit(
       }
       // Left exactly as the failed merge leaves it (paused, conflict markers in place) when it is a real content
       // conflict, so a resolution session can finish it with `git merge --continue`; aborted and reported for anything else.
-      const conflicts = (await run(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).stdout.split('\0').filter(Boolean);
+      const listConflicts = async (): Promise<string[]> => (await run(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).stdout.split('\0').filter(Boolean);
+      let conflicts = await listConflicts();
+      // bw-zkmw: a spec page whose conflict is only additions and removals on both sides is settled here, not by the agent.
+      if (conflicts.length > 0 && (await resolveSpecPages(dir, conflicts))) {
+        conflicts = await listConflicts();
+        if (conflicts.length === 0) {
+          const done = await run(dir, [...GIT_IDENTITY, 'commit', '--no-edit']);
+          if (done.code === 0) {
+            return { ok: true };
+          }
+          await run(dir, ['merge', '--abort']);
+          return { ok: false, reason: `git merge ${ref} failed in ${dir}: ${done.stderr || done.stdout || `exit ${done.code}`}`, conflicts: [] };
+        }
+      }
       if (conflicts.length === 0) {
         await run(dir, ['merge', '--abort']);
         return { ok: false, reason: `git merge ${ref} failed in ${dir}: ${merge.stderr.trim() || merge.stdout.trim() || `exit ${merge.code}`}`, conflicts: [] };

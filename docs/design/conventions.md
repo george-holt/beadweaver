@@ -2502,7 +2502,12 @@ comes back to the user as a changed diff to approve. `MergeQueue.integrate` ([me
    ([Land recovery](#land-recovery-retry-merge-the-ref-in-bw-hvjk-bw-mjzh6) step 3). Anything else, or two failing checks, is Stuck.
 2. **Merge the ref in the bead's own worktree.** `git.mergeRefInto(branch, dir)` merges the integration ref into the
    branch (no fetch, no rewrite), so the session works on what would land. A conflict is **left paused** there, git's markers in place, and a `conflict`
-   event ([Event log](#event-log-bw-vayz1)) names the files. A clean merge with a failing re-check (or step 1's own
+   event ([Event log](#event-log-bw-vayz1)) names the files. **Spec pages settle themselves (bw-zkmw):** in a conflicted
+   `docs/design/*.md`, a hunk where each side only adds lines or only removes lines (two beads each adding a section, or each
+   removing a different "Not built" item, one item per line) is resolved by union
+   ([specPageMerge.ts](../../src/dispatch/specPageMerge.ts)), staged and, when nothing else conflicts, committed, so it
+   costs no merge fix. A hunk where a side replaces a line, any other file, and a non-diff3 hunk stay a conflict for the
+   agent, with git's own markers. Not `merge=union` on `docs/`, which would keep both sides of real edits. A clean merge with a failing re-check (or step 1's own
    `rerun` failure, already run on this same merge in the temporary checkout, so not run twice) is a test failure,
    named by `CheckResult.failingTests` when the run log has them, else by the check's own detail. A clean merge
    that passes lands as before.

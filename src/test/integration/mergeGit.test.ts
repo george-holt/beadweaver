@@ -445,6 +445,75 @@ suite('gitQueueGit.mergeRefInto / mergeInProgress / abortMerge (bw-hvjk, real gi
     assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false, 'the merge finished: it is no longer in progress');
   });
 
+  describe_specPages();
+
+  function describe_specPages(): void {
+    const PAGE = 'docs/design/page.md';
+    const NOT_BUILT = ['## Not built', '- item one', '- item two', '- item three', '- item four', ''];
+    const seed = (): void => {
+      fs.mkdirSync(path.join(dir, 'docs/design'), { recursive: true });
+      fs.writeFileSync(path.join(dir, PAGE), ['# Page', '', '## Intro', 'text', '', ...NOT_BUILT].join('\n'));
+      git('add', PAGE);
+      git('commit', '-q', '-m', 'page');
+      git('push', '-q', 'origin', 'main');
+      execFileSync('git', ['merge', '-q', '--ff-only', 'main'], { cwd: wt });
+    };
+    const editMain = (text: string): void => {
+      fs.writeFileSync(path.join(dir, PAGE), text);
+      git('commit', '-q', '-am', 'main edit');
+      git('push', '-q', 'origin', 'main');
+    };
+    const editBranch = (text: string): void => {
+      fs.writeFileSync(path.join(wt, PAGE), text);
+      execFileSync('git', ['commit', '-q', '-am', 'branch edit'], { cwd: wt });
+    };
+    const base = (): string => fs.readFileSync(path.join(dir, PAGE), 'utf8');
+
+    test('bw-zkmw AC1: two beads that each add a section to the same page merge with no conflict and no pause', async () => {
+      seed();
+      editMain(base().replace('## Not built', '## Runs\nruns text\n\n## Not built'));
+      editBranch(fs.readFileSync(path.join(wt, PAGE), 'utf8').replace('## Not built', '## Failed tests\nfailed text\n\n## Not built'));
+
+      const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
+
+      assert.deepStrictEqual(result, { ok: true });
+      assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false);
+      const merged = fs.readFileSync(path.join(wt, PAGE), 'utf8');
+      assert.match(merged, /## Runs\nruns text/);
+      assert.match(merged, /## Failed tests\nfailed text/);
+      assert.doesNotMatch(merged, /<<<<<<<|>>>>>>>/);
+      assert.strictEqual(execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' }).trim(), '');
+    });
+
+    test('bw-zkmw AC2: two beads removing different items from the Not built list merge with no conflict', async () => {
+      seed();
+      editMain(base().replace('- item two\n', ''));
+      editBranch(fs.readFileSync(path.join(wt, PAGE), 'utf8').replace('- item three\n', ''));
+
+      const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
+
+      assert.deepStrictEqual(result, { ok: true });
+      const merged = fs.readFileSync(path.join(wt, PAGE), 'utf8');
+      assert.match(merged, /- item one\n- item four/);
+      assert.doesNotMatch(merged, /item two|item three/);
+    });
+
+    test('bw-zkmw AC3: a real conflicting edit to a spec page still goes to the agent, paused with the page named', async () => {
+      seed();
+      editMain(base().replace('- item two', '- item two (done by main)'));
+      editBranch(fs.readFileSync(path.join(wt, PAGE), 'utf8').replace('- item two', '- item two (done by branch)'));
+
+      const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
+
+      assert.strictEqual(result.ok, false);
+      assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, [PAGE]);
+      assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), true, 'left paused for the agent');
+      const left = fs.readFileSync(path.join(wt, PAGE), 'utf8');
+      assert.match(left, /<<<<<<< /, 'the merge\'s own conflict markers are back');
+      assert.doesNotMatch(left, /\|\|\|\|\|\|\|/, 'not the diff3 style used while resolving');
+    });
+  }
+
   test('a dirty worktree refuses rather than merging over uncommitted changes', async () => {
     fs.writeFileSync(path.join(wt, 'scratch.txt'), 'uncommitted');
     const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
