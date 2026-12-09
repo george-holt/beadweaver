@@ -173,6 +173,7 @@
     "scripts/metrics/host-collector.test.js",
     "scripts/metrics/host.test.js",
     "scripts/metrics/latency.test.js",
+    "scripts/metrics/load.test.js",
     "scripts/metrics/report.test.js",
     "scripts/metrics/review-history.test.js",
     "scripts/metrics/session-alert.test.js",
