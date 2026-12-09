@@ -140,6 +140,56 @@ suite('stealth land', () => {
     assert.ok(!repo.remoteBranchNames().some((b) => !b.startsWith('bead/')), 'no branch pushed');
   });
 
+  test('preflight refusal headline names the reason and that nothing was pushed, not "could not reach origin" (bw-wuxe)', async () => {
+    const fine: CommandRun = async () => ({ code: 0, stdout: 'ok', stderr: '' });
+    const noGh: CommandRun = async () => ({ code: -1, stdout: '', stderr: 'spawn gh ENOENT' });
+    const signedOut: CommandRun = async (_c, args) => (args[0] === 'auth' ? { code: 1, stdout: '', stderr: 'not logged in' } : { code: 0, stdout: 'gh 2', stderr: '' });
+    const cases: { run: CommandRun; origin?: string; expect: RegExp }[] = [
+      { run: fine, origin: 'https://git.example.com/team/repo.git', expect: /not a GitHub remote/ },
+      { run: noGh, expect: /gh CLI is not installed/ },
+      { run: signedOut, expect: /not signed in/ },
+    ];
+    for (const c of cases) {
+      repo = new FakeRepo();
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      if (c.origin) {
+        repo.originUrlValue = c.origin;
+      }
+      const reports: string[] = [];
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const queue = new MergeQueue({
+        backend,
+        git: repo.git,
+        workspaceFor: repo.workspaceFor,
+        commands: ['pass'],
+        pullRequests: { stealth: () => true, host: ghPrHost(() => '.', c.run), base: 'main' },
+        report: (m) => reports.push(m),
+      });
+      await queue.process([...backend.all.values()]);
+      const headline = reports.join('\n');
+      assert.match(headline, c.expect);
+      assert.match(headline, /Nothing was pushed/);
+      assert.doesNotMatch(headline, /could not reach origin/);
+    }
+  });
+
+  test('a genuinely unreachable origin keeps the "could not reach origin" headline (bw-wuxe)', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const reports: string[] = [];
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: repo.workspaceFor,
+      commands: ['pass'],
+      pullRequests: { stealth: () => true, host: shimHost(), base: 'main' },
+      report: (m) => reports.push(m),
+    });
+    repo.breakOrigin(); // fetches of origin now fail as a transport error (fakeRepo.ts:644)
+    await queue.process([...backend.all.values()]);
+    assert.match(reports.join('\n'), /could not reach origin/);
+  });
+
   test('retry: a land that pushed but died before pr_url finds the PR the host already made by its branch, and opens no second', async () => {
     const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
     const host = shimHost();
