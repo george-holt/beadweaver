@@ -57,6 +57,8 @@ export interface RunRow {
   stepWords?: string;
   /** Why the run's commands could not start: the row reads "could not run" with this, not "failed". */
   couldNotRun?: string;
+  /** A GitHub CI run (bw-uwjy): its id and page on GitHub; the steps are its jobs. Open on GitHub and a job's Open Log read this. */
+  ci?: { runId: number; url: string; branch: string; sha: string };
 }
 
 /** What a run's record adds to its row: log, steps, step words and a could-not-run reason. */
@@ -83,6 +85,8 @@ export interface BackgroundRunsInput {
   priority: SlotPriority;
   /** The run records (bw-tbws): they give a row its log, and a run that failed before any test ran its only row. */
   records?: readonly RunRecord[];
+  /** GitHub CI runs as rows (bw-uwjy, `githubCiRows`): listed beside Beadweaver's own. */
+  ciRows?: readonly RunRow[];
 }
 
 /**
@@ -221,8 +225,9 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         ...(r.state === 'running' ? { elapsedMs: Math.max(0, input.now - startOf(r)) } : { durationMs: Math.max(0, endOf(r) - startOf(r)) }),
       };
     });
-  const finishedRows = [...done, ...fromRecords.filter((r) => r.state !== 'running')].sort((a, b) => b.at - a.at);
-  return [...live, ...fromRecords.filter((r) => r.state === 'running'), ...finishedRows];
+  const ci = input.ciRows ?? [];
+  const finishedRows = [...done, ...fromRecords.filter((r) => r.state !== 'running'), ...ci.filter((r) => r.state !== 'running' && r.state !== 'waiting')].sort((a, b) => b.at - a.at);
+  return [...live, ...fromRecords.filter((r) => r.state === 'running'), ...ci.filter((r) => r.state === 'running' || r.state === 'waiting'), ...finishedRows];
 }
 
 /** The one notification a finished run raises: its bead and first new failing test; none when every failure was already red. */

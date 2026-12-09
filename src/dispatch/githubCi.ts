@@ -1,0 +1,272 @@
+/**
+ * GitHub CI runs beside Beadweaver's own (bw-uwjy, docs/design/checks.md "GitHub CI"). `landChecks.ts` reads only the names
+ * and conclusions of the checks on one commit while a land waits; this reads the *workflow runs* (their state, their jobs,
+ * their page) through the `gh` CLI behind the {@link CiHost} seam, so the Checks view can list them, open one on GitHub and
+ * fetch a failed job's log. Pure apart from the `gh` process: no `vscode` import, so a test needs no host and no gh.
+ */
+
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import { runCommand, type CommandRun } from './prLanding';
+
+export type CiState = 'running' | 'waiting' | 'passed' | 'failed' | 'stopped';
+
+export interface CiJob {
+  id: number;
+  name: string;
+  state: CiState;
+  /** The job's page on GitHub. */
+  url?: string;
+  startedAt?: string;
+  completedAt?: string;
+}
+
+export interface CiRun {
+  id: number;
+  /** The workflow's name, e.g. `CI`. */
+  name: string;
+  state: CiState;
+  /** The run's page on GitHub. */
+  url: string;
+  branch: string;
+  sha: string;
+  createdAt: string;
+  updatedAt?: string;
+  jobs: CiJob[];
+}
+
+/** Why GitHub's runs could not be read; the row says so in words and nothing pops up. */
+export type CiUnavailable = 'gh-missing' | 'signed-out' | 'unreadable';
+
+export type CiReading = { ok: true; runs: CiRun[] } | { ok: false; why: CiUnavailable; message: string };
+
+export type CiLog = { ok: true; text: string } | { ok: false; why: CiUnavailable; message: string };
+
+export interface CiHost {
+  /** The most recent workflow runs, newest first, each with its jobs. Never throws: an unreadable GitHub is a {@link CiReading} that is not ok. */
+  runs(): Promise<CiReading>;
+  /** The log of the failed steps of one job (`gh run view --job <id> --log-failed`). */
+  failedLog(runId: number, jobId: number): Promise<CiLog>;
+}
+
+/** The state of a run or job from GitHub's `status` and `conclusion`. */
+export function ciState(status: unknown, conclusion: unknown): CiState {
+  if (status === 'completed') {
+    switch (conclusion) {
+      case 'success':
+      case 'neutral':
+      case 'skipped':
+        return 'passed';
+      case 'cancelled':
+        return 'stopped';
+      default:
+        return 'failed'; // failure, timed_out, startup_failure, action_required, stale, or none
+    }
+  }
+  return status === 'in_progress' ? 'running' : 'waiting'; // queued, waiting, pending, requested
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
+
+interface RawJob {
+  databaseId?: unknown;
+  name?: unknown;
+  status?: unknown;
+  conclusion?: unknown;
+  url?: unknown;
+  startedAt?: unknown;
+  completedAt?: unknown;
+}
+interface RawRun {
+  databaseId?: unknown;
+  name?: unknown;
+  workflowName?: unknown;
+  status?: unknown;
+  conclusion?: unknown;
+  url?: unknown;
+  headBranch?: unknown;
+  headSha?: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+/** One job from `gh run view --json jobs`; a job with no id (it cannot be told apart) is dropped. */
+export function parseJob(raw: RawJob): CiJob | undefined {
+  if (typeof raw.databaseId !== 'number') {
+    return undefined;
+  }
+  return {
+    id: raw.databaseId,
+    name: str(raw.name) ?? `job ${raw.databaseId}`,
+    state: ciState(raw.status, raw.conclusion),
+    ...(str(raw.url) ? { url: str(raw.url) } : {}),
+    ...(str(raw.startedAt) && !str(raw.startedAt)!.startsWith('0001') ? { startedAt: str(raw.startedAt) } : {}),
+    ...(str(raw.completedAt) && !str(raw.completedAt)!.startsWith('0001') ? { completedAt: str(raw.completedAt) } : {}),
+  };
+}
+
+/** `gh run list --json ...` output: the runs, without their jobs. A run with no id or page is dropped. */
+export function parseRunList(stdout: string): CiRun[] {
+  const parsed: unknown = JSON.parse(stdout || '[]');
+  if (!Array.isArray(parsed)) {
+    throw new Error('gh run list did not print a JSON array');
+  }
+  const out: CiRun[] = [];
+  for (const r of parsed as RawRun[]) {
+    const url = str(r.url);
+    if (typeof r.databaseId !== 'number' || !url) {
+      continue;
+    }
+    out.push({
+      id: r.databaseId,
+      name: str(r.workflowName) ?? str(r.name) ?? 'workflow',
+      state: ciState(r.status, r.conclusion),
+      url,
+      branch: str(r.headBranch) ?? '',
+      sha: str(r.headSha) ?? '',
+      createdAt: str(r.createdAt) ?? '',
+      ...(str(r.updatedAt) ? { updatedAt: str(r.updatedAt) } : {}),
+      jobs: [],
+    });
+  }
+  return out;
+}
+
+/** `gh run view <id> --json jobs` output. */
+export function parseJobs(stdout: string): CiJob[] {
+  const parsed = JSON.parse(stdout || '{}') as { jobs?: RawJob[] };
+  return (Array.isArray(parsed.jobs) ? parsed.jobs : []).map(parseJob).filter((j): j is CiJob => j !== undefined);
+}
+
+/** What went wrong with a `gh` call, from its exit code and stderr: not installed, not signed in, or anything else. */
+export function classifyGhFailure(code: number, stderr: string): { why: CiUnavailable; message: string } {
+  const text = stderr.trim();
+  if (code === -1 || /ENOENT|not recognized|command not found|No such file/i.test(text)) {
+    return { why: 'gh-missing', message: 'the gh CLI is not installed (or not on PATH)' };
+  }
+  if (/gh auth login|not logged in|authentication|GH_TOKEN|HTTP 401|bad credentials/i.test(text)) {
+    return { why: 'signed-out', message: 'gh is not signed in (run gh auth login)' };
+  }
+  return { why: 'unreadable', message: text.split('\n')[0] || `gh exited ${code}` };
+}
+
+/** The words a Checks row shows when GitHub's runs cannot be read. */
+export function ciUnavailableWords(r: { why: CiUnavailable; message: string }): string {
+  switch (r.why) {
+    case 'gh-missing':
+      return 'GitHub CI: gh is not installed';
+    case 'signed-out':
+      return 'GitHub CI: gh is signed out (gh auth login)';
+    default:
+      return `GitHub CI: could not be read (${r.message})`;
+  }
+}
+
+/** How many of the newest runs get their jobs fetched: one `gh` call each, so the number is the cost of a read. */
+export const CI_RUNS_WITH_JOBS = 8;
+export const CI_RUNS_LISTED = 20;
+
+/**
+ * The real {@link CiHost}: `gh run list` and `gh run view`, run in `cwd` (the main checkout, where `gh` finds the repo from
+ * origin). `run` is injectable so a test can stand in for gh.
+ */
+export function ghCiHost(cwd: () => string, run: CommandRun = runCommand): CiHost {
+  return {
+    async runs() {
+      try {
+        const list = await run('gh', ['run', 'list', '--limit', String(CI_RUNS_LISTED), '--json', 'databaseId,name,workflowName,status,conclusion,url,headBranch,headSha,createdAt,updatedAt'], cwd());
+        if (list.code !== 0) {
+          return { ok: false, ...classifyGhFailure(list.code, list.stderr || list.stdout) };
+        }
+        const runs = parseRunList(list.stdout);
+        for (const r of runs.slice(0, CI_RUNS_WITH_JOBS)) {
+          const view = await run('gh', ['run', 'view', String(r.id), '--json', 'jobs'], cwd());
+          if (view.code !== 0) {
+            return { ok: false, ...classifyGhFailure(view.code, view.stderr || view.stdout) };
+          }
+          r.jobs = parseJobs(view.stdout);
+        }
+        return { ok: true, runs };
+      } catch (e) {
+        return { ok: false, why: 'unreadable', message: e instanceof Error ? e.message : String(e) };
+      }
+    },
+    async failedLog(runId, jobId) {
+      try {
+        const r = await run('gh', ['run', 'view', String(runId), '--job', String(jobId), '--log-failed'], cwd());
+        if (r.code !== 0) {
+          return { ok: false, ...classifyGhFailure(r.code, r.stderr || r.stdout) };
+        }
+        return { ok: true, text: r.stdout };
+      } catch (e) {
+        return { ok: false, why: 'unreadable', message: e instanceof Error ? e.message : String(e) };
+      }
+    },
+  };
+}
+
+/**
+ * Fetches one job's failed log and writes it to a file in `dir`, returning the path to open. A log that cannot be fetched is
+ * written too, as one line saying why: opening it shows the reason in the tab and no error message pops up.
+ */
+export async function writeJobLog(host: CiHost, run: { id: number; name: string }, job: CiJob, dir: string): Promise<string> {
+  const log = await host.failedLog(run.id, job.id);
+  const header = `GitHub CI: ${run.name}, job ${job.name} (run ${run.id}, job ${job.id})\n`;
+  const body = log.ok ? (log.text.trim() === '' ? 'GitHub has no failed-step log for this job.' : log.text) : `The failed log could not be fetched: ${log.message}`;
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, `github-ci-${run.id}-${job.id}.log`);
+  await fs.writeFile(file, `${header}\n${body}\n`, 'utf8');
+  return file;
+}
+
+const isTerminal = (s: CiState): boolean => s === 'passed' || s === 'failed' || s === 'stopped';
+
+/**
+ * What GitHub says now, kept between reads. It reads only when asked (`refresh`: the user opened the view, pressed Refresh) or
+ * while something is waiting on CI (`tick`: the last reading had a run not yet finished). With nothing waiting, `tick`
+ * makes no network call: GitHub is not polled to find out whether anything started.
+ */
+export class CiWatcher {
+  private last: CiReading | undefined;
+  private reading: Promise<CiReading> | undefined;
+
+  constructor(
+    private readonly host: CiHost,
+    private readonly onChange: () => void = () => undefined,
+  ) {}
+
+  snapshot(): CiReading | undefined {
+    return this.last;
+  }
+
+  /** True while the last reading held a run that has not finished: the only thing `tick` waits on. */
+  waiting(): boolean {
+    return this.last?.ok === true && this.last.runs.some((r) => !isTerminal(r.state));
+  }
+
+  /** Reads now, whatever is waiting. Concurrent calls share one read. */
+  refresh(): Promise<CiReading> {
+    this.reading ??= this.host.runs().then(
+      (r) => {
+        this.reading = undefined;
+        this.last = r;
+        this.onChange();
+        return r;
+      },
+      (e: unknown) => {
+        this.reading = undefined;
+        throw e;
+      },
+    );
+    return this.reading;
+  }
+
+  /** The timer's step: reads only when something is waiting on CI; returns whether it read. */
+  async tick(): Promise<boolean> {
+    if (!this.waiting()) {
+      return false;
+    }
+    await this.refresh();
+    return true;
+  }
+}

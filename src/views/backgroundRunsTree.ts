@@ -11,11 +11,19 @@ import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, b
 import type { RunStep } from '../dispatch/runSteps';
 import { readFinishedRuns, readSlotEntries, slotDirectory, slotPriority } from '../dispatch/backgroundRuns';
 import { listRuns } from '../dispatch/runRecord';
+import type { CiReading } from '../dispatch/githubCi';
+import { githubCiRows, isCiStep } from './githubCiModel';
 
 export const BACKGROUND_RUNS_VIEW_ID = 'beadweaver.backgroundRuns';
 export const OPEN_RUN_LOG_COMMAND = 'beadweaver.openRunLog';
 
-type Node = RunRow | { row: RunRow; failure: ClassifiedFailure } | { row: RunRow; waitingOn: string } | { row: RunRow; step: RunStep };
+export const REFRESH_CI_COMMAND = 'beadweaver.refreshCi';
+export const OPEN_CI_RUN_COMMAND = 'beadweaver.openCiRun';
+export const OPEN_CI_JOB_LOG_COMMAND = 'beadweaver.openCiJobLog';
+
+/** The one row that says GitHub CI cannot be read (gh missing or signed out): a row, never an error message. */
+type CiNotice = { notice: string };
+type Node = RunRow | { row: RunRow; failure: ClassifiedFailure } | { row: RunRow; waitingOn: string } | { row: RunRow; step: RunStep } | CiNotice;
 
 export interface BackgroundRunsSources {
   /** The project's name in the slot files (the main checkout's directory name). */
@@ -29,12 +37,15 @@ export interface BackgroundRunsSources {
   /** Shows a notification; the tree raises at most one per finished run. */
   notify(message: string): void;
   now?(): number;
+  /** GitHub CI (bw-uwjy): what the watcher last read, and the branch that is main. Absent where there is no GitHub CI to show. */
+  ci?: { snapshot(): CiReading | undefined; mainBranch(): string };
 }
 
 export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<Node | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private rows: RunRow[] = [];
+  private notice: CiNotice | undefined;
   private digest = '';
   private readonly notifier = new RunFailureNotifier();
   private timer: NodeJS.Timeout | undefined;
@@ -58,8 +69,11 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     const now = this.sources.now?.() ?? Date.now();
     const slots = await readSlotEntries(slotDirectory(), project);
     const runsFolder = await this.sources.runsDir?.().catch(() => undefined);
+    const ci = githubCiRows(this.sources.ci?.snapshot(), this.sources.ci?.mainBranch() ?? 'main', now);
+    this.notice = ci.notice ? { notice: ci.notice } : undefined;
     this.rows = backgroundRunRows({
       now,
+      ciRows: ci.rows,
       slots,
       records: runsFolder ? await listRuns(runsFolder) : [],
       finished: logFile ? readFinishedRuns(logFile, now, FINISHED_RETENTION_MS) : [],
@@ -70,7 +84,7 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       this.sources.notify(message);
     }
     // Elapsed times move every poll; the tree is redrawn only while something is live, or when the rows themselves changed.
-    const digest = this.rows.map((r) => `${r.id}:${r.state}`).join('|');
+    const digest = this.rows.map((r) => `${r.id}:${r.state}:${r.steps?.map((s) => s.state).join(',') ?? ''}`).join('|') + (this.notice?.notice ?? '');
     if (digest !== this.digest || this.rows.some((r) => r.state === 'running' || r.state === 'waiting')) {
       this.digest = digest;
       this.changed.fire(undefined);
@@ -79,7 +93,7 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
 
   getChildren(node?: Node): Node[] {
     if (!node) {
-      return this.rows;
+      return this.notice ? [...this.rows, this.notice] : this.rows;
     }
     if ('state' in node) {
       return [
@@ -93,6 +107,13 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
 
   getTreeItem(node: Node): vscode.TreeItem {
     if (!('state' in node)) {
+      if ('notice' in node) {
+        const item = new vscode.TreeItem(node.notice);
+        item.id = 'ci/notice';
+        item.iconPath = new vscode.ThemeIcon('info');
+        item.contextValue = 'backgroundRunNotice.ci';
+        return item;
+      }
       if ('step' in node) {
         const { step, row } = node;
         const item = new vscode.TreeItem(`${step.n}. ${step.command}`);
@@ -105,7 +126,11 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
         if (row.logPath) {
           item.command = { command: OPEN_RUN_LOG_COMMAND, title: 'Open Log at Step', arguments: [{ logPath: row.logPath, line: step.logLine }] };
         }
-        item.contextValue = `backgroundRunStep.${step.state}`;
+        // A GitHub CI job (bw-uwjy): a failed one opens its failed log, fetched when asked; any other opens its page.
+        if (row.ci && isCiStep(step)) {
+          item.command = { command: step.state === 'failed' ? OPEN_CI_JOB_LOG_COMMAND : OPEN_CI_RUN_COMMAND, title: step.state === 'failed' ? 'Open Log' : 'Open on GitHub', arguments: [{ runId: row.ci.runId, name: row.what, url: step.url ?? row.ci.url, job: { id: step.jobId, name: step.command } }] };
+        }
+        item.contextValue = `backgroundRunStep.${step.state}${row.ci ? '.ci' : ''}`;
         return item;
       }
       if ('failure' in node) {
@@ -128,9 +153,11 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       node.state === 'running' ? 'sync~spin' : node.state === 'waiting' ? 'clock' : node.state === 'passed' ? 'check' : node.state === 'stopped' ? 'debug-stop' : 'error',
     );
     // A row with a log opens it on click and offers Open Log in its menu (bw-ubrt).
-    item.contextValue = `backgroundRun.${node.state}${node.logPath ? '.log' : ''}`;
+    item.contextValue = `backgroundRun.${node.state}${node.logPath ? '.log' : ''}${node.ci ? '.ci' : ''}`;
     if (node.logPath) {
       item.command = { command: OPEN_RUN_LOG_COMMAND, title: 'Open Log', arguments: [node] };
+    } else if (node.ci) {
+      item.command = { command: OPEN_CI_RUN_COMMAND, title: 'Open on GitHub', arguments: [{ runId: node.ci.runId, name: node.what, url: node.ci.url }] };
     }
     return item;
   }

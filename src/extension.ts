@@ -96,7 +96,8 @@ import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
 import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
 import { META_RED_TEST } from './dispatch/conventions';
-import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_RUN_LOG_COMMAND } from './views/backgroundRunsTree';
+import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND } from './views/backgroundRunsTree';
+import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
@@ -2685,8 +2686,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const activeBeadsExpansion = new TreeExpansion<{ id?: string }>(activeBeadsView as never, (n) => n.id ?? '', (id) => id !== 'active.done');
   const epicsExpansion = new TreeExpansion<{ id?: string; label?: string }>(epicsView as never, (n) => n.id ?? `band.${n.label ?? ''}`, (id) => id.startsWith('band.'));
   context.subscriptions.push(activeBeadsObserved, epicsObserved, activeBeadsExpansion, epicsExpansion);
+  // GitHub CI (bw-uwjy): read when the user opens the Checks view or presses Refresh, and re-read only while a run is unfinished.
+  const ciHost = ghCiHost(() => beadsFolder()?.uri.fsPath ?? process.cwd());
+  const ciWatcher = new CiWatcher(ciHost, () => void backgroundRuns.refresh());
+  const ciPoll = setInterval(() => void ciWatcher.tick().catch(() => undefined), CHECKS_POLL_SECONDS * 1000);
+  context.subscriptions.push({ dispose: () => clearInterval(ciPoll) });
   // Background runs (bw-caxn): the test-slot runs no session owns, from the slot files and the shared run log.
-  const backgroundRuns = new BackgroundRunsProvider({
+  const backgroundRuns: BackgroundRunsProvider = new BackgroundRunsProvider({
+    ci: {
+      snapshot: () => ciWatcher.snapshot(),
+      mainBranch: () => {
+        const folder = beadsFolder()?.uri.fsPath;
+        return folder ? resolveMainRef(folder) : 'main';
+      },
+    },
     project: () => {
       const folder = beadsFolder()?.uri.fsPath;
       return folder ? projectName(folder) : undefined;
@@ -2708,7 +2721,38 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       ),
     notify: (message) => void vscode.window.showWarningMessage(message),
   });
-  context.subscriptions.push(backgroundRuns, vscode.window.createTreeView(BACKGROUND_RUNS_VIEW_ID, { treeDataProvider: backgroundRuns }));
+  const checksView = vscode.window.createTreeView(BACKGROUND_RUNS_VIEW_ID, { treeDataProvider: backgroundRuns });
+  context.subscriptions.push(backgroundRuns, checksView);
+  // Opening the view is the user asking: one read if none was made in the last five minutes. A closed view reads nothing.
+  let ciReadAt = 0;
+  const readCi = (force: boolean): void => {
+    if (force || Date.now() - ciReadAt > 5 * 60_000) {
+      ciReadAt = Date.now();
+      void ciWatcher.refresh().catch(() => undefined);
+    }
+  };
+  context.subscriptions.push(checksView.onDidChangeVisibility((e) => e.visible && readCi(false)));
+  if (checksView.visible) {
+    readCi(false);
+  }
+  const ciLogDir = path.join(os.tmpdir(), 'beadweaver-ci-logs');
+  context.subscriptions.push(
+    registerTimed(REFRESH_CI_COMMAND, () => readCi(true)),
+    // Open on GitHub: the run's (or job's) page in the browser. Only an https GitHub page is opened.
+    registerTimed(OPEN_CI_RUN_COMMAND, async (arg?: { url?: string }) => {
+      if (arg?.url && /^https:\/\//.test(arg.url)) {
+        await vscode.env.openExternal(vscode.Uri.parse(arg.url));
+      }
+    }),
+    // Open Log on a failed job: fetches that job's failed log through gh, then opens it like any run log. A fetch that fails
+    // is written into the log's text, so no error message pops up.
+    registerTimed(OPEN_CI_JOB_LOG_COMMAND, async (arg?: { runId?: number; name?: string; job?: { id: number; name: string } }) => {
+      if (arg?.runId !== undefined && arg.job) {
+        const file = await writeJobLog(ciHost, { id: arg.runId, name: arg.name ?? 'workflow' }, { id: arg.job.id, name: arg.job.name, state: 'failed' }, ciLogDir);
+        await openRunLog(file);
+      }
+    }),
+  );
   // Open Log (bw-ubrt): a run's full log as a read-only tab that grows while the run is going; paths in it link to the repo.
   const runLogs = new RunLogProvider(() => beadsFolder()?.uri.fsPath);
   context.subscriptions.push(

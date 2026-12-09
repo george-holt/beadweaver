@@ -92,6 +92,32 @@ ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not
   `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
 - A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
 
+## GitHub CI (bw-uwjy)
+
+GitHub's workflow runs appear in the Checks view as **GitHub CI** rows beside Beadweaver's own. `landChecks.ts` still reads only
+the names and conclusions of the checks on one commit while a land waits; `src/dispatch/githubCi.ts` reads the runs themselves
+through `gh` behind the `CiHost` seam.
+
+- **Reading:** `gh run list --limit 20 --json ...` for the runs, then `gh run view <id> --json jobs` for each of the newest 8.
+  GitHub's `status` and `conclusion` become one state (`running`, `waiting`, `passed`, `failed`, `stopped`; `skipped` and
+  `neutral` count as passed, as `landChecks` does).
+- **Rows** (`src/views/githubCiModel.ts`): the latest 3 runs on the main branch and the latest run of each workflow on each
+  `bead/<id>` branch; a run on any other branch is not listed. A row is named by its workflow, a bead branch's run names its
+  bead, and its jobs are its steps (`step 2 of 3: test`, `failed at step 2 of 3: test`). `ciRunsForBead` and `ciChecksForMerge`
+  (only where `requireChecks` is on) are the bead's GitHub runs for the bead panel's Runs list and the Merge screen's checks
+  table. **Not wired yet:** those two screens belong to bw-vezu and bw-uerb, not merged when this was built; each reads these
+  functions when it lands.
+- **Open on GitHub** (a row's click, and a job's when it passed) opens the run's or job's page in the browser, https only.
+  **Open Log** on a failed job runs `gh run view <run> --job <job> --log-failed`, writes the text to a file under the
+  temp folder and opens it in the same read-only tab as any run log. A fetch that fails is written into that file as one line, so
+  the tab says why.
+- **gh missing or signed out:** one row at the end of the view says so (`GitHub CI: gh is not installed`, `... gh is signed out
+  (gh auth login)`, or what the failure was). It is a row, never a message that pops up.
+- **No network while nothing waits (`CiWatcher`):** GitHub is read when the user opens the Checks view (at most once in five
+  minutes) or presses Refresh GitHub CI, and then re-read every 20 s only while the last reading held a run that has not
+  finished. With every run finished, or gh unavailable, the timer makes no call, so a new run is not noticed until the user
+  asks: the cost of not polling GitHub to find out whether anything started.
+
 ## Merge screen table (bw-uerb)
 
 The Checks card on the Merge screen (`checksCard`, `src/views/decisionHtml.ts`) lists the Merge gate's checks that ran for the
@@ -106,10 +132,11 @@ Re-check (`queue`/`batch`), from the run records (`listRuns`, filtered to the be
   tests" (the recorded text says "verify", a word the user does not see, so `skippedWords` rewrites it). It has no steps and
   no Open Log.
 - Only the latest run of each check is listed; every run of the bead is the bead panel's Runs list (a later child).
+- GitHub CI runs are not in this table yet: `ciChecksForMerge` (GitHub CI, above) is ready for it; wiring it is open.
 
 ## Not built
 
-The card words, the main row, bead panel list, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows, Test Results import and GitHub CI rows are later children of
+The card words, the main row, bead panel list, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows and the Test Results import are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture

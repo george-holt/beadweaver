@@ -140,6 +140,19 @@
         "title": "Open Log"
       },
       {
+        "command": "beadweaver.refreshCi",
+        "title": "Beadweaver: Refresh GitHub CI",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "beadweaver.openCiRun",
+        "title": "Open on GitHub"
+      },
+      {
+        "command": "beadweaver.openCiJobLog",
+        "title": "Open Log"
+      },
+      {
         "command": "beadweaver.openBead",
         "title": "Beadweaver: Open Bead"
       },
@@ -1020,6 +1033,14 @@
           "when": "false"
         },
         {
+          "command": "beadweaver.openCiRun",
+          "when": "false"
+        },
+        {
+          "command": "beadweaver.openCiJobLog",
+          "when": "false"
+        },
+        {
           "command": "beadweaver.viewSessionLog",
           "when": "false"
         },
@@ -1053,6 +1074,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "beadweaver.refreshCi",
+          "when": "view == beadweaver.backgroundRuns",
+          "group": "navigation@1"
+        },
         {
           "command": "beadweaver.jumpToNow",
           "when": "view == beadweaver.activeBeads",
@@ -1345,6 +1371,16 @@
         {
           "command": "beadweaver.openRunLog",
           "when": "view == beadweaver.backgroundRuns && viewItem =~ /^backgroundRun\\..*\\.log$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "beadweaver.openCiRun",
+          "when": "view == beadweaver.backgroundRuns && viewItem =~ /^backgroundRun(Step)?\\..*\\.ci$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "beadweaver.openCiJobLog",
+          "when": "view == beadweaver.backgroundRuns && viewItem == backgroundRunStep.failed.ci",
           "group": "navigation@1"
         },
         {
