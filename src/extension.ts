@@ -86,7 +86,7 @@ import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/
 import { isolationSettingsJson } from './dispatch/isolation';
 import { liteSessionFlags } from './dispatch/permissions';
 import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
-import { HANDOFF_MISSING_MESSAGE, resolveHandoffScript } from './dispatch/stableScripts';
+import { HANDOFF_MISSING_MESSAGE, refreshStagedScripts, resolveHandoffScript, stagedScriptsDir } from './dispatch/stableScripts';
 import { shippedPluginDir } from './dispatch/pluginDir';
 import { PendingAsk } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
@@ -822,7 +822,9 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   /** The handoff script shipped inside the extension, forward-slashed, for the launch prompt (bw-rdcs.16); undefined if not packaged. */
   // bw-czub: staged under globalStorage, not the versioned extension directory an update deletes under a live session.
   const shippedHandoffScript = (): string | undefined =>
-    resolveHandoffScript(context.extensionUri.fsPath, path.join(context.globalStorageUri.fsPath, 'dispatch-scripts'));
+    resolveHandoffScript(context.extensionUri.fsPath, stagedScriptsDir(context.globalStorageUri.fsPath));
+  // bw-cjus: mirror on activate too, so a Reload Window after an update refreshes the copy before any launch.
+  refreshStagedScripts(context.extensionUri.fsPath, context.globalStorageUri.fsPath);
   // A gasCity-backed bead's pending interaction (bw-hs8.15 AC2), polled: `pollCityAsks` (below, once
   // `requireRealBackend`/`gasCityConfig` exist) drives it on a timer. A Lite session asks in its own terminal
   // (bw-eptd.7), so these are the only asks the cockpit shows.
