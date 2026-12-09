@@ -115,6 +115,12 @@ A failed step expands to the tests that failed in it (`stepTestsFor`, `src/views
   `reports/junit.xml`, `test-report.xml`. A path leaving the checkout is ignored.
 - Only runs started through `runInCleanCheckout` (Scheduled, Post-merge, Main baseline, culprit) keep JUnit results; Build and
   tests and Re-check show failures from the run log.
+- **Passing tests too (bw-nstj).** `runInCleanCheckout` now reads the JUnit file after every command, not only a failed one, and
+  returns `results` (`TestResult`, `src/dispatch/testResults.ts`: `id`, `outcome` passed/failed/skipped, `file` when the runner
+  writes it, `message`: the shape VS Code's Testing API takes) and `passingTests` (a name that also failed in another command is
+  left out). The record keeps them as `commands[].testResults`. A shadow run keeps its `results` per bead (`ShadowRuns.resultSets`,
+  `passingTests`); `closeFixedRedMain` closes a red-main bead only for a test named in `passingTests` when the run has any
+  (a renamed or unrun test is not shown fixed), and otherwise falls back to "not among the failures" (bw-xbqv).
 
 ## Runs on the bead panel (bw-vezu)
 

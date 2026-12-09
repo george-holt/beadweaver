@@ -27,7 +27,8 @@ import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
 import { appendStoppedRun } from './testRuns';
 import { pruneRunsQuietly, RunHandle } from './runRecord';
-import { readResultsFile } from './stepTests';
+import { readTestResults } from './stepTests';
+import { passingNames, type TestResult } from './testResults';
 import { withoutAsar } from './noAsarFs';
 import type { TestSelection } from './testSelection';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
@@ -779,7 +780,7 @@ export async function runInCleanCheckout(
   options: GitVerifyOptions,
   logTag: string | RunTag,
   extraEnv: Record<string, string> = {},
-): Promise<{ failingTests: string[]; failedCommands: string[]; stopped?: true; runId?: string; logPath?: string }> {
+): Promise<{ failingTests: string[]; failedCommands: string[]; passingTests: string[]; results: TestResult[]; stopped?: true; runId?: string; logPath?: string }> {
   const tag = typeof logTag === 'string' ? { source: logTag, beads: [] as string[] } : logTag;
   const env = { ...extraEnv, ...runLogEnv(tag) };
   // bw-tbws: this run keeps a record and its full log; a repo with no git dir to keep them in runs without.
@@ -812,17 +813,26 @@ export async function runInCleanCheckout(
       run.plan(commands);
     }
     const failedCommands: string[] = [];
+    const results: TestResult[] = [];
     for (const command of commands) {
       if (signal?.aborted) {
         break;
       }
       const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, signal, onOutput);
-      if ((await (run ? run.command(command, go) : go())).exitCode !== 0) {
+      const failed = (await (run ? run.command(command, go) : go())).exitCode !== 0;
+      if (failed) {
         failedCommands.push(command);
-        // bw-nabw: the failed tests the runner wrote to a JUnit file are kept on the step, while the checkout still exists.
-        const tests = run ? await readResultsFile(dir, command, options.testResultsPaths?.()).catch(() => undefined) : undefined;
-        if (tests) {
-          run?.setFailedTests(command, tests);
+      }
+      // bw-nabw / bw-nstj: the tests the runner wrote to a JUnit file are read while the checkout still exists; the failed
+      // ones are kept on the step, every one (passing too) on its record and in the returned results.
+      const found = await readTestResults(dir, command, options.testResultsPaths?.()).catch(() => undefined);
+      if (found) {
+        results.push(...found);
+        if (run) {
+          run.setTestResults(command, found);
+          if (failed) {
+            run.setFailedTests(command, found.filter((r) => r.outcome === 'failed').map((r) => ({ name: r.id, ...(r.message ? { message: r.message } : {}) })));
+          }
         }
       }
     }
@@ -830,10 +840,16 @@ export async function runInCleanCheckout(
       // bw-jxjg.2: stopped, not failed: no failing tests are read and the run log gets a line that says so.
       appendStoppedRun({ source: typeof logTag === 'string' ? logTag : logTag.source, commands, durationMs: Date.now() - startedAt }, { cwd: repo });
       run?.finish('stopped');
-      return { failingTests: [], failedCommands: [], stopped: true, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
+      return { failingTests: [], failedCommands: [], passingTests: [], results: [], stopped: true, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
     }
     run?.finishFromCommands();
-    return { failingTests: (await readFailingTests(dir, sha)) ?? [], failedCommands, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
+    return {
+      failingTests: (await readFailingTests(dir, sha)) ?? [],
+      failedCommands,
+      passingTests: passingNames(results),
+      results,
+      ...(run ? { runId: run.id, logPath: run.logPath } : {}),
+    };
   } catch (e) {
     checkoutError = e instanceof Error ? e.message : String(e);
     throw e;

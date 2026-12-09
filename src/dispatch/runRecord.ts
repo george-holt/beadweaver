@@ -23,6 +23,8 @@ export interface RunCommandRecord {
   logLine?: number;
   /** The failed tests the command's runner wrote to a JUnit file (bw-nabw); absent when it wrote none. */
   failedTests?: Array<{ name: string; message?: string }>;
+  /** Every test the runner's JUnit file reported, passing and failing (bw-nstj); absent when it wrote none. */
+  testResults?: Array<{ id: string; outcome: 'passed' | 'failed' | 'skipped'; file?: string; message?: string }>;
 }
 
 /** What `<id>.json` holds. */
@@ -145,6 +147,15 @@ export class RunHandle {
     const entry = [...this.record.commands].reverse().find((c) => c.command === command);
     if (entry && tests.length > 0) {
       entry.failedTests = tests.map((t) => ({ ...t }));
+      this.save();
+    }
+  }
+
+  /** Keeps every test result (passing and failing) a command's runner wrote on that command's record (bw-nstj). */
+  setTestResults(command: string, results: NonNullable<RunCommandRecord['testResults']>): void {
+    const entry = [...this.record.commands].reverse().find((c) => c.command === command);
+    if (entry && results.length > 0) {
+      entry.testResults = results.map((r) => ({ ...r }));
       this.save();
     }
   }
