@@ -174,6 +174,7 @@ import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthC
 import { configuredRepositoryPath, initializeBeadStore, isStealth, originUrlOf, outsideStoreDir, refreshOriginUrl, repoMode, beadsTrackedAsync, stealthLanding, storeEnv } from './backend/stealth';
 import { KEEP_SYNCING, keepSyncing, keptKey, moveToBackup, MOVE_TO_BACKUP, storeSyncRemote, syncNoticeForRepo, type KeptChoices, type SyncNotice } from './backend/syncNotice';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
+import { classifyFolder } from './backend/folderState';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
 import { registerDispatchStatus, STATUS_CLICK_COMMAND } from './views/dispatchStatus';
@@ -2966,7 +2967,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
       reveal,
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: needsYouExtraRows,
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, folderState: () => {
+    // A Stealth repo keeps its store outside the folder (bw-feqw): no `.beads` there is not "not set up".
+    const f = beadsFolder();
+    return f && !isStealth(beadweaverHome(), f.uri.fsPath) ? classifyFolder(f.uri.fsPath) : 'ready';
+  }, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: needsYouExtraRows,
     // The sidebar search box (bw-fffn): one match opens through Show Bead…, several ask, none says so.
     search: (text) =>
       runBeadSearch(text, {

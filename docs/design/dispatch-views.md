@@ -103,6 +103,14 @@ never actually distinguished by any downstream logic. The sidebar strip's slot c
 anything but in-session/session-lost/idle (only `dispatch-running` beads use a slot), so the strip
 needed the tooltip fix only, not a new border.
 
+**Built (bw-feqw):** the strip shows a setup welcome when the workspace folder has no bead store.
+`classifyFolder` (`src/backend/folderState.ts`) returns `empty-no-git`, `git-no-store`, `nonempty-no-git` or
+`ready` from the folder's top level. `empty-no-git` and `git-no-store` show "This folder isn't set up for
+Beadweaver yet" and a "Set up this folder" button, which posts `setup` and runs `beadweaver.chooseSetup`;
+`nonempty-no-git` shows a plain not-supported-yet line (bw-kxcp). Both sidebar views are webviews, so
+`viewsWelcome` cannot render there. Nothing opens uninvited, and a Stealth repo (store outside the folder)
+counts as `ready`.
+
 **Built (bw-vsnu):** `dispatch-human` is one label for two different things — a bead `/bead` was
 claimed into directly (no sling record, no `dispatch_session`: `manualClaim` on `DispatchItem`)
 and a bead the dispatcher slung and the user then took over (keeps its sling/session metadata

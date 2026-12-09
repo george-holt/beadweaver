@@ -6,6 +6,7 @@
  * `buildDispatchView`, so the strip's bar and meters cannot disagree with the panel's. No `vscode` import.
  */
 
+import type { FolderState } from '../backend/folderState';
 import { DispatchModel, STATE_PRESENTATION } from '../dispatch/model/dispatch';
 import { currentPhaseWord } from './dispatchGraphModel';
 import { DispatchView, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
@@ -35,7 +36,11 @@ export interface StripView {
 }
 
 /** Host → strip page. */
-export type StripHostMessage = { type: 'strip'; view: StripView; stale?: string } | { type: 'message'; text: string };
+export type StripHostMessage =
+  | { type: 'strip'; view: StripView; stale?: string }
+  | { type: 'message'; text: string }
+  /** The folder is not set up (bw-feqw): the page shows the setup welcome instead of counts. Never `ready`. */
+  | { type: 'setup'; state: Exclude<FolderState, 'ready'> };
 
 /** `now` is injectable for tests; the meters' time-left and projection are read at render time, like the panel's. */
 export function buildStripView(model: DispatchModel, now: number = Date.now(), need: number = activeBeadsNeedsYouCount(model)): StripView {
