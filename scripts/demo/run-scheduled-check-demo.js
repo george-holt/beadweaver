@@ -16,9 +16,9 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const OUT_JS = path.join(ROOT, 'out');
@@ -49,7 +49,7 @@ async function main() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const logFile = path.join(out, 'runs.jsonl');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-scheduled-check-demo-'));
+  const root = tempWorkspace('bw-scheduled-check-demo-');
 
   try {
     git(root, 'init', '-q', '-b', 'main');
@@ -205,7 +205,7 @@ async function main() {
     fs.writeFileSync(path.join(out, 'walkthrough.md'), md);
     console.log(`Scheduled check demo written to ${path.relative(ROOT, out)}`);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTempWorkspace(root);
   }
 }
 

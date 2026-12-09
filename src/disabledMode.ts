@@ -7,6 +7,7 @@
 import * as vscode from 'vscode';
 import { beadweaverHome, projectName, writeProjectDisabled } from './settings/projectSettings';
 import { DISABLE_CONFIRMATION, DISABLED_MESSAGE } from './settings/disabledGate';
+import { registerLoggedCommand } from './views/verbLog';
 
 export const DISABLE_COMMAND = 'beadweaver.disableProject';
 export const ENABLE_COMMAND = 'beadweaver.enableProject';
@@ -41,8 +42,8 @@ async function setDisabled(disabled: boolean): Promise<void> {
 /** Registered in both states, so the user can always switch Beadweaver off or back on from the command palette. */
 export function registerDisableCommands(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand(DISABLE_COMMAND, () => setDisabled(true)),
-    vscode.commands.registerCommand(ENABLE_COMMAND, () => setDisabled(false)),
+    registerLoggedCommand(DISABLE_COMMAND, () => setDisabled(true)),
+    registerLoggedCommand(ENABLE_COMMAND, () => setDisabled(false)),
   );
 }
 
@@ -59,7 +60,7 @@ export function activateDisabled(context: vscode.ExtensionContext): void {
       continue;
     }
     context.subscriptions.push(
-      vscode.commands.registerCommand(command, async () => {
+      registerLoggedCommand(command, async () => {
         const on = 'Switch Beadweaver on';
         if ((await vscode.window.showInformationMessage(DISABLED_MESSAGE, on)) === on) {
           await vscode.commands.executeCommand(ENABLE_COMMAND);

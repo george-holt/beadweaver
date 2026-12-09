@@ -147,6 +147,10 @@
       "minimum": 1,
       "description": "Minutes the merge queue waits for GitHub's checks (requireChecks) before it returns the bead to Ready to merge. Absent: 30."
     },
+    "disabled": {
+      "const": true,
+      "description": "The user switched Beadweaver off for this project (Disable Beadweaver in This Project). Local file only; absent means enabled. Switching back on removes the key and nothing else."
+    },
     "rankMode": {
       "enum": ["epicFirst", "priorityFirst"],
       "description": "Stealth only: the ranking mode Toggle Ranking Mode chose."
