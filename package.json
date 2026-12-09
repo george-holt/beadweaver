@@ -62,19 +62,23 @@
         {
           "id": "beadweaver.dispatchStrip",
           "name": "Dispatch",
-          "type": "webview"
+          "type": "webview",
+          "initialSize": 1
         },
         {
           "id": "beadweaver.activeBeads",
-          "name": "Active Beads"
+          "name": "Active Beads",
+          "initialSize": 8
         },
         {
           "id": "beadweaver.epics",
-          "name": "All Beads"
+          "name": "All Beads",
+          "visibility": "collapsed"
         },
         {
           "id": "beadweaver.backgroundRuns",
-          "name": "Checks"
+          "name": "Checks",
+          "initialSize": 1
         }
       ]
     },

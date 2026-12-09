@@ -382,6 +382,20 @@ code, signal, cause}` alone, extend the record then.
 | Bead panel (tab): handoff, verify, footprint vs changed files | the selected row's expansion (list) or card popover (graph) in Dispatch | both. The expansion is the dispatch summary, and "Open details" opens the existing tab |
 | Drafts panel (tab) | — | removed (bw-qktp) |
 
+#### Sidebar pane sizing (bw-swyr)
+
+Rule: Active Beads takes the free height; Dispatch and Checks start small; All Beads starts
+collapsed. Order and set of panes are unchanged. In `package.json` `contributes.views.beadweaver`:
+Dispatch `initialSize: 1`, Active Beads `initialSize: 8`, All Beads `visibility: "collapsed"`,
+Checks `initialSize: 1`.
+
+Why this is an approximation: VS Code has no extension API to size a view to its content, and a
+webview cannot set its own pane height. `initialSize` is a relative weight applied only to a
+fresh layout, and VS Code honours it only for a view in a container the same extension
+contributes (workbench source, view-extension-point handler, 1.143), which this one is. A
+size the user dragged is remembered and wins. VS Code also holds a view at a minimum height
+(bw-zatx), so "only as tall as its content" is met as "small", not exactly.
+
 ### 4.11 The Asking group (bw-qjxw.2)
 
 **Gas City only since bw-eptd.7.** A Lite session asks in its own terminal and the bead shows as Waiting on you

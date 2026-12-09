@@ -43,6 +43,18 @@ suite('Beadweaver extension', () => {
     assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
   });
 
+  test('sidebar sizing (bw-swyr): Active Beads gets the space, Dispatch and Checks start small, All Beads starts collapsed', () => {
+    const views: Array<{ id: string; initialSize?: number; visibility?: string }> =
+      vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes.views.beadweaver;
+    const by = (id: string) => views.find((v) => v.id === id)!;
+    assert.strictEqual(by('beadweaver.epics').visibility, 'collapsed');
+    for (const id of ['beadweaver.dispatchStrip', 'beadweaver.activeBeads', 'beadweaver.backgroundRuns']) {
+      assert.ok(by(id).visibility === undefined || by(id).visibility === 'visible', `${id} must start expanded`);
+    }
+    assert.ok(by('beadweaver.activeBeads').initialSize! > by('beadweaver.dispatchStrip').initialSize!);
+    assert.ok(by('beadweaver.activeBeads').initialSize! > by('beadweaver.backgroundRuns').initialSize!);
+  });
+
   test('Show Bead has a navigation icon on every Beadweaver sidebar view (the quick-open entry point)', () => {
     const pkg = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON;
     const entry = pkg.contributes.menus['view/title'].find((m: { command: string }) => m.command === 'beadweaver.showBead');
