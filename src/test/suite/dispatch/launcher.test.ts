@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { preflightFinding } from '../../../dispatch/preflight';
 import * as os from 'os';
 import * as path from 'path';
 import { ensureFolderTrusted, TrustChoice } from '../../../dispatch/folderTrust';
@@ -367,6 +368,15 @@ suite('Launcher.launch', () => {
     assert.strictEqual(blocked.terminals.opened.length, 0);
     const noticed = mk('notice');
     assert.strictEqual((await noticed.launcher.launch('bw-a')).launched, true);
+  });
+
+  test('launch refuses with the preflight message when a prerequisite is missing, and starts nothing (bw-thax.1)', async () => {
+    const terminals = new FakeTerminals();
+    const finding = preflightFinding({ missing: ['git'], signedIn: undefined, verifyCommands: ['npm test'] })!;
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, undefined, undefined, undefined, () => ({}), undefined, async () => [finding]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: false, reason: 'config-blocked', message: finding.message });
+    assert.ok(finding.message.includes('git is not installed'));
+    assert.strictEqual(terminals.opened.length, 0);
   });
 
   test('a passing store preflight changes nothing (bw-chny)', async () => {

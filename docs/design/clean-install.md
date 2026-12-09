@@ -341,6 +341,12 @@ finding refuses the launch (`config-blocked`), notices are logged once to the Be
 **UNVERIFIED** on a machine that has the file (V8); the notice text is from the documented paths. Presentation as
 panel entries is not built; only the output channel shows notices.
 
+**Prerequisite preflight (built, bw-thax.1).** `src/dispatch/preflight.ts` turns git, bd and Claude Code missing from
+PATH, a signed-out Claude Code (`signInFinding`) and empty verify commands into ONE `blocks` finding (code `preflight`)
+whose message names each with its fix and carries no install URL. extension.ts `globalConfigFindings` builds it, so it
+runs before every sling and enqueue (the PATH probe repeats until every tool has been found once; a Claude Code the
+launcher resolves itself counts as present); activation logs the same message, minus sign-in, to the output channel.
+
 **Preflight output.** One panel entry per finding, severity `blocks` (store mismatch, not signed in, command
 missing) or `notice` (managed settings present, user `CLAUDE.md` present but excluded, config dir overridden),
 each naming the file and the action the extension took or declined. No notice offers to edit the customer's

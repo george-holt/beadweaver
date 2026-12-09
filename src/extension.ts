@@ -58,7 +58,8 @@ import { fileKeptRateStore, KEPT_RATE_FILE, resolveCapacityCost } from './dispat
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutableAsync } from './dispatch/claudeExecutable';
-import { probePrerequisites, setMissingPrerequisites } from './prerequisites';
+import { getMissingPrerequisites, probePrerequisites, setMissingPrerequisites } from './prerequisites';
+import { preflightFinding, preflightMessage } from './dispatch/preflight';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdBackupPorts, codeRemoteBackupNotice, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
 import { bdCompactionPorts,compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
@@ -541,6 +542,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // activation, and this callback runs after activation returns.
   void probePrerequisites().then((missing) => {
     setMissingPrerequisites(missing);
+    // bw-thax.1: the preflight at activation (it runs again before a sling): one logged message naming what is missing.
+    const note = preflightMessage({ missing, signedIn: undefined, verifyCommands: verifyCommands() });
+    if (note) {
+      output.info(note);
+    }
     if (missing.length > 0) {
       source.requestRefresh();
     }
@@ -786,13 +792,22 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // finding; a signed-in result is remembered for this window so the probe runs once, a failure is probed again.
   const reportedConfigFindings = new Set<string>();
   let signedIn = false;
+  let toolsFound = false;
   const globalConfigFindings = async (): Promise<ConfigFinding[]> => {
     const findings = detectConfigConflicts(
       { configDir: claudeConfigDir(), configDirOverridden: !!process.env.CLAUDE_CONFIG_DIR, managedDir: path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'ClaudeCode') },
       nodeCommandFs(),
     );
+    // bw-thax.1: the one preflight. PATH is probed again until every tool has been found once; a Claude Code the
+    // launcher resolves itself (a configured or scripted one) counts as present even when `claude` is not on PATH.
+    const exe = await resolveClaudeExecutableAsync();
+    let signedOut = false;
+    if (!toolsFound) {
+      const absent = (await probePrerequisites()).filter((p) => !(p === 'claude' && exe));
+      setMissingPrerequisites(absent);
+      toolsFound = absent.length === 0;
+    }
     if (!signedIn) {
-      const exe = await resolveClaudeExecutableAsync();
       if (exe) {
         const probe = await new Promise<string>((resolve) => {
           try {
@@ -804,11 +819,15 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         });
         const f = signInFinding(probe);
         if (f) {
-          findings.push(f);
+          signedOut = true;
         } else {
           signedIn = true;
         }
       }
+    }
+    const pre = preflightFinding({ missing: getMissingPrerequisites(), signedIn: signedOut ? false : undefined, verifyCommands: verifyCommands() });
+    if (pre) {
+      findings.push(pre);
     }
     for (const f of findings) {
       const key = `${f.code}:${f.file}`;
