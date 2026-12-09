@@ -378,6 +378,16 @@ suite('verifyBead', () => {
     assert.match(check(none, 'rerun').detail, /no build\/test commands configured/);
   });
 
+  test('bw-cxgh AC1: the unconfigured-rerun detail names the per-user project settings file and the cockpit action, not the retired VS Code setting', async () => {
+    const none = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace(), { commands: [] });
+    const detail = check(none, 'rerun').detail;
+    assert.match(detail, /no build\/test commands configured/);
+    assert.ok(detail.includes('~/.beadweaver/projects/'), detail);
+    assert.ok(detail.includes('Beadweaver: Open Project Settings'), detail);
+    assert.ok(!detail.includes('beadweaver.lite.verifyCommands'), detail);
+    assert.ok(checkSummary(none.checks).includes('rerun: no verify commands configured'), 'the one-line summary still shows the short hint');
+  });
+
   test('bw-zgdn AC1: a command with paths runs only when the bead changed one of them; a command without paths always runs', async () => {
     const commandPaths = { 'npm run test:kit': ['kit/'] };
     const cmds = { commands: ['npm run compile', 'npm test', 'npm run test:kit'], commandPaths };
@@ -826,7 +836,7 @@ suite('checkSummary (bw-jmqz.2): a one-line summary of which verify checks ran a
 
   test('rerun unconfigured: named as a short configuration hint, not the full detail', () => {
     const checks = ALL_PASS.map((c) =>
-      c.name === 'rerun' ? { ...c, ok: false, detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified' } : c,
+      c.name === 'rerun' ? { ...c, ok: false, detail: 'no build/test commands configured: nothing to rerun, so nothing is verified' } : c,
     );
     const summary = checkSummary(checks);
     assert.strictEqual(summary, 'Verified: handoff, evidence, rerun: no verify commands configured, integrity (3 of 4)');
