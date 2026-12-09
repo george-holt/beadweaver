@@ -75,6 +75,15 @@ function checkDoltPushState(cwd) {
     return null; // never pushed from here yet, or unreadable -- nothing to claim
   }
 
+  if (state.last_result === 'error' && state.last_failure === 'fsck-timeout') {
+    return (
+      'Trust-base warning: the last automatic Dolt push FAILED because bd\'s pre-push integrity check (dolt fsck) ' +
+      `timed out, so the bead store backup is behind. Error: ${state.last_error || '(not recorded)'}. ` +
+      'Repair: follow "The push fails with an integrity-check (fsck) timeout" in docs/runbooks/bead-store-recovery.md ' +
+      '(server-side GC, clear DOLT_CLI_PASSWORD, retry; a transfer timeout instead means a bloated remote).'
+    );
+  }
+
   if (state.last_result === 'error') {
     return (
       'Trust-base warning: the last automatic Dolt push FAILED, so the bead store backup is ' +
