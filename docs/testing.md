@@ -137,7 +137,7 @@ sign-in `.credentials.json`, no variable or `PATH` entry naming this checkout, t
 `.claude`/`.beads`/`.gitconfig`/`AppData\Roaming`, `TEMP` inside the run); `repo` (`git init -b master`, a commit, a bare origin
 it pushed to, `bd init`); `install` (`code --install-extension` into an empty `--extensions-dir`, which must then hold only
 `george-holt.beadweaver-*`); `activate` (a VS Code window on the fresh repo, driven by
-[probe/](../scripts/hermetic-run/probe), asserts activation, that `os.homedir()` is the fake home, that the extension loaded from
+`scripts/hermetic-run/probe/`, asserts activation, that `os.homedir()` is the fake home, that the extension loaded from
 outside this checkout, that `beadweaver.*` commands exist and that `git status` is still clean). The stages that need a signed-in
 Claude Code and a person (`setup`, `create-bead`, `sling`, `handoff`, `verify`, `merge`) are done in the window `--open` leaves
 on the fresh repo and written down with `--record`; the report is `last-run.json` under `%LOCALAPPDATA%\Beadweaver\hermetic-run`

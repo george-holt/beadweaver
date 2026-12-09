@@ -546,3 +546,43 @@ Follow-ups from the `sdk` row (bw-fmrd): none — rejected, human-approved 2026-
 if" condition are recorded in
 [decisions.md](../decisions.md#dispatched-sessions-do-not-run-through-the-claude-agent-sdk-2026-10-12-bw-fmrd), not
 duplicated here.
+
+## 9. Hermetic run in a foreign repo (bw-xyye)
+
+Nothing before this tested the *installed* extension in a repo that is not Beadweaver's: `check:clean-install` probes the
+launch flags in a copy of `bw-demo`, which this repo seeds. The jastudy run of 2026-11-06 found what that misses (the
+default-branch-is-main assumption, the tool-version check against the wrong repo, the reconcile TypeError, the missing
+`bw-dispatch` command before setup). Two checks now cover it.
+
+**Static audit** *(built)*: `src/test/suite/workspacePaths.test.ts` lists every `path.join`/`resolve` with a literal file or
+folder name, and every string literal naming a Beadweaver-repo file (`scripts/`, `docs/`, `kit/`, `.claude/kit`), in the
+non-test files of `src/`. It fails on one that is not in its `ALLOWED` list, and on a list entry nothing matches any more. Each
+entry is `shipped` (the extension's own file, one it creates, or git's/bd's/Claude Code's own in every repo or home) or
+`opt-in` (read only when present, absence degrades), with a reason. There is no `leak` class: a path that assumes a
+Beadweaver-only file is fixed before it lands. The sites named in the bead all turned out to degrade: `guardFriction.ts`
+(`hasScripts` checks first), `bdBackend.ts` (opt-in config), `mergeGit.ts` (`exists(...)` before running the installer),
+`launcher.ts` (a fallback used only when no shipped handoff script is passed) and `toolVersion.ts`, whose paths are Beadweaver's
+home; its real fault is the repo the git call runs in, a call not a path, tracked by bw-ywkp. Limit: it reads text, so a path
+built from a variable at run time is not seen.
+
+**Hermetic run** *(built)*: `npm run check:hermetic` ([docs/testing.md](../testing.md) "Hermetic run in a foreign repo").
+Result of 2026-12-09 (VS Code 1.150.0, Windows, VSIX 0.1.0):
+
+| stage | result | what it showed |
+|---|---|---|
+| vsix | ok | built from this worktree |
+| isolation | ok | fake home with only a copy of `.credentials.json`; 3 PATH entries under the checkout or real home removed; no variable names the checkout |
+| repo | ok | `git init -b master`, a pushed first commit, bare origin, `bd init` (the first try failed on the `bd` shell shim: fixed in the script) |
+| install | ok | the extensions directory held only `george-holt.beadweaver-0.1.0` |
+| activate | ok | window opened the fresh repo; extension active; 125 `beadweaver.*` commands; `os.homedir()` was the fake home; `git status` still clean |
+| setup, create bead, sling, handoff, verify, Merge | **not run** | these need a signed-in Claude Code session and a person in the window; a dispatched session cannot drive them. `--open` leaves the isolated window and `--record <stage>=ok\|fail:<note>` writes each result into the report. No failure is known, so none was filed; running them is deferred |
+
+**Sandbox or directories (decided 2026-12-09).** The flow runs in isolated directories, not Windows Sandbox. Reasons: the flow
+needs git, bd, Node and a signed-in Claude Code, and each would be installed in the sandbox on every run (the install-only
+`check:clean-windows` already takes about 15 minutes); the sign-in would have to be copied into the VM anyway, so it protects
+nothing there; a sandbox cannot be reused between runs, so the manual stages would restart from nothing. What fails foreign repos
+in practice is paths and environment, which isolated directories with a stripped environment catch in minutes. Windows Sandbox
+stays for what only it shows: that the VSIX installs and opens on a machine with none of those tools (`check:clean-windows`).
+Residual of the choice: machine-global state (system git config, tools on `PATH`, `C:\Program Files\ClaudeCode` managed
+settings, the registry) is this machine's, and a path to the checkout still exists on disk; the run removes it from the
+environment, it cannot prove the extension never guesses one.

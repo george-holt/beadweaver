@@ -48,7 +48,7 @@ function parseArgs(argv) {
 }
 
 function sh(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32' && /\.(cmd|bat)$|^npm$|^npx$/i.test(cmd), ...opts });
+  const r = spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32' && /\.(cmd|bat)$|^(npm|npx|bd|claude)$/i.test(cmd), ...opts });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (exit ${r.status}) in ${opts.cwd ?? process.cwd()}:\n${(r.stdout || '') + (r.stderr || '')}`);
   return r.stdout;
 }
