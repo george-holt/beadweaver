@@ -6,6 +6,7 @@ import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch'
 import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore } from '../../../dispatch/store';
 import { registerDispatchStatus } from '../../../views/dispatchStatus';
+import { fakeHub } from './statusHubFixture';
 import { ActiveBeadsTreeProvider, activeBeadsTree, applyIssueFilter, epicsTree, ISSUE_FILTER_KEY, retryCleanupHandler } from '../../../views/dispatchTrees';
 import { DEFAULT_ISSUE_FILTER, IssueFilter } from '../../../views/dispatchTreeModel';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
@@ -424,7 +425,7 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     const asks = { pending: () => [ask], onDidChange: () => () => undefined };
     const tree = activeBeadsTree(store, asks);
     let badge: { value: number } | undefined;
-    const status = registerDispatchStatus({ store, asks, setBadge: (b) => (badge = b), notifyOn: () => [], notify: () => undefined });
+    const status = registerDispatchStatus({ store, hub: fakeHub(), asks, setBadge: (b) => (badge = b), notifyOn: () => [], notify: () => undefined });
     const label = String(tree.getTreeItem(groupOf(tree, 'active.needsYou')).label);
     assert.strictEqual(label, `Needs the user (${badge?.value})`);
     status.dispose();

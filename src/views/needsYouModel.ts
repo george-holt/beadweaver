@@ -6,7 +6,6 @@
  */
 
 import { activeBeadsGroupOf, DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind, WAITING_REASON_PRESENTATION, waitingOnYouReasonOf, waitingWordOf } from '../dispatch/model/dispatch';
-import { CapacityWindow } from '../dispatch/capacity';
 import type { FrictionClass, GuardFrictionAlert } from '../metrics/guardFriction';
 import { pendingLabel } from '../dispatch/pendingActions';
 import { RunawayAlert } from '../dispatch/stall';
@@ -496,8 +495,6 @@ export const activeBeadsNeedsYouCount = (model: DispatchModel, asks: readonly Pe
 export interface StatusBarState {
   text: string;
   tooltip: string;
-  /** The window will go unused at this pace while ready work waits (bw-hjrn.2), or a period is running low (bw-hjrn.9). */
-  warning: boolean;
 }
 
 /**
@@ -508,45 +505,35 @@ export interface StatusBarState {
  */
 const UNUSED_WARNING_THRESHOLD_PCT = 5;
 
-/** "46%", or "—" with no reading for this window yet (AC: no reading never reads as 0%). */
-function pct(w: CapacityWindow | undefined): string {
-  return w ? `${Math.round(Math.max(0, Math.min(100, w.utilization)))}%` : '—';
+/**
+ * `$(bell) n need the user`, the dispatch segment of the one status bar item (bw-gtxu). Pending asks count as
+ * needing the user, and are named in words: `(n asking)`. No capacity here: running low is bw-cbxp's persistent alert,
+ * going unused is {@link capacityUnusedNote} in the Active Beads tooltip. `_model` and `_now` stay in the signature
+ * for the callers that pass them (the count default reads the model).
+ */
+export function statusBarState(_model: DispatchModel, asking = 0, _now: number = Date.now(), need: number = activeBeadsNeedsYouCount(_model) + asking): StatusBarState {
+  const asks = asking > 0 ? ` (${asking} asking)` : '';
+  return {
+    text: `$(bell) ${need} need the user${asks}`,
+    tooltip: `${need} need the user${asks}.`,
+  };
 }
 
 /**
- * `$(pulse) n need you`. The Window/Week percentages it carried (bw-hjrn.2) moved to the sidebar strip's meters,
- * the panel's own (bw-hjrn.16: users did not notice them down here); the tooltip keeps both figures, since they
- * explain the warning, which stays here as an alert rather than a meter. `now` is injectable for tests,
- * defaulting to the real clock since this is read at render time, not carried on the model. The warning background (rev-4 §6: "when the window will go unused while ready work
- * waits") projects the window's own reading to its reset at the current burn rate -- always an estimate, since
- * there is no sampled history to extrapolate from, so the tooltip names it as such. Pending asks count as
- * needing you, and are named in words: `(n asking)`.
- *
- * The low-fuel light (bw-hjrn.9): while either period is running low (`capacityWarning`, against the reserve
- * carried on the model), the same warning background, plus `$(warning) running low` in the text so colour is never
- * the only signal, and the row's own words in the tooltip. It warns whether or not work is ready. A window running
- * low is never also reported as going unused: the outlook's states are exclusive, and low fuel wins.
+ * The going-unused sentence (bw-hjrn.2, moved off the status bar by bw-gtxu): this window's capacity is projected to go
+ * unused at the current pace while ready beads wait, or `undefined`. Shown in the Active Beads badge tooltip, not the
+ * status bar. Running low is never also reported as going unused: low fuel is bw-cbxp's persistent alert.
  */
-export function statusBarState(model: DispatchModel, asking = 0, now: number = Date.now(), need: number = activeBeadsNeedsYouCount(model) + asking): StatusBarState {
+export function capacityUnusedNote(model: DispatchModel, now: number = Date.now()): string | undefined {
   const { ledger, capacity } = model;
-  const asks = asking > 0 ? ` (${asking} asking)` : '';
   const ready = ledger.byState.ready;
   const outlook = capacityOutlook(capacity, model.capacityReserve ?? DEFAULT_CAPACITY_RESERVE, now);
-  const lowFuel = capacityWarning(outlook);
   const windowLow = outlook.window?.state === 'will-run-out' || outlook.window?.state === 'in-reserve';
   const windowProjected = capacity?.window ? projectedUtilization(capacity.window, WINDOW_DURATION_MS, now) : undefined;
-  const unused = !windowLow && windowProjected !== undefined && windowProjected <= 100 - UNUSED_WARNING_THRESHOLD_PCT && ready > 0;
-  const windowText = pct(capacity?.window);
-  const weekText = pct(capacity?.week);
-  return {
-    text: `$(bell) ${need} need the user${asks}${lowFuel ? ' · $(warning) running low' : ''}`,
-    tooltip: `Window ${windowText} and week ${weekText} utilization${capacity ? '' : ' (no capacity reading yet)'}, ${need} need the user${asks}.${
-      unused
-        ? ` About ${Math.round(100 - (windowProjected ?? 100))}% of this window's capacity is projected to go unused at this pace (estimated) while ${ready} ready bead${ready === 1 ? '' : 's'} wait${ready === 1 ? 's' : ''}.`
-        : ''
-    }${lowFuel ? ` Running low: ${lowFuel.text}. ${lowFuel.hint}` : ''}`,
-    warning: unused || lowFuel !== undefined,
-  };
+  if (windowLow || windowProjected === undefined || windowProjected > 100 - UNUSED_WARNING_THRESHOLD_PCT || ready <= 0) {
+    return undefined;
+  }
+  return `About ${Math.round(100 - windowProjected)}% of this window's capacity is projected to go unused at this pace (estimated) while ${ready} ready bead${ready === 1 ? '' : 's'} wait${ready === 1 ? 's' : ''}.`;
 }
 
 /** The `beadweaver.notifications.notifyOn` value as a set of known kinds; a non-array falls back to the default. */

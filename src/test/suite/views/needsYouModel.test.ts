@@ -35,8 +35,10 @@ import {
   parseNotifyOn,
   PRESENTATION,
   SHOW_SESSION_ACTION,
+  capacityUnusedNote,
   statusBarState,
 } from '../../../views/needsYouModel';
+import { activeBeadsBadgeTooltip } from '../../../views/dispatchStatus';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { menuFactsOf, treeMenuSuffix } from '../../../views/beadContext';
@@ -185,43 +187,41 @@ suite('statusBarState', () => {
     assert.doesNotMatch(s.text, /Window|Week|%/);
   });
 
-  test('the tooltip keeps the Window/Week figures, alongside the warning they explain (bw-hjrn.16)', () => {
-    const s = statusBarState(modelWithCapacity(READING()), 0, NOW);
-    assert.match(s.tooltip, /^Window 40% and week 40% utilization/);
+  test('the tooltip carries no capacity either: no Window/Week figures, no going-unused or running-low words (bw-gtxu)', () => {
+    for (const reading of [READING(), undefined, READING({ week: windowReading(80, 3.5 * 24 * 60 * 60 * 1000) })]) {
+      const s = statusBarState(modelWithCapacity(reading), 0, NOW);
+      assert.doesNotMatch(s.text + s.tooltip, /Window|Week|week|unused|running low|reserve|capacity/);
+    }
   });
+});
 
-  test('with no reading, the text is unchanged and the tooltip says "—" and "no capacity reading yet" instead of "0%"', () => {
-    const m = modelWithCapacity(undefined);
-    const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(bell) ${activeBeadsNeedsYouCount(m)} need the user`);
-    assert.match(s.tooltip, /^Window — and week — utilization \(no capacity reading yet\)/);
-    assert.strictEqual(s.warning, false);
-  });
-
-  test('warns when the window is projected to go unused at this pace while ready work waits', () => {
-    // 40% used at the window's halfway point projects to 80%: still short of (100 - threshold), so it warns.
+suite('capacityUnusedNote: going unused lives in the Active Beads tooltip (bw-gtxu)', () => {
+  test('says so when the window is projected to go unused at this pace while ready work waits', () => {
+    // 40% used at the window's halfway point projects to 80%: still short of (100 - threshold).
     const m = modelWithCapacity(READING());
     assert.ok(m.ledger.byState.ready > 0, 'the fixture exercises ready work');
-    const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.warning, true);
-    assert.match(s.tooltip, /projected to go unused.*\(estimated\)/);
+    assert.match(capacityUnusedNote(m, NOW) ?? '', /projected to go unused.*\(estimated\)/);
   });
 
-  test('no going-unused warning once the window is projected to fill; at 96% it is in the reserve, so the warning is low fuel instead (bw-hjrn.9)', () => {
+  test('the badge tooltip is the need count, then the note; the note alone when nothing needs the user', () => {
+    assert.strictEqual(activeBeadsBadgeTooltip(2, 'Note.'), '2 need the user. Note.');
+    assert.strictEqual(activeBeadsBadgeTooltip(1), '1 needs the user.');
+    assert.strictEqual(activeBeadsBadgeTooltip(0, 'Note.'), 'Note.');
+  });
+
+  test('no note once the window is projected to fill; at 96% it is in the reserve, so low fuel is the alert instead (bw-hjrn.9)', () => {
     const full = READING({ window: windowReading(96, 2.5 * 60 * 60 * 1000) });
-    const s = statusBarState(modelWithCapacity(full), 0, NOW);
-    assert.doesNotMatch(s.tooltip, /go unused/);
-    assert.match(s.tooltip, /in the user's 15% reserve/);
+    assert.strictEqual(capacityUnusedNote(modelWithCapacity(full), NOW), undefined);
   });
 
-  test('no warning when nothing is ready, even if the window will go unused', () => {
+  test('no note when nothing is ready, even if the window will go unused', () => {
     const idle = deriveDispatch({ issues: [bead('bw-a', { acceptanceCriteria: '' })], liveSessions: new Set(), now: NOW, capacity: READING() }, PREFS);
     assert.strictEqual(idle.ledger.byState.ready, 0);
-    assert.strictEqual(statusBarState(idle, 0, NOW).warning, false);
+    assert.strictEqual(capacityUnusedNote(idle, NOW), undefined);
   });
 
-  test('no warning with no capacity reading at all', () => {
-    assert.strictEqual(statusBarState(modelWithCapacity(undefined), 0, NOW).warning, false);
+  test('no note with no capacity reading at all', () => {
+    assert.strictEqual(capacityUnusedNote(modelWithCapacity(undefined), NOW), undefined);
   });
 });
 
@@ -280,47 +280,10 @@ suite('capacityWarning: the low-fuel row, in words with times (bw-hjrn.9)', () =
   });
 });
 
-suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
-  test('a period running low turns the warning on and says so in the text, not by colour alone', () => {
-    const m = modelWithCapacity(READING({ week: windowReading(80, WEEK_MS / 2) }));
-    const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.warning, true);
-    assert.strictEqual(s.text, `$(bell) ${activeBeadsNeedsYouCount(m)} need the user · $(warning) running low`);
-    assert.ok(s.tooltip.includes(capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }))!.text), s.tooltip);
-  });
-
-  test('both periods at once: one warning, the row naming both', () => {
-    const over = { window: windowReading(90, WIN_MS / 2), week: windowReading(92, WEEK_MS / 2) };
-    const s = statusBarState(modelWithCapacity(READING(over)), 0, NOW);
-    assert.strictEqual(s.warning, true);
-    assert.ok(s.tooltip.includes(capacityWarning(outlookOf(over))!.text), s.tooltip);
-  });
-
-  test('it warns with no ready work too: running low concerns the user\'s own Claude, not only the queue', () => {
-    const idle = deriveDispatch({ issues: [bead('bw-a', { acceptanceCriteria: '' })], liveSessions: new Set(), now: NOW, capacity: READING({ week: windowReading(80, WEEK_MS / 2) }) }, PREFS);
-    assert.strictEqual(idle.ledger.byState.ready, 0);
-    assert.strictEqual(statusBarState(idle, 0, NOW).warning, true);
-  });
-
-  test('the window cannot be both going unused and running low: low fuel wins', () => {
+suite('capacityUnusedNote vs the low-fuel row (bw-hjrn.9, bw-gtxu)', () => {
+  test('the window cannot be both going unused and running low: low fuel wins, so no going-unused note', () => {
     // 46% at the halfway point projects to 92%: short of full by more than the going-unused threshold, but past the 15% reserve.
-    const s = statusBarState(modelWithCapacity(READING({ window: windowReading(46, WIN_MS / 2) })), 0, NOW);
-    assert.doesNotMatch(s.tooltip, /go unused/);
-    assert.match(s.tooltip, /Window reaches the user's 15% reserve/);
-  });
-
-  test('reads the reserve setting carried on the model', () => {
-    // 90% used: in the default 15% reserve, but short of a 5% one (and on pace to run out).
-    const s = statusBarState(modelWithCapacity(READING({ window: windowReading(90, WIN_MS / 2) }), { capacityReserve: { windowPercent: 5, weekPercent: 10 } }), 0, NOW);
-    assert.match(s.tooltip, /Window runs out ~/);
-    assert.doesNotMatch(s.tooltip, /in your/);
-  });
-
-  test('no reading: no low-fuel light and the text is unchanged', () => {
-    const m = modelWithCapacity(undefined);
-    const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(bell) ${activeBeadsNeedsYouCount(m)} need the user`);
-    assert.strictEqual(s.warning, false);
+    assert.strictEqual(capacityUnusedNote(modelWithCapacity(READING({ window: windowReading(46, WIN_MS / 2) })), NOW), undefined);
   });
 });
 

@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { beadweaverHome } from '../settings/projectSettings';
 import { formatDuration } from './dispatchGraphModel';
+import type { StatusBarHub } from './statusBarHub';
 import { registerLoggedCommand } from './verbLog';
 
 /** The click action's command id -- registered by {@link registerMetricsStatus} itself, the same way the
@@ -81,6 +82,8 @@ export function metricsStatusTooltip(file: BreachesFile): string {
 }
 
 export interface MetricsStatusDeps {
+  /** The one status bar item (bw-gtxu): this module contributes its `metrics` segment. */
+  hub: Pick<StatusBarHub, 'set'>;
   /** The current breaches.json, read at whatever cadence the caller polls at (extension.ts, the same
    * pattern as the tool-version gap) -- this module never schedules its own poll or file watch. */
   breaches(): BreachesFile | undefined;
@@ -111,14 +114,13 @@ const SNOOZE_KEY = 'beadweaver.metrics.snoozedUntil';
 const RUN_LABEL = 'Run metrics report';
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
-/** The status bar item for delivery-metric breaches (bw-mqwq, epic bw-zttx): hidden until
+/** The metrics segment of the one status bar item (bw-mqwq, epic bw-zttx; one item since bw-gtxu): absent until
  * `breaches.json` lists any, then an icon, the count, and (past staleness) the file's own age in words. */
 export function registerMetricsStatus(deps: MetricsStatusDeps): vscode.Disposable {
   const now = deps.now ?? Date.now;
   const staleAfterMs = deps.staleAfterMs ?? DEFAULT_STALE_AFTER_MS;
   const commandId = deps.commandId ?? METRICS_STATUS_COMMAND;
-  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
-  item.command = commandId;
+  const hub = deps.hub;
   const snoozeHours = (): number => {
     const h = deps.snoozeHours?.() ?? 24;
     return Number.isFinite(h) && h > 0 ? h : 24;
@@ -152,36 +154,35 @@ export function registerMetricsStatus(deps: MetricsStatusDeps): vscode.Disposabl
     const remaining = snoozedUntil() - now();
     if (remaining > 0) {
       // Snoozed: come back when it ends even if breaches.json never changes.
-      item.hide();
+      hub.set('metrics', undefined);
       timer = setTimeout(render, Math.min(remaining, MAX_TIMER_MS));
       return;
     }
-    if (!text || !file || !vscode.workspace.getConfiguration('beadweaver.statusBar').get<boolean>('showMetricsItem', true)) {
-      item.hide();
+    if (!text || !file) {
+      hub.set('metrics', undefined);
       return;
     }
-    item.text = text;
-    item.tooltip = metricsStatusTooltip(file);
-    const age = now() - Date.parse(file.as_of);
-    item.backgroundColor = Number.isFinite(age) && age >= staleAfterMs ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
-    item.show();
+    // bw-gtxu: staleness is said in the text (its age in words); the one item never takes a colour.
+    const snoozeLabel = `Snooze metric alerts for ${snoozeHours()}h`;
+    hub.set('metrics', {
+      text,
+      tooltip: metricsStatusTooltip(file),
+      actions: [
+        { label: RUN_LABEL, run: () => deps.runReport() },
+        ...(deps.state ? [{ label: snoozeLabel, run: snooze }] : []),
+      ],
+    });
   };
 
   const sub = deps.onDidChange(render);
-  const configSub = vscode.workspace.onDidChangeConfiguration((e) => {
-    if (e.affectsConfiguration('beadweaver.statusBar')) {
-      render();
-    }
-  });
   render();
   return new vscode.Disposable(() => {
     sub.dispose();
-    configSub.dispose();
     if (timer) {
       clearTimeout(timer);
     }
     cmd.dispose();
     snoozeCmd.dispose();
-    item.dispose();
+    hub.set('metrics', undefined);
   });
 }

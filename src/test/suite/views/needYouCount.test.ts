@@ -3,6 +3,7 @@ import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch'
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { DispatchStore } from '../../../dispatch/store';
 import { registerDispatchStatus } from '../../../views/dispatchStatus';
+import { fakeHub } from './statusHubFixture';
 import { buildStripView } from '../../../views/dispatchStripModel';
 import { activeBeadsTree } from '../../../views/dispatchTrees';
 import { activeBeadsNeedsYouCount, statusBarState } from '../../../views/needsYouModel';
@@ -33,7 +34,7 @@ suite('need you count (bw-hfze.3): one function behind the status bar, the badge
     assert.match(buildStripView(model, NOW, n).text, new RegExp(` · ${n} need the user · `));
 
     let badge: { value: number } | undefined;
-    const status = registerDispatchStatus({ store, asks, setBadge: (b) => (badge = b), notifyOn: () => [], notify: () => undefined });
+    const status = registerDispatchStatus({ store, hub: fakeHub(), asks, setBadge: (b) => (badge = b), notifyOn: () => [], notify: () => undefined });
     assert.strictEqual(badge?.value, n);
     const tree = activeBeadsTree(store, asks);
     assert.strictEqual(String(tree.getTreeItem(tree.getChildren()[2]).label), `Needs the user (${n})`);

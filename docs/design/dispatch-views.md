@@ -2205,7 +2205,7 @@ layer-2 design inside the bead that builds it.
 | **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `batch[]`; the epic focus it once held was removed in bw-dmsk). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
 | **DispatchActions** | sling(ids[]) via `Launcher` (per-bead result), attach (`takeOver`), relaunch, hand back, answer (`answerQuestion`), reorder epic. The only writer | new, over built pieces | `src/dispatch/actions.ts` |
 | **Sidebar trees** | Needs you, Sessions, Queue, Epics. TreeItem label + description + codicon, `ThemeColor` for state icons, inline actions, `getParent` so Show Bead… can `reveal` | new | `src/views/dispatchTrees.ts` |
-| **Status bar + badge** | `$(pulse) n need the user` (bw-hjrn.16: the Window/Week percentages bw-hjrn.2 added moved to the sidebar strip's meters, and stay in the tooltip; was `n/cap · n held` before bw-hjrn.2), warning background when the window is projected to go unused at this pace while ready work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
+| **Status bar + badge** | One item, off by default ([status-bar.md](status-bar.md), bw-gtxu): `$(bell) n need the user` as its dispatch segment, never a warning background. Badge = needs-you count; its tooltip also says when the window is projected to go unused while ready work waits | new | `src/views/dispatchStatus.ts` |
 | **Commands** | the handoff's 14 commands. Every bead argument resolves through a ranked QuickPick | new + existing | `src/views/dispatchCommands.ts` |
 | **Dispatch panel / strip** | webviews that render a *view model*. They never derive state and never call `bd` | new | `src/views/dispatchPanel.ts`, `webview/dispatch/` |
 
@@ -2440,10 +2440,10 @@ completely: `beadweaver.statusBar.showToolVersion` (the tool-version text, its t
 warning colour) and `beadweaver.statusBar.showMainBehind` (the local-main-behind text, its tooltip line and its
 warning colour). A change re-renders the item without a reload. The main-behind bar text is always
 `$(warning) N behind main`; the tooltip carries the rest: the commit count, that Update main is blocked and by
-how many changed files, and the first three paths then `and N more`. The click is unchanged. **Built (bw-jaqb):**
-two more settings, default `true`, hide a whole item: `beadweaver.statusBar.showDispatchItem` (this item) and
-`beadweaver.statusBar.showMetricsItem` (the metrics item). A change applies without a reload; the Needs You badge,
-notifications and every command are unchanged while an item is hidden. The metrics item's
+how many changed files, and the first three paths then `and N more`. **Superseded (bw-gtxu):** the dispatch and metrics
+items are two segments of one status bar item, off by default behind `beadweaver.statusBar.show` and never given a
+background or colour; `showDispatchItem`/`showMetricsItem` and the warning colours above are gone, and capacity
+(running low, going unused) left the item. See [status-bar.md](status-bar.md). The metrics segment's
 snooze is in [delivery-metrics.md](delivery-metrics.md#status-bar-bw-mqwq).
 
 **Built (bw-hjrn.16): the meters moved from the status bar to the sidebar strip.** The status bar's

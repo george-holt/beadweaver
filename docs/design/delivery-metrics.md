@@ -344,9 +344,8 @@ of any bead's session: hidden with no `breaches.json` at all, or a file whose `b
 empty ("checked, found nothing" — the same distinction [thresholds and breaches](#thresholds-and-breaches-bw-bfgh)
 writes the file to preserve); otherwise `$(warning) N metric alerts`. Past a staleness threshold
 (24h by default) the item also adds the file's own age in words (`formatDuration`, reused from
-`dispatchGraphModel.ts`) and warns by `statusBarItem.warningBackground` — the word is what carries
-the "this count might be out of date" signal, colour is only ever a second one, never the only one
-(`docs/decisions.md`'s colour-is-never-the-only-signal rule). Clicking opens a terminal in the
+`dispatchGraphModel.ts`) — the word carries the "this count might be out of date" signal. Selecting the item
+offers *Run metrics report*, which opens a terminal in the
 workspace's repo and runs `npm run metrics -- "<repo>"`, the same command a user would type — the
 repo argument is required: bare `npm run metrics` only prints `report.js`'s usage line and exits 2
 (bw-jqem found the click did exactly that).
@@ -358,10 +357,11 @@ did before) or *Snooze metric alerts for Nh*. Snooze hides the item for `beadwea
 window reload keeps it. The same action is the palette command *Beadweaver: Snooze metric alerts*
 (`beadweaver.metrics.snooze`).
 
-**Hiding the item (bw-jaqb).** `beadweaver.statusBar.showMetricsItem` (default `true`) hides the whole item
-when `false`, and a change applies without a reload (the module re-renders on a `beadweaver.statusBar`
-configuration change). The snooze timer and both commands keep working while it is hidden. The dispatch item has
-the matching `beadweaver.statusBar.showDispatchItem` ([dispatch-views.md](dispatch-views.md)).
+**One item since bw-gtxu.** The metrics readout is a segment of Beadweaver's one status bar item, which is off by
+default behind `beadweaver.statusBar.show` ([status-bar.md](status-bar.md)); `showMetricsItem` is gone. The stale
+file no longer takes `statusBarItem.warningBackground` (the item never has a colour): its age in words is the whole
+signal. Selecting the item offers *Run metrics report* and *Snooze*; the snooze timer and both commands keep working
+while the item is off.
 
 `extension.ts` polls `readBreaches()` (off `BEADWEAVER_HOME`, same convention as
 `scripts/metrics/alerts.js`) every 5 minutes, the same cadence and pattern the tool-version gap

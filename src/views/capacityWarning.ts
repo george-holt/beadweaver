@@ -28,7 +28,7 @@ function clockText(ms: number, withDay: boolean): string {
   return withDay ? `${WEEKDAYS[d.getDay()]} ${hhmm}` : hhmm;
 }
 
-/** One period's sentence, or undefined while it is not running low (`ok`, `going-unused`: the going-unused warning is `statusBarState`'s own). */
+/** One period's sentence, or undefined while it is not running low (`ok`, `going-unused`: the going-unused note is `capacityUnusedNote`'s own, in the Active Beads tooltip). */
 function periodWarning(name: 'Window' | 'Week', o: PeriodOutlook | undefined): string | undefined {
   if (!o || (o.state !== 'will-run-out' && o.state !== 'in-reserve')) {
     return undefined;

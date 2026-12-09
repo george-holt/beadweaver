@@ -5,6 +5,7 @@ import { describeUpdateMain, LocalMainBehind, localMainBehindText, localMainBehi
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { registerDispatchStatus } from '../../../views/dispatchStatus';
+import { fakeHub } from '../views/statusHubFixture';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { bead, NOW } from './model/fixture';
 
@@ -194,12 +195,7 @@ suite('main behind: the status bar indicator (bw-mjzh.8)', () => {
   const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 };
 
   test('shows while main is behind what landed, and clears when it catches up', async () => {
-    const original = vscode.window.createStatusBarItem;
-    let captured: vscode.StatusBarItem | undefined;
-    (vscode.window as unknown as { createStatusBarItem: (...a: unknown[]) => vscode.StatusBarItem }).createStatusBarItem = (...a: unknown[]) => {
-      captured = (original as (...x: unknown[]) => vscode.StatusBarItem).apply(vscode.window, a);
-      return captured;
-    };
+    const hub = fakeHub();
     const listeners: Array<() => void> = [];
     const store = new DispatchStore(
       { get: async () => [bead('bw-x', { status: 'open' })] as Issue[], onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }) },
@@ -208,20 +204,17 @@ suite('main behind: the status bar indicator (bw-mjzh.8)', () => {
       () => NOW,
     );
     let state: LocalMainBehind | undefined = { behind: 41, checkout: '/repo', dirtyPaths: ['docs/demos/explainer/script.md'] };
-    const reg = registerDispatchStatus({ store, setBadge: () => undefined, notifyOn: () => undefined, notify: () => undefined, localMainBehind: () => state });
-    (vscode.window as unknown as { createStatusBarItem: typeof original }).createStatusBarItem = original;
+    const reg = registerDispatchStatus({ store, hub, setBadge: () => undefined, notifyOn: () => undefined, notify: () => undefined, localMainBehind: () => state });
     try {
       await store.refresh();
-      assert.ok(captured);
-      assert.match(captured!.text, /41 behind main/);
-      assert.match(String(captured!.tooltip), /docs\/demos\/explainer\/script\.md/);
-      assert.ok(captured!.backgroundColor, 'the warning background shows');
+      assert.match(hub.text(), /41 behind main/);
+      assert.match(hub.tooltip(), /docs\/demos\/explainer\/script\.md/);
 
       state = undefined;
       listeners.forEach((l) => l());
       await new Promise((r) => setImmediate(r));
-      assert.doesNotMatch(captured!.text, /behind main/);
-      assert.doesNotMatch(String(captured!.tooltip), /Update main/);
+      assert.doesNotMatch(hub.text(), /behind main/);
+      assert.doesNotMatch(hub.tooltip(), /Update main/);
     } finally {
       reg.dispose();
       store.dispose();

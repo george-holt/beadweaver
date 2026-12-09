@@ -170,6 +170,7 @@ import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
 import { registerDispatchStatus, STATUS_CLICK_COMMAND } from './views/dispatchStatus';
+import { registerStatusBarHub } from './views/statusBarHub';
 import { capacityWarning } from './views/capacityWarning';
 import { BACKUP_ALERT_KEY, backupAlert, CAPACITY_ALERT_KEY, capacityAlert, PersistentAlerts } from './views/persistentAlerts';
 import { CloseoutPanel } from './views/closeoutPanel';
@@ -2222,6 +2223,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   );
   // Store backup (bw-egej.8, docs/design/store-backup.md): optional, off until the user names a destination, pushed on a
   // schedule only while no session runs, never forced. A rejected push pauses it and leaves a standing status bar notice.
+  // The one status bar item (bw-gtxu): off by default; dispatch, metric alerts and Backup paused are its segments.
+  const statusBarHub = registerStatusBarHub();
+  context.subscriptions.push(statusBarHub);
   {
     const backupRoot = beadsFolder()?.uri.fsPath;
     const backupCfg = () => vscode.workspace.getConfiguration('beadweaver');
@@ -2251,8 +2255,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         }),
         () => Math.max(5, backupCfg().get<number>('backup.intervalMinutes', 30)) * 60_000,
       );
-      const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
-      item.command = 'beadweaver.backupStore';
       let failureNoticed = false;
       const show = (): void => {
         const state = backup.getState();
@@ -2266,13 +2268,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           }),
         );
         if (!notice) {
-          item.hide();
+          statusBarHub.set('backup', undefined);
           failureNoticed = false;
           return;
         }
-        item.text = '$(cloud-upload) Backup paused';
-        item.tooltip = `${notice.text}\n\nChoices: ${notice.choices.join('; ')}.`;
-        item.show();
+        statusBarHub.set('backup', {
+          text: '$(cloud-upload) Backup paused',
+          tooltip: `${notice.text}\n\nChoices: ${notice.choices.join('; ')}.`,
+          actions: [{ label: 'Choose a backup destination', run: () => vscode.commands.executeCommand('beadweaver.backupStore') }],
+        });
         // A failed (not paused) backup keeps its one-time warning: it retries by itself, so it is not an alert.
         if (state.kind !== 'paused' && !failureNoticed) {
           failureNoticed = true;
@@ -2328,7 +2332,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const tick = setInterval(() => void run(false), 5 * 60_000);
       context.subscriptions.push(
         { dispose: () => clearInterval(tick) },
-        item,
         vscode.workspace.onDidChangeConfiguration((e) => {
           if (e.affectsConfiguration('beadweaver.backup.destination')) {
             backup.resume();
@@ -2823,6 +2826,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push(
     registerDispatchStatus({
       store,
+      hub: statusBarHub,
       asks: cityAsks,
       friction: () => guardFrictionAlert,
       capacityAsk: () => capacityAsk,
@@ -2840,6 +2844,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       localMainBehind: () => localMainBehind,
     }),
     registerMetricsStatus({
+      hub: statusBarHub,
       breaches: () => metricBreaches,
       runReport: () => {
         const root = beadsFolder()?.uri.fsPath;

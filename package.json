@@ -127,6 +127,10 @@
         "title": "Beadweaver: Snooze metric alerts"
       },
       {
+        "command": "beadweaver.statusBar.actions",
+        "title": "Beadweaver: Status Bar Actions"
+      },
+      {
         "command": "beadweaver.refreshIssues",
         "title": "Beadweaver: Refresh Beads",
         "icon": "$(refresh)"
@@ -817,15 +821,10 @@
           "default": true,
           "description": "Show how far the user's local main is behind what landed (and its warning colour) on the dispatch status bar item."
         },
-        "beadweaver.statusBar.showDispatchItem": {
+        "beadweaver.statusBar.show": {
           "type": "boolean",
-          "default": true,
-          "description": "Show the Beadweaver dispatch item in the status bar (how many beads need the user). Turning it off hides the whole item; the badge on the Active Beads view and notifications are unchanged."
-        },
-        "beadweaver.statusBar.showMetricsItem": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show the Beadweaver metric alerts item in the status bar (the breach count). Turning it off hides the whole item; its commands still work from the command palette."
+          "default": false,
+          "description": "Show Beadweaver's one status bar item: the count of beads that need the user, metric alerts, tool version, how far local main is behind, pushes pending and Backup paused. Off by default: the Active Beads badge and persistent alerts already say what needs attention. The item never takes a highlight colour."
         },
         "beadweaver.metrics.snoozeHours": {
           "type": "number",

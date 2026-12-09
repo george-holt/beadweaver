@@ -1,19 +1,21 @@
 import * as vscode from 'vscode';
 import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { stateToken } from '../dispatch/model/stateColours';
+import type { StatusBarHub } from './statusBarHub';
 import { LocalMainBehind, localMainBehindText, localMainBehindTooltip } from '../dispatch/localMainBehind';
 import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../dispatch/toolVersion';
 import { AskSource } from './dispatchTrees';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
 import type { CapacityAsk } from '../dispatch/capacityGate';
-import { activeBeadsNeedsYouCount, type NeedsYouChild, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
+import { activeBeadsNeedsYouCount, capacityUnusedNote, type NeedsYouChild, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
 
 /** Until the Dispatch panel exists (bw-bhmc.7), a click on the status bar item opens the Active Beads pane. */
 export const STATUS_CLICK_COMMAND = 'beadweaver.activeBeads.focus';
 
 export interface StatusDeps {
   store: DispatchStore;
+  /** The one status bar item (bw-gtxu): this module contributes its `dispatch` segment. */
+  hub: Pick<StatusBarHub, 'set'>;
   /** Gives the Active Beads pane's badge, which VS Code folds into the activity-bar icon. */
   setBadge(badge: { value: number; tooltip: string } | undefined): void;
   /** `beadweaver.notifications.notifyOn`, read at each change. */
@@ -33,21 +35,26 @@ export interface StatusDeps {
   localMainBehind?(): LocalMainBehind | undefined;
 }
 
+/** The Active Beads badge's tooltip: how many need the user, then (bw-gtxu) the going-unused note when there is one. */
+export function activeBeadsBadgeTooltip(need: number, unusedNote?: string): string {
+  const needText = need > 0 ? `${need} need${need === 1 ? 's' : ''} the user.` : undefined;
+  return [needText, unusedNote].filter(Boolean).join(' ');
+}
+
 /** The status bar's pending-push count (bw-mjzh.2): how many merged beads are not on origin yet. */
 export const pushPendingText = (n: number): string => `${n} push pending`;
 export const pushPendingTooltip = (n: number): string =>
   `${n} merged bead${n === 1 ? '' : 's'} landed here but ${n === 1 ? 'is' : 'are'} not on origin yet (it could not be reached); the next land pushes ${n === 1 ? 'it' : 'them'}.`;
 
-/** The status bar item, the badge and the notifications, all re-derived from the store's model on each change. */
+/** The dispatch segment of the one status bar item, the badge and the notifications, all re-derived from the store's model on each change. */
 export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
-  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  item.command = STATUS_CLICK_COMMAND;
   let previous: readonly NeedsYouEntry[] | undefined;
+  const hub = deps.hub;
 
   const render = (): void => {
     const model = deps.store.model;
     if (!model) {
-      item.hide();
+      hub.set('dispatch', undefined);
       deps.setBadge(undefined);
       previous = undefined;
       return;
@@ -56,34 +63,27 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     // One count for the bar, the badge and the sidebar group (bw-hfze.3): the Needs You rows.
     const n = activeBeadsNeedsYouCount(model, deps.asks?.pending() ?? [], deps.friction?.(), deps.capacityAsk?.(), deps.launchRows?.());
     const s = statusBarState(model, asking, Date.now(), n);
-    // bw-gzbe: a hidden segment contributes no text, no tooltip line and no warning colour.
+    // bw-gzbe: a hidden segment contributes no text and no tooltip line.
     const settings = vscode.workspace.getConfiguration('beadweaver.statusBar');
     const gap = settings.get<boolean>('showToolVersion', true) ? deps.toolVersion?.() : undefined;
     const toolText = toolVersionText(gap);
     const stuck = settings.get<boolean>('showMainBehind', true) ? deps.localMainBehind?.() : undefined;
     const stuckText = localMainBehindText(stuck);
     const toolTip = settings.get<boolean>('showToolVersion', true) ? ` ${toolVersionTooltip(gap)}` : '';
-    const text = `$(beadweaver-mark) ${s.text}`;
-    const withTool = toolText ? `${text} · ${toolText}` : text;
+    const withTool = toolText ? `${s.text} · ${toolText}` : s.text;
     const withStuck = stuckText ? `${withTool} · ${stuckText}` : withTool;
     // Lands that stand locally but could not be pushed (bw-mjzh.2): a count, so the human knows origin is behind.
     const pending = model.pushPending ?? 0;
-    item.text = pending > 0 ? `${withStuck} · ${pushPendingText(pending)}` : withStuck;
-    item.tooltip = `${s.tooltip}${toolTip}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}${pending > 0 ? ` ${pushPendingTooltip(pending)}` : ''}`;
-    // bw-hfze.7: the count of beads that need the user is the Needs the user colour on its text; the background is the
-    // Engine alert row's alone (capacity, tool version, main behind, push pending), so the two are never one hue.
-    const engineAlert = s.warning || (gap?.guardrailCount ?? 0) > 0 || Boolean(stuck) || pending > 0;
-    item.backgroundColor = engineAlert ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
-    // On the warning background the item keeps its own foreground (orange text on yellow would not read).
-    item.color = n > 0 && !engineAlert ? new vscode.ThemeColor(stateToken('needs-user')) : undefined;
-    // bw-jaqb: showDispatchItem hides the whole item; the badge and notifications below are unchanged.
-    if (settings.get<boolean>('showDispatchItem', true)) {
-      item.show();
-    } else {
-      item.hide();
-    }
-    // The Active Beads pane's badge (bw-hbeg AC8): the same number.
-    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} the user` } : undefined);
+    // bw-gtxu: urgency is in the text and tooltip only; the one item never sets a background or colour.
+    hub.set('dispatch', {
+      text: pending > 0 ? `${withStuck} · ${pushPendingText(pending)}` : withStuck,
+      tooltip: `${s.tooltip}${toolTip}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}${pending > 0 ? ` ${pushPendingTooltip(pending)}` : ''}`,
+      actions: [{ label: 'Open Active Beads', run: () => vscode.commands.executeCommand(STATUS_CLICK_COMMAND) }],
+    });
+    // The Active Beads pane's badge (bw-hbeg AC8): the same number. Capacity going unused is said in its tooltip
+    // (bw-gtxu), the one place it is now said; a zero count shows no number, so the note only rides a badge that exists.
+    const unused = capacityUnusedNote(model);
+    deps.setBadge(n > 0 || unused ? { value: n, tooltip: activeBeadsBadgeTooltip(n, unused) } : undefined);
     raise(model);
   };
 
@@ -107,7 +107,7 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     sub.dispose();
     configSub.dispose();
     asksSub?.();
-    item.dispose();
+    hub.set('dispatch', undefined);
   });
 }
 

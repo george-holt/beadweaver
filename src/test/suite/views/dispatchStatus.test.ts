@@ -6,6 +6,7 @@ import { Issue } from '../../../backend/types';
 import { DispatchPrefs, SESSION_START_GRACE_MS } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { pushPendingText, pushPendingTooltip, registerDispatchStatus } from '../../../views/dispatchStatus';
+import { fakeHub } from './statusHubFixture';
 import { bead, NOW } from '../dispatch/model/fixture';
 
 // bw-aakp: a sling labels the bead dispatch-running before the session is registered; that gap is not "session lost".
@@ -37,12 +38,13 @@ function setup() {
     },
   );
   const notes: string[] = [];
-  const reg = registerDispatchStatus({ store, setBadge: () => undefined, notifyOn: () => undefined, notify: (m) => void notes.push(m) });
+  const hub = fakeHub();
+  const reg = registerDispatchStatus({ store, hub, setBadge: () => undefined, notifyOn: () => undefined, notify: (m) => void notes.push(m) });
   const fire = async () => {
     listeners.forEach((l) => l());
     await tick();
   };
-  return { state, store, notes, timers, fire, dispose: () => (reg.dispose(), store.dispose()) };
+  return { state, store, hub, notes, timers, fire, dispose: () => (reg.dispose(), store.dispose()) };
 }
 
 suite('dispatch status: sling gap (bw-aakp)', () => {
@@ -85,23 +87,7 @@ suite('dispatch status: sling gap (bw-aakp)', () => {
 });
 
 suite('dispatch status: status bar mark (bw-ctkn.4)', () => {
-  test("the status bar item's text starts with the beadweaver-mark icon, contributed by package.json", async () => {
-    const originalCreate = vscode.window.createStatusBarItem;
-    let captured: vscode.StatusBarItem | undefined;
-    (vscode.window as unknown as { createStatusBarItem: (...args: unknown[]) => vscode.StatusBarItem }).createStatusBarItem = (
-      ...args: unknown[]
-    ) => {
-      captured = (originalCreate as (...a: unknown[]) => vscode.StatusBarItem).apply(vscode.window, args);
-      return captured;
-    };
-    const t = setup();
-    (vscode.window as unknown as { createStatusBarItem: typeof originalCreate }).createStatusBarItem = originalCreate;
-
-    await t.store.refresh();
-    assert.ok(captured, 'registerDispatchStatus creates a status bar item');
-    assert.match(captured!.text, /^\$\(beadweaver-mark\)/);
-    t.dispose();
-
+  test('the beadweaver-mark icon the one item starts with is contributed by package.json', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../package.json'), 'utf8'));
     const icon = pkg.contributes.icons?.['beadweaver-mark'];
     assert.ok(icon, "package.json contributes.icons has a 'beadweaver-mark' entry");
@@ -111,24 +97,21 @@ suite('dispatch status: status bar mark (bw-ctkn.4)', () => {
   });
 });
 
-suite('dispatch status: no capacity meters in the status bar (bw-hjrn.16)', () => {
-  test("the item's text carries the need-you count but no Window/Week percentages; its tooltip keeps them", async () => {
-    const originalCreate = vscode.window.createStatusBarItem;
-    let captured: vscode.StatusBarItem | undefined;
-    (vscode.window as unknown as { createStatusBarItem: (...args: unknown[]) => vscode.StatusBarItem }).createStatusBarItem = (
-      ...args: unknown[]
-    ) => {
-      captured = (originalCreate as (...a: unknown[]) => vscode.StatusBarItem).apply(vscode.window, args);
-      return captured;
-    };
+suite('dispatch status: no capacity in the status bar (bw-hjrn.16, bw-gtxu)', () => {
+  test('the dispatch segment carries the need-you count and no capacity words, in text or tooltip', async () => {
     const t = setup();
-    (vscode.window as unknown as { createStatusBarItem: typeof originalCreate }).createStatusBarItem = originalCreate;
-
     await t.store.refresh();
-    assert.ok(captured, 'registerDispatchStatus creates a status bar item');
-    assert.match(captured!.text, /^\$\(beadweaver-mark\) \$\(bell\) \d+ need the user/);
-    assert.doesNotMatch(captured!.text, /Window|Week/);
-    assert.match(String(captured!.tooltip), /^Window .* and week .* utilization/);
+    const seg = t.hub.segments.get('dispatch');
+    assert.ok(seg, 'registerDispatchStatus sets the dispatch segment');
+    assert.match(seg!.text, /^\$\(bell\) \d+ need the user/);
+    assert.doesNotMatch(seg!.text + (seg!.tooltip ?? ''), /Window|Week|week|running low|unused|capacity/);
+    t.dispose();
+  });
+
+  test('the segment offers Open Active Beads when the item is selected', async () => {
+    const t = setup();
+    await t.store.refresh();
+    assert.deepStrictEqual(t.hub.segments.get('dispatch')?.actions?.map((a) => a.label), ['Open Active Beads']);
     t.dispose();
   });
 });
