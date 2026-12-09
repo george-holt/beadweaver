@@ -85,7 +85,7 @@ import { isolationSettingsJson } from './dispatch/isolation';
 import { liteSessionFlags } from './dispatch/permissions';
 import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
 import { HANDOFF_MISSING_MESSAGE, resolveHandoffScript } from './dispatch/stableScripts';
-import { shippedPluginDir } from './dispatch/pluginDir';
+import { pluginMissingBlocker, shippedPluginDir } from './dispatch/pluginDir';
 import { PendingAsk } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { registerSessionOutputLinks } from './views/sessionOutputLinks';
@@ -1114,7 +1114,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           TRUST,
         );
         return pick === TRUST ? 'trust' : 'cancel';
-      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined), transcriptOnDisk()) : undefined);
+      }), () => (shippedHandoffScript() === undefined
+      ? HANDOFF_MISSING_MESSAGE
+      // bw-jqva: a Stealth session's command lives only in the plugin; a removed install folder must not launch a broken session.
+      : pluginMissingBlocker(isStealth(beadweaverHome(), beadsFolder()?.uri.fsPath ?? ''), pluginDir())), transcriptOnDisk()) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
