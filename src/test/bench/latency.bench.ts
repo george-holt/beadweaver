@@ -63,6 +63,25 @@ async function withForms(body: (forms: ReturnType<typeof wire>['forms'], got: La
   }
 }
 
+/**
+ * Runs one rig iteration, once more if it stalls waiting on a paint ack (bw-mxky). On GitHub Actions the very first
+ * Dispatch webview of a fresh VS Code sometimes never acks the sling's result (2 of 4 runs on 2026-12-09, both the
+ * first Sling iteration, with the other views confirmed; the same host then passes Hold, and 7 slings take about 2s
+ * on a developer machine). The ack is the bench's probe, not the product: a stall is printed, never silently hidden,
+ * and a second stall in a row still fails the run.
+ */
+async function withRetry(what: string, attempt: () => Promise<void>): Promise<void> {
+  try {
+    await attempt();
+  } catch (err) {
+    if (!/^timed out waiting for /.test(String((err as Error)?.message))) {
+      throw err;
+    }
+    console.log(`[bench] ${what} stalled, retrying once: ${(err as Error).message}`);
+    await attempt();
+  }
+}
+
 suite('latency bench (bw-pjwd.7)', function () {
   this.timeout(10 * 60 * 1000);
 
@@ -127,6 +146,9 @@ suite('latency bench (bw-pjwd.7)', function () {
 
   test(`Sling (launchBead) x${RUNS}, with the Active Beads row confirmed`, async () => {
     for (let i = 0; i < RUNS; i++) {
+      await withRetry(`Sling run ${i + 1}`, () => slingOnce());
+    }
+    async function slingOnce(): Promise<void> {
       const r = await rig();
       try {
         r.expandNoEpic();
