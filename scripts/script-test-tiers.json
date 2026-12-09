@@ -155,6 +155,7 @@
     "scripts/dispatch/merge-gate.test.js",
     "scripts/dispatch/repair-worktree-stores.test.js",
     "scripts/dispatch/target-branch.test.js",
+    "scripts/dolt-stragglers.test.js",
     "scripts/filter-bead-store.test.js",
     "scripts/gates/show.test.js",
     "scripts/git-status-check.test.js",
