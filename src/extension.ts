@@ -170,6 +170,7 @@ import { PlannerPanel } from './views/plannerPanel';
 import { PlanningPanel } from './views/planningPanel';
 import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPanelState } from './views/panelState';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
+import { openWalkthroughOnce } from './views/firstRunWalkthrough';
 import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
 import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthCommands';
@@ -1064,6 +1065,12 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   ) {
     openSetup();
   }
+  // The walkthrough opens once per machine, on first activation (bw-thax.5); it stays reachable from Welcome: Open Walkthrough….
+  void openWalkthroughOnce({
+    state: context.globalState,
+    inTestHost: context.extensionMode === vscode.ExtensionMode.Test,
+    run: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+  });
   const shellPids = {
     get: (id: string) => context.workspaceState.get<number>(`beadweaver.shellPid.${id}`),
     set: (id: string, pid: number | undefined) => void context.workspaceState.update(`beadweaver.shellPid.${id}`, pid),
