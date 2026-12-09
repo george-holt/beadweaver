@@ -127,6 +127,24 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
 | the **packaged VSIX itself** activates (its own `node_modules`, not the repo's devDependencies) | end-to-end | `npm run check:package-activation` | `--extensions-dir`/`--user-data-dir` under the OS temp dir, no ancestor `node_modules` anywhere |
 | the VSIX **installs and opens on a clean Windows** (nothing of this machine's VS Code, git, bd or Claude Code) | end-to-end, needs Windows Sandbox | `npm run check:clean-windows` (`-- --status` reads the last run) | Windows Sandbox: a throwaway Windows, the output kept under `%LOCALAPPDATA%\Beadweaver\clean-windows` |
+| the **installed extension works in a repo that is not Beadweaver's**: only the built VSIX, a fake home, a fresh `master` repo | end-to-end, partly manual | `npm run check:hermetic` (`-- --open` leaves the window for the manual stages, `-- --record <stage>=ok\|fail[:note]`, `-- --status`) | temp `--extensions-dir`, `--user-data-dir`, HOME/USERPROFILE/APPDATA/CLAUDE_CONFIG_DIR/TEMP; `git init -b master`, `bd init`, a bare origin; no PATH entry or variable under this checkout |
+| no production code builds a path under the workspace or home that is not reviewed | unit | `npm test` (`src/test/suite/workspacePaths.test.ts`, allowlist in that file) | reads `src/` text, no process |
+
+**Hermetic run in a foreign repo (bw-xyye).** `npm run check:hermetic`
+([scripts/hermetic-run/run.js](../scripts/hermetic-run/run.js)) builds the VSIX (or takes `--vsix <file>`), then runs five
+stages itself and reports each (`ok`, `fail`, `pending`): `vsix`; `isolation` (a fake home holding only a copy of the Claude
+sign-in `.credentials.json`, no variable or `PATH` entry naming this checkout, the main checkout or the real user's
+`.claude`/`.beads`/`.gitconfig`/`AppData\Roaming`, `TEMP` inside the run); `repo` (`git init -b master`, a commit, a bare origin
+it pushed to, `bd init`); `install` (`code --install-extension` into an empty `--extensions-dir`, which must then hold only
+`george-holt.beadweaver-*`); `activate` (a VS Code window on the fresh repo, driven by
+[probe/](../scripts/hermetic-run/probe), asserts activation, that `os.homedir()` is the fake home, that the extension loaded from
+outside this checkout, that `beadweaver.*` commands exist and that `git status` is still clean). The stages that need a signed-in
+Claude Code and a person (`setup`, `create-bead`, `sling`, `handoff`, `verify`, `merge`) are done in the window `--open` leaves
+on the fresh repo and written down with `--record`; the report is `last-run.json` under `%LOCALAPPDATA%\Beadweaver\hermetic-run`
+(`BW_HERMETIC_RUN_DIR` moves it), outside the repo. It takes a test slot, like the other window checks, and a few minutes. The
+helpers are unit-tested without VS Code (`node --test scripts/hermetic-run/lib.test.js`). Results are recorded in
+[design/clean-install.md](design/clean-install.md#9-hermetic-run-in-a-foreign-repo-bw-xyye), which also says why it runs in
+isolated directories rather than Windows Sandbox.
 
 **Clean Windows install (bw-egej.11).** `npm run check:clean-windows`
 ([scripts/clean-windows/run.js](../scripts/clean-windows/run.js)) builds the VSIX, writes a Windows Sandbox
