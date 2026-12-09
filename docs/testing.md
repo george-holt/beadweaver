@@ -943,6 +943,11 @@ single rule that would have caught it, at zero baseline, not a preset.
 - **Out:** HOME, USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and TMP live in a per-run `bw-sealed-*` folder under the OS temp dir, so every
   `os.tmpdir()` scratch folder lands inside it; the run prints how many it held and deletes the folder (retrying: git's read-only object files
   and just-exited bd/dolt children hold directories on Windows).
+- **Dolt servers (bw-fdkp):** bd starts a `dolt sql-server` for a store used in server mode, and it daemonizes out of the runner's
+  process tree, so deleting the folder does not stop it. `cleanup()` stops every `dolt sql-server` whose `--config` file lies under the
+  run folder before deleting it, and `createTestEnv()` first sweeps stragglers a killed run left under the OS temp dir's `bw-*` folders
+  ([scripts/dolt-stragglers.js](../scripts/dolt-stragglers.js)): a server is a straggler when its folder's `owner.pid` names a dead
+  process, or, with no `owner.pid`, when it is over an hour old. `node scripts/dolt-stragglers.js [minAgeMs]` runs the sweep by hand.
 - **Leak check:** before the run it snapshots the real temp dir's `bw-*` entries, `~/.beads` and `~/.gitconfig`; after, any change to
   `~/.beads` or `~/.gitconfig` fails the run and names the paths. A new `bw-*` temp entry fails it only if the run created it; the rest are
   printed as a warning (bw-snxn). Attribution comes from [scripts/leak-hook.js](../scripts/leak-hook.js), loaded into the run's node
