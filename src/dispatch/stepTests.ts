@@ -12,6 +12,10 @@ import type { FinishedRun } from './backgroundRuns';
 export interface FailedTest {
   name: string;
   message?: string;
+  /** The first stack frames and the assertion's values, when this repo's run log recorded them (bw-hxaa); JUnit gives neither. */
+  stack?: string;
+  expected?: string;
+  actual?: string;
 }
 
 /** A step shows at most this many failed tests, then how many more there are. */
@@ -97,13 +101,16 @@ export function logFailuresForStep(
     return [];
   }
   const end = (step.endedAt ?? Number.MAX_SAFE_INTEGER - RESULT_SLACK_MS) + RESULT_SLACK_MS;
-  const names = new Set<string>();
+  const byName = new Map<string, FailedTest>();
   for (const r of finished) {
     if (r.source === source && r.endedAt >= step.startedAt && r.endedAt <= end && sameCommand(r.command, step.command)) {
-      r.failingTests.forEach((t) => names.add(t));
+      for (const name of r.failingTests) {
+        const d = r.failures?.find((f) => f.test === name);
+        byName.set(name, { name, ...(d?.message ? { message: d.message } : {}), ...(d?.stack ? { stack: d.stack } : {}), ...(d?.expected !== undefined && d.actual !== undefined ? { expected: d.expected, actual: d.actual } : {}) });
+      }
     }
   }
-  return [...names].map((name) => ({ name }));
+  return [...byName.values()];
 }
 
 /**

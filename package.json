@@ -144,6 +144,18 @@
         "title": "Show All Runs for This Bead"
       },
       {
+        "command": "beadweaver.showFailedTest",
+        "title": "Show in Test Results"
+      },
+      {
+        "command": "beadweaver.goToFailedTest",
+        "title": "Go to Test"
+      },
+      {
+        "command": "beadweaver.copyFailure",
+        "title": "Copy Failure"
+      },
+      {
         "command": "beadweaver.refreshCi",
         "title": "Beadweaver: Refresh GitHub CI",
         "icon": "$(refresh)"
@@ -1041,6 +1053,18 @@
           "when": "false"
         },
         {
+          "command": "beadweaver.showFailedTest",
+          "when": "false"
+        },
+        {
+          "command": "beadweaver.goToFailedTest",
+          "when": "false"
+        },
+        {
+          "command": "beadweaver.copyFailure",
+          "when": "false"
+        },
+        {
           "command": "beadweaver.openCiRun",
           "when": "false"
         },
@@ -1385,6 +1409,16 @@
           "command": "beadweaver.showBeadRuns",
           "when": "view == beadweaver.backgroundRuns && viewItem =~ /^backgroundRun\\.[a-z]+\\.bead/",
           "group": "navigation@3"
+        },
+        {
+          "command": "beadweaver.goToFailedTest",
+          "when": "view == beadweaver.backgroundRuns && viewItem == backgroundFailure.source",
+          "group": "navigation@1"
+        },
+        {
+          "command": "beadweaver.copyFailure",
+          "when": "view == beadweaver.backgroundRuns && viewItem =~ /^backgroundFailure/",
+          "group": "navigation@2"
         },
         {
           "command": "beadweaver.openCiRun",

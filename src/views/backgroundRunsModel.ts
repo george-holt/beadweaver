@@ -32,6 +32,10 @@ export interface ClassifiedFailure {
   status: FailureStatus;
   /** The runner's message for the failure, when it recorded one. */
   message?: string;
+  /** The first stack frames, and the assertion's expected and actual values, when the run log recorded them (bw-hxaa). */
+  stack?: string;
+  expected?: string;
+  actual?: string;
   /** What the bead's agent session saw of this test (bw-dnek): "passed in the session at 14:02", "failed in the session too", "never run in the session". Absent when the session's logs cannot be read. */
   saw?: string;
 }
@@ -96,7 +100,7 @@ export function stepTestsFor(rec: RunRecord, steps: readonly RunStep[], finished
       continue;
     }
     const { shown, more } = capFailedTests(tests);
-    out[step.n] = { failures: shown.map((t) => ({ test: t.name, status: redMainTests.has(t.name) ? 'already-red' : 'new', ...(t.message ? { message: t.message } : {}) })), more };
+    out[step.n] = { failures: shown.map((t) => ({ test: t.name, status: redMainTests.has(t.name) ? 'already-red' : 'new', ...(t.message ? { message: t.message } : {}), ...(t.stack ? { stack: t.stack } : {}), ...(t.expected !== undefined && t.actual !== undefined ? { expected: t.expected, actual: t.actual } : {}) })), more };
   }
   return out;
 }

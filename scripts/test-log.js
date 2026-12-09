@@ -262,7 +262,23 @@ function failureDetail(test, err) {
   const raw = err !== null && typeof err === 'object' && 'message' in err ? err.message : err;
   const message = clip(raw === undefined || raw === null ? '' : String(raw), FAILURE_DETAIL_MAX / 2);
   const frames = typeof err?.stack === 'string' ? err.stack.split('\n').filter((l) => /^\s+at /.test(l)).slice(0, STACK_FRAMES) : [];
-  return frames.length ? { test, message, stack: clip(frames.join('\n'), FAILURE_DETAIL_MAX - message.length) } : { test, message };
+  const out = frames.length ? { test, message, stack: clip(frames.join('\n'), FAILURE_DETAIL_MAX - message.length) } : { test, message };
+  // bw-hxaa: node's AssertionError and mocha's carry `expected` and `actual`; Test Results shows them as a diff. Each is clipped like the message.
+  if (err !== null && typeof err === 'object' && err.expected !== undefined && err.actual !== undefined) {
+    out.expected = clip(valueText(err.expected), FAILURE_DETAIL_MAX / 4);
+    out.actual = clip(valueText(err.actual), FAILURE_DETAIL_MAX / 4);
+  }
+  return out;
+}
+
+/** An assertion's expected or actual value as text: a string as it is, anything else as JSON (else String()). */
+function valueText(v) {
+  if (typeof v === 'string') return v;
+  try {
+    return JSON.stringify(v, null, 2) ?? String(v);
+  } catch {
+    return String(v);
+  }
 }
 
 /** Whether a mocha failure was its own timeout ("Timeout of Nms exceeded"), not an assertion. */

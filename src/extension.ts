@@ -101,6 +101,7 @@ import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAN
 import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
+import { COPY_FAILURE_COMMAND, FailedTestResults, GO_TO_TEST_COMMAND, SHOW_FAILED_TEST_COMMAND, type FailedTestArg } from './views/failedTestResults';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
 import { resolveBead } from './views/beadMentions';
@@ -2780,6 +2781,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   );
   // Open Log (bw-ubrt): a run's full log as a read-only tab that grows while the run is going; paths in it link to the repo.
   const runLogs = new RunLogProvider(() => beadsFolder()?.uri.fsPath);
+  // Its controller registers no run profile, so nothing it adds to Test Explorer can start a run.
+  const failedTests = new FailedTestResults(() => [beadsFolder()?.uri.fsPath, ...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath)].filter((p): p is string => !!p));
   context.subscriptions.push(
     runLogs,
     vscode.workspace.registerTextDocumentContentProvider(RUN_LOG_SCHEME, runLogs),
@@ -2787,6 +2790,23 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     registerTimed(OPEN_RUN_LOG_COMMAND, async (row?: { logPath?: string; line?: number }) => {
       if (row?.logPath) {
         await openRunLog(row.logPath, row.line);
+      }
+    }),
+    // A failed test under a step (bw-hxaa): click shows it in Test Results; Go to Test and Copy Failure are its menu.
+    failedTests,
+    registerTimed(SHOW_FAILED_TEST_COMMAND, async (arg?: FailedTestArg) => {
+      if (arg?.failure) {
+        await failedTests.show(arg);
+      }
+    }),
+    registerTimed(GO_TO_TEST_COMMAND, async (arg?: FailedTestArg) => {
+      if (arg?.failure) {
+        await failedTests.goTo(arg.failure);
+      }
+    }),
+    registerTimed(COPY_FAILURE_COMMAND, async (arg?: FailedTestArg) => {
+      if (arg?.failure) {
+        await failedTests.copy(arg.failure);
       }
     }),
     // Show All Runs for This Bead (bw-vezu): a Checks row's bead, its panel opened at the Runs list.

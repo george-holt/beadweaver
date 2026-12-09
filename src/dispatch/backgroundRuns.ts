@@ -34,6 +34,31 @@ export interface FinishedRun {
   passed: number;
   failed: number;
   failingTests: string[];
+  /** What the line recorded of each failure (message, stack frames, expected and actual values), by test title (bw-hxaa). */
+  failures?: FailureDetail[];
+}
+
+/** One failure's record in a run-log line (`failureDetail` in scripts/test-log.js). */
+export interface FailureDetail {
+  test: string;
+  message?: string;
+  stack?: string;
+  expected?: string;
+  actual?: string;
+}
+
+/** The failure records of a run-log line that are well formed (a title, and only string fields kept). */
+function failureDetails(raw: unknown[]): FailureDetail[] {
+  const out: FailureDetail[] = [];
+  for (const f of raw) {
+    const o = f as Record<string, unknown> | null;
+    if (!o || typeof o !== 'object' || typeof o.test !== 'string') {
+      continue;
+    }
+    const str = (k: string): { [x: string]: string } => (typeof o[k] === 'string' ? { [k]: o[k] as string } : {});
+    out.push({ test: o.test, ...str('message'), ...str('stack'), ...str('expected'), ...str('actual') });
+  }
+  return out;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -177,6 +202,7 @@ export function readFinishedRuns(logFile: string, now: number, sinceMs: number):
       passed: r.passed,
       failed: r.failed,
       failingTests: r.failingTests.filter((t): t is string => typeof t === 'string'),
+      ...(Array.isArray(r.failures) ? { failures: failureDetails(r.failures) } : {}),
     });
   }
   return out;

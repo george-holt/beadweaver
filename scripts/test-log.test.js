@@ -478,6 +478,17 @@ test('failureDetail bounds a failure to FAILURE_DETAIL_MAX characters and the fi
   assert.deepStrictEqual(failureDetail('t', undefined), { test: 't', message: '' });
 });
 
+test('failureDetail records expected and actual from an assertion error, clipped, and not for an error without them (bw-hxaa)', () => {
+  const { failureDetail } = require('./test-log.js');
+  const assertion = Object.assign(new Error('not equal'), { expected: 'landed', actual: { state: 'parked' } });
+  const d = failureDetail('t', assertion);
+  assert.strictEqual(d.expected, 'landed');
+  assert.strictEqual(d.actual, JSON.stringify({ state: 'parked' }, null, 2));
+  const huge = Object.assign(new Error('x'), { expected: 'e'.repeat(5000), actual: 'a' });
+  assert.ok(failureDetail('t', huge).expected.length <= 512);
+  assert.strictEqual('expected' in failureDetail('t', new Error('plain')), false);
+});
+
 test('appendRun writes failures when the entry gives them, and no failures field otherwise', () => {
   const dir = makeRepo();
   try {

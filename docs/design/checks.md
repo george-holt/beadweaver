@@ -382,6 +382,31 @@ release from 1.86 to 1.95; `stackTrace` and `TestMessageStackFrame` only from 1.
 - **Replacing runs.** Results are shown per run, newest first, and persist across reloads (`persist: true`).
   Nothing here tested the reload, or how many persisted runs VS Code keeps.
 
+### Built (bw-hxaa): failed tests in Test Results
+
+*(Built.)* A failed test row under a step (`backgroundFailure`) opens in Test Results when clicked, and has two menu verbs.
+
+- **Click: Show in Test Results** (`beadweaver.showFailedTest`, `src/views/failedTestResults.ts`). One controller
+  (`beadweaver.failedTests`), **no run profile** (the host test "no run profile" pins that `createRunProfile` is never called and
+  `testing.runAll` starts nothing of Beadweaver's). Imported only on the click, never on a poll: a root named like the run, the
+  test under it with the file and line of its first stack frame in the repo, a persisted run, `failed(item, message)`, then
+  `testing.showMostRecentOutput`. A second click on the failure last shown reveals it instead of importing again. The message is
+  `TestMessage.diff` (expected and actual) when the run log recorded both, else a plain message; `stackTrace` is set where the host
+  has `TestMessageStackFrame` (1.93+), and `location` is the first repo frame everywhere.
+- **Go to Test** (`beadweaver.goToFailedTest`; the row's `contextValue` is `backgroundFailure.source` when the record kept a stack):
+  opens the first stack frame inside the repo (`firstRepoFrame`, `src/dispatch/failureDetail.ts`; node internals and `node_modules`
+  are skipped) at its line. A stack that names no file in the repo shows one message and opens nothing.
+- **Copy Failure** (`beadweaver.copyFailure`): the test's title, its message and its first three stack frames
+  (`copyFailureText`) on the clipboard.
+- **Where the detail comes from.** `failureDetail` (`scripts/test-log.js`) now also records `expected` and `actual` (from
+  node's `AssertionError` and mocha's, text, clipped to a quarter of `FAILURE_DETAIL_MAX` each); `FinishedRun.failures` reads them
+  with the message and stack, and `logFailuresForStep` hands them to the row. **A JUnit step's failures carry only the name and
+  message** (the dialects do not agree on a stack), so those rows open in Test Results with a message and no location, and offer
+  Copy Failure but not Go to Test.
+- **Limits.** The stack's paths are those of the checkout the run used: a shadow or baseline run's deleted clean checkout leaves a
+  path Go to Test cannot open (it says so); a run on a bead's worktree or on the repo opens. No screenshot of the rendered panel: no
+  stable API reads it back (above).
+
 ### If it could not be done
 
 It can, so no fallback is built. The fallback the run-detail draft names (D1) stays the fallback if the

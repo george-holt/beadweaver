@@ -14,6 +14,8 @@ import { listRuns } from '../dispatch/runRecord';
 import { readAgentLogs } from '../dispatch/liveAgentRuns';
 import type { CiReading } from '../dispatch/githubCi';
 import { githubCiRows, isCiStep } from './githubCiModel';
+import { parseStack } from '../dispatch/failureDetail';
+import { SHOW_FAILED_TEST_COMMAND, type FailedTestArg } from './failedTestResults';
 
 export const BACKGROUND_RUNS_VIEW_ID = 'beadweaver.backgroundRuns';
 export const OPEN_RUN_LOG_COMMAND = 'beadweaver.openRunLog';
@@ -145,6 +147,10 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
           if (node.test.message) {
             item.tooltip = node.test.message;
           }
+          // Click opens the failure in Test Results (bw-hxaa); Go to Test is offered when the record kept a stack, Copy Failure always.
+          const arg: FailedTestArg = { failure: node.test, runId: node.row.id, runName: `${node.row.bead ? `${node.row.kind} · ${node.row.bead}` : node.row.kind}`, command: node.step.command };
+          item.command = { command: SHOW_FAILED_TEST_COMMAND, title: 'Show in Test Results', arguments: [arg] };
+          item.contextValue = `backgroundFailure${parseStack(node.test.stack).length > 0 ? '.source' : ''}`;
           return item;
         }
         const item = new vscode.TreeItem('more' in node ? moreFailedWords(node.more) : node.noResults);
