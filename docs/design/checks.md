@@ -195,3 +195,61 @@ runs on every shell command; a session in the main checkout has no bead to attri
 **Not measured:** the agent's own `bash -c`, a wrapper killed by a timeout on Windows (a hard kill gives no signal to catch:
 the record then stays `running` until pruning treats a run over 24 hours old as abandoned), subagent sessions, and the
 share of piping after this lands: `node scripts/metrics/session-runs.js --since <date>` reports it beside the 56%.
+
+## Test Results
+
+*Finding, bw-krkw, 2026-12-08. Measured, not built; the bridge is bw-hxaa.*
+
+**Finding (bw-krkw, 2026-12-08): yes.** A finished run's failed tests can be shown in VS Code's Test Results
+panel, with message, expected and actual values and a jump to source, and without becoming runnable from
+Test Explorer. Nothing needs an engine bump past the current `engines.vscode ^1.90.0`; one refinement (the
+structured stack) needs 1.93.
+
+A *finished run* is one Beadweaver did not start from VS Code: its results are read from a file afterwards
+(the run log, `test-results/runs.jsonl`, or later a JUnit file).
+
+### What was confirmed
+
+| Point (run-detail draft R3) | Result | Evidence |
+|---|---|---|
+| One controller, no run profile: the items have no Run button and `testing.runAll` starts nothing | Confirmed. `createRunProfile` is never called, and `testing.runAll` resolves without a run on the controller. | `src/test/suite/importFinishedRun.test.ts`, "the items cannot be run from Test Explorer" |
+| Import finished results: `createTestRun(new TestRunRequest([root]), name, true)`, then `appendOutput`, `started`, `failed(item, message, ms)`, `end()` | Confirmed: every call returns without error in a real extension host (VS Code 1.149.1). The API's own doc for `createTestRun` says it "may also be called if a test run is detected externally", and `persist` is for results "coming from a file already saved externally". | same file, "a failed test is shown with message, expected and actual values and a source location" |
+| Message, expected and actual: `TestMessage.diff(message, expected, actual)` | Confirmed: `expectedOutput` / `actualOutput` carry through. A failure with no values is a plain `TestMessage`. | same test |
+| Jump to source: `TestMessage.location`, `TestItem.uri` and `range` | Confirmed on the message and item objects. | same test |
+| `TestMessage.contextValue` and `testing/message/context` (draft's "to confirm") | Declared in `@types/vscode` from 1.86 (the earliest release probed), so inside 1.90. The menu itself is not exercised by this spike. | probe of `@types/vscode` 1.86-1.95 (below) |
+| `TestMessage.stackTrace` | **Needs VS Code 1.93.** Absent in 1.90 to 1.92. Before 1.93 the stack goes in the message text and `location` is the first frame. | same probe: `stackTrace` and `TestMessageStackFrame` first appear in 1.93.0 |
+| The command that reveals a run in Test Results | `testing.showMostRecentOutput` is registered and runs without error (1.149.1). A command to reveal a *specific older* run was not looked for; the bridge's "already imported" reveal (draft R3) is still open. | "the commands the bridge would use exist in this VS Code" |
+
+Probe of the declarations (`npm pack @types/vscode@<v>`, then a search of `TestMessage`): `expectedOutput`,
+`actualOutput`, `location`, `contextValue` and `createTestRun(request, name?, persist?)` are declared in every
+release from 1.86 to 1.95; `stackTrace` and `TestMessageStackFrame` only from 1.93.
+
+### What this does not establish
+
+- **How it looks.** No stable API reads back what Test Results rendered, so the host test proves the calls
+  are accepted and the objects carry the fields, not the pixels. The first child that builds the bridge
+  (bw-hxaa) must show a screenshot of a failed test in Test Results.
+- **VS Code 1.90 itself.** The suite runs in the newest stable VS Code the test downloader resolves (1.149.1).
+  The 1.90 claim rests on its type declarations, not a run in 1.90.
+- **The record has no expected and actual values today.** `failureDetail` in `scripts/test-log.js:261-266`
+  keeps `{ test, message, stack? }` only. The import can show a diff only when the runner's error carried
+  `expected` and `actual` (node's `AssertionError` does, and so does mocha's); `failureDetail` has to record
+  them (clipped, like the message) before the bridge has anything to diff. Until then Test Results shows the
+  message and the stack frames.
+- **The stack is text.** The record keeps stack lines as `at fn (path:line:col)`. The bridge parses the first
+  frame inside the repo for `location`, and for 1.93+ may build `TestMessageStackFrame`s from the same lines.
+- **Replacing runs.** Results are shown per run, newest first, and persist across reloads (`persist: true`).
+  Nothing here tested the reload, or how many persisted runs VS Code keeps.
+
+### If it could not be done
+
+It can, so no fallback is built. The fallback the run-detail draft names (D1) stays the fallback if the
+bridge's footprint in Test Explorer proves unacceptable once it is built: Beadweaver's own run page, a webview
+with the same header, failures and files. Nothing in the finding above changes the run records or the log.
+
+### Why
+
+The draft proposed the Testing API because a custom page would be a weaker copy of Test Results (diff view,
+peek, output, persistence, theming and accessibility are VS Code's). The spike's question was only whether a
+controller with *no run profile* is still allowed to show results. It is: the API treats a profile as the way a
+user starts a run, and results as something an extension may report whenever it learns of them.
