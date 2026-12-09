@@ -169,7 +169,9 @@ import { KEEP_SYNCING, keepSyncing, keptKey, moveToBackup, MOVE_TO_BACKUP, store
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
-import { registerDispatchStatus } from './views/dispatchStatus';
+import { registerDispatchStatus, STATUS_CLICK_COMMAND } from './views/dispatchStatus';
+import { capacityWarning } from './views/capacityWarning';
+import { BACKUP_ALERT_KEY, backupAlert, CAPACITY_ALERT_KEY, capacityAlert, PersistentAlerts } from './views/persistentAlerts';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
@@ -1148,7 +1150,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   const capacityStore = new CapacityStore(capacity.source, capacityHistory, () => (claudeNotFound ? 'claude-not-found' : undefined));
   // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
-  const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
+  // Persistent alerts (bw-cbxp, docs/design/notifications.md): error notifications that stay until dismissed, one per occurrence.
+  const persistentAlerts = new PersistentAlerts({
+    showError: (message, ...buttons) => vscode.window.showErrorMessage(message, ...buttons),
+    showInfo: (message) => void vscode.window.showInformationMessage(message),
+  });
+  const syncCapacityAlert = (): void => {
+    const reading = capacityStore.latest();
+    const apiMode = classifyBilling({ env: process.env, apiKeyHelper: claudeSettingsHaveApiKeyHelper(beadsFolder()?.uri.fsPath), reading }) === 'api';
+    const warning = capacityWarning(capacityOutlook(reading, prefs().capacityReserve ?? DEFAULT_CAPACITY_RESERVE, Date.now()));
+    persistentAlerts.sync(CAPACITY_ALERT_KEY, capacityAlert(warning, apiMode, () => void vscode.commands.executeCommand(STATUS_CLICK_COMMAND)));
+  };
+  const refreshCapacity = () =>
+    void capacityStore.refresh().then(() => {
+      source.notify();
+      syncCapacityAlert();
+    });
   refreshCapacity();
   const capacityPoll = setInterval(refreshCapacity, capacity.demo ? DEMO_CAPACITY_POLL_MS : CAPACITY_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(capacityPoll) });
@@ -2236,19 +2253,29 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       );
       const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
       item.command = 'beadweaver.backupStore';
-      let noticed = false;
+      let failureNoticed = false;
       const show = (): void => {
-        const notice = describeBackupNotice(backup.getState());
+        const state = backup.getState();
+        const notice = describeBackupNotice(state);
+        // bw-cbxp: the pause is a persistent error alert (once per pause), not the one-time warning it was.
+        persistentAlerts.sync(
+          BACKUP_ALERT_KEY,
+          backupAlert(notice, state.kind === 'paused', {
+            choose: () => void vscode.commands.executeCommand('beadweaver.backupStore'),
+            stop: () => void backupCfg().update('backup.destination', '', vscode.ConfigurationTarget.Workspace),
+          }),
+        );
         if (!notice) {
           item.hide();
-          noticed = false;
+          failureNoticed = false;
           return;
         }
         item.text = '$(cloud-upload) Backup paused';
         item.tooltip = `${notice.text}\n\nChoices: ${notice.choices.join('; ')}.`;
         item.show();
-        if (!noticed) {
-          noticed = true;
+        // A failed (not paused) backup keeps its one-time warning: it retries by itself, so it is not an alert.
+        if (state.kind !== 'paused' && !failureNoticed) {
+          failureNoticed = true;
           void vscode.window.showWarningMessage(notice.text, 'Choose another destination', 'Stop backing up').then((c) => {
             if (c === 'Choose another destination') {
               void vscode.commands.executeCommand('beadweaver.backupStore');

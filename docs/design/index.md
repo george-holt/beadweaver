@@ -26,6 +26,7 @@ proves what the design intends, never what the system does.
 |---|---|
 | [product.md](product.md) | purpose, the three-stage journey, goals (intent, guardrails, cost and value), non-goals, audience, engines, rollout |
 | [conventions.md](conventions.md) | the shared bead contract: lifecycle labels, handoff metadata, merge mode, hooks |
+| [notifications.md](notifications.md) | *(built, bw-cbxp)* which conditions raise a persistent alert (capacity running out, Backup paused), why they use error severity, and the once-per-occurrence rule |
 | [data-placement.md](data-placement.md) | *(built, bw-turs)* where every bead metadata key and event kind lives (bead, journal or coordination), the rule for choosing, and the test that fails on an unassigned one |
 | [backup.md](backup.md) | *(built, bw-vbsy.16)* one command copies the repo folder, every git ref, the bead store and `~/.beadweaver` to another drive, reads them back and writes a dated record; run before anything is deleted |
 | [public-history.md](public-history.md) | *(built, bw-vbsy.7)* the script that turns a fresh clone into the public history: media and bead-store files removed, home path and email replaced, deterministic, with an old-to-new commit table and size report; and *(built, bw-vbsy.8)* the secret and personal-detail scan whose undecided findings stop the cut; and *(built, bw-vbsy.13)* the rehearsal of the whole cut against a private scratch repo, with the runbook for the real one ([runbooks/public-cut.md](../runbooks/public-cut.md)) |
