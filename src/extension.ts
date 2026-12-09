@@ -101,6 +101,7 @@ import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAN
 import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
+import { runLogPicks } from './views/backgroundRunsModel';
 import { COPY_FAILURE_COMMAND, FailedTestResults, GO_TO_TEST_COMMAND, SHOW_FAILED_TEST_COMMAND, type FailedTestArg } from './views/failedTestResults';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
@@ -2811,9 +2812,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     runLogs,
     vscode.workspace.registerTextDocumentContentProvider(RUN_LOG_SCHEME, runLogs),
     vscode.languages.registerDocumentLinkProvider({ scheme: RUN_LOG_SCHEME }, runLogs),
+    // From a Checks row it opens that row's log; from an overflow menu, the Dispatch view's icon row or the palette
+    // (no row) it offers the runs the Checks view lists (bw-tcqa).
     registerTimed(OPEN_RUN_LOG_COMMAND, async (row?: { logPath?: string; line?: number }) => {
       if (row?.logPath) {
         await openRunLog(row.logPath, row.line);
+        return;
+      }
+      await backgroundRuns.refresh();
+      const picks = runLogPicks(backgroundRuns.current());
+      if (picks.length === 0) {
+        void vscode.window.showInformationMessage('No check has a log to open yet. Checks appear in the Checks view while they run and for six hours after.');
+        return;
+      }
+      const chosen = await vscode.window.showQuickPick(picks, { placeHolder: 'Open the log of a check' });
+      if (chosen) {
+        await openRunLog(chosen.logPath);
       }
     }),
     // A failed test under a step (bw-hxaa): click shows it in Test Results; Go to Test and Copy Failure are its menu.

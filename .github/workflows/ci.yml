@@ -37,21 +37,28 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
       # @beads/bd's postinstall skips the binary download when CI is set, so unset it for this one step.
+      # `!cancelled()` on these steps (bw-tcqa): a red extension-test step above must not hide the script and kit results;
+      # CI run #18 skipped both because test:coverage failed, so it could not show whether their own failures were fixed.
       - name: Install bd
+        if: ${{ !cancelled() }}
         run: env -u CI npm install -g @beads/bd
       - name: Git identity for tests that commit
+        if: ${{ !cancelled() }}
         run: |
           git config --global user.email ci@example.invalid
           git config --global user.name CI
           git config --global init.defaultBranch main
       - run: bd version
+        if: ${{ !cancelled() }}
       - run: npm run test:scripts
+        if: ${{ !cancelled() }}
       # Every kit file builds throwaway embedded-Dolt bd stores and each bd call fsyncs. On the runner's disk a single
       # bd call took seconds (a Linux container on a disk-backed /tmp: ~7 s per call, ~0 CPU; on tmpfs 0.3 s), which is
       # what pushed nine files past the 1200 s per-file limit. run-all.js puts the files' sandboxes under TMPDIR, so
       # point it at RAM (bw-syrv).
       # Its own exec-enabled tmpfs: some kit tests write and run fake bd scripts, and /dev/shm may be noexec.
       - name: Kit tests
+        if: ${{ !cancelled() }}
         run: |
           sudo mkdir -p /mnt/ramtmp
           sudo mount -t tmpfs -o exec,mode=1777,size=6g tmpfs /mnt/ramtmp

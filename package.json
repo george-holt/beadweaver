@@ -137,7 +137,8 @@
       },
       {
         "command": "beadweaver.openRunLog",
-        "title": "Open Log"
+        "title": "Beadweaver: Open Check Log…",
+        "icon": "$(output)"
       },
       {
         "command": "beadweaver.showBeadRuns",
@@ -1045,10 +1046,6 @@
     "menus": {
       "commandPalette": [
         {
-          "command": "beadweaver.openRunLog",
-          "when": "false"
-        },
-        {
           "command": "beadweaver.showBeadRuns",
           "when": "false"
         },
@@ -1210,6 +1207,11 @@
           "command": "beadweaver.openPlanner",
           "when": "view =~ /^beadweaver\\./",
           "group": "views@5"
+        },
+        {
+          "command": "beadweaver.openRunLog",
+          "when": "view =~ /^beadweaver\\./",
+          "group": "views@6"
         }
       ],
       "webview/context": [

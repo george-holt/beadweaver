@@ -63,4 +63,29 @@ suite('open log (bw-ubrt)', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test('open log without a row (an overflow menu, the Dispatch icon row, the palette) asks which check rather than doing nothing (bw-tcqa)', async () => {
+    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    assert.ok(ext);
+    await ext.activate();
+    const win = vscode.window as unknown as Record<string, unknown>;
+    const orig = { pick: win.showQuickPick, info: win.showInformationMessage };
+    const offered: { logPath?: string }[][] = [];
+    const told: string[] = [];
+    win.showQuickPick = async (items: { logPath?: string }[]) => void offered.push(items);
+    win.showInformationMessage = async (m: string) => void told.push(m);
+    try {
+      await vscode.commands.executeCommand('beadweaver.openRunLog');
+    } finally {
+      win.showQuickPick = orig.pick;
+      win.showInformationMessage = orig.info;
+    }
+    assert.strictEqual(offered.length + told.length, 1, 'the user is offered the checks, or told there is none');
+    for (const items of offered) {
+      assert.ok(items.length > 0 && items.every((i) => typeof i.logPath === 'string'), 'every offered check has a log');
+    }
+    for (const m of told) {
+      assert.match(m, /No check has a log/);
+    }
+  });
 });

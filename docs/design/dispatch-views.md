@@ -3229,7 +3229,8 @@ A native tree, **Checks** (formerly Background Runs), below All Beads in the Bea
 session owns, under the names the user sees ([checks.md](checks.md#words)): **Build and tests**, **Re-check**,
 **Scheduled check** (interval, cron, condition, manual and full-pass runs), **Post-merge check** (shadow and post-merge runs)
 and **Main baseline**, plus **Culprit search** (classes other than `session`). **Open Log** (the row's click, and its context
-menu) opens the run's full log ([checks.md](checks.md#open-log-bw-ubrt)). Model `src/views/backgroundRunsModel.ts` (pure), reader `src/dispatch/backgroundRuns.ts`, tree
+menu) opens the run's full log ([checks.md](checks.md#open-log-bw-ubrt)); every view's overflow menu, the Dispatch view's
+icon row and the palette reach it too, asking which check (bw-tcqa). Model `src/views/backgroundRunsModel.ts` (pure), reader `src/dispatch/backgroundRuns.ts`, tree
 `src/views/backgroundRunsTree.ts`, polled every 3 s.
 
 - **Running**: kind, bead, tier or command, elapsed. Source: the project's `slot-<n>.lock` files in the machine's test-slot

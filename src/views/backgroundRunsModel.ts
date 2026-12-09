@@ -323,6 +323,21 @@ export function stepDescription(step: RunStep): string {
   return step.durationMs !== undefined ? `${state} · ${formatDuration(step.durationMs)}` : state;
 }
 
+/** One run Open Log can offer when it is run without a Checks row (the overflow menus, the Dispatch view's icon row, the palette). */
+export interface RunLogPick {
+  label: string;
+  description: string;
+  logPath: string;
+}
+
+/** The runs that keep a log, newest first, labelled as the Checks view labels its rows (bw-tcqa). */
+export function runLogPicks(rows: readonly RunRow[]): RunLogPick[] {
+  return rows
+    .filter((r): r is RunRow & { logPath: string } => typeof r.logPath === 'string' && r.logPath !== '')
+    .sort((a, b) => b.at - a.at)
+    .map((r) => ({ label: r.bead ? `${r.kind} · ${r.bead}` : r.kind, description: rowDescription(r), logPath: r.logPath }));
+}
+
 /** The text of a failing test's child row. */
 export function failureLabel(f: ClassifiedFailure): string {
   return `${f.test} — ${f.status === 'already-red' ? 'already red on main' : 'new with this bead'}${f.saw ? ` · ${f.saw}` : ''}`;

@@ -74,6 +74,12 @@ The sidebar view is **Checks** (id `beadweaver.backgroundRuns`, unchanged); its 
   absolute), opens that file at the line (`findLogLinks`, `src/views/runLogLinks.ts`). A timestamp or a name that is not a
   file is not linked.
 - A row with no record (a result line older than run records, a run waiting for a slot) has no log and no Open Log.
+- **Without a row** (bw-tcqa): **Beadweaver: Open Check Log…** is also in every Beadweaver view's overflow menu, on the
+  Dispatch view's icon row (**Check Log**, `VIEW_ENTRIES`) and in the command palette, like the panel-opening commands.
+  Run that way it lists the rows the Checks view has that keep a log, newest first, labelled as the view labels them
+  (`runLogPicks`, `src/views/backgroundRunsModel.ts`), and opens the one the user picks; with none it says so. It is
+  registered through the action log (`registerTimed`), is an `ACTION_CATALOGUE` entry (sidebar-only, allow-listed: a run
+  is not a bead and has no panel row), and is timed as `external` (`src/metrics/catalogueLatency.ts`).
 
 ## Steps (bw-gtzc)
 
