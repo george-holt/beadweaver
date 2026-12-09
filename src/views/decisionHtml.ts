@@ -9,6 +9,8 @@ import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/e
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf, verifiedTreeOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
+import type { RunRecord } from '../dispatch/runRecord';
+import { MergeCheckRow, mergeChecksOf } from './mergeChecksModel';
 import { EXPLAIN_SCRIPT, explainButton, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { costExplanationOf } from '../dispatch/costExplanation';
 import { formatDuration } from './dispatchGraphModel';
@@ -71,6 +73,8 @@ export interface DecisionData {
    * page is shown first and the section fills in after. Undefined: the host reads no files (a fixture), and the section says so.
    */
   files?: FilesChanged | { kind: 'loading' };
+  /** The run records of this bead's Merge gate checks (bw-uerb, `listRuns`); undefined or empty: the checks table shows only a skipped check. */
+  runs?: readonly RunRecord[];
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -167,7 +171,10 @@ const STYLE = `
   .ac-yesno p { margin: 2px 0; }
   .status.review { color: var(--vscode-charts-orange); }
   .points { margin: 4px 0; padding-left: 20px; }
-  .check code, .runs code { font-family: var(--vscode-editor-font-family); }
+  .check code, .runs code, .merge-steps code { font-family: var(--vscode-editor-font-family); }
+  table.merge-checks { border-collapse: collapse; margin: 6px 0; }
+  table.merge-checks th, table.merge-checks td { text-align: left; padding: 2px 12px 2px 0; vertical-align: top; }
+  .merge-steps { margin: 4px 0 6px 0; padding-left: 20px; }
   .decision-ask { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 8px; }
   .decision-options { list-style: none; padding: 0; margin: 0; }
   .decision-options button { display: block; position: relative; width: 100%; text-align: left; margin: 4px 0; padding: 6px 28px 6px 12px; border: 1px solid var(--vscode-button-border, var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor))); }
@@ -312,13 +319,39 @@ function runsTable(runs: CommandRun[]): string {
 /** Card 0 of Acceptance criteria (bw-xjhp.3, decision D2): the checks line (`checkSummary`), every failing check's
  * full detail below its name (the one-line summary only carries its first line), and the Overridden at Merge record.
  * Rendered by the page only, never stored, so `criteriaOf` numbering and the bead's own criteria keep their numbers. */
-function checksCard(issue: Issue): string {
+function checksCard(issue: Issue, runs: readonly RunRecord[] = []): string {
   const checks = verifyChecksOf(issue);
   const failing = checks.filter((c) => !c.ok);
   const body =
     checks.length === 0
       ? `<p class="muted">No verify results were recorded.</p>`
       : `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('');
+  return checksCardOf(issue, body + mergeChecksTable(mergeChecksOf(runs, checks, issue.id)));
+}
+
+/** The Merge gate's checks as one table (bw-uerb): each check expands to its steps, Open Log on the check and on a step; a check that did not run says why. */
+function mergeChecksTable(rows: readonly MergeCheckRow[]): string {
+  if (rows.length === 0) {
+    return '';
+  }
+  const openLog = (logPath: string, label: string, line?: number): string =>
+    `<a href="#" class="open-log" data-log="${esc(logPath)}"${line !== undefined ? ` data-line="${esc(line)}"` : ''}>${esc(label)}</a>`;
+  const body = rows
+    .map((r) => {
+      if (r.state === 'skipped') {
+        return `<tr class="merge-check skipped"><td>${esc(r.name)}</td><td colspan="2" class="muted">${esc(r.words)}</td></tr>`;
+      }
+      const steps = r.steps
+        .map((s) => `<li>${esc(s.state)}: ${r.logPath && s.logLine !== undefined ? openLog(r.logPath, s.command, s.logLine) : `<code>${esc(s.command)}</code>`}${s.durationMs === undefined ? '' : ` <span class="muted">${esc(formatTimelineDuration(s.durationMs))}</span>`}</li>`)
+        .join('');
+      const cls = r.state === 'failed' || r.state === 'could not run' ? ' class="problem"' : '';
+      return `<tr><td><details class="merge-check"><summary>${esc(r.name)}</summary>${steps ? `<ol class="merge-steps">${steps}</ol>` : '<p class="muted">No steps were recorded.</p>'}</details></td><td${cls}>${esc(r.words)}</td><td>${r.logPath ? openLog(r.logPath, 'Open Log') : ''}</td></tr>`;
+    })
+    .join('');
+  return `<table class="merge-checks"><tr><th>Check</th><th>Result</th><th></th></tr>${body}</table>`;
+}
+
+function checksCardOf(issue: Issue, body: string): string {
   return `<div class="ac-card checks-card">
 <div class="ac-head"><span class="ac-n">#0</span><span class="ac-text">Checks</span></div>
 ${body}${overrideHtml(issue)}
@@ -516,7 +549,7 @@ export function splitCriterion(text: string, review: boolean): { claim: string; 
 
 /** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
-function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
+function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[]): string {
   const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
   const body = rows
     .map((r) => {
@@ -539,7 +572,7 @@ ${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}<
 </div><!-- /ac-card -->`;
     })
     .join('\n');
-  return section('Acceptance criteria', `${checksCard(issue)}\n${body}`);
+  return section('Acceptance criteria', `${checksCard(issue, gateRuns)}\n${body}`);
 }
 
 /** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
@@ -700,6 +733,15 @@ ${why}${unanswered}${discuss}${detail}
 </section>`;
 }
 
+/** Open Log on a check or a step (bw-uerb): posts the log's path and line; the panel opens only a log it listed. */
+const OPEN_LOG_SCRIPT = `
+document.querySelectorAll('.open-log').forEach((a) => a.addEventListener('click', (e) => {
+  e.preventDefault();
+  const line = Number(a.getAttribute('data-line'));
+  vscode.postMessage({ type: 'openRunLog', logPath: a.getAttribute('data-log'), line: line > 0 ? line : undefined });
+}));
+`;
+
 /** The decision's clicks (bw-beyk): the option index, Discuss, and the detail's first opening, each posted to the panel. */
 const DECISION_SCRIPT = `
 document.querySelectorAll('[data-option]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ type: 'decisionPick', index: Number(b.getAttribute('data-option')) })));
@@ -743,7 +785,7 @@ export function decisionScript(kind: DecisionKind): string {
     return `
 document.getElementById('btn-show-session')?.addEventListener('click', () => vscode.postMessage({ type: 'showSession' }));
 document.getElementById('btn-setaside')?.addEventListener('click', () => vscode.postMessage({ type: 'setAside' }));
-${DECISION_SCRIPT}`;
+${DECISION_SCRIPT}${OPEN_LOG_SCRIPT}`;
   }
   return `
 const reasonOf = () => (document.getElementById('reason') || {}).value || '';
@@ -781,7 +823,7 @@ const withReason = (send) => () => {
 };
 document.getElementById('btn-reject')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'reject', reason: reasonOf() })));
 document.getElementById('btn-defer')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'acceptAndDefer', deferred: unsatisfied(), reason: reasonOf() })));
-`;
+${OPEN_LOG_SCRIPT}`;
 }
 
 /**
@@ -805,7 +847,7 @@ ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: sta
 ${filesChangedSection(state.issue, state.files)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
-${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
+${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor, state.runs)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${aiReviewSection(state.issue)}
 ${state.kind === 'ready' ? decisionsApprovedSection(state.issue) : ''}

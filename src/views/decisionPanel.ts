@@ -26,6 +26,8 @@ import { recordedTarget } from '../dispatch/mainBranch';
 import { ShowSessionResult } from '../dispatch/launcher';
 import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
+import { listRuns } from '../dispatch/runRecord';
+import { openRunLog } from './runLogDocument';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
 import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
 import { hasInput, PageState, parsePageState } from './pageState';
@@ -76,6 +78,10 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   filesChanged?: (input: { branch?: string; mergedCommit?: string }) => Promise<FilesChanged>;
   /** Shows a file's diff (bw-xjhp.7): two git-object URIs (gitContent.ts); defaults to `vscode.diff`. */
   openDiff?: (left: vscode.Uri, right: vscode.Uri, title: string) => Thenable<unknown>;
+  /** The directory of the run records and logs (`runsDir`, bw-tbws): the Checks table on the Merge screen lists this bead's runs from it (bw-uerb). Absent: no runs are listed. */
+  runsDir?: () => Promise<string | undefined>;
+  /** Opens a run's log in the read-only tab at a line (`openRunLog`); defaults to the real one. */
+  openRunLog?: (logPath: string, line?: number) => Promise<void>;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.svg': 'image', '.mp4': 'video' };
@@ -120,6 +126,8 @@ export class DecisionPanel {
   }
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
+  /** The run logs the last render listed (bw-uerb): the only paths an `openRunLog` message may open. */
+  private runLogs: ReadonlySet<string> = new Set();
   private readonly pendingActions: PendingActions;
   /** The root the last render linked evidence paths against; `openFile` resolves against the same one. */
   private fileRoot: EvidenceSource | undefined;
@@ -290,7 +298,10 @@ export class DecisionPanel {
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
         const demoMedia = await this.demoMediaFor(issue);
         const mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
-        state = { kind, issue, epic, demoMedia, ...(mediaPruned ? { mediaPruned } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
+        const dir = await this.deps.runsDir?.().catch(() => undefined);
+        const runs = dir ? (await listRuns(dir)).filter((r) => r.beads.includes(issue.id)) : [];
+        this.runLogs = new Set(runs.map((r) => r.log));
+        state = { kind, issue, epic, demoMedia, runs,...(mediaPruned ? { mediaPruned } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -364,6 +375,15 @@ export class DecisionPanel {
           await (this.deps.openFile ?? ((u) => vscode.commands.executeCommand('vscode.open', u, { preview: true })))(gitUri(plan.file));
           return;
         }
+      }
+      if (m && m.type === 'openRunLog') {
+        // Only a log the last render listed for this bead opens: the page's path is never trusted (bw-uerb).
+        const logPath = (m as { logPath?: unknown }).logPath;
+        if (typeof logPath === 'string' && this.runLogs.has(logPath)) {
+          const line = typeof m.line === 'number' && Number.isInteger(m.line) && m.line > 0 ? m.line : undefined;
+          await (this.deps.openRunLog ?? openRunLog)(logPath, line);
+        }
+        return;
       }
       if (m && EVIDENCE_PATH_MESSAGES.has(m.type)) {
         // A file link (bw-tqme) or a path's Reveal / Copy full path (bw-fwnf): re-checked against the root the last

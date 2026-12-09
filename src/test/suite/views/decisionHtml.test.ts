@@ -5,6 +5,7 @@ import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../disp
 import type { ChangedFile, FilesChanged } from '../../../dispatch/filesChanged';
 import { DecisionData, DecisionPanelState, decisionScript, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
 import { decisionOf } from '../../../dispatch/verify';
+import type { RunRecord } from '../../../dispatch/runRecord';
 import { EXPLANATION } from './costExplanationFixture';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -905,5 +906,61 @@ suite('merge note (bw-xjhp.2): hidden until an experience rating is picked', () 
     const p = stubPage(html, ['reason', 'dx-note', 'hint', 'btn-reject', 'btn-merge'], true);
     p.fire(p.els['btn-merge'], 'click');
     assert.deepStrictEqual(p.sent, [{ type: 'merge', note: '' }]);
+  });
+});
+
+suite('merge screen checks table (bw-uerb)', () => {
+  const rec = (over: Partial<RunRecord>): RunRecord => ({
+    id: 'r1', check: 'verify', source: 'verify', beads: ['bw-m'], state: 'passed', startedAt: '2026-12-09T10:00:00.000Z', endedAt: '2026-12-09T10:05:00.000Z',
+    commands: [
+      { command: 'npm run compile', startedAt: '2026-12-09T10:00:00.000Z', endedAt: '2026-12-09T10:01:00.000Z', exitCode: 0, logLine: 1 },
+      { command: 'npm test', startedAt: '2026-12-09T10:01:00.000Z', endedAt: '2026-12-09T10:05:00.000Z', exitCode: 0, logLine: 9 },
+    ],
+    log: 'C:/repo/.git/beadweaver/runs/r1.log', ...over,
+  });
+  const page = (runs: RunRecord[], checks: unknown[] = []) =>
+    renderDecisionPanel({ kind: 'ready', issue: issue('bw-m', { metadata: { verify: JSON.stringify({ checks }) } }), demoMedia: [], runs }, undefined, 'n0nce');
+
+  test('lists each check of the Merge gate that ran in one table', () => {
+    const html = page([rec({}), rec({ id: 'r2', check: 'queue', source: 'queue', state: 'failed', log: 'C:/repo/.git/beadweaver/runs/r2.log', commands: [{ command: 'npm test', startedAt: '2026-12-09T10:06:00.000Z', endedAt: '2026-12-09T10:07:00.000Z', exitCode: 1, logLine: 1 }] })]);
+    assert.strictEqual((html.match(/<table class="merge-checks"/g) ?? []).length, 1, 'one table');
+    assert.ok(html.includes('Build and tests') && html.includes('Re-check'), 'each check by the name the user sees');
+    assert.ok(html.includes('failed at step 1 of 1: npm test'), 'a failed check names its step');
+  });
+
+  test('each check expands to its steps, with Open Log on the check', () => {
+    const html = page([rec({})]);
+    assert.ok(/<details class="merge-check"[^>]*>[\s\S]*npm run compile[\s\S]*npm test[\s\S]*<\/details>/.test(html), 'steps inside the expansion');
+    assert.ok(html.includes('data-log="C:/repo/.git/beadweaver/runs/r1.log"'), 'Open Log carries the run log');
+    assert.ok(html.includes('data-line="9"'), 'a step opens the log at its line');
+  });
+
+  test('only the latest run of a check is listed, and a run of another bead is not', () => {
+    const html = page([rec({ id: 'old', state: 'failed', startedAt: '2026-12-09T09:00:00.000Z' }), rec({}), rec({ id: 'other', beads: ['bw-x'], check: 'queue' })]);
+    assert.strictEqual((html.match(/class="merge-check"/g) ?? []).length, 1);
+    assert.ok(!html.includes('failed at'));
+  });
+
+  test('the page wires Open Log to a message', () => {
+    assert.ok(decisionScript('ready').includes('openRunLog'));
+  });
+});
+
+suite('merge screen skipped check (bw-uerb)', () => {
+  const skip = { name: 'rerun', ok: true, detail: 'skipped: the merged tree abc123 is the tree verify already passed', skipped: true, skipReason: 'skipped: the merged tree abc123 is the tree verify already passed' };
+  const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-m', { metadata: { verify: JSON.stringify({ checks: [skip] }) } }), demoMedia: [], runs: [] }, undefined);
+
+  test('a Re-check that did not run says why, in the user\'s words', () => {
+    const table = html.slice(html.indexOf('<table class="merge-checks"'), html.indexOf('</table>', html.indexOf('<table class="merge-checks"')));
+    assert.ok(table.includes('Re-check'));
+    assert.ok(table.includes('skipped: same tree as Build and tests'));
+  });
+
+  test('a skipped row has no Open Log and no steps', () => {
+    const at = html.indexOf('class="merge-check skipped"');
+    assert.ok(at > 0, 'the row is there');
+    const row = html.slice(at, html.indexOf('</tr>', at));
+    assert.ok(!row.includes('data-log'));
+    assert.ok(!row.includes('<details'));
   });
 });

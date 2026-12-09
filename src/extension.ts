@@ -1946,6 +1946,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         repoRoot: () => beadsFolder()?.uri.fsPath,
         mainFiles,
         why: whyDeps,
+        runsDir: async () => {
+          const folder = beadsFolder()?.uri.fsPath;
+          return folder ? runsDir(folder) : undefined;
+        },
         filesChanged: async (input) => {
           const root = beadsFolder()?.uri.fsPath;
           return root === undefined

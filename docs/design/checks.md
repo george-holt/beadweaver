@@ -92,10 +92,24 @@ ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not
   `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
 - A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
 
+## Merge screen table (bw-uerb)
+
+The Checks card on the Merge screen (`checksCard`, `src/views/decisionHtml.ts`) lists the Merge gate's checks that ran for the
+bead as one table (`src/views/mergeChecksModel.ts` `mergeChecksOf`): the latest run of Build and tests (`verify`), then of
+Re-check (`queue`/`batch`), from the run records (`listRuns`, filtered to the bead by `DecisionPanel`).
+
+- **Each row** is the check's name, its state in words (`passed`, `failed at step 2 of 3: npm test`, `could not run: ...`), and
+  Open Log; the name expands (`<details>`) to its steps as the Checks view shows them (`runSteps`), each step opening the log at
+  its first line. Open Log posts `openRunLog`; the panel opens only a log path its last render listed for the bead.
+- **A check that did not run says why.** A Re-check skipped because the merged tree is the one Build and tests passed has no run
+  record; its row comes from the recorded `rerun` result (`skipped`, `skipReason`) and reads "skipped: same tree as Build and
+  tests" (the recorded text says "verify", a word the user does not see, so `skippedWords` rewrites it). It has no steps and
+  no Open Log.
+- Only the latest run of each check is listed; every run of the bead is the bead panel's Runs list (a later child).
+
 ## Not built
 
-The card words, the main row, bead panel list,
-Merge screen table, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows, Test Results import and GitHub CI rows are later children of
+The card words, the main row, bead panel list, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows, Test Results import and GitHub CI rows are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture
