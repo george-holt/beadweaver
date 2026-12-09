@@ -35,6 +35,10 @@ jobs:
           bd: 'true'
       # These tiers used to run after test:coverage, which had built out/, dist/ and the plugin; build them here (about 30 s).
       - run: npm run pretest
+      # The unit tooling list (files that start no process, scripts/script-test-tiers.json) otherwise runs only as the second
+      # step of `npm test` on the user's computer, which CI never runs (bw-rzrd). Runs under its process guard, as locally.
+      - name: Unit tooling tests
+        run: node scripts/run-script-tests.js --unit
       - run: npm run test:scripts
 
   kit-tests:
