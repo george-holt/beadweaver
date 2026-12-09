@@ -44,6 +44,11 @@ which bw-mafk amends), skip the footprint and
 conflict-set asks below (Step 1's file question and comparison, Step 3's
 per-child footprint and `metadata.footprint`) and say in the proposal that they were skipped; the
 customer-value framing and Step 2's untracked-paths question still apply.
+**Shelving does not skip the hotspot ask (bw-cjcj).** Step 3 still asks, for each child, which
+*hotspot files* it will likely edit (a short list, not a full footprint), records them on a
+`Hotspots: <paths>` line in the description, and labels every group of children that
+share one with a size-1 `pool:plan-<epic>-<n>` (Step 3 item 2). It never writes `metadata.footprint`
+and never gates launch: the pool label is scheduling advice only (bw-mafk).
 
 ## Current state
 
@@ -237,7 +242,16 @@ that.
 The bar is high: most prose that reads like ordering ("do X, then Y") turns
 out to be preference, not a real dependency.
 
-**2. Intra-epic overlap.** List every pair of children sharing a file. These
+**Hotspot files (footprints shelved).** Where footprints are shelved, name for each child only
+its likely *hotspot files*: files `git log` shows are conflict-prone, every spec page under
+`docs/design/`, and shared code the epic's other children also touch (for the Checks view:
+`backgroundRunsModel.ts`, `backgroundRunsTree.ts`, `extension.ts`, `dispatch.ts`, `store.ts`,
+`dispatchGraphModel.ts`). Put them on a `Hotspots: <paths>` line in the child's description
+(the line may say `Hotspots: none` — a recorded "none" is checkable). Do not set `metadata.footprint`.
+Item 2 below then runs on these lists instead of footprints.
+
+**2. Intra-epic overlap.** List every pair of children sharing a file (a hotspot file, when
+footprints are shelved). These
 conflict at merge even when correctly ordered. Report them as a dispatch
 note — they are enforced by a size-1 plan pool (below), **not** by adding
 edges. Serial merging alone does not prevent the rebase conflict. Where two children are genuinely the same work, propose merging the
@@ -255,7 +269,9 @@ can't be expressed as a correctness dependency is still enforced at launch
 instead of only surfacing at merge. No matching entry in `beadweaver.pools`
 is needed — an undeclared `pool:plan-*` name defaults to size 1 (`readPools`,
 `src/dispatch/preferences.ts`, bw-sstr.1); add one yourself only when a group
-needs a larger pool than 1.
+needs a larger pool than 1. A child that shares no hotspot with a sibling gets no pool label
+and runs alongside the others. The label is advice for scheduling, never an eligibility gate
+(bw-mafk): nothing is added to `eligibility.ts`.
 
 ## Step 4 — The demo artifact
 
@@ -334,6 +350,8 @@ bd create --type epic --title "<name>" --description "<...>" --metadata '{"rank_
 #   was judged). Leave out any key the user did not know: unset reads as unjudged.
 bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..." --estimate <minutes> --metadata '{"footprint":["<path-or-glob>","..."]}'
 #   ... one per child, demo bead last. --metadata sets metadata.footprint; the description also carries "Footprint: <paths>" ...
+#   Footprints shelved: leave --metadata out, put "Hotspots: <paths>" in the description, and add
+#   --labels pool:plan-<epic>-<n> to each child in a group sharing a hotspot (none for the rest).
 bd dep add <later> <earlier> --type blocks
 # once the children exist, record which children the judgment saw (sorted, comma-joined ids),
 # so a later change to them flags the judgment stale:

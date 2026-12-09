@@ -1140,6 +1140,12 @@ metadata). `src/dispatch/footprint.ts` (the glob parser and overlap check) and i
 imported by no production module, so reviving the idea is cheap; `META_FOOTPRINT` stays in
 `src/dispatch/conventions.ts` for the same reason.
 
+**Planning under shelved footprints** (bw-cjcj): `/plan-epic` still asks each child's likely
+*hotspot files* (conflict-prone files, `docs/design/` pages, shared view code), records them on a
+`Hotspots:` description line, and gives every group of siblings that shares one a size-1
+`pool:plan-<epic>-<n>` label; siblings sharing none get no pool. It writes no `metadata.footprint`,
+and the label is scheduling advice, never an eligibility gate (`eligibility.ts` is untouched).
+
 **Footprint source** (bw-mafk.2, *built, not yet consumed*): `footprintOf(issue, branchFiles?)` in
 `src/dispatch/footprintSource.ts` returns a bead's footprint as path globs. Precedence: the
 measured list (`git diff --name-only main...bead/<id>`, passed by the caller, which does the git
