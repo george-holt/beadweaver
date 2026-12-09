@@ -10,11 +10,13 @@
 import type { AiReviewRecord } from '../dispatch/aiReview';
 import { LIVE_RUN_MS, type RunRecord } from '../dispatch/runRecord';
 import { runSteps, stepSummary, type RunStep } from '../dispatch/runSteps';
+import { agentRunsOf, foldAgentRuns, isAgentRun, SESSION_GROUP_TITLE, type AgentRun, type AgentRunFold } from '../dispatch/sessionRuns';
 import { formatDuration, kindLabel } from './backgroundRunsModel';
 
-export type BeadRunGroupId = 'merge-gate' | 'after-merge';
+export type BeadRunGroupId = 'merge-gate' | 'after-merge' | 'session';
 
-export const GROUP_TITLE: Record<BeadRunGroupId, string> = { 'merge-gate': 'Merge gate', 'after-merge': 'After merge' };
+/** `session` (bw-dnek) is what the agent ran in its own session: listed, never evidence, and headed so. */
+export const GROUP_TITLE: Record<BeadRunGroupId, string> = { 'merge-gate': 'Merge gate', 'after-merge': 'After merge', session: SESSION_GROUP_TITLE };
 
 /** The checks that gate a merge: what their record's `check` or `source` says. Every other run Beadweaver starts is on main. */
 const GATE_CHECKS: ReadonlySet<string> = new Set(['verify', 'queue', 'batch']);
@@ -32,7 +34,7 @@ export interface BeadRunRow {
   /** `run:<record id>`, `verify`, or `ai-review`: the page's stable key for the row. */
   id: string;
   group: BeadRunGroupId;
-  kind: 'run' | 'verify' | 'ai-review';
+  kind: 'run' | 'verify' | 'ai-review' | 'session';
   /** What the run is called (the Checks view's names: Build and tests, Re-check, Post-merge check ...). */
   label: string;
   state: BeadRunState;
@@ -50,6 +52,10 @@ export interface BeadRunRow {
   coversWords?: string;
   /** The AI review's findings, shown under its row. */
   findings?: BeadRunFinding[];
+  /** Session group: how many times the agent ran this command (one row per command). */
+  count?: number;
+  /** Session group: each run of a command the agent ran more than once, oldest first, shown when the row expands. */
+  sessionRuns?: Array<Pick<AgentRun, 'id' | 'state' | 'logPath'> & { stateWords: string }>;
 }
 
 export interface BeadRunGroup {
@@ -166,13 +172,33 @@ function reviewRow(review: AiReviewRecord, after: number): BeadRunRow {
   };
 }
 
+/** One command the agent ran: a row with its own log, or, when it ran it more than once, a row with a count that expands to each run. */
+function sessionRow(f: AgentRunFold): BeadRunRow {
+  return {
+    id: `session:${f.command}`,
+    group: 'session',
+    kind: 'session',
+    label: f.command,
+    state: f.latest.state,
+    stateWords: f.words,
+    at: f.latest.at,
+    logPath: f.latest.logPath,
+    steps: [],
+    details: [],
+    count: f.count,
+    ...(f.count > 1 ? { sessionRuns: f.runs.map((r) => ({ id: r.id, state: r.state, logPath: r.logPath, stateWords: r.words })) } : {}),
+  };
+}
+
 export function beadRuns(input: BeadRunsInput): BeadRunsView {
-  const mine = input.records.map((r) => settle(r, input.now));
+  // The agent's own runs are a group of their own: never in the Merge gate, never After merge (they are not evidence).
+  const mine = input.records.filter((r) => !isAgentRun(r)).map((r) => settle(r, input.now));
   const gate = mine.filter((r) => (GATE_CHECKS.has(r.source) || GATE_CHECKS.has(r.check)) && r.beads.includes(input.beadId));
   // A run on main belongs to the bead when it names it, or covered the commit the bead merged as.
   const onMain = input.merged
     ? mine.filter((r) => !GATE_CHECKS.has(r.source) && !GATE_CHECKS.has(r.check) && (r.beads.includes(input.beadId) || (r.commit !== undefined && input.covers?.(r.commit) === true)))
     : [];
+  const sessionRows = foldAgentRuns(agentRunsOf(input.records, input.beadId, input.now)).map(sessionRow);
   const gateRows = gate.map((r) => runRow(r, 'merge-gate', input.now));
   // A verify with no run record of its own (one from before records were kept) keeps its row; with one, the record is the row.
   const hasVerifyRun = gate.some((r) => r.source === 'verify' || r.check === 'verify');
@@ -189,6 +215,8 @@ export function beadRuns(input: BeadRunsInput): BeadRunsView {
   const groups: BeadRunGroup[] = [
     { id: 'merge-gate', title: GROUP_TITLE['merge-gate'], runs: gateRows.sort(byTime) },
     { id: 'after-merge', title: GROUP_TITLE['after-merge'], runs: onMain.map((r) => runRow(r, 'after-merge', input.now)).sort(byTime) },
+    // Only when the agent ran something: the other two groups are always there, this one is not a gate.
+    ...(sessionRows.length > 0 ? [{ id: 'session' as const, title: GROUP_TITLE.session, runs: sessionRows }] : []),
   ];
   return { groups, empty: groups.every((g) => g.runs.length === 0) };
 }

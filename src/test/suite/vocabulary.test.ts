@@ -20,9 +20,10 @@ const SRC = path.join(ROOT, 'src');
 /**
  * The Gates page and panel are the lifecycle gates themselves: "gate" is the right word there. So are the editor's host flow
  * (gatesEditHost.ts) and the bead panel (beadPanelHtml.ts), whose "Gates for this bead…" section is the same lifecycle gate
- * edited per bead (bw-uvke.6); beadPanelHtml.ts has no other "gate" string.
+ * edited per bead (bw-uvke.6); beadPanelHtml.ts has no other "gate" string. beadRunsModel.ts names the Merge gate's group of
+ * runs in the bead panel's Runs list (bw-vezu): the lifecycle gate itself; its only "gate" strings are that group's id and title.
  */
-const LIFECYCLE_FILES = new Set(['gatesHtml.ts', 'gatesPanel.ts', 'gatesEditHost.ts', 'beadPanelHtml.ts']);
+const LIFECYCLE_FILES = new Set(['gatesHtml.ts', 'gatesPanel.ts', 'gatesEditHost.ts', 'beadPanelHtml.ts', 'beadRunsModel.ts']);
 
 /** Literals that are identifiers, not words a person reads: model keys, ids, import paths. */
 const INTERNAL = new Set(['gated', 'ready-gated', 'gate-label', 'beadweaver.gates', 'bead.merge-gate']);

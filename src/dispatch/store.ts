@@ -187,6 +187,8 @@ export class DispatchStore {
     private readonly headroomWait: () => boolean = () => false,
     /** `CapacityStore.history()` (bw-stxq.3), read fresh each refresh: the weekly statement is built from it. Absent: no statement. */
     private readonly capacityReadings: () => readonly CapacityReading[] = () => [],
+    /** How many of the agent's own runs are going, by bead id (bw-dnek, `liveAgentRuns`), read fresh each refresh. Absent means none. */
+    private readonly sessionRuns: () => ReadonlyMap<string, number> = () => new Map(),
   ) {
     this.subscription = source.onDidChange(() => void this.refresh('issues changed'));
     sessions.onDidChange(() => void this.refresh('sessions changed'));
@@ -246,7 +248,9 @@ export class DispatchStore {
         : [];
       const testProgress = this.testProgress();
       // A running suite is polled on the same short timer as events: the file changes without any bd or session signal.
-      liveEvents = eventIds.length > 0 || testProgress.size > 0;
+      const sessionRuns = this.sessionRuns();
+      // An agent's run going changes no bd or session signal either: its record file does, so the word is polled while one runs (bw-dnek).
+      liveEvents = eventIds.length > 0 || testProgress.size > 0 || sessionRuns.size > 0;
       const events = eventIds.length > 0 ? await traceAsync('store read events', 'store', { beads: eventIds.length }, () => this.loadEvents(eventIds, new Map(issues.map((i) => [i.id, i.commentCount])))) : undefined;
       const snapshot = {
         issues,
@@ -272,6 +276,7 @@ export class DispatchStore {
         neverStarted: new Set(issues.filter((i) => i.status !== 'closed' && waitingLabelOf(i) !== undefined && sessionNeverStarted(i.metadata, this.hasTranscript)).map((i) => i.id)),
         events,
         testProgress,
+        sessionRuns,
         now: this.now(),
       };
       base = snapshot;

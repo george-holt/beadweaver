@@ -29,7 +29,7 @@ function assertInTempRoot(workspace) {
 const MIN = 60_000;
 
 /** A record and its log: `steps` are [command, exitCode, seconds, outputLines], run in order from `startedAt`. */
-function writeRun(dir, { id, check, source, beads, commit, startedAt, steps, planned, state, couldNotRun }) {
+function writeRun(dir, { id, check, source, beads, commit, startedAt, steps, planned, state, couldNotRun, extra }) {
   const log = [];
   let at = startedAt;
   let line = 1;
@@ -46,7 +46,7 @@ function writeRun(dir, { id, check, source, beads, commit, startedAt, steps, pla
   fs.writeFileSync(logPath, log.join(''));
   const record = {
     id, check, source, beads, ...(commit ? { commit } : {}), state, startedAt: new Date(startedAt).toISOString(), endedAt: new Date(at).toISOString(),
-    commands, ...(planned ? { planned } : {}), ...(couldNotRun ? { couldNotRun } : {}), log: logPath,
+    commands, ...(planned ? { planned } : {}), ...(couldNotRun ? { couldNotRun } : {}), log: logPath, ...(extra ?? {}),
   };
   fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(record, null, 2));
 }
@@ -58,7 +58,7 @@ const FIXTURES = {
     screen: 'bead-runs',
     openArgs: [BEAD],
     story:
-      'A bead followed from handoff to after the merge in one Runs list (bw-vezu). Merge gate, oldest first: a Build and tests run that failed at step 3 (npm test) and says so on its row, open, without a click; an AI review that found 2 findings (one high); a Re-check that passed. After merge: a Post-merge check that covered 3 beads and passed, and a later Scheduled check on main that failed at its step 2. Every state is a word beside its glyph; Enter on a run opens its log; arrow keys move and expand.',
+      'A bead followed from handoff to after the merge in one Runs list (bw-vezu). Merge gate, oldest first: a Build and tests run that failed at step 3 (npm test) and says so on its row, open, without a click; an AI review that found 2 findings (one high); a Re-check that passed. After merge: a Post-merge check that covered 3 beads and passed, and a later Scheduled check on main that failed at its step 2. Every state is a word beside its glyph; Enter on a run opens its log; arrow keys move and expand. Last, under its own heading "Run by the agent, not evidence" (bw-dnek): what the agent ran in its session, `npm test` folded to one row with a count of 3 (expands to each run) and `npm run lint` once.',
     apply({ workspace }) {
       assertInTempRoot(workspace);
       const commit = sh(workspace, 'git', ['rev-parse', 'HEAD']);
@@ -83,6 +83,16 @@ const FIXTURES = {
         id: 'fx-interval-1', check: 'interval', source: 'interval', beads: [], commit, startedAt: now - 20 * MIN, state: 'failed', planned: PLAN.slice(0, 3),
         steps: [['npm ci', 0, 40, 'added 812 packages'], ['npm run compile', 2, 12, 'src/greet.ts(4,9): error TS2322']],
       });
+      // What the agent ran in its own session (bw-dnek): records as the kit's wrapper writes them. `npm test` three times, the last one passing.
+      const agentRun = (id, minutesAgo, exitCode, output) =>
+        writeRun(dir, {
+          id, check: 'session', source: 'agent', beads: [BEAD], startedAt: now - minutesAgo * MIN, state: exitCode === 0 ? 'passed' : 'failed',
+          steps: [['npm test', exitCode, 40, output]], extra: { agent: true, recognisedAs: 'runner', session: 'fx-session' },
+        });
+      agentRun('fx-agent-1', 230, 1, '  40 passing\n  3 failing');
+      agentRun('fx-agent-2', 215, 1, '  42 passing\n  1 failing');
+      agentRun('fx-agent-3', 205, 0, '  43 passing');
+      writeRun(dir, { id: 'fx-agent-4', check: 'session', source: 'agent', beads: [BEAD], startedAt: now - 200 * MIN, state: 'passed', steps: [['npm run lint', 0, 9, 'no problems']], extra: { agent: true, recognisedAs: 'runner' } });
       const verify = JSON.stringify({ passed: false, reason: 'rerun: npm test exit 1', at: new Date(now - 186 * MIN).toISOString() });
       const review = JSON.stringify({
         findings: [

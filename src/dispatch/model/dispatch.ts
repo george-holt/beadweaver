@@ -298,6 +298,8 @@ export interface DispatchSnapshot {
   events?: ReadonlyMap<string, StoredEvent[]>;
   /** Live test-run progress by bead id (bw-awcj, scripts/test-progress.js), read fresh each refresh. Absent: none running. */
   testProgress?: ReadonlyMap<string, TestProgress>;
+  /** How many of the agent's own runs are going, by bead id (bw-dnek, `agentRunsInProgress`): the card word says "Working · 2 runs in progress". Absent: none. */
+  sessionRuns?: ReadonlyMap<string, number>;
   now: number;
 }
 
@@ -1072,6 +1074,8 @@ export interface DispatchItem {
   verifyStep?: string;
   /** The test run under this bead's verifying/merging step, live (bw-awcj); unset when none is running. */
   testProgress?: TestProgress;
+  /** The agent's own runs going right now (bw-dnek); set only for `in-session`/`retrying`, and only when above zero. Never a verdict: they are not evidence. */
+  sessionRuns?: number;
   /**
    * What a session sent back to work again is fixing (bw-xncg.5): a merge-queue integration failure (`merge_fix_count` of
    * `mergeFixBudget`) when the queue's own `send-to-session` step brackets this start's `dispatch_started_at`, else a
@@ -1495,6 +1499,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(currentPhaseAgeMs !== undefined ? { currentPhaseAgeMs } : {}),
       ...(verifyStep !== undefined ? { verifyStep } : {}),
       ...((state === 'verifying' || state === 'merging') && snapshot.testProgress?.has(i.id) ? { testProgress: snapshot.testProgress.get(i.id) } : {}),
+      ...((state === 'in-session' || state === 'retrying') && (snapshot.sessionRuns?.get(i.id) ?? 0) > 0 ? { sessionRuns: snapshot.sessionRuns!.get(i.id) } : {}),
       ...(fixing !== undefined ? { fixing } : {}),
       ...(retryCount !== undefined ? { retryCount } : {}),
       ...(retryBudget !== undefined ? { retryBudget } : {}),

@@ -45,6 +45,12 @@ export interface RunRecord {
   couldNotRun?: string;
   /** Absolute, forward-slashed path of the full output. */
   log: string;
+  /** Set by the kit's wrapper (bw-mzwa) on a run the agent started in its own session: shown to the user, never evidence (`sessionRuns.ts`). */
+  agent?: boolean;
+  /** Why the wrapper recognised the command: `configured`, `runner` or `declared`. */
+  recognisedAs?: string;
+  /** The Claude session that ran it. */
+  session?: string;
 }
 
 export interface RunStart {

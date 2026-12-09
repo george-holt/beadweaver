@@ -166,7 +166,7 @@ Re-check (`queue`/`batch`), from the run records (`listRuns`, filtered to the be
 
 ## Not built
 
-The card words, the main row, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows and the Test Results import are later children of
+The main row, failed-test rows and the Test Results import are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture
@@ -275,7 +275,7 @@ unpiped command, and for a piped one the true code is in the record and the summ
   agent's own pipeline's (`tail`'s), exactly as without the wrapper: the hook does not add `set -o pipefail`, which
   would change what every piped command returns. The record and the summary carry the true code.
 - **Never evidence.** These runs are shown to the user as the agent's and never stand in for Build and tests or Re-check
-  (the epic's decision). Showing them is bw-dnek.
+  (the epic's decision). Showing them is "The agent's runs" below (bw-dnek).
 
 **Why only a bead worktree.** The record names the bead it belongs to by the branch, which needs no `bd` call in a hook that
 runs on every shell command; a session in the main checkout has no bead to attribute a run to.
@@ -283,6 +283,41 @@ runs on every shell command; a session in the main checkout has no bead to attri
 **Not measured:** the agent's own `bash -c`, a wrapper killed by a timeout on Windows (a hard kill gives no signal to catch:
 the record then stays `running` until pruning treats a run over 24 hours old as abandoned), subagent sessions, and the
 share of piping after this lands: `node scripts/metrics/session-runs.js --since <date>` reports it beside the 56%.
+
+## The agent's runs (bw-dnek)
+
+What the agent ran in its own session (the records of "Built (bw-mzwa)": `check: "session"`, `source: "agent"`, `agent: true`) is
+shown in four places, always as the agent's and never as a check. Reading: `src/dispatch/sessionRuns.ts` (pure).
+
+- **Bead panel, Runs list.** A third group headed **Run by the agent, not evidence**, after Merge gate and After merge, only when the
+  agent ran something. One row per command: the command as code, its state and time in words (`passed in 4s at 14:02`,
+  `running 12s since 14:02`). A command run more than once is one row with a count (`3 runs, last passed at 14:20`) that starts
+  closed and expands to each run, each opening its own log. The group never mixes with the gate's runs: `beadRuns` drops agent
+  records before it picks Merge gate and After merge (an agent record names the bead, so After merge would otherwise take it).
+- **Card word.** An `in-session` or `retrying` bead whose agent has runs going reads `Working · 2 runs in progress` on the card,
+  the tree row and the strip (all three go through `currentPhaseWord`), background runs included. It replaces the agent's own
+  phase word, as the verify step does, and stays below "fixing" and "waiting". The count comes from `liveAgentRuns`
+  (`src/dispatch/liveAgentRuns.ts`), which opens only the wrapper's records (`*-session-*.json`) touched in the last day on each
+  store refresh, and turns the store's short poll on while one runs.
+- **What the session saw.** A failed test in a Checks row of Beadweaver's own run carries one more phrase after "new with this
+  bead" / "already red on main": `passed in the session at 14:02`, `failed in the session too`, or `never run in the session`.
+  It is read from the agent's logs for the same bead (the last megabyte of each), by the newest agent run whose log names the test
+  with a pass or fail mark (`testOutcomeInLog`: node:test/mocha `✔ ✖`, TAP `ok`/`not ok`, jest `✓ ✕`, pytest `PASSED`/`FAILED`);
+  none names it, so it was never run. A log that cannot be read says nothing was seen, which reads as "never run". It changes no
+  verdict and no notification.
+- **Merge screen.** Below the checks table, one collapsed `<details class="agent-runs">` summarised in one line
+  (`Run by the agent, not evidence: 5 runs: 3 passed, 2 failed`), listing the folded commands and each run's log.
+
+**Not evidence, enforced by shape.** `mergeChecksOf` takes the gate's own checks by name (`verify`, `queue`, `batch`) and never an
+agent record; the unit test "the code that decides a verdict never reads the agent's records" fails if `verify*`, `mergeQueue*`,
+`mergeGit*`, `landChecks*` or `mainBaseline*` import `sessionRuns`. A session run that passed on the same tree does not skip or shorten
+Build and tests or Re-check.
+
+**Why.** The agent chooses what to run, when and on which state of its worktree. A recorded pass is a true fact about the session
+and so the one most tempting to reuse as a verdict; the heading and the separate group keep it from being read as one.
+
+**Limits.** A bead that has no wrapper installed (a repo that has not taken the kit's hook) has no agent runs, so every failed test
+reads "never run in the session" there. The card count is only as fresh as the store's poll.
 
 ## Test Results
 

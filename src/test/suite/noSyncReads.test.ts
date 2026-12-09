@@ -16,6 +16,7 @@ const ALLOWED: Record<string, string> = {
   'dispatch/folderTrust.ts': 'one small settings file',
   'dispatch/installCommands.ts': 'the kit\'s own command files, copied at install',
   'dispatch/keptRate.ts': 'kept-rate.json: two numbers per period, rewritten only when a new rate is learned (bw-erbt)',
+  'dispatch/liveAgentRuns.ts': 'one small record (~1 KB) per agent run still marked running, opened only if touched in the last day (bw-dnek)',
   'dispatch/sessionActivity.ts': 'the injected file-system port\'s signature, read by a per-session watcher over small status files',
   'dispatch/sessionEndLog.ts': 'the log reads only itself, capped at 256 KiB, at most once an hour when pruning (bw-vwjf)',
   'dispatch/sessionEndChain.ts': 'a finished session\'s transcript, read once as its session ends (not on a render)',

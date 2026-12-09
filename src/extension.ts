@@ -95,6 +95,7 @@ import { extraUsageOfIssue } from './dispatch/extraUsage';
 import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
 import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
+import { liveAgentRuns } from './dispatch/liveAgentRuns';
 import { META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
 import { readBeadRuns } from './views/beadRunsSource';
@@ -1470,6 +1471,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   let mergeController: MergeQueueController | undefined;
   // bw-szyr.2: one budget for session starts, verify runs and merge reruns, against the host's own measured headroom.
   const admission = new Admission({ lagMs: () => eventLoop?.recentLagMs(), bdLatenciesMs: recentBdLatencies });
+  let agentRunsDir: string | undefined;
+  let agentRunsDirFor: string | undefined;
   const store = new DispatchStore(
     source,
     terminals,
@@ -1496,6 +1499,16 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     transcriptOnDisk(),
     () => admission.isWaiting(),
     () => capacityStore.history(),
+    () => {
+      // The agent's own runs going, by bead (bw-dnek): the run directory is resolved once (a git call) and then read synchronously.
+      const folder = beadsFolder()?.uri.fsPath;
+      if (folder && agentRunsDirFor !== folder) {
+        agentRunsDirFor = folder;
+        agentRunsDir = undefined;
+        void runsDir(folder).then((d) => (agentRunsDir = d), () => undefined);
+      }
+      return liveAgentRuns(agentRunsDir);
+    },
   );
   // bw-szyr.2: the queued rows say "waiting for headroom" the moment admission starts or stops holding starts back.
   context.subscriptions.push(admission.onWaitingChange(() => void store.refresh('headroom changed')));

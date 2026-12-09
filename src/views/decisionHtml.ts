@@ -11,6 +11,7 @@ import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import type { RunRecord } from '../dispatch/runRecord';
 import { MergeCheckRow, mergeChecksOf } from './mergeChecksModel';
+import { agentRunsOf, agentRunsSummary, foldAgentRuns, SESSION_GROUP_TITLE } from '../dispatch/sessionRuns';
 import { EXPLAIN_SCRIPT, explainButton, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { costExplanationOf } from '../dispatch/costExplanation';
 import { formatDuration } from './dispatchGraphModel';
@@ -326,7 +327,27 @@ function checksCard(issue: Issue, runs: readonly RunRecord[] = []): string {
     checks.length === 0
       ? `<p class="muted">No verify results were recorded.</p>`
       : `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('');
-  return checksCardOf(issue, body + mergeChecksTable(mergeChecksOf(runs, checks, issue.id)));
+  return checksCardOf(issue, body + mergeChecksTable(mergeChecksOf(runs, checks, issue.id)) + agentRunsCard(runs, issue.id, Date.now()));
+}
+
+/**
+ * What the agent ran in its own session (bw-dnek), below the checks: one collapsed list under a line that says what it is
+ * and how many, headed "Run by the agent, not evidence". Nothing here is read by a check: `mergeChecksOf` takes only the
+ * gate's own runs, so an agent's passing run never turns a failed check green (docs/design/checks.md "The agent's runs").
+ */
+export function agentRunsCard(records: readonly RunRecord[], bead: string, now: number): string {
+  const runs = agentRunsOf(records, bead, now);
+  if (runs.length === 0) {
+    return '';
+  }
+  const openLog = (logPath: string, label: string): string => `<a href="#" class="open-log" data-log="${esc(logPath)}">${esc(label)}</a>`;
+  const rows = foldAgentRuns(runs)
+    .map((f) => {
+      const each = f.count > 1 ? `<ol class="agent-run-each">${f.runs.map((r) => `<li>${esc(r.words)} ${openLog(r.logPath, 'Open Log')}</li>`).join('')}</ol>` : '';
+      return `<li><code>${esc(f.command)}</code> <span class="${f.latest.state === 'failed' ? 'problem' : 'muted'}">${esc(f.words)}</span> ${f.count > 1 ? '' : openLog(f.latest.logPath, 'Open Log')}${each}</li>`;
+    })
+    .join('');
+  return `<details class="agent-runs"><summary>${esc(SESSION_GROUP_TITLE)}: ${esc(agentRunsSummary(runs))}</summary><ul class="agent-run-list">${rows}</ul></details>`;
 }
 
 /** The Merge gate's checks as one table (bw-uerb): each check expands to its steps, Open Log on the check and on a step; a check that did not run says why. */

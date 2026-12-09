@@ -11,6 +11,7 @@ import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, b
 import type { RunStep } from '../dispatch/runSteps';
 import { readFinishedRuns, readSlotEntries, slotDirectory, slotPriority } from '../dispatch/backgroundRuns';
 import { listRuns } from '../dispatch/runRecord';
+import { readAgentLogs } from '../dispatch/liveAgentRuns';
 import type { CiReading } from '../dispatch/githubCi';
 import { githubCiRows, isCiStep } from './githubCiModel';
 
@@ -73,12 +74,17 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     const runsFolder = await this.sources.runsDir?.().catch(() => undefined);
     const ci = githubCiRows(this.sources.ci?.snapshot(), this.sources.ci?.mainBranch() ?? 'main', now);
     this.notice = ci.notice ? { notice: ci.notice } : undefined;
+    const records = runsFolder ? await listRuns(runsFolder) : [];
+    const finished = logFile ? readFinishedRuns(logFile, now, FINISHED_RETENTION_MS) : [];
+    // What the agent's session saw of a failed test (bw-dnek): read only the logs of beads that have a failure listed.
+    const sessionLogs = await readAgentLogs(records, new Set(finished.filter((f) => f.failed > 0).flatMap((f) => f.beads)));
     this.rows = backgroundRunRows({
       now,
       ciRows: ci.rows,
       slots,
-      records: runsFolder ? await listRuns(runsFolder) : [],
-      finished: logFile ? readFinishedRuns(logFile, now, FINISHED_RETENTION_MS) : [],
+      records,
+      readSessionLog: (p) => sessionLogs.get(p),
+      finished,
       redMainTests: await this.sources.redMainTests().catch(() => new Set<string>()),
       priority: slotPriority(project),
     });

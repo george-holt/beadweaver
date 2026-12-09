@@ -10,6 +10,7 @@
 import type { FinishedRun, SlotEntry } from '../dispatch/backgroundRuns';
 import { LIVE_RUN_MS, type RunRecord } from '../dispatch/runRecord';
 import { runSteps, stepSummary, type RunStep } from '../dispatch/runSteps';
+import { agentRunsOf, whatSessionSaw } from '../dispatch/sessionRuns';
 import { SlotGroup, SlotPriority, testSlotWaitView } from './testSlotWaitView';
 
 /** The class group a run waits in; mirrors scripts/test-slot.js `classGroup` (an unknown class is a session's). */
@@ -28,6 +29,8 @@ export type FailureStatus = 'already-red' | 'new';
 export interface ClassifiedFailure {
   test: string;
   status: FailureStatus;
+  /** What the bead's agent session saw of this test (bw-dnek): "passed in the session at 14:02", "failed in the session too", "never run in the session". Absent when the session's logs cannot be read. */
+  saw?: string;
 }
 
 export type RunRowState = 'running' | 'waiting' | 'passed' | 'failed' | 'stopped';
@@ -87,6 +90,8 @@ export interface BackgroundRunsInput {
   records?: readonly RunRecord[];
   /** GitHub CI runs as rows (bw-uwjy, `githubCiRows`): listed beside Beadweaver's own. */
   ciRows?: readonly RunRow[];
+  /** The text of an agent run's log (bw-dnek), by path: what lets a failed test say what the session saw. Absent: nothing is said. */
+  readSessionLog?: (logPath: string) => string | undefined;
 }
 
 /**
@@ -139,6 +144,15 @@ const describe = (cls: string, beads: readonly string[]): string => `${kindLabel
 export function classifyFailures(run: FinishedRun, previous: FinishedRun | undefined, redMainTests: ReadonlySet<string>): ClassifiedFailure[] {
   const before = new Set(previous?.failingTests ?? []);
   return run.failingTests.map((test) => ({ test, status: redMainTests.has(test) || before.has(test) ? 'already-red' : 'new' }));
+}
+
+/** Each failure of one of Beadweaver's runs, with what the bead's agent session saw of that test (bw-dnek). A reading only: it changes no verdict. */
+function withSessionSaw(failures: ClassifiedFailure[], bead: string | undefined, input: BackgroundRunsInput): ClassifiedFailure[] {
+  if (!input.readSessionLog || bead === undefined) {
+    return failures;
+  }
+  const runs = agentRunsOf(input.records ?? [], bead, input.now);
+  return failures.map((f) => ({ ...f, saw: whatSessionSaw(f.test, runs, input.readSessionLog!).words }));
 }
 
 /** How long after a record ends its test results may still be written to the run log and be read as the same run. */
@@ -202,7 +216,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         what: tierLabel(r.tier, r.command),
         at: r.endedAt,
         durationMs: r.durationMs,
-        ...(r.failed > 0 ? { failures: classifyFailures(r, previous, input.redMainTests) } : {}),
+        ...(r.failed > 0 ? { failures: withSessionSaw(classifyFailures(r, previous, input.redMainTests), r.beads[0], input) } : {}),
       };
     })
     .reverse();
@@ -267,7 +281,7 @@ export function stepDescription(step: RunStep): string {
 
 /** The text of a failing test's child row. */
 export function failureLabel(f: ClassifiedFailure): string {
-  return `${f.test} — ${f.status === 'already-red' ? 'already red on main' : 'new with this bead'}`;
+  return `${f.test} — ${f.status === 'already-red' ? 'already red on main' : 'new with this bead'}${f.saw ? ` · ${f.saw}` : ''}`;
 }
 
 /** Raises each finished run's notification once. The first look only records what had already finished, so opening the window is silent. */

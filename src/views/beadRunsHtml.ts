@@ -41,9 +41,28 @@ function item(text: string, o: ItemOptions): string {
 }
 
 /** A run is open by default when it is live or failed: the user came to see what went wrong, so its steps are already there. */
-const openByDefault = (r: BeadRunRow): boolean => r.state === 'failed' || r.state === 'running' || r.state === 'could-not-run';
+const openByDefault = (r: BeadRunRow): boolean => r.kind !== 'session' && (r.state === 'failed' || r.state === 'running' || r.state === 'could-not-run');
+
+/** The agent's command (bw-dnek): the command as code, its state in words, and, when it ran more than once, each run beneath it. */
+function sessionItems(r: BeadRunRow): string[] {
+  const runs = r.sessionRuns ?? [];
+  const row = [
+    `<span class="run-icon" aria-hidden="true">${ICON[r.state]}</span>`,
+    `<code>${esc(r.label)}</code>`,
+    `<span class="run-state run-state-${esc(r.state)}">${esc(r.stateWords)}</span>`,
+  ].join(' ');
+  return [
+    item(row, { level: 2, expandable: runs.length > 0, expanded: false, ...(r.logPath ? { log: { path: r.logPath }, title: 'Enter opens the log of the latest run' } : {}), className: 'run-session' }),
+    ...runs.map((s) =>
+      item(`<span class="run-icon" aria-hidden="true">${ICON[s.state]}</span>${esc(s.stateWords)}`, { level: 3, hidden: true, log: { path: s.logPath }, title: 'Enter opens this run\'s log', className: 'run-session' }),
+    ),
+  ];
+}
 
 function runItems(r: BeadRunRow): string[] {
+  if (r.kind === 'session') {
+    return sessionItems(r);
+  }
   const children = r.steps.length + r.details.length + (r.findings?.length ?? 0);
   const row = [
     `<span class="run-icon" aria-hidden="true">${ICON[r.state]}</span>`,

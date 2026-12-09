@@ -450,7 +450,7 @@ function phaseWordText(p: CurrentPhase): string {
  * its phase, unless it is waiting at its prompt (that word is the card's and the tree's own).
  */
 export function currentPhaseWord(
-  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason' | 'testProgress'>>,
+  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason' | 'testProgress' | 'sessionRuns'>>,
   bareWord: string,
 ): string {
   const tests = i.testProgress ? ` · ${testProgressText(i.testProgress)}` : '';
@@ -459,6 +459,11 @@ export function currentPhaseWord(
   }
   if (i.state === 'in-session' && i.fixing !== undefined && i.waitingReason === undefined) {
     return `Working · fixing: ${FIXING_WORD[i.fixing.what]} (${i.fixing.attempt} of ${i.fixing.budget})`;
+  }
+  // The agent's own runs going (bw-dnek), background ones too: what the system can see beats the phase the agent announced.
+  // This is a count of the agent's runs, never a verdict: they are not evidence.
+  if ((i.state === 'in-session' || i.state === 'retrying') && i.sessionRuns !== undefined && i.sessionRuns > 0 && i.waitingReason === undefined) {
+    return `Working · ${i.sessionRuns} run${i.sessionRuns === 1 ? '' : 's'} in progress`;
   }
   const p = i.currentPhase;
   if (!p) {
@@ -527,7 +532,7 @@ export function cardLook(
     | 'currentPhase'
     | 'currentPhaseAgeMs'
   > &
-    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing' | 'testProgress'>>,
+    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing' | 'testProgress' | 'sessionRuns'>>,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };
