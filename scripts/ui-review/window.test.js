@@ -14,7 +14,9 @@ test('accepts a workspace and home under the run temp root', () => {
 });
 
 test('refuses the live .beads store', () => {
-  refuses({ workspace: 'Z:\\beadweaver.beads' }, /live \.beads/);
+  // A drive-letter path is absolute only on Windows; on Linux "Z:\..." is a relative name under the repo root.
+  const live = process.platform === 'win32' ? 'Z:\\beadweaver.beads' : '/home/user/beadweaver.beads';
+  refuses({ workspace: live }, /live \.beads/);
   refuses({ workspace: path.join(TMP, 'x', '.beads') }, /live \.beads/);
 });
 
