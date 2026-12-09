@@ -84,6 +84,8 @@ export interface VerifyWorkspace {
   selectTests?(changed: string[]): Promise<TestSelection | undefined>;
   /** Run a shell command in the worktree. */
   run(command: string): Promise<{ exitCode: number; output: string; reused?: true }>;
+  /** Tells the run's record which commands it will run, in order (bw-gtzc), so the steps still to come are listed. Absent: only the commands that have started are. */
+  plan?(commands: readonly string[]): Promise<void>;
   /**
    * Path of this run's full-output log (bw-fgum: every rerun command's output and exit code, kept
    * until the bead's workspace is cleaned up), once a rerun command has executed and the adapter
@@ -784,6 +786,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
       pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output), ...(reused ? { reused: true as const } : {}) }, output });
     }
   };
+  await ws.plan?.(commands).catch(() => undefined);
   await runAll(commands);
   // bw-qhkb.5: then only the integration tests the change reaches (the gate commands above built what the selector reads).
   // Not run when a gate command failed: the check is red already, and a failed compile leaves nothing to select from.
@@ -798,6 +801,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
     if (selection) {
       const plan = planSelection(selection);
       selectionNote = `; ${plan.detail}`;
+      await ws.plan?.([...commands, ...plan.commands]).catch(() => undefined);
       await runAll(plan.commands);
     }
   } else if (ws.selectTests) {

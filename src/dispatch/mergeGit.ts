@@ -967,6 +967,7 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
             commit: (await run(dir, ['rev-parse', 'HEAD']).then((r) => r.stdout.trim(), () => '')) || undefined,
           })
         : undefined;
+      record?.plan(commands); // bw-gtzc: the steps still to come are listed
       try {
         for (const command of commands) {
           const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, undefined, onOutput);

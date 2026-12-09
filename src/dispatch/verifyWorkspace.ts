@@ -788,6 +788,7 @@ export async function runInCleanCheckout(
   const startedAt = Date.now();
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-baseline-'));
   let linked = false;
+  let checkoutError: string | undefined;
   try {
     await git(repo, ['worktree', 'add', '--detach', dir, sha]);
     const lockfile = await readJsonFile(path.join(dir, 'package-lock.json'));
@@ -800,8 +801,12 @@ export async function runInCleanCheckout(
         // could not link: the commands must provide what they need
       }
     } else if (lockfile) {
+      run?.plan(['npm ci', ...commands]); // bw-gtzc: the install is the run's first step
       const install = (onOutput?: (chunk: string) => void) => runCommand('npm ci', dir, timeoutMs, {}, undefined, signal, onOutput);
       await (run ? run.command('npm ci', install) : install());
+    }
+    if (run && !run.record.planned) {
+      run.plan(commands);
     }
     const failedCommands: string[] = [];
     for (const command of commands) {
@@ -821,8 +826,12 @@ export async function runInCleanCheckout(
     }
     run?.finishFromCommands();
     return { failingTests: (await readFailingTests(dir, sha)) ?? [], failedCommands, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
+  } catch (e) {
+    checkoutError = e instanceof Error ? e.message : String(e);
+    throw e;
   } finally {
-    run?.finish('failed'); // a no-op once finished above: only a throw (the checkout or a command could not start) reaches it running
+    // a no-op once finished above: only a throw (the checkout or a command could not start) reaches it running (bw-gtzc: and says why)
+    run?.couldNotRun(checkoutError ?? 'the run stopped before its commands finished');
     if (dirForRuns) {
       await pruneRunsQuietly(dirForRuns);
     }
@@ -1231,6 +1240,10 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         return undefined;
       }
       return selector.select({ changed, root: dir });
+    },
+
+    async plan(commands) {
+      (await runRecord(await root()))?.plan(commands);
     },
 
     async run(command) {

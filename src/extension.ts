@@ -2711,9 +2711,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     runLogs,
     vscode.workspace.registerTextDocumentContentProvider(RUN_LOG_SCHEME, runLogs),
     vscode.languages.registerDocumentLinkProvider({ scheme: RUN_LOG_SCHEME }, runLogs),
-    vscode.commands.registerCommand(OPEN_RUN_LOG_COMMAND, async (row?: { logPath?: string }) => {
+    registerTimed(OPEN_RUN_LOG_COMMAND, async (row?: { logPath?: string; line?: number }) => {
       if (row?.logPath) {
-        await openRunLog(row.logPath);
+        await openRunLog(row.logPath, row.line);
       }
     }),
   );

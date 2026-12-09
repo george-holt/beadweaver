@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { listRuns, RunHandle } from '../../dispatch/runRecord';
+import { runSteps } from '../../dispatch/runSteps';
 import { runCommand, runInCleanCheckout, runsDir } from '../../dispatch/verifyWorkspace';
 
 /** bw-tbws end to end: real git, real child processes. */
@@ -67,6 +68,73 @@ suite('run keeps its log and record (real git, bw-tbws)', function () {
     const [record] = (await listRuns(await runsDir(root))).filter((r) => r.id === result.runId);
     assert.strictEqual(record.state, 'failed');
     assert.ok(fs.readFileSync(record.log, 'utf8').includes('definitely-not-a-file'));
+  });
+});
+
+const node = (code: string): string => `node -e "${code}"`;
+
+suite('steps recorded per check (real git, bw-gtzc)', function () {
+  this.timeout(60000);
+  let root: string;
+  let tmp: string;
+
+  setup(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-steps-'));
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-steps-tmp-'));
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'config', 'user.name', 'T');
+    git(root, 'config', 'user.email', 't@example.com');
+    git(root, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(root, 'a.txt'), 'a');
+    git(root, 'add', 'a.txt');
+    git(root, 'commit', '-q', '-m', 'base');
+  });
+  teardown(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  // Scheduled checks (interval, pass), Post-merge checks (shadow), the main baseline and the Re-check (queue) all go through
+  // runInCleanCheckout under their own source; Build and tests (verify) plans through the verify workspace's `plan`.
+  for (const source of ['interval', 'pass', 'shadow', 'baseline', 'queue']) {
+    test(`a ${source} run records a step for each command, planned before the first starts, with each step's log line`, async () => {
+      const sha = git(root, 'rev-parse', 'HEAD');
+      const commands = [node("console.log('one')"), node('process.exit(4)'), node("console.log('three')")];
+      const result = await runInCleanCheckout(root, sha, commands, { tmpDir: tmp }, source);
+      const rec = (await listRuns(await runsDir(root))).find((r) => r.id === result.runId)!;
+      assert.deepStrictEqual(rec.planned, commands);
+      const steps = runSteps(rec, Date.now());
+      assert.deepStrictEqual(steps.map((s) => s.state), ['done', 'failed', 'done']);
+      const lines = fs.readFileSync(rec.log, 'utf8').split('\n');
+      for (const s of steps) {
+        assert.strictEqual(lines[(s.logLine ?? 0) - 1], `$ ${s.command}`, `step ${s.n}'s line`);
+      }
+    });
+  }
+
+  test('a Re-check batch records a step for each command', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-steps-batch-'));
+    try {
+      const run = new RunHandle(dir, { check: 'batch', source: 'queue' });
+      const commands = ['a', 'b'];
+      run.plan(commands);
+      assert.deepStrictEqual(runSteps((await listRuns(dir))[0], Date.now()).map((s) => s.state), ['waiting', 'waiting']);
+      for (const c of commands) {
+        await run.command(c, (o) => runCommand(node(`console.log('${c}')`), dir, 20000, {}, undefined, undefined, o));
+      }
+      run.finishFromCommands();
+      assert.deepStrictEqual(runSteps((await listRuns(dir))[0], Date.now()).map((s) => s.state), ['done', 'done']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a run whose checkout fails reads could not run, with the commands not run', async () => {
+    const result = await runInCleanCheckout(root, 'not-a-real-commit', ['npm test'], { tmpDir: tmp }, 'baseline').catch(() => undefined);
+    assert.strictEqual(result, undefined, 'the checkout failure is thrown');
+    const [rec] = await listRuns(await runsDir(root));
+    assert.strictEqual(rec.state, 'failed');
+    assert.ok(rec.couldNotRun, 'the record says why');
   });
 });
 

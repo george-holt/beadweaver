@@ -12,6 +12,28 @@ async function until(cond: () => boolean, ms: number): Promise<void> {
   }
 }
 
+suite('open log at step (bw-gtzc)', () => {
+  test('open log at step: clicking a step opens the log with the cursor on the step\'s first line', async function () {
+    this.timeout(30000);
+    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    assert.ok(ext);
+    await ext.activate();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-open-step-'));
+    const log = path.join(dir, '20261208T120000Z-verify-step.log');
+    fs.writeFileSync(log, '$ npm ci\nok\n\n$ npm test\nfail 1\n\n$ npm run lint\n');
+    try {
+      await vscode.commands.executeCommand('beadweaver.openRunLog', { logPath: log, line: 4 });
+      const editor = vscode.window.activeTextEditor;
+      assert.ok(editor, 'a tab opened');
+      assert.strictEqual(editor.selection.active.line, 3, 'the cursor is on the second step\'s `$ npm test` line');
+      assert.strictEqual(editor.document.lineAt(editor.selection.active.line).text, '$ npm test');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 suite('open log (bw-ubrt)', () => {
   test('open log: Open Log shows the run log in a read-only tab, and the tab grows while the run is going', async function () {
     this.timeout(30000);

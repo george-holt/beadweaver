@@ -9,6 +9,7 @@
 
 import type { FinishedRun, SlotEntry } from '../dispatch/backgroundRuns';
 import { LIVE_RUN_MS, type RunRecord } from '../dispatch/runRecord';
+import { runSteps, stepSummary, type RunStep } from '../dispatch/runSteps';
 import { SlotGroup, SlotPriority, testSlotWaitView } from './testSlotWaitView';
 
 /** The class group a run waits in; mirrors scripts/test-slot.js `classGroup` (an unknown class is a session's). */
@@ -50,6 +51,27 @@ export interface RunRow {
   waitingOn?: string;
   /** Finished red: each failing test and whether it was already red. */
   failures?: ClassifiedFailure[];
+  /** The run's steps in order (bw-gtzc), from its record. */
+  steps?: RunStep[];
+  /** "step 3 of 5: npm test" while running; "failed at step 3 of 5: npm test" once failed. */
+  stepWords?: string;
+  /** Why the run's commands could not start: the row reads "could not run" with this, not "failed". */
+  couldNotRun?: string;
+}
+
+/** What a run's record adds to its row: log, steps, step words and a could-not-run reason. */
+function fromRecord(rec: RunRecord | undefined, now: number): Partial<RunRow> {
+  if (!rec) {
+    return {};
+  }
+  const steps = runSteps(rec, now);
+  const words = stepSummary(steps, rec.state);
+  return {
+    logPath: rec.log,
+    ...(steps.length > 0 ? { steps } : {}),
+    ...(words ? { stepWords: words } : {}),
+    ...(rec.couldNotRun ? { couldNotRun: rec.couldNotRun } : {}),
+  };
 }
 
 export interface BackgroundRunsInput {
@@ -141,7 +163,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         id: `slot:${s.token}`,
         state: s.state,
         kind: kindLabel(s.class),
-        ...(rec ? { logPath: rec.log } : {}),
+        ...fromRecord(rec, input.now),
         ...(s.beads[0] !== undefined ? { bead: s.beads[0] } : {}),
         what: tierLabel(s.tier, s.command),
         at: s.at,
@@ -170,7 +192,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
       return {
         id: `run:${r.id}`,
         state: r.failed > 0 ? 'failed' : 'passed',
-        ...(rec ? { logPath: rec.log } : {}),
+        ...fromRecord(rec, input.now),
         kind: kindLabel(r.source),
         ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
         what: tierLabel(r.tier, r.command),
@@ -192,7 +214,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         id: `record:${r.id}`,
         state: r.state,
         kind: kindLabel(isBackground(r.source) ? r.source : r.check),
-        logPath: r.log,
+        ...fromRecord(r, input.now),
         ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
         what,
         at: r.state === 'running' ? startOf(r) : endOf(r),
@@ -227,8 +249,15 @@ export function rowDescription(row: RunRow): string {
   const state =
     row.state === 'running' ? `running ${formatDuration(row.elapsedMs ?? 0)}`
     : row.state === 'waiting' ? `waiting ${formatDuration(row.elapsedMs ?? 0)}`
+    : row.couldNotRun !== undefined && row.state === 'failed' ? `could not run: ${row.couldNotRun}`
     : `${row.state} in ${formatDuration(row.durationMs ?? 0)}`;
-  return [row.what, state].filter((p) => p !== '').join(' · ');
+  return [row.what, state, row.couldNotRun !== undefined ? '' : (row.stepWords ?? '')].filter((p) => p !== '').join(' · ');
+}
+
+/** What a step row says after its command: its state in words, then how long it took. */
+export function stepDescription(step: RunStep): string {
+  const state = step.state === 'not-run' ? 'not run' : step.state;
+  return step.durationMs !== undefined ? `${state} · ${formatDuration(step.durationMs)}` : state;
 }
 
 /** The text of a failing test's child row. */

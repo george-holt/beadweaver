@@ -75,9 +75,26 @@ The sidebar view is **Checks** (id `beadweaver.backgroundRuns`, unchanged); its 
   file is not linked.
 - A row with no record (a result line older than run records, a run waiting for a slot) has no log and no Open Log.
 
+## Steps (bw-gtzc)
+
+A **step** is one command of a run. The record gains `planned` (the commands the run means to run, written before the
+first starts: `RunHandle.plan`), `commands[].logLine` (the 1-based log line of the step's `$ <command>`) and `couldNotRun`
+(a reason). `runSteps` (`src/dispatch/runSteps.ts`) lists the steps in order, matching planned names to the commands that
+ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not run` (run ended first).
+
+- **Where plans are made:** `runInCleanCheckout` (Scheduled, Post-merge, Main baseline, culprit, with `npm ci` first when it
+  runs), the Re-check batch (`mergeGit`), and Build and tests through `VerifyWorkspace.plan` (gate commands, then the
+  selected integration tests once known). A run with no plan lists the commands that ran.
+- **Row words:** running, `step 3 of 5: npm test`; failed, `failed at step 3 of 5: npm test`. Expanding a row lists its
+  steps with state and duration; clicking one opens the log with the cursor on its `logLine` (`beadweaver.openRunLog`
+  takes `{ logPath, line }`).
+- **Could not run:** a command that threw (could not spawn) or a checkout that failed sets `couldNotRun`; the row reads
+  `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
+- A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
+
 ## Not built
 
-Steps on the screen (bw-gtzc), the card words, the main row, bead panel list,
+The card words, the main row, bead panel list,
 Merge screen table, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows, Test Results import and GitHub CI rows are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 

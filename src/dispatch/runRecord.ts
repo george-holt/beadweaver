@@ -19,6 +19,8 @@ export interface RunCommandRecord {
   startedAt: string;
   endedAt?: string;
   exitCode?: number;
+  /** 1-based line of the log where this command's `$ <command>` line is: what clicking the step opens (bw-gtzc). */
+  logLine?: number;
 }
 
 /** What `<id>.json` holds. */
@@ -34,6 +36,13 @@ export interface RunRecord {
   startedAt: string;
   endedAt?: string;
   commands: RunCommandRecord[];
+  /**
+   * The commands the run means to run, in order, written before the first starts (bw-gtzc): the steps still to come are the
+   * ones with no entry in `commands` yet. Absent when the caller does not know them up front.
+   */
+  planned?: string[];
+  /** Why the run's commands could not start (a checkout that failed, a command that could not spawn): the run reads "could not run", not "failed". */
+  couldNotRun?: string;
   /** Absolute, forward-slashed path of the full output. */
   log: string;
 }
@@ -111,12 +120,31 @@ export class RunHandle {
     }
   }
 
+  /** Lines written to the log so far: the next command's `$` line is the one after. */
+  private lines = 0;
+
   private append(text: string): void {
+    this.lines += text.split('\n').length - 1;
     try {
       fsSync.appendFileSync(this.record.log, text);
     } catch {
       // see class comment
     }
+  }
+
+  /** Declares the commands the run will run, in order, so the steps still to come can be listed. */
+  plan(commands: readonly string[]): void {
+    this.record.planned = [...commands];
+    this.save();
+  }
+
+  /** Ends the run as failed because its commands could not start, with the reason. */
+  couldNotRun(reason: string): void {
+    if (this.record.state !== 'running') {
+      return;
+    }
+    this.record.couldNotRun ??= reason;
+    this.finish('failed');
   }
 
   /**
@@ -125,7 +153,7 @@ export class RunHandle {
    * code and its times. A throw (the command could not start) is logged and recorded as exit -1, then rethrown.
    */
   async command(command: string, exec: (onOutput: (chunk: string) => void) => Promise<CommandResult>): Promise<CommandResult> {
-    const entry: RunCommandRecord = { command, startedAt: new Date().toISOString() };
+    const entry: RunCommandRecord = { command, startedAt: new Date().toISOString(), logLine: this.lines + 1 };
     this.record.commands.push(entry);
     this.save();
     this.append(`$ ${command}\n`);
@@ -150,8 +178,10 @@ export class RunHandle {
       finish(result.exitCode);
       return result;
     } catch (e) {
-      this.append(`${e instanceof Error ? e.message : String(e)}\n`);
+      const message = e instanceof Error ? e.message : String(e);
+      this.append(`${message}\n`);
       streamed += 1;
+      this.record.couldNotRun ??= `${command}: ${message}`;
       finish(-1);
       throw e;
     }

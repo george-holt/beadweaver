@@ -16,10 +16,15 @@ const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'ut
 
 type MenuEntry = { command: string; when: string; group?: string };
 
+/** The Checks view's rows are runs, not beads: its menu entries (Open Log, bw-ubrt) are not bead-row verbs and have no catalogue entry. */
+function isBeadRowEntry(e: MenuEntry): boolean {
+  return !e.when.includes('view == beadweaver.backgroundRuns');
+}
+
 /** Every command package.json's `webview/context` (bead rows only) and `view/item/context` menus offer, deduped. */
 function beadRowMenuCommands(menus: { 'webview/context'?: MenuEntry[]; 'view/item/context'?: MenuEntry[] }): string[] {
   const webview = (menus['webview/context'] ?? []).filter((e) => e.when.includes("webviewSection == 'bead'")).map((e) => e.command);
-  const tree = (menus['view/item/context'] ?? []).map((e) => e.command);
+  const tree = (menus['view/item/context'] ?? []).filter(isBeadRowEntry).map((e) => e.command);
   return [...new Set([...webview, ...tree])];
 }
 
@@ -82,7 +87,7 @@ function groundTruthSurfaces(command: string, menus: Map<string, Set<string>>): 
 
 function allMenuEntries(): MenuEntry[] {
   const webview = (manifest.contributes.menus['webview/context'] as MenuEntry[]).filter((e) => e.when.includes("webviewSection == 'bead'"));
-  const tree = manifest.contributes.menus['view/item/context'] as MenuEntry[];
+  const tree = (manifest.contributes.menus['view/item/context'] as MenuEntry[]).filter(isBeadRowEntry);
   return [...webview, ...tree];
 }
 

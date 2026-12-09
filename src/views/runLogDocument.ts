@@ -119,8 +119,12 @@ export class RunLogProvider implements vscode.TextDocumentContentProvider, vscod
   }
 }
 
-/** Opens `logPath` in a read-only tab in the active group. */
-export async function openRunLog(logPath: string): Promise<void> {
+/** Opens `logPath` in a read-only tab in the active group; with `line` (1-based) the cursor is put there and the line shown at the top (bw-gtzc). */
+export async function openRunLog(logPath: string, line?: number): Promise<void> {
   const doc = await vscode.workspace.openTextDocument(runLogUri(logPath));
-  await vscode.window.showTextDocument(doc, { preview: false });
+  const at = line !== undefined ? new vscode.Position(Math.min(Math.max(0, line - 1), Math.max(0, doc.lineCount - 1)), 0) : undefined;
+  const editor = await vscode.window.showTextDocument(doc, { preview: false, ...(at ? { selection: new vscode.Range(at, at) } : {}) });
+  if (at) {
+    editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.AtTop);
+  }
 }

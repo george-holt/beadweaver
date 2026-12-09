@@ -7,14 +7,15 @@
  */
 
 import * as vscode from 'vscode';
-import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, backgroundRunRows, failureLabel, rowDescription } from './backgroundRunsModel';
+import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, backgroundRunRows, failureLabel, rowDescription, stepDescription } from './backgroundRunsModel';
+import type { RunStep } from '../dispatch/runSteps';
 import { readFinishedRuns, readSlotEntries, slotDirectory, slotPriority } from '../dispatch/backgroundRuns';
 import { listRuns } from '../dispatch/runRecord';
 
 export const BACKGROUND_RUNS_VIEW_ID = 'beadweaver.backgroundRuns';
 export const OPEN_RUN_LOG_COMMAND = 'beadweaver.openRunLog';
 
-type Node = RunRow | { row: RunRow; failure: ClassifiedFailure } | { row: RunRow; waitingOn: string };
+type Node = RunRow | { row: RunRow; failure: ClassifiedFailure } | { row: RunRow; waitingOn: string } | { row: RunRow; step: RunStep };
 
 export interface BackgroundRunsSources {
   /** The project's name in the slot files (the main checkout's directory name). */
@@ -83,6 +84,7 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     if ('state' in node) {
       return [
         ...(node.waitingOn ? [{ row: node, waitingOn: node.waitingOn }] : []),
+        ...(node.steps ?? []).map((step) => ({ row: node, step })),
         ...(node.failures ?? []).map((failure) => ({ row: node, failure })),
       ];
     }
@@ -91,6 +93,21 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
 
   getTreeItem(node: Node): vscode.TreeItem {
     if (!('state' in node)) {
+      if ('step' in node) {
+        const { step, row } = node;
+        const item = new vscode.TreeItem(`${step.n}. ${step.command}`);
+        item.id = `${row.id}/step/${step.n}`;
+        item.description = stepDescription(step);
+        item.iconPath = new vscode.ThemeIcon(
+          step.state === 'running' ? 'sync~spin' : step.state === 'waiting' ? 'clock' : step.state === 'done' ? 'check' : step.state === 'failed' ? 'error' : 'circle-slash',
+        );
+        // A step opens the run's log at the step's first line (bw-gtzc); one that has not started opens the top.
+        if (row.logPath) {
+          item.command = { command: OPEN_RUN_LOG_COMMAND, title: 'Open Log at Step', arguments: [{ logPath: row.logPath, line: step.logLine }] };
+        }
+        item.contextValue = `backgroundRunStep.${step.state}`;
+        return item;
+      }
       if ('failure' in node) {
         const item = new vscode.TreeItem(failureLabel(node.failure));
         item.iconPath = new vscode.ThemeIcon(node.failure.status === 'new' ? 'warning' : 'circle-slash');
@@ -103,7 +120,8 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       return item;
     }
     const expandable = node.state === 'waiting' || (node.failures?.length ?? 0) > 0;
-    const item = new vscode.TreeItem(node.bead ? `${node.kind} · ${node.bead}` : node.kind, expandable ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+    const state = expandable ? vscode.TreeItemCollapsibleState.Expanded : (node.steps?.length ?? 0) > 0 ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None;
+    const item = new vscode.TreeItem(node.bead ? `${node.kind} · ${node.bead}` : node.kind, state);
     item.id = node.id;
     item.description = rowDescription(node);
     item.iconPath = new vscode.ThemeIcon(
