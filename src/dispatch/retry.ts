@@ -10,7 +10,10 @@ import {
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_FAILURE_REASON,
+  MERGE_FIX_TOTAL_FACTOR,
   META_MERGE_FIX_COUNT,
+  META_MERGE_FIX_TARGET,
+  META_MERGE_FIX_TOTAL,
   META_RETRY_COUNT,
   noSessionMessage,
   META_VERIFY,
@@ -238,9 +241,11 @@ export function mergeFixPrompt(f: IntegrationFailure): string {
 export interface MergeFixDeps extends Omit<RetryDeps, 'retries'> {
   /** `beadweaver.lite.mergeFixRetries`, read at each decision. */
   retries(): number;
+  /** The merge target's tip now (`QueueGit.targetTip`, bw-xgua). Absent or undefined: the count is charged as before. */
+  targetTip?(): Promise<string | undefined>;
 }
 
-export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'resume' } | { sent: false; reason: 'budget-spent' | 'no-session' | 'no-worktree' | 'never-started' | 'start-failed'; message: string };
+export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'resume' } | { sent: false; reason: 'budget-spent' | 'total-cap' | 'no-session' | 'no-worktree' | 'never-started' | 'start-failed'; message: string };
 
 /**
  * Send a merge-queue integration failure into the bead's own session (bw-eptd.8), C4's mechanism (`retryFailedVerify`)
@@ -252,10 +257,20 @@ export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'r
 export async function sendMergeFix(id: string, failure: IntegrationFailure, deps: MergeFixDeps): Promise<MergeFixOutcome> {
   const issue = await deps.backend.show(id);
   const meta = issue.metadata ?? {};
-  const spent = Number(text(meta[META_MERGE_FIX_COUNT]) || '0');
+  const recorded = Number(text(meta[META_MERGE_FIX_COUNT]) || '0');
   const budget = deps.retries();
+  // bw-xgua: a conflict after the merge target moved since the last fix is new work landing, not that fix failing: it starts a fresh count.
+  const tip = (await deps.targetTip?.().catch(() => undefined)) || undefined;
+  const lastTip = text(meta[META_MERGE_FIX_TARGET]);
+  const moved = tip !== undefined && lastTip !== '' && tip !== lastTip;
+  const spent = moved ? 0 : recorded;
   if (!(spent < budget)) {
     return { sent: false, reason: 'budget-spent', message: `${id} has used ${Number.isFinite(spent) ? spent : '?'} of ${budget} merge fixes (beadweaver.lite.mergeFixRetries)` };
+  }
+  const total = Math.max(Number(text(meta[META_MERGE_FIX_TOTAL]) || '0') || 0, Number.isFinite(recorded) ? recorded : 0);
+  const cap = budget * MERGE_FIX_TOTAL_FACTOR;
+  if (total >= cap) {
+    return { sent: false, reason: 'total-cap', message: `${id} has had ${total} merge fixes in all, the cap of ${cap} (${MERGE_FIX_TOTAL_FACTOR} times beadweaver.lite.mergeFixRetries) was reached` };
   }
   const session = text(meta[META_DISPATCH_SESSION]);
   if (!SESSION_ID.test(session)) {
@@ -273,12 +288,24 @@ export async function sendMergeFix(id: string, failure: IntegrationFailure, deps
   const from = (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING);
   await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(attempt));
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
+  await deps.backend.setMetadata(id, META_MERGE_FIX_TOTAL, String(total + 1));
+  if (tip !== undefined) {
+    await deps.backend.setMetadata(id, META_MERGE_FIX_TARGET, tip);
+  }
   await transition(deps.backend, id, { from, to: LABEL_RUNNING });
   try {
     return { sent: true, attempt, via: await deliver(id, prompt, session, cwd, deps) };
   } catch (err) {
     await undoTransition(deps.backend, id, LABEL_RUNNING, from[0] ?? LABEL_MERGING);
-    await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(spent));
+    await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(recorded));
+    await deps.backend.setMetadata(id, META_MERGE_FIX_TOTAL, String(total));
+    if (tip !== undefined) {
+      if (lastTip === '') {
+        await deps.backend.unsetMetadata(id, META_MERGE_FIX_TARGET);
+      } else {
+        await deps.backend.setMetadata(id, META_MERGE_FIX_TARGET, lastTip);
+      }
+    }
     const prior = meta[META_DISPATCH_STARTED_AT];
     if (typeof prior === 'string') {
       await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);

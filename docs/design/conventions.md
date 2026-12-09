@@ -2507,7 +2507,12 @@ comes back to the user as a changed diff to approve. `MergeQueue.integrate` ([me
    named by `CheckResult.failingTests` when the run log has them, else by the check's own detail. A clean merge
    that passes lands as before.
 3. **Send it to the session.** `sendMergeFix` ([retry.ts](../../src/dispatch/retry.ts)) checks its own budget,
-   `merge_fix_count` against `beadweaver.lite.mergeFixRetries` (default 2; separate from `verifyRetries`), stamps the
+   `merge_fix_count` against `beadweaver.lite.mergeFixRetries` (default 2; separate from `verifyRetries`; bw-xgua: it
+   records the merge target's tip in `merge_fix_target`, and a later conflict found after that tip moved is a fresh
+   attempt, count back to 0, since sibling beads landing broke the branch again, not the fix failing; a conflict with the
+   target unmoved is charged as before; `merge_fix_total` is never reset and 3 times the setting ends the loop, the
+   bead then waiting on the user with "cap reached". No new verb: Verify on a parked conflict reaches `sendMergeFix`, so
+   it sends the fix once the target has moved), stamps the
    count and a fresh `dispatch_started_at`, relabels `dispatch-merging` → `dispatch-running` in one write, then types
    the failure into the live session (`SessionRegistry.message`) or, with none, resumes `dispatch_session` in a hidden
    terminal. The message names the files or tests. For a conflict it says to resolve, `git add` and run

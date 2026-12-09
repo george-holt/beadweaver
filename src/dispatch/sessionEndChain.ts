@@ -79,7 +79,7 @@ export interface SessionEndChainDeps {
   /** The independent judge of a removed test no tests_touched entry matches (bw-xrxu). Absent: such a removal fails as before. */
   judgeRemoval?(): RemovalJudge | undefined;
   /** The git that merges the ref into a conflicting bead in its own worktree (bw-xncg.4); defaults to the merge queue's own over `root()`. */
-  queueGit?(): IntegrationDeps['git'];
+  queueGit?(): IntegrationDeps['git'] & { targetTip?(): Promise<string | undefined> };
 }
 
 /** The real verify workspace for a bead's own worktree, if it has recorded one. */
@@ -238,8 +238,9 @@ export class SessionEndChain {
     if (dir === '' || (!this.deps.queueGit && !root)) {
       return { sent: false, reason: 'merging the ref conflicts; no worktree to merge it in' };
     }
+    const git = this.deps.queueGit?.() ?? gitQueueGit(root as string);
     const deps: IntegrationDeps = {
-      git: this.deps.queueGit?.() ?? gitQueueGit(root as string),
+      git,
       events: this.deps.events,
       fixInSession: (i, failure) =>
         sendMergeFix(i.id, failure, {
@@ -250,6 +251,7 @@ export class SessionEndChain {
           // A custom session command cannot be resumed, so it gets none (same rule as at Merge).
           retries: () => (sessionCommandOverride(this.deps.read) === undefined ? mergeFixRetries(this.deps.read) : 0),
           permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
+          targetTip: async () => git.targetTip?.(),
         }),
     };
     const merge = await mergeRefInWorktree(deps, issue.id, branch, dir);

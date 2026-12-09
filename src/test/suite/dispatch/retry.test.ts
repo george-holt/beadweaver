@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Issue, MessageResult } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_MERGE_FIX_TARGET, META_MERGE_FIX_TOTAL, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
 import { MAX_TYPED, retryFailedVerify, sendFailedVerifyBack, sendMergeFix } from '../../../dispatch/retry';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -442,7 +442,65 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
     assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '1');
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], undefined, 'its own budget, not verifyRetries');
-    assert.deepStrictEqual(log.map((l) => l.replace(/=.*/, '')), [`meta ${META_MERGE_FIX_COUNT}`, `meta ${META_DISPATCH_STARTED_AT}`, 'relabel +dispatch-running -dispatch-merging', 'open']);
+    assert.deepStrictEqual(log.map((l) => l.replace(/=.*/, '')), [`meta ${META_MERGE_FIX_COUNT}`, `meta ${META_DISPATCH_STARTED_AT}`, `meta ${META_MERGE_FIX_TOTAL}`, 'relabel +dispatch-running -dispatch-merging', 'open']);
+  });
+
+  suite('bw-xgua: a conflict after the merge target moved does not spend the limit', () => {
+    const withTip = (deps: ReturnType<typeof setup>['deps'], tip: string) => ({ ...deps, targetTip: async () => tip });
+
+    test('AC1: the target moved since the last fix: the fix is sent as attempt 1 and the count restarts', async () => {
+      const { deps, issue } = setup(merging({ [META_MERGE_FIX_COUNT]: '2', [META_MERGE_FIX_TOTAL]: '2', [META_MERGE_FIX_TARGET]: 'aaa' }), 2, true);
+      const out = await sendMergeFix('bw-a', conflict, withTip(deps, 'bbb'));
+      assert.deepStrictEqual(out, { sent: true, attempt: 1, via: 'resume' });
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '1');
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_TOTAL], '3');
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_TARGET], 'bbb');
+    });
+
+    test('AC2: the target has not moved and the conflict comes back: the limit is charged as before', async () => {
+      const { deps, issue, log } = setup(merging({ [META_MERGE_FIX_COUNT]: '2', [META_MERGE_FIX_TARGET]: 'aaa' }), 2, true);
+      const out = await sendMergeFix('bw-a', conflict, withTip(deps, 'aaa'));
+      assert.strictEqual((out as { reason: string }).reason, 'budget-spent');
+      assert.deepStrictEqual(log, []);
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '2');
+    });
+
+    test('AC2: a tip that cannot be read, or none recorded yet, charges the limit as before', async () => {
+      const unread = setup(merging({ [META_MERGE_FIX_COUNT]: '2', [META_MERGE_FIX_TARGET]: 'aaa' }), 2, true);
+      assert.strictEqual(((await sendMergeFix('bw-a', conflict, { ...unread.deps, targetTip: async () => undefined })) as { reason: string }).reason, 'budget-spent');
+      const unrecorded = setup(merging({ [META_MERGE_FIX_COUNT]: '2' }), 2, true);
+      assert.strictEqual(((await sendMergeFix('bw-a', conflict, withTip(unrecorded.deps, 'bbb'))) as { reason: string }).reason, 'budget-spent');
+    });
+
+    test('AC1: the first fix records the tip it was sent against', async () => {
+      const { deps, issue } = setup(merging(), 2, true);
+      await sendMergeFix('bw-a', conflict, withTip(deps, 'aaa'));
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_TARGET], 'aaa');
+    });
+
+    test('AC3: the total cap (3 times the limit) ends an endless loop, and the message says the cap was reached', async () => {
+      const { deps, log, issue } = setup(merging({ [META_MERGE_FIX_COUNT]: '1', [META_MERGE_FIX_TOTAL]: '6', [META_MERGE_FIX_TARGET]: 'aaa' }), 2, true);
+      const out = await sendMergeFix('bw-a', conflict, withTip(deps, 'bbb'));
+      assert.strictEqual(out.sent, false);
+      assert.strictEqual((out as { reason: string }).reason, 'total-cap');
+      assert.match((out as { message: string }).message, /cap of 6 .*reached/);
+      assert.deepStrictEqual(log, []);
+      assert.deepStrictEqual(issue.labels, ['dispatch-merging']);
+    });
+
+    test('a terminal that cannot open restores the count, the total and the recorded tip', async () => {
+      const { deps, issue } = setup(merging({ [META_MERGE_FIX_COUNT]: '2', [META_MERGE_FIX_TOTAL]: '2', [META_MERGE_FIX_TARGET]: 'aaa' }), 2, false);
+      const out = await sendMergeFix('bw-a', conflict, {
+        ...withTip(deps, 'bbb'),
+        openTerminal: () => {
+          throw new Error('no shell');
+        },
+      });
+      assert.strictEqual((out as { reason: string }).reason, 'start-failed');
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '2');
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_TOTAL], '2');
+      assert.strictEqual(issue.metadata?.[META_MERGE_FIX_TARGET], 'aaa');
+    });
   });
 
   test('a test failure names the tests; with no live session it resumes dispatch_session in a hidden terminal', async () => {

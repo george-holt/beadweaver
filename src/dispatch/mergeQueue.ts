@@ -169,6 +169,8 @@ export interface QueueGit {
    * to the bead's session, so the session works on the branch that already holds the ref. A conflict is left paused.
    */
   mergeRefInto(branch: string, dir: string): Promise<MergeRefResult>;
+  /** The merge target's tip now (the integration ref; the local branch when landing locally), one local read; undefined when unreadable (bw-xgua). */
+  targetTip?(): Promise<string | undefined>;
   /** Whether `dir` is still paused mid-merge (unresolved conflicts left by `mergeRefInto`). */
   mergeInProgress(dir: string): Promise<boolean>;
   /** Abort a merge paused in `dir`, restoring its branch to the tip it had before `mergeRefInto`; a no-op if none is in progress. */

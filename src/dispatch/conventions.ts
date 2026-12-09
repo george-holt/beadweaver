@@ -492,6 +492,17 @@ export const META_MERGED_UNVERIFIED = 'merged_unverified';
 export const META_MERGE_FIX_COUNT = 'merge_fix_count';
 
 /**
+ * bw-xgua: the merge target's tip when the last merge fix was sent. A conflict that comes back after the target
+ * moved is new work landing, not the fix failing, so it starts a fresh `merge_fix_count`.
+ */
+export const META_MERGE_FIX_TARGET = 'merge_fix_target';
+
+/** bw-xgua: every merge fix ever sent for the bead, never reset; `MERGE_FIX_TOTAL_FACTOR` times the budget ends an endless loop. */
+export const META_MERGE_FIX_TOTAL = 'merge_fix_total';
+
+export const MERGE_FIX_TOTAL_FACTOR = 3;
+
+/**
  * metadata key holding the human's approval of the bead's [review] criteria, recorded by Merge (bw-puwb.1): a JSON
  * string `{"criteria":[N...],"by":"...","at":"<iso>"}`. The merge queue and the merge gate refuse a bead whose
  * [review] criteria are not all listed. Absent on a bead with no [review] criteria.

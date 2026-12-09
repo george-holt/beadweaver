@@ -752,6 +752,11 @@ export function gitQueueGit(
       return { ok: false, reason: `merge conflicts in: ${conflicts.join(', ')}`, conflicts };
     },
 
+    async targetTip() {
+      // bw-xgua: where a merge fix's conflict was measured against; a local land's target is the local branch.
+      const tip = localLanding() ? (await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${mainRef}^{commit}`])).stdout : await readLandedRef(runner, repo, mainRef);
+      return tip === undefined || tip === '' ? undefined : tip;
+    },
     async mergeInProgress(dir) {
       // MERGE_HEAD exists exactly while a merge is paused (git removes it on commit, `--continue` and `--abort`).
       return (await run(dir, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).code === 0;

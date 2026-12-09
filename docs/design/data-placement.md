@@ -66,7 +66,7 @@ it, it is a `bead` key. The pack reads `git_branch`, `git_worktree_path` and the
 ### `bead`
 
 `waiting_reason`, `hold_at`, `dispatch_wait_reason`, `dispatch_enqueue_set`, `dispatch_backend`, `dispatch_sling`,
-`dispatch_session`, `claude_session_id`, `dispatch_started_at`, `dispatch_retry_count`, `merge_fix_count`, `parked_on`,
+`dispatch_session`, `claude_session_id`, `dispatch_started_at`, `dispatch_retry_count`, `merge_fix_count`, `merge_fix_target`, `merge_fix_total`, `parked_on`,
 `billing_mode` (lifecycle state and ownership; the retry and merge-fix counts decide a budget, `dispatch_started_at`
 is compared with `handoff_at`).
 

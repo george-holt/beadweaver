@@ -2182,6 +2182,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         message: (id, text) => terminals.message(id, text),
         openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
         hasTranscript: transcriptOnDisk(),
+        // bw-xgua: a conflict after the target moved is a fresh attempt, not a spent one.
+        targetTip: async () => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').targetTip?.(),
       }),
     // The reconciler re-runs a failed pass every tick (bw-rzuv.4): tell the human about a failure once, not every minute.
     report: (m) => {

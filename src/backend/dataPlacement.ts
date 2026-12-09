@@ -40,6 +40,8 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   dispatch_started_at: bead('the reconciler compares it with handoff_at'),
   dispatch_retry_count: bead('the retry budget is decided from it'),
   merge_fix_count: bead('the merge-fix budget is decided from it'),
+  merge_fix_target: bead('the merge-fix budget is decided from it: the target tip the last fix was sent against'),
+  merge_fix_total: bead('the merge-fix total cap is decided from it'),
   parked_on: bead('current state: the main sha the bead is parked against'),
   billing_mode: bead('a fact stamped at launch that the cost reading needs'),
   // Branch and worktree (the pack reads these)
