@@ -172,6 +172,8 @@ import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epic
 import { registerDispatchStatus, STATUS_CLICK_COMMAND } from './views/dispatchStatus';
 import { registerStatusBarHub } from './views/statusBarHub';
 import { capacityWarning } from './views/capacityWarning';
+import { runCommand } from './dispatch/prLanding';
+import { TargetBranchChecks, TargetBranchWatch } from './views/targetBranchAlert';
 import { BACKUP_ALERT_KEY, backupAlert, CAPACITY_ALERT_KEY, capacityAlert, PersistentAlerts } from './views/persistentAlerts';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
@@ -1217,6 +1219,45 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   void refreshLocalMain();
+  // The merge queue's target branch failing (bw-ycay): a persistent alert from GitHub's checks on the head the queue last landed
+  // (gh, once per head: no call while idle) and from an open Red main bead at that head. Head and beads are read from memory/local refs.
+  const targetBranchWatch = new TargetBranchWatch(
+    {
+      branch: () => {
+        const root = beadsFolder()?.uri.fsPath;
+        return root ? resolveMainRef(root) : undefined;
+      },
+      head: async (branch) => {
+        const root = beadsFolder()?.uri.fsPath;
+        return root ? gitLocalMainGit(runGit, root, branch).landedTip() : undefined;
+      },
+      issues: () => source.get(),
+    },
+    new TargetBranchChecks(
+      (() => {
+        const root = beadsFolder()?.uri.fsPath;
+        return root && !landsLocally(root) ? ghChecksHost(() => root) : undefined;
+      })(),
+    ),
+    persistentAlerts,
+    {
+      openChecks: (head) => {
+        // `gh browse <sha>` opens the commit's page, where its checks are: the same gh the checks were read with.
+        const root = beadsFolder()?.uri.fsPath ?? '.';
+        void runCommand('gh', ['browse', head], root).then((r) => {
+          if (r.code !== 0) {
+            void vscode.window.showInformationMessage(`Could not open GitHub's checks for ${head.slice(0, 12)}: ${r.stderr || `gh exit ${r.code}`}`);
+          }
+        });
+      },
+      openBead: (id) => void vscode.commands.executeCommand('beadweaver.openBead', id),
+    },
+  );
+  const syncTargetBranch = (): void =>
+    void targetBranchWatch.sync().catch((e) => output.appendLine(`[target-branch] check failed: ${e instanceof Error ? e.message : String(e)}`));
+  syncTargetBranch();
+  const targetBranchPoll = setInterval(syncTargetBranch, LOCAL_MAIN_POLL_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(targetBranchPoll) }, source.onDidChange(syncTargetBranch));
   // bw-yqxu: the land path never moves the user's main, so after each land the user is told once if it is behind, and what blocks Update main.
   const raiseMainBehindNotice = async (): Promise<void> => {
     try {
