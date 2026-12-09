@@ -144,6 +144,7 @@ function make(
     confirmMergedUnverified?: (beadId: string, commit: string) => Promise<boolean>;
     reviewer?: () => string;
     closeSession?: (id: string) => Promise<unknown>;
+    mergeCiGate?: (bead: Issue) => Promise<{ offered: true } | { offered: false; message: string }>;
     events?: { record(id: string, event: BeadEvent): Promise<void> };  } = {},
 ) {
   const launcher = new FakeLauncher();
@@ -173,6 +174,7 @@ function make(
     mergeRecoveryGit: opts.mergeRecoveryGit,
     reviewer: opts.reviewer,
     closeSession: opts.closeSession,
+    mergeCiGate: opts.mergeCiGate,
     events: opts.events,  });
   return { launcher, backend, ui, asked, verified, actions, refreshes: () => refreshes, model: m };
 }
@@ -672,6 +674,16 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(await actions.merge('bw-m'), { queued: true });
     assert.deepStrictEqual(backend.writes, ['add dispatch-merging', 'remove dispatch-needs-merge']);
     assert.ok(refreshes() >= 1);
+  });
+
+  test('Merge with the CI gate refusing (red or running CI) queues nothing and writes nothing; green queues (bw-skty)', async () => {
+    const refused = make(bead('bw-m', READY), { mergeCiGate: async () => ({ offered: false, message: 'GitHub CI is still running on the bead branch' }) });
+    const r = await refused.actions.merge('bw-m');
+    assert.deepStrictEqual(r, { queued: false, reason: 'ci-not-green', message: 'bw-m was not queued: GitHub CI is still running on the bead branch' });
+    assert.deepStrictEqual(refused.backend.writes, []);
+    const green = make(bead('bw-m', READY), { mergeCiGate: async () => ({ offered: true }) });
+    assert.deepStrictEqual(await green.actions.merge('bw-m'), { queued: true });
+    assert.deepStrictEqual(green.backend.writes, ['add dispatch-merging', 'remove dispatch-needs-merge']);
   });
 
   test('Merge on a bead with [review] criteria records review_approval {criteria, by, at} before dispatch-merging and reads it back (bw-puwb.1)', async () => {

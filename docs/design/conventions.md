@@ -2661,6 +2661,11 @@ reason, and `test-results/runs.jsonl` gets a zero-count `source: "queue"` line w
 tree (main moved), no recorded tree (an older bead), or `always` reruns as before. A rerun that was overridden at Merge,
 skipped, or selected no command records no `verifiedTree`.
 
+#### `githubCi` (bw-skty)
+
+The project settings file's `githubCi: true` (absent by default; local layer only) makes Merge queue a bead only when GitHub CI
+on the bead branch's tip is green. Only `true` turns it on. See [gates.md](gates.md#where-each-check-runs-the-users-computer-or-github-ci-bw-skty).
+
 #### Merge queue: `requireChecks` (bw-vbsy.11)
 
 The project settings file's `requireChecks: true` (absent by default; local layer only) makes the queue land behind GitHub's

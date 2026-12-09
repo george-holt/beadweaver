@@ -105,6 +105,9 @@ export interface ProjectSettings {
    * commit pass (src/dispatch/landChecks.ts). Absent (the default) means it pushes `main` straight, as before. Local layer only,
    * like `mode`: it is how this machine's queue behaves, not something a landed change should be able to turn off. */
   requireChecks?: true;
+  /** bw-skty: Merge is offered only when GitHub CI on the bead branch's tip is green (src/dispatch/ciGate.ts). Absent (the
+   * default) keeps today's behaviour, for a project with no free CI. Local layer only, like `requireChecks`. */
+  githubCi?: true;
   /** Minutes the queue waits for those checks before it gives the bead back; absent means `DEFAULT_CHECKS_TIMEOUT_MINUTES`. */
   checksTimeoutMinutes?: number;
   /** Where a command writes its JUnit XML results (bw-nabw): `{ "<command>": "<path relative to the checkout>" }`. A command
@@ -284,6 +287,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     ...(r.landing === 'pullRequest' || r.landing === 'local' ? { landing: r.landing } : {}),
     ...(Object.keys(resultsPaths(r.testResultsPaths)).length > 0 ? { testResultsPaths: resultsPaths(r.testResultsPaths) } : {}),
     ...(r.requireChecks === true ? { requireChecks: true as const } : {}),
+    ...(r.githubCi === true ? { githubCi: true as const } : {}),
     ...(r.disabled === true ? { disabled: true as const } : {}),
     ...(typeof r.checksTimeoutMinutes === 'number' && Number.isInteger(r.checksTimeoutMinutes) && r.checksTimeoutMinutes >= 1 ? { checksTimeoutMinutes: r.checksTimeoutMinutes } : {}),
   };

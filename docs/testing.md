@@ -1385,6 +1385,24 @@ one bead-caused break per week. The queue's own runs cover only compile and unit
 answer that. Running the tiers *after* the merge measures the bounce rate and the queue time a gate would add without
 adding either. Wall time is not the cost here, since the machine has idle hours.
 
+### Full-suite validation in GitHub CI, the quick gate local (bw-skty)
+
+With `githubCi: true` in the project settings file (local layer; absent by default, which keeps today's behaviour), a bead's
+full suite is verified by GitHub Actions on its branch, and only the quick gate (`gateCommands`) stays local. The table of
+what runs where, and why, is in
+[design/gates.md](design/gates.md#where-each-check-runs-the-users-computer-or-github-ci-bw-skty); in short:
+
+- **A bead:** Merge is queued only when the CI run on the bead branch's tip is green (`src/dispatch/ciGate.ts`
+  `mergeCiVerdict`; tested in `src/test/suite/dispatch/ciGate.test.ts` with green, red, running, none and unreadable results).
+- **After a merge:** unchanged, all local. Reading `main`'s CI run in place of the after-merge full run is epic bw-hwyy's.
+- **The workflow** (`.github/workflows/ci.yml`) runs four jobs in parallel: `extension-tests` (`test:coverage`),
+  `script-tests`, `kit-tests` and `latency-bench`, each set up by `.github/actions/setup`. Before the split (bw-skty) it was
+  one serial job; three green runs on `main` on 2026-12-09 took 11 min 41 s, 14 min 47 s and 11 min 42 s
+  (`gh run list --branch main --workflow CI`, ids 48383126656, 48388325513, 48402297787). After it lands, the same command
+  gives the comparison: the run takes as long as its slowest job.
+- **Free-runner limits** are GitHub's, not checked in code; read GitHub's current terms for public repositories before
+  relying on concurrency (the four jobs need four concurrent runners).
+
 ### The pass cache (bw-ctas)
 
 `npm run test:scripts` and `npm run test:integration` do not re-run a pass they already have. Before running, the runner computes

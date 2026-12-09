@@ -103,6 +103,7 @@ import { META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
 import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
+import { ciOfCommit, mergeCiVerdict } from './dispatch/ciGate';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { runLogPicks } from './views/backgroundRunsModel';
 import { COPY_FAILURE_COMMAND, FailedTestResults, GO_TO_TEST_COMMAND, SHOW_FAILED_TEST_COMMAND, type FailedTestArg } from './views/failedTestResults';
@@ -1957,7 +1958,26 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       findCommitsByMessage: (subject) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
     },
     // bw-eptd.2: Set aside… ends the session that stayed alive after its handoff.
-    closeSession: (id) => terminals.stop(id),  });
+    closeSession: (id) => terminals.stop(id),
+    // bw-skty: with `githubCi` on, Merge is queued only when GitHub CI on the bead branch's tip is green; off (the default), never asked.
+    mergeCiGate: async (bead) => {
+      if (currentProjectSettings().githubCi !== true) {
+        return { offered: true };
+      }
+      const branch = bead.metadata?.git_branch;
+      const repo = beadsFolder()?.uri.fsPath;
+      if (typeof branch !== 'string' || branch === '' || !repo) {
+        return { offered: true }; // no branch recorded: nothing for CI to have run on
+      }
+      const tip = await new Promise<string | undefined>((resolve) => {
+        cp.execFile('git', ['rev-parse', '--verify', `refs/heads/${branch}`], { cwd: repo, windowsHide: true }, (err, out) => resolve(err ? undefined : out.trim()));
+      });
+      if (!tip) {
+        return { offered: false, message: `the branch ${branch} was not found, so its GitHub CI result cannot be read` };
+      }
+      return mergeCiVerdict(true, ciOfCommit(await ciWatcher.refresh(), tip));
+    },
+  });
   // The Why section's reads and verbs (bw-uzkw.4), shared by the bead panel and the decision screen.
   const transcriptFs: TranscriptFs = {
     list: (dir) => {
