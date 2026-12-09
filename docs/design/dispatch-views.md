@@ -3209,11 +3209,13 @@ screen Explain the cost is refused until then; after the merge, or for a backgro
 runs.
 
 
-## Background Runs pane (bw-caxn)
+## Checks view (bw-caxn, renamed and given Open Log in bw-ubrt)
 
-A native tree, **Background Runs**, below All Beads in the Beadweaver sidebar, lists the test-slot runs no session owns: shadow
-and post-merge validations, the merge queue's rerun, verify, and interval / cron / condition / manual validations (classes
-other than `session`). Model `src/views/backgroundRunsModel.ts` (pure), reader `src/dispatch/backgroundRuns.ts`, tree
+A native tree, **Checks** (formerly Background Runs), below All Beads in the Beadweaver sidebar, lists the test-slot runs no
+session owns, under the names the user sees ([checks.md](checks.md#words)): **Build and tests**, **Re-check**,
+**Scheduled check** (interval, cron, condition, manual and full-pass runs), **Post-merge check** (shadow and post-merge runs)
+and **Main baseline**, plus **Culprit search** (classes other than `session`). **Open Log** (the row's click, and its context
+menu) opens the run's full log ([checks.md](checks.md#open-log-bw-ubrt)). Model `src/views/backgroundRunsModel.ts` (pure), reader `src/dispatch/backgroundRuns.ts`, tree
 `src/views/backgroundRunsTree.ts`, polled every 3 s.
 
 - **Running**: kind, bead, tier or command, elapsed. Source: the project's `slot-<n>.lock` files in the machine's test-slot

@@ -96,7 +96,8 @@ import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
 import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
 import { META_RED_TEST } from './dispatch/conventions';
-import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider } from './views/backgroundRunsTree';
+import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_RUN_LOG_COMMAND } from './views/backgroundRunsTree';
+import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
 import { resolveBead } from './views/beadMentions';
@@ -135,7 +136,7 @@ import { WaitQueue } from './dispatch/waitQueue';
 import { liveSessionIds } from './dispatch/slots';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
-import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
+import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, runsDir } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { FullPass, knownFailureTitles, passCategoriesOf } from './dispatch/fullPass';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
@@ -2619,6 +2620,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const folder = beadsFolder()?.uri.fsPath;
       return folder ? runLogFile(folder) : undefined;
     },
+    runsDir: async () => {
+      const folder = beadsFolder()?.uri.fsPath;
+      return folder ? runsDir(folder) : undefined;
+    },
     redMainTests: async () =>
       new Set(
         (await source.get())
@@ -2629,6 +2634,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     notify: (message) => void vscode.window.showWarningMessage(message),
   });
   context.subscriptions.push(backgroundRuns, vscode.window.createTreeView(BACKGROUND_RUNS_VIEW_ID, { treeDataProvider: backgroundRuns }));
+  // Open Log (bw-ubrt): a run's full log as a read-only tab that grows while the run is going; paths in it link to the repo.
+  const runLogs = new RunLogProvider(() => beadsFolder()?.uri.fsPath);
+  context.subscriptions.push(
+    runLogs,
+    vscode.workspace.registerTextDocumentContentProvider(RUN_LOG_SCHEME, runLogs),
+    vscode.languages.registerDocumentLinkProvider({ scheme: RUN_LOG_SCHEME }, runLogs),
+    vscode.commands.registerCommand(OPEN_RUN_LOG_COMMAND, async (row?: { logPath?: string }) => {
+      if (row?.logPath) {
+        await openRunLog(row.logPath);
+      }
+    }),
+  );
   context.subscriptions.push(...registerIssueFilterCommands(epicsProvider, epicsView));
   const revealEpic = async (id: string): Promise<boolean> => {
     const node = epicsProvider.findEpic(id);

@@ -16,7 +16,7 @@ import { sidebarPaneText } from './promoUi';
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const SLOT_DIR = process.env.BW_TEST_SLOT_DIR ?? '';
-const TITLE = 'Background Runs';
+const TITLE = 'Checks';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function shot(name: string): Promise<void> {
@@ -78,9 +78,9 @@ suite('bw-caxn: Background Runs pane', function () {
       path.join(SLOT_DIR, 'wait-000000000000001-1-aaaa.json'),
       JSON.stringify({ pid: process.pid, token: 'w', at: new Date(Date.now() - 20_000).toISOString(), cwd: DEMO, class: 'queue', project: path.basename(DEMO), beads: ['demo-cccc'], command: 'npm test' }),
     );
-    const text = await until('running rows', () => sidebarPaneText(TITLE), /Shadow run · demo-aaaa[\s\S]*Post-merge validation · demo-bbbb/);
+    const text = await until('running rows', () => sidebarPaneText(TITLE), /Post-merge check · demo-aaaa[\s\S]*Post-merge check · demo-bbbb/);
     assert.match(text, /npm run test:integration · running 3m/);
-    assert.match(text, /Merge rerun · demo-cccc[\s\S]*waiting/);
+    assert.match(text, /Re-check · demo-cccc[\s\S]*waiting/);
     await shot('01-running-and-waiting');
     steps.push({ title: 'Running and queued runs', shot: '01-running-and-waiting', note: 'A shadow run of 3m and a post-merge validation of 1m hold the two slots; the merge queue\'s rerun waits behind them.' });
   });

@@ -8,6 +8,7 @@
  */
 
 import type { FinishedRun, SlotEntry } from '../dispatch/backgroundRuns';
+import { LIVE_RUN_MS, type RunRecord } from '../dispatch/runRecord';
 import { SlotGroup, SlotPriority, testSlotWaitView } from './testSlotWaitView';
 
 /** The class group a run waits in; mirrors scripts/test-slot.js `classGroup` (an unknown class is a session's). */
@@ -28,11 +29,13 @@ export interface ClassifiedFailure {
   status: FailureStatus;
 }
 
-export type RunRowState = 'running' | 'waiting' | 'passed' | 'failed';
+export type RunRowState = 'running' | 'waiting' | 'passed' | 'failed' | 'stopped';
 
 export interface RunRow {
   id: string;
   state: RunRowState;
+  /** The run's full log (bw-tbws), when it keeps one: what Open Log opens. */
+  logPath?: string;
   kind: string;
   bead?: string;
   /** The tier, else the command. */
@@ -56,20 +59,28 @@ export interface BackgroundRunsInput {
   /** Test titles named by an open red-main bead's `red_main_test`. */
   redMainTests: ReadonlySet<string>;
   priority: SlotPriority;
+  /** The run records (bw-tbws): they give a row its log, and a run that failed before any test ran its only row. */
+  records?: readonly RunRecord[];
 }
 
+/**
+ * The names the user sees (docs/design/checks.md "Words", bw-ubrt): Build and tests, Re-check, Scheduled check,
+ * Post-merge check, Main baseline. The keys are the run tag's source, which is also the run record's `check`.
+ */
 const KINDS: Record<string, string> = {
-  shadow: 'Shadow run',
-  'post-merge': 'Post-merge validation',
-  queue: 'Merge rerun',
+  shadow: 'Post-merge check',
+  'post-merge': 'Post-merge check',
+  queue: 'Re-check',
+  batch: 'Re-check',
   baseline: 'Main baseline',
-  verify: 'Verify',
-  interval: 'Interval check',
-  cooldown: 'Interval check',
-  cron: 'Cron validation',
-  condition: 'Condition validation',
-  manual: 'Manual validation',
-  pass: 'Full pass', // bw-hmmn: listed, and waits as a background run
+  culprit: 'Culprit search',
+  verify: 'Build and tests',
+  interval: 'Scheduled check',
+  cooldown: 'Scheduled check',
+  cron: 'Scheduled check',
+  condition: 'Scheduled check',
+  manual: 'Scheduled check',
+  pass: 'Scheduled check', // bw-hmmn: listed, and waits as a background run
   session: 'Session run',
 };
 
@@ -104,15 +115,33 @@ export function classifyFailures(run: FinishedRun, previous: FinishedRun | undef
   return run.failingTests.map((test) => ({ test, status: redMainTests.has(test) || before.has(test) ? 'already-red' : 'new' }));
 }
 
+/** How long after a record ends its test results may still be written to the run log and be read as the same run. */
+const RESULT_SLACK_MS = 15_000;
+
 export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
   const holders = input.slots.filter((s) => s.state === 'running');
+  const records = (input.records ?? []).filter((r) => isBackground(r.source) || isBackground(r.check));
+  const usedRecords = new Set<string>();
+  const startOf = (r: RunRecord): number => Date.parse(r.startedAt);
+  const endOf = (r: RunRecord): number => (r.endedAt ? Date.parse(r.endedAt) : input.now);
   const live: RunRow[] = input.slots
     .filter((s) => isBackground(s.class))
     .map((s): RunRow => {
+      // A running slot is the same run as the live record its command started: same source and bead, started after the slot was taken.
+      const rec =
+        s.state === 'running'
+          ? records
+              .filter((r) => r.state === 'running' && r.source === s.class && r.beads[0] === s.beads[0] && startOf(r) >= s.at - 2000 && !usedRecords.has(r.id))
+              .sort((a, b) => startOf(b) - startOf(a))[0]
+          : undefined;
+      if (rec) {
+        usedRecords.add(rec.id);
+      }
       const row: RunRow = {
         id: `slot:${s.token}`,
         state: s.state,
         kind: kindLabel(s.class),
+        ...(rec ? { logPath: rec.log } : {}),
         ...(s.beads[0] !== undefined ? { bead: s.beads[0] } : {}),
         what: tierLabel(s.tier, s.command),
         at: s.at,
@@ -131,9 +160,17 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
     .filter((r) => isBackground(r.source) && input.now - r.endedAt <= FINISHED_RETENTION_MS)
     .map((r): RunRow => {
       const previous = [...tierHistory].reverse().find((p) => p.tier === r.tier && p.endedAt < r.endedAt);
+      // The record of this run (same source, ended with it) gives the row its log.
+      const rec = records
+        .filter((c) => c.state !== 'running' && c.source === r.source && !usedRecords.has(c.id) && r.endedAt >= startOf(c) && r.endedAt <= endOf(c) + RESULT_SLACK_MS)
+        .sort((a, b) => Math.abs(endOf(a) - r.endedAt) - Math.abs(endOf(b) - r.endedAt))[0];
+      if (rec) {
+        usedRecords.add(rec.id);
+      }
       return {
         id: `run:${r.id}`,
         state: r.failed > 0 ? 'failed' : 'passed',
+        ...(rec ? { logPath: rec.log } : {}),
         kind: kindLabel(r.source),
         ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
         what: tierLabel(r.tier, r.command),
@@ -144,7 +181,26 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
     })
     .reverse();
 
-  return [...live, ...done];
+  // A record no test result line matched: a run that failed before any test ran (a compile error), or one still going
+  // that holds no slot. It is a row of its own, so such a run is never missing from the view.
+  const fromRecords: RunRow[] = records
+    .filter((r) => !usedRecords.has(r.id) && (r.state === 'running' ? input.now - startOf(r) < LIVE_RUN_MS : input.now - endOf(r) <= FINISHED_RETENTION_MS))
+    .map((r): RunRow => {
+      const command = r.commands[0]?.command;
+      const what = tierLabel(undefined, command);
+      return {
+        id: `record:${r.id}`,
+        state: r.state,
+        kind: kindLabel(isBackground(r.source) ? r.source : r.check),
+        logPath: r.log,
+        ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
+        what,
+        at: r.state === 'running' ? startOf(r) : endOf(r),
+        ...(r.state === 'running' ? { elapsedMs: Math.max(0, input.now - startOf(r)) } : { durationMs: Math.max(0, endOf(r) - startOf(r)) }),
+      };
+    });
+  const finishedRows = [...done, ...fromRecords.filter((r) => r.state !== 'running')].sort((a, b) => b.at - a.at);
+  return [...live, ...fromRecords.filter((r) => r.state === 'running'), ...finishedRows];
 }
 
 /** The one notification a finished run raises: its bead and first new failing test; none when every failure was already red. */

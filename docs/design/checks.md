@@ -54,9 +54,30 @@ Old runs are removed by this rule, after every run (`pruneRuns`, `runRecord.ts`)
 which validation it runs, so "the latest 20 of each check" groups all runs of one source together for now; a later
 child that names checks for the Checks view can pass the validation's name and the rule then applies per name.
 
+## Open Log (bw-ubrt)
+
+The sidebar view is **Checks** (id `beadweaver.backgroundRuns`, unchanged); its rows are named by the run's source:
+`verify` Build and tests, `queue`/`batch` Re-check, `interval`/`cron`/`condition`/`manual`/`pass` Scheduled check,
+`shadow`/`post-merge` Post-merge check, `baseline` Main baseline, `culprit` Culprit search
+(`src/views/backgroundRunsModel.ts` `KINDS`).
+
+- **Rows come from the run records** (`listRuns`) as well as the slot files and `runs.jsonl`. A finished test result line
+  and the record of the same run (same source, the result written between the record's start and 15 s after its end) are
+  one row: the result's failing tests, the record's log. A record no result line matches (a run that failed before any test
+  ran, a compile error) is a row of its own, state from the record (`running`, `passed`, `failed`, `stopped`). A running
+  slot takes the log of the live record of the same source and bead that started after it.
+- **Open Log** is the row's click and its context-menu item, on any row that has a log. The log opens in a read-only tab
+  (`beadweaver-run-log:` virtual document, `src/views/runLogDocument.ts`): there is no file to save an edit to. While the
+  run goes the provider re-reads the file every second and tells VS Code it changed, so the tab grows. Only the last 8 MB
+  is shown.
+- **Links:** `path:line[:column]` in the log, where the path names a file in the repo (relative to the repo root, or
+  absolute), opens that file at the line (`findLogLinks`, `src/views/runLogLinks.ts`). A timestamp or a name that is not a
+  file is not linked.
+- A row with no record (a result line older than run records, a run waiting for a slot) has no log and no Open Log.
+
 ## Not built
 
-The Checks view and Open Log (bw-ubrt), steps on the screen (bw-gtzc), the card words, the main row, bead panel list,
+Steps on the screen (bw-gtzc), the card words, the main row, bead panel list,
 Merge screen table, showing the agent's runs (their capture is built, "Built (bw-mzwa)" below), failed-test rows, Test Results import and GitHub CI rows are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 

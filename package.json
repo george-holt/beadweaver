@@ -74,14 +74,14 @@
         },
         {
           "id": "beadweaver.backgroundRuns",
-          "name": "Background Runs"
+          "name": "Checks"
         }
       ]
     },
     "viewsWelcome": [
       {
         "view": "beadweaver.backgroundRuns",
-        "contents": "No background test runs. Shadow runs, post-merge validations and the merge queue's reruns appear here while they run and for six hours after."
+        "contents": "No checks have run lately. Build and tests, Re-checks, Scheduled checks, Post-merge checks and the Main baseline appear here while they run and for six hours after."
       }
     ],
     "icons": {
@@ -126,6 +126,10 @@
         "command": "beadweaver.refreshIssues",
         "title": "Beadweaver: Refresh Beads",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "beadweaver.openRunLog",
+        "title": "Open Log"
       },
       {
         "command": "beadweaver.openBead",
@@ -1009,6 +1013,10 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "beadweaver.openRunLog",
+          "when": "false"
+        },
+        {
           "command": "beadweaver.viewSessionLog",
           "when": "false"
         },
@@ -1331,6 +1339,11 @@
         }
       ],
       "view/item/context": [
+        {
+          "command": "beadweaver.openRunLog",
+          "when": "view == beadweaver.backgroundRuns && viewItem =~ /^backgroundRun\\..*\\.log$/",
+          "group": "navigation@1"
+        },
         {
           "command": "beadweaver.launchBead",
           "when": "view == beadweaver.epics && viewItem =~ /^queue\\.bead;/",

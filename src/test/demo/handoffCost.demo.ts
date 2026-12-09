@@ -20,7 +20,7 @@ const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const SLOT_DIR = process.env.BW_TEST_SLOT_DIR ?? '';
 const ROOT = path.resolve(__dirname, '..', '..', '..');
-const TITLE = 'Background Runs';
+const TITLE = 'Checks';
 const BEAD = 'demo-film';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -100,10 +100,10 @@ suite('bw-qhkb.7: a film revision handoff', function () {
   test('after: one Verify row, unit, finished in seconds', async function () {
     this.timeout(120000);
     fs.writeFileSync(runLogFile(DEMO), `${verifyLine(5_000, 'unit', 'npm test', 49_000)}\n`);
-    const text = await until('after row', () => sidebarPaneText(TITLE), /^(?![\s\S]*integration \()[\s\S]*Verify · demo-film[\s\S]*unit · passed in 49s/);
+    const text = await until('after row', () => sidebarPaneText(TITLE), /^(?![\s\S]*integration \()[\s\S]*Build and tests · demo-film[\s\S]*unit · passed in 49s/);
     assert.doesNotMatch(text, /integration \(/, 'no integration run may appear for the film-only handoff');
     await shot('02-after');
-    steps.push({ title: 'After: a single unit Verify row', shot: '02-after', note: 'The film-only handoff leaves one row, `Verify · demo-film`, labelled `unit` and finished in 49s. No `integration (host)` row, so no VS Code test window opened.' });
+    steps.push({ title: 'After: a single unit Verify row', shot: '02-after', note: 'The film-only handoff leaves one row, `Build and tests · demo-film`, labelled `unit` and finished in 49s. No `integration (host)` row, so no VS Code test window opened.' });
   });
 
   suiteTeardown(() => {

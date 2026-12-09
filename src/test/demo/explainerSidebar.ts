@@ -17,7 +17,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * The sections collapsed; every other Beadweaver section is left open. Background Runs (bw-knft, user 2026-11-19): open,
  * it crowded Active Beads and hid some of its rows. Film only; the product's sidebar defaults are unchanged.
  */
-const COLLAPSED = ['All Beads', 'Background Runs'];
+const COLLAPSED = ['All Beads', 'Checks'];
 /** Pixels kept under the Dispatch view's last meter, so the section's edge does not graze it. */
 const MARGIN = 8;
 /**

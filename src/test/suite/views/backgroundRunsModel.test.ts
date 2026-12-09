@@ -56,8 +56,8 @@ suite('background runs model (bw-caxn)', () => {
     assert.deepStrictEqual(
       rows.map((r) => [r.state, r.kind, r.bead, r.what, r.elapsedMs]),
       [
-        ['running', 'Shadow run', 'bw-aaaa', 'integration (git-bd)', min(3)],
-        ['running', 'Post-merge validation', 'bw-bbbb', 'unit', min(1)],
+        ['running', 'Post-merge check', 'bw-aaaa', 'integration (git-bd)', min(3)],
+        ['running', 'Post-merge check', 'bw-bbbb', 'unit', min(1)],
       ],
     );
   });
@@ -76,7 +76,7 @@ suite('background runs model (bw-caxn)', () => {
         ],
       }),
     );
-    assert.deepStrictEqual(rows.map((r) => r.kind), ['Merge rerun', 'Verify', 'Interval check', 'Cron validation', 'Manual validation', 'Condition validation']);
+    assert.deepStrictEqual(rows.map((r) => r.kind), ['Re-check', 'Build and tests', 'Scheduled check', 'Scheduled check', 'Scheduled check', 'Scheduled check']);
   });
 
   test('bw-qhkb.1 AC1: one row per tier id reads as unit, integration (host, git-bd, kit or tooling) or e2e', () => {
@@ -124,7 +124,7 @@ suite('background runs model (bw-caxn)', () => {
     );
     const waiting = rows.find((r) => r.state === 'waiting');
     assert.ok(waiting);
-    assert.ok(waiting.waitingOn?.includes('Merge rerun for bw-cccc'), waiting.waitingOn);
+    assert.ok(waiting.waitingOn?.includes('Re-check for bw-cccc'), waiting.waitingOn);
     assert.ok(waiting.waitingOn?.includes('waiting for a test slot'), waiting.waitingOn);
   });
 
