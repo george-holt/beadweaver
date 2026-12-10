@@ -152,6 +152,48 @@ test('the plugin copy never stands down unless the in-repo guard really runs', a
   });
 });
 
+// bw-ktzf: a repo that does not commit its installed kit (this one): the install is untracked, in the main checkout only.
+/** installKit's files, but written untracked (gitignored) and only the registration committed. */
+function installKitUntracked(repo) {
+  fs.writeFileSync(path.join(repo, '.gitignore'), '.claude/kit/\n');
+  const kitHooks = path.join(KIT, 'hooks');
+  for (const file of requireClosure(path.join(kitHooks, `${GUARD}.js`), kitHooks)) {
+    const dest = path.join(repo, '.claude', 'kit', 'hooks', path.relative(kitHooks, file));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(file, dest);
+  }
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), FRAGMENT);
+  git(repo, ['add', '-A']);
+  git(repo, ['commit', '-q', '-m', 'registration only']);
+  const resolver = path.join(repo, '.git', 'beadweaver', 'run.js');
+  fs.mkdirSync(path.dirname(resolver), { recursive: true });
+  fs.copyFileSync(path.join(kitHooks, 'run.js'), resolver);
+  return resolver;
+}
+
+test('bw-ktzf: with the kit installed untracked in the main checkout, a refused command is refused once, in the main checkout and in a bead worktree', () => {
+  const repo = makeRepo('untracked-kit');
+  const resolver = installKitUntracked(repo);
+  const worktree = path.join(tmp, 'wt-untracked').replace(/\\/g, '/');
+  git(repo, ['worktree', 'add', '-q', '-b', 'bead/y', worktree]);
+  for (const dir of [repo, worktree]) {
+    const input = hookInput(dir, 'Bash', { command: MUST_DENY });
+    assert.strictEqual(inRepoKitGoverns(dir, GUARD), true, dir);
+    assert.ok(denied(run(resolver, [GUARD], dir, input)), `the installed kit refuses it in ${dir}`);
+    const shipped = run(RUNNER, [GUARD], dir, input);
+    assert.strictEqual(shipped.out, '', `the plugin copy stays silent in ${dir}`);
+    assert.strictEqual(shipped.code, 0);
+  }
+});
+
+test('bw-ktzf: an untracked install that is gone, or lacks the guard, does not make the plugin copy stand down', () => {
+  const repo = makeRepo('untracked-kit-gone');
+  installKitUntracked(repo);
+  fs.unlinkSync(path.join(repo, '.claude', 'kit', 'hooks', `${GUARD}.js`));
+  assert.strictEqual(inRepoKitGoverns(repo, GUARD), false);
+  assert.ok(denied(run(RUNNER, [GUARD], repo, hookInput(repo, 'Bash', { command: MUST_DENY }))));
+});
+
 test('every shipped guard starts from the plugin and allows an ordinary command and an ordinary edit in a repo with nothing installed', () => {
   const repo = makeRepo('ordinary');
   const calls = [
