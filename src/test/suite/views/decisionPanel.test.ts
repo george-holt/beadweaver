@@ -724,19 +724,25 @@ suite('decision screen first paint (bw-jgxh): what the bead says at once, the sl
   test('releasing each read in turn replaces its marker with its content, and keeps what the user typed', async () => {
     const h = openHeld();
     assert.ok(await settledAt(() => h.html().includes('data-read="epic"'), true));
-    await h.panel.handleMessage({ type: 'pageState', state: { scroll: 120, fields: { 'dx-note': 'my typed note' }, checked: [], open: [] } });
+    // The real page also reports its own (empty) state when it loads, which would overwrite this one: say it again right before each release.
+    const type = () => h.panel.handleMessage({ type: 'pageState', state: { scroll: 120, fields: { 'dx-note': 'my typed note' }, checked: [], open: [] } });
+    await type();
     h.epicRead.resolve(epic);
     assert.ok(await settledAt(() => h.html().includes('epic value text'), true), 'epic value arrives');
     let html = h.html();
     assert.ok(!html.includes('data-read="epic"') && html.includes('data-read="runs"') && html.includes('data-read="cost"'), 'only the epic marker left');
     assert.ok(html.includes('my typed note'), 'the typed note is restored into the redraw');
+    await type();
     h.runs.resolve(undefined);
     assert.ok(await settledAt(() => !h.html().includes('data-read="runs"'), true), 'runs marker replaced');
     assert.ok(h.html().includes('data-read="cost"'));
+    await type();
     h.cost.resolve([]);
     assert.ok(await settledAt(() => !h.html().includes('data-read='), true), 'every marker gone');
     html = h.html();
-    assert.ok(html.includes('epic value text') && html.includes('Fast title') && html.includes('my typed note'));
+    assert.ok(html.includes('epic value text'), 'epic value kept');
+    assert.ok(html.includes('Fast title'), 'title kept');
+    assert.ok(html.includes('my typed note'), 'typed note kept');
   });
 
   test('a read that fails says it could not be read in its own place, and the rest of the form still works', async () => {
