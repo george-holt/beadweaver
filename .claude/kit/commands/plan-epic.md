@@ -76,21 +76,9 @@ not a bare assertion:
 Customer value: none -- <why there is no customer-facing problem here>.
 ```
 
-Then ask for the epic's three **judgments** (bw-1wr.13; keys and scale in
-`docs/design/conventions.md` "Judgment keys"). Only the user judges; never
-fill one in yourself:
-
-- **Value** (`rank_value`, 1-5): how much it is worth to its end user.
-- **Flywheel** (`rank_flywheel`, 1-5): how much it speeds up future work.
-- **Size** (`rank_size`, 1-5; 5 is the biggest): how big the job is. If the
-  user has no view, leave it unset: the measured default (the median cost of
-  the epic's merged children) applies.
-
-"Don't know" on any of the three **leaves that key unset**: do not write a
-guess or a 3, so it reads as unjudged. Children inherit the epic's judgments
-unless a child carries its own. If the epic already exists and is being
-re-planned, and its stored `judged_children` no longer matches its children,
-say its judgment is stale and offer a re-judge.
+Do not ask for the epic's judgments (value, flywheel, size) yet: they are asked
+**after the children are planned**, in Step 7 (bw-hkvs), so the user judges with
+the plan in front of them.
 
 Then ask which files and directories the epic will touch. Be concrete —
 module paths, not areas.
@@ -334,10 +322,37 @@ bd search "<key words from the title>"
 ask for an explicit go-ahead. Do not refuse the create — similarity scoring
 false-positives, and a guard that cries wolf gets worked around.
 
-## Step 7 — Show the plan, confirm, create
+## Step 7 — Judge, show the plan, confirm, create
 
-Show in one block: the epic's value, flywheel and size (each a number 1-5 or
-"unjudged"); the footprint, conflict set and untracked paths; every
+**First the epic's three judgments** (bw-1wr.13, bw-hkvs; keys and scale in
+`docs/design/conventions.md` "Judgment keys"), now that the children, their
+estimates and the demo bead are planned. Children inherit the epic's judgments
+unless a child carries its own. If the epic already exists and is being re-planned,
+and its stored `judged_children` no longer matches its children, say its judgment
+is stale and offer a re-judge.
+
+- **Value** (`rank_value`, 1-5): how much it is worth to its end user. Asked of
+  the user; **never fill in value yourself**.
+- **Flywheel** (`rank_flywheel`, 1-5): how much it speeds up future work. Asked of
+  the user; **never fill in flywheel yourself**.
+- **Size** (`rank_size`, 1-5; 5 is the biggest): **you propose it**, from the
+  summed time estimates of the children just planned, and the user accepts or
+  changes it. Bands for the sum, in minutes: up to 60 is 1; over 60 to 150 is 2;
+  over 150 to 300 is 3; over 300 to 600 is 4; over 600 is 5. Give a one-line reason
+  with the number, e.g. "Size 3: five children summing to 210 min." Ask the user
+  to accept it or give their own 1-5.
+
+What is stored for size: if the user **accepts** the proposal, write it as
+`rank_size`; if the user **changes** it, write their number as `rank_size` (the
+same key either way, no marker); if the user **does not know**, leave `rank_size`
+unset so the measured default applies. In **human-after** and **automatic**
+nobody is asked, so write no judgment at all: `rank_value`, `rank_flywheel` and
+`rank_size` stay unset (unjudged; size takes the measured default), and say so in
+the report. "Don't know" on value or flywheel likewise leaves that key unset: never write a guess or a 3.
+
+Show in one block, with the three judgments (each a number 1-5 or "unjudged",
+size with its reason) next to the children so the user can decide whether to run the epic now or wait; the
+footprint, conflict set and untracked paths; every
 child with footprint, acceptance criteria and time estimate (with its basis); every proposed `blocks` edge
 with its correctness justification; the demo bead or the recorded exemption;
 duplicate-check results. In **human-before**, ask once; in **human-after** and **automatic**, go on to create.

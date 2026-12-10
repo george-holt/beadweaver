@@ -1177,7 +1177,11 @@ seed an unranked item or on an explicit re-sort; a reorder writes `stack_rank` o
 
 The user's judgments behind the WSJF score (docs/design/dispatch-views.md §4.8; decision "The WSJF score",
 docs/decisions.md). Set on an **epic**, so its children inherit them, or on a **bead** to override its epic.
-Entered through /plan-epic and the Edit Bead form; no agent judges value (bw-ccep).
+Entered through /plan-epic and the Edit Bead form; no agent judges value or flywheel (bw-ccep).
+**Size is the exception (bw-hkvs):** /plan-epic asks all three after the children are planned, and the agent proposes
+the size (from the children's summed minute estimates: up to 60 is 1, to 150 is 2, to 300 is 3, to 600 is 4, more is 5,
+with a one-line reason); the user can change it. An accepted or changed size is stored as `rank_size` with no marker; "don't know"
+leaves it unset; in human-after and automatic (nobody asked) no judgment is written. The Edit Bead form is unchanged.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
