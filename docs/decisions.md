@@ -214,6 +214,7 @@ rationale before reversing anything.
 - the plugin's own `PreToolUse` hook firing and denying under `--setting-sources project,local`;
 - a `plugin/` directory packaging into the `.vsix` and resolving by absolute path (`docs/design/clean-install.md`, branch `bead/bw-ymxw`, not yet merged).
 So the kit reaches sessions Beadweaver launches as an extension-bundled plugin loaded with `--plugin-dir`, and the "pinned tool install" of "Tool and workpiece" is that plugin inside the installed VSIX. Limit: only sessions Beadweaver starts get `--plugin-dir`. Manual sessions keep the in-repo `.claude/kit/` until they are retired, which the user intends.*
+*Superseded in part 2026-12-09 (bw-ktzf): the in-repo `.claude/kit/` is no longer tracked, and manual sessions are not retired; they keep the project hooks, from an untracked install. See [The installed kit is per-machine and untracked](#the-installed-kit-is-per-machine-and-untracked-2026-12-09-bw-ktzf).*
 
 ## Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)
 
@@ -676,7 +677,17 @@ Each divergence is explained where the divergent thing is defined.
 **Kind.** one-way door
 **Applies to.** kit/hooks/run.js, kit/settings.fragment.json, scripts/kit/install.js, kit/hooks/bd-claim-guard.js.
 **Revisit if.** Manual sessions also load the shipped plugin, making a per-repo governing copy redundant.
+*Superseded in part 2026-12-09 (bw-ktzf): when main commits no `.claude/kit`, the governing copy is a content-hashed copy of the main checkout's untracked install; main's committed tree still governs a repo that commits its install. See [The installed kit is per-machine and untracked](#the-installed-kit-is-per-machine-and-untracked-2026-12-09-bw-ktzf).*
 *Built in bw-axzc.1: the hook command in settings.json runs `<git-common-dir>/beadweaver/run.js` (installed there by the installer, since a command that points into a working tree stays branch-dependent); that resolver extracts main's `.claude/kit` tree to `beadweaver/kit/<tree id>/` on first use after main moves and runs the hook from it; hook state lives in `beadweaver/state/`, which a kit change does not reset. The working-tree `.claude/kit` stays protected from agent edits (it is the installer's source of record and holds the wrappers an agent runs), but no guard runs from it.*
+
+## The installed kit is per-machine and untracked (2026-12-09, bw-ktzf)
+
+**Rule.** `kit/` is the only tracked copy of the kit. `.claude/kit/` in this repo is an install, written per machine by `scripts/kit/install.js` and gitignored, as on a customer's computer; the repo's own kit config is the tracked `.claude/kit-config.json`, which the installer copies in. When main commits no `.claude/kit`, the hooks run from a content-hashed copy of the main checkout's install (never a bead worktree's); a repo that commits its install still resolves from main's committed tree. The plugin's guard runner stands down for either.
+**Why.** The tracked install duplicated `kit/` (about 125 files) and was re-committed on every kit change. It cannot simply be dropped: the plugin ships only five safety guards (bw-thax.4), and the close, create, repo, decisions, stop and no-progress guards, session recovery and autopush exist only as project hooks from the install.
+**Rejected.** Moving every guard into the plugin (those guards serve this repo's own process, per bw-thax.4). Running the install in place (it could change under a running session; the content hash prevents that).
+**Kind.** contract
+**Applies to.** `kit/hooks/run.js`, `scripts/kit/plugin-guard.js`, `scripts/kit/install.js`, `.gitignore`, `.claude/kit-config.json`, `CLAUDE.md`.
+**Revisit if.** The project-only guards also ship in the plugin, making the per-machine install redundant.
 
 ## Tool and workpiece: the running Beadweaver is a pinned install; the repo is only what it works on (2026-10-14, bw-nqdy)
 
