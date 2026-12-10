@@ -97,6 +97,10 @@ ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not
 - **Could not run:** a command that threw (could not spawn) or a checkout that failed sets `couldNotRun`; the row reads
   `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
 - A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
+- **Card word (bw-wrwc):** while a bead's Build and tests (`verify`) or Re-check (`queue`) run is live, the card, the tree
+  row and the sidebar strip read `Verifying · step 3 of 5: npm test · tests 212/480`, in place of the verify-phase phrase.
+  `liveRunStepWords` (`runSteps.ts`) builds the words from the run records once, and `currentPhaseWord` is the one place
+  the three screens compose them, so they cannot disagree. Scheduled and other background runs do not reach a card.
 
 ## The main row (bw-dtux)
 

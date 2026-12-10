@@ -47,7 +47,7 @@ export function buildStripView(model: DispatchModel, now: number = Date.now(), n
   const { stateBar, slots, capacityMeters, capacityWarning, apiBudget, capacityStatement } = buildDispatchView(model, undefined, now);
   const ready = stateBar.find((s) => s.group === 'ready')!.count;
   const current: StripCurrentPhase[] = model.items
-    .filter((i) => i.currentPhase !== undefined)
+    .filter((i) => i.currentPhase !== undefined || i.runStep !== undefined)
     .map((i) => ({ id: i.id, word: currentPhaseWord(i, STATE_PRESENTATION[i.state].word) }));
   return {
     stateBar,

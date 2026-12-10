@@ -158,7 +158,8 @@ import { mainStatusSegment } from './views/mainStatus';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
 import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen, tierOfTest } from './dispatch/intervalChecks';
 import { redMainRunIds } from './dispatch/runProtection';
-import { setRunProtection } from './dispatch/runRecord';
+import { listRuns, setRunProtection } from './dispatch/runRecord';
+import { liveRunStepWords } from './dispatch/runSteps';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -1556,6 +1557,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     transcriptOnDisk(),
     () => admission.isWaiting(),
     () => capacityStore.history(),
+    async () => {
+      const folder = beadsFolder();
+      const dir = folder ? await runsDir(folder.uri.fsPath).catch(() => undefined) : undefined;
+      return dir ? liveRunStepWords(await listRuns(dir), Date.now()) : new Map();
+    },
     () => {
       // The agent's own runs going, by bead (bw-dnek): the run directory is resolved once (a git call) and then read synchronously.
       const folder = beadsFolder()?.uri.fsPath;
