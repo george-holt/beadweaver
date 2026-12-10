@@ -12,6 +12,16 @@ runs:
         # 22, not 20: scripts/demo/dale/seed.js uses node:sqlite (Node 22.5+) and the script tier's reporter tests (bw-ufnv).
         node-version: 22
         cache: npm
+    # Windows runners hand out TEMP as C:\Users\RUNNER~1\..., an 8.3 short name; git and bd print the long form
+    # (C:/Users/runneradmin/...), so tests that compare or pass those paths failed ("main working tree", "Not a valid metadata
+    # file path", EPERM on cleanup; bw-fuyk). Point TEMP and TMP at the long form for every later step.
+    - name: Long TEMP path (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        long=$(node -e "console.log(require('fs').realpathSync.native(process.env.TEMP))")
+        echo "TEMP=$long" >> "$GITHUB_ENV"
+        echo "TMP=$long" >> "$GITHUB_ENV"
     # The script tier's seeded demo workspaces run `bd init --server` and one seed shells out to `python` (bw-ufnv).
     - uses: actions/setup-python@v5
       with:
