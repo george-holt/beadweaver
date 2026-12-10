@@ -4,13 +4,24 @@ on: [push, pull_request]
 # its parts; now it waits for the slowest. With the project setting `githubCi` on, Beadweaver reads this workflow's result for a
 # bead branch's tip (Merge is offered only when it is green) and for main's tip (the after-merge full check), so the user's
 # computer runs only the quick gate (docs/design/gates.md "Where each check runs").
+# Every job runs on Linux, Windows and macOS (bw-fuyk): the user ships on Windows, and path, shell, line-ending and spawn bugs
+# only show on the OS that has them. `fail-fast: false` so one OS's failure does not hide the others'. Steps use bash on every
+# OS (Git Bash on Windows) so one script serves all three. Artifact uploads stay Linux-only to avoid duplicate artifacts.
 jobs:
   extension-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: xvfb-run -a npm run test:coverage
+      # xvfb-run is Linux only: Windows and macOS runners have a display, so the VS Code host starts without it.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:coverage
       # The honest total (every src file, unloaded ones at 0%) and the webview files c8 cannot measure (bw-jztx.1),
       # on the run's summary page too, so it is read without downloading the coverage artifact.
       - name: Coverage summary
@@ -20,14 +31,21 @@ jobs:
           node scripts/coverage-summary.js >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && runner.os == 'Linux'
         with:
           name: coverage-report
           path: coverage/
 
   # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
   script-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -42,7 +60,14 @@ jobs:
       - run: npm run test:scripts
 
   kit-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -54,14 +79,26 @@ jobs:
       # what pushed nine files past the 1200 s per-file limit. run-all.js puts the files' sandboxes under TMPDIR, so
       # point it at RAM (bw-syrv).
       # Its own exec-enabled tmpfs: some kit tests write and run fake bd scripts, and /dev/shm may be noexec.
-      - name: Kit tests
+      # The tmpfs is Linux only (bw-fuyk): Windows and macOS have no such mount and use their default temp directory.
+      - name: Kit tests (Linux, tmpfs)
+        if: runner.os == 'Linux'
         run: |
           sudo mkdir -p /mnt/ramtmp
           sudo mount -t tmpfs -o exec,mode=1777,size=6g tmpfs /mnt/ramtmp
           TMPDIR=/mnt/ramtmp npm run test:kit
+      - name: Kit tests (Windows, macOS)
+        if: runner.os != 'Linux'
+        run: npm run test:kit
 
   latency-bench:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -70,9 +107,9 @@ jobs:
       # judged by `npm run bench:latency` on a developer machine. CI only records the numbers and uploads the JSON.
       # It still fails if the bench cannot run at all (the host does not start): that is a broken bench, not a slow one.
       - name: Latency bench (report only)
-        run: xvfb-run -a npm run bench:latency -- --report-only
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run bench:latency -- --report-only
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && runner.os == 'Linux'
         with:
           name: latency-bench
           path: out/bench/latency.json
