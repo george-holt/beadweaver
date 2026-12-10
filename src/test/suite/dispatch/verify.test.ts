@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { parseProjectSettings } from '../../../settings/projectSettings';
-import { checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf, criteriaOf, waitingReasonOfFailedChecks } from '../../../dispatch/verify';
+import { runnerCounts, checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf, criteriaOf, waitingReasonOfFailedChecks } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { BeadEvent } from '../../../dispatch/events';
 import { retryFailedVerify } from '../../../dispatch/retry';
@@ -364,6 +364,25 @@ suite('verifyBead', () => {
     assert.match(rerun.detail, /3 failing/);
     assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
     assert.match(JSON.parse(issue.metadata?.verify as string).reason, /rerun/);
+  });
+
+  // bw-xyyk: the count is the runner's own summary, not every "N failing" the log prints.
+  test('a run\'s failing count is the runner\'s own summary: fixture output of the extest reporter\'s tests is not counted', () => {
+    const fixtureOutput = [
+      '  Graph', '    √ passes', '    1) fails', '',
+      '  1 passing (2ms)', '  1 pending', '  1 failing', '',
+      '  1) Graph', '       fails:', '     Error: age stamp not amber yet', '',
+      '✔ extest-results-reporter writes counts (19.2ms)',
+      '  0 passing (1ms)', '  1 failing', '  1) "before all" hook: rootBefore in "{root}":',
+      '✔ the focus probe reports the focused control (0.5ms)',
+      'ℹ tests 770', 'ℹ suites 0', 'ℹ pass 770', 'ℹ fail 0', 'ℹ cancelled 0', '',
+    ].join('\n');
+    assert.deepStrictEqual(runnerCounts(fixtureOutput), { passing: 770, failing: 0 });
+    // a mocha log: a fixture's summary earlier in the output, the run's own last; its absent failing line means none
+    const mocha = '  2 passing (1ms)\n  1 failing\n\nrun the host\n  15 passing (33s)\n';
+    assert.deepStrictEqual(runnerCounts(mocha), { passing: 15 });
+    assert.deepStrictEqual(runnerCounts('  41 passing (2s)\n  3 failing\n\n  1) x\n'), { passing: 41, failing: 3 }, 'a real mocha failure still counts');
+    assert.deepStrictEqual(runnerCounts('no summary here: 4 failing by hand'), {}, 'a stray phrase is not a summary');
   });
 
   test('rerun: commands run in order, pass counts recorded; no configured commands fails rather than passing unverified', async () => {

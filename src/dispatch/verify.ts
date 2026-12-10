@@ -727,11 +727,48 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
     : { name: 'acceptance', ok: false, detail: problems.join('; ') };
 }
 
-function counts(output: string): { passing?: number; failing?: number } {
+/**
+ * The passing and failing counts of the test runner's *own* summary in a command's output (bw-xyyk). Not every
+ * "N passing" in the output: a test of the extest reporter prints a fake failing spec ("1 failing") inside the log
+ * of the run that tests it, and those lines are fixture output, not results.
+ *
+ * Two summaries are read, each only where the runner prints it. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP
+ * `# pass N`), summed over the `node --test` processes a command starts; when present they are the whole answer.
+ * Mocha: the *last* `N passing` line at the start of a line and the `N failing` line that follows it before any other
+ * `passing` line (mocha prints failing right after passing; nothing means 0 failing is not printed, so it stays undefined).
+ */
+export function runnerCounts(output: string): { passing?: number; failing?: number } {
+  const lines = output.split(/\r?\n/);
+  const node = { passing: undefined as number | undefined, failing: undefined as number | undefined };
+  for (const line of lines) {
+    const m = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
+    if (m) {
+      const key = m[1] === 'pass' ? 'passing' : 'failing';
+      node[key] = (node[key] ?? 0) + Number(m[2]);
+    }
+  }
+  if (node.passing !== undefined || node.failing !== undefined) {
+    return { ...(node.passing !== undefined ? { passing: node.passing } : {}), ...(node.failing !== undefined ? { failing: node.failing } : {}) };
+  }
   const found: { passing?: number; failing?: number } = {};
-  for (const m of output.matchAll(/(\d+)\s+(passing|failing|passed|failed)\b/gi)) {
-    const key = m[2].toLowerCase().startsWith('pass') ? 'passing' : 'failing';
-    found[key] = (found[key] ?? 0) + Number(m[1]);
+  let last = -1;
+  lines.forEach((line, i) => {
+    if (/^\s*\d+\s+(?:passing|passed)\b/i.test(line)) {
+      last = i;
+    }
+  });
+  if (last >= 0) {
+    found.passing = Number(/\d+/.exec(lines[last])?.[0]);
+  }
+  for (let i = Math.max(last, 0); i < lines.length; i++) {
+    const m = i === last && last >= 0 ? undefined : /^\s*(\d+)\s+(?:failing|failed)\b/i.exec(lines[i]);
+    if (m) {
+      found.failing = Number(m[1]);
+      break;
+    }
+    if (i > last && /^\s*\d+\s+(?:passing|passed)\b/i.test(lines[i])) {
+      break;
+    }
   }
   return found;
 }
@@ -794,7 +831,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
         exitCode = -1;
         output = e instanceof Error ? e.message : String(e);
       }
-      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output), ...(reused ? { reused: true as const } : {}) }, output });
+      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...runnerCounts(output), ...(reused ? { reused: true as const } : {}) }, output });
     }
   };
   await ws.plan?.(commands).catch(() => undefined);

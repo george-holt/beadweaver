@@ -523,10 +523,10 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     const sectionText = (text: string): string =>
       `(() => { const out = []; for (let e = ${heading(text)}?.nextElementSibling; e && e.tagName !== 'H2'; e = e.nextElementSibling) out.push(e.innerText); return out.join('\\n'); })()`;
     const scrollTo = (element: string): Promise<boolean> => inWebview<boolean>(decisionScreen, `(() => { const e = ${element}; if (!e) return false; e.scrollIntoView({ block: 'start', behavior: 'smooth' }); return true; })()`);
-    // The Checks are a card at the top of Acceptance criteria (decisionHtml.ts checksCard, bw-fjvz: they were their own section
-    // before); the command run of the gate is in the Stats section's table.
-    assert.ok(await scrollTo(`document.querySelector('.checks-card')`), 'the decision screen\'s Checks');
-    evidence.checksSection = await inWebview<string>(decisionScreen, `document.querySelector('.checks-card')?.innerText ?? ''`);
+    // The Checks are their own section above Acceptance criteria (decisionHtml.ts checksSection, bw-xyyk; bw-fjvz had made them
+    // a card inside it); the command run of the gate is in the Stats section's table.
+    assert.ok(await scrollTo(`document.querySelector('.checks-section')`), 'the decision screen\'s Checks');
+    evidence.checksSection = await inWebview<string>(decisionScreen, `document.querySelector('.checks-section')?.innerText ?? ''`);
     assert.match(String(evidence.checksSection), /\(5 of 5\)/, `the Checks read 5 of 5:\n${evidence.checksSection}`);
     assert.match(String(evidence.checksSection), /\bintegrity\b/, `the Checks name the test-integrity check:\n${evidence.checksSection}`);
     // The Checks' run of the gate (bw-harn): the pytest command, relative, with a real count and duration (decisionHtml.ts runsTable).

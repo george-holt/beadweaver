@@ -2058,6 +2058,12 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           const folder = beadsFolder()?.uri.fsPath;
           return folder ? runsDir(folder) : undefined;
         },
+        // bw-xyyk: the branch's tip now, so a check that tested another tip reads stale. A branch that is gone reads as unknown.
+        branchTip: async (branch) => {
+          const folder = beadsFolder()?.uri.fsPath;
+          const r = folder ? await runGit(folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]) : undefined;
+          return r && r.code === 0 ? r.stdout.trim() || undefined : undefined;
+        },
         filesChanged: async (input) => {
           const root = beadsFolder()?.uri.fsPath;
           return root === undefined

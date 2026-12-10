@@ -82,6 +82,8 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   openDiff?: (left: vscode.Uri, right: vscode.Uri, title: string) => Thenable<unknown>;
   /** The directory of the run records and logs (`runsDir`, bw-tbws): the Checks table on the Merge screen lists this bead's runs from it (bw-uerb). Absent: no runs are listed. */
   runsDir?: () => Promise<string | undefined>;
+  /** The tip of a local branch now (bw-xyyk): the Checks section marks a check stale when it tested another tip. Absent: staleness is not shown. */
+  branchTip?: (branch: string) => Promise<string | undefined>;
   /** Opens a run's log in the read-only tab at a line (`openRunLog`); defaults to the real one. */
   openRunLog?: (logPath: string, line?: number) => Promise<void>;
 }
@@ -329,6 +331,9 @@ export class DecisionPanel {
           data.mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
         });
         const runsDir = this.deps.runsDir;
+        // bw-xyyk: the branch's tip now, for the stale mark: one local rev-parse, read before the first paint.
+        const gitBranch = issue.metadata?.git_branch;
+        const branchTip = typeof gitBranch === 'string' && gitBranch !== '' ? await this.deps.branchTip?.(gitBranch).catch(() => undefined) : undefined;
         if (runsDir) {
           start('runs', async () => {
             const dir = await runsDir();
@@ -342,7 +347,7 @@ export class DecisionPanel {
         compose = (): DecisionPanelState => {
           customerValue = customerValueFor(issue, data.epic);
           return {
-            kind, issue, epic: data.epic, demoMedia: data.demoMedia, runs: data.runs, ...(data.mediaPruned ? { mediaPruned: true } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), ...(data.capacityCost ? { capacityCost: data.capacityCost } : {}), readings: this.why.readings(), pending: { ...pending },
+            kind, issue, epic: data.epic, demoMedia: data.demoMedia, runs: data.runs, ...(branchTip ? { branchTip } : {}), ...(data.mediaPruned ? { mediaPruned: true } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), ...(data.capacityCost ? { capacityCost: data.capacityCost } : {}), readings: this.why.readings(), pending: { ...pending },
           };
         };
         const composeNow = compose;

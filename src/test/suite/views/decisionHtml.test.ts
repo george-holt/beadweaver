@@ -6,6 +6,7 @@ import type { ChangedFile, FilesChanged } from '../../../dispatch/filesChanged';
 import { DecisionData, DecisionPanelState, decisionScript, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
 import { decisionOf } from '../../../dispatch/verify';
 import type { RunRecord } from '../../../dispatch/runRecord';
+import { dateTime } from '../../../views/mergeChecksModel';
 import { EXPLANATION } from './costExplanationFixture';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -200,37 +201,38 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     assert.ok(!plain.includes('Overridden at Merge'));
   });
 
-  test('criterion 0: the checks card opens Acceptance criteria with the summary and every failing check in full (bw-xjhp.3)', () => {
+  // bw-xyyk: Checks is its own section above Acceptance criteria (it was card #0 inside it, bw-xjhp.3).
+  const checksOf = (html: string): string => /<h2>Checks<\/h2>[\s\S]*?<h2>Acceptance criteria<\/h2>/.exec(html)?.[0] ?? '';
+
+  test('the Checks section opens before Acceptance criteria with the summary and every failing check in full', () => {
     const verify = JSON.stringify({ passed: false, checks: [{ name: 'rerun', ok: false, detail: 'line one\nline two <x>' }, { name: 'build', ok: true, detail: 'fine' }] });
     for (const kind of ['ready', 'failed'] as const) {
       const html = renderDecisionPanel({ kind, issue: issue('bw-c0', { acceptanceCriteria: '1. it works', metadata: { verify } }), demoMedia: [] }, undefined);
-      const card = /<div class="ac-card checks-card">[\s\S]*?<!-- \/ac-card -->/.exec(html)?.[0] ?? '';
-      assert.ok(card.includes('#0'), `${kind}: numbered 0`);
+      const card = checksOf(html);
       assert.ok(card.includes('<pre>line one\nline two &lt;x&gt;</pre>'), `${kind}: the failing detail in full`);
       assert.ok(card.includes('rerun:'), `${kind}: the failing check named`);
-      assert.ok(html.indexOf('<h2>Acceptance criteria</h2>') < html.indexOf('checks-card'), `${kind}: inside Acceptance criteria`);
-      assert.ok(html.indexOf('checks-card') < html.indexOf('it works'), `${kind}: before the bead's own criterion`);
+      assert.ok(!card.includes('#0') && !html.includes('checks-card'), `${kind}: not numbered as a criterion`);
+      assert.ok(html.indexOf('<h2>Checks</h2>') < html.indexOf('<h2>Acceptance criteria</h2>'), `${kind}: above Acceptance criteria`);
     }
   });
 
-  test('criterion 0: with no verify results the card says none were recorded, even with no criteria (bw-xjhp.3)', () => {
+  test('with no verify results the section says none were recorded, even with no criteria', () => {
     const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-c0b', { acceptanceCriteria: '' }), demoMedia: [] }, undefined);
-    assert.match(html, /<div class="ac-card checks-card">[\s\S]*No verify results were recorded\.[\s\S]*<!-- \/ac-card -->/);
+    assert.match(html, /<h2>Checks<\/h2>[\s\S]*No verify results were recorded\./);
   });
 
-  test('criterion 0: an override shows who and why on the card (bw-xjhp.3)', () => {
+  test('an override shows who and why in the section', () => {
     const verify = JSON.stringify({ passed: false, checks: [{ name: 'rerun', ok: false, detail: 'x' }] });
     const verify_override = JSON.stringify({ checks: ['rerun'], reason: 'red on main too', by: 'george', at: '2026-10-23T12:00:00.000Z' });
     const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-c0c', { acceptanceCriteria: '1. a', metadata: { verify, verify_override } }), demoMedia: [] }, undefined);
-    const card = /<div class="ac-card checks-card">[\s\S]*?<!-- \/ac-card -->/.exec(html)?.[0] ?? '';
+    const card = checksOf(html);
     assert.ok(card.includes('Overridden at Merge:</strong> rerun'), 'the overridden check');
     assert.ok(card.includes('george') && card.includes('red on main too'), 'who and why');
   });
 
-  test('criterion 0: no separate Checks section, and the bead\'s criteria keep their numbers (bw-xjhp.3)', () => {
+  test('the bead\'s criteria keep their numbers: the Checks section is not one of them', () => {
     const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-c0d', { acceptanceCriteria: '1. first\n2. second' }), demoMedia: [] }, undefined);
-    assert.ok(!html.includes('<h2>Checks</h2>') && !/empty-section">Checks:/.test(html), 'no Checks section');
-    assert.ok(html.includes('>#1<') && html.includes('>#2<') && !html.includes('>#3<'), 'criteria numbered 1 and 2');
+    assert.ok(html.includes('>#1<') && html.includes('>#2<') && !html.includes('>#3<') && !html.includes('>#0<'), 'criteria numbered 1 and 2');
   });
 
   test('Bill renders as aligned label-value pairs, not a full-width table', () => {
@@ -921,24 +923,26 @@ suite('merge screen checks table (bw-uerb)', () => {
   const page = (runs: RunRecord[], checks: unknown[] = []) =>
     renderDecisionPanel({ kind: 'ready', issue: issue('bw-m', { metadata: { verify: JSON.stringify({ checks }) } }), demoMedia: [], runs }, undefined, 'n0nce');
 
-  test('lists each check of the Merge gate that ran in one table', () => {
+  const cards = (html: string): string[] => html.match(/<div class="check-card[^"]*"[^>]*>[\s\S]*?<\/details><\/div><\/div>|<div class="check-card skipped">[\s\S]*?<\/div><\/div>/g) ?? [];
+
+  test('lists each check of the Merge gate that ran, one card each, with the user\'s names', () => {
     const html = page([rec({}), rec({ id: 'r2', check: 'queue', source: 'queue', state: 'failed', log: 'C:/repo/.git/beadweaver/runs/r2.log', commands: [{ command: 'npm test', startedAt: '2026-12-09T10:06:00.000Z', endedAt: '2026-12-09T10:07:00.000Z', exitCode: 1, logLine: 1 }] })]);
-    assert.strictEqual((html.match(/<table class="merge-checks"/g) ?? []).length, 1, 'one table');
+    assert.strictEqual(cards(html).length, 2, 'one card per check');
     assert.ok(html.includes('Build and tests') && html.includes('Re-check'), 'each check by the name the user sees');
     assert.ok(html.includes('failed at step 1 of 1: npm test'), 'a failed check names its step');
   });
 
-  test('each check expands to its steps, with Open Log on the check', () => {
+  test('each check expands to its steps, with Open Log on the header line', () => {
     const html = page([rec({})]);
     assert.ok(/<details class="merge-check"[^>]*>[\s\S]*npm run compile[\s\S]*npm test[\s\S]*<\/details>/.test(html), 'steps inside the expansion');
-    assert.ok(html.includes('data-log="C:/repo/.git/beadweaver/runs/r1.log"'), 'Open Log carries the run log');
+    const head = /<div class="check-head">[\s\S]*?<\/div>/.exec(html)?.[0] ?? '';
+    assert.ok(head.includes('data-log="C:/repo/.git/beadweaver/runs/r1.log"'), 'Open Log is on the header line');
     assert.ok(html.includes('data-line="9"'), 'a step opens the log at its line');
   });
 
-  test('only the latest run of a check is listed, and a run of another bead is not', () => {
-    const html = page([rec({ id: 'old', state: 'failed', startedAt: '2026-12-09T09:00:00.000Z' }), rec({}), rec({ id: 'other', beads: ['bw-x'], check: 'queue' })]);
-    assert.strictEqual((html.match(/class="merge-check"/g) ?? []).length, 1);
-    assert.ok(!html.includes('failed at'));
+  test('a run of another bead is not listed', () => {
+    const html = page([rec({}), rec({ id: 'other', beads: ['bw-x'], check: 'queue' })]);
+    assert.strictEqual(cards(html).length, 1);
   });
 
   test('the page wires Open Log to a message', () => {
@@ -951,17 +955,121 @@ suite('merge screen skipped check (bw-uerb)', () => {
   const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-m', { metadata: { verify: JSON.stringify({ checks: [skip] }) } }), demoMedia: [], runs: [] }, undefined);
 
   test('a Re-check that did not run says why, in the user\'s words', () => {
-    const table = html.slice(html.indexOf('<table class="merge-checks"'), html.indexOf('</table>', html.indexOf('<table class="merge-checks"')));
-    assert.ok(table.includes('Re-check'));
-    assert.ok(table.includes('skipped: same tree as Build and tests'));
+    const at = html.indexOf('class="check-card skipped"');
+    assert.ok(at > 0, 'the card is there');
+    const card = html.slice(at, html.indexOf('</div></div>', at));
+    assert.ok(card.includes('Re-check'));
+    assert.ok(card.includes('skipped: same tree as Build and tests'));
   });
 
-  test('a skipped row has no Open Log and no steps', () => {
-    const at = html.indexOf('class="merge-check skipped"');
-    assert.ok(at > 0, 'the row is there');
-    const row = html.slice(at, html.indexOf('</tr>', at));
-    assert.ok(!row.includes('data-log'));
-    assert.ok(!row.includes('<details'));
+  test('a skipped card has no Open Log and no steps', () => {
+    const at = html.indexOf('class="check-card skipped"');
+    const card = html.slice(at, html.indexOf('</div></div>', at));
+    assert.ok(!card.includes('data-log'));
+    assert.ok(!card.includes('<details'));
+  });
+});
+
+// bw-xyyk: the Merge form says which check counts, when each ran and on what commit, and what failed.
+suite('merge form checks: attempts, verdict, provenance and failures (bw-xyyk)', () => {
+  const log = (id: string): string => `C:/repo/.git/beadweaver/runs/${id}.log`;
+  const SCRIPT = 'node scripts/run-selected.js host ' + Array.from({ length: 22 }, (_, i) => `src/test/suite/f${i}.test.ts`).join(' ');
+  const run = (over: Partial<RunRecord> & { id: string }): RunRecord => ({
+    check: 'verify', source: 'verify', beads: ['bw-m'], state: 'passed', startedAt: '2026-12-10T04:58:00.000Z', endedAt: '2026-12-10T05:03:00.000Z', head: 'aaaaaaaaaaaa1111', commit: 'mmmmmmmmmmmm',
+    commands: [{ command: 'npm test', startedAt: '2026-12-10T04:58:00.000Z', endedAt: '2026-12-10T05:03:00.000Z', exitCode: 0, logLine: 1 }],
+    log: log(over.id), ...over,
+  });
+  const failedVerify = run({
+    id: 'a1', state: 'failed',
+    commands: [{ command: SCRIPT, startedAt: '2026-12-10T04:58:00.000Z', endedAt: '2026-12-10T05:03:00.000Z', exitCode: 1, logLine: 1, failedTests: [{ name: 'Graph fails', message: 'AssertionError: age stamp not amber yet\nsecond line' }] }],
+  });
+  const passedVerify = run({ id: 'a2', startedAt: '2026-12-10T05:10:00.000Z', endedAt: '2026-12-10T05:15:00.000Z' });
+  const failedRecheck = run({
+    id: 'a3', check: 'queue', source: 'queue', state: 'failed', startedAt: '2026-12-10T05:20:00.000Z', endedAt: '2026-12-10T05:21:00.000Z',
+    commands: [{ command: SCRIPT, startedAt: '2026-12-10T05:20:00.000Z', endedAt: '2026-12-10T05:21:00.000Z', exitCode: 1, logLine: 1, failedTests: [{ name: 'Graph fails', message: 'AssertionError: age stamp not amber yet' }] }],
+  });
+  const gate6 = JSON.stringify({ checks: ['handoff', 'acceptance', 'merge', 'rerun', 'test-integrity', 'media'].map((name) => ({ name, ok: true, detail: '' })) });
+  const page = (runs: RunRecord[], extra: Partial<DecisionData> = {}, metadata: Record<string, unknown> = { verify: gate6 }, acceptanceCriteria = '1. a') =>
+    renderDecisionPanel({ kind: 'ready', issue: issue('bw-m', { acceptanceCriteria, metadata }), demoMedia: [], runs, now: Date.parse('2026-12-10T06:00:00.000Z'), ...extra }, undefined, 'n0nce');
+  const cardOf = (html: string, id: string): string => {
+    const at = html.indexOf(`id="run-${id}"`);
+    return at < 0 ? '' : html.slice(at, html.indexOf('</details></div></div>', at));
+  };
+
+  test('lists every verify attempt in order with pass or fail and the failing tests\' names', () => {
+    const html = page([passedVerify, failedVerify]);
+    assert.ok(html.indexOf('id="run-a1"') > 0 && html.indexOf('id="run-a1"') < html.indexOf('id="run-a2"'), 'the failed attempt first, the later passed one after');
+    assert.ok(cardOf(html, 'a1').includes('failed') && cardOf(html, 'a1').includes('<code>Graph fails</code>'), 'the failed attempt names its failing test');
+    assert.ok(cardOf(html, 'a2').includes('passed'), 'the later attempt passed');
+    assert.ok(cardOf(html, 'a1').includes('earlier attempt'), 'the first is marked as superseded');
+  });
+
+  test('the form opens with one verdict line: a failed Re-check after a passed Build and tests is a failed verdict, never "6 of 6"', () => {
+    const html = page([passedVerify, failedRecheck]);
+    const verdict = /<p class="verdict[^"]*"[^>]*>([^<]*)<\/p>/.exec(html);
+    assert.ok(verdict, 'a verdict line');
+    assert.match(verdict[1], /^Re-check failed at step 1 of 1/);
+    assert.match(verdict[0], /class="verdict problem"/);
+    assert.ok(verdict[1].includes(dateTime(Date.parse('2026-12-10T05:20:00.000Z'))) && verdict[1].includes('commit aaaaaaaaa'), 'when (date and time, in the user\'s zone) and the commit');
+    assert.ok(!html.includes('6 of 6') && !html.includes('Verified:'), 'no all-gates-verified summary under a failed check');
+    assert.ok(html.indexOf('class="verdict') < html.indexOf('class="check-card'), 'the verdict leads the cards');
+  });
+
+  test('a passing latest check keeps the gate summary line under its verdict', () => {
+    const html = page([failedVerify, passedVerify]);
+    assert.match(html, /class="verdict met"[^>]*>Build and tests passed/);
+    assert.ok(html.includes('Verified: handoff, evidence, merge, rerun, integrity, media (6 of 6)'));
+  });
+
+  test('every check shows when it ran, its commit and its duration, and goes stale when the branch tip moves', () => {
+    const before = page([passedVerify], { branchTip: 'aaaaaaaaaaaa1111' });
+    const head = /<div class="check-head">[\s\S]*?<\/div>/.exec(before)?.[0] ?? '';
+    assert.ok(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(head), 'date and time');
+    assert.ok(head.includes('commit <code>aaaaaaaaa</code>'), 'commit');
+    assert.ok(head.includes('5m'), 'duration');
+    assert.ok(!before.includes('stale'), 'current while the tip is the one tested');
+    const after = page([passedVerify], { branchTip: 'bbbbbbbbbbbb2222' });
+    assert.ok(/class="problem"[^>]*>stale: the branch has moved since/.test(after), 'stale once the tip differs');
+    assert.ok(/class="verdict[^"]*"[^>]*>[^<]*the branch has moved since/.test(after), 'and the verdict says so');
+  });
+
+  test('a failed check shows the failing test and its first assertion line, with the command collapsed to the script and a file count', () => {
+    const html = page([failedRecheck]);
+    const card = cardOf(html, 'a3');
+    assert.ok(card.includes('<code>Graph fails</code>: AssertionError: age stamp not amber yet'), 'name and first assertion line');
+    assert.ok(card.includes('failed at step 1 of 1: run-selected.js host (22 files)'), 'the collapsed command');
+    assert.ok(!card.includes('f21.test.ts</'), 'the 22 paths are not listed in the row text');
+    const failedLine = /<p class="problem">([^<]*)<\/p>/.exec(card)?.[1] ?? '';
+    assert.ok(failedLine.length < 120, `the red line is short (${failedLine.length})`);
+  });
+
+  test('a criterion citing a run links to that run\'s card, and a cited agent run is labelled as one', () => {
+    const agent: RunRecord = { id: 's1', check: 'session', source: 'agent', agent: true, beads: ['bw-m'], state: 'passed', startedAt: '2026-12-10T04:00:00.000Z', endedAt: '2026-12-10T04:01:00.000Z', commands: [{ command: 'npm run lint 2>&1', startedAt: '2026-12-10T04:00:00.000Z', exitCode: 0 }], log: log('s1') };
+    const ac = JSON.stringify([
+      { criterion: 1, met: true, evidence: 'ok', check: { command: 'npm test', exit: 0 } },
+      { criterion: 2, met: true, evidence: 'ok', check: { command: 'npm run lint', exit: 0 } },
+      { criterion: 3, met: true, evidence: 'ok', check: { command: 'npm run nothing', exit: 0 } },
+    ]);
+    const html = page([passedVerify, agent], {}, { verify: gate6, ac_evidence: ac }, '1. a\n2. b\n3. c');
+    assert.ok(html.includes('href="#run-a2"'), 'the gate run the first criterion cites');
+    assert.match(html, /<a class="run-link agent" href="#agent-run-s1">agent run, not evidence<\/a>/);
+    assert.ok(html.includes('id="agent-run-s1"'), 'the agent run has an anchor to land on');
+    assert.strictEqual((html.match(/class="run-link/g) ?? []).length, 2, 'a command no run names links nowhere');
+  });
+
+  test('a run that exited 0 but counted failures is flagged inconsistent, not shown as a plain exit 0', () => {
+    const verify = JSON.stringify({ checks: [{ name: 'rerun', ok: true, detail: '', runs: [{ command: 'npm test', exitCode: 0, passing: 5071, failing: 2 }, { command: 'npm run lint', exitCode: 0, passing: 3, failing: 0 }] }] });
+    const html = page([], {}, { verify });
+    const rows = html.match(/<tr><td><code>[^]*?<\/tr>/g) ?? [];
+    assert.ok(rows[0]?.includes('class="problem inconsistent"') && rows[0].includes('exit 0, inconsistent: the output counts 2 failing'), 'flagged');
+    assert.ok(rows[1] !== undefined && !rows[1].includes('inconsistent'), 'a consistent exit 0 stays plain');
+  });
+
+  test('a run still marked running past the timeout reads as stopped responding', () => {
+    const stuck = run({ id: 'z1', state: 'running', startedAt: '2026-12-10T02:00:00.000Z', endedAt: undefined, commands: [{ command: 'npm test', startedAt: '2026-12-10T02:00:00.000Z', logLine: 1 }] });
+    const html = page([stuck]);
+    assert.match(cardOf(html, 'z1'), /stopped responding/);
+    assert.ok(!/running 3h/.test(html));
   });
 });
 

@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { RunRecord } from '../../../dispatch/runRecord';
-import { agentRunsInProgress, agentRunsOf, clockTime, SESSION_GROUP_TITLE } from '../../../dispatch/sessionRuns';
+import { agentRunsInProgress, agentRunsOf, agentRunsSummary, clockTime, foldAgentRuns, SESSION_GROUP_TITLE } from '../../../dispatch/sessionRuns';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { backgroundRunRows, failureLabel } from '../../../views/backgroundRunsModel';
@@ -69,7 +69,7 @@ suite('session runs group (bw-dnek)', () => {
     const g = sessionGroup(records)!;
     assert.deepStrictEqual(g.runs.map((r) => [r.label, r.count]), [['npm run lint', 1], ['npm test', 3]]);
     const folded = g.runs.find((r) => r.label === 'npm test')!;
-    assert.strictEqual(folded.stateWords, `3 runs, last passed at ${clockTime(ago(30))}`);
+    assert.strictEqual(folded.stateWords, `3 runs: 2 failed, then 1 passed, last ${clockTime(ago(30))}`);
     assert.deepStrictEqual(folded.sessionRuns!.map((r) => [r.id, r.state]), [['a', 'failed'], ['b', 'failed'], ['c', 'passed']], 'each run, oldest first');
     assert.ok(folded.sessionRuns!.every((r) => r.logPath === `/runs/${r.id}.log`), 'each run opens its own log');
     assert.strictEqual(g.runs.find((r) => r.label === 'npm run lint')!.sessionRuns, undefined, 'a command run once is a plain row');
@@ -93,7 +93,7 @@ suite('session runs group (bw-dnek)', () => {
     const html = runsSection(beadRuns({ beadId: 'bw-aaaa', now: NOW, records }));
     assert.match(html, /Run by the agent, not evidence/);
     assert.match(html, /<code>npm test<\/code>/, 'the command, as code');
-    assert.match(html, /2 runs, last passed/);
+    assert.match(html, /2 runs: 1 failed, then 1 passed, last /);
     assert.match(html, /data-log="\/runs\/a\.log"/, 'the folded run\'s own log');
     assert.match(html, /aria-expanded="false"/, 'the fold starts closed');
   });
@@ -208,9 +208,33 @@ suite('agent runs are not evidence (bw-dnek)', () => {
     assert.match(html, /<details class="agent-runs">/);
     assert.ok(!/<details class="agent-runs" open/.test(html), 'collapsed');
     assert.match(html, /<summary>Run by the agent, not evidence: 3 runs: 2 passed, 1 failed<\/summary>/);
-    assert.match(html, /<code>npm test<\/code>[^]*2 runs, last passed/);
+    assert.match(html, /<code>npm test<\/code>[^]*2 runs: 2 passed, last /);
     assert.match(html, /data-log="\/runs\/c\.log"/);
     assert.strictEqual(agentRunsCard([], 'bw-aaaa', NOW), '');
+  });
+
+  // bw-xyyk: one line per command, with its pass and fail counts and last time; a dead run is not "running".
+  test('one line per command: a trailing 2>&1 is the same command, and the line carries the counts and the last time', () => {
+    const records = [
+      ...Array.from({ length: 4 }, (_, i) => agent(`f${i}`, i % 2 ? 'npm test 2>&1' : 'npm test', 100 - i * 10, 99 - i * 10, 1)),
+      ...Array.from({ length: 10 }, (_, i) => agent(`p${i}`, i % 2 ? 'npm test' : 'npm test 2>&1', 50 - i * 4, 49 - i * 4, 0)),
+    ];
+    const folds = foldAgentRuns(agentRunsOf(records, 'bw-aaaa', NOW));
+    assert.strictEqual(folds.length, 1, 'with and without 2>&1 is one command');
+    assert.strictEqual(folds[0].command, 'npm test');
+    assert.strictEqual(folds[0].count, 14);
+    assert.strictEqual(folds[0].words, `14 runs: 4 failed, then 10 passed, last ${clockTime(ago(50 - 9 * 4))}`);
+  });
+
+  test('a run still marked running past its timeout reads as stopped responding, not running, and is not counted in progress', () => {
+    const records = [agent('dead', 'npm test', 209, undefined), agent('live', 'npm test', 5, undefined)];
+    const [dead, live] = agentRunsOf(records, 'bw-aaaa', NOW);
+    assert.strictEqual(dead.state, 'stopped');
+    assert.strictEqual(dead.words, `stopped responding (started ${clockTime(ago(209))}, no end recorded)`);
+    assert.ok(!/running/.test(dead.words));
+    assert.strictEqual(live.state, 'running');
+    assert.deepStrictEqual([...agentRunsInProgress(records, NOW)], [['bw-aaaa', 1]]);
+    assert.strictEqual(agentRunsSummary([dead, live]), '2 runs: 1 running, 1 stopped');
   });
 
   test('no agent run changes what Build and tests or Re-check concludes', () => {

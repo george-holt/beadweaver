@@ -67,6 +67,7 @@ which is what happens when Claude Desktop quits. Tool calls run one at a time.
 |---|---|---|---|---|---|
 | `gates` | `beadweaver.showGates` | `beadweaver.gates` | webview | [gates.md](gates.md) | `defaults` |
 | `bead-runs` | `beadweaver.openBead` | `beadweaver.bead` | webview | [checks.md](checks.md) | `bead-runs` |
+| `merge-form` | `beadweaver.mergeReviewBead` | `beadweaver.decision` | webview | [checks.md](checks.md) | `merge-form-failed-recheck` |
 
 Fixtures for Gates (`scripts/ui-review/fixtures/gates.js`): `defaults`, `three-layers`,
 `merge-locked`, `area-rule`, `invalid-settings`, `long-names`.
@@ -74,7 +75,13 @@ Fixtures for Gates (`scripts/ui-review/fixtures/gates.js`): `defaults`, `three-l
 Fixtures for `bead-runs` (`scripts/ui-review/fixtures/beadRuns.js`, bw-vezu): `bead-runs`. A fixture that names its
 `screen` is shown on that screen only; it also carries `openArgs` (the bead id the command opens) and an `apply` that
 seeds the isolated workspace with run records, logs and the bead's own metadata, since this screen's state is the run
-directory and the bead, not a settings layer. `fixtures/index.js` joins both sets for the server.
+directory and the bead, not a settings layer. `fixtures/index.js` joins the sets for the server.
+
+Fixtures for `merge-form` (`scripts/ui-review/fixtures/mergeForm.js`, bw-xyyk): `merge-form-failed-recheck`, a Build and tests that
+failed then passed and a later Re-check that failed (the Checks section's verdict line, cards, stale mark and collapsed command).
+The label that makes the bead Ready to merge is the dispatcher's, and the demo workspace's dispatcher removes it within seconds, so
+show this screen through `scripts/ui-review/merge-form.review.js <out-dir>` (theme first, then fixture, open and capture at once);
+through the MCP `show` the page can read "is not awaiting a decision".
 
 ## Adding a screen
 

@@ -950,7 +950,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       recordDir = await runsDir(worktree);
       const tag = options.runTag ?? { source: 'verify', beads: [options.beadId] };
       const commit = (await git(cwd, ['rev-parse', 'HEAD'])).trim();
-      record = new RunHandle(recordDir, { check: tag.source, source: tag.source, beads: tag.beads, commit });
+      const head = (await git(worktree, ['rev-parse', 'HEAD']).catch(() => '')).trim(); // the branch tip under test, for the stale mark (bw-xyyk)
+      record = new RunHandle(recordDir, { check: tag.source, source: tag.source, beads: tag.beads, commit, ...(head ? { head } : {}) });
     } catch {
       // a run with no place to keep its record still runs
     }
