@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { MIRRORED_DIRS, mirrorDispatchScripts, resolveHandoffScript } from '../../../dispatch/stableScripts';
+import { MIRRORED_DIRS, mirrorDispatchScripts, refreshStagedScripts, resolveHandoffScript } from '../../../dispatch/stableScripts';
 
 // bw-czub AC2: a session launched under extension version N can still write its handoff after the extension updates to N+1.
 
@@ -48,6 +48,18 @@ suite('the handoff script survives an extension update (bw-czub)', () => {
     const second = mirrorDispatchScripts(v2, dest);
     assert.strictEqual(second, first);
     assert.match(fs.readFileSync(second!, 'utf8'), /\/\/ v2/);
+  });
+
+  test('activating refreshes a stale copy with no session launched (bw-cjus)', () => {
+    const dest = path.join(root, 'storage', 'dispatch-scripts');
+    const v1 = fakeExtension(root, '1.0.1');
+    mirrorDispatchScripts(v1, dest);
+    const v2 = fakeExtension(root, '1.0.2');
+    fs.appendFileSync(path.join(v2, 'scripts/dispatch/handoff.js'), '\n// v2\n');
+    fs.writeFileSync(path.join(v2, 'kit/hooks/lib/dispatch-labels.js'), '// new in v2\n');
+    refreshStagedScripts(v2, path.join(root, 'storage')); // what activate() calls; no launch, no resolveHandoffScript
+    assert.match(fs.readFileSync(path.join(dest, 'scripts/dispatch/handoff.js'), 'utf8'), /\/\/ v2/);
+    assert.ok(fs.existsSync(path.join(dest, 'kit/hooks/lib/dispatch-labels.js')));
   });
 
   test('an extension shipping no script resolves to nothing, and a space in the stable path falls back, never throws', () => {

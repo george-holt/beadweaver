@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspace.js');
+const { stopServersUnder, reapStragglers, OWNER_FILE } = require('./dolt-stragglers.js');
 
 // Only these variables are passed through (case-insensitive: Windows env names are). Whatever VS Code, node,
 // git and bd need to start and find their executables; nothing identifying the user, the session or a backend.
@@ -50,7 +51,10 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
   // bw-qtsp: also removed at exit if the runner dies before cleanup(); kept (and printed) with BW_KEEP_TEMP=1.
   // Read now: runTest.ts replaces process.env with the sealed environment, which does not pass BW_KEEP_TEMP on.
   const keep = keepTemp(base);
+  // bw-fdkp: servers earlier runs left behind (a kill runs no cleanup) are stopped before this run adds its own.
+  try { reapStragglers({ tmpRoot }); } catch { /* best effort: a failed sweep must not fail the run */ }
   const runDir = tempWorkspace('bw-sealed-', { root: tmpRoot, keep });
+  fs.writeFileSync(path.join(runDir, OWNER_FILE), String(process.pid));
   const sub = (name) => {
     const d = path.join(runDir, name);
     fs.mkdirSync(d, { recursive: true });
@@ -123,6 +127,8 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
       removeTempWorkspace(runDir); // prints the path, leaves the folder
       return scratch;
     }
+    // bw-fdkp: bd starts a Dolt sql-server for any store used in server mode in here, and it outlives the folder.
+    stopServersUnder(runDir);
     // Git marks object files read-only, and bd/dolt children can hold a directory for a moment after exiting:
     // on Windows both make rmSync fail, so retry (synchronously, ~20s at most) and throw if it never goes.
     const deadline = Date.now() + 20000;

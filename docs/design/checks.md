@@ -74,6 +74,12 @@ The sidebar view is **Checks** (id `beadweaver.backgroundRuns`, unchanged); its 
   absolute), opens that file at the line (`findLogLinks`, `src/views/runLogLinks.ts`). A timestamp or a name that is not a
   file is not linked.
 - A row with no record (a result line older than run records, a run waiting for a slot) has no log and no Open Log.
+- **Without a row** (bw-tcqa): **Beadweaver: Open Check Log…** is also in every Beadweaver view's overflow menu, on the
+  Dispatch view's icon row (**Check Log**, `VIEW_ENTRIES`) and in the command palette, like the panel-opening commands.
+  Run that way it lists the rows the Checks view has that keep a log, newest first, labelled as the view labels them
+  (`runLogPicks`, `src/views/backgroundRunsModel.ts`), and opens the one the user picks; with none it says so. It is
+  registered through the action log (`registerTimed`), is an `ACTION_CATALOGUE` entry (sidebar-only, allow-listed: a run
+  is not a bead and has no panel row), and is timed as `external` (`src/metrics/catalogueLatency.ts`).
 
 ## Steps (bw-gtzc)
 
@@ -109,6 +115,12 @@ A failed step expands to the tests that failed in it (`stepTestsFor`, `src/views
   `reports/junit.xml`, `test-report.xml`. A path leaving the checkout is ignored.
 - Only runs started through `runInCleanCheckout` (Scheduled, Post-merge, Main baseline, culprit) keep JUnit results; Build and
   tests and Re-check show failures from the run log.
+- **Passing tests too (bw-nstj).** `runInCleanCheckout` now reads the JUnit file after every command, not only a failed one, and
+  returns `results` (`TestResult`, `src/dispatch/testResults.ts`: `id`, `outcome` passed/failed/skipped, `file` when the runner
+  writes it, `message`: the shape VS Code's Testing API takes) and `passingTests` (a name that also failed in another command is
+  left out). The record keeps them as `commands[].testResults`. A shadow run keeps its `results` per bead (`ShadowRuns.resultSets`,
+  `passingTests`); `closeFixedRedMain` closes a red-main bead only for a test named in `passingTests` when the run has any
+  (a renamed or unrun test is not shown fixed), and otherwise falls back to "not among the failures" (bw-xbqv).
 
 ## Runs on the bead panel (bw-vezu)
 

@@ -90,6 +90,11 @@ export function neverRerunFallback(i: NeverRerunInputs): string | undefined {
 export interface IntervalRun {
   failingTests: readonly string[];
   failedCommands: readonly string[];
+  /**
+   * The tests the run's runner reported as passing (bw-nstj), when it reported any. `closeFixedRedMain` then closes a bead
+   * only for a test named here; absent or empty, it falls back to "not failing" (bw-xbqv).
+   */
+  passingTests?: readonly string[];
   /** The run's id and the path of its full log (bw-tbws, `runRecord.ts`); absent when the run could not keep a record. */
   runId?: string;
   logPath?: string;
@@ -175,10 +180,12 @@ export async function closeFixedRedMain(
     return [];
   }
   const failing = new Set(run.failingTests);
+  // bw-nstj: with the runner's own passing names, a test absent from both lists (renamed, not run) is not shown fixed.
+  const passing = run.passingTests && run.passingTests.length > 0 ? new Set(run.passingTests) : undefined;
   const closed: string[] = [];
   for (const bead of (await backend.list()).filter((i) => i.status !== 'closed')) {
     const test = bead.metadata?.[META_RED_TEST];
-    if (typeof test !== 'string' || bead.metadata?.[META_RED_TIER] !== ctx.tier || failing.has(test)) {
+    if (typeof test !== 'string' || bead.metadata?.[META_RED_TIER] !== ctx.tier || failing.has(test) || (passing && !passing.has(test))) {
       continue;
     }
     await backend.close(bead.id, `"${test}" passed on main: ${ctx.tier} run (${ctx.source}) at commit ${ctx.sha}`);

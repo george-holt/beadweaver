@@ -16,4 +16,6 @@ export const VIEW_ENTRIES: readonly ViewEntry[] = [
   { label: 'Slot Planner', command: 'beadweaver.openPlanner', icon: 'layers' },
   { label: 'Planning', command: 'beadweaver.openPlanning', icon: 'graph-line' },
   { label: 'Issues List', command: 'beadweaver.openIssuesList', icon: 'list-flat' },
+  // Not a panel: it asks which check, then opens that run's log in a tab (bw-tcqa).
+  { label: 'Check Log', command: 'beadweaver.openRunLog', icon: 'output' },
 ];

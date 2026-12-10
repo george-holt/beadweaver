@@ -7,6 +7,8 @@ import {
   backgroundRunRows as backgroundRunsModel,
   classifyFailures,
   notificationFor,
+  runLogPicks,
+  RunRow,
 } from '../../../views/backgroundRunsModel';
 
 const NOW = Date.parse('2026-11-15T12:00:00Z');
@@ -220,5 +222,28 @@ suite('background runs model (bw-caxn)', () => {
     );
     assert.strictEqual(notifier.next(more).length, 1);
     assert.deepStrictEqual(notifier.next(more), []);
+  });
+});
+
+suite('Open Log without a row: the run picker (bw-tcqa)', () => {
+  const row = (o: Partial<RunRow> & { id: string }): RunRow => ({ state: 'passed', kind: 'Build and tests', what: 'unit', at: NOW, durationMs: min(2), ...o });
+
+  test('lists only the runs that keep a log, newest first, labelled as the Checks view labels them', () => {
+    const picks = runLogPicks([
+      row({ id: 'old', at: NOW - min(30), logPath: '/runs/old.log', bead: 'bw-aaaa' }),
+      row({ id: 'nolog', at: NOW }),
+      row({ id: 'new', at: NOW - min(1), logPath: '/runs/new.log', kind: 'Re-check', state: 'failed' }),
+    ]);
+    assert.deepStrictEqual(
+      picks.map((p) => [p.label, p.description, p.logPath]),
+      [
+        ['Re-check', 'unit · failed in 2m', '/runs/new.log'],
+        ['Build and tests · bw-aaaa', 'unit · passed in 2m', '/runs/old.log'],
+      ],
+    );
+  });
+
+  test('no run keeps a log: no picks', () => {
+    assert.deepStrictEqual(runLogPicks([row({ id: 'a' })]), []);
   });
 });

@@ -20,6 +20,7 @@ import {
   cardLook,
   cardSpins,
   fitCamera,
+  openCamera,
   formatDuration,
   graphLayoutInputs,
   MAX_FIT_SCALE,
@@ -976,5 +977,22 @@ suite('revealDue: Show Bead… scrolls its card into view once per request (bw-t
   test('a card not laid out yet (its epic is still being drawn) waits, then scrolls once it is', () => {
     assert.strictEqual(revealDue({ id: 'bw-b', n: 2 }, 1, cards), undefined);
     assert.strictEqual(revealDue({ id: 'bw-b', n: 2 }, 1, new Map([['bw-b', {}]])), 'bw-b');
+  });
+});
+
+// bw-uktu: the Graph no longer shrinks to fit the pane on its own. It opens at full size; only Fit shrinks it.
+suite('openCamera: the Graph opens at full size and scrolls sideways (bw-uktu)', () => {
+  test('the opening camera is 1x at the left margin, with no canvas or pane size to shrink for', () => {
+    assert.deepStrictEqual(openCamera(), placeCanvas(1));
+    assert.strictEqual(openCamera().scale, 1);
+    assert.strictEqual(13 * openCamera().scale, 13, 'the 13px card title draws at 13px');
+  });
+
+  test('a canvas wider than the pane is wider than the pane at the opening camera, so it scrolls sideways', () => {
+    const chain = { width: 8 * 484, height: 600 };
+    for (const pane of [976, 1318, 1872]) {
+      assert.ok(scrollContent(chain, openCamera()).width > pane, `pane ${pane}`);
+      assert.ok(fitCamera(chain, pane, 700).scale < 1, 'premise: Fit would have shrunk it');
+    }
   });
 });

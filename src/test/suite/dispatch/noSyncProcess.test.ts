@@ -83,14 +83,14 @@ suite('the host keeps answering while a slow git runs (bw-qmry AC1)', () => {
   test('the tool-version gap: five slow git calls run side by side and the loop keeps turning', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-qmry-home-'));
     try {
-      fs.writeFileSync(path.join(home, 'tool.json'), JSON.stringify({ commit: 'a'.repeat(40), version: '0.1.3' }));
+      fs.writeFileSync(path.join(home, 'tool.json'), JSON.stringify({ commit: 'a'.repeat(40), version: '0.1.3', sourceRepo: ROOT }));
       const calls: string[][] = [];
       const run = async (_repo: string, args: string[]): Promise<string> => {
         calls.push(args);
         return slow(args[0] === 'log' ? 'a fix (bw-abcd)\nanother' : args[0] === 'rev-parse' ? 'b'.repeat(40) : '2');
       };
       const started = Date.now();
-      const { result, turns } = await turnsWhile(readToolVersionGap(ROOT, home, run, async () => 'main'));
+      const { result, turns } = await turnsWhile(readToolVersionGap(home, run, async () => 'main'));
       assert.deepStrictEqual({ ahead: result?.aheadCount, guardrail: result?.guardrailCount, dispatch: result?.dispatchCount }, { ahead: 2, guardrail: 2, dispatch: 2 });
       assert.deepStrictEqual(result?.subjects, ['a fix (bw-abcd)', 'another']);
       assert.strictEqual(calls.length, 5);

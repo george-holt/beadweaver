@@ -21,9 +21,12 @@ no edit to `~/.claude`, no permission prompt, and no manual Claude Code teaching
 no global hook fires in the dispatched session, no global allow rule widens it, no global `CLAUDE.md` is
 loaded as instructions. Beadweaver never writes under `~/.claude` or `CLAUDE_CONFIG_DIR`.
 
-**Out of the guarantee:** manual `/bead` sessions, the claim/stop/close guards, the `dispatch-human`
+**Out of the guarantee:** manual `/bead` sessions, the stop and close guards, the `dispatch-human`
 label and the Agent badge for manual claims. These are the author's personal workflow (class b below);
-without them the cockpit shows no manual claims, which is degraded, not broken.
+without them the cockpit shows no manual claims, which is degraded, not broken. The **safety guards** are
+in the guarantee since bw-thax.4: worktree confinement (the claim guard), the store guard, the process-kill
+guard, the gate-approval guard and the forbidden-actions guard ship in the plugin next to the merge gate
+(§6, "The kit: what ships, and why").
 
 **Check** *(built, bw-qjzn)*: `npm run check:clean-install` (`scripts/clean-install/run.js`) runs each scripted scenario
 (`scenarios.js`) as a real `claude -p --output-format stream-json --include-hook-events` with the flags every Lite session
@@ -341,6 +344,12 @@ finding refuses the launch (`config-blocked`), notices are logged once to the Be
 **UNVERIFIED** on a machine that has the file (V8); the notice text is from the documented paths. Presentation as
 panel entries is not built; only the output channel shows notices.
 
+**Prerequisite preflight (built, bw-thax.1).** `src/dispatch/preflight.ts` turns git, bd and Claude Code missing from
+PATH, a signed-out Claude Code (`signInFinding`) and empty verify commands into ONE `blocks` finding (code `preflight`)
+whose message names each with its fix and carries no install URL. extension.ts `globalConfigFindings` builds it, so it
+runs before every sling and enqueue (the PATH probe repeats until every tool has been found once; a Claude Code the
+launcher resolves itself counts as present); activation logs the same message, minus sign-in, to the output channel.
+
 **Preflight output.** One panel entry per finding, severity `blocks` (store mismatch, not signed in, command
 missing) or `notice` (managed settings present, user `CLAUDE.md` present but excluded, config dir overridden),
 each naming the file and the action the extension took or declined. No notice offers to edit the customer's
@@ -370,6 +379,42 @@ own `.claude/settings.json`. So a bug report or a worry phrased as "Beadweaver i
 kit hooks in my repo" should, on the evidence above, be read as this repo's own dev setup being inspected,
 not a customer-facing fact — and if it ever turns out *not* to be true (the kit does leak into a real
 install), that is a packaging regression, not a design gap this section was meant to close.
+
+**The kit: what ships, and why (bw-thax.4, epic bw-njnn).** The paragraph above stays true of the *installed
+copy*: `.claude/kit/` is never written into a customer repo, and `scripts/kit/install.js` is still excluded
+from the VSIX. What changed is what the plugin carries. The choice this section once left open was between
+shipping the kit installer (an "Install Kit" command) and a preflight line naming the absent kit. Neither was
+chosen:
+
+| part of the kit | reaches a customer repo? | how | why |
+|---|---|---|---|
+| commands (`/bead`, `/plan-epic`, the dispatch contract) | yes | the plugin's `commands/` (bw-jhhv.1, bw-aqmr) | already delivered before this bead, so there was no absent command for a preflight to name |
+| merge gate | yes | `plugin/hooks/merge-gate.js` (bw-jhhv.2) | as before |
+| **safety guards**: worktree confinement with shell-edit and shell-write-outside (`bd-claim-guard`), `bd-store-guard`, `process-kill-guard`, `gate-approval-guard`, `forbidden-actions-guard` | **yes, since bw-thax.4** | `plugin/hooks/<guard>.js` with everything each requires, registered in `plugin/hooks/hooks.json` through the guard runner `plugin/hooks/guard.js` (`GUARDS` in `scripts/kit/build-plugin.js`; runner source `scripts/kit/plugin-guard.js`) | safety is part of the product promise (the user, 2026-12-09): without these an agent in a customer repo could write outside its worktree, edit the bead store or kill a process with nothing to stop it |
+| the installer, `.claude/kit/`, hook registrations in the repo's `.claude/settings.json` | no | not shipped | an installer writes tracked files into the customer's repo, which Stealth forbids and Shared does not need: the plugin loads from the installed extension with `--plugin-dir`, so there is nothing to install, nothing for a session to edit, and nothing to keep in step with the extension |
+| the stop, close, create, repo, decisions and no-progress guards, session recovery, dolt autopush | no | not registered in the plugin | they serve this repo's own development process, or are policy a team chooses (epic bw-xwhc) |
+
+*One refusal, not two.* A repo that also runs the in-repo kit (this one, until bw-ktzf) has each guard
+registered twice: by the repo's `.claude/settings.json` and by the plugin. The guard runner stands down when
+the repo's own kit already runs that guard, which it decides by the four conditions `kit/hooks/run.js` itself
+needs: the session's `.claude/settings.json` registers the resolver for that guard, the project is a git
+repository, `<git-common-dir>/beadweaver/run.js` exists, and the repo's main branch commits
+`.claude/kit/hooks/<guard>.js`. Anything less and the plugin copy runs, so a half-removed kit never leaves a
+session unguarded (`scripts/kit/plugin-guard.test.js`). The merge gate is unchanged: it is still wired twice
+and answers twice.
+
+*No off switch.* There is no setting, environment variable or repo file that removes a safety guard from the
+plugin, and the build fails if the kit lacks one (`build-plugin.js` `main`). The rules a user may change are
+settings (epic bw-xwhc), not this list
+([decision](../decisions.md#the-always-on-safety-guards-have-no-off-switch-a-session-or-a-repo-file-can-reach-2026-12-09-bw-thax4-epic-bw-njnn)).
+
+*Not built here (the rest of epic bw-njnn):* the guards have only been proven to start and to allow ordinary
+work in a repo with no kit files (bw-njnn.2 proves each refuses what it should there, including ownership as
+the dispatcher stamps it); the claim guard still carries this repo's own development rules, `kit-edit` and
+`nav-not-leading` among them, into every repo (bw-njnn.3 turns them off where a repo has not opted in); the
+forbidden-actions guard reads its rule list from `.claude/kit/config.json`, which a customer repo does not
+have, so it ships but refuses nothing there, `rebase-on-bead` included, until bw-njnn.2 and bw-xwhc.2; and a
+refusal does not yet tell the user what the user can do (bw-njnn.4).
 
 | # | conflict | where it can bite | detected/mitigated today |
 |---|---|---|---|

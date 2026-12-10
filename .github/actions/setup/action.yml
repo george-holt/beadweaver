@@ -1,0 +1,48 @@
+name: Set up Beadweaver CI
+description: Node, Python, pinned Dolt and npm ci, shared by every CI job (bw-skty split the one serial job into parallel ones).
+inputs:
+  bd:
+    description: 'Install the bd CLI and a git identity (the script and kit tiers build throwaway bd repos).'
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        # 22, not 20: scripts/demo/dale/seed.js uses node:sqlite (Node 22.5+) and the script tier's reporter tests (bw-ufnv).
+        node-version: 22
+        cache: npm
+    # The script tier's seeded demo workspaces run `bd init --server` and one seed shells out to `python` (bw-ufnv).
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    # The seeded explainer workspace's own tests run `python -m pytest`.
+    - run: python -m pip install pytest
+      shell: bash
+    # Dolt, pinned to one release and checked against that asset's published sha256, so a changed or tampered download fails the job.
+    - name: Install Dolt (pinned, checksummed)
+      shell: bash
+      run: |
+        curl -fsSLO https://github.com/dolthub/dolt/releases/download/v2.8.0/dolt-linux-amd64.tar.gz
+        echo "7114cbaca2e6cfbb55125e02107063848efd126e4ce680fdbd5313171290215f  dolt-linux-amd64.tar.gz" | sha256sum -c -
+        tar -xzf dolt-linux-amd64.tar.gz
+        sudo cp dolt-linux-amd64/bin/dolt /usr/local/bin/dolt
+        rm -rf dolt-linux-amd64 dolt-linux-amd64.tar.gz
+        dolt version
+    - run: npm ci
+      shell: bash
+    # @beads/bd's postinstall skips the binary download when CI is set, so unset it for this one step.
+    - name: Install bd
+      if: ${{ inputs.bd == 'true' }}
+      shell: bash
+      run: env -u CI npm install -g @beads/bd
+    - name: Git identity for tests that commit
+      if: ${{ inputs.bd == 'true' }}
+      shell: bash
+      run: |
+        git config --global user.email ci@example.invalid
+        git config --global user.name CI
+        git config --global init.defaultBranch main
+    - run: bd version
+      if: ${{ inputs.bd == 'true' }}
+      shell: bash

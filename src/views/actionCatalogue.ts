@@ -99,6 +99,8 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // The guard-friction row's verbs (bw-vzgs.8): a Needs you row that is not a bead, so it has no panel row.
   { kind: 'showGuardFrictionReport', command: 'beadweaver.showGuardFrictionReport', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
   { kind: 'fileGuardFrictionBeads', command: 'beadweaver.fileGuardFrictionBeads', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
+  // Open Log (bw-ubrt, bw-tcqa): on a Checks view row, which is a run, not a bead. Without a row it offers a pick of runs.
+  { kind: 'openRunLog', command: 'beadweaver.openRunLog', withId: false, surfaces: ['sidebar'] },
   // The wait queue's capacity ask (bw-yjdk.4): a Needs you row that is not a bead; its three answers.
   { kind: 'capacityAskContinue', command: 'beadweaver.capacityAskContinue', withId: false, surfaces: ['sidebar'], states: ['capacity-ask'] },
   { kind: 'capacityAskContinueOne', command: 'beadweaver.capacityAskContinueOne', withId: false, surfaces: ['sidebar'], states: ['capacity-ask'] },
@@ -158,6 +160,7 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder of its epic rows, not this command' },
   { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
+  { command: 'beadweaver.openRunLog', reason: 'sidebar-only: acts on a Checks view row, a run that is not a bead and has no panel row; every view\'s overflow menu, the Dispatch view\'s icon row and the command palette reach it regardless' },
   { command: 'beadweaver.capacityAskContinue', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.capacityAskContinueOne', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.capacityAskHold', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },

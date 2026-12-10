@@ -757,6 +757,17 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** `src/gates/policy.ts`, kit hooks (bw-uvke.8), bead panel verbs.
 **Revisit if.** Beadweaver can attribute a metadata write to a session versus a person without relying on the record's presence.
 
+## The always-on safety guards have no off switch a session or a repo file can reach (2026-12-09, bw-thax.4, epic bw-njnn)
+
+*Epic bw-njnn; approved by the user at planning, 2026-12-09. What ships and how is in [clean-install.md](design/clean-install.md), section 6, "The kit: what ships, and why".*
+
+**Rule.** Worktree confinement (with shell-edit and shell-write-outside), the store guard, the process-kill guard, the gate-approval guard, the merge gate and the refusal to rebase or force-push a bead branch ship in the plugin every session Beadweaver launches loads, and nothing a session can write (a repo file, a project setting, an environment variable it sets) removes one from that list. The rules a user may change are separate settings in the local and user layers (epic bw-xwhc), and that epic adds no switch for these.
+**Why.** Safety is part of the product promise to customers (the user, 2026-12-09): a customer is told agents are kept in their worktree and away from the bead store, other processes and the target branch. The code alone would not stop the next change from adding an "off" setting for a guard that causes friction, and the friction is real (confinement-family rules fired 120 times in the 14 days to 2026-12-09), so the pressure to add one will come. A guard the guarded session can turn off protects nothing. A mechanism covers part of this (the plugin build fails when a guard is missing, and the guard runner stands down only when main's committed kit runs the same guard), but no mechanism stops a new settings field, hence the entry.
+**Rejected.** Making every guard a setting (simplest for a team with a different workflow, but it makes the promise conditional on a file an agent may reach). Shipping the kit installer so each repo carries its own guards (writes tracked files into the customer's repo, which Stealth forbids, and lets a bead edit the guards its own session runs under).
+**Kind.** one-way door
+**Applies to.** `scripts/kit/build-plugin.js` (`GUARDS`), `scripts/kit/plugin-guard.js`, the guard settings of epic bw-xwhc, `kit/hooks/bd-claim-guard.js`'s `BW_SHELL_WRITES` (shell-edit keeps a user-set switch by the user's choice, bw-xwhc.3: it is the one named exception).
+**Revisit if.** A guard in the list is shown to block a mainstream workflow that no user-side action can get around.
+
 ## Outside constraint
 
 ## Sessions choose their own tests; the Merge gate's Build and tests is where required tests run (2026-12-05, bw-jxjg.1)

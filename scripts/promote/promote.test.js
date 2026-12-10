@@ -278,7 +278,7 @@ test('AC3: on success it records the commit in tool.json and installs the packag
     const record = promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(record.commit, commitA);
     assert.strictEqual(record.previousCommit, undefined);
-    assert.deepStrictEqual(readToolJson(home), { commit: commitA, version: record.version, extension: { ok: true, version: record.version }, kit: record.kit });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA, version: record.version, sourceRepo: path.resolve(repoDir), extension: { ok: true, version: record.version }, kit: record.kit });
     const installed = fs.readFileSync(log, 'utf8');
     assert.match(installed, /--install-extension/);
     assert.match(installed, /\.vsix/);
@@ -375,12 +375,12 @@ test('AC4: --rollback reinstalls and records the previous commit', () => {
     promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     const commitB = addCommit(repoDir, 'second.txt');
     const second = promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
-    assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA, version: second.version, extension: { ok: true, version: second.version }, kit: second.kit });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA, version: second.version, sourceRepo: path.resolve(repoDir), extension: { ok: true, version: second.version }, kit: second.kit });
 
     const back = rollback(repoDir, home, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(back.commit, commitA);
     assert.strictEqual(back.previousCommit, commitB);
-    assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB, version: back.version, extension: { ok: true, version: back.version }, kit: back.kit });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB, version: back.version, sourceRepo: path.resolve(repoDir), extension: { ok: true, version: back.version }, kit: back.kit });
   } finally {
     rm(repoDir);
     rm(home);
@@ -701,7 +701,7 @@ test('bw-pqyd AC2: a successful promote records the extension and the kit result
   withKitFixture(({ repoDir, home, options }) => {
     const sha = addKitCommit(repoDir, 'x');
     const record = promoteTo(repoDir, home, sha, options);
-    assert.deepStrictEqual(readToolJson(home), { commit: sha, version: record.version, extension: { ok: true, version: record.version }, kit: { ok: true, exit: 0 } });
+    assert.deepStrictEqual(readToolJson(home), { commit: sha, version: record.version, sourceRepo: path.resolve(repoDir), extension: { ok: true, version: record.version }, kit: { ok: true, exit: 0 } });
   });
 });
 

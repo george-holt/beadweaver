@@ -4,6 +4,7 @@ import type { StripHostMessage } from '../../src/views/dispatchStripModel';
 import { StateBar } from './stateBar';
 import { CapacityMeters, CapacityWarningRow } from './capacityMeter';
 import { CapacityStatementRow, restoreStatementOpen } from './capacityStatement';
+import { SetupWelcome } from './setupWelcome';
 import { VIEW_ENTRIES } from '../../src/views/viewsTree';
 import './strip.css';
 
@@ -74,12 +75,13 @@ function App() {
       </div>
     );
   }
-  if (message.type === 'message') {
+  if (message.type === 'setup' || message.type === 'message') {
+    // A folder with no store (bw-feqw): the welcome in place of the counts; the button opens the setup page.
     return (
       <div class="strip-page">
         <ViewButtons />
         <SearchBox />
-        <p class="note">{message.text}</p>
+        {message.type === 'setup' ? <SetupWelcome state={message.state} onSetup={() => vscode.postMessage({ type: 'setup' })} /> : <p class="note">{message.text}</p>}
       </div>
     );
   }

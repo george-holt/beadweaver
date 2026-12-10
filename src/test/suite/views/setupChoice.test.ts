@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
 import { projectName, projectSettingsPath, readProjectSettings, writeProjectTargetBranch } from '../../../settings/projectSettings';
-import { applyChoice, setupModel } from '../../../views/setupPage';
+import { SetupPage, applyChoice, setupModel } from '../../../views/setupPage';
 import { renderSetup } from '../../../views/setupHtml';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -126,6 +126,65 @@ suite('setup choice (bw-dfsv.1)', () => {
     assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose' }).ok, false);
     assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'sneaky' }).ok, false);
     assert.strictEqual(fs.existsSync(path.join(f.home, 'projects')), false);
+  });
+});
+
+suite('setup page closes on a saved choice (bw-hzqw)', () => {
+  const noMetrics = async (): Promise<string> => {
+    throw new Error('no bd or dolt in this test');
+  };
+  const open = (f: { home: string; repo: string; tracked: () => boolean }) => {
+    const shown: Array<{ message: string; level: string }> = [];
+    const page = SetupPage.show({
+      home: f.home,
+      repoRoot: f.repo,
+      tracked: f.tracked,
+      metricsRunner: noMetrics,
+      notify: (message, level) => shown.push({ message, level }),
+    });
+    return { page, shown };
+  };
+  teardown(() => SetupPage.current?.panel.dispose());
+
+  test('a successful save disposes the panel and shows the saved message as an information notification', async () => {
+    const f = fixture(false);
+    const { page, shown } = open(f);
+    assert.strictEqual(SetupPage.current, page);
+    await page.handleMessage({ type: 'choose', mode: 'stealthOff' });
+    assert.strictEqual(SetupPage.current, undefined, 'the panel is gone');
+    assert.deepStrictEqual(shown, [{ message: 'Saved: Stealth off.', level: 'info' }]);
+  });
+
+  test('a save with a warning shows it at warning level', async () => {
+    const f = fixture(true);
+    const { shown, page } = open(f);
+    await page.handleMessage({ type: 'choose', mode: 'stealthOn', storeLocation: 'checkout' });
+    assert.strictEqual(SetupPage.current, undefined);
+    assert.strictEqual(shown.length, 1);
+    assert.strictEqual(shown[0].level, 'warning');
+    assert.ok(shown[0].message.includes(TRACKED_BEADS_WARNING), shown[0].message);
+  });
+
+  test('a failed save keeps the panel open, shows nothing as a notification, and posts the error to the status line', async () => {
+    const f = fixture(false);
+    const { page, shown } = open(f);
+    const posted: unknown[] = [];
+    const original = page.panel.webview.postMessage.bind(page.panel.webview);
+    page.panel.webview.postMessage = (m: unknown) => (posted.push(m), original(m));
+    await page.handleMessage({ type: 'choose' });
+    assert.strictEqual(SetupPage.current, page, 'still open');
+    assert.deepStrictEqual(shown, []);
+    assert.ok(posted.some((m) => (m as { type?: string; message?: string }).type === 'status' && (m as { message: string }).message === 'Choose Stealth on or Stealth off first.'), JSON.stringify(posted));
+  });
+
+  test('Choose Setup opens a fresh page after the first closed itself', async () => {
+    const f = fixture(false);
+    const first = open(f);
+    await first.page.handleMessage({ type: 'choose', mode: 'stealthOff' });
+    assert.strictEqual(SetupPage.current, undefined);
+    const second = open(f);
+    assert.notStrictEqual(second.page, first.page);
+    assert.strictEqual(SetupPage.current, second.page);
   });
 });
 

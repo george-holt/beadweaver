@@ -312,6 +312,17 @@ suite('closeFixedRedMain (bw-xbqv)', () => {
     assert.deepStrictEqual(closed, []);
   });
 
+  test('bw-nstj: with the runner\'s passing names, only a bead whose test is named passing closes', async () => {
+    const { b, closed } = backend([
+      issue('bw-passed', 'open', { [META_RED_TEST]: 't1', [META_RED_TIER]: 'scripts' }),
+      issue('bw-unseen', 'open', { [META_RED_TEST]: 'renamed', [META_RED_TIER]: 'scripts' }),
+      issue('bw-fails', 'open', { [META_RED_TEST]: 't3', [META_RED_TIER]: 'scripts' }),
+    ]);
+    const ids = await closeFixedRedMain(b, { failingTests: ['t3'], failedCommands: ['npm run test:scripts'], passingTests: ['t1', 't2'] }, ctx);
+    assert.deepStrictEqual(ids, ['bw-passed']);
+    assert.deepStrictEqual(closed.map((c) => c[0]), ['bw-passed']);
+  });
+
   test('fileRedMain stamps the tier on the bead it files or updates', async () => {
     const meta: [string, string, string][] = [];
     const b: RedMainBackend = {

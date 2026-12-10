@@ -4,6 +4,7 @@ import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
 import { modelReader, stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 import { DispatchStore } from '../dispatch/store';
+import type { FolderState } from '../backend/folderState';
 import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
 import { VIEW_ENTRIES } from './viewsTree';
@@ -29,6 +30,8 @@ export interface DispatchStripDeps {
   launchRows?: () => readonly NeedsYouChild[];
   /** The search box's Search (bw-fffn): runs the text through `runBeadSearch`. */
   search?: (text: string) => Promise<void> | void;
+  /** What the workspace folder is (bw-feqw); anything but `ready` shows the setup welcome in place of the counts. */
+  folderState?: () => FolderState;
 }
 
 /** The mini dispatch bar at the top of the Beadweaver container (handoff surface 2.1). */
@@ -39,6 +42,8 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
   /** View-build and paint spans for the strip (bw-tqzp). */
   private paint: PaintChannel | undefined;
   private ready = false;
+  /** The setup welcome last posted, so it is sent once per state and the counts resume when the folder is ready. */
+  private postedSetup: Exclude<FolderState, 'ready'> | undefined;
   private readonly gate = new PostGate<StripHostMessage>();
   private readonly subscription: { dispose(): void };
 
@@ -79,6 +84,22 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
   private post(): void {
     if (!this.ready || !this.view) {
       return;
+    }
+    const folder = this.deps.folderState?.() ?? 'ready';
+    if (folder !== 'ready') {
+      // Not set up (bw-feqw): the welcome replaces the counts, and is posted once per state.
+      if (this.postedSetup !== folder) {
+        this.postedSetup = folder;
+        const setup: StripHostMessage = { type: 'setup', state: folder };
+        this.posted = setup;
+        void this.view.webview.postMessage(setup);
+      }
+      return;
+    }
+    if (this.postedSetup) {
+      // Set up since the welcome was shown: the model's message must go out even if the gate saw it before.
+      this.postedSetup = undefined;
+      this.gate.reset();
     }
     const { model, error } = this.deps.store;
     // Only a change is posted, and a failed read keeps the last good counts on the page, marked stale (bw-mysd.2).
@@ -121,7 +142,11 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     if (type === 'ready') {
       this.ready = true;
       this.gate.reset();
+      this.postedSetup = undefined;
       this.post();
+    } else if (type === 'setup') {
+      // The welcome's button (bw-feqw): the only way the strip opens the setup page; nothing opens uninvited.
+      await vscode.commands.executeCommand('beadweaver.chooseSetup');
     } else if (type === 'open') {
       // The open-panel row (bw-zatx): only a VIEW_ENTRIES command runs, whatever the page sends.
       const command = (message as { command?: unknown }).command;

@@ -12,7 +12,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { DepRoutes, RouterGraph, routeDependencies } from './depRouter';
 import { splitImplied } from './transitiveReduction';
-import { CARD_H, CARD_W, EPIC_NODE_H, EPIC_NODE_W, EPIC_TITLE_LINE_H, GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from './dispatchGraphModel';
+import { CARD_H, CARD_W, EPIC_NODE_H, EPIC_NODE_W, EPIC_TITLE_LINE_H, GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y, MARGIN } from './dispatchGraphModel';
 
 export interface Pt {
   x: number;
@@ -101,10 +101,20 @@ const BEAD_SPACING = {
  * (its stretch: 1.5 + a 38px stem + a 13px guard + 12), so the columns are placed at least that far apart. */
 const COLUMN_GAP = 34 * GRAPH_SCALE;
 
-/** How many beads with no dependency sit side by side in an epic box's grid (the Graph view's, bw-pter). */
+/** How many beads with no dependency sit side by side in an epic box's grid (the Graph view's, bw-pter) when the caller gives no pane width. */
 export const ROW_GRID_COLS = 4;
 /** A column gap inside a row, also between two grid beads. */
 const ROW_COLUMN_GAP = COLUMN_GAP;
+
+/**
+ * How many grid beads sit side by side in a `paneWidth`-wide Graph pane (bw-uktu): as many cards as fit at 1x inside
+ * the canvas margin, the box's padding and its insets, and at least one. The Graph opens at 1x and no longer shrinks
+ * to the pane, so a fixed four (about 1,900px) ran off most panes, and a wide screen had room for more.
+ */
+export function gridColumns(paneWidth: number): number {
+  const room = paneWidth - MARGIN - 2 * CLUSTER_PAD - 2 * GROUP_HEAD_X;
+  return Math.max(1, Math.floor((room + ROW_COLUMN_GAP) / (BEAD_NODE_W + ROW_COLUMN_GAP)));
+}
 
 // The top padding reserves the group's header (the epic header control, bw-tzap.6) above its beads.
 const GROUP_OPTIONS = {
@@ -233,7 +243,7 @@ export async function layoutBeads<E extends LayoutEdge>(
  * ({@link placeRowGrid}, bw-bctf). Position no longer says a bead's state: its card does. A line to another epic gets no
  * points here; {@link routeCrossEdges} routes it over the stacked boxes.
  */
-export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<BeadLayout<E>> {
+export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[], paneWidth?: number): Promise<BeadLayout<E>> {
   const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
   const indexed = edges.map((edge, index) => ({ edge, index })).filter(({ edge }) => epicOf.has(edge.from) && epicOf.has(edge.to));
   const inEpic = indexed.filter(({ edge }) => epicOf.get(edge.from) === epicOf.get(edge.to));
@@ -249,7 +259,7 @@ export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly Lay
         inEpic.filter(({ edge }) => epicOf.get(edge.from) === grp.id),
         column,
       );
-      const part = placeRowGrid(axis, list.filter((b) => !linked.has(b.id)));
+      const part = placeRowGrid(axis, list.filter((b) => !linked.has(b.id)), paneWidth);
       const w = Math.max(part.width, MIN_GROUP_W);
       return {
         width: w + 2 * p,
@@ -341,11 +351,11 @@ export interface GraphViewLayout<E extends LayoutEdge> extends BeadLayout<E> {
   implied: (E & { points: Pt[] })[];
 }
 
-export async function layoutGraphView<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<GraphViewLayout<E>> {
+export async function layoutGraphView<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[], paneWidth?: number): Promise<GraphViewLayout<E>> {
   // Columns, routes and every other line come from the reduced set alone (bw-ubdh), so showing an implied line
   // later moves nothing: each is routed on its own over the finished cards.
   const { kept, implied } = splitImplied(edges);
-  const l = await layoutEpicParts(groups, beads, kept);
+  const l = await layoutEpicParts(groups, beads, kept, paneWidth);
   const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
   const groupOf = (id: string): string | undefined => epicOf.get(id);
   const cross = routeCrossEdges(l.nodes, l.edges, groupOf);
@@ -471,10 +481,12 @@ async function layoutRowAxis<E extends LayoutEdge>(
 
 /**
  * One epic row complete: its axis, then the beads off it (bw-bctf) on new lines below the axis, left-aligned at the
- * box's left content edge, left to right in order and wrapping. A line is as many cards wide as the axis is wide
- * (never fewer than ROW_GRID_COLS), so the grid does not make a box wider than its dependency rows.
+ * box's left content edge, left to right in order and wrapping. With a `paneWidth` (the Graph view, bw-uktu) a line
+ * is as many cards as fit the pane ({@link gridColumns}), however wide the axis: the canvas scrolls sideways now, so
+ * a grid as wide as a long chain would put its cards off screen. With none, a line is as many cards wide as the axis
+ * is wide (never fewer than ROW_GRID_COLS).
  */
-function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[]): ClusterLayout {
+function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[], paneWidth?: number): ClusterLayout {
   let { width, height } = row;
   const nodes = [...row.nodes];
   if (grid.length > 0) {
@@ -482,7 +494,7 @@ function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[]): ClusterL
     const bottomPad = 10 * GRAPH_SCALE;
     const y0 = row.nodes.length > 0 ? height - bottomPad + rowGap : GROUP_PAD_TOP;
     const axisCols = row.nodes.length > 0 ? Math.floor((width - 2 * GROUP_HEAD_X + ROW_COLUMN_GAP) / (BEAD_NODE_W + ROW_COLUMN_GAP)) : 0;
-    const perLine = Math.max(ROW_GRID_COLS, axisCols);
+    const perLine = paneWidth !== undefined ? gridColumns(paneWidth) : Math.max(ROW_GRID_COLS, axisCols);
     grid.forEach((b, k) => {
       const [col, line] = [k % perLine, Math.floor(k / perLine)];
       nodes.push({ id: b.id, x: GROUP_HEAD_X + col * (BEAD_NODE_W + ROW_COLUMN_GAP), y: y0 + line * (BEAD_NODE_H + rowGap), w: BEAD_NODE_W, h: BEAD_NODE_H });

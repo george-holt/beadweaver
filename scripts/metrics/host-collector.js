@@ -122,6 +122,7 @@ function collect({
 } = {}) {
   return new Promise((resolve) => {
     const state = {};
+    const load = { prev: null, atMs: 0 }; // the process table the last sample saw, for the by-kind deltas (bw-ykfx)
     let written = 0;
     let child = null;
     let stopped = false;
@@ -150,8 +151,12 @@ function collect({
           const at = now();
           // Who holds a slot is asked of the holders (bw-skzw), so a sample waits for the answer; samples stay in order.
           pending = pending.then(async () => {
-            const sample = hostSample.parseSample(line, { now: at, slots: await hostSample.slotHolders(slotDir, heldSlots) });
+            const sample = hostSample.parseSample(line, { now: at, slots: await hostSample.slotHolders(slotDir, heldSlots), load });
             if (!sample) return;
+            if (sample.sampler) { // the collector's own cost: this process's cpu next to PowerShell's (bw-ykfx)
+              const u = process.cpuUsage();
+              sample.sampler.nodeCpuMs = Math.round((u.user + u.system) / 1000);
+            }
             record(dir, sample, state);
             written++;
           }).catch((e) => log(`host-collector: a sample was not written (${e.message})`));

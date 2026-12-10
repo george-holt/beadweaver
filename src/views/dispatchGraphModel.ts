@@ -176,7 +176,7 @@ export const MAX_SCALE = 2.5;
 export const MAX_FIT_SCALE = 1;
 
 /** The margin around the canvas inside the scrolling viewport (half of it on each side). */
-const MARGIN = 16;
+export const MARGIN = 16;
 
 /**
  * Fit a `size` canvas to a `vw`-wide viewport (bw-reme.11, capped at 1x by bw-pdhb): width-first. 1x in a box wider than
@@ -190,6 +190,15 @@ export function fitCamera(size: { width: number; height: number }, vw: number, v
     return IDLE_CAMERA;
   }
   return placeCanvas(Math.max(MIN_SCALE, Math.min(MAX_FIT_SCALE, (vw - MARGIN) / size.width)));
+}
+
+/**
+ * The camera the Graph opens with, and keeps until the reader zooms or presses Fit (bw-uktu): 1x at the left margin,
+ * whatever the canvas and the pane measure. A canvas wider than the pane scrolls sideways; shrinking it to the pane
+ * made one long dependency chain draw every card too small to read. {@link fitCamera} is now Fit's alone.
+ */
+export function openCamera(): Camera {
+  return placeCanvas(1);
 }
 
 /** A scroll container's offset, as `scrollLeft` / `scrollTop`. */

@@ -18,7 +18,7 @@ interface Manifest {
 const manifest: Manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../package.json'), 'utf8'));
 const contributed = manifest.contributes.commands.map((c) => c.command);
 /** Every panel command; `openBead` takes an id, so it has no entry point of its own. */
-const openCommands = contributed.filter((c) => c.startsWith('beadweaver.open') && c !== 'beadweaver.openBead' && c !== 'beadweaver.openRunLog' /* a Checks row's verb, not a view (bw-ubrt) */ && c !== 'beadweaver.openCiRun' && c !== 'beadweaver.openCiJobLog' /* Checks row verbs for a GitHub CI run (bw-uwjy) */);
+const openCommands = contributed.filter((c) => c.startsWith('beadweaver.open') && c !== 'beadweaver.openBead' /* openRunLog stays in: every view's overflow menu and the icon row reach it without a row (bw-tcqa) */ && c !== 'beadweaver.openCiRun' && c !== 'beadweaver.openCiJobLog' /* Checks row verbs for a GitHub CI run (bw-uwjy) */);
 
 const root = path.resolve(__dirname, '../../../../');
 const stripTsx = fs.readFileSync(path.join(root, 'webview', 'dispatch', 'strip.tsx'), 'utf8');

@@ -127,7 +127,7 @@ export interface VerifyWorkspace {
 }
 
 export interface VerifyOptions {
-  /** The configured build and test commands (`beadweaver.lite.verifyCommands`). */
+  /** The configured build and test commands (the project settings file's `gateCommands`). */
   commands: readonly string[];
   /** Per-command path filters (bw-zgdn): a command listed here runs only when the bead changed one of its paths. */
   commandPaths?: CommandPaths;
@@ -749,12 +749,23 @@ function describeRun(r: CommandRun, output: string): string {
   return r.exitCode === 0 ? base : `${base}\n${tailOf(output)}`;
 }
 
+/**
+ * The rerun check's detail when no build/test commands are set (bw-cxgh). The gate reads them from the
+ * per-user project settings file (`gateCommands`), not from the retired `beadweaver.lite.verifyCommands`
+ * VS Code setting, so the text names that file and the cockpit action that opens it. This is a
+ * configuration problem for the user, not something a session can fix from its worktree.
+ * `checkSummary` matches the "no build/test commands configured" prefix.
+ */
+export const NO_VERIFY_COMMANDS_DETAIL =
+  'no build/test commands configured: nothing to rerun, so nothing is verified. The user sets them in ' +
+  "this project's settings file, ~/.beadweaver/projects/<name>-<code>/settings.json (run \"Beadweaver: Open Project Settings\"), then re-verifies";
+
 async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], now: () => number, commandPaths?: CommandPaths): Promise<CheckResult> {
   if (configured.length === 0) {
     return {
       name: 'rerun',
       ok: false,
-      detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified',
+      detail: NO_VERIFY_COMMANDS_DETAIL,
     };
   }
   let commands = configured;

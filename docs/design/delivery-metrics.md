@@ -489,7 +489,8 @@ transcript:
   length, and count and summed working set for `claude`, `Code` and `node`, grouped by process name
   (never a command line or path), plus the machine-wide test slots held at that moment
   ([scripts/test-slot.js](../../scripts/test-slot.js), bw-jbnb.7: pid, when taken, and the holder's
-  worktree name). Read through Windows PowerShell's `Win32_PerfFormattedData_*` CIM classes: no
+  worktree name), and (bw-ykfx) the processor time and I/O bytes each *kind of work* used since the
+  last sample, from the process table (names and parentage only; see resources.md). Read through Windows PowerShell's `Win32_PerfFormattedData_*` CIM classes: no
   admin rights, and not localized the way `Get-Counter` paths are. A counter that could not be read
   is `null` and named in the sample's `gaps`, never a zero.
 - [scripts/metrics/host-collector.js](../../scripts/metrics/host-collector.js) — a sample every 15 s
@@ -502,6 +503,8 @@ transcript:
   memory over the last 24h of samples) and `host.launch_p95_s` (p95 launch latency over 14 days)
   through [Thresholds and breaches](#thresholds-and-breaches-bw-bfgh), merging into `breaches.json`
   the same way `--disk` does.
+- [scripts/metrics/load.js](../../scripts/metrics/load.js) (`npm run metrics:load`, bw-ykfx) — the
+  load by kind of work; see [resources.md, "What is measured today"](resources.md#321-what-is-measured-today-and-what-is-missing-bw-ykfx).
 
 **One PowerShell, not one per sample.** A PowerShell start costs about 1.5 s on this machine; the
 collector runs one long-lived PowerShell that prints a line per interval, and restarts it if it

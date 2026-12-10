@@ -24,7 +24,7 @@ export interface DependencyLayoutModule {
   /** Each group's in-group lines through the dependency router (bw-trds.3). */
   routeEpicEdges: (nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined, groupBoxes?: readonly Box[]) => EpicRoutes[];
   /** The Graph view's canvas: packed epic boxes, each its dependencies then a grid of the rest, every line routed (bw-pter). */
-  layoutGraphView: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]) => Promise<GraphViewLayout<E>>;
+  layoutGraphView: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[], paneWidth?: number) => Promise<GraphViewLayout<E>>;
 }
 
 declare global {

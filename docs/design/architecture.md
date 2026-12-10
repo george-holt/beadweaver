@@ -620,7 +620,8 @@ Beadweaver view and the Command Palette, so the strip's own Open button was redu
 
 **Walkthrough.** `beadweaver.firstRun` (package.json `walkthroughs`, text in `media/walkthrough/`):
 choose the repository, open Dispatch, start a bead from its context menu. It opens once, on first activation
-(`globalState` key `beadweaver.firstRunShown`), never in the test host, and is always reachable from
+(`globalState` key `beadweaver.firstRunShown`, set before the open command runs;
+[firstRunWalkthrough.ts](../../src/views/firstRunWalkthrough.ts), bw-thax.5), never in the test host, and is always reachable from
 *Welcome: Open Walkthrough…*.
 
 **`beadweaver.repository.path`** (resource scope) names a `.beads` folder, absolute or relative to the

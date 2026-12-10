@@ -1,5 +1,8 @@
 import * as assert from 'assert';
-import { ToolGapNotifier, toolGapEscalation, ToolVersionGap, toolVersionText, toolVersionTooltip } from '../../../dispatch/toolVersion';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { ToolGapNotifier, readToolVersionGap, toolGapEscalation, ToolVersionGap, toolVersionText, toolVersionTooltip } from '../../../dispatch/toolVersion';
 
 const COMMIT = 'abc1234def5678901234567890123456789abcd';
 const VERSION = '0.1.538';
@@ -73,5 +76,48 @@ suite('tool version', () => {
   test('a tool.json with no recorded version (written before bw-tmhq) falls back to the short sha', () => {
     assert.strictEqual(toolVersionText(gapWithoutVersion(0, 0)), 'Tool abc1234 up to date');
     assert.match(toolVersionTooltip(gapWithoutVersion(0, 0)), /Tool is at abc1234def5678901234567890123456789abcd,/);
+  });
+});
+
+suite('the tool-version gap reads the Beadweaver checkout, never the open workspace (bw-ywkp)', () => {
+  function withHome(toolJson: unknown, body: (home: string, checkout: string) => Promise<void>): Promise<void> {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ywkp-home-'));
+    const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ywkp-checkout-'));
+    fs.writeFileSync(path.join(home, 'tool.json'), JSON.stringify(typeof toolJson === 'function' ? toolJson(checkout) : toolJson));
+    return body(home, checkout).finally(() => {
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(checkout, { recursive: true, force: true });
+    });
+  }
+  const answer = (args: string[]): string => (args[0] === 'log' ? 'a fix (bw-abcd)' : args[0] === 'rev-parse' ? 'b'.repeat(40) : '2');
+
+  test('AC1: a tool.json that names no checkout runs no git command anywhere and shows no gap', async () => {
+    await withHome({ commit: COMMIT, version: VERSION }, async (home) => {
+      const repos: string[] = [];
+      const run = async (repo: string, args: string[]): Promise<string> => (repos.push(repo), answer(args));
+      assert.strictEqual(await readToolVersionGap(home, run, async () => 'main'), undefined);
+      assert.deepStrictEqual(repos, []);
+    });
+  });
+
+  test('AC2: the gap is computed against the checkout tool.json names, with that checkout\'s own git', async () => {
+    await withHome((checkout: string) => ({ commit: COMMIT, version: VERSION, sourceRepo: checkout }), async (home, checkout) => {
+      const repos = new Set<string>();
+      const run = async (repo: string, args: string[]): Promise<string> => (repos.add(repo), answer(args));
+      const mainRepos: string[] = [];
+      const gapRead = await readToolVersionGap(home, run, async (repo) => (mainRepos.push(repo), 'main'));
+      assert.strictEqual(gapRead?.aheadCount, 2);
+      assert.deepStrictEqual([...repos], [checkout]);
+      assert.deepStrictEqual(mainRepos, [checkout]);
+    });
+  });
+
+  test('AC3: a recorded checkout that is gone is silent: no git, no throw, no gap', async () => {
+    await withHome({ commit: COMMIT, sourceRepo: path.join(os.tmpdir(), 'bw-ywkp-no-such-checkout') }, async (home) => {
+      let calls = 0;
+      const run = async (): Promise<string> => (calls++, '');
+      assert.strictEqual(await readToolVersionGap(home, run, async () => 'main'), undefined);
+      assert.strictEqual(calls, 0);
+    });
   });
 });
