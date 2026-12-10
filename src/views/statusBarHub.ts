@@ -24,10 +24,15 @@ export interface StatusSegment {
   tooltip?: string;
   /** What selecting the item offers while this segment shows. */
   actions?: readonly StatusAction[];
+  /**
+   * With one action and no other segment offering any, selecting the item runs that action at once, without the quick pick
+   * (`main red` opens the Checks view, bw-dtux).
+   */
+  direct?: boolean;
 }
 
 /** Segments show in this order, whatever order they were set in. */
-export const SEGMENT_ORDER = ['dispatch', 'metrics', 'backup'] as const;
+export const SEGMENT_ORDER = ['main', 'dispatch', 'metrics', 'backup'] as const;
 export type SegmentKey = (typeof SEGMENT_ORDER)[number];
 
 export interface StatusBarHub extends vscode.Disposable {
@@ -67,6 +72,10 @@ export function registerStatusBarHub(options: StatusBarHubOptions = {}): StatusB
   const cmd = registerLoggedCommand(commandId, async () => {
     const actions = showing().flatMap((s) => s.actions ?? []);
     if (actions.length === 0) {
+      return;
+    }
+    if (actions.length === 1 && showing().some((s) => s.direct && s.actions?.length === 1)) {
+      await actions[0].run();
       return;
     }
     const chosen = await pick(actions.map((a) => a.label));

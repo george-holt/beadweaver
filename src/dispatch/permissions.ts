@@ -96,7 +96,7 @@ export function launchCovers(segment: string): boolean {
 /** An absolute script path that can sit in a prompt and a permission rule unquoted: no spaces. */
 export const SCRIPT_PATH = /^[A-Za-z0-9._:/@+-]+$/;
 
-const INERT = /^[A-Za-z0-9 ._:/=@+-]+$/;
+export const INERT = /^[A-Za-z0-9 ._:/=@+-]+$/;
 
 /** Where the extension host listens for a dispatched session's asks: one pipe per `dispatch_session`. */
 export function askPipe(sessionId: string, platform: NodeJS.Platform, tmpdir: string): string {
@@ -187,6 +187,22 @@ export interface LiteSessionInputs {
  */
 export function liteSessionFlags(o: LiteSessionInputs): string {
   return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir, DISPATCH_MODEL, o.agentClose);
+}
+
+/**
+ * The permission flags of the "Set up verification" session (bw-thax.3), which runs in the main checkout, not a bead worktree.
+ * It may read (Read, Glob, Grep, read-only git) and run the one script that writes the agreed gate commands; a candidate build
+ * or test command it wants to try is not listed, so it is asked in the session's own terminal and the user decides. Nothing else
+ * writes: Edit and Write are denied (the script is the only writer), as are git push and merge, `bd close` and the plain
+ * shell-edit forms, each with its PowerShell twin. Mode `default` (not `auto`): every unlisted command asks the user.
+ */
+export function verificationSetupFlags(setGateScript: string): string {
+  const script = SCRIPT_PATH.test(setGateScript) ? [`Bash(node ${setGateScript}:*)`] : [];
+  const readOnly = ['Read', 'Glob', 'Grep', ...['status', 'diff', 'log', 'show', 'branch', 'rev-parse', 'ls-files'].map((g) => `Bash(git ${g}:*)`)];
+  const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
+  const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
+  const denied = twinned([...DENIED, CLOSE_RULE, ...SHELL_EDIT_DENIED, 'Edit', 'Write']);
+  return `--permission-mode default --allowedTools ${quote(twinned([...readOnly, ...script]))} --disallowedTools ${quote(denied)}`;
 }
 
 export function parseFlags(flags: string): ParsedFlags {

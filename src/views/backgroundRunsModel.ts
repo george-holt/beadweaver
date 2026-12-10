@@ -240,9 +240,10 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
     .sort((a, b) => (a.state === b.state ? a.at - b.at : a.state === 'running' ? -1 : 1));
 
   const tierHistory = [...input.finished].sort((a, b) => a.endedAt - b.endedAt);
+  const searches = records.filter((c) => c.source === 'culprit');
   const done: RunRow[] = tierHistory
     .filter((r) => isBackground(r.source) && input.now - r.endedAt <= FINISHED_RETENTION_MS)
-    .map((r): RunRow => {
+    .flatMap((r): RunRow[] => {
       const previous = [...tierHistory].reverse().find((p) => p.tier === r.tier && p.endedAt < r.endedAt);
       // The record of this run (same source, ended with it) gives the row its log.
       const rec = records
@@ -250,8 +251,11 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         .sort((a, b) => Math.abs(endOf(a) - r.endedAt) - Math.abs(endOf(b) - r.endedAt))[0];
       if (rec) {
         usedRecords.add(rec.id);
+      } else if (searches.some((s) => r.endedAt >= startOf(s) && r.endedAt <= endOf(s) + RESULT_SLACK_MS)) {
+        // A commit the culprit search tested (bw-dtux): the search is one run with one step per commit, so its result lines are not rows.
+        return [];
       }
-      return {
+      return [{
         id: `run:${r.id}`,
         state: r.failed > 0 ? 'failed' : 'passed',
         ...fromRecord(rec, input.now, ctx),
@@ -261,7 +265,7 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
         at: r.endedAt,
         durationMs: r.durationMs,
         ...(r.failed > 0 ? { failures: withSessionSaw(classifyFailures(r, previous, input.redMainTests), r.beads[0], input) } : {}),
-      };
+      }];
     })
     .reverse();
 
@@ -286,6 +290,24 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
   const ci = input.ciRows ?? [];
   const finishedRows = [...done, ...fromRecords.filter((r) => r.state !== 'running'), ...ci.filter((r) => r.state !== 'running' && r.state !== 'waiting')].sort((a, b) => b.at - a.at);
   return [...live, ...fromRecords.filter((r) => r.state === 'running'), ...ci.filter((r) => r.state === 'running' || r.state === 'waiting'), ...finishedRows];
+}
+
+/**
+ * The Failed group (bw-dtux): a failed run stays in it while it is still wrong, and leaves when a later run of the same
+ * check on the same target passes, or when its bead is merged or closed. The same check is the same kind and the same
+ * tier or command; the target is the bead, or main for a run with none. Rows that leave stay in `rest` (Recent).
+ */
+export function splitFailed(rows: readonly RunRow[], settledBeads: ReadonlySet<string> = new Set()): { failed: RunRow[]; rest: RunRow[] } {
+  const failed: RunRow[] = [];
+  const rest: RunRow[] = [];
+  for (const r of rows) {
+    const stillWrong =
+      r.state === 'failed' &&
+      !(r.bead !== undefined && settledBeads.has(r.bead)) &&
+      !rows.some((later) => later.state === 'passed' && later.at > r.at && later.kind === r.kind && later.what === r.what && later.bead === r.bead);
+    (stillWrong ? failed : rest).push(r);
+  }
+  return { failed, rest };
 }
 
 /** The one notification a finished run raises: its bead and first new failing test; none when every failure was already red. */

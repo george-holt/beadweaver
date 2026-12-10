@@ -97,6 +97,43 @@ ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not
 - **Could not run:** a command that threw (could not spawn) or a checkout that failed sets `couldNotRun`; the row reads
   `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
 - A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
+- **Card word (bw-wrwc):** while a bead's Build and tests (`verify`) or Re-check (`queue`) run is live, the card, the tree
+  row and the sidebar strip read `Verifying · step 3 of 5: npm test · tests 212/480`, in place of the verify-phase phrase.
+  `liveRunStepWords` (`runSteps.ts`) builds the words from the run records once, and `currentPhaseWord` is the one place
+  the three screens compose them, so they cannot disagree. Scheduled and other background runs do not reach a card.
+
+## The main row (bw-dtux)
+
+The first row of the Checks view is `main`, and says in words whether main is green and, when it is not, what is being done
+(`src/views/mainCondition.ts`, pure; the tree is `backgroundRunsTree.ts`).
+
+| Words | When |
+|---|---|
+| `green since a1b2c3d · 3h 00m` | The last finished run of a check on main passed and covered main's head. The commit and age are of the first pass in the streak since the last failure. |
+| `checking · Scheduled check step 2 of 4` | A run of a check on main is going and main is not red. |
+| `red · 2 tests · finding the culprit (step 3 of 6)` | An open Red main bead exists, or the last run on main failed. The count is the open Red main beads' tests; with none filed yet the row names the failed check. |
+| `red · 2 tests · bw-xxxx is fixing it` | No culprit search is going and a Red main bead is `in_progress`; otherwise `no bead is fixing it yet`. |
+| `not checked since a1b2c3d` / `not checked yet` | The last check covered an older commit than main's head, or nothing has run. |
+
+"A check on main" is a run whose source is `shadow`, `post-merge`, an interval/cron/condition/manual trigger, `pass` or
+`baseline` (`MAIN_SOURCES`). Main's head is the merge queue's last landed tip. Red expands to each failing test with
+`Red main bead <id> · culprit <bead>` (`culprit commit <sha>` when no bead landed it, `culprit not found yet` before the bisect).
+
+- **A culprit search is one run** (`src/dispatch/culpritSearch.ts`, `check: culprit`): one step per commit tested, named
+  `test <sha7>`, one log holding every step's output. The run is made at the first commit tested, so a search with nothing to
+  bisect leaves no record. A step whose tests fail is a bad commit, not a failed search: the run ends `passed`. The search's
+  steps all share one run id, so a Red main bead's `culprit_runs` and `culprit_logs` name it once. The result lines the tested
+  commits write to `runs.jsonl` are not rows (`backgroundRunRows`): the search is the row.
+- **The Failed group** (`splitFailed`) holds a failed run while it is still wrong. It leaves when a later run of the same
+  check (same kind and tier or command) on the same target (the bead, or main with none) passes, or when its bead is merged
+  or closed. Rows that leave stay in the list below it.
+- **Status bar:** `main red` is a segment of the one status bar item (`mainStatus.ts`, first in the order), present only while
+  main is red. With no other segment offering an action, selecting the item opens the Checks view at once; with others it
+  joins the quick pick as `Show Checks`. The item is still off by default (`beadweaver.statusBar.show`).
+
+**Why red is read from beads first.** Run records say a check failed but not which tests; the Red main beads are the one
+place the failing tests, their culprits and who is fixing them already meet, so the row reads them. A failed run whose
+bead is not filed yet still reads red, so the row never says green over a failed check.
 
 ## Failed tests under a step (bw-nabw)
 
@@ -178,25 +215,49 @@ through `gh` behind the `CiHost` seam.
   finished. With every run finished, or gh unavailable, the timer makes no call, so a new run is not noticed until the user
   asks: the cost of not polling GitHub to find out whether anything started.
 
-## Merge screen table (bw-uerb)
+## Merge screen checks (bw-uerb, bw-xyyk)
 
-The Checks card on the Merge screen (`checksCard`, `src/views/decisionHtml.ts`) lists the Merge gate's checks that ran for the
-bead as one table (`src/views/mergeChecksModel.ts` `mergeChecksOf`): the latest run of Build and tests (`verify`), then of
-Re-check (`queue`/`batch`), from the run records (`listRuns`, filtered to the bead by `DecisionPanel`).
+The **Checks section** of the Merge form (`checksSection`, `src/views/decisionHtml.ts`) sits above Acceptance criteria; it is not
+criterion #0. It lists every attempt of the Merge gate's checks that ran for the bead, oldest first
+(`src/views/mergeChecksModel.ts` `mergeChecksOf`): each Build and tests run (`verify`) and each Re-check run (`queue`/`batch`), from the run
+records (`listRuns`, filtered to the bead by `DecisionPanel`).
 
-- **Each row** is the check's name, its state in words (`passed`, `failed at step 2 of 3: npm test`, `could not run: ...`), and
-  Open Log; the name expands (`<details>`) to its steps as the Checks view shows them (`runSteps`), each step opening the log at
-  its first line. Open Log posts `openRunLog`; the panel opens only a log path its last render listed for the bead.
+- **One verdict line leads** (`verdictOf`): the check that counts is the newest non-skipped attempt of either check, so a Re-check that
+  failed after Build and tests passed is the verdict. It names the state, when it ran (date and time, in the user's zone), the
+  commit and, when the branch has moved, that. A failed verdict is never followed by the gate's "Verified: ... (6 of 6)" summary
+  (`checkSummary`, stored on the bead at the last verify): that line shows only under a verdict that did not fail. Why: the stored summary
+  is from an earlier verify, and the form once read "6 of 6" over a red Re-check.
+- **One card per attempt**, not a table row. The header line is a fixed set: name, state, when (`startedAt`), commit, duration,
+  `counts` or `earlier attempt`, `stale`, Open Log. The body is the state in words, the failing tests, and the steps in a fold. The
+  card has the anchor `run-<id>`, which a criterion's evidence links to.
+- **Commit and stale.** A run's record carries `head` (the bead branch's tip it tested, bw-xyyk) beside `commit` (the temporary merged
+  checkout's HEAD, on no branch). The card shows `head` (else `commit`); it is `stale` when `head` differs from the branch tip
+  the panel reads at render (`DecisionPanelDeps.branchTip`). A record with no `head` is never marked stale: unknown is not stale.
+- **A failed check names its failing test** and the first line of its assertion message (the step's `failedTests`, from the runner's
+  JUnit file), and its step command is collapsed (`collapseCommand`): `run-selected.js host (22 files)`, the full command in the
+  tooltip; the log has all of it.
+- **A run past `STALLED_RUN_MS` (one hour) still marked running reads "stopped responding"**, not "running 3h 29m": a command is
+  killed after ten minutes, so an hour with no end is a host that died.
+- **Counts are the runner's own summary** (`runnerCounts`, `src/dispatch/verify.ts`): node:test's `ℹ pass N` / `ℹ fail N` lines, else
+  mocha's last `N passing` and the `N failing` line after it. A test of the extest reporter prints a fake failing spec into the log of
+  the run that tests it; those lines are fixture output and are not counted (the form once read "2 failing" and "8810 failing" under an
+  exit 0). A run that exits 0 yet counts failures is flagged "exit 0, inconsistent: the output counts N failing" in the command runs
+  table and on a criterion's rerun line, never shown as a plain exit 0.
+- **Evidence links to its run.** A criterion's `check.command` links to the newest gate run whose commands include it (`runLink`), else
+  to an agent run of it, labelled "agent run, not evidence". A command that no record names links nowhere. A trailing `2>&1` is not
+  part of the command (`normalizedCommand`).
+- **Each card** has Open Log in its header; its steps open the log at their first line as the Checks view shows them (`runSteps`). Open Log posts
+  `openRunLog`; the panel opens only a log path its last render listed for the bead.
 - **A check that did not run says why.** A Re-check skipped because the merged tree is the one Build and tests passed has no run
   record; its row comes from the recorded `rerun` result (`skipped`, `skipReason`) and reads "skipped: same tree as Build and
   tests" (the recorded text says "verify", a word the user does not see, so `skippedWords` rewrites it). It has no steps and
   no Open Log.
-- Only the latest run of each check is listed; every run of the bead is the bead panel's Runs list ("Runs on the bead panel" above).
+- Every attempt is listed, so a failed one that sent the bead back is not lost behind the pass that followed; the whole of the bead's runs, including after-merge ones, is the bead panel's Runs list ("Runs on the bead panel" above).
 - GitHub CI runs are not in this table yet: `ciChecksForMerge` (GitHub CI, above) is ready for it; wiring it is open.
 
 ## Not built
 
-The main row, failed-test rows and the Test Results import are later children of
+Failed-test rows and the Test Results import are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture
@@ -321,8 +382,8 @@ shown in four places, always as the agent's and never as a check. Reading: `src/
 
 - **Bead panel, Runs list.** A third group headed **Run by the agent, not evidence**, after Merge gate and After merge, only when the
   agent ran something. One row per command: the command as code, its state and time in words (`passed in 4s at 14:02`,
-  `running 12s since 14:02`). A command run more than once is one row with a count (`3 runs, last passed at 14:20`) that starts
-  closed and expands to each run, each opening its own log. The group never mixes with the gate's runs: `beadRuns` drops agent
+  `running 12s since 14:02`). A command run more than once is one row with its counts and last time (`14 runs: 4 failed, then 10
+  passed, last 21:09`; a trailing `2>&1` is the same command) that starts closed and expands to each run, each opening its own log. The group never mixes with the gate's runs: `beadRuns` drops agent
   records before it picks Merge gate and After merge (an agent record names the bead, so After merge would otherwise take it).
 - **Card word.** An `in-session` or `retrying` bead whose agent has runs going reads `Working · 2 runs in progress` on the card,
   the tree row and the strip (all three go through `currentPhaseWord`), background runs included. It replaces the agent's own
@@ -335,7 +396,9 @@ shown in four places, always as the agent's and never as a check. Reading: `src/
   with a pass or fail mark (`testOutcomeInLog`: node:test/mocha `✔ ✖`, TAP `ok`/`not ok`, jest `✓ ✕`, pytest `PASSED`/`FAILED`);
   none names it, so it was never run. A log that cannot be read says nothing was seen, which reads as "never run". It changes no
   verdict and no notification.
-- **Merge screen.** Below the checks table, one collapsed `<details class="agent-runs">` summarised in one line
+- **A run past its timeout.** A record still `running` after `STALLED_RUN_MS` reads `stopped responding (started 19:01, no end recorded)`
+  and is not counted as in progress (bw-xyyk).
+- **Merge screen.** Below the check cards, one collapsed `<details class="agent-runs">` summarised in one line
   (`Run by the agent, not evidence: 5 runs: 3 passed, 2 failed`), listing the folded commands and each run's log.
 
 **Not evidence, enforced by shape.** `mergeChecksOf` takes the gate's own checks by name (`verify`, `queue`, `batch`) and never an

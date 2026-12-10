@@ -94,8 +94,8 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string): Promise<string | void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted' | 'handoff-script-missing';
-export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed' | 'handoff-script-missing';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted' | 'handoff-script-missing' | 'no-verification';
+export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed' | 'handoff-script-missing' | 'no-verification';
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
 export interface LaunchOptions {
@@ -109,7 +109,7 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
  * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
 /** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3; `pool` added bw-hjrn.4). */
-export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out' | 'handoff-script-missing'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out' | 'handoff-script-missing' | 'no-verification'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
 /** Sling epic's enqueue (bw-pbhb): what was recorded `dispatch-queued` in the one write, and what was refused, by id. */
 export interface EnqueueManyResult {
   enqueued: string[];
@@ -197,6 +197,11 @@ export class Launcher {
     private readonly handoffMissing: () => string | undefined = () => undefined,
     /** Whether the recorded session ever wrote a transcript (bw-jrmm, sessionStarted.ts): Show Session resumes only one that did. Default: assume so. */
     private readonly hasTranscript: TranscriptCheck = () => true,
+    /**
+     * Why no launch may start (bw-thax.3): the project's gate commands are empty, so verify would fail after the work was done.
+     * Undefined when they are set (the default: nothing is checked). The message names the one action, "Set up verification".
+     */
+    private readonly verificationMissing: () => string | undefined = () => undefined,
   ) {}
 
   /** The refusal message when this launch would carry no handoff script, else undefined. A `sessionCommand` override runs its own command. */
@@ -403,6 +408,10 @@ export class Launcher {
     if (noScript !== undefined) {
       return refuseAll('handoff-script-missing', noScript);
     }
+    const noVerification = this.verificationMissing();
+    if (noVerification !== undefined) {
+      return refuseAll('no-verification', noVerification);
+    }
     const blocking = (await this.configCheck()).filter((f) => f.severity === 'blocks');
     if (blocking.length > 0) {
       return refuseAll('config-blocked', blocking.map((f) => f.message).join('; '));
@@ -505,6 +514,10 @@ export class Launcher {
     const noScript = this.missingHandoff();
     if (noScript !== undefined) {
       return refuse('handoff-script-missing', noScript);
+    }
+    const noVerification = this.verificationMissing();
+    if (noVerification !== undefined) {
+      return refuse('no-verification', noVerification);
     }
     onProgress?.('Checking the store');
     try {
@@ -646,6 +659,10 @@ export class Launcher {
     const noScript = this.missingHandoff();
     if (noScript !== undefined) {
       return { started: false, reason: 'handoff-script-missing', message: noScript };
+    }
+    const noVerification = this.verificationMissing();
+    if (noVerification !== undefined) {
+      return { started: false, reason: 'no-verification', message: noVerification };
     }
     const [before, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
     if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_QUEUED)) {
@@ -799,6 +816,10 @@ export class Launcher {
     const noScript = this.missingHandoff();
     if (noScript !== undefined) {
       return refuseRelaunch('handoff-script-missing', noScript);
+    }
+    const noVerification = this.verificationMissing();
+    if (noVerification !== undefined) {
+      return refuseRelaunch('no-verification', noVerification);
     }
     const issue = await this.backend.show(id);
     // Session lost (dispatch-running, no terminal), or Waiting on the user with a recorded session that never wrote a

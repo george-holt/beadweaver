@@ -14,6 +14,7 @@ import {
 } from '../dispatch/conventions';
 import type { AgentSlingOutcome } from '../dispatch/agentSling';
 import { slingEpicSummary } from '../dispatch/epicSling';
+import { offersVerificationSetup, SET_UP_VERIFICATION } from '../dispatch/verificationSetup';
 import { PendingActionKind, PendingActions, sortScopeKey } from '../dispatch/pendingActions';
 import { toggledRankSetting, withProjectRankMode } from '../dispatch/preferences';
 import { isStealth } from '../backend/stealth';
@@ -102,6 +103,18 @@ export interface CommandDeps {
 }
 
 /**
+ * A warning that a bead was not started (bw-thax.3). When the reason is the missing verification commands it carries the one
+ * action that fixes it, a "Set up verification" button that opens the setup session; any other reason is the plain warning.
+ */
+export function warnNotStarted(text: string, message: string): void {
+  if (!offersVerificationSetup(message)) {
+    void vscode.window.showWarningMessage(text);
+    return;
+  }
+  void vscode.window.showWarningMessage(text, SET_UP_VERIFICATION).then((picked) => (picked ? vscode.commands.executeCommand('beadweaver.setUpVerification') : undefined));
+}
+
+/**
  * Sling Epic's result report, shared by the direct path and the preview's Confirm (slingPreview.ts): a warning per bead
  * not launched or not recorded, then one summary line (`slingEpicSummary`) naming how many started now versus queued
  * behind blockers or the session cap, and which human-only children it skipped (bw-jbnb.9).
@@ -115,7 +128,7 @@ export function reportSlingEpic(epicId: string, results: readonly BatchSlingResu
     if (!r.launched && r.reason === 'human-only') {
       continue;
     } else if (!r.launched) {
-      void vscode.window.showWarningMessage(`Not started ${r.id}: ${r.message}`);
+      warnNotStarted(`Not started ${r.id}: ${r.message}`, r.message);
     } else if (r.recordError) {
       void vscode.window.showWarningMessage(`Started ${r.id}, but ${r.recordError}`);
     }
@@ -337,7 +350,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       result = await act();
       if (!result.ok) {
         reportCommandFailure(id, result.message ?? 'failed');
-        void vscode.window.showWarningMessage(`${what} ${id}: ${result.message}`);
+        warnNotStarted(`${what} ${id}: ${result.message}`, result.message ?? '');
       }
     } catch (err) {
       // VS Code cuts a long toast off with no way to read the rest (bw-rdcs.14): keep it short, open the whole message on request.
@@ -454,7 +467,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
         if (!r.launched) {
           message = r.message;
-          void vscode.window.showWarningMessage(`Not started: ${r.message}`);
+          warnNotStarted(`Not started: ${r.message}`, r.message);
         } else {
           const sr = slingResult(r);
           ok = sr.ok;
@@ -499,7 +512,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           );
           for (const r of results) {
             if (!r.launched) {
-              void vscode.window.showWarningMessage(`Not started ${r.id}: ${r.message}`);
+              warnNotStarted(`Not started ${r.id}: ${r.message}`, r.message);
             } else if (r.recordError) {
               void vscode.window.showWarningMessage(`Started ${r.id}, but ${r.recordError}`);
             }

@@ -119,6 +119,10 @@
         "title": "Beadweaver: Choose Setup (Shared or Stealth)"
       },
       {
+        "command": "beadweaver.setUpVerification",
+        "title": "Beadweaver: Set Up Verification"
+      },
+      {
         "command": "beadweaver.disableProject",
         "title": "Beadweaver: Switch Off for This Project"
       },
@@ -1852,6 +1856,7 @@
     "demo:promo-shot8": "npm run compile && npm run compile:tests && node scripts/demo/promo/shot8.js",
     "demo:terminal-chaos": "npm run compile && npm run compile:tests && node scripts/demo/shared/terminal-chaos.js",
     "demo:promo-capture": "npm run compile && npm run compile:tests && node scripts/demo/promo/capture-all.js",
+    "demo:checks": "npm run compile && npm run compile:tests && node scripts/demo/run-checks-demo.js",
     "demo:sling-preview": "npm run compile && npm run compile:tests && node scripts/demo/run-sling-preview-demo.js",
     "demo:form-baseline": "npm run compile && npm run compile:tests && node scripts/demo/run-form-baseline-demo.js",
     "ui-review:smoke": "npm run compile && npm run compile:tests && node scripts/ui-review/smoke.js",

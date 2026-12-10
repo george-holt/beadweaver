@@ -7,10 +7,11 @@
  */
 
 import * as vscode from 'vscode';
-import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, backgroundRunRows, failureLabel, moreFailedWords, rowDescription, stepDescription } from './backgroundRunsModel';
+import { FINISHED_RETENTION_MS, ClassifiedFailure, RunFailureNotifier, RunRow, backgroundRunRows, failureLabel, moreFailedWords, rowDescription, splitFailed, stepDescription } from './backgroundRunsModel';
+import { MAIN_LABEL, MainCondition, RedMainBead, mainCondition, mainDescription, redTestDescription } from './mainCondition';
 import type { RunStep } from '../dispatch/runSteps';
 import { readFinishedRuns, readSlotEntries, slotDirectory, slotPriority } from '../dispatch/backgroundRuns';
-import { listRuns } from '../dispatch/runRecord';
+import { listRuns, type RunRecord } from '../dispatch/runRecord';
 import { readAgentLogs } from '../dispatch/liveAgentRuns';
 import type { CiReading } from '../dispatch/githubCi';
 import { githubCiRows, isCiStep } from './githubCiModel';
@@ -29,7 +30,17 @@ export const OPEN_CI_JOB_LOG_COMMAND = 'beadweaver.openCiJobLog';
 /** The one row that says GitHub CI cannot be read (gh missing or signed out): a row, never an error message. */
 type CiNotice = { notice: string };
 type StepChild = { row: RunRow; step: RunStep; test: ClassifiedFailure } | { row: RunRow; step: RunStep; more: number } | { row: RunRow; step: RunStep; noResults: string };
-type Node = RunRow | { row: RunRow; failure: ClassifiedFailure } | { row: RunRow; waitingOn: string } | { row: RunRow; step: RunStep } | StepChild | CiNotice;
+/** The Checks view's nodes: `main`'s row (and each failing test under it), the Failed group, the run rows and the CI notice. */
+type Node =
+  | RunRow
+  | { row: RunRow; failure: ClassifiedFailure }
+  | { row: RunRow; waitingOn: string }
+  | { row: RunRow; step: RunStep }
+  | StepChild
+  | CiNotice
+  | { main: MainCondition }
+  | { main: MainCondition; test: RedMainBead }
+  | { group: 'failed'; rows: RunRow[] };
 
 export interface BackgroundRunsSources {
   /** The project's name in the slot files (the main checkout's directory name). */
@@ -40,6 +51,12 @@ export interface BackgroundRunsSources {
   runsDir?(): Promise<string | undefined>;
   /** Test titles named by open red-main beads. */
   redMainTests(): Promise<ReadonlySet<string>>;
+  /** The commit main is at (the merge queue's last landed tip): what `main`'s row compares the last check with. */
+  mainHead?(): Promise<string | undefined>;
+  /** The open Red main beads, with their culprits. */
+  redMainBeads?(): Promise<readonly RedMainBead[]>;
+  /** Beads that are merged or closed: a failed run of one leaves the Failed group. */
+  settledBeads?(): Promise<ReadonlySet<string>>;
   /** Shows a notification; the tree raises at most one per finished run. */
   notify(message: string): void;
   now?(): number;
@@ -52,6 +69,12 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
   readonly onDidChangeTreeData = this.changed.event;
   private rows: RunRow[] = [];
   private notice: CiNotice | undefined;
+  private failed: RunRow[] = [];
+  private rest: RunRow[] = [];
+  private condition: MainCondition = { state: 'unchecked' };
+  private readonly mainChanged = new vscode.EventEmitter<MainCondition>();
+  /** Fires when what `main`'s row says changes (the status bar follows it). */
+  readonly onDidChangeMain = this.mainChanged.event;
   private digest = '';
   private readonly notifier = new RunFailureNotifier();
   private timer: NodeJS.Timeout | undefined;
@@ -66,6 +89,11 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     return this.rows;
   }
 
+  /** `main`'s condition as of the last refresh. */
+  mainConditionNow(): MainCondition {
+    return this.condition;
+  }
+
   async refresh(): Promise<void> {
     const project = this.sources.project();
     const logFile = this.sources.logFile();
@@ -75,9 +103,9 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     const now = this.sources.now?.() ?? Date.now();
     const slots = await readSlotEntries(slotDirectory(), project);
     const runsFolder = await this.sources.runsDir?.().catch(() => undefined);
+    const records: RunRecord[] = runsFolder ? await listRuns(runsFolder) : [];
     const ci = githubCiRows(this.sources.ci?.snapshot(), this.sources.ci?.mainBranch() ?? 'main', now);
     this.notice = ci.notice ? { notice: ci.notice } : undefined;
-    const records = runsFolder ? await listRuns(runsFolder) : [];
     const finished = logFile ? readFinishedRuns(logFile, now, FINISHED_RETENTION_MS) : [];
     // What the agent's session saw of a failed test (bw-dnek): read only the logs of beads that have a failure listed.
     const sessionLogs = await readAgentLogs(records, new Set(finished.filter((f) => f.failed > 0).flatMap((f) => f.beads)));
@@ -94,8 +122,22 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     for (const message of this.notifier.next(this.rows)) {
       this.sources.notify(message);
     }
+    const split = splitFailed(this.rows, await this.sources.settledBeads?.().catch(() => undefined));
+    this.failed = split.failed;
+    this.rest = split.rest;
+    const before = mainDescription(this.condition);
+    this.condition = mainCondition({
+      now,
+      head: await this.sources.mainHead?.().catch(() => undefined),
+      records,
+      redMain: [...((await this.sources.redMainBeads?.().catch(() => undefined)) ?? [])],
+    });
+    if (mainDescription(this.condition) !== before) {
+      this.mainChanged.fire(this.condition);
+    }
     // Elapsed times move every poll; the tree is redrawn only while something is live, or when the rows themselves changed.
-    const digest = this.rows.map((r) => `${r.id}:${r.state}:${r.steps?.map((s) => s.state).join(',') ?? ''}`).join('|') + (this.notice?.notice ?? '');
+    const digest =
+      `${mainDescription(this.condition)}#` + this.rows.map((r) => `${r.id}:${r.state}:${this.failed.includes(r) ? 'f' : ''}:${r.steps?.map((s) => s.state).join(',') ?? ''}`).join('|') + (this.notice?.notice ?? '');
     if (digest !== this.digest || this.rows.some((r) => r.state === 'running' || r.state === 'waiting')) {
       this.digest = digest;
       this.changed.fire(undefined);
@@ -104,7 +146,13 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
 
   getChildren(node?: Node): Node[] {
     if (!node) {
-      return this.notice ? [...this.rows, this.notice] : this.rows;
+      return [{ main: this.condition }, ...(this.failed.length > 0 ? [{ group: 'failed' as const, rows: this.failed }] : []), ...this.rest, ...(this.notice ? [this.notice] : [])];
+    }
+    if ('group' in node) {
+      return node.rows;
+    }
+    if ('main' in node) {
+      return !('test' in node) && node.main.state === 'red' ? node.main.tests.map((test) => ({ main: node.main, test })) : [];
     }
     if ('state' in node) {
       return [
@@ -130,6 +178,30 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
+    if ('group' in node) {
+      const item = new vscode.TreeItem(`Failed (${node.rows.length})`, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = 'group.failed';
+      item.description = 'still wrong';
+      item.iconPath = new vscode.ThemeIcon('error');
+      return item;
+    }
+    if ('main' in node) {
+      if ('test' in node) {
+        const item = new vscode.TreeItem(node.test.test);
+        item.id = `main/test/${node.test.test}`;
+        item.description = redTestDescription(node.test);
+        item.iconPath = new vscode.ThemeIcon('warning');
+        item.contextValue = 'mainRedTest';
+        return item;
+      }
+      const c = node.main;
+      const item = new vscode.TreeItem(MAIN_LABEL, c.state === 'red' && c.tests.length > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+      item.id = 'main';
+      item.description = mainDescription(c);
+      item.iconPath = new vscode.ThemeIcon(c.state === 'green' ? 'pass' : c.state === 'red' ? 'error' : c.state === 'checking' ? 'sync~spin' : 'question');
+      item.contextValue = `mainCondition.${c.state}`;
+      return item;
+    }
     if (!('state' in node)) {
       if ('notice' in node) {
         const item = new vscode.TreeItem(node.notice);
@@ -215,5 +287,6 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       clearInterval(this.timer);
     }
     this.changed.dispose();
+    this.mainChanged.dispose();
   }
 }

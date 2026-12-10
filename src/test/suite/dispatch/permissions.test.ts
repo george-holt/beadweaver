@@ -1,11 +1,52 @@
 import * as assert from 'assert';
-import { askConfigJson, askPipe, DISPATCH_MODEL, dispatchPermissionFlags, liteSessionFlags, parseFlags, policyDisclosure, MERGE_CONTINUE } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, DISPATCH_MODEL, dispatchPermissionFlags, liteSessionFlags, parseFlags, policyDisclosure, MERGE_CONTINUE, verificationSetupFlags } from '../../../dispatch/permissions';
 import { inert, mergeFixPrompt } from '../../../dispatch/retry';
+import { offersVerificationSetup, verificationMissing, verificationSetupCommand } from '../../../dispatch/verificationSetup';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
 function rules(flags: string) {
   return parseFlags(flags);
 }
+
+suite('verificationSetupFlags (bw-thax.3)', () => {
+  const SCRIPT = 'C:/ext/scripts/set-gate-commands.js';
+  const r = rules(verificationSetupFlags(SCRIPT));
+
+  test('AC3: the script and read-only commands run unasked, each with a PowerShell twin', () => {
+    for (const rule of [`Bash(node ${SCRIPT}:*)`, `PowerShell(node ${SCRIPT}:*)`, 'Read', 'Glob', 'Grep', 'Bash(git status:*)', 'Bash(git log:*)', 'Bash(git ls-files:*)']) {
+      assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
+    }
+  });
+
+  test('AC3: git push, git merge and bd close are denied outright (twins too), and nothing writes but the script', () => {
+    for (const rule of ['Bash(git push:*)', 'PowerShell(git push:*)', 'Bash(git merge:*)', 'Bash(bd close:*)', 'PowerShell(bd close:*)', 'Edit', 'Write']) {
+      assert.ok(r.disallowed.includes(rule), `${rule} missing from disallowed: ${r.disallowed.join(' | ')}`);
+    }
+    assert.ok(!r.allowed.some((a) => /^(Edit|Write)/.test(a) || a.includes('git push') || a.includes('bd close')), r.allowed.join(' | '));
+  });
+
+  test('AC3: a candidate command is not listed, so the session asks the user for it (mode default); a script path with a space is left out', () => {
+    assert.strictEqual(r.mode, 'default');
+    assert.ok(!r.allowed.some((a) => a.includes('npm') || a.includes('just')));
+    assert.ok(!rules(verificationSetupFlags('C:/my ext/set-gate-commands.js')).allowed.some((a) => a.includes('set-gate-commands')));
+  });
+});
+
+suite('the Set up verification session (bw-thax.3)', () => {
+  test('AC1/AC3: the refusal offers the action by name; an empty or blank list is missing, any command clears it', () => {
+    assert.ok(offersVerificationSetup(verificationMissing([]) ?? ''));
+    assert.ok(offersVerificationSetup(verificationMissing(['', '  ']) ?? ''));
+    assert.strictEqual(verificationMissing(['just test']), undefined);
+    assert.ok(!offersVerificationSetup('the handoff script could not be found'));
+  });
+
+  test('AC3: the session is claude with the setup flags, the extension plugin and the setup command carrying the script; unsafe paths build nothing', () => {
+    const cmd = verificationSetupCommand('C:/ext/scripts/set-gate-commands.js', 'C:/ext/plugin');
+    assert.strictEqual(cmd, `claude ${verificationSetupFlags('C:/ext/scripts/set-gate-commands.js')} --plugin-dir "C:/ext/plugin" "/beadweaver-kit:setup-verification C:/ext/scripts/set-gate-commands.js"`);
+    assert.strictEqual(verificationSetupCommand('C:/my ext/set-gate-commands.js', 'C:/ext/plugin'), undefined);
+    assert.strictEqual(verificationSetupCommand('C:/ext/set-gate-commands.js', 'C:/my ext/plugin'), undefined);
+  });
+});
 
 suite('dispatchPermissionFlags (bw-napf)', () => {
   test('AC1: git push and git merge are denied outright', () => {

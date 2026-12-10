@@ -380,8 +380,10 @@ test('tool descriptions and fixture stories name the parties user, agent and Bea
   }
 });
 
-test('the registry holds the Gates page and the bead panel\'s Runs list (bw-vezu), and themes are dark, light, hc', () => {
-  assert.deepStrictEqual(Object.keys(SCREENS), ['gates', 'bead-runs']);
+test('the registry holds the Gates page, the bead panel\'s Runs list (bw-vezu) and the Merge form (bw-xyyk), and themes are dark, light, hc', () => {
+  assert.deepStrictEqual(Object.keys(SCREENS), ['gates', 'bead-runs', 'merge-form']);
+  assert.strictEqual(SCREENS['merge-form'].command, 'beadweaver.mergeReviewBead');
+  assert.strictEqual(SCREENS['merge-form'].viewType, 'beadweaver.decision');
   assert.strictEqual(SCREENS.gates.command, 'beadweaver.showGates');
   assert.strictEqual(SCREENS.gates.viewType, 'beadweaver.gates');
   assert.strictEqual(SCREENS['bead-runs'].command, 'beadweaver.openBead');
