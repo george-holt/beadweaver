@@ -76,6 +76,27 @@ export interface DecisionData {
   files?: FilesChanged | { kind: 'loading' };
   /** The run records of this bead's Merge gate checks (bw-uerb, `listRuns`); undefined or empty: the checks table shows only a skipped check. */
   runs?: readonly RunRecord[];
+  /**
+   * The slower reads the page is still waiting on, or failed to make (bw-jgxh): each part shows a marker in its own
+   * place until its read lands (`reading`) or says why it could not be read (`failed`). A key left out is read.
+   */
+  pending?: Partial<Record<DecisionRead, ReadState>>;
+}
+
+/** The reads that follow the first paint: the epic (its customer value), demo media, the gate's run records, the capacity cost. */
+export type DecisionRead = 'epic' | 'demo' | 'runs' | 'cost';
+export type ReadState = 'reading' | { failed: string };
+
+const READ_WORDS: Record<DecisionRead, string> = { epic: 'the epic', demo: 'the demo media', runs: 'the check runs', cost: 'the capacity cost' };
+
+/** A read's marker, in the place its content will take (bw-jgxh); empty once the read is done. */
+function readMarker(read: DecisionRead, state: ReadState | undefined): string {
+  if (state === undefined) {
+    return '';
+  }
+  return state === 'reading'
+    ? `<p class="muted reading" data-read="${read}">Reading ${READ_WORDS[read]}…</p>`
+    : `<p class="problem" data-read="${read}">Could not read ${READ_WORDS[read]}: ${esc(state.failed)}.</p>`;
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -257,7 +278,10 @@ interface PathChecks {
 }
 
 /** Demo media under `docs/demos/<id>/` (rel is relative to that folder); those a criterion shows inline are left out (bw-msxj.14). */
-function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks, mediaPruned = false): string {
+function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks, mediaPruned = false, read?: ReadState): string {
+  if (read !== undefined) {
+    return section('Demo', readMarker('demo', read));
+  }
   if (demoMedia.length > 0) {
     const claimed = new Set(rows.flatMap((r) => r.media.map(slashed)));
     const full = (m: DecisionDemoItem): string => `${m.dir ?? `docs/demos/${id}`}/${slashed(m.rel)}`;
@@ -320,14 +344,14 @@ function runsTable(runs: CommandRun[]): string {
 /** Card 0 of Acceptance criteria (bw-xjhp.3, decision D2): the checks line (`checkSummary`), every failing check's
  * full detail below its name (the one-line summary only carries its first line), and the Overridden at Merge record.
  * Rendered by the page only, never stored, so `criteriaOf` numbering and the bead's own criteria keep their numbers. */
-function checksCard(issue: Issue, runs: readonly RunRecord[] = []): string {
+function checksCard(issue: Issue, runs: readonly RunRecord[] = [], read?: ReadState): string {
   const checks = verifyChecksOf(issue);
   const failing = checks.filter((c) => !c.ok);
   const body =
     checks.length === 0
       ? `<p class="muted">No verify results were recorded.</p>`
       : `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('');
-  return checksCardOf(issue, body + mergeChecksTable(mergeChecksOf(runs, checks, issue.id)) + agentRunsCard(runs, issue.id, Date.now()));
+  return checksCardOf(issue, body + readMarker('runs', read) + mergeChecksTable(mergeChecksOf(runs, checks, issue.id)) + agentRunsCard(runs, issue.id, Date.now()));
 }
 
 /**
@@ -443,7 +467,7 @@ function statsSection(state: Extract<DecisionPanelState, { issue: Issue }>): str
   const canExplain = costExplanationOf(state.issue).kind !== 'present';
   const bill = billSection(state.issue, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines), canExplain).replace(/^<h2>/, '<h3>').replace('</h2>', '</h3>');
   const numbers = whyNumbers(state.costTimelines, state.firstCommitAt, billOf(state.issue).retries, isPlanOnly(state.issue));
-  return section('Stats', `${runs ? `<h3>Command runs</h3>${runs}` : ''}${bill}\n${numbers}`);
+  return section('Stats', `${runs ? `<h3>Command runs</h3>${runs}` : ''}${bill}${readMarker('cost', state.pending?.cost)}\n${numbers}`);
 }
 
 const LIST_PRICE_NOTE =
@@ -570,7 +594,7 @@ export function splitCriterion(text: string, review: boolean): { claim: string; 
 
 /** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
-function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[]): string {
+function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[], runsRead?: ReadState): string {
   const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
   const body = rows
     .map((r) => {
@@ -593,15 +617,16 @@ ${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}<
 </div><!-- /ac-card -->`;
     })
     .join('\n');
-  return section('Acceptance criteria', `${checksCard(issue, gateRuns)}\n${body}`);
+  return section('Acceptance criteria', `${checksCard(issue, gateRuns, runsRead)}\n${body}`);
 }
 
 /** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
-function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: string | undefined): string {
+function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: string | undefined, epicRead?: ReadState): string {
   const h = readHandoff(issue);
   const parts = [
     // bw-xjhp.1: the customer value reads together with the summary and the handoff, in one section.
-    `<h3>Customer value</h3>${customerValue ? `<p>${esc(customerValue)}</p>` : empty('none recorded on the bead or its epic.')}`,
+    // bw-jgxh: with none of its own and the epic not yet read, the epic's may still arrive: a marker, not "none recorded".
+    `<h3>Customer value</h3>${customerValue ? `<p>${esc(customerValue)}</p>` : epicRead !== undefined ? readMarker('epic', epicRead) : empty('none recorded on the bead or its epic.')}`,
     h?.summary ? `<h3>Summary</h3>${notesParagraphs(h.summary, paths.exists, paths.folderExists)}` : '',
     h?.handoff ? `<h3>Handoff</h3>${notesParagraphs(h.handoff, paths.exists, paths.folderExists)}` : '',
   ].filter(Boolean);
@@ -864,11 +889,11 @@ ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undef
 ${state.actionFailure ? `<p class="problem" role="alert">${esc(state.actionFailure)}</p>` : ''}
 ${conflictLine(state.files, state.landsOn)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
-${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue)}
+${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue, state.pending?.epic)}
 ${filesChangedSection(state.issue, state.files)}
-${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned)}
+${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned, state.pending?.demo)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
-${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor, state.runs)}
+${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor, state.runs, state.pending?.runs)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${aiReviewSection(state.issue)}
 ${state.kind === 'ready' ? decisionsApprovedSection(state.issue) : ''}

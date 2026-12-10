@@ -964,3 +964,35 @@ suite('merge screen skipped check (bw-uerb)', () => {
     assert.ok(!row.includes('<details'));
   });
 });
+
+suite('decision screen first paint (bw-jgxh): a read still under way shows a marker in its own place', () => {
+  const page = (pending: DecisionData['pending'], over: Partial<Issue> = {}): string =>
+    renderDecisionPanel({ kind: 'ready', issue: issue('bw-p', { title: 'Own title', metadata: { summary: 'the agent said so' }, ...over }), demoMedia: [], pending }, undefined);
+
+  test('each read marks its own place, and the bead\'s own title and the agent\'s summary are already there', () => {
+    const html = page({ epic: 'reading', demo: 'reading', runs: 'reading', cost: 'reading' });
+    for (const read of ['epic', 'demo', 'runs', 'cost']) {
+      assert.strictEqual(html.split(`data-read="${read}"`).length - 1, 1, `one ${read} marker`);
+    }
+    assert.ok(html.includes('Own title') && html.includes('the agent said so'));
+    assert.ok(html.indexOf('data-read="epic"') < html.indexOf('data-read="demo"') && html.indexOf('data-read="demo"') < html.indexOf('data-read="runs"') && html.indexOf('data-read="runs"') < html.indexOf('data-read="cost"'), 'each sits in its own section, in page order');
+  });
+
+  test('no marker once every read is done, and the demo section says what it found', () => {
+    const html = page({});
+    assert.ok(!html.includes('data-read=') && !html.includes('Reading the'));
+    assert.ok(html.includes('no demo evidence'));
+  });
+
+  test('a read that failed says it could not be read, in its own place', () => {
+    const html = page({ runs: { failed: 'disk gone' } });
+    assert.ok(/data-read="runs">Could not read the check runs: disk gone\./.test(html));
+    assert.ok(html.includes('id="btn-merge"'), 'the form is still usable');
+  });
+
+  test('the epic marker stands in for "none recorded" only while the bead has no customer value of its own', () => {
+    assert.ok(!page({ epic: 'reading' }).includes('none recorded on the bead or its epic'));
+    const own = renderDecisionPanel({ kind: 'ready', issue: issue('bw-p'), demoMedia: [], pending: { epic: 'reading' } }, 'own value');
+    assert.ok(own.includes('own value') && !own.includes('data-read="epic"'));
+  });
+});

@@ -74,6 +74,14 @@ to the ask form (`askForm`). `src/metrics/formLatency.ts` holds the contract; th
 - A page that cannot show the bead (`kind: 'message'`, with the `error` it shows: a missing bead, a bead not
   awaiting a decision) ends the sample `failed` with that text as `reason`. `answerAsk` for an ask no longer
   pending shows its message at once and records `failed` the same way.
+- **The decision form's sample closes at its first paint (bw-jgxh).** `DecisionPanel.render` draws at once what the
+  bead's own row says (title, state, the agent's summary and handoff) and starts the slower reads (the epic's customer
+  value, demo media, the gate's run records, the capacity cost) without waiting. Each part shows a "Reading …" marker
+  (`data-read`) in its own place until its read lands, or "Could not read …: <why>" if it fails; each landing read
+  draws the page again over the one shown, keeping scroll and typed fields (`pageState`). That first draw already
+  carries `loaded: true` and kind `decision`, so the existing sample is satisfied by it: the metric is first paint, with
+  no second field. The form being complete is not timed. A change-event redraw (`background`) waits for the reads
+  instead, so a page already shown never flickers back to a marker.
 - A form already open is only focused: nothing renders, so no sample is started. A palette pick's own wait
   is the user's and is not counted (the clock starts when the bead is chosen).
 - `activate` wires one `ActionLatency` to the paint and responsive listeners, always on. Samples go to
