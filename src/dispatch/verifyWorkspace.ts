@@ -99,6 +99,11 @@ export interface GitVerifyOptions {
   timeoutMs?: number;
   /** `runInCleanCheckout` only (bw-jxjg.2): aborting it kills the running command and its children and ends the run as stopped. */
   signal?: AbortSignal;
+  /**
+   * `runInCleanCheckout` only (bw-dtux): the commands' output goes to this stream (`$ <command>`, the output, `[exit N]`)
+   * and no run record of its own is kept: the caller's run holds it, as one step of a culprit search.
+   */
+  stream?: (chunk: string) => void;
   /** Where temporary checkouts live. Default `os.tmpdir()`. */
   tmpDir?: string;
   /** Longest a single stale checkout may take to remove before it is skipped (a locked directory). Default 5 s; the sweep stops at the first skipped entry. */
@@ -785,7 +790,18 @@ export async function runInCleanCheckout(
   const env = { ...extraEnv, ...runLogEnv(tag) };
   // bw-tbws: this run keeps a record and its full log; a repo with no git dir to keep them in runs without.
   const dirForRuns = await runsDir(repo).catch(() => undefined);
-  const run = dirForRuns ? new RunHandle(dirForRuns, { check: tag.scope ?? tag.source, source: tag.source, beads: tag.beads, commit: sha }) : undefined;
+  const run = dirForRuns && !options.stream ? new RunHandle(dirForRuns, { check: tag.scope ?? tag.source, source: tag.source, beads: tag.beads, commit: sha }) : undefined;
+  // A step of a caller's run (a culprit search) logs through its stream instead of a record of its own.
+  const stream = options.stream;
+  const inRun = async (command: string, exec: (onOutput: (chunk: string) => void) => Promise<{ exitCode: number; output: string }>): Promise<{ exitCode: number; output: string }> => {
+    if (run) {
+      return run.command(command, exec);
+    }
+    stream?.(`$ ${command}\n`);
+    const result = await exec((chunk) => stream?.(chunk));
+    stream?.(`\n[exit ${result.exitCode}]\n`);
+    return result;
+  };
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const { signal } = options;
@@ -807,7 +823,7 @@ export async function runInCleanCheckout(
     } else if (lockfile) {
       run?.plan(['npm ci', ...commands]); // bw-gtzc: the install is the run's first step
       const install = (onOutput?: (chunk: string) => void) => runCommand('npm ci', dir, timeoutMs, {}, undefined, signal, onOutput);
-      await (run ? run.command('npm ci', install) : install());
+      await inRun('npm ci', install);
     }
     if (run && !run.record.planned) {
       run.plan(commands);
@@ -819,7 +835,7 @@ export async function runInCleanCheckout(
         break;
       }
       const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, signal, onOutput);
-      const failed = (await (run ? run.command(command, go) : go())).exitCode !== 0;
+      const failed = (await inRun(command, go)).exitCode !== 0;
       if (failed) {
         failedCommands.push(command);
       }

@@ -98,6 +98,39 @@ ran in order: `done`, `failed`, `running`, `waiting` (planned, run live) or `not
   `could not run: <reason>`, not `failed in …`. A command that ran and exited non-zero is `failed`.
 - A step skipped because its result was reused from an interrupted verify has no entry and shows as `not run`.
 
+## The main row (bw-dtux)
+
+The first row of the Checks view is `main`, and says in words whether main is green and, when it is not, what is being done
+(`src/views/mainCondition.ts`, pure; the tree is `backgroundRunsTree.ts`).
+
+| Words | When |
+|---|---|
+| `green since a1b2c3d · 3h 00m` | The last finished run of a check on main passed and covered main's head. The commit and age are of the first pass in the streak since the last failure. |
+| `checking · Scheduled check step 2 of 4` | A run of a check on main is going and main is not red. |
+| `red · 2 tests · finding the culprit (step 3 of 6)` | An open Red main bead exists, or the last run on main failed. The count is the open Red main beads' tests; with none filed yet the row names the failed check. |
+| `red · 2 tests · bw-xxxx is fixing it` | No culprit search is going and a Red main bead is `in_progress`; otherwise `no bead is fixing it yet`. |
+| `not checked since a1b2c3d` / `not checked yet` | The last check covered an older commit than main's head, or nothing has run. |
+
+"A check on main" is a run whose source is `shadow`, `post-merge`, an interval/cron/condition/manual trigger, `pass` or
+`baseline` (`MAIN_SOURCES`). Main's head is the merge queue's last landed tip. Red expands to each failing test with
+`Red main bead <id> · culprit <bead>` (`culprit commit <sha>` when no bead landed it, `culprit not found yet` before the bisect).
+
+- **A culprit search is one run** (`src/dispatch/culpritSearch.ts`, `check: culprit`): one step per commit tested, named
+  `test <sha7>`, one log holding every step's output. The run is made at the first commit tested, so a search with nothing to
+  bisect leaves no record. A step whose tests fail is a bad commit, not a failed search: the run ends `passed`. The search's
+  steps all share one run id, so a Red main bead's `culprit_runs` and `culprit_logs` name it once. The result lines the tested
+  commits write to `runs.jsonl` are not rows (`backgroundRunRows`): the search is the row.
+- **The Failed group** (`splitFailed`) holds a failed run while it is still wrong. It leaves when a later run of the same
+  check (same kind and tier or command) on the same target (the bead, or main with none) passes, or when its bead is merged
+  or closed. Rows that leave stay in the list below it.
+- **Status bar:** `main red` is a segment of the one status bar item (`mainStatus.ts`, first in the order), present only while
+  main is red. With no other segment offering an action, selecting the item opens the Checks view at once; with others it
+  joins the quick pick as `Show Checks`. The item is still off by default (`beadweaver.statusBar.show`).
+
+**Why red is read from beads first.** Run records say a check failed but not which tests; the Red main beads are the one
+place the failing tests, their culprits and who is fixing them already meet, so the row reads them. A failed run whose
+bead is not filed yet still reads red, so the row never says green over a failed check.
+
 ## Failed tests under a step (bw-nabw)
 
 A failed step expands to the tests that failed in it (`stepTestsFor`, `src/views/backgroundRunsModel.ts`), each marked
@@ -196,7 +229,7 @@ Re-check (`queue`/`batch`), from the run records (`listRuns`, filtered to the be
 
 ## Not built
 
-The main row, failed-test rows and the Test Results import are later children of
+Failed-test rows and the Test Results import are later children of
 bw-xtbk; none changes the record's file layout above except by adding fields.
 
 ## Session capture
