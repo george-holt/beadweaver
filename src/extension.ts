@@ -78,7 +78,7 @@ import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
 import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateLegacyStore, recordProjectLocation } from './settings/projectFolder';
 import { activateDisabled, registerDisableCommands } from './disabledMode';
 import { activateOrDisabled } from './settings/disabledGate';
-import { addProjectValidations, beadweaverHome, defaultProjectSettings, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { addProjectValidations, beadweaverHome, defaultProjectSettings, mainCheckoutRoot, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } from './settings/settingsLayers';
@@ -88,6 +88,7 @@ import { isolationSettingsJson } from './dispatch/isolation';
 import { liteSessionFlags } from './dispatch/permissions';
 import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
 import { HANDOFF_MISSING_MESSAGE, refreshStagedScripts, resolveHandoffScript, stagedScriptsDir } from './dispatch/stableScripts';
+import { verificationMissing, verificationSetupCommand } from './dispatch/verificationSetup';
 import { shippedPluginDir } from './dispatch/pluginDir';
 import { PendingAsk } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
@@ -1164,7 +1165,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           TRUST,
         );
         return pick === TRUST ? 'trust' : 'cancel';
-      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined), transcriptOnDisk()) : undefined);
+      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined), transcriptOnDisk(), () => verificationMissing(verifyCommands())) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -3425,6 +3426,25 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       );
     }),
     registerTimed('beadweaver.chooseSetup', openSetup),
+    // bw-thax.3: a launch is refused while the project has no gate commands; this is the one action that fixes it. An interactive
+    // Claude session in the main checkout reads the repo, agrees the commands with the user and writes them through
+    // scripts/set-gate-commands.js, the only thing it may write. Settings are read fresh at each launch, so no reload follows.
+    registerTimed('beadweaver.setUpVerification', () => {
+      const folder = beadsFolder()?.uri.fsPath;
+      const root = folder ? mainCheckoutRoot(folder) : undefined;
+      const script = path.join(context.extensionUri.fsPath, 'scripts', 'set-gate-commands.js').split(path.sep).join('/');
+      const plugin = shippedPluginDir(context.extensionUri.fsPath);
+      const command = plugin === undefined ? undefined : verificationSetupCommand(script, plugin.split(path.sep).join('/'));
+      if (root === undefined || command === undefined) {
+        void vscode.window.showWarningMessage(
+          root === undefined ? 'Set up verification: open a folder first.' : 'Set up verification: the extension install path has a space or its plugin is missing, so the setup session cannot be started. Set gateCommands in the project settings file by hand instead.',
+        );
+        return;
+      }
+      const terminal = vscode.window.createTerminal({ name: 'Set up verification', cwd: root });
+      terminal.show();
+      terminal.sendText(command);
+    }),
     // bw-rjqy: change the branch beads land on after onboarding (the setup page has the same field).
     registerTimed('beadweaver.setTargetBranch', async () => {
       const deps = setupDeps();

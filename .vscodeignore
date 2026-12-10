@@ -6,6 +6,8 @@ scripts/**
 !scripts/dispatch/permission-server.js
 # The phase reporter a Shared-setup repo's /bw-dispatch runs by path (bw-jksn), and what it requires.
 !scripts/dispatch/phase.js
+# The one writer "Set up verification" lets its session run (bw-thax.3); it requires dist/set-gate-commands.js.
+!scripts/set-gate-commands.js
 
 # The shared validator scripts/dispatch/handoff.js requires at runtime (bw-rdcs.20).
 kit/**

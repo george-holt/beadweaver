@@ -119,6 +119,10 @@
         "title": "Beadweaver: Choose Setup (Shared or Stealth)"
       },
       {
+        "command": "beadweaver.setUpVerification",
+        "title": "Beadweaver: Set Up Verification"
+      },
+      {
         "command": "beadweaver.disableProject",
         "title": "Beadweaver: Switch Off for This Project"
       },

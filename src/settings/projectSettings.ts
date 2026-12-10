@@ -481,6 +481,13 @@ export function addProjectValidations(home: string, name: string, entries: reado
   return { added, kept };
 }
 
+/** Records `gateCommands` for `name` in `home`'s settings file (bw-thax.3), keeping every other key. Writes only under `home`, never a repo. */
+export function writeProjectGateCommands(home: string, name: string, commands: readonly string[]): void {
+  const dest = projectSettingsPath(home, name);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), gateCommands: [...commands] }, null, 2) + '\n');
+}
+
 /** The effective validations table of `settings`: the three older keys as aliases, then the explicit table. */
 export function validationsOf(settings: ProjectSettings): Validation[] {
   return resolveValidations(settings);
