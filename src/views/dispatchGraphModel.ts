@@ -459,12 +459,19 @@ function phaseWordText(p: CurrentPhase): string {
  * its phase, unless it is waiting at its prompt (that word is the card's and the tree's own).
  */
 export function currentPhaseWord(
-  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason' | 'testProgress' | 'sessionRuns'>>,
+  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason' | 'testProgress' | 'runStep' | 'sessionRuns'>>,
   bareWord: string,
 ): string {
   const tests = i.testProgress ? ` · ${testProgressText(i.testProgress)}` : '';
+  // bw-wrwc: the live run's own step ("step 2 of 3: npm test") is what a check is on, so it replaces the verify phrase.
+  if (i.state === 'verifying' && i.runStep !== undefined) {
+    return `Verifying · ${i.runStep}${tests}`;
+  }
   if (i.state === 'verifying' && i.verifyStep !== undefined) {
     return `Verifying · ${i.verifyStep}${tests}`;
+  }
+  if (i.state === 'merging' && i.runStep !== undefined && !(i.currentPhase?.kind === 'step')) {
+    return `${bareWord} · ${i.runStep}${tests}`;
   }
   if (i.state === 'in-session' && i.fixing !== undefined && i.waitingReason === undefined) {
     return `Working · fixing: ${FIXING_WORD[i.fixing.what]} (${i.fixing.attempt} of ${i.fixing.budget})`;
@@ -541,7 +548,7 @@ export function cardLook(
     | 'currentPhase'
     | 'currentPhaseAgeMs'
   > &
-    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing' | 'testProgress' | 'sessionRuns'>>,
+    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing' | 'testProgress' | 'runStep' | 'sessionRuns'>>,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };

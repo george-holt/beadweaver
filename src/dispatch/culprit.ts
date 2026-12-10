@@ -99,8 +99,9 @@ export async function locateCulprits(backend: CulpritBackend, deps: BisectDeps, 
       // bw-tbws: name the logs of the steps that decided it.
       const steps = (decided.get(String(bead.metadata?.[META_RED_TEST])) ?? []).filter((r) => r.runId && r.logPath);
       if (steps.length > 0) {
-        await backend.setMetadata(bead.id, META_CULPRIT_RUNS, steps.map((r) => r.runId).join(','));
-        await backend.setMetadata(bead.id, META_CULPRIT_LOGS, steps.map((r) => r.logPath).join(','));
+        // A search is one run, so its steps share an id and a log: each is named once.
+        await backend.setMetadata(bead.id, META_CULPRIT_RUNS, [...new Set(steps.map((r) => r.runId))].join(','));
+        await backend.setMetadata(bead.id, META_CULPRIT_LOGS, [...new Set(steps.map((r) => r.logPath))].join(','));
       }
       const landed = all.find((i) => i.metadata?.[META_MERGED_COMMIT] === commit);
       if (landed) {

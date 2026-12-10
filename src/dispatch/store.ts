@@ -187,6 +187,8 @@ export class DispatchStore {
     private readonly headroomWait: () => boolean = () => false,
     /** `CapacityStore.history()` (bw-stxq.3), read fresh each refresh: the weekly statement is built from it. Absent: no statement. */
     private readonly capacityReadings: () => readonly CapacityReading[] = () => [],
+    /** The live run's step per bead id (bw-wrwc, "step 2 of 3: npm test"), read fresh each refresh. Absent: none. */
+    private readonly runSteps: () => Promise<ReadonlyMap<string, string>> | ReadonlyMap<string, string> = () => new Map(),
     /** How many of the agent's own runs are going, by bead id (bw-dnek, `liveAgentRuns`), read fresh each refresh. Absent means none. */
     private readonly sessionRuns: () => ReadonlyMap<string, number> = () => new Map(),
   ) {
@@ -248,9 +250,10 @@ export class DispatchStore {
         : [];
       const testProgress = this.testProgress();
       // A running suite is polled on the same short timer as events: the file changes without any bd or session signal.
+      const runSteps = await Promise.resolve(this.runSteps()).catch((): ReadonlyMap<string, string> => new Map());
       const sessionRuns = this.sessionRuns();
       // An agent's run going changes no bd or session signal either: its record file does, so the word is polled while one runs (bw-dnek).
-      liveEvents = eventIds.length > 0 || testProgress.size > 0 || sessionRuns.size > 0;
+      liveEvents = eventIds.length > 0 || testProgress.size > 0 || runSteps.size > 0 || sessionRuns.size > 0;
       const events = eventIds.length > 0 ? await traceAsync('store read events', 'store', { beads: eventIds.length }, () => this.loadEvents(eventIds, new Map(issues.map((i) => [i.id, i.commentCount])))) : undefined;
       const snapshot = {
         issues,
@@ -276,6 +279,7 @@ export class DispatchStore {
         neverStarted: new Set(issues.filter((i) => i.status !== 'closed' && waitingLabelOf(i) !== undefined && sessionNeverStarted(i.metadata, this.hasTranscript)).map((i) => i.id)),
         events,
         testProgress,
+        runSteps,
         sessionRuns,
         now: this.now(),
       };
