@@ -675,3 +675,83 @@ suite('decision screen keeps your place (bw-mysd.1)', () => {
     assert.ok(panel.panel.webview.html.includes('Retitled'));
   });
 });
+
+suite('decision screen first paint (bw-jgxh): what the bead says at once, the slow reads filling in after', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => {
+    panels.splice(0).forEach((p) => p.panel.dispose());
+  });
+
+  const held = <T>() => {
+    let resolve!: (v: T) => void;
+    let reject!: (e: Error) => void;
+    const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
+    return { promise, resolve, reject };
+  };
+  const bead = issue('bw-fp', { ...READY, title: 'Fast title', parent: 'bw-ep', metadata: { ...READY.metadata, summary: 'Agent summary', billing_mode: 'plan' } });
+  const epic = issue('bw-ep', { issueType: 'epic', description: 'Customer value: epic value text\n' });
+
+  function openHeld() {
+    const epicRead = held<Issue>();
+    const runs = held<string | undefined>();
+    const cost = held<readonly Issue[]>();
+    const ev = new vscode.EventEmitter<void>();
+    const reports: string[] = [];
+    const p = DecisionPanel.show(
+      bead.id,
+      {
+        backend: { show: (id) => (id === 'bw-ep' ? epicRead.promise : Promise.resolve(bead)) },
+        actions: fakeActions(),
+        report: (m) => reports.push(m),
+        runsDir: () => runs.promise,
+        why: { ...fakeWhy().why, readings: () => [], listIssues: () => cost.promise },
+      },
+      ev.event,
+    );
+    panels.push(p);
+    return { panel: p, epicRead, runs, cost, html: () => p.panel.webview.html };
+  }
+
+  test('the first paint carries the bead\'s title, state and the agent\'s summary while every slow read is held, with a marker for each', async () => {
+    const h = openHeld();
+    assert.ok(await settledAt(() => h.html().includes('Agent summary'), true), 'summary drawn with nothing released');
+    const html = h.html();
+    assert.ok(html.includes('Fast title') && html.includes('Ready to merge'), 'title and state');
+    assert.ok(html.includes('data-read="epic"') && html.includes('data-read="runs"') && html.includes('data-read="cost"'), 'a marker for each held read');
+    assert.ok(html.includes('id="btn-merge"'), 'the form is usable');
+  });
+
+  test('releasing each read in turn replaces its marker with its content, and keeps what the user typed', async () => {
+    const h = openHeld();
+    assert.ok(await settledAt(() => h.html().includes('data-read="epic"'), true));
+    // The real page also reports its own (empty) state when it loads, which would overwrite this one: say it again right before each release.
+    const type = () => h.panel.handleMessage({ type: 'pageState', state: { scroll: 120, fields: { 'dx-note': 'my typed note' }, checked: [], open: [] } });
+    await type();
+    h.epicRead.resolve(epic);
+    assert.ok(await settledAt(() => h.html().includes('epic value text'), true), 'epic value arrives');
+    let html = h.html();
+    assert.ok(!html.includes('data-read="epic"') && html.includes('data-read="runs"') && html.includes('data-read="cost"'), 'only the epic marker left');
+    assert.ok(html.includes('my typed note'), 'the typed note is restored into the redraw');
+    await type();
+    h.runs.resolve(undefined);
+    assert.ok(await settledAt(() => !h.html().includes('data-read="runs"'), true), 'runs marker replaced');
+    assert.ok(h.html().includes('data-read="cost"'));
+    await type();
+    h.cost.resolve([]);
+    assert.ok(await settledAt(() => !h.html().includes('data-read='), true), 'every marker gone');
+    html = h.html();
+    assert.ok(html.includes('epic value text'), 'epic value kept');
+    assert.ok(html.includes('Fast title'), 'title kept');
+    assert.ok(html.includes('my typed note'), 'typed note kept');
+  });
+
+  test('a read that fails says it could not be read in its own place, and the rest of the form still works', async () => {
+    const h = openHeld();
+    assert.ok(await settledAt(() => h.html().includes('data-read="runs"'), true));
+    h.runs.reject(new Error('runs folder unreadable'));
+    assert.ok(await settledAt(() => h.html().includes('Could not read the check runs: runs folder unreadable'), true));
+    const html = h.html();
+    assert.ok(html.includes('data-read="epic"'), 'the others are still reading');
+    assert.ok(html.includes('Agent summary') && html.includes('id="btn-merge"'));
+  });
+});
