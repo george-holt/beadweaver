@@ -100,6 +100,55 @@ function materialize(gitDir, treeId, kitRoot) {
   }
 }
 
+// bw-ktzf: a repo that does not commit its installed kit (this one: the install is written per machine by
+// scripts/kit/install.js and gitignored). The installed copy then lives only in the MAIN checkout, never in a bead
+// worktree, so it is found from the git common dir, not from CLAUDE_PROJECT_DIR. Returns the directory or null.
+function installedKitDir(gitDir) {
+  const dir = path.join(path.dirname(gitDir), '.claude', 'kit');
+  return fs.existsSync(path.join(dir, 'hooks')) ? dir : null;
+}
+
+const SKIP = new Set(['state', 'node_modules']);
+function listInstalled(root, sub = '') {
+  const out = [];
+  for (const e of fs.readdirSync(path.join(root, sub), { withFileTypes: true })) {
+    const rel = sub ? `${sub}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (!SKIP.has(e.name)) out.push(...listInstalled(root, rel));
+    } else if (e.isFile()) out.push(rel);
+  }
+  return out.sort();
+}
+
+// The same extract-once shape as materialize(), from a directory instead of a git tree: the copy is named by the
+// content hash ("i-<sha1>"), so a reinstall that changes any file is picked up by the next hook run, and an edit
+// made while a session runs cannot swap the copy under it.
+function materializeInstalled(src, kitRoot) {
+  const files = listInstalled(src);
+  const hash = require('crypto').createHash('sha1');
+  for (const rel of files) hash.update(rel).update('\0').update(fs.readFileSync(path.join(src, rel))).update('\0');
+  const id = `i-${hash.digest('hex')}`;
+  const dest = path.join(kitRoot, id);
+  if (fs.existsSync(path.join(dest, '.complete'))) return dest;
+  fs.mkdirSync(kitRoot, { recursive: true });
+  const scratch = fs.mkdtempSync(path.join(kitRoot, '.tmp-'));
+  try {
+    for (const rel of files) {
+      fs.mkdirSync(path.dirname(path.join(scratch, rel)), { recursive: true });
+      fs.copyFileSync(path.join(src, rel), path.join(scratch, rel));
+    }
+    fs.writeFileSync(path.join(scratch, '.complete'), `${id}\n`);
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.renameSync(scratch, dest);
+    return dest;
+  } catch (e) {
+    process.stderr.write(`kit run.js: copying the installed kit failed: ${e.message}\n`);
+    return fs.existsSync(path.join(dest, '.complete')) ? dest : null;
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 function main() {
   const name = process.argv[2];
   if (!name || !/^[a-z0-9][a-z0-9-]*$/i.test(name)) {
@@ -111,15 +160,23 @@ function main() {
     process.stderr.write('kit run.js: not inside a git repository, kit hook not run\n');
     process.exit(0);
   }
+  const kitRoot = path.join(gitDir, 'beadweaver', 'kit');
   const treeId = kitTreeId(gitDir);
-  if (!treeId) {
-    process.stderr.write('kit run.js: main has no committed .claude/kit, kit hook not run\n');
-    process.exit(0);
-  }
-  const kit = materialize(gitDir, treeId, path.join(gitDir, 'beadweaver', 'kit'));
-  if (!kit) {
-    process.stderr.write(`kit run.js: could not extract main's .claude/kit (${treeId}), kit hook not run\n`);
-    process.exit(0);
+  let kit;
+  if (treeId) {
+    kit = materialize(gitDir, treeId, kitRoot);
+    if (!kit) {
+      process.stderr.write(`kit run.js: could not extract main's .claude/kit (${treeId}), kit hook not run\n`);
+      process.exit(0);
+    }
+  } else {
+    const installed = installedKitDir(gitDir);
+    if (!installed) {
+      process.stderr.write('kit run.js: no .claude/kit committed on main and none installed in the main checkout, kit hook not run\n');
+      process.exit(0);
+    }
+    kit = materializeInstalled(installed, kitRoot);
+    if (!kit) process.exit(0);
   }
   const script = path.join(kit, 'hooks', `${name}.js`);
   if (!fs.existsSync(script)) {
