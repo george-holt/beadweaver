@@ -13,6 +13,7 @@ import {
   redMainAcceptance,
   closeFixedRedMain,
   CloseRedMainBackend,
+  tierOfTest,
   META_RED_TIER,
   IntervalChecks,
   IntervalRun,
@@ -296,7 +297,7 @@ suite('closeFixedRedMain (bw-xbqv)', () => {
     assert.deepStrictEqual(closed.map((c) => c[0]), ['bw-fixed']);
   });
 
-  test('a bead of another tier, an unstamped bead, and a closed bead are left alone', async () => {
+  test('a bead of another tier, an unstamped bead with no known tier, and a closed bead are left alone', async () => {
     const { b, closed } = backend([
       issue('bw-other', 'open', { [META_RED_TEST]: 't1', [META_RED_TIER]: 'integration' }),
       issue('bw-legacy', 'open', { [META_RED_TEST]: 't1' }),
@@ -304,6 +305,39 @@ suite('closeFixedRedMain (bw-xbqv)', () => {
     ]);
     await closeFixedRedMain(b, { failingTests: [], failedCommands: [] }, ctx);
     assert.deepStrictEqual(closed, []);
+    await closeFixedRedMain(b, { failingTests: [], failedCommands: [] }, ctx, () => undefined);
+    assert.deepStrictEqual(closed, [], 'a tier that cannot be told is not guessed');
+  });
+
+  // bw-bvud: beads filed before bw-xbqv carry no red_main_tier.
+  test('an unstamped bead is stamped from its test\'s tier, then closed by a passing run of that tier', async () => {
+    const stamped: [string, string, string][] = [];
+    const issues = [issue('bw-old', 'open', { [META_RED_TEST]: 't1' }), issue('bw-else', 'open', { [META_RED_TEST]: 't2' })];
+    const closed: string[] = [];
+    const b: CloseRedMainBackend = { list: async () => issues, close: async (id) => void closed.push(id), setMetadata: async (id, k, v) => void stamped.push([id, k, v]) };
+    const history = [
+      { command: 'npm run test:scripts', failingTests: ['t1'] },
+      { command: 'npm run test:kit', failingTests: ['t2'] },
+    ];
+    const tiers = [
+      { name: 'scripts', commands: ['npm run test:scripts'] },
+      { name: 'kit', commands: ['npm run test:kit'] },
+    ];
+    const ids = await closeFixedRedMain(b, { failingTests: [], failedCommands: [] }, ctx, (t) => tierOfTest(t, history, tiers));
+    assert.deepStrictEqual(ids, ['bw-old']);
+    assert.deepStrictEqual(closed, ['bw-old']);
+    assert.deepStrictEqual(stamped, [['bw-old', META_RED_TIER, 'scripts'], ['bw-else', META_RED_TIER, 'kit']]);
+  });
+
+  test('tierOfTest uses the latest failing run, and names no tier for an unknown test or an ambiguous command', () => {
+    const tiers = [
+      { name: 'a', commands: ['npm test'] },
+      { name: 'b', commands: ['npm run x'] },
+      { name: 'c', commands: ['npm run x'] },
+    ];
+    assert.strictEqual(tierOfTest('t', [{ command: 'npm run x', failingTests: ['t'] }, { command: 'npm test', failingTests: ['t'] }], tiers), 'a');
+    assert.strictEqual(tierOfTest('never', [{ command: 'npm test', failingTests: ['t'] }], tiers), undefined);
+    assert.strictEqual(tierOfTest('t', [{ command: 'npm run x', failingTests: ['t'] }], tiers), undefined);
   });
 
   test('a command that failed without naming a test proves nothing: nothing closes', async () => {

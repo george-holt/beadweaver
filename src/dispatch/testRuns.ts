@@ -56,6 +56,31 @@ export function appendStoppedRun(entry: { source: string; commands: readonly str
   );
 }
 
+/**
+ * Every run of the log at `logFile` that had failing tests, oldest first, as the command and the failing titles
+ * (bw-bvud: which validation ran a test that an unstamped red-main bead names). An unreadable file is no history.
+ */
+export async function readFailingHistory(logFile: string): Promise<{ command: string; failingTests: string[] }[]> {
+  let text: string;
+  try {
+    text = await fsp.readFile(logFile, 'utf8');
+  } catch {
+    return [];
+  }
+  const out: { command: string; failingTests: string[] }[] = [];
+  for (const line of text.split('\n')) {
+    try {
+      const r = JSON.parse(line) as Record<string, unknown>;
+      if (typeof r.command === 'string' && Array.isArray(r.failingTests) && r.failingTests.length > 0 && r.failingTests.every((t) => typeof t === 'string')) {
+        out.push({ command: r.command, failingTests: r.failingTests as string[] });
+      }
+    } catch {
+      // a blank or torn line
+    }
+  }
+  return out;
+}
+
 /** The grep/filter and file list a run was narrowed to (`scripts/test-log.js`); absent when the run covered the whole suite. */
 export interface TestRunScope {
   grep?: string;

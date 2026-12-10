@@ -98,7 +98,7 @@ import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { extraUsageOfIssue } from './dispatch/extraUsage';
 import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
-import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
+import { appendSkippedRun, liveTestProgress, readFailingHistory, runLogFile, testRunsFor } from './dispatch/testRuns';
 import { liveAgentRuns } from './dispatch/liveAgentRuns';
 import { META_MERGED_COMMIT, META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
@@ -156,7 +156,7 @@ import { withCulpritSearch } from './dispatch/culpritSearch';
 import { redMainBeadsOf } from './views/mainCondition';
 import { mainStatusSegment } from './views/mainStatus';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
-import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen } from './dispatch/intervalChecks';
+import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen, tierOfTest } from './dispatch/intervalChecks';
 import { redMainRunIds } from './dispatch/runProtection';
 import { setRunProtection } from './dispatch/runRecord';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
@@ -2589,6 +2589,13 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const validationRepo = () => beadsFolder()?.uri.fsPath;
   // bw-tbws: pruning old run logs never removes one an open Red main bead points at.
   setRunProtection(async () => redMainRunIds(await requireRealBackend().list()));
+  // bw-bvud: the tier of a red-main bead filed before beads carried one: the validation that ran the test when it failed.
+  const tierOfRedMainTest = async (): Promise<(test: string) => string | undefined> => {
+    const repo = validationRepo();
+    const history = repo ? await readFailingHistory(runLogFile(repo)) : [];
+    const tiers = validationsOf(currentProjectSettings());
+    return (test) => tierOfTest(test, history, tiers);
+  };
   // Files the red-main beads of `titles`, then (with a range) bisects them and responds per onPostMergeFailure.
   const fileAndRespond = async (titles: readonly string[], sha: string, since: string | undefined, tier: string, commands: readonly string[], source: string, run?: FilingRun) => {
     const backend = requireRealBackend();
@@ -2631,7 +2638,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     known: () => knownFailureTitles(requireRealBackend()),
     fileNew: (c, titles, sha, since, run) => fileAndRespond(titles, sha, since, c.name, c.commands, 'pass', run),
     settle: async (run, sha, c) => {
-      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: c.name, source: 'pass', sha });
+      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: c.name, source: 'pass', sha }, await tierOfRedMainTest());
       if (closed.length > 0) {
         output.appendLine(`full pass ${c.name}: closed fixed red-main beads ${closed.join(', ')}`);
       }
@@ -2674,7 +2681,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     file: (titles, sha, since, v, run) => fileAndRespond(titles, sha, since, v.name, v.commands, 'interval', run),
     // bw-xbqv: a run that no longer fails a red-main bead's test closes that bead.
     settle: async (run, sha, v, source) => {
-      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha });
+      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha }, await tierOfRedMainTest());
       if (closed.length > 0) {
         output.appendLine(`validation ${v.name} (${source}): closed fixed red-main beads ${closed.join(', ')}`);
       }
