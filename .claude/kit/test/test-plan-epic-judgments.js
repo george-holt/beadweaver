@@ -30,8 +30,9 @@ function section(text, headingStart) {
   return next < 0 ? rest : rest.slice(0, next);
 }
 
-const step1 = section(cmd, 'Step 1');
-const step7 = section(cmd, 'Step 7');
+const flat = (t) => t.replace(/\s+/g, ' ');
+const step1 = flat(section(cmd, 'Step 1'));
+const step7 = flat(section(cmd, 'Step 7'));
 
 test('Step 1 asks no judgment questions', () => {
   assert.ok(!/rank_value|rank_flywheel|rank_size/.test(step1), 'Step 1 still names a judgment key');
@@ -39,7 +40,7 @@ test('Step 1 asks no judgment questions', () => {
 });
 
 test('Step 7 proposes a size from 1 to 5 with a one-line reason; the user accepts or changes it', () => {
-  assert.match(step7, /propose[sd]? .*size/i);
+  assert.match(step7, /you propose it/i);
   assert.match(step7, /summed|sum of/i);
   assert.match(step7, /one-line reason|one line/i);
   assert.match(step7, /accept/i);
@@ -58,17 +59,17 @@ test('Step 7 shows the three judgments next to the children', () => {
 });
 
 test('Step 7 says what size is stored when accepted, changed, unknown and when nobody is asked', () => {
-  assert.match(step7, /accepts?[^\n]*(stor|writ)[^\n]*rank_size/i);
-  assert.match(step7, /changes?[^\n]*(stor|writ)[^\n]*rank_size|their number[^\n]*rank_size/i);
-  assert.match(step7, /does not know|don't know/i);
-  assert.match(step7, /human-after[^\n]*automatic[^\n]*(no |not |leave|unset)|nobody is asked/i);
+  assert.match(step7, /accepts\W+the proposal, write it as `rank_size`/i);
+  assert.match(step7, /changes\W+it, write their number as `rank_size`/i);
+  assert.match(step7, /does not know\W+leave `rank_size` unset/i);
+  assert.match(step7, /human-after\W+and\W+automatic\W+nobody is asked, so write no judgment/i);
 });
 
 test('conventions page says the agent proposes size and the user can change it', () => {
   const conv = read('docs', 'design', 'conventions.md');
   const start = conv.indexOf('## Judgment keys');
   assert.ok(start >= 0);
-  const sec = conv.slice(start, conv.indexOf('\n## Handoff metadata', start));
+  const sec = flat(conv.slice(start, conv.indexOf('\n## Handoff metadata', start)));
   assert.match(sec, /agent proposes (the )?size/i);
   assert.match(sec, /user (can|may) (change|override)/i);
 });
