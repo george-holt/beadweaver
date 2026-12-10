@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { buildGraphFixtures } from '../../fixtures/edges/fixtures';
-import { BEAD_NODE_H, BEAD_NODE_W, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y, GraphViewLayout, LayoutEdge, layoutGraphView } from '../../../views/dependencyLayout';
+import { BEAD_NODE_H, BEAD_NODE_W, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y, GraphViewLayout, LayoutBead, LayoutEdge, LayoutGroup, gridColumns, layoutGraphView } from '../../../views/dependencyLayout';
 import { checkRoutes } from '../../../views/depRouteChecks';
 import { RouterGraph } from '../../../views/depRouter';
 
@@ -144,6 +144,57 @@ suite('layoutGraphView: the Graph view through the Dependencies view router (bw-
       b.edges.map((e) => e.points),
       a.edges.map((e) => e.points),
     );
-    assert.strictEqual(layoutGraphView.length, 3, 'the adapter takes the graph only: no camera, scale or viewport');
+    // bw-uktu: the fourth is the pane width the grid wraps at, read once when the layout is computed. Still no camera or scale.
+    assert.strictEqual(layoutGraphView.length, 4, 'the adapter takes the graph and the pane width the grid wraps at: no camera or scale');
+  });
+});
+
+// bw-uktu: beads with no dependency sit as many across as fit the pane at 1x, in place of a fixed four.
+suite('layoutGraphView: the grid of beads with no dependency wraps to the pane width (bw-uktu)', function () {
+  this.timeout(60_000);
+  const groups: LayoutGroup[] = [{ id: 'e', title: 'Epic e' }];
+  const free = (n: number): LayoutBead[] => Array.from({ length: n }, (_, i) => ({ id: `f${String(i).padStart(2, '0')}`, epic: 'e' }));
+  /** How many cards share the first grid line. */
+  const across = (l: GraphViewLayout<LayoutEdge>): number => {
+    const grid = l.nodes.filter((n) => n.id.startsWith('f'));
+    return grid.filter((n) => n.y === grid[0].y).length;
+  };
+  // The narrowest pane that takes n cards across: the canvas margin, the box's padding and insets, n cards and n-1 gaps.
+  const paneFor = (n: number): number => 484 * n + 52;
+
+  test('gridColumns: as many cards as fit the pane at full size, and at least one', () => {
+    for (const n of [1, 2, 3, 5]) {
+      assert.strictEqual(gridColumns(paneFor(n)), n, `a ${paneFor(n)}px pane takes ${n}`);
+      assert.strictEqual(gridColumns(paneFor(n) + 483), n, 'and no more until a whole further card fits');
+    }
+    assert.strictEqual(gridColumns(paneFor(2) - 1), 1, 'one pixel short of two is one');
+    assert.strictEqual(gridColumns(300), 1, 'a pane narrower than a card still gets one');
+    assert.strictEqual(gridColumns(1872), 3, 'a 1920px screen, sidebar closed');
+    assert.strictEqual(gridColumns(2512), 5, 'a 2560px screen, sidebar closed');
+  });
+
+  for (const n of [1, 2, 3, 5]) {
+    test(`a ${paneFor(n)}px pane: ${n} across, and the canvas is no wider than the pane`, async () => {
+      const l = await layoutGraphView(groups, free(12), [], paneFor(n));
+      assert.strictEqual(across(l), n);
+      assert.ok(l.width + 16 <= paneFor(n), `canvas ${l.width}px plus its margin passes the ${paneFor(n)}px pane`);
+    });
+  }
+
+  test('a long dependency chain in the same box no longer makes the grid wider than the pane', async () => {
+    const chain = Array.from({ length: 7 }, (_, i) => `c${i}`);
+    const beads: LayoutBead[] = [...chain.map((id) => ({ id, epic: 'e' })), ...free(12)];
+    const edges: LayoutEdge[] = chain.slice(1).map((to, i) => ({ from: chain[i], to }));
+    const pane = paneFor(2);
+    const l = await layoutGraphView(groups, beads, edges, pane);
+    assert.ok(l.width > pane, 'premise: the chain is wider than the pane');
+    assert.strictEqual(across(l), 2);
+    for (const n of l.nodes.filter((x) => x.id.startsWith('f'))) {
+      assert.ok(n.x + n.w + 8 <= pane, `${n.id} ends at ${n.x + n.w}px, past the ${pane}px pane`);
+    }
+  });
+
+  test('with no pane width given, the grid is four across or as wide as the chain, as before', async () => {
+    assert.strictEqual(across(await layoutGraphView(groups, free(12), [])), 4);
   });
 });
