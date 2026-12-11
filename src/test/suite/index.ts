@@ -162,7 +162,9 @@ async function runSuite(): Promise<void> {
     // The closed-bead half of the check needs bd and the real environment, which this sealed host lacks: an empty
     // status map skips it here, and runTest.ts runs it before sealing.
     if (failures > 0 && quarantine.settle({ tier, status: 1, line, statuses: new Map() }) !== 0) {
-      runFailure ??= new Error(`${line.failed} tests failed.`);
+      // bw-fuyk: the failing titles with the first line of each message, so a CI log that carries no mocha output (macOS) still names them.
+      const named = ((tracked?.failures ?? []) as unknown as { test?: string; message?: string }[]).map((f) => `${f.test ?? '?'}: ${(f.message ?? '').split('\n')[0]}`);
+      runFailure ??= new Error(`${line.failed} tests failed.\n${named.slice(0, 40).join('\n')}`);
     }
   }
   if (runFailure) throw runFailure;
