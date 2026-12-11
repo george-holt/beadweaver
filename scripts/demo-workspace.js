@@ -38,7 +38,26 @@ const { reapOrphans, OWNER_FILE } = require('./demo-watchdog.js');
 const bdNoTelemetry = () => { process.env.DO_NOT_TRACK = '1'; };
 
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+// A hosted Windows runner is slow enough that a process of ours still holds the folder after 2.4 s (EBUSY on rmdir
+// bw-demo in CI, bw-fuyk), so wait up to ~20 s there. When it still fails, say which processes name the folder, so the
+// holder is read from the log instead of guessed at.
+const RM_RETRIES = process.platform === 'win32' ? { maxRetries: 40, retryDelay: 500 } : { maxRetries: 8, retryDelay: 300 };
+function whoHolds(dir) {
+  if (process.platform !== 'win32') return '';
+  try {
+    const needle = path.basename(path.dirname(dir)).replace(/'/g, "''");
+    const script = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${needle}*' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }`;
+    return execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 15000 }).trim();
+  } catch { return ''; }
+}
+const rmDir = (dir) => {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, ...RM_RETRIES });
+  } catch (e) {
+    if (process.env.CI) console.error(`could not remove ${dir} (${e.code}); processes naming it:\n${whoHolds(dir) || '(none found)'}`);
+    throw e;
+  }
+};
 
 function copyTree(from, to) {
   fs.mkdirSync(to, { recursive: true });

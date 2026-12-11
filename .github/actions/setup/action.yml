@@ -22,6 +22,16 @@ runs:
         long=$(node -e "console.log(require('fs').realpathSync.native(process.env.TEMP))")
         echo "TEMP=$long" >> "$GITHUB_ENV"
         echo "TMP=$long" >> "$GITHUB_ENV"
+    # Windows only: stop git starting its background file-system monitor in the test repos. A running one keeps the repo
+    # folder open, so the tests' after-each cleanup failed with EPERM/EBUSY on rmdir (bw-fuyk; a suspected cause, not yet
+    # confirmed). --system, not --global: the tests replace HOME, so a global setting would never reach them.
+    - name: No git fsmonitor (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        git config --system core.fsmonitor false
+        git config --system core.untrackedCache false
+        git config --system --get core.fsmonitor
     # The script tier's seeded demo workspaces run `bd init --server` and one seed shells out to `python` (bw-ufnv).
     - uses: actions/setup-python@v5
       with:
