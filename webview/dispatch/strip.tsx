@@ -85,7 +85,23 @@ function App() {
       </div>
     );
   }
-  const { stateBar, text, capacityMeters, capacityWarning, apiBudget, capacityStatement } = message.view;
+  const { stateBar, text, capacityMeters, capacityWarning, apiBudget, capacityStatement, welcome } = message.view;
+  if (welcome) {
+    // An empty store (bw-thax.2): say what to do first instead of showing zeros and a disabled sling.
+    return (
+      <div class="strip-page">
+        <ViewButtons />
+        <SearchBox />
+        <div class="welcome" role="region" aria-label="Welcome">
+          <p class="welcome-loop">{welcome.loop}</p>
+          <p class="note">{welcome.criteriaNote}</p>
+          <button type="button" class="search-button welcome-action" onClick={() => vscode.postMessage({ type: 'open', command: welcome.action.command })}>
+            {welcome.action.label}
+          </button>
+        </div>
+      </div>
+    );
+  }
   // Beyond the open-panel row and the search box, no buttons: a bead starts from its own context menu in Active Beads or
   // All Issues (bw-zqwg).
   return (

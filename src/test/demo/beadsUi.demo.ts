@@ -368,6 +368,26 @@ suite('Beads issues from VS Code demo', function () {
     await Promise.all(running);
   });
 
+  test('9. an empty store shows the welcome (bw-thax.2)', async () => {
+    // Last, because it empties the disposable demo store: close every open bead (the epic after its children).
+    const open = (JSON.parse(bd('list', '--json', '--limit', '0')) as Shown[]).sort((a, b) => Number(a.issue_type === 'epic') - Number(b.issue_type === 'epic'));
+    for (const b of open) {
+      bd('close', b.id, '--reason', 'demo: emptying the store');
+    }
+    assert.strictEqual((JSON.parse(bd('list', '--json', '--limit', '0')) as Shown[]).length, 0, 'no open beads left');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await vscode.commands.executeCommand('beadweaver.refreshDispatch');
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
+    await showOnly('Active Beads');
+    await sleep(3000);
+    await step(
+      'An empty store says what to do first',
+      '09-empty-store-welcome',
+      'With no open beads Active Beads shows a "Create the first work item" row that opens the Create Issue form, the one-sentence loop and why acceptance criteria matter, in place of four empty groups. The Dispatch strip carries the same welcome.',
+    );
+    checks.push('welcome: `bd list --json` → 0 open beads; the Dispatch sidebar showed the welcome');
+  });
+
   suiteTeardown(() => {
     recording = false;
     if (!OUT || steps.length === 0) {

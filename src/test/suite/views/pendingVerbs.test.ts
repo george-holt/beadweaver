@@ -217,7 +217,8 @@ const VERBS: Verb[] = [
     name: 'Close',
     word: /^Closing…/,
     kind: 'close',
-    issues: () => [EPIC(), open('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'] })],
+    // A second open bead keeps the store non-empty while bw-a is closing: the last open bead closing shows the welcome (bw-thax.2).
+    issues: () => [EPIC(), open('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'] }), open('bw-keep')],
     start: (h) => stubbed('showInputBox', () => 'done', async () => h.run('beadweaver.closeIssue')('bw-a')),
     gate: (h) => h.backend.gate,
   },

@@ -6,7 +6,7 @@ import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { allBeadNodes } from '../../../views/dispatchTreeModel';
-import { buildStripView } from '../../../views/dispatchStripModel';
+import { buildStripView, welcomeRows } from '../../../views/dispatchStripModel';
 import { activeBeadsNeedsYouCount } from '../../../views/needsYouModel';
 import type { CapacityAsk } from '../../../dispatch/capacityGate';
 import { LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
@@ -41,6 +41,21 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
     const m = model();
     assert.ok(m.queue.length > 0, 'the fixture has an eligible bead');
     assert.ok(!('next' in buildStripView(m)), 'StripView.next is gone');
+  });
+
+  test('welcome state: present with no open beads, absent otherwise, and its action opens the create form (bw-thax.2)', () => {
+    const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
+    const w = buildStripView(empty).welcome;
+    assert.ok(w, 'empty store shows the welcome');
+    assert.strictEqual(w.action.command, 'beadweaver.createIssue');
+    assert.match(w.criteriaNote, /acceptance criteria/i);
+    assert.strictEqual(buildStripView(model()).welcome, undefined, 'a store with beads does not');
+  });
+
+  test('welcome rows (Active Beads, empty store): the first row opens the create form (bw-thax.2)', () => {
+    const rows = welcomeRows();
+    assert.strictEqual(rows[0].command, 'beadweaver.createIssue');
+    assert.ok(rows.some((r) => /acceptance criteria/i.test(r.message)));
   });
 
   test('with nothing eligible the text line reads all zeros', () => {
@@ -168,8 +183,9 @@ suite('the sidebar strip: no Open button (bw-qenv)', () => {
 
   test('strip.tsx renders no text-button row and posts only `ready`, `search` and the open-panel icons (bw-zatx); its CSS keeps no .buttons or .secondary rule', () => {
     const text = read('webview', 'dispatch', 'strip.tsx');
-    // `open` is posted only by the icon row, with a VIEW_ENTRIES command, never with a bead id or a literal command.
-    assert.deepStrictEqual(text.match(/type: 'open'[^}]*/g), ["type: 'open', command: e.command "]);
+    // `open` is posted only by the icon row (a VIEW_ENTRIES command) and the empty-store welcome's action (the model's
+    // `welcome.action.command`, bw-thax.2), never with a bead id or a literal command.
+    assert.deepStrictEqual(text.match(/type: 'open'[^}]*/g), ["type: 'open', command: e.command ", "type: 'open', command: welcome.action.command "]);
     assert.doesNotMatch(text, /class="buttons"|class="secondary"/);
     assert.doesNotMatch(read('webview', 'dispatch', 'strip.css'), /^\.buttons|^button\.secondary/m);
   });

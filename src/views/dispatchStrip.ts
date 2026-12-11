@@ -5,7 +5,7 @@ import { PaintChannel } from '../metrics/paintTrace';
 import { modelReader, stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 import { DispatchStore } from '../dispatch/store';
 import type { FolderState } from '../backend/folderState';
-import { StripHostMessage, buildStripView } from './dispatchStripModel';
+import { StripHostMessage, WELCOME_COMMAND, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
 import { VIEW_ENTRIES } from './viewsTree';
 import { messageFor } from './backendMessages';
@@ -150,7 +150,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     } else if (type === 'open') {
       // The open-panel row (bw-zatx): only a VIEW_ENTRIES command runs, whatever the page sends.
       const command = (message as { command?: unknown }).command;
-      if (VIEW_ENTRIES.some((e) => e.command === command)) {
+      if (command === WELCOME_COMMAND || VIEW_ENTRIES.some((e) => e.command === command)) {
         await vscode.commands.executeCommand(command as string);
       }
     } else if (type === 'search') {

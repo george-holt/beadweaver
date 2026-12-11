@@ -16,7 +16,8 @@
  *   1. the project's .claude/settings.json registers `<git-common-dir>/beadweaver/run.js <guard-name>`;
  *   2. the project is inside a git repository;
  *   3. <git-common-dir>/beadweaver/run.js exists;
- *   4. the repo's main branch commits .claude/kit/hooks/<guard-name>.js.
+ *   4. the repo's main branch commits .claude/kit/hooks/<guard-name>.js -- or, when main commits no .claude/kit at all
+ *      (this repo, bw-ktzf: the install is untracked), the main checkout's own .claude/kit/hooks/<guard-name>.js exists.
  * Anything less and this copy runs. That is deliberate: there is no setting, environment variable or repo file that
  * switches a safety guard off (the decision on bw-njnn). A session cannot make this copy stand down without the
  * in-repo guard really being there: condition 4 reads main's committed tree, which only the merge queue moves. Editing
@@ -91,7 +92,12 @@ function inRepoKitGoverns(projectDir, hook) {
   if (!fs.existsSync(path.join(gitDir, 'beadweaver', 'run.js'))) return false;
   const branch = mainBranch(gitDir);
   if (branch === null) return false;
-  return git(gitDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}:.claude/kit/hooks/${hook}.js`]).status === 0;
+  // run.js's own rule (bw-ktzf): main's committed .claude/kit governs when main commits one; only when it commits
+  // none does the untracked install in the main checkout (<repo>/.claude/kit, never a bead worktree's) govern.
+  if (git(gitDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}:.claude/kit`]).status === 0) {
+    return git(gitDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}:.claude/kit/hooks/${hook}.js`]).status === 0;
+  }
+  return fs.existsSync(path.join(path.dirname(gitDir), '.claude', 'kit', 'hooks', `${hook}.js`));
 }
 
 function main() {

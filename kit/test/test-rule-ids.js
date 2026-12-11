@@ -573,7 +573,8 @@ function runClaimGuardTextOnlyScenarios() {
 
   record('claim-guard: kit-edit', () => {
     const target = path.join(REPO_ROOT, '.claude', 'kit', 'hooks', 'bd-claim-guard.js');
-    assert.ok(fs.existsSync(target), `fixture assumes ${target} exists (installed kit copy)`);
+    // bw-ktzf: the installed kit is untracked, so a fresh checkout has no such file. The guard judges the path
+    // (under the governing repo's .claude/kit), not the file, so the target need not exist.
     const reason = denyReason(
       runGuard('bd-claim-guard.js', { tool_name: 'Write', tool_input: { file_path: target, content: 'x' } }, NO_SESSION_ENV)
     );
