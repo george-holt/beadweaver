@@ -126,7 +126,8 @@ function resolverTarget(repo) {
 
 function hasGitignoreLine(repo) {
   const f = path.join(repo, '.gitignore');
-  return fs.existsSync(f) && fs.readFileSync(f, 'utf8').split(/\r?\n/).includes(GITIGNORE_LINE);
+  // bw-ktzf: ignoring the whole installed kit (this repo) covers the state directory too.
+  return fs.existsSync(f) && fs.readFileSync(f, 'utf8').split(/\r?\n/).some((l) => l === GITIGNORE_LINE || l === '.claude/kit/');
 }
 
 /** Installs (or with check, only compares). Returns the drifted paths, relative to the repo. */
@@ -178,8 +179,23 @@ function installKit(kitDir, repo, { check = false } = {}) {
     }
   }
 
+  // bw-ktzf: a repo that does not commit its installed kit keeps its own config at the tracked
+  // .claude/kit-config.json; the install copies it in, so a fresh machine gets the repo's config, not a seeded default.
+  const configSource = path.join(repo, '.claude', 'kit-config.json');
+  if (fs.existsSync(configSource)) {
+    const bytes = fs.readFileSync(configSource);
+    const dest = path.join(repo, '.claude', 'kit', 'config.json');
+    if (!(fs.existsSync(dest) && fs.readFileSync(dest).equals(bytes))) {
+      drift.push('.claude/kit/config.json');
+      if (!check) {
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, bytes);
+      }
+    }
+  }
+
   drift.push(...installDecisions(kitDir, repo, { check }));
-  return drift;
+  return [...new Set(drift)];
 }
 
 /**

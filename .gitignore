@@ -33,7 +33,9 @@ out/demo/
 # Beads / Dolt files (added by bd init)
 *.gate.lock*
 .demo-vscode-settings.json
-.claude/kit/hooks/state/
+# The installed kit is written per machine by scripts/kit/install.js (bw-ktzf); kit/ is the one tracked source,
+# and the repo's own kit config is the tracked .claude/kit-config.json.
+.claude/kit/
 
 # Test reporter timings (bw-qhru.3)
 test-results/

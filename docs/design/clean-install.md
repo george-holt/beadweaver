@@ -394,13 +394,24 @@ chosen:
 | the installer, `.claude/kit/`, hook registrations in the repo's `.claude/settings.json` | no | not shipped | an installer writes tracked files into the customer's repo, which Stealth forbids and Shared does not need: the plugin loads from the installed extension with `--plugin-dir`, so there is nothing to install, nothing for a session to edit, and nothing to keep in step with the extension |
 | the stop, close, create, repo, decisions and no-progress guards, session recovery, dolt autopush | no | not registered in the plugin | they serve this repo's own development process, or are policy a team chooses (epic bw-xwhc) |
 
-*One refusal, not two.* A repo that also runs the in-repo kit (this one, until bw-ktzf) has each guard
+*One refusal, not two.* A repo that also runs the in-repo kit (this one) has each guard
 registered twice: by the repo's `.claude/settings.json` and by the plugin. The guard runner stands down when
 the repo's own kit already runs that guard, which it decides by the four conditions `kit/hooks/run.js` itself
 needs: the session's `.claude/settings.json` registers the resolver for that guard, the project is a git
-repository, `<git-common-dir>/beadweaver/run.js` exists, and the repo's main branch commits
-`.claude/kit/hooks/<guard>.js`. Anything less and the plugin copy runs, so a half-removed kit never leaves a
-session unguarded (`scripts/kit/plugin-guard.test.js`). The merge gate is unchanged: it is still wired twice
+repository, `<git-common-dir>/beadweaver/run.js` exists, and the kit file `.claude/kit/hooks/<guard>.js` is there:
+in main's committed tree when main commits a `.claude/kit`, else (bw-ktzf: this repo no longer tracks its install)
+in the main checkout's untracked install, never a bead worktree's. Anything less and the plugin copy runs, so a
+half-removed kit never leaves a session unguarded (`scripts/kit/plugin-guard.test.js`).
+
+*The installed kit is not tracked (bw-ktzf).* In this repo `.claude/kit/` is an install: gitignored, written per
+machine by `scripts/kit/install.js` (run in the main checkout after a clone and after any `kit/` change), as it
+would be on any computer. `kit/` is the one tracked source and `.claude/kit-config.json` the tracked repo config the
+installer copies in. `kit/hooks/run.js` runs the hooks from main's committed `.claude/kit` when main has one (a repo
+that commits its install), else from a content-hashed copy of the main checkout's install under
+`<git-common-dir>/beadweaver/kit/i-<hash>/`, so a branch switch or a bead worktree cannot change which guards run
+(`kit/test/test-kit-run-resolver.js`, scenario 4). Without the install the six project-only guards (close, create,
+repo, decisions, stop, no-progress), session recovery and autopush do not run; the five shipped guards and the merge
+gate still do. The merge gate is unchanged: it is still wired twice
 and answers twice.
 
 *No off switch.* There is no setting, environment variable or repo file that removes a safety guard from the

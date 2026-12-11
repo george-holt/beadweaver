@@ -211,6 +211,52 @@ try {
     fs.unlinkSync(path.join(dir, '.complete'));
     assert.strictEqual(run('guard-g').out, 'v3');
   });
+
+  // bw-ktzf: a repo whose installed .claude/kit is untracked (gitignored, written by the installer on each machine).
+  let untrackedN = 0;
+  const untracked = () => {
+    const repo = path.join(tmp, `untracked${untrackedN++}`).replace(/\\/g, '/');
+    fs.mkdirSync(repo);
+    git(repo, ['init', '-q', '-b', 'main']);
+    git(repo, ['config', 'user.email', 't@example.com']);
+    git(repo, ['config', 'user.name', 't']);
+    fs.writeFileSync(path.join(repo, '.gitignore'), '.claude/kit/\n');
+    fs.writeFileSync(path.join(repo, 'README.md'), 'fixture\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'init']);
+    fs.mkdirSync(path.join(repo, '.claude', 'kit', 'hooks'), { recursive: true });
+    fs.mkdirSync(path.join(repo, '.claude', 'kit', 'hooks', 'state'), { recursive: true });
+    const resolverFile = path.join(repo, '.git', 'beadweaver', 'run.js');
+    fs.mkdirSync(path.dirname(resolverFile), { recursive: true });
+    fs.copyFileSync(path.join(KIT, 'hooks', 'run.js'), resolverFile);
+    return { repo, resolverFile };
+  };
+  const runIn = (resolverFile, cwd, hook) => {
+    const r = spawnSync('node', [resolverFile, hook], { encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: cwd } });
+    return { out: r.stdout, err: r.stderr, code: r.status };
+  };
+
+  record('4: with no .claude/kit committed on main, the untracked installed copy in the main checkout governs, from a bead worktree too', () => {
+    const { repo, resolverFile } = untracked();
+    fs.writeFileSync(path.join(repo, '.claude', 'kit', 'hooks', 'guard-g.js'), "process.stdout.write('installed-1');");
+    fs.writeFileSync(path.join(repo, '.claude', 'kit', 'hooks', 'state', 'noise.json'), '{}');
+    assert.strictEqual(runIn(resolverFile, repo, 'guard-g').out, 'installed-1');
+    const wt = path.join(tmp, 'untracked-wt').replace(/\\/g, '/');
+    git(repo, ['worktree', 'add', '-q', '--detach', wt, 'main']);
+    assert.ok(!fs.existsSync(path.join(wt, '.claude', 'kit')), 'the worktree must not carry the install');
+    assert.strictEqual(runIn(resolverFile, wt, 'guard-g').out, 'installed-1');
+    // A reinstall (new content) takes effect on the next hook run; the copy is never the worktree's.
+    fs.writeFileSync(path.join(repo, '.claude', 'kit', 'hooks', 'guard-g.js'), "process.stdout.write('installed-2');");
+    assert.strictEqual(runIn(resolverFile, wt, 'guard-g').out, 'installed-2');
+  });
+
+  record('4: no committed and no installed kit: exit 0 with a note, nothing run', () => {
+    const { repo, resolverFile } = untracked();
+    fs.rmSync(path.join(repo, '.claude'), { recursive: true, force: true });
+    const r = runIn(resolverFile, repo, 'guard-g');
+    assert.strictEqual(r.code, 0);
+    assert.ok(/no \.claude\/kit/.test(r.err), r.err);
+  });
 } finally {
   try {
     fs.rmSync(tmp, { recursive: true, force: true });
