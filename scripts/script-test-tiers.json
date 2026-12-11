@@ -116,6 +116,7 @@
     "scripts/check-shipped-network.test.js",
     "scripts/check-test-assertions.test.js",
     "scripts/check-tree-media.test.js",
+    "scripts/ci-bd-pin.test.js",
     "scripts/clean-install/run.test.js",
     "scripts/clean-windows/lib.test.js",
     "scripts/coverage-summary.test.js",

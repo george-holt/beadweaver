@@ -59,10 +59,12 @@ runs:
     - run: npm ci
       shell: bash
     # @beads/bd's postinstall skips the binary download when CI is set, so unset it for this one step.
+    # Pinned (bw-pwbu): unpinned, bd 1.4.0's release on 2026-12-10 turned script-tests red on every branch with no
+    # commit of ours. Move the pin in a bead that makes the tests pass on the new version (bw-useb for 1.4.0).
     - name: Install bd
       if: ${{ inputs.bd == 'true' }}
       shell: bash
-      run: env -u CI npm install -g @beads/bd
+      run: env -u CI npm install -g @beads/bd@1.3.4
     - name: Git identity for tests that commit
       if: ${{ inputs.bd == 'true' }}
       shell: bash
