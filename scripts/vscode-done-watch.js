@@ -12,11 +12,11 @@ const fs = require('fs');
 const DONE_ENV = 'BW_TEST_DONE_FILE';
 
 /** Extension-host side: records that the runner finished, `ok` false when it threw. A no-op where no launcher asked for it. */
-function signalDone(ok, env = process.env) {
+function signalDone(ok, env = process.env, detail = '') {
   const file = env[DONE_ENV];
   if (!file) return;
   try {
-    fs.writeFileSync(file, JSON.stringify({ ok, at: new Date().toISOString() }));
+    fs.writeFileSync(file, JSON.stringify({ ok, detail, at: new Date().toISOString() }));
   } catch {
     // the launcher then waits for the window to close, as before
   }
@@ -52,7 +52,7 @@ function untilDone(runPromise, doneFile, { platform = process.platform, graceMs 
         // an unreadable verdict counts as a failure
       }
       if (verdict.ok) resolve(undefined);
-      else reject(new Error('the tests failed (VS Code had not closed its window, so its exit code is not known)'));
+      else reject(new Error(`the tests failed (VS Code had not closed its window, so its exit code is not known)${verdict.detail ? `:\n${verdict.detail}` : ''}`));
     }, pollMs);
   });
 }
