@@ -43,6 +43,14 @@ a VS Code setting, other keys kept), reads it back through `readProjectSettings`
 a blank command, a command the permission layer's inert filter (`INERT`, `src/dispatch/permissions.ts`) would refuse (a command that
 could not run unasked in a session cannot be a gate), and a leading `-`. Exit 0 written and read back, 1 refused, 2 usage.
 
+## Beyond the gate: Set Up Validations... *(bw-smtx)*
+
+After the gate the same session walks the rest of the validations table (gate paths, after-merge tiers, scheduled runs, red-main
+response, queue rerun, allowed commands) and writes it with `node scripts/set-gate-commands.js [<repo>] --table '<json>'`; the steps,
+defaults and refusals are in [conventions.md "Validations"](conventions.md#validations-one-declared-table-bw-djaj). **Beadweaver: Set
+Up Validations...** (`beadweaver.setUpValidations`) runs it again on a configured project, from the saved table. The permission flags
+are unchanged: `--table` and `--show` are the same `node <script>` the session may already run.
+
 ## Why
 
 - **Refuse at the front, not at verify.** The work is the expensive part; a refusal before the claim costs nothing and leaves the bead

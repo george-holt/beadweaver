@@ -78,6 +78,7 @@ import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
 import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateLegacyStore, recordProjectLocation } from './settings/projectFolder';
 import { activateDisabled, registerDisableCommands } from './disabledMode';
 import { activateOrDisabled } from './settings/disabledGate';
+import { currentTable } from './settings/setValidations';
 import { addProjectValidations, beadweaverHome, defaultProjectSettings, mainCheckoutRoot, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
@@ -461,6 +462,37 @@ export interface BeadweaverApi {
 
 /** `vscode.commands.registerCommand`, timed when the command has a latency definition (bw-pjwd.8, metrics/catalogueLatency.ts). */
 const registerTimed = (command: string, fn: (...args: any[]) => unknown): vscode.Disposable => registerLoggedCommand(command, timedCommand(command, fn));
+
+/**
+ * bw-thax.3, bw-smtx: opens the setup session, an interactive Claude session in the main checkout that agrees the project's
+ * verification with the user and writes it through scripts/set-gate-commands.js, the only thing it may write. `rerun` starts it from
+ * the project's current validations table: the table is written to a file under the extension's storage (an agent cannot be handed
+ * JSON on a command line) and the file's path rides in the prompt. Settings are read fresh at each launch, so no reload follows.
+ */
+function launchSetupSession(context: vscode.ExtensionContext, title: string, rerun: boolean): void {
+  const folder = beadsFolder()?.uri.fsPath;
+  const root = folder ? mainCheckoutRoot(folder) : undefined;
+  const script = path.join(context.extensionUri.fsPath, 'scripts', 'set-gate-commands.js').split(path.sep).join('/');
+  const plugin = shippedPluginDir(context.extensionUri.fsPath);
+  let tableFile: string | undefined;
+  if (rerun && root !== undefined) {
+    const home = beadweaverHome();
+    const file = path.join(context.globalStorageUri.fsPath, 'current-validations.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(currentTable(home, projectName(root)), null, 2) + '\n');
+    tableFile = file.split(path.sep).join('/');
+  }
+  const command = plugin === undefined ? undefined : verificationSetupCommand(script, plugin.split(path.sep).join('/'), tableFile);
+  if (root === undefined || command === undefined) {
+    void vscode.window.showWarningMessage(
+      root === undefined ? `${title}: open a folder first.` : `${title}: the extension install path has a space or its plugin is missing, so the setup session cannot be started. Set the validations in the project settings file by hand instead.`,
+    );
+    return;
+  }
+  const terminal = vscode.window.createTerminal({ name: title, cwd: root });
+  terminal.show();
+  terminal.sendText(command);
+}
 
 /**
  * bw-egej.5: takes in the old `<name>.json` once, keeps the project folder's recorded location current, and, when this folder has no
@@ -3461,22 +3493,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-thax.3: a launch is refused while the project has no gate commands; this is the one action that fixes it. An interactive
     // Claude session in the main checkout reads the repo, agrees the commands with the user and writes them through
     // scripts/set-gate-commands.js, the only thing it may write. Settings are read fresh at each launch, so no reload follows.
-    registerTimed('beadweaver.setUpVerification', () => {
-      const folder = beadsFolder()?.uri.fsPath;
-      const root = folder ? mainCheckoutRoot(folder) : undefined;
-      const script = path.join(context.extensionUri.fsPath, 'scripts', 'set-gate-commands.js').split(path.sep).join('/');
-      const plugin = shippedPluginDir(context.extensionUri.fsPath);
-      const command = plugin === undefined ? undefined : verificationSetupCommand(script, plugin.split(path.sep).join('/'));
-      if (root === undefined || command === undefined) {
-        void vscode.window.showWarningMessage(
-          root === undefined ? 'Set up verification: open a folder first.' : 'Set up verification: the extension install path has a space or its plugin is missing, so the setup session cannot be started. Set gateCommands in the project settings file by hand instead.',
-        );
-        return;
-      }
-      const terminal = vscode.window.createTerminal({ name: 'Set up verification', cwd: root });
-      terminal.show();
-      terminal.sendText(command);
-    }),
+    registerTimed('beadweaver.setUpVerification', () => launchSetupSession(context, 'Set up verification', false)),
+    // bw-smtx: the same session, rerun on a configured project: it starts from the project's current table (written to a file whose
+    // path rides in the prompt) and walks every step again, each defaulting to what is saved.
+    registerTimed('beadweaver.setUpValidations', () => launchSetupSession(context, 'Set up validations', true)),
     // bw-rjqy: change the branch beads land on after onboarding (the setup page has the same field).
     registerTimed('beadweaver.setTargetBranch', async () => {
       const deps = setupDeps();

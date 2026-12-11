@@ -6,6 +6,7 @@
 
 import { INERT } from '../dispatch/permissions';
 import { beadweaverHome, projectName, projectSettingsPath, readProjectSettings, writeProjectGateCommands } from './projectSettings';
+import { currentTable, setValidationTable } from './setValidations';
 
 export type SetGateCommandsResult = { ok: true; commands: string[]; file: string } | { ok: false; error: string };
 
@@ -37,6 +38,10 @@ export function setGateCommands(home: string, name: string, commands: readonly s
  * argument, quoted by the caller as one string.
  */
 export function runSetGateCommands(argv: readonly string[], home: string = beadweaverHome(), cwd: string = process.cwd()): { exitCode: number; stdout: string } {
+  const flag = argv.findIndex((a) => a === '--table' || a === '--show');
+  if (flag >= 0 && flag <= 1) {
+    return runTable(argv, flag, home, cwd);
+  }
   const sep = argv.indexOf('--');
   if (sep < 0 || sep > 1) {
     return { exitCode: 2, stdout: 'usage: set-gate-commands [<repo>] -- <command>...  (one argument per command, e.g. "npm test")\n' };
@@ -44,4 +49,29 @@ export function runSetGateCommands(argv: readonly string[], home: string = beadw
   const repo = sep === 1 ? argv[0] : cwd;
   const r = setGateCommands(home, projectName(repo), argv.slice(sep + 1));
   return r.ok ? { exitCode: 0, stdout: `gateCommands in ${r.file}, read back:\n${r.commands.map((c) => `  ${c}`).join('\n')}\n` } : { exitCode: 1, stdout: `not written: ${r.error}\n` };
+}
+
+/**
+ * `[<repo>] --table '<json>'` writes the whole validations table (`setValidationTable`, bw-smtx) and prints it read back;
+ * `[<repo>] --show` prints the table as it stands, in the same JSON the writer takes.
+ */
+function runTable(argv: readonly string[], flag: number, home: string, cwd: string): { exitCode: number; stdout: string } {
+  const repo = flag === 1 ? argv[0] : cwd;
+  const name = projectName(repo);
+  if (argv[flag] === '--show') {
+    return { exitCode: 0, stdout: JSON.stringify(currentTable(home, name), null, 2) + '\n' };
+  }
+  if (argv.length !== flag + 2) {
+    return { exitCode: 2, stdout: 'usage: set-gate-commands [<repo>] --table \'<json>\'  |  [<repo>] --show\n' };
+  }
+  let input: unknown;
+  try {
+    input = JSON.parse(argv[flag + 1]);
+  } catch (e) {
+    return { exitCode: 1, stdout: `not written: the table is not valid JSON (${e instanceof Error ? e.message : String(e)})\n` };
+  }
+  const r = setValidationTable(home, name, input);
+  return r.ok
+    ? { exitCode: 0, stdout: `validations table in ${r.file}, read back:\n${JSON.stringify(currentTable(home, name), null, 2)}\n` }
+    : { exitCode: 1, stdout: `not written: ${r.error}\n` };
 }
