@@ -46,7 +46,8 @@ function whoHolds(dir) {
   if (process.platform !== 'win32') return '';
   try {
     const needle = path.basename(path.dirname(dir)).replace(/'/g, "''");
-    const script = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${needle}*' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }`;
+    // Not only command lines naming the folder: a holder's cwd is not in its command line, so also list the usual suspects.
+    const script = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${needle}*' -or $_.Name -match '^(bd|dolt|git|MsMpEng|node)' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }`;
     return execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 15000 }).trim();
   } catch { return ''; }
 }

@@ -22,6 +22,17 @@ runs:
         long=$(node -e "console.log(require('fs').realpathSync.native(process.env.TEMP))")
         echo "TEMP=$long" >> "$GITHUB_ENV"
         echo "TMP=$long" >> "$GITHUB_ENV"
+    # Windows only: keep Defender's real-time scan off the test folders. It opens files the tests just wrote (a fresh git repo,
+    # a Dolt store) without sharing delete, so rmdir failed with EPERM/EBUSY for 30+ s while no process of ours named the
+    # folder (bw-fuyk: 25 extension-tests failures in "after each" hooks, plus the demo workspace test). Excluding the temp
+    # folder and the checkout, and turning real-time monitoring off, is the standard CI remedy; each step is allowed to fail.
+    - name: Keep Defender off the test folders (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        try { Add-MpPreference -ExclusionPath $env:TEMP, $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP } catch { Write-Host "exclusion: $_" }
+        try { Set-MpPreference -DisableRealtimeMonitoring $true } catch { Write-Host "realtime: $_" }
+        try { (Get-MpPreference).DisableRealtimeMonitoring } catch { Write-Host "read: $_" }
     # Windows only: stop git starting its background file-system monitor in the test repos. A running one keeps the repo
     # folder open, so the tests' after-each cleanup failed with EPERM/EBUSY on rmdir (bw-fuyk; a suspected cause, not yet
     # confirmed). --system, not --global: the tests replace HOME, so a global setting would never reach them.
