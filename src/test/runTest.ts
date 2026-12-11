@@ -21,6 +21,7 @@ const vscodeTestCache = require('../../scripts/vscode-test-cache.js') as {
   resolveVscodeTestCache(opts: { repoRoot: string; env?: NodeJS.ProcessEnv }): string;
   downloadDeadlineMs(env?: NodeJS.ProcessEnv): number;
   withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T>;
+  resolveExecutable(executablePath: string): string;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -77,11 +78,13 @@ async function main(): Promise<void> {
     // every run, and a brief stall on an otherwise-fine connection was enough to exhaust its 3 retries.
     // An open connection that sends nothing never trips it either (bw-yjqx: two runs hung 36 minutes), so the
     // whole download also runs under a hard deadline.
-    const vscodeExecutablePath = await vscodeTestCache.withDeadline(
-      // extensionDevelopmentPath: the version is inferred from its engines.vscode, as runTests would.
-      downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }),
-      deadlineMs,
-      'VS Code download',
+    const vscodeExecutablePath = vscodeTestCache.resolveExecutable(
+      await vscodeTestCache.withDeadline(
+        // extensionDevelopmentPath: the version is inferred from its engines.vscode, as runTests would.
+        downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }),
+        deadlineMs,
+        'VS Code download',
+      ),
     );
     const extensionTestsPath = path.resolve(__dirname, './suite/index');
     // bw-zdns: our own --user-data-dir (not the default, shared .vscode-test/user-data) so moveWindowFromEnv,

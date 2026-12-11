@@ -18,6 +18,7 @@ const vscodeTestCache = require('../../../scripts/vscode-test-cache.js') as {
   resolveVscodeTestCache(opts: { repoRoot: string; env?: NodeJS.ProcessEnv }): string;
   downloadDeadlineMs(env?: NodeJS.ProcessEnv): number;
   withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T>;
+  resolveExecutable(executablePath: string): string;
 };
 
 async function main(): Promise<void> {
@@ -32,7 +33,9 @@ async function main(): Promise<void> {
   const sealed = testEnv.createTestEnv();
   testEnv.sealProcessEnv(sealed.env);
   try {
-    const vscodeExecutablePath = await vscodeTestCache.withDeadline(downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }), deadlineMs, 'VS Code download');
+    const vscodeExecutablePath = vscodeTestCache.resolveExecutable(
+      await vscodeTestCache.withDeadline(downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }), deadlineMs, 'VS Code download'),
+    );
     const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
     const extensionsDir = path.join(sealed.runDir, 'vscode-extensions');
     fs.mkdirSync(userDataDir, { recursive: true });
