@@ -86,6 +86,17 @@ const gitStatusAfter = gitStatusLines(repoRoot);
 const strayFiles = newGitStatusLines(gitStatusBefore, gitStatusAfter);
 if (strayFiles.length) {
   console.error(`git status changed in ${repoRoot} during the run (${strayFiles.length}):\n  ${strayFiles.join('\n  ')}`);
+  // bw-fuyk: a stray folder is named but not what is in it; list a few files so the test that wrote it can be found from the log.
+  for (const line of strayFiles) {
+    const rel = line.replace(/^\S+\s+/, '').replace(/^"|"$/g, '');
+    try {
+      const full = path.join(repoRoot, rel);
+      const names = fs.statSync(full).isDirectory() ? fs.readdirSync(full, { recursive: true }).slice(0, 15) : [];
+      if (names.length) console.error(`  ${rel} holds: ${names.join(', ')}`);
+    } catch {
+      // gone already
+    }
+  }
   status = 1;
 } else {
   console.log(`git status in ${repoRoot}: unchanged before and after the run`);
