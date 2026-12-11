@@ -580,7 +580,8 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     }
   });
 
-  test('AC1 (bw-vrxh): a verify cut off after its first command passed does not rerun it on restart, and the interrupted run\'s child process is gone', async () => {
+  test('AC1 (bw-vrxh): a verify cut off after its first command passed does not rerun it on restart, and the interrupted run\'s child process is gone', async function () {
+    this.timeout(process.env.CI ? 120000 : 30000); // CI waits up to 60 s for the owner marker below
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-resume-'));
     const sleeper = path.join(tmpRoot, 'sleeper.js');
     const pidFile = path.join(tmpRoot, 'child.pid');
@@ -622,7 +623,9 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
       // Off Windows the marker names the shell, which leads the command's own process group (spawn is detached there), and
       // the sweep kills that whole group: the command's pid need not be listed, only that the restart removes it (bw-ufnv).
       if (process.platform === 'win32') {
-        for (let i = 0; i < 150 && !namesOrphan(); i++) {
+        // The sample first runs 1 s after the start, then every 10 s, each a PowerShell process-table query: on a shared CI runner
+        // one query can take longer than the 15 s this used to wait, so CI waits up to 60 s (bw-fuyk).
+        for (let i = 0; i < (process.env.CI ? 600 : 150) && !namesOrphan(); i++) {
           await new Promise((r) => setTimeout(r, 100));
         }
         assert.ok(namesOrphan(), 'the owner marker never named the running command');

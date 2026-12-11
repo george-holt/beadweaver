@@ -127,7 +127,8 @@ jobs:
       # judged by `npm run bench:latency` on a developer machine. CI only records the numbers and uploads the JSON.
       # It still fails if the bench cannot run at all (the host does not start): that is a broken bench, not a slow one.
       - name: Latency bench (report only)
-        # The bench takes about a minute on Linux; ten is the limit for a host that hangs (macOS, bw-fuyk) so it fails fast.
+        # The bench takes about a minute on Linux; ten is the limit on every OS for a host that hangs, so it fails fast. (On macOS VS Code
+        # also stayed open after its tests finished; the launcher now stops waiting for it, scripts/vscode-done-watch.js.)
         timeout-minutes: 10
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run bench:latency -- --report-only
       # macOS only, to find where the VS Code host goes silent: the tails of VS Code's own logs from the run's sealed folder

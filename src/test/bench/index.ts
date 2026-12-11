@@ -11,6 +11,9 @@ export async function run(): Promise<void> {
     }
   }
   const failures = await new Promise<number>((resolve) => mocha.run(resolve));
+  // bw-fuyk: tells the launcher the run is over, for a macOS VS Code that does not close its window (scripts/vscode-done-watch.js).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  (require('../../../scripts/vscode-done-watch.js') as { signalDone(ok: boolean): void }).signalDone(failures === 0);
   if (failures > 0) {
     throw new Error(`${failures} bench step(s) failed`);
   }

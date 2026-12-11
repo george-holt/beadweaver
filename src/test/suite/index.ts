@@ -34,6 +34,19 @@ const REPO_ROOT = path.resolve(__dirname, '../../../');
 const DEFAULT_TEST_TIMEOUT_MS = 30000;
 
 export async function run(): Promise<void> {
+  // bw-fuyk: tells the launcher the run is over, for a macOS VS Code that does not close its window (scripts/vscode-done-watch.js).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const done = require('../../../scripts/vscode-done-watch.js') as { signalDone(ok: boolean): void };
+  try {
+    await runSuite();
+    done.signalDone(true);
+  } catch (e) {
+    done.signalDone(false);
+    throw e;
+  }
+}
+
+async function runSuite(): Promise<void> {
   // bw-zdns: before the process-child guard below goes active (it would throw on the PowerShell call this
   // makes) -- the window already exists by the time this `run()` executes, so no race/retry is needed, same as
   // src/test/demo/index.ts.

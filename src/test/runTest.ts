@@ -35,6 +35,14 @@ const testSlot = require('../../scripts/test-slot.js') as {
   acquire(opts: { cwd: string }): Promise<{ release(): void }>;
 };
 
+// bw-fuyk: a macOS VS Code whose tests are over but whose window stays open must not hold this run until the job times out.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const doneWatch = require('../../scripts/vscode-done-watch.js') as {
+  DONE_ENV: string;
+  untilDone<T>(run: Promise<T>, doneFile: string, opts?: { state?: { orphaned?: boolean } }): Promise<T | undefined>;
+};
+const watchState: { orphaned?: boolean } = {};
+
 async function main(): Promise<void> {
   // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
   const tierArg = process.argv.find((a) => a.startsWith('--tier='))?.slice('--tier='.length);
@@ -95,13 +103,18 @@ async function main(): Promise<void> {
     // in every worktree even though the download now lives in the main checkout.
     const extensionsDir = path.join(sealed.runDir, 'vscode-extensions');
     fs.mkdirSync(extensionsDir, { recursive: true });
-    await runTests({
-      vscodeExecutablePath,
-      extensionDevelopmentPath,
-      extensionTestsPath,
-      launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
-      extensionTestsEnv: { ...resolveScreenEnv({ choice: screenChoice }), BW_DEMO_STORAGE: userDataDir },
-    });
+    const doneFile = path.join(sealed.runDir, 'tests-done.json');
+    await doneWatch.untilDone(
+      runTests({
+        vscodeExecutablePath,
+        extensionDevelopmentPath,
+        extensionTestsPath,
+        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
+        extensionTestsEnv: { ...resolveScreenEnv({ choice: screenChoice }), BW_DEMO_STORAGE: userDataDir, [doneWatch.DONE_ENV]: doneFile },
+      }),
+      doneFile,
+      { state: watchState },
+    );
   } catch (e) {
     failure = e;
   } finally {
@@ -116,7 +129,11 @@ async function main(): Promise<void> {
   testEnv.assertNoLeaks(before, { ownWrites: sealed.ownWrites() });
 }
 
-main().catch((err) => {
+main().then(() => {
+  if (watchState.orphaned) {
+    process.exit(0); // VS Code was left running with no window (macOS); it would keep this process alive
+  }
+}, (err) => {
   console.error('Failed to run tests', err);
   process.exit(1);
 });
