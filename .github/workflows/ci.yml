@@ -9,18 +9,19 @@ on: [push, pull_request]
 # OS (Git Bash on Windows) so one script serves all three. Artifact uploads stay Linux-only to avoid duplicate artifacts.
 jobs:
   extension-tests:
-    # Windows and macOS legs report but do not fail the run (bw-fuyk, only on Linux is it gating). Windows: 25 tests fail with
-    # EPERM removing their temp git repos in "after each" hooks (not Defender, not git fsmonitor, not the 8.3 temp path);
-    # macOS: VS Code starts, loads the extension, then goes silent until the 45-minute timeout. Follow-up: bw-TBD-ext-windows,
-    # bw-TBD-ext-macos (the user files these; replace the placeholders with their ids).
+    # Windows and macOS legs report but do not fail the run (bw-fuyk, only on Linux is it gating). Windows: passed once the
+    # temp-folder cleanup clears read-only files (scripts/win-rm.js); kept non-blocking until it passes again. macOS: VS Code
+    # starts and the suite runs 35 to 45 minutes with failures not yet named (the launcher now prints them). Follow-up:
+    # bw-TBD-ext-windows, bw-TBD-ext-macos (the user files these; replace the placeholders with their ids).
     continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # A hung job (macOS script-tests ran 94 minutes before being cancelled, bw-fuyk) fails in 45 instead of GitHub's 360.
-    timeout-minutes: 45
+    # A hung job fails in 60 minutes instead of GitHub's 360. extension-tests alone gets 60 (the other jobs 45): the suite
+    # takes 35 to 45 minutes on macOS, so 45 cut it off before it reported.
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
