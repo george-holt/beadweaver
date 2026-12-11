@@ -294,24 +294,23 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     assert.deepStrictEqual(rowIds(), before);
   });
 
-  test('the three groups always show, in order, with stable ids, empty store or fixture', async () => {
-    for (const store of [storeOf([]), setupStore()]) {
-      await store.refresh();
-      const tree = activeBeadsTree(store);
-      assert.deepStrictEqual(tree.getChildren().map((g) => tree.getTreeItem(g).id), GROUPS);
-    }
+  test('the groups always show, in order, with stable ids, once the store has beads', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    assert.deepStrictEqual(tree.getChildren().map((g) => tree.getTreeItem(g).id), GROUPS);
   });
 
-  test('AC1: empty, they read "Queued (0)", "Working (0)", "Needs the user (0)" and "Done (0)", with no arrow and no icon', async () => {
+  test('welcome (bw-thax.2): an empty store shows the welcome rows, the first opening Create Issue, instead of four empty groups', async () => {
     const store = storeOf([]);
     await store.refresh();
     const tree = activeBeadsTree(store);
     const items = tree.getChildren().map((g) => tree.getTreeItem(g));
-    assert.deepStrictEqual(items.map((i) => i.label), ['Queued (0)', 'Working (0)', 'Needs the user (0)', 'Done (0)']);
+    assert.strictEqual(items[0].label, 'Create the first work item');
+    assert.strictEqual(items[0].command?.command, 'beadweaver.createIssue');
+    assert.ok(items.some((i) => /acceptance criteria/i.test(String(i.label))));
+    assert.ok(!items.some((i) => /\(0\)$/.test(String(i.label))), 'no empty group headers');
     assert.deepStrictEqual(items.map((i) => i.collapsibleState), items.map(() => vscode.TreeItemCollapsibleState.None));
-    for (const i of items) {
-      assert.strictEqual(i.iconPath, undefined, String(i.label));
-    }
   });
 
   test('AC1/AC3: with beads, the headers still carry no icon, and every Needs You child is a bead or ask row, not a sub-group', async () => {

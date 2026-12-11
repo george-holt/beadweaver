@@ -53,7 +53,7 @@ suite('Views row (Dispatch sidebar view) entry points', () => {
 
   test('the row is the first thing on every state of the Dispatch page', () => {
     const pages = stripTsx.split('<div class="strip-page">').slice(1);
-    assert.strictEqual(pages.length, 3);
+    assert.strictEqual(pages.length, 4); // loading, message, the empty-store welcome (bw-thax.2), the strip
     for (const p of pages) {
       assert.ok(p.trimStart().startsWith('<ViewButtons />'), p.slice(0, 60));
     }

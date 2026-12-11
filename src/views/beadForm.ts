@@ -128,7 +128,8 @@ ${mode.kind === 'edit' ? `<div class="row" id="bf-judgment">
 ` : ''}<label for="bf-description">Description</label>
 <textarea id="bf-description">${esc(fields.description)}</textarea>
 <label for="bf-acceptanceCriteria">Acceptance criteria</label>
-<textarea id="bf-acceptanceCriteria">${esc(fields.acceptanceCriteria)}</textarea>
+<div class="muted" id="bf-acceptanceCriteria-hint">The checks that say this is done, one per line. Without them the work item cannot be started.</div>
+<textarea id="bf-acceptanceCriteria" aria-describedby="bf-acceptanceCriteria-hint">${esc(fields.acceptanceCriteria)}</textarea>
 <label for="bf-design">Design</label>
 <textarea id="bf-design">${esc(fields.design)}</textarea>
 <label for="bf-notes">Notes</label>
