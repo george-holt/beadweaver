@@ -127,7 +127,18 @@ jobs:
       # judged by `npm run bench:latency` on a developer machine. CI only records the numbers and uploads the JSON.
       # It still fails if the bench cannot run at all (the host does not start): that is a broken bench, not a slow one.
       - name: Latency bench (report only)
+        # The bench takes about a minute on Linux; ten is the limit for a host that hangs (macOS, bw-fuyk) so it fails fast.
+        timeout-minutes: 10
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run bench:latency -- --report-only
+      # macOS only, to find where the VS Code host goes silent: the tails of VS Code's own logs from the run's sealed folder
+      # (its extension host log is the one that says why). Remove with the macOS follow-up bead's fix.
+      - name: VS Code logs (macOS)
+        if: always() && runner.os == 'macOS'
+        run: |
+          for f in $(find "${TMPDIR:-/tmp}" -maxdepth 8 -path '*bw-sealed-*' \( -name 'exthost.log' -o -name 'main.log' -o -name 'sharedprocess.log' \) 2>/dev/null | head -n 12); do
+            echo "=== $f"; tail -n 60 "$f"
+          done
+          ls -la "${TMPDIR:-/tmp}" | head -n 30
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
