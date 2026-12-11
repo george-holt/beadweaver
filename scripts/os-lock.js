@@ -26,7 +26,9 @@ function address(name) {
   if (process.platform === 'linux') return `\0beadweaver-${name}`;
   // macOS has no abstract sockets (bw-fuyk): a Unix socket file in the temp directory instead. Unlike the other two, the file
   // outlives a process that dies without closing, so take() removes a stale one (nobody answers a connect) and retries.
-  if (process.platform === 'darwin') return path.join(os.tmpdir(), `beadweaver-${name}.sock`);
+  // Fixed /tmp, not os.tmpdir(): a sealed test environment points TMPDIR elsewhere, which would give the same lock a
+  // different address, and a long TMPDIR pushes the path past macOS's 104-byte socket path limit. The uid keeps users apart.
+  if (process.platform === 'darwin') return path.join('/tmp', `beadweaver-${os.userInfo().uid}-${name}.sock`);
   throw new Error(`os-lock: unsupported platform ${process.platform} (needs Windows named pipes, Linux abstract sockets or macOS socket files)`);
 }
 
