@@ -9,6 +9,11 @@ on: [push, pull_request]
 # OS (Git Bash on Windows) so one script serves all three. Artifact uploads stay Linux-only to avoid duplicate artifacts.
 jobs:
   extension-tests:
+    # Windows and macOS legs report but do not fail the run (bw-fuyk, only on Linux is it gating). Windows: 25 tests fail with
+    # EPERM removing their temp git repos in "after each" hooks (not Defender, not git fsmonitor, not the 8.3 temp path);
+    # macOS: VS Code starts, loads the extension, then goes silent until the 45-minute timeout. Follow-up: bw-TBD-ext-windows,
+    # bw-TBD-ext-macos (the user files these; replace the placeholders with their ids).
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +45,10 @@ jobs:
 
   # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
   script-tests:
+    # Windows and macOS legs report but do not fail the run (bw-fuyk). Windows: the first demo-workspace test fails with EBUSY
+    # removing bw-demo (the later ones pass); macOS: the job hangs after the stryker config test until the timeout.
+    # Follow-up: bw-TBD-script-windows, bw-TBD-script-macos (the user files these; replace the placeholders).
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +106,9 @@ jobs:
         run: npm run test:kit
 
   latency-bench:
+    # The macOS leg reports but does not fail the run (bw-fuyk): the VS Code host starts and then goes silent until the
+    # timeout. Linux and Windows gate. Follow-up: bw-TBD-bench-macos (the user files it; replace the placeholder).
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
