@@ -53,7 +53,7 @@ function whoHolds(dir) {
 }
 const rmDir = (dir) => {
   try {
-    fs.rmSync(dir, { recursive: true, force: true, ...RM_RETRIES });
+    require('./win-rm.js').removeTree(dir, { recursive: true, force: true, ...RM_RETRIES });
   } catch (e) {
     if (process.env.CI) console.error(`could not remove ${dir} (${e.code}); processes naming it:\n${whoHolds(dir) || '(none found)'}`);
     throw e;

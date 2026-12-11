@@ -42,6 +42,10 @@ export async function run(): Promise<void> {
   // scripts/test-env.js), so runTest.ts's leak check fails on them but not on other sessions' entries.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   (require('../../../scripts/leak-hook.js') as { install(): void }).install();
+  // bw-fuyk: on a Windows runner a test's "after each" removal of its real-git temp folder failed with EPERM/EBUSY;
+  // this clears read-only files and retries, and on CI reports a folder that still stays as a warning.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  (require('../../../scripts/win-rm.js') as { install(): void }).install();
   // bw-qhru.3: elapsed times, slow-test heartbeat, summary and test-results/timings.json (repo root).
   const mocha = new Mocha({
     ui: 'tdd',
