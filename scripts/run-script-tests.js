@@ -90,6 +90,11 @@ if (process.platform === 'win32') {
   try {
     const held = fs.readdirSync(stray, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
     if (!gitStatusBefore.some((l) => l.includes('Microsoft/')) && held.every((n) => n === 'ModuleAnalysisCache')) {
+      // Say when it appeared and when it was last written: the log's timestamps then show which tests were running (the writer is not known yet).
+      const cache = fs.readdirSync(stray, { recursive: true, withFileTypes: true }).find((e) => e.isFile());
+      const made = fs.statSync(stray).birthtime.toISOString();
+      const wrote = cache ? fs.statSync(path.join(cache.parentPath ?? cache.path, cache.name)).mtime.toISOString() : 'n/a';
+      console.error(`note: PowerShell's module cache appeared in ${stray} (folder created ${made}, cache last written ${wrote}); removed`);
       fs.rmSync(stray, { recursive: true, force: true });
     }
   } catch {
