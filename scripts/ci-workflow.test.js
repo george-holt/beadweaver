@@ -25,7 +25,10 @@ test('the workflow and the setup action are valid YAML with the keys GitHub need
 
 test('every job has a time limit, so a hung runner fails in minutes, not six hours', () => {
   for (const [name, job] of jobs) {
-    assert.ok(Number.isInteger(job['timeout-minutes']) && job['timeout-minutes'] <= 60, `${name}: timeout-minutes is a number up to 60`);
+    // A number, or the one expression that picks a shorter limit for macOS (bw-mzqx): every number in it is up to 60.
+    const limit = job['timeout-minutes'];
+    const numbers = typeof limit === 'string' && /^\$\{\{ matrix\.os == '[a-z-]+' && \d+ \|\| \d+ \}\}$/.test(limit) ? limit.match(/\d+/g).map(Number) : [limit];
+    assert.ok(numbers.every((n) => Number.isInteger(n) && n <= 60), `${name}: timeout-minutes is a number up to 60`);
   }
 });
 

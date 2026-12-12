@@ -10,18 +10,19 @@ on: [push, pull_request]
 jobs:
   extension-tests:
     # Windows and macOS legs report but do not fail the run (bw-fuyk, only on Linux is it gating). Windows: passed once the
-    # temp-folder cleanup clears read-only files (scripts/win-rm.js); kept non-blocking until it passes again. macOS: VS Code
-    # starts and the suite runs 35 to 45 minutes with failures not yet named (the launcher now prints them). Follow-up:
-    # bw-TBD-ext-windows (the user files it; replace the placeholder with its id), bw-mzqx (macOS).
+    # temp-folder cleanup clears read-only files (scripts/win-rm.js); kept non-blocking until it passes again. macOS (bw-mzqx,
+    # run 48912843075): the hosted runner cannot run this suite. VS Code starts and loads the extension, then prints no test
+    # at all until the job is cancelled (Linux prints each test as it passes); the latency-bench leg below fails the same way.
+    # Cut at 15 minutes instead of an hour. Follow-up: bw-TBD-ext-windows (the user files it; replace the placeholder with its id).
     continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # A hung job fails in 60 minutes instead of GitHub's 360. extension-tests alone gets 60 (the other jobs 45): the suite
-    # takes 35 to 45 minutes on macOS, so 45 cut it off before it reported.
-    timeout-minutes: 60
+    # A hung job fails sooner than GitHub's 360 minutes. extension-tests gets 60 (the other jobs 45); the macOS leg gets 15
+    # because it never runs a test on the hosted runner (see above), so waiting longer only holds a runner.
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 15 || 60 }}
     defaults:
       run:
         shell: bash
@@ -108,9 +109,11 @@ jobs:
 
   latency-bench:
     # The macOS leg reports but does not fail the run (bw-fuyk): the VS Code host starts and then goes silent until the
-    # timeout. Linux and Windows gate. Follow-up: bw-mzqx. Known so far (run 48901416086): the extension loads, then Sling and
-    # Hold both fail with "timed out waiting for the Dispatch page's ready" and VS Code's window stays open; the cause is not
-    # yet named, the step below now keeps VS Code's logs so the next run shows it.
+    # timeout. Linux and Windows gate. The hosted macOS runner cannot run this bench (bw-mzqx, runs 48901416086, 48906178458,
+    # 48908119130, 48910066437, 48912843075). VS Code starts, the extension host activates Beadweaver, and then either the
+    # Dispatch page never posts ready (Sling and Hold time out after 20 s; four runs) or the host goes silent until the step
+    # limit (one run). VS Code's logs show nothing wrong with the webview, and --disable-gpu changed nothing. The cause inside
+    # the macOS VM is not named; the logs the step below keeps are where to look if it is worth chasing.
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
@@ -137,10 +140,6 @@ jobs:
         env:
           # The bench deletes its sealed folder when it ends, VS Code's logs with it; this keeps them (src/test/bench/runBench.ts).
           BW_BENCH_KEEP_LOGS: ${{ runner.temp }}/vscode-logs
-          # macOS experiment (bw-mzqx): run 48908119130 showed the extension host up and the Dispatch panel's page never posting
-          # ready, with nothing in VS Code's logs. A hosted macOS VM has no GPU, so try without it, and let Chromium print its
-          # console (a webview that fails to load says so there) to the step's output.
-          BW_BENCH_VSCODE_ARGS: ${{ runner.os == 'macOS' && '--disable-gpu --enable-logging=stderr' || '' }}
       # macOS only, to find why the Dispatch page never reports ready (bw-mzqx). The first attempt looked for the logs in the
       # sealed folder after the bench had deleted it and printed nothing; now the bench copies them to BW_BENCH_KEEP_LOGS and
       # this prints the renderer and extension host logs (where a webview that fails to load says so) and every webview or
