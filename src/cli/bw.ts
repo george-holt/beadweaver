@@ -21,7 +21,8 @@ import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
 import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
 import { formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../gates/policy';
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
-import { beadweaverHome,migrateProjectSettings, projectName } from '../settings/projectSettings';
+import { formatValidationsList, type Validation } from '../dispatch/validations';
+import { beadweaverHome,migrateProjectSettings, projectName, validationsOf } from '../settings/projectSettings';
 import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
 
 export interface CliDeps {
@@ -35,6 +36,8 @@ export interface CliDeps {
   settings?: () => SettingsReport;
   /** `bw settings show`'s gates and areas, each with the layer it came from (bw-uvke.4). */
   gates?: (bead?: Issue) => EffectiveGates;
+  /** `bw validations list`: the effective validations table (bw-tfwx.1). */
+  validations?: () => readonly Validation[];
 }
 
 export interface CliResult {
@@ -107,8 +110,10 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<Cl
       return rest[0] === 'show' && deps.settings ? { exitCode: 0, stdout: formatSettingsShow(deps.settings()) + (deps.gates ? formatGatesShow(deps.gates()) : '') } : usage('usage: bw settings show');
     case 'gates':
       return cmdGatesShow(rest, deps);
+    case 'validations':
+      return rest[0] === 'list' && deps.validations ? { exitCode: 0, stdout: formatValidationsList(deps.validations()) } : usage('usage: bw validations list');
     default:
-      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show | bw gates show <gate> [--bead <id>]');
+      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show | bw gates show <gate> [--bead <id>] | bw validations list');
   }
 }
 
@@ -129,6 +134,7 @@ function realDeps(repo: string): CliDeps {
     batchGit: gitBatchGit(repo, undefined, undefined, strategy),
     settings: () => readSettings({ home, name, repoRoot: repo }),
     gates: (bead) => effectiveGates({ home, name, repoRoot: repo }, bead),
+    validations: () => validationsOf(readSettings({ home, name, repoRoot: repo }).settings),
   };
 }
 

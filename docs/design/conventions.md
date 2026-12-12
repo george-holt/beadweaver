@@ -3097,7 +3097,17 @@ behaves as before, and a file with no table and no keys runs the gate only:
 | `intervalCommands` + `intervalMinutes` | `{ name: "interval", trigger: "cooldown", interval: "<n>m", commands }` |
 | each `shadowTiers` entry | `{ name: <tier>, trigger: "event", on: "bead.merged", commands: [command], paths }` |
 
+| `githubCi: true` (bw-tfwx.1) | `{ name: "githubCi", trigger: "manual", runsOn: "githubCi", commands: [] }`, any workflow |
+
 An explicit entry of the same name replaces its alias. Precedence is the project file only; there is no per-bead override.
+
+**Where it runs, and who may ask (bw-tfwx.1).** Two fields on any entry. `runsOn` is `"local"` (the default: this
+computer, `commands` required) or `"githubCi"`: a GitHub CI workflow, `workflow` required and `job` optional, which
+Beadweaver reads and never runs (`commands` not needed, trigger defaults to `manual`, and Run Validation refuses it).
+`agentMayRequest: true` marks a validation an agent may ask Beadweaver to run; absent means it may not, and
+`agentRequestable` (`src/dispatch/validations.ts`) is the one check. `bw validations list` prints every validation with
+where it runs and whether an agent may ask. An entry that is not usable is dropped, and `bw settings show` prints a
+warning line with its index, name and the reason (`validations[1] "bad" ignored (a githubCi validation must name its workflow)`).
 
 **Setting the table up (bw-smtx).** The table is not hand-written. The same session that agrees the gate
 ([launch-prerequisites.md](launch-prerequisites.md), bw-thax.3) goes on, after the gate, to walk the rest of it in plain

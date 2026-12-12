@@ -5,6 +5,7 @@ import { checkEligibility } from '../../../dispatch/eligibility';
 import { MergeBatch } from '../../../dispatch/mergeBatch';
 import { MergeQueue } from '../../../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../../../dispatch/verify';
+import type { Validation } from '../../../dispatch/validations';
 import { resolveGatePolicy } from '../../../gates/policy';
 import type { EffectiveGates } from '../../../gates/readPolicy';
 import { FIELDS, resolveSettings } from '../../../settings/settingsLayers';
@@ -202,6 +203,28 @@ suite('bw cli', () => {
       const repo = new FakeRepo();
       const result = await runCli(['eligible', '--json'], depsFor(repo, backend));
       assert.strictEqual(result.stdout, '[]\n');
+    });
+  });
+
+  suite('bw validations list (bw-tfwx.1)', () => {
+    const table: Validation[] = [
+      { name: 'gate', commands: ['npm test'], trigger: 'event', on: 'bead.merge-gate' },
+      { name: 'unit', commands: ['npm run unit'], trigger: 'manual', agentMayRequest: true },
+      { name: 'ci', commands: [], trigger: 'manual', runsOn: 'githubCi', workflow: 'ci.yml', job: 'test', agentMayRequest: true },
+    ];
+
+    test('prints every validation with where it runs and whether an agent may ask for it', async () => {
+      const result = await runCli(['validations', 'list'], { ...depsFor(new FakeRepo(), new MemoryBackend([])), validations: () => table });
+      assert.strictEqual(result.exitCode, 0);
+      assert.match(result.stdout, /^gate\s+this computer\s+agent may not ask$/m);
+      assert.match(result.stdout, /^unit\s+this computer\s+agent may ask$/m);
+      assert.match(result.stdout, /^ci\s+GitHub CI: ci\.yml, job test\s+agent may ask$/m);
+    });
+
+    test('says so when the project declares none, and rejects other arguments', async () => {
+      const deps = { ...depsFor(new FakeRepo(), new MemoryBackend([])), validations: () => [] };
+      assert.match((await runCli(['validations', 'list'], deps)).stdout, /no validations/);
+      assert.strictEqual((await runCli(['validations'], deps)).exitCode, 2);
     });
   });
 

@@ -90,11 +90,19 @@
       "description": "The declared validations table. An entry of the same name replaces the alias the older keys make.",
       "items": {
         "type": "object",
-        "required": ["name", "commands", "trigger"],
+        "required": ["name"],
+        "oneOf": [
+          { "required": ["commands", "trigger"], "not": { "properties": { "runsOn": { "const": "githubCi" } }, "required": ["runsOn"] } },
+          { "required": ["runsOn", "workflow"], "properties": { "runsOn": { "const": "githubCi" } } }
+        ],
         "properties": {
           "name": { "type": "string" },
           "commands": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
           "trigger": { "enum": ["cooldown", "cron", "condition", "event", "manual", "pass"] },
+          "runsOn": { "enum": ["local", "githubCi"], "description": "Where it runs: this computer (default) or a GitHub CI workflow, which Beadweaver reads and never runs. A githubCi entry needs no commands." },
+          "workflow": { "type": "string", "description": "githubCi: the workflow file or name." },
+          "job": { "type": "string", "description": "githubCi: one job of that workflow; absent means the whole workflow." },
+          "agentMayRequest": { "type": "boolean", "description": "Whether an agent may ask Beadweaver to run it. Default false: only the project can allow it." },
           "interval": { "type": "string", "pattern": "^\\s*\\d+\\s*[mhd]\\s*$", "description": "cooldown: how often, e.g. \"30m\", \"2h\", \"1d\"." },
           "schedule": { "type": "string", "description": "cron: five fields, minute hour day-of-month month day-of-week, local time." },
           "check": { "type": "string", "description": "condition: a command; the validation fires when it exits 0." },
