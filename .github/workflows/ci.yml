@@ -149,8 +149,20 @@ jobs:
           for f in $(find "$dir" -type f \( -name 'exthost.log' -o -name 'renderer.log' -o -name 'main.log' \) | head -n 12); do
             echo "=== $f"; tail -n 60 "$f"
           done
+          # Run 48906178458 showed a stack trace (a require failing inside a refresh, dist/extension.js:940) at the end of the
+          # extension host log, with its message cut off by the 60-line tail: print the first [error] lines with context,
+          # and the extension's own log.
+          echo "=== first errors in the extension host log"
+          grep -n -B1 -A6 '\[error\]' "$dir"/*/window1/exthost/exthost.log | head -n 80 || true
+          echo "=== Beadweaver.log"
+          find "$dir" -name 'Beadweaver.log' -exec tail -n 80 {} \;
           echo "=== webview / service worker lines in every log"
           grep -rhiE 'webview|service ?worker|ERR_|Unable to load|iframe' "$dir" --include='*.log' | head -n 60 || true
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: vscode-logs-macos
+          path: ${{ runner.temp }}/vscode-logs
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
