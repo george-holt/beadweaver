@@ -137,6 +137,10 @@ jobs:
         env:
           # The bench deletes its sealed folder when it ends, VS Code's logs with it; this keeps them (src/test/bench/runBench.ts).
           BW_BENCH_KEEP_LOGS: ${{ runner.temp }}/vscode-logs
+          # macOS experiment (bw-mzqx): run 48908119130 showed the extension host up and the Dispatch panel's page never posting
+          # ready, with nothing in VS Code's logs. A hosted macOS VM has no GPU, so try without it, and let Chromium print its
+          # console (a webview that fails to load says so there) to the step's output.
+          BW_BENCH_VSCODE_ARGS: ${{ runner.os == 'macOS' && '--disable-gpu --enable-logging=stderr' || '' }}
       # macOS only, to find why the Dispatch page never reports ready (bw-mzqx). The first attempt looked for the logs in the
       # sealed folder after the bench had deleted it and printed nothing; now the bench copies them to BW_BENCH_KEEP_LOGS and
       # this prints the renderer and extension host logs (where a webview that fails to load says so) and every webview or

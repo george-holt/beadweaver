@@ -39,6 +39,8 @@ async function main(): Promise<void> {
   const cachePath = vscodeTestCache.resolveVscodeTestCache({ repoRoot: extensionDevelopmentPath, env: process.env });
   const deadlineMs = vscodeTestCache.downloadDeadlineMs(process.env);
   const keepLogs = process.env.BW_BENCH_KEEP_LOGS; // read before the seal, like the two above
+  // bw-mzqx: extra VS Code flags for a CI leg that needs them (macOS: --disable-gpu, Chromium's console on stderr).
+  const extraArgs = (process.env.BW_BENCH_VSCODE_ARGS ?? '').split(/\s+/).filter(Boolean);
   const sealed = testEnv.createTestEnv();
   testEnv.sealProcessEnv(sealed.env);
   const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
@@ -55,7 +57,7 @@ async function main(): Promise<void> {
         vscodeExecutablePath,
         extensionDevelopmentPath,
         extensionTestsPath: path.resolve(__dirname, './index'),
-        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
+        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`, ...extraArgs],
         extensionTestsEnv: { BW_BENCH_RAW: raw, BW_BENCH_RUNS: runs, BW_DEMO_STORAGE: userDataDir, [doneWatch.DONE_ENV]: doneFile },
       }),
       doneFile,
