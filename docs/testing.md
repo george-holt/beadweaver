@@ -15,7 +15,7 @@ under the new names. The rows below still use the old tier ids where they name t
 | unit | `npm test` (plain node, no VS Code window, bw-qhkb.2): the vscode-free files under `src/test/suite/` and the `*.fake.test.ts` files in `src/test/contracts/`, plus the tooling step below | no: `child_process` throws | node only; file system and temp folders are fine |
 | integration, host (bw-qhkb.2) | `npm run test:integration-host`: the same suite files that load `vscode`, in a downloaded VS Code (the old second half of `npm test`) | no: `child_process` throws | VS Code (downloaded) |
 | integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`, under plain node `mocha --parallel`, bw-qhru.6) | yes: real git, real bd, the shell runner, the permission server | git, bd — no VS Code |
-| unit, tooling (bw-qhkb.3) | `npm test`'s second step, `node scripts/run-script-tests.js --unit`: the tooling test files listed under `unit` in [scripts/script-test-tiers.json](../scripts/script-test-tiers.json) (about 90 of `scripts/**/*.test.js`), plain `node --test` under [scripts/script-test-guard.js](../scripts/script-test-guard.js); about 2 s | no: `child_process` throws, naming the file to move | node only |
+| unit, tooling (bw-qhkb.3) | `npm test`'s second step, `node scripts/run-script-tests.js --unit`: the tooling test files listed under `unit` in [scripts/script-test-tiers.json](../scripts/script-test-tiers.json) (about 90 of `scripts/**/*.test.js`), plain `node --test` under [scripts/script-test-guard.js](../scripts/script-test-guard.js); about 2 s. Runs in CI as well as on the user's computer: the `script-tests` job in [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs the same command as its own step, so a failure turns the CI run red (bw-rzrd) | no: `child_process` throws, naming the file to move | node only |
 | unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers; both still run inside a launched VS Code, unlike `test:integration` on its own) | per file, as above | VS Code (downloaded), git, bd |
 | tooling tests that start processes, the `integration` list of scripts/script-test-tiers.json (tier id `script` in the run log and the quarantine list), and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (the ~80 files of `scripts/**/*.test.js` that start git, bd, node or ffmpeg); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
@@ -961,6 +961,11 @@ single rule that would have caught it, at zero baseline, not a preset.
 - **Out:** HOME, USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and TMP live in a per-run `bw-sealed-*` folder under the OS temp dir, so every
   `os.tmpdir()` scratch folder lands inside it; the run prints how many it held and deletes the folder (retrying: git's read-only object files
   and just-exited bd/dolt children hold directories on Windows).
+- **Dolt servers (bw-fdkp):** bd starts a `dolt sql-server` for a store used in server mode, and it daemonizes out of the runner's
+  process tree, so deleting the folder does not stop it. `cleanup()` stops every `dolt sql-server` whose `--config` file lies under the
+  run folder before deleting it, and `createTestEnv()` first sweeps stragglers a killed run left under the OS temp dir's `bw-*` folders
+  ([scripts/dolt-stragglers.js](../scripts/dolt-stragglers.js)): a server is a straggler when its folder's `owner.pid` names a dead
+  process, or, with no `owner.pid`, when it is over an hour old. `node scripts/dolt-stragglers.js [minAgeMs]` runs the sweep by hand.
 - **Leak check:** before the run it snapshots the real temp dir's `bw-*` entries, `~/.beads` and `~/.gitconfig`; after, any change to
   `~/.beads` or `~/.gitconfig` fails the run and names the paths. A new `bw-*` temp entry fails it only if the run created it; the rest are
   printed as a warning (bw-snxn). Attribution comes from [scripts/leak-hook.js](../scripts/leak-hook.js), loaded into the run's node
@@ -1397,6 +1402,24 @@ Experiment 2 decides bw-zgdn (path-conditional gating tiers in the queue): gate 
 one bead-caused break per week. The queue's own runs cover only compile and unit tests, so no logged run could
 answer that. Running the tiers *after* the merge measures the bounce rate and the queue time a gate would add without
 adding either. Wall time is not the cost here, since the machine has idle hours.
+
+### Full-suite validation in GitHub CI, the quick gate local (bw-skty)
+
+With `githubCi: true` in the project settings file (local layer; absent by default, which keeps today's behaviour), a bead's
+full suite is verified by GitHub Actions on its branch, and only the quick gate (`gateCommands`) stays local. The table of
+what runs where, and why, is in
+[design/gates.md](design/gates.md#where-each-check-runs-the-users-computer-or-github-ci-bw-skty); in short:
+
+- **A bead:** Merge is queued only when the CI run on the bead branch's tip is green (`src/dispatch/ciGate.ts`
+  `mergeCiVerdict`; tested in `src/test/suite/dispatch/ciGate.test.ts` with green, red, running, none and unreadable results).
+- **After a merge:** unchanged, all local. Reading `main`'s CI run in place of the after-merge full run is epic bw-hwyy's.
+- **The workflow** (`.github/workflows/ci.yml`) runs four jobs in parallel: `extension-tests` (`test:coverage`),
+  `script-tests`, `kit-tests` and `latency-bench`, each set up by `.github/actions/setup`. Before the split (bw-skty) it was
+  one serial job; three green runs on `main` on 2026-12-09 took 11 min 41 s, 14 min 47 s and 11 min 42 s
+  (`gh run list --branch main --workflow CI`, ids 48383126656, 48388325513, 48402297787). After it lands, the same command
+  gives the comparison: the run takes as long as its slowest job.
+- **Free-runner limits** are GitHub's, not checked in code; read GitHub's current terms for public repositories before
+  relying on concurrency (the four jobs need four concurrent runners).
 
 ### The pass cache (bw-ctas)
 

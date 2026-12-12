@@ -10,8 +10,9 @@ import { CostTimelineResult } from '../dispatch/costTimeline';
 import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf, verifiedTreeOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import type { RunRecord } from '../dispatch/runRecord';
-import { MergeCheckRow, mergeChecksOf } from './mergeChecksModel';
-import { agentRunsOf, agentRunsSummary, foldAgentRuns, SESSION_GROUP_TITLE } from '../dispatch/sessionRuns';
+import { collapseCommand, dateTime, MergeCheckRow, mergeChecksOf, verdictOf } from './mergeChecksModel';
+import { agentRunsOf, agentRunsSummary, foldAgentRuns, isAgentRun, normalizedCommand, SESSION_GROUP_TITLE } from '../dispatch/sessionRuns';
+import { kindLabel } from './backgroundRunsModel';
 import { EXPLAIN_SCRIPT, explainButton, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { costExplanationOf } from '../dispatch/costExplanation';
 import { formatDuration } from './dispatchGraphModel';
@@ -76,6 +77,31 @@ export interface DecisionData {
   files?: FilesChanged | { kind: 'loading' };
   /** The run records of this bead's Merge gate checks (bw-uerb, `listRuns`); undefined or empty: the checks table shows only a skipped check. */
   runs?: readonly RunRecord[];
+  /** The bead branch's tip now (bw-xyyk): a check that tested a different tip is marked stale. Undefined: staleness is not shown. */
+  branchTip?: string;
+  /** The time the page is drawn for, so a run that stopped responding reads so (default: now). */
+  now?: number;
+  /**
+   * The slower reads the page is still waiting on, or failed to make (bw-jgxh): each part shows a marker in its own
+   * place until its read lands (`reading`) or says why it could not be read (`failed`). A key left out is read.
+   */
+  pending?: Partial<Record<DecisionRead, ReadState>>;
+}
+
+/** The reads that follow the first paint: the epic (its customer value), demo media, the gate's run records, the capacity cost. */
+export type DecisionRead = 'epic' | 'demo' | 'runs' | 'cost';
+export type ReadState = 'reading' | { failed: string };
+
+const READ_WORDS: Record<DecisionRead, string> = { epic: 'the epic', demo: 'the demo media', runs: 'the check runs', cost: 'the capacity cost' };
+
+/** A read's marker, in the place its content will take (bw-jgxh); empty once the read is done. */
+function readMarker(read: DecisionRead, state: ReadState | undefined): string {
+  if (state === undefined) {
+    return '';
+  }
+  return state === 'reading'
+    ? `<p class="muted reading" data-read="${read}">Reading ${READ_WORDS[read]}…</p>`
+    : `<p class="problem" data-read="${read}">Could not read ${READ_WORDS[read]}: ${esc(state.failed)}.</p>`;
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -173,8 +199,15 @@ const STYLE = `
   .status.review { color: var(--vscode-charts-orange); }
   .points { margin: 4px 0; padding-left: 20px; }
   .check code, .runs code, .merge-steps code { font-family: var(--vscode-editor-font-family); }
-  table.merge-checks { border-collapse: collapse; margin: 6px 0; }
-  table.merge-checks th, table.merge-checks td { text-align: left; padding: 2px 12px 2px 0; vertical-align: top; }
+  .verdict { font-weight: var(--fw-semibold); margin: 6px 0; }
+  .check-card { border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
+  .check-card.failed { border-left: 4px solid var(--vscode-testing-iconFailed); }
+  .check-card.earlier { opacity: 0.8; }
+  .check-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  .check-name { font-weight: var(--fw-semibold); }
+  .check-head .open-log { margin-left: auto; }
+  .check-body p { margin: 4px 0; }
+  .failing-tests { margin: 4px 0; padding-left: 20px; }
   .merge-steps { margin: 4px 0 6px 0; padding-left: 20px; }
   .decision-ask { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 8px; }
   .decision-options { list-style: none; padding: 0; margin: 0; }
@@ -257,7 +290,10 @@ interface PathChecks {
 }
 
 /** Demo media under `docs/demos/<id>/` (rel is relative to that folder); those a criterion shows inline are left out (bw-msxj.14). */
-function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks, mediaPruned = false): string {
+function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks, mediaPruned = false, read?: ReadState): string {
+  if (read !== undefined) {
+    return section('Demo', readMarker('demo', read));
+  }
   if (demoMedia.length > 0) {
     const claimed = new Set(rows.flatMap((r) => r.media.map(slashed)));
     const full = (m: DecisionDemoItem): string => `${m.dir ?? `docs/demos/${id}`}/${slashed(m.rel)}`;
@@ -303,6 +339,11 @@ const verifyRunsOf = (checks: CheckResult[]): CommandRun[] => checks.flatMap((c)
 
 const count = (n: number | undefined): string => (n === undefined ? '' : String(n));
 
+/** A run that exited 0 yet counted failures (bw-xyyk): one of the two is wrong, so the page says so rather than showing a plain exit 0. */
+const inconsistent = (r: Pick<CommandRun, 'exitCode' | 'failing'>): boolean => r.exitCode === 0 && (r.failing ?? 0) > 0;
+const exitWords = (r: Pick<CommandRun, 'exitCode' | 'failing'>): string =>
+  inconsistent(r) ? `exit 0, inconsistent: the output counts ${r.failing} failing` : `exit ${r.exitCode}`;
+
 /** Verify's runs as a table (bw-msxj.14): tabular numbers read better in columns than in the summary line. */
 function runsTable(runs: CommandRun[]): string {
   if (runs.length === 0) {
@@ -311,7 +352,7 @@ function runsTable(runs: CommandRun[]): string {
   const body = runs
     .map(
       (r) =>
-        `<tr><td><code>${esc(r.command)}</code></td><td>${esc(String(r.exitCode))}</td><td>${esc(count(r.passing))}</td><td>${esc(count(r.failing))}</td><td>${r.durationMs === undefined ? '' : esc(formatTimelineDuration(r.durationMs))}</td></tr>`,
+        `<tr><td><code>${esc(r.command)}</code></td><td>${inconsistent(r) ? `<span class="problem inconsistent">${esc(exitWords(r))}</span>` : esc(String(r.exitCode))}</td><td>${esc(count(r.passing))}</td><td>${esc(count(r.failing))}</td><td>${r.durationMs === undefined ? '' : esc(formatTimelineDuration(r.durationMs))}</td></tr>`,
     )
     .join('');
   return `<table class="runs"><tr><th>Command</th><th>Exit</th><th>Passing</th><th>Failing</th><th>Duration</th></tr>${body}</table>`;
@@ -320,14 +361,24 @@ function runsTable(runs: CommandRun[]): string {
 /** Card 0 of Acceptance criteria (bw-xjhp.3, decision D2): the checks line (`checkSummary`), every failing check's
  * full detail below its name (the one-line summary only carries its first line), and the Overridden at Merge record.
  * Rendered by the page only, never stored, so `criteriaOf` numbering and the bead's own criteria keep their numbers. */
-function checksCard(issue: Issue, runs: readonly RunRecord[] = []): string {
+function checksSection(issue: Issue, runs: readonly RunRecord[] = [], tip?: string, now = Date.now(), read?: ReadState): string {
   const checks = verifyChecksOf(issue);
   const failing = checks.filter((c) => !c.ok);
-  const body =
+  const rows = mergeChecksOf(runs, checks, issue.id, now, tip);
+  const verdict = verdictOf(rows);
+  // bw-xyyk: the first line names the check that counts. A failed latest check is never summarized as "N of N" verified: the
+  // gate's own summary line is shown only under a verdict that did not fail.
+  const verdictLine = verdict
+    ? `<p class="verdict ${verdict.failed ? 'problem' : 'met'}" role="${verdict.failed ? 'alert' : 'status'}">${esc(verdict.text)}</p>`
+    : '';
+  const summary =
     checks.length === 0
       ? `<p class="muted">No verify results were recorded.</p>`
-      : `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('');
-  return checksCardOf(issue, body + mergeChecksTable(mergeChecksOf(runs, checks, issue.id)) + agentRunsCard(runs, issue.id, Date.now()));
+      : verdict?.failed
+        ? ''
+        : `<p>${esc(checkSummary(checks))}</p>`;
+  const body = verdictLine + summary + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('');
+  return section('Checks', checksBody(issue, body + readMarker('runs', read) + mergeChecksCards(rows) + agentRunsCard(runs, issue.id, now)));
 }
 
 /**
@@ -343,40 +394,65 @@ export function agentRunsCard(records: readonly RunRecord[], bead: string, now: 
   const openLog = (logPath: string, label: string): string => `<a href="#" class="open-log" data-log="${esc(logPath)}">${esc(label)}</a>`;
   const rows = foldAgentRuns(runs)
     .map((f) => {
-      const each = f.count > 1 ? `<ol class="agent-run-each">${f.runs.map((r) => `<li>${esc(r.words)} ${openLog(r.logPath, 'Open Log')}</li>`).join('')}</ol>` : '';
-      return `<li><code>${esc(f.command)}</code> <span class="${f.latest.state === 'failed' ? 'problem' : 'muted'}">${esc(f.words)}</span> ${f.count > 1 ? '' : openLog(f.latest.logPath, 'Open Log')}${each}</li>`;
+      const each = f.count > 1 ? `<ol class="agent-run-each">${f.runs.map((r) => `<li id="${agentRunAnchor(r.id)}">${esc(r.words)} ${openLog(r.logPath, 'Open Log')}</li>`).join('')}</ol>` : '';
+      return `<li${f.count === 1 ? ` id="${agentRunAnchor(f.latest.id)}"` : ''}><code>${esc(f.command)}</code> <span class="${f.latest.state === 'failed' ? 'problem' : 'muted'}">${esc(f.words)}</span> ${f.count > 1 ? '' : openLog(f.latest.logPath, 'Open Log')}${each}</li>`;
     })
     .join('');
   return `<details class="agent-runs"><summary>${esc(SESSION_GROUP_TITLE)}: ${esc(agentRunsSummary(runs))}</summary><ul class="agent-run-list">${rows}</ul></details>`;
 }
 
-/** The Merge gate's checks as one table (bw-uerb): each check expands to its steps, Open Log on the check and on a step; a check that did not run says why. */
-function mergeChecksTable(rows: readonly MergeCheckRow[]): string {
+/** The anchors a criterion's evidence links to: a gate run's card, and a run of the agent's. */
+export const runAnchor = (id: string): string => `run-${id.replace(/[^\w.-]/g, '_')}`;
+const agentRunAnchor = (id: string): string => `agent-${runAnchor(id)}`;
+
+/**
+ * The Merge gate's checks, one card per attempt, oldest first (bw-xyyk, replacing the bw-uerb table): a fixed header line (name,
+ * state, when, commit, duration, Open Log), the state in words and the failing tests below it, and the steps in a fold. An
+ * attempt that something later replaced is labelled earlier; a check on a tip the branch has left is labelled stale; a check
+ * that did not run says why.
+ */
+function mergeChecksCards(rows: readonly MergeCheckRow[]): string {
   if (rows.length === 0) {
     return '';
   }
-  const openLog = (logPath: string, label: string, line?: number): string =>
-    `<a href="#" class="open-log" data-log="${esc(logPath)}"${line !== undefined ? ` data-line="${esc(line)}"` : ''}>${esc(label)}</a>`;
-  const body = rows
+  const openLog = (logPath: string, label: string, line?: number, title?: string): string =>
+    `<a href="#" class="open-log" data-log="${esc(logPath)}"${line !== undefined ? ` data-line="${esc(line)}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</a>`;
+  return rows
     .map((r) => {
       if (r.state === 'skipped') {
-        return `<tr class="merge-check skipped"><td>${esc(r.name)}</td><td colspan="2" class="muted">${esc(r.words)}</td></tr>`;
+        return `<div class="check-card skipped"><div class="check-head"><span class="check-name">${esc(r.name)}</span><span class="muted">${esc(r.words)}</span></div></div>`;
       }
+      const bad = r.state === 'failed' || r.state === 'could not run' || r.state === 'stopped';
+      const head = [
+        `<span class="check-name">${esc(r.name)}</span>`,
+        `<span class="${bad ? 'problem' : r.state === 'passed' ? 'met' : 'muted'}">${esc(r.state)}</span>`,
+        r.at !== undefined ? `<span title="when it started">${esc(dateTime(r.at))}</span>` : '',
+        r.commit ? `<span title="the commit it ran on">commit <code>${esc(r.commit)}</code></span>` : '',
+        r.durationMs !== undefined ? `<span title="how long it took">${esc(formatTimelineDuration(r.durationMs))}</span>` : '',
+        r.counts ? '<span class="muted">counts</span>' : r.latestOfCheck ? '' : '<span class="muted">earlier attempt</span>',
+        r.stale ? '<span class="problem" title="the branch has a different tip now than the one this ran on">stale: the branch has moved since</span>' : '',
+        r.logPath ? openLog(r.logPath, 'Open Log') : '',
+      ]
+        .filter((s) => s !== '')
+        .join(' ');
+      const failing = r.failing.length
+        ? `<ul class="failing-tests">${r.failing.map((t) => `<li><code>${esc(t.name)}</code>${t.line ? `: ${esc(t.line)}` : ''}</li>`).join('')}</ul>`
+        : '';
       const steps = r.steps
-        .map((s) => `<li>${esc(s.state)}: ${r.logPath && s.logLine !== undefined ? openLog(r.logPath, s.command, s.logLine) : `<code>${esc(s.command)}</code>`}${s.durationMs === undefined ? '' : ` <span class="muted">${esc(formatTimelineDuration(s.durationMs))}</span>`}</li>`)
+        .map((s) => {
+          const shown = collapseCommand(s.command);
+          const label = r.logPath && s.logLine !== undefined ? openLog(r.logPath, shown, s.logLine, s.command) : `<code title="${esc(s.command)}">${esc(shown)}</code>`;
+          return `<li>${esc(s.state)}: ${label}${s.durationMs === undefined ? '' : ` <span class="muted">${esc(formatTimelineDuration(s.durationMs))}</span>`}</li>`;
+        })
         .join('');
-      const cls = r.state === 'failed' || r.state === 'could not run' ? ' class="problem"' : '';
-      return `<tr><td><details class="merge-check"><summary>${esc(r.name)}</summary>${steps ? `<ol class="merge-steps">${steps}</ol>` : '<p class="muted">No steps were recorded.</p>'}</details></td><td${cls}>${esc(r.words)}</td><td>${r.logPath ? openLog(r.logPath, 'Open Log') : ''}</td></tr>`;
+      const idAttr = r.id ? ` id="${runAnchor(r.id)}"` : '';
+      return `<div class="check-card ${bad ? 'failed' : ''}${r.counts || r.latestOfCheck ? '' : ' earlier'}"${idAttr}><div class="check-head">${head}</div><div class="check-body"><p class="${bad ? 'problem' : 'muted'}">${esc(r.words)}</p>${failing}<details class="merge-check"><summary>${r.steps.length} step${r.steps.length === 1 ? '' : 's'}</summary>${steps ? `<ol class="merge-steps">${steps}</ol>` : '<p class="muted">No steps were recorded.</p>'}</details></div></div>`;
     })
     .join('');
-  return `<table class="merge-checks"><tr><th>Check</th><th>Result</th><th></th></tr>${body}</table>`;
 }
 
-function checksCardOf(issue: Issue, body: string): string {
-  return `<div class="ac-card checks-card">
-<div class="ac-head"><span class="ac-n">#0</span><span class="ac-text">Checks</span></div>
-${body}${overrideHtml(issue)}
-</div><!-- /ac-card -->`;
+function checksBody(issue: Issue, body: string): string {
+  return `<div class="checks-section">${body}${overrideHtml(issue)}</div>`;
 }
 
 /** The human's Merge with override, when the bead carries one (bw-eptd.4): which failed checks, why, who and when. */
@@ -443,7 +519,7 @@ function statsSection(state: Extract<DecisionPanelState, { issue: Issue }>): str
   const canExplain = costExplanationOf(state.issue).kind !== 'present';
   const bill = billSection(state.issue, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines), canExplain).replace(/^<h2>/, '<h3>').replace('</h2>', '</h3>');
   const numbers = whyNumbers(state.costTimelines, state.firstCommitAt, billOf(state.issue).retries, isPlanOnly(state.issue));
-  return section('Stats', `${runs ? `<h3>Command runs</h3>${runs}` : ''}${bill}\n${numbers}`);
+  return section('Stats', `${runs ? `<h3>Command runs</h3>${runs}` : ''}${bill}${readMarker('cost', state.pending?.cost)}\n${numbers}`);
 }
 
 const LIST_PRICE_NOTE =
@@ -519,14 +595,32 @@ function statusHtml(r: CriterionRow): string {
 }
 
 /** The backing command on a line of its own, with verify's rerun of the same command beside it: a display join on the command string, not an analysis. */
-function checkLine(check: CriterionRow['check'], runs: CommandRun[]): string {
+function checkLine(check: CriterionRow['check'], runs: CommandRun[], records: readonly RunRecord[] = [], bead = ''): string {
   if (!check) {
     return '';
   }
   const run = runs.find((r) => r.command.trim() === check.command.trim());
   const counts = run ? [run.passing !== undefined ? `${run.passing} passing` : '', run.failing !== undefined ? `${run.failing} failing` : ''].filter((s) => s !== '') : [];
-  const rerun = run ? ` <span class="muted">· verify reran: ${esc([`exit ${run.exitCode}`, ...counts].join(', '))}</span>` : '';
-  return `<p class="check"><code>${esc(check.command)}</code> exit ${esc(String(check.exit))}${rerun}</p>`;
+  const rerun = run ? ` <span class="${inconsistent(run) ? 'problem inconsistent' : 'muted'}">· verify reran: ${esc([exitWords(run), ...counts].join(', '))}</span>` : '';
+  return `<p class="check"><code>${esc(check.command)}</code> exit ${esc(String(check.exit))}${rerun}${runLink(check.command, records, bead)}</p>`;
+}
+
+/**
+ * The run a criterion's cited command points at (bw-xyyk): a link to its row on this page, the newest gate run that ran the
+ * command, else the newest run of the agent's, which is labelled as one ("run by the agent, not evidence"). Nothing when no
+ * record names the command: the evidence is then the agent's word alone.
+ */
+function runLink(command: string, records: readonly RunRecord[], bead: string): string {
+  const wanted = normalizedCommand(command);
+  const ran = records
+    .filter((r) => r.beads.includes(bead) && r.commands.some((c) => normalizedCommand(c.command) === wanted))
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const gate = ran.find((r) => !isAgentRun(r));
+  if (gate) {
+    return ` <a class="run-link" href="#${runAnchor(gate.id)}">${esc(kindLabel(gate.check))} run</a>`;
+  }
+  const agent = ran[0];
+  return agent ? ` <a class="run-link agent" href="#${agentRunAnchor(agent.id)}">agent run, not evidence</a>` : '';
 }
 
 /** The criterion's media inline (bw-msxj.14); a path the panel could not vouch for is text, never loaded. Either way
@@ -589,19 +683,20 @@ function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind,
       const checkedBy = parts.checkedBy !== undefined ? `<p class="ac-checked muted"><small>Checked by: ${esc(parts.checkedBy)}</small></p>` : '';
       return `<div class="ac-card${r.review ? ' review-row' : ''}">
 <div class="ac-head"><span class="ac-n">#${esc(r.n)}${r.review ? ' [review]' : ''}</span><span class="ac-text">${esc(parts.claim)}</span>${head}</div>
-${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs)}${mediaHtml(r.media, mediaFor)}
+${checkedBy}${judge}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs, gateRuns, issue.id)}${mediaHtml(r.media, mediaFor)}
 </div><!-- /ac-card -->`;
     })
     .join('\n');
-  return section('Acceptance criteria', `${checksCard(issue, gateRuns)}\n${body}`);
+  return section('Acceptance criteria', body);
 }
 
 /** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
-function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: string | undefined): string {
+function handoffNotesSection(issue: Issue, paths: PathChecks, customerValue: string | undefined, epicRead?: ReadState): string {
   const h = readHandoff(issue);
   const parts = [
     // bw-xjhp.1: the customer value reads together with the summary and the handoff, in one section.
-    `<h3>Customer value</h3>${customerValue ? `<p>${esc(customerValue)}</p>` : empty('none recorded on the bead or its epic.')}`,
+    // bw-jgxh: with none of its own and the epic not yet read, the epic's may still arrive: a marker, not "none recorded".
+    `<h3>Customer value</h3>${customerValue ? `<p>${esc(customerValue)}</p>` : epicRead !== undefined ? readMarker('epic', epicRead) : empty('none recorded on the bead or its epic.')}`,
     h?.summary ? `<h3>Summary</h3>${notesParagraphs(h.summary, paths.exists, paths.folderExists)}` : '',
     h?.handoff ? `<h3>Handoff</h3>${notesParagraphs(h.handoff, paths.exists, paths.folderExists)}` : '',
   ].filter(Boolean);
@@ -844,6 +939,14 @@ const withReason = (send) => () => {
 };
 document.getElementById('btn-reject')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'reject', reason: reasonOf() })));
 document.getElementById('btn-defer')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'acceptAndDefer', deferred: unsatisfied(), reason: reasonOf() })));
+// bw-xyyk: a criterion's run link opens the folds around the run it names (the agent's runs start closed), then scrolls to it.
+document.querySelectorAll('a.run-link').forEach((a) => a.addEventListener('click', (e) => {
+  const target = document.getElementById((a.getAttribute('href') || '').slice(1));
+  if (!target) { return; }
+  e.preventDefault();
+  for (let p = target.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS') { p.open = true; } }
+  target.scrollIntoView({ block: 'center' });
+}));
 ${OPEN_LOG_SCRIPT}`;
 }
 
@@ -864,10 +967,11 @@ ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undef
 ${state.actionFailure ? `<p class="problem" role="alert">${esc(state.actionFailure)}</p>` : ''}
 ${conflictLine(state.files, state.landsOn)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
-${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue)}
+${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue, state.pending?.epic)}
 ${filesChangedSection(state.issue, state.files)}
-${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned)}
+${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned, state.pending?.demo)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
+${checksSection(state.issue, state.runs, state.branchTip, state.now, state.pending?.runs)}
 ${criteriaSection(state.issue, criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor, state.runs)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${aiReviewSection(state.issue)}

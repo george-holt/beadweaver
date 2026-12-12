@@ -63,7 +63,8 @@
           "id": "beadweaver.dispatchStrip",
           "name": "Dispatch",
           "type": "webview",
-          "initialSize": 1
+          "initialSize": 1,
+          "when": "!beadweaver.disabled"
         },
         {
           "id": "beadweaver.activeBeads",
@@ -78,11 +79,22 @@
         {
           "id": "beadweaver.backgroundRuns",
           "name": "Checks",
-          "initialSize": 1
+          "initialSize": 1,
+          "when": "!beadweaver.disabled"
         }
       ]
     },
     "viewsWelcome": [
+      {
+        "view": "beadweaver.activeBeads",
+        "contents": "Beadweaver is switched off for this project. Nothing runs here and nothing in the repo was changed.\n[Switch Beadweaver on](command:beadweaver.enableProject)",
+        "when": "beadweaver.disabled"
+      },
+      {
+        "view": "beadweaver.epics",
+        "contents": "Beadweaver is switched off for this project.\n[Switch Beadweaver on](command:beadweaver.enableProject)",
+        "when": "beadweaver.disabled"
+      },
       {
         "view": "beadweaver.backgroundRuns",
         "contents": "No checks have run lately. Build and tests, Re-checks, Scheduled checks, Post-merge checks and the Main baseline appear here while they run and for six hours after."
@@ -105,6 +117,18 @@
       {
         "command": "beadweaver.chooseSetup",
         "title": "Beadweaver: Choose Setup (Shared or Stealth)"
+      },
+      {
+        "command": "beadweaver.setUpVerification",
+        "title": "Beadweaver: Set Up Verification"
+      },
+      {
+        "command": "beadweaver.disableProject",
+        "title": "Beadweaver: Switch Off for This Project"
+      },
+      {
+        "command": "beadweaver.enableProject",
+        "title": "Beadweaver: Switch On for This Project"
       },
       {
         "command": "beadweaver.setTargetBranch",
@@ -137,7 +161,8 @@
       },
       {
         "command": "beadweaver.openRunLog",
-        "title": "Open Log"
+        "title": "Beadweaver: Open Check Log…",
+        "icon": "$(output)"
       },
       {
         "command": "beadweaver.showBeadRuns",
@@ -1019,7 +1044,7 @@
           {
             "id": "beadweaver.firstRun.dispatch",
             "title": "Open the Dispatch cockpit",
-            "description": "See what is running, held and eligible, and which bead is next.\n[Open Dispatch](command:beadweaver.openDispatch)",
+            "description": "See what is running, what needs the user and what is ready, and which bead is next.\n[Open Dispatch](command:beadweaver.openDispatch)",
             "media": {
               "markdown": "media/walkthrough/dispatch.md"
             },
@@ -1044,10 +1069,6 @@
     ],
     "menus": {
       "commandPalette": [
-        {
-          "command": "beadweaver.openRunLog",
-          "when": "false"
-        },
         {
           "command": "beadweaver.showBeadRuns",
           "when": "false"
@@ -1210,6 +1231,11 @@
           "command": "beadweaver.openPlanner",
           "when": "view =~ /^beadweaver\\./",
           "group": "views@5"
+        },
+        {
+          "command": "beadweaver.openRunLog",
+          "when": "view =~ /^beadweaver\\./",
+          "group": "views@6"
         }
       ],
       "webview/context": [
@@ -1794,6 +1820,7 @@
     "metrics": "node scripts/metrics/report.js",
     "metrics:friction-file": "node scripts/metrics/friction-file.js",
     "metrics:host": "node scripts/metrics/host.js --summary",
+    "metrics:load": "node scripts/metrics/load.js",
     "metrics:host:install": "node scripts/metrics/host-collector.js --install",
     "metrics:host:uninstall": "node scripts/metrics/host-collector.js --uninstall",
     "metrics:backfill": "node scripts/metrics/backfill/deploys.js && node scripts/metrics/backfill/attribution.js",
@@ -1829,6 +1856,7 @@
     "demo:promo-shot8": "npm run compile && npm run compile:tests && node scripts/demo/promo/shot8.js",
     "demo:terminal-chaos": "npm run compile && npm run compile:tests && node scripts/demo/shared/terminal-chaos.js",
     "demo:promo-capture": "npm run compile && npm run compile:tests && node scripts/demo/promo/capture-all.js",
+    "demo:checks": "npm run compile && npm run compile:tests && node scripts/demo/run-checks-demo.js",
     "demo:sling-preview": "npm run compile && npm run compile:tests && node scripts/demo/run-sling-preview-demo.js",
     "demo:form-baseline": "npm run compile && npm run compile:tests && node scripts/demo/run-form-baseline-demo.js",
     "ui-review:smoke": "npm run compile && npm run compile:tests && node scripts/ui-review/smoke.js",
@@ -1840,7 +1868,8 @@
     "demo:ui-review":"npm run compile && npm run compile:tests && node scripts/demo/run-ui-review-demo.js",
     "demo:gate-sample-field": "npm run compile && npm run compile:tests && node scripts/demo/run-gate-sample-field-demo.js",
     "demo:button-theme":"npm run compile && npm run compile:tests && node scripts/demo/run-button-theme-demo.js",
-    "demo:background-runs": "npm run compile && npm run compile:tests && node scripts/demo/run-background-runs-demo.js",
+    "demo:scheduled-check": "npm run compile && npm run compile:tests && node scripts/demo/run-scheduled-check-demo.js",
+    "demo:background-runs":"npm run compile && npm run compile:tests && node scripts/demo/run-background-runs-demo.js",
     "demo:sidebar-search":"npm run compile && npm run compile:tests && node scripts/demo/run-sidebar-search-demo.js",
     "demo:decision-options": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-options-demo.js",
     "demo:bead-form-sizing": "npm run compile && npm run compile:tests && node scripts/demo/run-bead-form-sizing-demo.js",
@@ -1901,7 +1930,8 @@
     "demo:capture-bw-ubdh": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ubdh --script out/demo/capture-bw-ubdh.js --capture --scenario complex --stage",
     "demo:capture-bw-yrxy": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-yrxy --script out/demo/capture-bw-yrxy.js --capture --scenario complex --stage --out docs/demos/bw-yrxy",
     "demo:capture-bw-cdjv": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-cdjv --script out/demo/capture-bw-cdjv.js --capture --scenario complex --stage",
-    "demo:capture-bw-hfze-7": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hfze-7 --script out/demo/capture-bw-hfze-7.js --capture --scenario complex --stage",
+    "demo:capture-bw-uktu": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-uktu --script out/demo/capture-bw-uktu.js --capture --scenario complex --stage",
+    "demo:capture-bw-hfze-7":"npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hfze-7 --script out/demo/capture-bw-hfze-7.js --capture --scenario complex --stage",
     "demo:capture-bw-byxb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-byxb --script out/demo/capture-bw-byxb.js --capture --scenario complex --stage",
     "demo:capture-bw-wxtv": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-wxtv --script out/demo/capture-bw-wxtv.js --capture --scenario complex --stage --out docs/demos/bw-wxtv",
     "demo:capture-bw-tsjb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-tsjb --script out/demo/capture-bw-tsjb.js --capture --scenario complex --stage --out docs/demos/bw-tsjb",

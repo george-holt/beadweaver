@@ -30,7 +30,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const THEMES = { dark: 'Default Dark Modern', light: 'Default Light Modern', hc: 'Default High Contrast' };
 const THEME_CLASS = { dark: /vscode-dark/, light: /vscode-light/, hc: /vscode-high-contrast(?!-light)/ };
 // A screen name is shorthand for the command that shows it; anything else is taken as a command id.
-const SCREENS = { gates: 'beadweaver.showGates', sidebar: 'workbench.view.extension.beadweaver', 'bead-runs': 'beadweaver.openBead' };
+const SCREENS = { gates: 'beadweaver.showGates', sidebar: 'workbench.view.extension.beadweaver', 'bead-runs': 'beadweaver.openBead', 'merge-form': 'beadweaver.mergeReviewBead' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (p) => path.resolve(p).replace(/[\\/]+$/, '');

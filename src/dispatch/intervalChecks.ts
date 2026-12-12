@@ -90,6 +90,11 @@ export function neverRerunFallback(i: NeverRerunInputs): string | undefined {
 export interface IntervalRun {
   failingTests: readonly string[];
   failedCommands: readonly string[];
+  /**
+   * The tests the run's runner reported as passing (bw-nstj), when it reported any. `closeFixedRedMain` then closes a bead
+   * only for a test named here; absent or empty, it falls back to "not failing" (bw-xbqv).
+   */
+  passingTests?: readonly string[];
   /** The run's id and the path of its full log (bw-tbws, `runRecord.ts`); absent when the run could not keep a record. */
   runId?: string;
   logPath?: string;
@@ -158,27 +163,73 @@ export type RedMainBackend = Pick<IssueBackend, 'list' | 'create' | 'setMetadata
 export function redMainAcceptance(title: string): string {
   return `"${title}" passes on main. Checked by: the first scheduled run of its tier after the fix merges shows it with no failure in test-results/runs.jsonl.`;
 }
-export type CloseRedMainBackend = Pick<IssueBackend, 'list' | 'close'>;
+export type CloseRedMainBackend = Pick<IssueBackend, 'list' | 'close'> & Partial<Pick<IssueBackend, 'setMetadata'>>;
+
+/** One earlier run of the shared test log (`runs.jsonl`): the command a human would run, and the tests that failed in it. */
+export interface RunHistoryEntry {
+  command: string;
+  failingTests: readonly string[];
+}
+
+/** A validation as the tier a red-main bead is stamped with: its name and the commands it runs. */
+export interface TierCommands {
+  name: string;
+  commands: readonly string[];
+}
+
+/**
+ * bw-bvud: the tier an unstamped red-main bead belongs to -- the validation that runs the command of the latest logged
+ * run in which `test` failed (the validation that runs the test, as the log recorded it). Undefined when the test never
+ * failed in the log or its command belongs to no validation or to more than one (then it is not guessed). `history` is oldest first.
+ */
+export function tierOfTest(test: string, history: readonly RunHistoryEntry[], tiers: readonly TierCommands[]): string | undefined {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (!history[i].failingTests.includes(test)) {
+      continue;
+    }
+    const command = history[i].command.trim();
+    const owners = tiers.filter((t) => t.commands.some((c) => c.trim() === command));
+    return owners.length === 1 ? owners[0].name : undefined;
+  }
+  return undefined;
+}
 
 /**
  * bw-xbqv: a run of validation `ctx.tier` shows an open red-main bead of that tier fixed when its test is not among the
- * run's failures, so the bead is closed, the reason naming the run (tier, source, commit). Beads of another tier, beads
- * with no tier stamp (filed before this) and closed beads are left alone. A command that failed without naming a test
- * proves nothing about any test, so nothing closes then. Returns the ids closed.
+ * run's failures, so the bead is closed, the reason naming the run (tier, source, commit). Beads of another tier and
+ * closed beads are left alone. A command that failed without naming a test proves nothing about any test, so nothing
+ * closes then. Returns the ids closed.
+ *
+ * bw-bvud: a bead with no tier stamp (filed before bw-xbqv) is stamped first, with `tierOf(test)` when that names a tier
+ * (and the backend can write metadata), then treated like any stamped bead; one whose tier cannot be told stays as it was.
  */
 export async function closeFixedRedMain(
   backend: CloseRedMainBackend,
   run: IntervalRun,
   ctx: { tier: string; source: string; sha: string },
+  tierOf?: (test: string) => string | undefined | Promise<string | undefined>,
 ): Promise<string[]> {
   if (run.failingTests.length === 0 && run.failedCommands.length > 0) {
     return [];
   }
   const failing = new Set(run.failingTests);
+  // bw-nstj: with the runner's own passing names, a test absent from both lists (renamed, not run) is not shown fixed.
+  const passing = run.passingTests && run.passingTests.length > 0 ? new Set(run.passingTests) : undefined;
   const closed: string[] = [];
   for (const bead of (await backend.list()).filter((i) => i.status !== 'closed')) {
     const test = bead.metadata?.[META_RED_TEST];
-    if (typeof test !== 'string' || bead.metadata?.[META_RED_TIER] !== ctx.tier || failing.has(test)) {
+    if (typeof test !== 'string') {
+      continue;
+    }
+    let tier = bead.metadata?.[META_RED_TIER];
+    if (tier === undefined && tierOf && backend.setMetadata) {
+      const inferred = await tierOf(test);
+      if (inferred) {
+        await backend.setMetadata(bead.id, META_RED_TIER, inferred);
+        tier = inferred;
+      }
+    }
+    if (tier !== ctx.tier || failing.has(test) || (passing && !passing.has(test))) {
       continue;
     }
     await backend.close(bead.id, `"${test}" passed on main: ${ctx.tier} run (${ctx.source}) at commit ${ctx.sha}`);

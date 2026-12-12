@@ -408,7 +408,7 @@ export type QueueOutcome =
   | { kind: 'pr-opened'; id: string; url: string; branch: string; target?: string }
   | { kind: 'stuck'; id: string; reason: string }
   /** The land failed reaching origin (a fetch, or a push that never got an answer), not on the bead: it is back at Ready to merge, `reason` the git error (bw-hyuf). */
-  | { kind: 'returned'; id: string; reason: string }
+  | { kind: 'returned'; id: string; reason: string; /** True only when origin could not be reached (bw-wuxe); the headline says so. */ unreachable?: boolean }
   | { kind: 'parked'; id: string; mainSha: string }
   /** A conflict or post-merge test failure went back to the bead's own session (bw-eptd.8); `reason` names the files or tests. */
   | { kind: 'sent-back'; id: string; reason: string }
@@ -928,7 +928,7 @@ export class MergeQueue {
         pre = { ok: false, reason: `could not check that a pull request can be opened: ${e instanceof Error ? e.message : String(e)}` };
       }
       if (!pre.ok) {
-        return this.returnToReady(issue, `Merge is refused in Stealth: ${pre.reason}. Nothing was pushed.`);
+        return this.returnToReady(issue, `Merge is refused in Stealth: ${pre.reason}. Nothing was pushed.`, false);
       }
     }
 
@@ -1493,12 +1493,12 @@ export class MergeQueue {
    * goes back to Ready to merge (`dispatch-needs-merge` replaces `dispatch-merging`) and the human merges again when the
    * network is back. No `failure_reason` or `waiting_reason`: this is a warning on the log and the report, not a failure.
    */
-  private async returnToReady(issue: Issue, reason: string): Promise<QueueOutcome> {
+  private async returnToReady(issue: Issue, reason: string, unreachable = isTransportLandFailure(reason) || TRANSPORT_ERROR.test(reason)): Promise<QueueOutcome> {
     const { backend } = this.deps;
     await transition(backend, issue.id, { from: LABEL_MERGING, to: LABEL_NEEDS_MERGE });
     const bounded = boundReason(reason);
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'needs-merge', ...(bounded ? { reason: bounded } : {}) });
-    return { kind: 'returned', id: issue.id, reason };
+    return { kind: 'returned', id: issue.id, reason, unreachable };
   }
 
   /** Needs-you: main is untouched; the reason is recorded, `dispatch-waiting` (`why`, bw-eptd.3) replaces `dispatch-merging`. */
@@ -1522,7 +1522,10 @@ function describe(o: QueueOutcome): string {
     case 'stuck':
       return `${o.id}: stuck, not merged. ${o.reason}`;
     case 'returned':
-      return `${o.id}: not merged, back at Ready to merge; could not reach origin. Warning: ${o.reason}`;
+      // Only a transport failure says origin was unreachable; a refusal (Stealth preflight, slot contention) says its own reason.
+      return o.unreachable
+        ? `${o.id}: not merged, back at Ready to merge; could not reach origin. Warning: ${o.reason}`
+        : `${o.id}: not merged, back at Ready to merge. ${o.reason}`;
     case 'parked':
       return `${o.id}: parked, main (${o.mainSha}) is already failing the same tests.`;
     case 'sent-back':

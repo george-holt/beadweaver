@@ -73,6 +73,25 @@ to `code --install-extension`. The `.vsix` is gitignored. `.vscodeignore` limits
 
 - [VS Code](https://code.visualstudio.com/)
 - [`bd`](https://github.com/steveyegge/beads) on the user’s `PATH`
+- [Node.js](https://nodejs.org/) with `npm`, to build the `.vsix` (`npm run package`)
+- [`git`](https://git-scm.com/) on the user’s `PATH`; beads run on branches and worktrees
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) on the user’s `PATH`, signed in to a
+  Claude account. Sign-in is the one piece of `~/.claude` Beadweaver relies on; see
+  [clean-install.md](docs/design/clean-install.md)
+
+### Before the first sling
+
+1. Every bead needs acceptance criteria. Beadweaver checks the work against them, and a session
+   has nothing to be done against without them.
+2. Set `beadweaver.lite.verifyCommands` (VS Code settings) to the commands that build and test
+   the project, such as `npm test`. They must be set before the first merge: verification runs
+   them on each bead before it lands.
+3. Open the repo in VS Code, create a bead with acceptance criteria, and sling it from the
+   Beadweaver view. The bead's session works on its own branch and stops at **Ready to merge**;
+   the user merges it from the cockpit.
+
+What a clean machine needs from `~/.claude`, and what Beadweaver does not inherit from it, is in
+[docs/design/clean-install.md](docs/design/clean-install.md).
 
 ## License
 

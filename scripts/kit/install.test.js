@@ -343,3 +343,21 @@ test('bw-rcxh.11: a kit hook under an old matcher is moved to the fragment match
   assert.deepStrictEqual(pre.find((g) => g.matcher === 'Bash').hooks, [sharedOther]);
   assert.strictEqual(run(kit, repo, '--check').status, 0);
 });
+
+test('bw-ktzf: a tracked .claude/kit-config.json is the repo config source: the install copies it to .claude/kit/config.json; --check reports drift; a second run changes nothing', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  const config = { idFormat: 'bw', decisions: { log: 'docs/decisions.md', archive: [], maxEntries: 40 }, components: [] };
+  write(repo, '.claude/kit-config.json', JSON.stringify(config));
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(repo, '.claude/kit/config.json'), 'utf8')), config);
+  const before = snapshot(repo);
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.deepStrictEqual(snapshot(repo), before);
+  write(repo, '.claude/kit/config.json', '{"idFormat":"edited"}');
+  const check = run(kit, repo, '--check');
+  assert.strictEqual(check.status, 1);
+  assert.match(check.stdout, /drift: .*config\.json/);
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(repo, '.claude/kit/config.json'), 'utf8')).idFormat, 'bw');
+});

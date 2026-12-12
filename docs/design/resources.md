@@ -97,9 +97,10 @@ declares what it needs before it starts, and that it is cleaned up if it dies.
 
 ### 2.2 What this design deliberately leaves out
 
-- **Measuring CPU time per activity.** There is no reliable way to do this on Windows yet
-  (bw-eawb). Test slots and memory samples serve as the proxy until a measurement shows the
-  proxy is wrong.
+- **Measuring CPU time per activity.** Per *kind* of work it is measured (bw-ykfx, section 3.2.1);
+  per individual activity it is not, because a process that starts and ends between two samples
+  is never seen and Windows gives no per-activity accounting. Test slots and the by-kind figures
+  serve as the proxy until a measurement shows the proxy is wrong (bw-eawb).
 - **Preempting running work, or scheduling by cost.** The demand does not justify it. All of
   the dispatcher's test runs in the review window added up to about 137 minutes over three days,
   with a median of 1.4 minutes per run. The problem is that runs collide and then fail silently,
@@ -138,6 +139,62 @@ measurement is considered stale, and what budget applies.
 | disk | free space on the project's drive, and the size of each known location listed in [delivery-metrics.md](delivery-metrics.md#disk-bw-ezas) | free space from the host sample every 5 minutes; location sizes once a day, after the cleanup job runs | free space after 15 minutes; sizes after 2 days | a floor: no new verify checkout, bead worktree or capture below 10% free, and the cleanup job runs before the refusal is final |
 | the main checkout and the `main` branch | a lock held by the running merge-queue pass | the merge queue | a holder whose process no longer exists | one holder at a time, which is already the case |
 | the bead store | whether the Dolt server is alive, and which store a given worktree resolves to | the reconciler's check from bw-nakg, once per pass | one pass | this is a health gate rather than a budget: an activity that needs `bd` does not start while the store it would reach is the wrong one |
+
+### 3.2.1 What is measured today, and what is missing (bw-ykfx)
+
+*(built: the by-kind load; the gaps below are not)*
+
+Written 2026-12-09, after the user asked what Beadweaver costs the computer. The evidence that
+day: bead store writes at a p95 of 141,566 ms against a limit of 1,000 ms, a local form at
+2,123 ms against 100 ms, and 5 leaked worktrees. That points at contention between concurrent
+sessions and test runs; until the by-kind load existed nothing could say which.
+
+**Measured today**
+
+| what | by | where it is read |
+|---|---|---|
+| machine memory: available, committed, commit limit | host sample every 15 s | `npm run metrics:host` ([host.js](../../scripts/metrics/host.js)) |
+| machine processor: total, and the busiest single core | host sample | `npm run metrics:host` |
+| disk queue length (whole machine) | host sample | `npm run metrics:host` |
+| processes named claude, Code and node: count and working set | host sample | `npm run metrics:host` |
+| test slots held now, and by which bead worktree | host sample, from [test-slot.js](../../scripts/test-slot.js) | `npm run metrics:host` |
+| **processor time, I/O bytes, memory and process count by kind of work** (test runs, agent sessions, bead store, cockpit, everything else) | host sample, from the process table (bw-ykfx) | `npm run metrics:load` ([load.js](../../scripts/metrics/load.js)) |
+| **busiest and overloaded 5-minute periods, and what was running** | `npm run metrics:load` | same |
+| **the sampler's own cost** | host sample (PowerShell and collector cpu) | same |
+| free disk and the size of known locations, leaked worktrees | `npm run metrics -- --disk` | [disk.js](../../scripts/metrics/disk.js); a one-off run, not a series |
+| bead store write latency, local form latency | [bdWrites.js](../../scripts/metrics/bdWrites.js), [latency.js](../../scripts/metrics/latency.js) | `npm run metrics -- --bd-writes`, `--latency` |
+| extension-host event-loop delay | [eventLoop.js](../../scripts/metrics/eventLoop.js) | `npm run metrics -- --event-loop` |
+| test-slot waits and holds | [slots.js](../../scripts/metrics/slots.js) | `npm run metrics` |
+| launch latency by number of sessions open | host.js | `npm run metrics:host` |
+
+**How the by-kind load is made.** Each sample also reads the process table (Windows
+`Win32_Process`: process id, parent, name, cumulative processor time, I/O bytes, working set; never
+the command line). A process is a *test* if it, or an ancestor, holds a test slot (every test run
+does); otherwise the nearest of itself and its ancestors decides: `claude` is a *session*, `dolt` and
+`bd` the *bead store*, VS Code the *cockpit*; anything else is *everything else*. The sample
+records, for each kind, the processor time and I/O used since the previous sample, plus memory and
+process count now. Process names are used to sort and then dropped. The figures are a floor: a
+process that starts and ends between two samples (most `bd` calls) is not seen, so the bead store's
+processor time is the Dolt server's, not the sum of its callers'. I/O is Windows's read and write
+byte counts, which include pipes and network as well as disk.
+
+**Still missing**
+
+- **Disk activity as a rate on the disk itself.** Only a whole-machine queue length and the
+  per-kind I/O bytes exist; per-kind figures cannot say whether the disk was the bottleneck.
+- **Per-activity attribution.** The report splits by kind, not by bead or by activity; that needs
+  the ledger of section 4 *(not built)*.
+- **Short-lived processes.** Sampling every 15 s misses `bd` calls and other quick commands, which
+  is exactly the work behind the bead store write latency. Closing it needs an event source (ETW
+  process-start tracing) or a wrapper, and costs more than the sampler does.
+- **Which activity caused a stall.** The p95 of 141,566 ms is a latency, not a load; the report
+  names what was running in an overloaded period, which narrows it, but does not link a slow write
+  to a process. bw-ywjd (demo and Verify-now runs counted as real actions) and bw-axfv (CPU profile of
+  extension-host stalls) are the follow-ups.
+- **A day-long series on disk usage and the cleanup job's effect**, which waits on increment 1 of
+  section 8.
+
+The sampler's cost is in the report's last line, so a change that makes it expensive is visible.
 
 ### 3.3 Every measurement carries the time it was taken
 

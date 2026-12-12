@@ -358,7 +358,8 @@ function promoteTo(
     }
     const previousCommit = readToolJson(home).commit;
     // Both installs are recorded, so a failed kit install is visible next to the extension that did install.
-    const record = { commit: sha, previousCommit, version, extension: { ok: true, version }, kit };
+    // sourceRepo (bw-ywkp): the checkout the tool-version gap reads origin/main from, whatever workspace is open.
+    const record = { commit: sha, previousCommit, version, sourceRepo: path.resolve(repoDir), extension: { ok: true, version }, kit };
     writeToolJson(home, record);
     appendDeployLog(home, { at: new Date().toISOString(), commit: sha, replaces: previousCommit, source });
     if (!kit.ok) {

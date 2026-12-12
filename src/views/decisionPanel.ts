@@ -28,7 +28,9 @@ import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
 import { listRuns } from '../dispatch/runRecord';
 import { openRunLog } from './runLogDocument';
-import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
+import { DecisionDemoItem, DecisionPanelState, DecisionRead, ReadState, renderDecisionPanel } from './decisionHtml';
+import { CapacityCost } from '../dispatch/capacityCost';
+import { RunRecord } from '../dispatch/runRecord';
 import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
 import { hasInput, PageState, parsePageState } from './pageState';
 import { WhyDeps, WhyHost } from './whyHost';
@@ -80,6 +82,8 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   openDiff?: (left: vscode.Uri, right: vscode.Uri, title: string) => Thenable<unknown>;
   /** The directory of the run records and logs (`runsDir`, bw-tbws): the Checks table on the Merge screen lists this bead's runs from it (bw-uerb). Absent: no runs are listed. */
   runsDir?: () => Promise<string | undefined>;
+  /** The tip of a local branch now (bw-xyyk): the Checks section marks a check stale when it tested another tip. Absent: staleness is not shown. */
+  branchTip?: (branch: string) => Promise<string | undefined>;
   /** Opens a run's log in the read-only tab at a line (`openRunLog`); defaults to the real one. */
   openRunLog?: (logPath: string, line?: number) => Promise<void>;
 }
@@ -126,6 +130,7 @@ export class DecisionPanel {
   }
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
+  private drawSeq = 0;
   /** The run logs the last render listed (bw-uerb): the only paths an `openRunLog` message may open. */
   private runLogs: ReadonlySet<string> = new Set();
   private readonly pendingActions: PendingActions;
@@ -275,6 +280,9 @@ export class DecisionPanel {
     const reader = opts.background ? (this.deps.snapshot ?? this.deps.backend) : this.deps.backend;
     let state: DecisionPanelState;
     let customerValue: string | undefined;
+    /** Set once the first paint is out, for a draw that waits on slower reads (bw-jgxh). */
+    let fill: (() => Promise<void>) | undefined;
+    let compose: (() => DecisionPanelState) | undefined;
     try {
       const issue = await reader.show(this.id);
       const labels = issue.labels ?? [];
@@ -286,8 +294,6 @@ export class DecisionPanel {
           text: `${this.id} is not awaiting a decision: it is neither ready to merge nor waiting on the user for a failure.${actionFailure ? ` ${actionFailure}.` : ''}`,
         };
       } else {
-        const epic = issue.parent ? await reader.show(issue.parent).catch(() => undefined) : undefined;
-        customerValue = customerValueFor(issue, epic);
         const root = evidenceSource(issue, this.deps.repoRoot?.(), this.deps.mainFiles?.());
         this.fileRoot = root;
         const fileExists = root === undefined ? undefined : (rel: string) => root.kind(rel) === 'file';
@@ -296,12 +302,66 @@ export class DecisionPanel {
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
         const repoRoot = this.deps.repoRoot?.();
         const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
-        const demoMedia = await this.demoMediaFor(issue);
-        const mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
-        const dir = await this.deps.runsDir?.().catch(() => undefined);
-        const runs = dir ? (await listRuns(dir)).filter((r) => r.beads.includes(issue.id)) : [];
-        this.runLogs = new Set(runs.map((r) => r.log));
-        state = { kind, issue, epic, demoMedia, runs,...(mediaPruned ? { mediaPruned } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), capacityCost: await this.why.capacityCost(issue), readings: this.why.readings() };
+        // The slower reads (bw-jgxh): everything the bead's own row already says is drawn at once, and each of these
+        // fills its own place when it lands, or says why it could not be read. A change event (`background`) has the
+        // page already shown and waits for them instead, so a redraw never flickers back to a marker.
+        const data: { epic?: Issue; demoMedia: DecisionDemoItem[]; mediaPruned: boolean; runs: RunRecord[]; capacityCost?: CapacityCost } = { demoMedia: [], mediaPruned: false, runs: [] };
+        const pending: Partial<Record<DecisionRead, ReadState>> = {};
+        const reads: Promise<void>[] = [];
+        const start = <T>(key: DecisionRead, read: () => Promise<T>, apply: (value: T) => void): void => {
+          pending[key] = 'reading';
+          reads.push(
+            read().then(
+              (value) => {
+                apply(value);
+                delete pending[key];
+              },
+              (err) => {
+                pending[key] = { failed: err instanceof Error ? err.message : String(err) };
+              },
+            ).then(() => (fill ? fill() : undefined)),
+          );
+        };
+        if (issue.parent) {
+          const parent = issue.parent;
+          start('epic', () => reader.show(parent), (epic) => (data.epic = epic));
+        }
+        start('demo', () => this.demoMediaFor(issue), (demoMedia) => {
+          data.demoMedia = demoMedia;
+          data.mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
+        });
+        const runsDir = this.deps.runsDir;
+        // bw-xyyk: the branch's tip now, for the stale mark: one local rev-parse, read before the first paint.
+        const gitBranch = issue.metadata?.git_branch;
+        const branchTip = typeof gitBranch === 'string' && gitBranch !== '' ? await this.deps.branchTip?.(gitBranch).catch(() => undefined) : undefined;
+        if (runsDir) {
+          start('runs', async () => {
+            const dir = await runsDir();
+            return dir ? (await listRuns(dir)).filter((r) => r.beads.includes(issue.id)) : [];
+          }, (runs) => {
+            data.runs = runs;
+            this.runLogs = new Set(runs.map((r) => r.log));
+          });
+        }
+        start('cost', () => this.why.capacityCost(issue), (capacityCost) => (data.capacityCost = capacityCost));
+        compose = (): DecisionPanelState => {
+          customerValue = customerValueFor(issue, data.epic);
+          return {
+            kind, issue, epic: data.epic, demoMedia: data.demoMedia, runs: data.runs, ...(branchTip ? { branchTip } : {}), ...(data.mediaPruned ? { mediaPruned: true } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), ...(data.capacityCost ? { capacityCost: data.capacityCost } : {}), readings: this.why.readings(), pending: { ...pending },
+          };
+        };
+        const composeNow = compose;
+        if (opts.background) {
+          await Promise.all(reads);
+        } else if (reads.length > 0) {
+          // Each landing read draws the page again over the one shown, keeping what the user typed and where they scrolled.
+          fill = async () => {
+            if (seq === this.renderSeq && DecisionPanel.open.get(this.id) === this) {
+              await this.draw(seq, () => ({ state: composeNow(), customerValue }), {});
+            }
+          };
+        }
+        state = compose();
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -309,7 +369,19 @@ export class DecisionPanel {
     if (seq !== this.renderSeq || DecisionPanel.open.get(this.id) !== this) {
       return;
     }
-    // Pollers notify unconditionally: a read that draws the page already shown changes nothing (as BeadPanel.contentOf, bw-zuwr).
+    const first = state;
+    const current = compose;
+    await this.draw(seq, current ? () => ({ state: current(), customerValue }) : () => ({ state: first, customerValue }), opts);
+  }
+
+  /**
+   * Draws the page for `getState()`, read at the moment the draw starts so that of two draws in flight the later one
+   * always carries the newer reads (bw-jgxh). Pollers notify unconditionally: a read that draws the page already shown
+   * changes nothing (as BeadPanel.contentOf, bw-zuwr).
+   */
+  private async draw(seq: number, getState: () => { state: DecisionPanelState; customerValue: string | undefined }, opts: { background?: boolean }): Promise<void> {
+    const drawSeq = ++this.drawSeq;
+    let { state, customerValue } = getState();
     // The draw may ask for temp copies of main's files that are not on disk yet: they are made off the host thread, then it draws again (bw-qmry).
     let content: string;
     try {
@@ -318,7 +390,7 @@ export class DecisionPanel {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
       content = renderDecisionPanel(state, customerValue);
     }
-    if (seq !== this.renderSeq || DecisionPanel.open.get(this.id) !== this) {
+    if (seq !== this.renderSeq || drawSeq !== this.drawSeq || DecisionPanel.open.get(this.id) !== this) {
       return;
     }
     if (opts.background && this.shownContent !== undefined) {

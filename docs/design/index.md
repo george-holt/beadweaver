@@ -38,6 +38,8 @@ proves what the design intends, never what the system does.
 | [store-restore.md](store-restore.md) | *(built, bw-egej.9)* Restore store from backup…: the user replaces the whole bead store from a backup (never a merge) after the current one is saved, and Undo restore puts it back; refused while a session runs or a merge is in progress |
 | [command-names.md](command-names.md) | why the shipped slash commands are `bw-`-prefixed: observed name-collision precedence and the shadow check |
 | [clean-install.md](clean-install.md) | what Beadweaver needs from `~/.claude`, what it must not inherit, and the conflict policy for a customer's global config |
+| [launch-prerequisites.md](launch-prerequisites.md) | *(built, bw-thax.3)* A launch is refused while the project has no gate commands; "Set up verification" opens a Claude session that agrees them with the user and writes them through one script |
+| [disable.md](disable.md) | Switching Beadweaver off for one project: where the choice is recorded, what stops, and what happens to work in flight |
 | [stealth.md](stealth.md) | Shared or Stealth: the user's recorded choice of how Beadweaver lives in a repo, the setup flow, what `bd init --stealth` really writes, and the leak inventory with its owning bead |
 | [lite-v0.md](lite-v0.md) | the first release: lite backend on Windows, its features mapped to beads |
 | [architecture.md](architecture.md) | backends, the backend interface, the `bd` adapter, the built views, the pack |

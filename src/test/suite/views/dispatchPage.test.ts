@@ -6,7 +6,7 @@ import { DispatchStore } from '../../../dispatch/store';
 import { CENTRE_VIEWS } from '../../../views/centreView';
 import { DispatchPanel, DispatchPanelDeps } from '../../../views/dispatchPanel';
 import { webviewErrors } from '../../../views/webviewErrors';
-import { LIVE_SESSIONS, bead, syntheticIssues } from '../dispatch/model/fixture';
+import { LIVE_SESSIONS, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
 /**
  * bw-eekz: the real Dispatch page (dist/webview/dispatch.js, built by pretest) in a real webview, unlike
@@ -356,5 +356,88 @@ suite('Dispatch page: Focus keeps your place (bw-mysd.6)', function () {
     await sleep(800);
     const after = await panel.probeView();
     assert.strictEqual(after.focus?.dataId, id, 'the node kept focus');
+  });
+});
+
+// bw-uktu: the Graph opens at full size and only Fit shrinks it; a resize, a new scope and Show done keep the zoom.
+suite('Dispatch page: the graph opens at full size and keeps the zoom (bw-uktu)', function () {
+  this.timeout(120000);
+  teardown(async () => {
+    DispatchPanel.current?.panel.dispose();
+    webviewErrors.clear();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await sleep(50);
+  });
+
+  /** Six columns of two beads, each blocked by both beads of the column before: about 2,900px wide, and no run that folds. */
+  const ladder = (): Issue[] => {
+    const col = (n: number) => [`bw-lad${n}a`, `bw-lad${n}b`];
+    return Array.from({ length: 6 }, (_, n) => col(n).map((id) => bead(id, { parent: 'bw-e1', dependencies: n === 0 ? [] : blocks(...col(n - 1)) }))).flat();
+  };
+
+  async function openGraph(issues: Issue[]) {
+    const h = harness();
+    await h.setIssues(issues);
+    const opened = await openPage(h);
+    opened.panel.showCentre('graph');
+    let probe = await opened.panel.probeView();
+    for (let n = 0; n < 100 && probe.graph === null; n++) {
+      await sleep(100);
+      probe = await opened.panel.probeView();
+    }
+    assert.ok(probe.graph, 'the graph is drawn');
+    await sleep(800);
+    return opened;
+  }
+
+  test('AC1: a graph far wider than the pane opens at 1x and scrolls sideways', async () => {
+    const { panel } = await openGraph([...syntheticIssues(), ...ladder()]);
+    const opened = await panel.probeView();
+    assert.strictEqual(opened.zoom, 1, 'the cards are at full size');
+    const scrolled = await panel.probeView({ click: '.card[data-id="bw-lad5a"]' });
+    assert.ok((scrolled.graph?.left ?? 0) > 0, `selecting the last column's card scrolled the graph sideways: ${JSON.stringify(scrolled.graph)}`);
+  });
+
+  test('AC2: a pane resize keeps the zoom', async () => {
+    const { panel } = await openGraph([...syntheticIssues(), ...ladder()]);
+    const zoomed = await panel.probeView({ zoomDeltaY: -300 });
+    assert.notStrictEqual(zoomed.zoom, 1, 'premise: the Ctrl+wheel zoomed the graph');
+    await vscode.commands.executeCommand('workbench.action.toggleSidebarVisibility');
+    try {
+      await sleep(800);
+      const after = await panel.probeView();
+      assert.notStrictEqual(after.centre?.x, zoomed.centre?.x, 'premise: the pane changed width');
+      assert.strictEqual(after.zoom, zoomed.zoom, 'the zoom is the reader\'s, not a refit');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.toggleSidebarVisibility');
+    }
+  });
+
+  test('AC2: a new scope keeps the zoom', async () => {
+    const { panel } = await openGraph([...syntheticIssues(), ...ladder()]);
+    const zoomed = await panel.probeView({ zoomDeltaY: -300 });
+    assert.notStrictEqual(zoomed.zoom, 1, 'premise: the Ctrl+wheel zoomed the graph');
+    await panel.handleMessage({ type: 'showInGraph', id: 'bw-lad2a' });
+    await sleep(1200);
+    const after = await panel.probeView();
+    assert.strictEqual(after.zoom, zoomed.zoom, 'the zoom is the reader\'s, not a refit');
+  });
+
+  test('AC2: Show done keeps the zoom', async () => {
+    const { panel } = await openGraph([...syntheticIssues(), ...ladder()]);
+    const zoomed = await panel.probeView({ zoomDeltaY: -300 });
+    assert.notStrictEqual(zoomed.zoom, 1, 'premise: the Ctrl+wheel zoomed the graph');
+    await panel.probeView({ click: '.show-done input' });
+    await sleep(1200);
+    const after = await panel.probeView();
+    assert.strictEqual(after.zoom, zoomed.zoom, 'the zoom is the reader\'s, not a refit');
+  });
+
+  test('AC3: Fit still shrinks a graph wider than the pane to its width', async () => {
+    const { panel } = await openGraph([...syntheticIssues(), ...ladder()]);
+    const fitted = await panel.probeView({ click: 'button.fit' });
+    await sleep(300);
+    const after = await panel.probeView();
+    assert.ok(after.zoom < 1 && after.zoom >= 0.3, `Fit drew the graph at ${after.zoom}x (answered ${fitted.zoom}x)`);
   });
 });

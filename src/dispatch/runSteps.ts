@@ -4,7 +4,7 @@
  * run is live), `waiting` (planned, not yet started, run live) or `not-run` (the run ended without reaching it).
  */
 
-import type { RunRecord } from './runRecord';
+import { LIVE_RUN_MS, type RunRecord } from './runRecord';
 
 export type StepState = 'done' | 'running' | 'waiting' | 'failed' | 'not-run';
 
@@ -54,6 +54,30 @@ export function runSteps(record: RunRecord, now: number): RunStep[] {
     }
     return { ...base, state: entry.exitCode === 0 ? 'done' : 'failed', durationMs: Math.max(0, Date.parse(entry.endedAt) - Date.parse(entry.startedAt)) };
   });
+}
+
+/** The sources of Build and tests (`verify`) and Re-check (`queue`): the runs a bead's card says the step of (bw-wrwc). */
+const CARD_RUN_SOURCES: ReadonlySet<string> = new Set(['verify', 'queue']);
+
+/**
+ * The step each bead's live Build and tests or Re-check is on, by bead id, as the card, tree row and strip say it ("step 2 of 3:
+ * npm test", bw-wrwc). One place builds the words, so the three screens cannot disagree. A bead with several live runs gets the
+ * newest. A run abandoned past `LIVE_RUN_MS` is not live.
+ */
+export function liveRunStepWords(records: readonly RunRecord[], now: number): Map<string, string> {
+  const words = new Map<string, string>();
+  const live = records
+    .filter((r) => r.state === 'running' && CARD_RUN_SOURCES.has(r.source) && now - Date.parse(r.startedAt) < LIVE_RUN_MS)
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  for (const r of live) {
+    const word = stepSummary(runSteps(r, now), r.state);
+    if (word) {
+      for (const bead of r.beads) {
+        words.set(bead, word);
+      }
+    }
+  }
+  return words;
 }
 
 /** The words after `step` on a row: "step 3 of 5: npm test" while running, "failed at step 3 of 5: npm test" once it failed. */

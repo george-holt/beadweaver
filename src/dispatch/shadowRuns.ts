@@ -7,7 +7,15 @@
  * `shadowTiers`; none configured, the default, turns them off. Pure, no `vscode` import.
  */
 
+import { passingNames, type TestResult } from './testResults';
 import type { RunTag } from './verifyWorkspace';
+
+/** What one shadow run reported, test by test (bw-nstj): `results` is shaped for VS Code's Testing API (id, outcome, file). */
+export interface ShadowResultSet {
+  bead: string;
+  commit: string;
+  results: TestResult[];
+}
 
 /** One heavy tier: `command` runs in the clean checkout when any changed path is under one of `paths`. */
 export interface ShadowTier {
@@ -18,6 +26,9 @@ export interface ShadowTier {
 }
 
 export const SHADOW = 'shadow';
+
+/** Result sets kept in memory; older ones are on their run records (`testResults`). */
+const MAX_KEPT_SETS = 20;
 
 /** The run-log tag a shadow run of `bead` carries: `source` and `scope` both `shadow`. */
 export function shadowTag(bead: string): RunTag {
@@ -48,7 +59,7 @@ export interface ShadowRunsDeps {
   /** The repo-relative paths `commit` changed against its parent. */
   changedFiles(commit: string): Promise<string[]>;
   /** Run `commands` in a clean checkout of `commit`, with `tag`'s run-log env (`verifyWorkspace.ts` `runInCleanCheckout`). */
-  run(commit: string, commands: readonly string[], tag: RunTag): Promise<{ failedCommands: string[] }>;
+  run(commit: string, commands: readonly string[], tag: RunTag): Promise<{ failedCommands: string[]; results?: readonly TestResult[] }>;
   /** A line per merge that ran tiers, or whose run could not start. */
   report?(message: string): void;
 }
@@ -68,6 +79,19 @@ export class ShadowRuns {
     );
   }
 
+  private readonly sets: ShadowResultSet[] = [];
+
+  /** The per-test results of the shadow runs recorded so far (latest last), optionally only `bead`'s. */
+  resultSets(bead?: string): readonly ShadowResultSet[] {
+    return bead === undefined ? this.sets : this.sets.filter((s) => s.bead === bead);
+  }
+
+  /** The names of tests that passed in `bead`'s latest shadow run that reported tests; undefined when none did. */
+  passingTests(bead: string): string[] | undefined {
+    const latest = this.resultSets(bead).at(-1);
+    return latest ? passingNames(latest.results) : undefined;
+  }
+
   /** Settles once every queued run has finished. */
   idle(): Promise<void> {
     return this.chain;
@@ -82,7 +106,11 @@ export class ShadowRuns {
     if (selected.length === 0) {
       return;
     }
-    const { failedCommands } = await this.deps.run(commit, selected.map((t) => t.command), shadowTag(bead));
+    const { failedCommands, results } = await this.deps.run(commit, selected.map((t) => t.command), shadowTag(bead));
+    if (results && results.length > 0) {
+      this.sets.push({ bead, commit, results: results.map((r) => ({ ...r })) });
+      this.sets.splice(0, Math.max(0, this.sets.length - MAX_KEPT_SETS));
+    }
     const failed = selected.filter((t) => failedCommands.includes(t.command)).map((t) => t.tier);
     const passed = selected.filter((t) => !failedCommands.includes(t.command)).map((t) => t.tier);
     this.deps.report?.(

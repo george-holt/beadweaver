@@ -23,6 +23,8 @@ export interface RunCommandRecord {
   logLine?: number;
   /** The failed tests the command's runner wrote to a JUnit file (bw-nabw); absent when it wrote none. */
   failedTests?: Array<{ name: string; message?: string }>;
+  /** Every test the runner's JUnit file reported, passing and failing (bw-nstj); absent when it wrote none. */
+  testResults?: Array<{ id: string; outcome: 'passed' | 'failed' | 'skipped'; file?: string; message?: string }>;
 }
 
 /** What `<id>.json` holds. */
@@ -34,6 +36,11 @@ export interface RunRecord {
   source: string;
   beads: string[];
   commit?: string;
+  /**
+   * The bead branch's tip the run tested (bw-xyyk): `commit` is the temporary merged checkout's HEAD, a commit that is on no
+   * branch, so only this one says whether the branch has moved since. Absent on a run recorded before it, and on a run that is not a bead's.
+   */
+  head?: string;
   state: RunState;
   startedAt: string;
   endedAt?: string;
@@ -60,6 +67,8 @@ export interface RunStart {
   source: string;
   beads?: readonly string[];
   commit?: string;
+  /** The bead branch's tip under test (`RunRecord.head`). */
+  head?: string;
 }
 
 /** The pruning rule (docs/design/checks.md "Keeping and pruning"). */
@@ -68,6 +77,12 @@ export const KEEP_FAILED_DAYS = 14;
 export const MAX_RUNS_BYTES = 1024 * 1024 * 1024;
 /** A run still marked running after this long is read as abandoned (a host that died), not live. */
 export const LIVE_RUN_MS = 24 * 60 * 60 * 1000;
+/**
+ * A run still marked running after this long has stopped responding (bw-xyyk): a command is killed after 10 minutes
+ * (`DEFAULT_TIMEOUT_MS`, verifyWorkspace.ts), so an hour with no end is a host or wrapper that died, not a slow run. The screens
+ * say "stopped responding" past it, well before `LIVE_RUN_MS` removes the record from every count.
+ */
+export const STALLED_RUN_MS = 60 * 60 * 1000;
 
 const fwd = (p: string): string => p.split(path.sep).join('/');
 
@@ -98,6 +113,7 @@ export class RunHandle {
       source: start.source,
       beads: [...(start.beads ?? [])],
       ...(start.commit ? { commit: start.commit } : {}),
+      ...(start.head ? { head: start.head } : {}),
       state: 'running',
       startedAt: now.toISOString(),
       commands: [],
@@ -145,6 +161,15 @@ export class RunHandle {
     const entry = [...this.record.commands].reverse().find((c) => c.command === command);
     if (entry && tests.length > 0) {
       entry.failedTests = tests.map((t) => ({ ...t }));
+      this.save();
+    }
+  }
+
+  /** Keeps every test result (passing and failing) a command's runner wrote on that command's record (bw-nstj). */
+  setTestResults(command: string, results: NonNullable<RunCommandRecord['testResults']>): void {
+    const entry = [...this.record.commands].reverse().find((c) => c.command === command);
+    if (entry && results.length > 0) {
+      entry.testResults = results.map((r) => ({ ...r }));
       this.save();
     }
   }

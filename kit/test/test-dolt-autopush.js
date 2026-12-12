@@ -277,6 +277,64 @@ function main() {
       const ctx = additionalContext(runHook(RECOVER, sandbox).stdout);
       assert.ok(!/Dolt push/.test(ctx), `absent state must not produce a push claim, got: ${ctx}`);
     });
+
+    // bw-usxe: bd's pre-push integrity check (dolt fsck) has its own timeout, BEADS_FSCK_TIMEOUT, a Go duration
+    // ("15m" worked on 2026-11-05). The hook must raise it, and the raised value must fit inside the push's own 10 min.
+    const PUSH_TIMEOUT_MIN = 10;
+    function pushWithFake(body, env = {}) {
+      const echoCmd = process.platform === 'win32' ? path.join(sandbox, 'fake-bd-env.cmd') : path.join(sandbox, 'fake-bd-env.sh');
+      const seen = path.join(sandbox, 'seen-fsck-timeout.txt').replace(/\\/g, '/');
+      fs.rmSync(seen, { force: true });
+      if (process.platform === 'win32') {
+        fs.writeFileSync(echoCmd, `@echo %BEADS_FSCK_TIMEOUT%> "${seen}"\r\n${body.win}\r\n`);
+      } else {
+        fs.writeFileSync(echoCmd, `#!/bin/sh\necho "$BEADS_FSCK_TIMEOUT" > "${seen}"\n${body.sh}\n`);
+        fs.chmodSync(echoCmd, 0o755);
+      }
+      const s = fs.existsSync(stateFile) ? readState() : {};
+      s.last_attempt_at = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+      delete s.finished_at;
+      fs.writeFileSync(stateFile, JSON.stringify(s));
+      runHook(HOOK, sandbox, { BD_EXE_OVERRIDE: echoCmd, BEADS_FSCK_TIMEOUT: '', ...env });
+      const done = waitForFinish();
+      return { done, seen: fs.readFileSync(seen, 'utf8').trim() };
+    }
+
+    record('10. the push runs with a raised BEADS_FSCK_TIMEOUT that fits inside the push timeout (bw-usxe)', () => {
+      const { seen } = pushWithFake({ win: '@exit /b 0', sh: 'exit 0' });
+      const m = /^(\d+)m$/.exec(seen);
+      assert.ok(m, `BEADS_FSCK_TIMEOUT must be a whole-minutes Go duration like 8m, got: "${seen}"`);
+      assert.ok(Number(m[1]) > 5, `must be raised above bd's default, got ${seen}`);
+      assert.ok(Number(m[1]) < PUSH_TIMEOUT_MIN, `must leave room inside the ${PUSH_TIMEOUT_MIN} min push timeout, got ${seen}`);
+    });
+
+    record('11. a BEADS_FSCK_TIMEOUT the user already set is kept (bw-usxe)', () => {
+      const { seen } = pushWithFake({ win: '@exit /b 0', sh: 'exit 0' }, { BEADS_FSCK_TIMEOUT: '3m' });
+      assert.strictEqual(seen, '3m');
+    });
+
+    record('12. an fsck-timeout failure is recorded as such, and SessionStart names the case and the runbook (bw-usxe)', () => {
+      const { done } = pushWithFake({
+        win: '@echo Error: pre-push integrity check timed out 1>&2\r\n@exit /b 1',
+        sh: 'echo "Error: pre-push integrity check timed out" >&2\nexit 1',
+      });
+      assert.strictEqual(done.last_result, 'error');
+      assert.strictEqual(done.last_failure, 'fsck-timeout', 'the state must name the failure case');
+      const ctx = additionalContext(runHook(RECOVER, sandbox).stdout);
+      assert.ok(/integrity check/i.test(ctx) && /fsck/i.test(ctx), `must name the fsck-timeout case, got: ${ctx}`);
+      assert.ok(/docs\/runbooks\/bead-store-recovery\.md/.test(ctx), 'must point to the runbook');
+    });
+
+    record('13. any other push failure is not labelled fsck-timeout and keeps the generic hint (bw-usxe)', () => {
+      const { done } = pushWithFake({
+        win: '@echo remote unreachable 1>&2\r\n@exit /b 1',
+        sh: 'echo "remote unreachable" >&2\nexit 1',
+      });
+      assert.ok(!done.last_failure, `got ${done.last_failure}`);
+      const ctx = additionalContext(runHook(RECOVER, sandbox).stdout);
+      assert.ok(!/fsck/i.test(ctx), `generic failure must not mention fsck, got: ${ctx}`);
+      assert.ok(/bd dolt push/.test(ctx));
+    });
   } finally {
     teardown();
   }

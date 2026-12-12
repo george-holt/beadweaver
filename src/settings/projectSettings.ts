@@ -105,11 +105,17 @@ export interface ProjectSettings {
    * commit pass (src/dispatch/landChecks.ts). Absent (the default) means it pushes `main` straight, as before. Local layer only,
    * like `mode`: it is how this machine's queue behaves, not something a landed change should be able to turn off. */
   requireChecks?: true;
+  /** bw-skty: Merge is offered only when GitHub CI on the bead branch's tip is green (src/dispatch/ciGate.ts). Absent (the
+   * default) keeps today's behaviour, for a project with no free CI. Local layer only, like `requireChecks`. */
+  githubCi?: true;
   /** Minutes the queue waits for those checks before it gives the bead back; absent means `DEFAULT_CHECKS_TIMEOUT_MINUTES`. */
   checksTimeoutMinutes?: number;
   /** Where a command writes its JUnit XML results (bw-nabw): `{ "<command>": "<path relative to the checkout>" }`. A command
    * not named is looked for at the usual places (`DEFAULT_RESULT_PATHS`). Absent until set; local and global layers only. */
   testResultsPaths?: Record<string, string>;
+  /** bw-aztk: the user switched Beadweaver off for this project. Local only, like `mode`, and kept beside it: re-enabling removes
+   * this key and nothing else, so the mode, store location and every other choice come back as they were. Absent means enabled. */
+  disabled?: true;
 }
 
 /** How a Stealth repo's beads land (bw-perw, docs/design/stealth.md). */
@@ -281,6 +287,8 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     ...(r.landing === 'pullRequest' || r.landing === 'local' ? { landing: r.landing } : {}),
     ...(Object.keys(resultsPaths(r.testResultsPaths)).length > 0 ? { testResultsPaths: resultsPaths(r.testResultsPaths) } : {}),
     ...(r.requireChecks === true ? { requireChecks: true as const } : {}),
+    ...(r.githubCi === true ? { githubCi: true as const } : {}),
+    ...(r.disabled === true ? { disabled: true as const } : {}),
     ...(typeof r.checksTimeoutMinutes === 'number' && Number.isInteger(r.checksTimeoutMinutes) && r.checksTimeoutMinutes >= 1 ? { checksTimeoutMinutes: r.checksTimeoutMinutes } : {}),
   };
 }
@@ -336,6 +344,27 @@ export function writeProjectMode(home: string, name: string, mode: RepoMode, sto
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+}
+
+/**
+ * Switches Beadweaver off (or back on) for `name` (bw-aztk), keeping every other key, so re-enabling restores the recorded mode and
+ * choices. Writes only under `home`, never into a repo; the bead store is not touched.
+ */
+export function writeProjectDisabled(home: string, name: string, disabled: boolean): void {
+  const dest = projectSettingsPath(home, name);
+  const next: Record<string, unknown> = { ...readLoose(dest) };
+  if (disabled) {
+    next.disabled = true;
+  } else {
+    delete next.disabled;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+}
+
+/** Whether the user switched Beadweaver off for the project at `repoRoot` (bw-aztk). Reads one file under `home`; never throws. */
+export function isProjectDisabled(home: string, repoRoot: string): boolean {
+  return readProjectSettings(home, projectName(repoRoot)).disabled === true;
 }
 
 /** Records (or, with `undefined`, clears) how a Stealth repo's beads land (bw-perw), keeping every other key. Writes only under `home`. */
@@ -450,6 +479,13 @@ export function addProjectValidations(home: string, name: string, entries: reado
     fs.writeFileSync(dest, JSON.stringify({ ...existing, validations: table }, null, 2) + '\n');
   }
   return { added, kept };
+}
+
+/** Records `gateCommands` for `name` in `home`'s settings file (bw-thax.3), keeping every other key. Writes only under `home`, never a repo. */
+export function writeProjectGateCommands(home: string, name: string, commands: readonly string[]): void {
+  const dest = projectSettingsPath(home, name);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), gateCommands: [...commands] }, null, 2) + '\n');
 }
 
 /** The effective validations table of `settings`: the three older keys as aliases, then the explicit table. */

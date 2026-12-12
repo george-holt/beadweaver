@@ -24,7 +24,6 @@ import {
   EPIC_NODE_W,
   GROUP_HEAD_H,
   GROUP_HEAD_Y,
-  IDLE_CAMERA,
   MAX_SCALE,
   MIN_SCALE,
   type TickerState,
@@ -34,6 +33,7 @@ import {
   formatDuration,
   graphLayoutInputs,
   neighborTile,
+  openCamera,
   onScreen,
   revealDue,
   revealTargets,
@@ -278,8 +278,9 @@ export function Card({
 /**
  * The all-epic canvas (bw-pter): one box per epic, packed side by side, each holding its beads with a dependency
  * laid out as the Dependencies view lays them out, then the rest in a grid; a card's state is its own icon and
- * word, not its column. A scrolling viewport fitted to the width (bw-gptn): the wheel scrolls, Ctrl+wheel zooms at the pointer, drag
- * pans, Fit resets. Cards are a roving
+ * word, not its column. A scrolling viewport (bw-gptn) that opens at 1x and scrolls sideways when the canvas is wider
+ * than the pane (bw-uktu): the wheel scrolls, Ctrl+wheel zooms at the pointer, drag pans, Fit shrinks the canvas to the
+ * pane's width. Cards are a roving
  * tabindex: arrow keys move which one has it (`neighborTile`, pure geometry on the layout), Enter/Space
  * select (native `<button>` behaviour), Escape blurs back to the page.
  *
@@ -318,7 +319,7 @@ function Canvas({
   onReorder?: (id: string, to: Neighbours) => void;
   /** Peek's actions (bw-zwhb); the card face has no buttons (bw-cfwm), its verbs are in the context menu and ⋯. */
   onAction: CardAction;
-  /** The bead a Show in graph scope centres on (bw-vkgh.3): a new scope refits and starts at the top-left, like a new epic focus. */
+  /** The bead a Show in graph scope centres on (bw-vkgh.3): a new scope starts at the top-left at the reader's zoom (bw-uktu), like a new epic focus. */
   scopeId?: string;
   selected?: BeadColumn;
   epics: EpicRow[];
@@ -344,7 +345,8 @@ function Canvas({
   // bw-gptn: `cam` places the canvas in a box as tall as the whole scaled graph. The page's scrolling pane scrolls it
   // vertically (a plain wheel, natively); the box itself scrolls only sideways, when zoomed in past the width, and
   // `scrollLeft` mirrors that for Peek.
-  const [cam, setCam] = useState<Camera>(IDLE_CAMERA);
+  // bw-uktu: it opens at 1x and stays at the reader's zoom; only Fit shrinks it to the pane.
+  const [cam, setCam] = useState<Camera>(openCamera);
   // Scrolls to apply once the box has been resized for a new `cam` (Ctrl+wheel, Fit), and a card to bring on screen
   // then; the latest camera, for wheel events that arrive before the render.
   const pendingScroll = useRef<{ left?: number; top?: number; card?: string } | null>(null);
@@ -405,17 +407,23 @@ function Canvas({
   // Tagged with the structure it was laid out for: until the next layout arrives, an older one is never drawn
   // against the newer cards (its lines would name beads no longer on the canvas).
   const [placed, setPlaced] = useState<{ structure: string; layout: GraphViewLayout<LayoutEdge> } | 'error' | undefined>(undefined);
+  // bw-uktu: the grid of beads with no dependency wraps at the pane's width as it is when the layout is computed, so
+  // the layout waits for the pane to be measured. A later resize alone does not lay out again: nothing moves under the reader.
+  const measured = size.w > 0;
   useEffect(() => {
+    if (!measured) {
+      return;
+    }
     let cancelled = false;
     loadDependencyLayout()
-      .then((mod) => mod.layoutGraphView(inputs.groups, inputs.beads, inputs.edges))
+      .then((mod) => mod.layoutGraphView(inputs.groups, inputs.beads, inputs.edges, size.w))
       .then((layout) => !cancelled && setPlaced({ structure, layout }))
       .catch(() => !cancelled && setPlaced('error'));
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [structure]);
+  }, [structure, measured]);
   const routed = typeof placed === 'object' && placed.structure === structure ? placed.layout : undefined;
   // What the camera, the arrow keys and Peek place against: the canvas size and each card's top-left.
   const layout = useMemo(
@@ -569,20 +577,35 @@ function Canvas({
     }
   });
 
-  // Fit the width (bw-pdhb: at most 1x, left-aligned in a wide box) when the scope, the box width (panel resize, splitter,
-  // window zoom) or Show done changes, or Fit is pressed -- once the layout for that is drawn. Not when a data change
-  // alone resizes the layout (bw-mysd.4): that keeps the reader's zoom, and the anchor effect below holds their place.
-  const needFit = useRef(true);
+  // Fit the width (bw-pdhb: at most 1x, left-aligned in a wide box) only when Fit is pressed (bw-uktu), once a layout
+  // is drawn. A new scope, a pane resize (panel, splitter, window zoom), Show done and a data change all keep the
+  // reader's zoom: fitting on those shrank every card whenever one epic box was wider than the pane.
+  const needFit = useRef(false);
+  const fitsSeen = useRef(fits);
   useEffect(() => {
-    needFit.current = true;
-  }, [scope, size.w, showDone, fits]);
+    if (fits !== fitsSeen.current) {
+      fitsSeen.current = fits;
+      needFit.current = true;
+    }
+  }, [fits]);
   useEffect(() => {
     if (needFit.current && size.w > 0 && layout.width > 0) {
       needFit.current = false;
       placeCam(fitCamera(layout, size.w, window.innerHeight));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, size.w, showDone, fits, layout]);
+  }, [fits, size.w, layout]);
+  // A new scope and Show done draw a different graph: its first layout is not anchored to the old one's cards.
+  const startOver = useRef(true);
+  useEffect(() => {
+    startOver.current = true;
+  }, [scope, showDone]);
+  useEffect(() => {
+    if (startOver.current && layout.width > 0) {
+      startOver.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, showDone, layout]);
 
   // Across a new layout that is not a refit (bw-mysd.4): the anchor card -- the selected one, else the focused one, else
   // the topmost visible -- stays at the same place on screen, so cards inserted above do not shift what the reader looked at.
@@ -595,7 +618,7 @@ function Canvas({
     drawnCards.current = layout.cards;
     const vp = viewportRef.current;
     const p = pane();
-    if (needFit.current || !vp || !p || before.size === 0) {
+    if (needFit.current || startOver.current || !vp || !p || before.size === 0) {
       return;
     }
     const inBoth = (id: string) => before.has(id) && layout.cards.has(id);
@@ -631,11 +654,8 @@ function Canvas({
     wasDrawn.current = routed !== undefined;
   });
 
-  // A new scope, and Fit, start at the top-left.
+  // A new scope, and Fit, start at the top-left. Only Fit changes the zoom (the effect above).
   useEffect(() => {
-    if (fits > 0 && size.w > 0) {
-      placeCam(fitCamera(layout, size.w, window.innerHeight));
-    }
     scrollLater({ left: 0, top: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, fits]);

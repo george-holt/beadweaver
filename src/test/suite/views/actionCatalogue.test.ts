@@ -62,6 +62,8 @@ const EXTRA_SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'beadweaver.toggleRankingMode': ['sidebar'],
   // bw-kkqa.2: Sort by score, a view/title button on the Epics tree and a panel header control.
   'beadweaver.sortByScore': ['sidebar', 'panel'],
+  // bw-tcqa: Open Check Log is a Checks-row verb (not a bead row) and every view's overflow menu entry.
+  'beadweaver.openRunLog': ['sidebar'],
 };
 
 /** Ground truth: which surfaces reach `command` today, read from package.json's two menus plus the two

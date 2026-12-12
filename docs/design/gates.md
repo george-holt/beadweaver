@@ -453,6 +453,39 @@ Each outcome writes `gate_decision {gate: "merge", mode, layer, rule[, decisions
 (outcome `queued` or `held`), so why a bead merged without a user is traceable. Only a verify that runs through the
 extension's session end or Verify now consults the gate; the `bw` CLI's verify passes no reader and holds everything.
 
+### Where each check runs: the user's computer or GitHub CI (bw-skty)
+
+*(Built by bw-skty.)* The project settings file's `githubCi: true` (local layer only, like `requireChecks`; absent, the
+default, changes nothing) makes the **full suite's** verdict come from GitHub Actions on the bead branch instead of from
+the user's computer, and keeps the quick gate local. Using `main`'s CI run in place of the after-merge full run, and CI on
+the landed branch, are epic bw-hwyy's, not built here.
+
+| check | `githubCi` off (default) | `githubCi` on |
+|---|---|---|
+| The quick gate (`gateCommands`: compile and the unit tests; C5 Verify, and the queue's re-check at C7) | the user's computer | the user's computer (unchanged: it is what decides whether a bead may reach Ready to merge, and it must answer in seconds) |
+| The full suite on a bead (extension host, scripts, kit tiers) | not run before merge | GitHub CI on the bead branch's tip; **Merge is queued only when that run is green** (`mergeCiGate`, `src/dispatch/ciGate.ts`). Red, still running, not started (no run on that exact commit) and unreadable GitHub (no `gh`, signed out) each refuse with a message naming which |
+| The after-merge checks (interval, `cron`, `condition`, `manual`, shadow runs, the full pass; C8) | the user's computer | the user's computer, unchanged (moving the after-merge full run to `main`'s CI run is bw-hwyy) |
+
+**Why.** The repo is public and GitHub runs CI at no charge, while the user's computer is the bottleneck: a full suite
+run there competes with every agent session for the same CPU and test slots. Moving the full suite to a runner frees the
+computer, and the CI workflow's jobs (`extension-tests`, `script-tests`, `kit-tests`, `latency-bench`,
+`.github/workflows/ci.yml`) run side by side, so the wait is the slowest job, not the sum. A project with no free CI keeps
+today's behaviour: the setting is absent by default, and with it absent `mergeCiGate` is never consulted and Merge is
+offered as before.
+
+**Merge, not Verify.** The gate sits on the Merge verb (`DispatchActions.merge`), because CI on a branch only starts after the
+branch is pushed, which is after verify has passed; holding verify for a 12-minute run would keep every bead out of Ready to
+merge for that long. The bead shows Ready to merge as before; Merge refuses with the reason until CI is green. **Merge with
+override** (a failed verify check) is not gated by CI.
+
+**Not decided here.** Windows and macOS jobs: the first release is Windows and CI is Linux only; nothing has run the suite on
+a Mac, so a first macOS run is expected to be red. A flaky test is a red run: re-run the failed job on GitHub, then Merge
+(whether Beadweaver should rerun once before refusing is open).
+The gate reads CI on the bead branch's *current local tip*, exactly, so a green run on an older tip does not count: if the
+branch has moved since (a merge of `main` into it, a fix), Merge waits for CI on the new tip. That wait is the cost of testing
+exactly what is merged; this bead does not shorten it (a rebase is refused on a bead branch, so there is no cheaper path).
+The branch must have been pushed for CI to run on it (the dispatcher's handoff push does this).
+
 ## Editing gates
 
 *(Built by bw-uvke.6. Code: `src/gates/writePolicy.ts` (pure of `vscode`), `src/gates/gitPort.ts`, `src/views/gatesEditHost.ts`,

@@ -101,6 +101,9 @@ export const LATENCY_DEFINITIONS: Readonly<Record<string, LatencyDefinition>> = 
   'beadweaver.viewSessionLog': external(),
   'beadweaver.viewVerifyLog': external(),
   'beadweaver.showGuardFrictionReport': external(),
+  // bw-tcqa: a Checks row's log opens in an editor tab. Run without a row it first asks which check, so that sample
+  // includes the user's pick; external carries no budget, so it never reads as slow.
+  'beadweaver.openRunLog': external(),
 };
 
 /** A catalogue command that is not timed, and why. The reason must be non-empty (checked by `latencyGaps`). */

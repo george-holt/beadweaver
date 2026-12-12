@@ -7,7 +7,7 @@
  */
 
 import type { RunRecord } from './runRecord';
-import { LIVE_RUN_MS } from './runRecord';
+import { STALLED_RUN_MS } from './runRecord';
 
 /** The heading every screen puts over the agent's runs. */
 export const SESSION_GROUP_TITLE = 'Run by the agent, not evidence';
@@ -54,17 +54,21 @@ function duration(ms: number): string {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 }
 
-/** A record still marked running after a day is a wrapper that was killed, not live: shown as stopped. */
+/** A command as a person compares it: a trailing `2>&1` only merges the streams, so it is the same command (bw-xyyk). */
+export const normalizedCommand = (command: string): string => command.trim().replace(/\s+2>&1$/, '').trim();
+
+/** A record still marked running past `STALLED_RUN_MS` is a wrapper that was killed, not live: shown as stopped responding. */
 function agentRunOf(r: RunRecord, now: number): AgentRun {
   const at = Date.parse(r.startedAt);
-  const dead = r.state === 'running' && now - at >= LIVE_RUN_MS;
+  const dead = r.state === 'running' && now - at >= STALLED_RUN_MS;
   const state: AgentRunState = dead ? 'stopped' : r.state;
-  const command = (r.commands[0]?.command ?? '').trim();
+  const command = normalizedCommand(r.commands[0]?.command ?? '');
   const end = r.endedAt ? Date.parse(r.endedAt) : undefined;
   const durationMs = end !== undefined ? Math.max(0, end - at) : undefined;
   const exitCode = r.commands[0]?.exitCode;
-  const words =
-    state === 'running'
+  const words = dead
+    ? `stopped responding (started ${clockTime(at)}, no end recorded)`
+    : state === 'running'
       ? `running ${duration(now - at)} since ${clockTime(at)}`
       : `${state}${durationMs !== undefined ? ` in ${duration(durationMs)}` : ''} at ${clockTime(at)}`;
   return { id: r.id, command, state, at, ...(exitCode !== undefined ? { exitCode } : {}), ...(durationMs !== undefined ? { durationMs } : {}), logPath: r.log, words };
@@ -78,6 +82,24 @@ export function agentRunsOf(records: readonly RunRecord[], bead: string, now: nu
     .sort((a, b) => a.at - b.at);
 }
 
+/**
+ * What a repeated command's runs came to (bw-xyyk): "4 failed, then 10 passed" when every failure came before every pass (the
+ * usual story of a fix), else the plain counts "3 passed, 2 failed". Runs still going or stopped are named after.
+ */
+export function foldCounts(runs: readonly AgentRun[]): string {
+  const n = (s: AgentRunState): number => runs.filter((r) => r.state === s).length;
+  const lastFailed = runs.map((r) => r.state).lastIndexOf('failed');
+  const firstPassed = runs.findIndex((r) => r.state === 'passed');
+  const then = n('failed') > 0 && n('passed') > 0 && lastFailed < firstPassed;
+  const parts = then ? [`${n('failed')} failed, then ${n('passed')} passed`] : (['passed', 'failed'] as const).filter((s) => n(s) > 0).map((s) => `${n(s)} ${s}`);
+  for (const s of ['running', 'stopped'] as const) {
+    if (n(s) > 0) {
+      parts.push(`${n(s)} ${s === 'stopped' ? 'stopped responding' : s}`);
+    }
+  }
+  return parts.join(', ');
+}
+
 /** Runs of one command folded into one row; a command run once stays a plain row. Rows are ordered by their newest run. */
 export function foldAgentRuns(runs: readonly AgentRun[]): AgentRunFold[] {
   const byCommand = new Map<string, AgentRun[]>();
@@ -88,7 +110,7 @@ export function foldAgentRuns(runs: readonly AgentRun[]): AgentRunFold[] {
     .map(([command, rs]): AgentRunFold => {
       const sorted = [...rs].sort((a, b) => a.at - b.at);
       const latest = sorted[sorted.length - 1];
-      const words = sorted.length === 1 ? latest.words : `${sorted.length} runs, last ${latest.state === 'running' ? 'running' : latest.state} at ${clockTime(latest.at)}`;
+      const words = sorted.length === 1 ? latest.words : `${sorted.length} runs: ${foldCounts(sorted)}, last ${clockTime(latest.at)}`;
       return { command, count: sorted.length, runs: sorted, latest, words };
     })
     .sort((a, b) => a.latest.at - b.latest.at);
@@ -98,7 +120,7 @@ export function foldAgentRuns(runs: readonly AgentRun[]): AgentRunFold[] {
 export function agentRunsInProgress(records: readonly RunRecord[], now: number): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of records) {
-    if (!isAgentRun(r) || r.state !== 'running' || now - Date.parse(r.startedAt) >= LIVE_RUN_MS) {
+    if (!isAgentRun(r) || r.state !== 'running' || now - Date.parse(r.startedAt) >= STALLED_RUN_MS) {
       continue;
     }
     for (const bead of r.beads) {

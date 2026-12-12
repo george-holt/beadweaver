@@ -301,3 +301,7 @@ button:focus-visible {
   padding-left: 20px;
   list-style: none;
 }
+
+.welcome { margin-top: 8px; }
+.welcome-loop { margin: 0 0 6px; }
+.welcome-action { margin-top: 8px; }

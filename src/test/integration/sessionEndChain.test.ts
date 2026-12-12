@@ -373,7 +373,9 @@ function terminalRig(settings: Record<string, unknown> = {}, chainBackend: BdBac
     }
     rig.window.close(resumed);
     const issue = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING), 60000, 'spend its one retry and wait on the human');
-    assert.strictEqual(issue.metadata?.[META_WAITING_REASON], 'checks-failed');
+    // bw-tcqa: failed once with the reason missing beside dispatch-waiting; say what was seen, so the next one can be traced.
+    const seen = () => `labels ${JSON.stringify(issue.labels)}; metadata ${JSON.stringify(issue.metadata)}; chain warnings: ${chainWarnings.join(' | ')}; chain errors: ${chainErrors.join(' | ')}; in flight: ${rig.chain.isInFlight(id)}`;
+    assert.strictEqual(issue.metadata?.[META_WAITING_REASON], 'checks-failed', seen());
     assert.strictEqual(String(issue.metadata?.[META_RETRY_COUNT]), '1');
     assert.strictEqual(JSON.parse(String(issue.metadata?.[META_VERIFY])).passed, false);
     assert.strictEqual(rig.window.terminals.length, 2, 'no third session');

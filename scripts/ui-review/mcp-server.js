@@ -57,6 +57,18 @@ const SCREENS = {
     expect: 'Runs',
     about: 'The bead panel, with every run Beadweaver started for the bead in one list: Merge gate and After merge, each with its steps, log and the AI review\'s findings.',
   },
+  // bw-xyyk: the Merge form (the decision screen of a Ready to merge bead), at its Checks section.
+  'merge-form': {
+    open: 'merge-form',
+    command: 'beadweaver.mergeReviewBead',
+    viewType: 'beadweaver.decision',
+    target: 'webview',
+    captureSelector: undefined,
+    spec: 'docs/design/checks.md',
+    defaultFixture: 'merge-form-failed-recheck',
+    expect: 'Checks',
+    about: 'The Merge form of a Ready to merge bead: the Checks section with its verdict line and one card per attempt (when, commit, duration, failing tests), above Acceptance criteria.',
+  },
 };
 
 const REVIEW_GUIDE =

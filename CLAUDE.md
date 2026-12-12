@@ -59,7 +59,7 @@ as to dispatched ones (Gas Town's rule).
 
 Force-push, rewriting history pushed to `main`, a visibility change and publishing are also
 denied outright by the kit's `forbidden-actions-guard.js` (bw-vuuw) for each rule
-`forbiddenActions` in `.claude/kit/config.json` names; see
+`forbiddenActions` in `.claude/kit-config.json` names; see
 [kit/POLICY.md](kit/POLICY.md) "Forbidden-actions guard". Deleting a remote branch ref and
 withheld actions stay prose only.
 
@@ -130,7 +130,17 @@ it claims the bead, shows it, and restates the standing requirements from
 every write, treat the bead's description as claims to check against the code, and stop rather
 than implement around a contradicted premise. `/clear` first if unrelated context is loaded.
 
-Bead ownership is enforced by the in-repo kit's project hooks (`.claude/kit/`, policy in [.claude/kit/POLICY.md](.claude/kit/POLICY.md); source `kit/`): claim with
+**The installed kit is not tracked (bw-ktzf).** `kit/` is the one tracked source. `.claude/kit/` (hooks, scripts,
+POLICY.md, the copied `config.json`) is an install, gitignored and written per machine, like on a customer's computer:
+after a fresh clone, and after any change to `kit/`, run `node scripts/kit/install.js .` in the **main checkout** (not a
+bead worktree; `--check` reports drift). The hooks in `.claude/settings.json` run it through the resolver the installer
+puts at `<git-common-dir>/beadweaver/run.js`, which uses that main-checkout install (or main's committed `.claude/kit`
+in a repo that commits one), so no branch or bead worktree decides which guards run. This repo's own kit config is the
+tracked [.claude/kit-config.json](.claude/kit-config.json); the install copies it to `.claude/kit/config.json`. Edit the
+config there and the kit under `kit/`, never the install. The `node .claude/kit/...` commands below run from that
+install; policy is [kit/POLICY.md](kit/POLICY.md).
+
+Bead ownership is enforced by the in-repo kit's project hooks (installed to `.claude/kit/`; source `kit/`): claim with
 `node .claude/kit/hooks/bd-claim.js <id>`; work only in the worktree it reports; release
 interrupted work with `node .claude/kit/hooks/bd-session-release.js <id> --done=... --remaining=...
 --verification=... --blocker=...`; abandon a bead whose premise is contradicted before any work
@@ -140,7 +150,7 @@ branch is merged into `main` and its worktree is clean (`bd-close-guard.js` deni
 Put verification evidence in the close reason — commands run and their counts, not "tests pass".
 A central decision (binds future work, has a reason not recoverable from the code or spec, and a
 capable agent could plausibly undo it without that reason) goes in the decision log, per
-[.claude/kit/DECISIONS.md](.claude/kit/DECISIONS.md)'s test, Kinds and entry format — load only
+[kit/DECISIONS.md](kit/DECISIONS.md)'s test, Kinds and entry format — load only
 what the bead touches with `node .claude/kit/scripts/decision-context.js <files>`. Local
 rationale and findings expensive to rediscover go in the spec page's own "Why" instead; update
 the spec page in `docs/design/` in the same bead as the code it describes.
@@ -151,7 +161,7 @@ Ids are `bw-` + 4 lowercase letters from a–z minus `o`, `l`, `i` (no digits), 
 children are the parent id + `.` + an integer (`bw-kdnq.1`), which bd assigns itself for
 `bd create --parent`. Create a bead with
 `bd create --id "$(node .claude/kit/hooks/bd-id.js)" ...` (source: `kit/hooks/bd-id.js`); the kit's guard
-(`kit/hooks/bd-create-guard.js`, active where `.claude/kit/config.json` sets `"idFormat": "bw"`) denies
+(`kit/hooks/bd-create-guard.js`, active where `.claude/kit-config.json` sets `"idFormat": "bw"`) denies
 `bd create` without a conformant `--id`, and without a non-empty `--acceptance "<criteria>"` (every bead is born with acceptance criteria, bw-jqjb), and also `bd q`, `bd create --file/--graph` and `bd mol pour`, which mint ids without
 accepting `--id`. Older ids (`bw-7z1`, `bw-1vx`) are grandfathered.
 

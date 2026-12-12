@@ -18,7 +18,7 @@ interface Manifest {
 const manifest: Manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../package.json'), 'utf8'));
 const contributed = manifest.contributes.commands.map((c) => c.command);
 /** Every panel command; `openBead` takes an id, so it has no entry point of its own. */
-const openCommands = contributed.filter((c) => c.startsWith('beadweaver.open') && c !== 'beadweaver.openBead' && c !== 'beadweaver.openRunLog' /* a Checks row's verb, not a view (bw-ubrt) */ && c !== 'beadweaver.openCiRun' && c !== 'beadweaver.openCiJobLog' /* Checks row verbs for a GitHub CI run (bw-uwjy) */);
+const openCommands = contributed.filter((c) => c.startsWith('beadweaver.open') && c !== 'beadweaver.openBead' /* openRunLog stays in: every view's overflow menu and the icon row reach it without a row (bw-tcqa) */ && c !== 'beadweaver.openCiRun' && c !== 'beadweaver.openCiJobLog' /* Checks row verbs for a GitHub CI run (bw-uwjy) */);
 
 const root = path.resolve(__dirname, '../../../../');
 const stripTsx = fs.readFileSync(path.join(root, 'webview', 'dispatch', 'strip.tsx'), 'utf8');
@@ -53,7 +53,7 @@ suite('Views row (Dispatch sidebar view) entry points', () => {
 
   test('the row is the first thing on every state of the Dispatch page', () => {
     const pages = stripTsx.split('<div class="strip-page">').slice(1);
-    assert.strictEqual(pages.length, 3);
+    assert.strictEqual(pages.length, 4); // loading, message, the empty-store welcome (bw-thax.2), the strip
     for (const p of pages) {
       assert.ok(p.trimStart().startsWith('<ViewButtons />'), p.slice(0, 60));
     }

@@ -71,6 +71,19 @@ const bw = {
   logLevel: 'info',
 };
 
+/** What scripts/set-gate-commands.js runs ("Set up verification", bw-thax.3): the project-settings writer, no VS Code. */
+const setGateCommands = {
+  entryPoints: ['src/settings/setGateCommands.ts'],
+  bundle: true,
+  outfile: 'dist/set-gate-commands.js',
+  format: 'cjs',
+  platform: 'node',
+  target: 'node20',
+  sourcemap: true,
+  minify: !watch,
+  logLevel: 'info',
+};
+
 /** The Dispatch panel's, the sidebar strip's, the Planning panel's and the slot planner's pages (browser, Preact): dist/webview/{dispatch,strip,planning,planner}.js, plus the .css each imports. */
 const dispatchWebview = {
   entryPoints: { dispatch: 'webview/dispatch/index.tsx', strip: 'webview/dispatch/strip.tsx', planning: 'webview/planning/index.tsx', planner: 'webview/planner/index.tsx' },
@@ -126,7 +139,7 @@ function copyFonts() {
   }
 }
 
-Promise.all([extension, bw, dispatchWebview, dependencyLayoutWebview].map((options) => esbuild.context(options)))
+Promise.all([extension, bw, setGateCommands, dispatchWebview, dependencyLayoutWebview].map((options) => esbuild.context(options)))
   .then(async (contexts) => {
     copyCodicons();
     copyFonts();

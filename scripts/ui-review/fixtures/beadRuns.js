@@ -113,4 +113,4 @@ function applyFixture(workspace, home, name) {
   return fixture;
 }
 
-module.exports = { FIXTURES, applyFixture };
+module.exports = { FIXTURES, applyFixture, writeRun, assertInTempRoot, sh, BEAD, MIN };

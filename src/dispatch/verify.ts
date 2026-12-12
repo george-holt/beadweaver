@@ -127,7 +127,7 @@ export interface VerifyWorkspace {
 }
 
 export interface VerifyOptions {
-  /** The configured build and test commands (`beadweaver.lite.verifyCommands`). */
+  /** The configured build and test commands (the project settings file's `gateCommands`). */
   commands: readonly string[];
   /** Per-command path filters (bw-zgdn): a command listed here runs only when the bead changed one of its paths. */
   commandPaths?: CommandPaths;
@@ -727,11 +727,48 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
     : { name: 'acceptance', ok: false, detail: problems.join('; ') };
 }
 
-function counts(output: string): { passing?: number; failing?: number } {
+/**
+ * The passing and failing counts of the test runner's *own* summary in a command's output (bw-xyyk). Not every
+ * "N passing" in the output: a test of the extest reporter prints a fake failing spec ("1 failing") inside the log
+ * of the run that tests it, and those lines are fixture output, not results.
+ *
+ * Two summaries are read, each only where the runner prints it. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP
+ * `# pass N`), summed over the `node --test` processes a command starts; when present they are the whole answer.
+ * Mocha: the *last* `N passing` line at the start of a line and the `N failing` line that follows it before any other
+ * `passing` line (mocha prints failing right after passing; nothing means 0 failing is not printed, so it stays undefined).
+ */
+export function runnerCounts(output: string): { passing?: number; failing?: number } {
+  const lines = output.split(/\r?\n/);
+  const node = { passing: undefined as number | undefined, failing: undefined as number | undefined };
+  for (const line of lines) {
+    const m = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
+    if (m) {
+      const key = m[1] === 'pass' ? 'passing' : 'failing';
+      node[key] = (node[key] ?? 0) + Number(m[2]);
+    }
+  }
+  if (node.passing !== undefined || node.failing !== undefined) {
+    return { ...(node.passing !== undefined ? { passing: node.passing } : {}), ...(node.failing !== undefined ? { failing: node.failing } : {}) };
+  }
   const found: { passing?: number; failing?: number } = {};
-  for (const m of output.matchAll(/(\d+)\s+(passing|failing|passed|failed)\b/gi)) {
-    const key = m[2].toLowerCase().startsWith('pass') ? 'passing' : 'failing';
-    found[key] = (found[key] ?? 0) + Number(m[1]);
+  let last = -1;
+  lines.forEach((line, i) => {
+    if (/^\s*\d+\s+(?:passing|passed)\b/i.test(line)) {
+      last = i;
+    }
+  });
+  if (last >= 0) {
+    found.passing = Number(/\d+/.exec(lines[last])?.[0]);
+  }
+  for (let i = Math.max(last, 0); i < lines.length; i++) {
+    const m = i === last && last >= 0 ? undefined : /^\s*(\d+)\s+(?:failing|failed)\b/i.exec(lines[i]);
+    if (m) {
+      found.failing = Number(m[1]);
+      break;
+    }
+    if (i > last && /^\s*\d+\s+(?:passing|passed)\b/i.test(lines[i])) {
+      break;
+    }
   }
   return found;
 }
@@ -749,12 +786,23 @@ function describeRun(r: CommandRun, output: string): string {
   return r.exitCode === 0 ? base : `${base}\n${tailOf(output)}`;
 }
 
+/**
+ * The rerun check's detail when no build/test commands are set (bw-cxgh). The gate reads them from the
+ * per-user project settings file (`gateCommands`), not from the retired `beadweaver.lite.verifyCommands`
+ * VS Code setting, so the text names that file and the cockpit action that opens it. This is a
+ * configuration problem for the user, not something a session can fix from its worktree.
+ * `checkSummary` matches the "no build/test commands configured" prefix.
+ */
+export const NO_VERIFY_COMMANDS_DETAIL =
+  'no build/test commands configured: nothing to rerun, so nothing is verified. The user sets them in ' +
+  "this project's settings file, ~/.beadweaver/projects/<name>-<code>/settings.json (run \"Beadweaver: Open Project Settings\"), then re-verifies";
+
 async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], now: () => number, commandPaths?: CommandPaths): Promise<CheckResult> {
   if (configured.length === 0) {
     return {
       name: 'rerun',
       ok: false,
-      detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified',
+      detail: NO_VERIFY_COMMANDS_DETAIL,
     };
   }
   let commands = configured;
@@ -783,7 +831,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
         exitCode = -1;
         output = e instanceof Error ? e.message : String(e);
       }
-      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output), ...(reused ? { reused: true as const } : {}) }, output });
+      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...runnerCounts(output), ...(reused ? { reused: true as const } : {}) }, output });
     }
   };
   await ws.plan?.(commands).catch(() => undefined);

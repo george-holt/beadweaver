@@ -103,6 +103,14 @@ never actually distinguished by any downstream logic. The sidebar strip's slot c
 anything but in-session/session-lost/idle (only `dispatch-running` beads use a slot), so the strip
 needed the tooltip fix only, not a new border.
 
+**Built (bw-feqw):** the strip shows a setup welcome when the workspace folder has no bead store.
+`classifyFolder` (`src/backend/folderState.ts`) returns `empty-no-git`, `git-no-store`, `nonempty-no-git` or
+`ready` from the folder's top level. `empty-no-git` and `git-no-store` show "This folder isn't set up for
+Beadweaver yet" and a "Set up this folder" button, which posts `setup` and runs `beadweaver.chooseSetup`;
+`nonempty-no-git` shows a plain not-supported-yet line (bw-kxcp). Both sidebar views are webviews, so
+`viewsWelcome` cannot render there. Nothing opens uninvited, and a Stealth repo (store outside the folder)
+counts as `ready`.
+
 **Built (bw-vsnu):** `dispatch-human` is one label for two different things — a bead `/bead` was
 claimed into directly (no sling record, no `dispatch_session`: `manualClaim` on `DispatchItem`)
 and a bead the dispatcher slung and the user then took over (keeps its sling/session metadata
@@ -942,8 +950,14 @@ word already say what state a bead is in. Instead:
   that a bead with no blocker sits one column before its earliest dependent, not in column 0, so its line never skips
   a column (bw-rbdp: on bw-mysd such a line ran round the whole middle column and drew a false box); every other
   bead starts on a new line below them, left-aligned at the box's left content edge, left to right and wrapping
-  (`placeRowGrid`; a line holds as many cards as the dependency rows are wide, never fewer than four, so the grid
-  never widens a box). Within each part the cards keep the lanes model's order
+  (`placeRowGrid`; **a line holds as many cards as fit the pane at 1x, at least one**, bw-uktu: `gridColumns` of the
+  pane's width as it is when the layout is computed, less the 16 px canvas margin and the box's padding and insets;
+  about 2 across in a 1,020 px pane, 3 at 1,504 px, 5 at 2,472 px. A later resize alone does not lay out again, so
+  nothing moves under the reader; the next change of the graph's structure wraps at the width of that moment. *Why
+  (user, 2026-12-09):* the grid was four across, or as wide as the box's dependency rows if wider. Four is about
+  1,900 px, wider than most panes, and since the Graph now opens at 1x and scrolls sideways a grid as wide as a long
+  chain would sit off screen. One card size on every screen: a smaller screen sees fewer cards, never smaller ones;
+  the smallest screen considered is 1024 × 768 and larger screens are favoured where there is a trade-off). Within each part the cards keep the lanes model's order
   (Ready, In flight, Next, Later, Needs planning, then done with Show done). *Why below, not beside (bw-bctf,
   2026-10-31; human, superseding bw-pter's "grid after them"):* bw-pter put the grid to the right of the last
   dependency column on the same rows, so in the No epic box `dzgy`, `ktkn`, `yfws` started in column 2 beside the
@@ -999,8 +1013,14 @@ word already say what state a bead is in. Instead:
   (`.page-scroll`): the **wheel scrolls** it natively, with a scrollbar, to the end of the graph, while the ledger row,
   the tabs and the graph header (Beads / Graph, Critical path, Show done, **Fit**) stay frozen at the top of the pane.
   **Ctrl+wheel zooms** the graph at the pointer (0.3-2.5x; a trackpad pinch arrives as one, and the event stops there,
-  so the page-wide Ctrl+wheel zoom does not also fire); zoomed past the width, the box scrolls sideways. Drag pans,
-  **Fit** returns to fit-width at the top. **Sizing rule (bw-pdhb, superseding bw-reme.11):** Fit is width-first but
+  so the page-wide Ctrl+wheel zoom does not also fire); wider than the pane, the box scrolls sideways. Drag pans,
+  **Fit** shrinks the canvas to the pane's width, at the top. **The Graph opens at 1x and only Fit shrinks it
+  (bw-uktu, user, 2026-12-09):** the opening camera is `openCamera` (1x at the left margin), whatever the canvas and
+  the pane measure, and a pane resize, a new scope, Show done and a data change all keep the reader's zoom; a new
+  scope still starts at the top-left. *Why:* the Graph used to fit its width on first draw and on each of those, and
+  the canvas is as wide as its widest epic box, so one long dependency chain (484 px a column) drew every card in the
+  view too small to read: an 8-column box in a 1,500 px pane is about 0.38x, 13 px text near 5 px. The usual canvas
+  convention is fixed-size nodes, a readable opening zoom and Fit as a button. **Fit's sizing rule (bw-pdhb, superseding bw-reme.11):** Fit is width-first but
   never enlarges: scale = (box width - 16) / canvas width, clamped to **0.3 .. 1** (`fitCamera`, `MAX_FIT_SCALE = 1`). In a box
   the canvas width + 16 px or wider the Graph is drawn at **1x**, so its 13 px card title is 13 px on screen, the same type and card
   scale as the Dependencies and Focus views, which render unscaled; the 1x canvas sits **left-aligned at the 8 px
@@ -1011,12 +1031,11 @@ word already say what state a bead is in. Instead:
   graph; the user found the other views' scale reads much better than the zoomed-in Graph, and chose 1x, left-aligned,
   over filling the width. Height never shrinks it: the all-epics canvas is thousands of px tall, so fitting its height
   would shrink it to a speck; a tall graph is read by scrolling (the *larger-scale* alternative, "fit height", is only
-  right for a graph that happens to be short, and would leave side margins). Refits
-  (the Fit effect in `graph.tsx`) on first draw, any change of the box's width (panel resize,
-  window zoom: a ResizeObserver), Show done, a new scope, and the Fit button; a manual wheel-zoom or pan stands until
-  Fit or a scope change. **A data change never refits (bw-mysd.4):** a bead changing column or appearing re-lays the
-  canvas out but keeps the zoom; the Fit effect waits on the layout for the scope, width, Show done or Fit that asked for
-  it, not on `layout.height`. Across such a layout an anchor card (selected, else focused, else the topmost visible)
+  right for a graph that happens to be short, and would leave side margins). It fits
+  (the Fit effect in `graph.tsx`) on the Fit button alone (bw-uktu; before it, also on first draw, any change of the
+  box's width, Show done and a new scope); a manual wheel-zoom or pan stands until Fit.
+  **A data change never refits (bw-mysd.4):** a bead changing column or appearing re-lays the
+  canvas out but keeps the zoom. Across such a layout an anchor card (selected, else focused, else the topmost visible)
   keeps its on-screen position: `anchorScroll` (`dispatchGraphModel.ts`) gives the scroll, applied in a layout effect
   before paint. While the next layout is computed the box keeps the last one's extent (an empty spacer, no "Laying out"
   note), so the pane's scroll is not clamped away, and a card that held focus when the canvas came down is focused
@@ -3229,7 +3248,8 @@ A native tree, **Checks** (formerly Background Runs), below All Beads in the Bea
 session owns, under the names the user sees ([checks.md](checks.md#words)): **Build and tests**, **Re-check**,
 **Scheduled check** (interval, cron, condition, manual and full-pass runs), **Post-merge check** (shadow and post-merge runs)
 and **Main baseline**, plus **Culprit search** (classes other than `session`). **Open Log** (the row's click, and its context
-menu) opens the run's full log ([checks.md](checks.md#open-log-bw-ubrt)). Model `src/views/backgroundRunsModel.ts` (pure), reader `src/dispatch/backgroundRuns.ts`, tree
+menu) opens the run's full log ([checks.md](checks.md#open-log-bw-ubrt)); every view's overflow menu, the Dispatch view's
+icon row and the palette reach it too, asking which check (bw-tcqa). Model `src/views/backgroundRunsModel.ts` (pure), reader `src/dispatch/backgroundRuns.ts`, tree
 `src/views/backgroundRunsTree.ts`, polled every 3 s.
 
 - **Running**: kind, bead, tier or command, elapsed. Source: the project's `slot-<n>.lock` files in the machine's test-slot

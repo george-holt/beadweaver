@@ -176,7 +176,7 @@ export const MAX_SCALE = 2.5;
 export const MAX_FIT_SCALE = 1;
 
 /** The margin around the canvas inside the scrolling viewport (half of it on each side). */
-const MARGIN = 16;
+export const MARGIN = 16;
 
 /**
  * Fit a `size` canvas to a `vw`-wide viewport (bw-reme.11, capped at 1x by bw-pdhb): width-first. 1x in a box wider than
@@ -190,6 +190,15 @@ export function fitCamera(size: { width: number; height: number }, vw: number, v
     return IDLE_CAMERA;
   }
   return placeCanvas(Math.max(MIN_SCALE, Math.min(MAX_FIT_SCALE, (vw - MARGIN) / size.width)));
+}
+
+/**
+ * The camera the Graph opens with, and keeps until the reader zooms or presses Fit (bw-uktu): 1x at the left margin,
+ * whatever the canvas and the pane measure. A canvas wider than the pane scrolls sideways; shrinking it to the pane
+ * made one long dependency chain draw every card too small to read. {@link fitCamera} is now Fit's alone.
+ */
+export function openCamera(): Camera {
+  return placeCanvas(1);
 }
 
 /** A scroll container's offset, as `scrollLeft` / `scrollTop`. */
@@ -450,12 +459,19 @@ function phaseWordText(p: CurrentPhase): string {
  * its phase, unless it is waiting at its prompt (that word is the card's and the tree's own).
  */
 export function currentPhaseWord(
-  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason' | 'testProgress' | 'sessionRuns'>>,
+  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason' | 'testProgress' | 'runStep' | 'sessionRuns'>>,
   bareWord: string,
 ): string {
   const tests = i.testProgress ? ` · ${testProgressText(i.testProgress)}` : '';
+  // bw-wrwc: the live run's own step ("step 2 of 3: npm test") is what a check is on, so it replaces the verify phrase.
+  if (i.state === 'verifying' && i.runStep !== undefined) {
+    return `Verifying · ${i.runStep}${tests}`;
+  }
   if (i.state === 'verifying' && i.verifyStep !== undefined) {
     return `Verifying · ${i.verifyStep}${tests}`;
+  }
+  if (i.state === 'merging' && i.runStep !== undefined && !(i.currentPhase?.kind === 'step')) {
+    return `${bareWord} · ${i.runStep}${tests}`;
   }
   if (i.state === 'in-session' && i.fixing !== undefined && i.waitingReason === undefined) {
     return `Working · fixing: ${FIXING_WORD[i.fixing.what]} (${i.fixing.attempt} of ${i.fixing.budget})`;
@@ -532,7 +548,7 @@ export function cardLook(
     | 'currentPhase'
     | 'currentPhaseAgeMs'
   > &
-    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing' | 'testProgress' | 'sessionRuns'>>,
+    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing' | 'testProgress' | 'runStep' | 'sessionRuns'>>,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };

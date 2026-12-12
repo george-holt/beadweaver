@@ -298,6 +298,8 @@ export interface DispatchSnapshot {
   events?: ReadonlyMap<string, StoredEvent[]>;
   /** Live test-run progress by bead id (bw-awcj, scripts/test-progress.js), read fresh each refresh. Absent: none running. */
   testProgress?: ReadonlyMap<string, TestProgress>;
+  /** The live run's step for a bead, as "step 2 of 3: npm test" (bw-wrwc, `stepSummary`), read fresh each refresh. Absent: none live. */
+  runSteps?: ReadonlyMap<string, string>;
   /** How many of the agent's own runs are going, by bead id (bw-dnek, `agentRunsInProgress`): the card word says "Working · 2 runs in progress". Absent: none. */
   sessionRuns?: ReadonlyMap<string, number>;
   now: number;
@@ -1074,6 +1076,8 @@ export interface DispatchItem {
   verifyStep?: string;
   /** The test run under this bead's verifying/merging step, live (bw-awcj); unset when none is running. */
   testProgress?: TestProgress;
+  /** Which step of its live run this bead's check is on, "step 2 of 3: npm test" (bw-wrwc); unset when no run is live. */
+  runStep?: string;
   /** The agent's own runs going right now (bw-dnek); set only for `in-session`/`retrying`, and only when above zero. Never a verdict: they are not evidence. */
   sessionRuns?: number;
   /**
@@ -1499,6 +1503,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(currentPhaseAgeMs !== undefined ? { currentPhaseAgeMs } : {}),
       ...(verifyStep !== undefined ? { verifyStep } : {}),
       ...((state === 'verifying' || state === 'merging') && snapshot.testProgress?.has(i.id) ? { testProgress: snapshot.testProgress.get(i.id) } : {}),
+      ...((state === 'verifying' || state === 'merging') && snapshot.runSteps?.has(i.id) ? { runStep: snapshot.runSteps.get(i.id) } : {}),
       ...((state === 'in-session' || state === 'retrying') && (snapshot.sessionRuns?.get(i.id) ?? 0) > 0 ? { sessionRuns: snapshot.sessionRuns!.get(i.id) } : {}),
       ...(fixing !== undefined ? { fixing } : {}),
       ...(retryCount !== undefined ? { retryCount } : {}),

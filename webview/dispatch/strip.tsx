@@ -4,6 +4,7 @@ import type { StripHostMessage } from '../../src/views/dispatchStripModel';
 import { StateBar } from './stateBar';
 import { CapacityMeters, CapacityWarningRow } from './capacityMeter';
 import { CapacityStatementRow, restoreStatementOpen } from './capacityStatement';
+import { SetupWelcome } from './setupWelcome';
 import { VIEW_ENTRIES } from '../../src/views/viewsTree';
 import './strip.css';
 
@@ -74,16 +75,33 @@ function App() {
       </div>
     );
   }
-  if (message.type === 'message') {
+  if (message.type === 'setup' || message.type === 'message') {
+    // A folder with no store (bw-feqw): the welcome in place of the counts; the button opens the setup page.
     return (
       <div class="strip-page">
         <ViewButtons />
         <SearchBox />
-        <p class="note">{message.text}</p>
+        {message.type === 'setup' ? <SetupWelcome state={message.state} onSetup={() => vscode.postMessage({ type: 'setup' })} /> : <p class="note">{message.text}</p>}
       </div>
     );
   }
-  const { stateBar, text, capacityMeters, capacityWarning, apiBudget, capacityStatement } = message.view;
+  const { stateBar, text, capacityMeters, capacityWarning, apiBudget, capacityStatement, welcome } = message.view;
+  if (welcome) {
+    // An empty store (bw-thax.2): say what to do first instead of showing zeros and a disabled sling.
+    return (
+      <div class="strip-page">
+        <ViewButtons />
+        <SearchBox />
+        <div class="welcome" role="region" aria-label="Welcome">
+          <p class="welcome-loop">{welcome.loop}</p>
+          <p class="note">{welcome.criteriaNote}</p>
+          <button type="button" class="search-button welcome-action" onClick={() => vscode.postMessage({ type: 'open', command: welcome.action.command })}>
+            {welcome.action.label}
+          </button>
+        </div>
+      </div>
+    );
+  }
   // Beyond the open-panel row and the search box, no buttons: a bead starts from its own context menu in Active Beads or
   // All Issues (bw-zqwg).
   return (

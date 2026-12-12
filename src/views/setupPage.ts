@@ -27,6 +27,8 @@ export interface SetupDeps {
   branches?: () => string[];
   /** Runs bd and dolt for the usage-figures switch (bw-egej.2); the real processes by default, a fake or an isolated home in a test. */
   metricsRunner?: MetricsRunner;
+  /** Shows the outcome of a successful save once the page has closed (bw-hzqw); a VS Code notification by default, a fake in a test. */
+  notify?: (message: string, level: 'info' | 'warning') => void;
 }
 
 /** The model the page renders for `deps`: pure of the webview, so a test reads it directly. */
@@ -86,9 +88,15 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   return { ok: true, message: `Saved: ${m.mode === 'stealthOn' ? 'Stealth on' : 'Stealth off'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
 }
 
+function defaultNotify(message: string, level: 'info' | 'warning'): void {
+  // Not awaited: the promise settles only when the notification is dismissed.
+  void (level === 'warning' ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message));
+}
+
 /** The setup page in an editor tab (bw-dfsv.1): opened by the walkthrough step and on first open of an unset repo. */
 export class SetupPage {
-  private static current: SetupPage | undefined;
+  /** The open page, if any; public so a test can see that a successful save closed it (bw-hzqw). */
+  static current: SetupPage | undefined;
   readonly panel: vscode.WebviewPanel;
   private paintChannel?: PaintChannel;
   /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
@@ -131,7 +139,15 @@ export class SetupPage {
     }
     const r = applyChoice(this.deps, message);
     const metrics = await applyUsageMetricsChoice(this.metricsRunner, message);
-    void this.paint.post({ type: 'status', message: metrics ? `${r.message} ${metrics.message}` : r.message });
+    const text = metrics ? `${r.message} ${metrics.message}` : r.message;
+    if (r.ok) {
+      // bw-hzqw: a saved choice closes the page; the outcome goes to a notification so it is not lost with it.
+      this.panel.dispose();
+      const level = r.warning ? 'warning' : 'info';
+      (this.deps.notify ?? defaultNotify)(text, level);
+      return;
+    }
+    void this.paint.post({ type: 'status', message: text });
     if (metrics) {
       await this.postMetricsStatus();
     }

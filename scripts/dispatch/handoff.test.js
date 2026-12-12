@@ -575,11 +575,16 @@ test('the vsix carries every file its un-ignored kit/ and scripts/ scripts requi
   const fs = require('node:fs');
   const path = require('node:path');
   const root = path.join(__dirname, '..', '..');
+  const ignoreLines = fs.readFileSync(path.join(root, '.vscodeignore'), 'utf8').split(/\r?\n/);
   const packaged = new Set(
-    fs.readFileSync(path.join(root, '.vscodeignore'), 'utf8').split(/\r?\n/)
+    ignoreLines
       .filter((l) => /^!(kit|scripts)\/[^*]+\.js$/.test(l))
       .map((l) => l.slice(1)),
   );
+  // A folder un-ignored whole (!dist/**, bw-rgpp): scripts/set-gate-commands.js requires dist/set-gate-commands.js, which ships.
+  const wholeDirs = ignoreLines.filter((l) => /^![^*]+\/\*\*$/.test(l)).map((l) => l.slice(1, -2));
+  assert.ok(wholeDirs.includes('dist/'), 'the whole-folder un-ignore lines were not parsed');
+  const isPackaged = (f) => packaged.has(f) || wholeDirs.some((d) => f.startsWith(d));
   assert.ok(packaged.has('kit/hooks/lib/handoff.js'), 'the un-ignore lines were not parsed');
   // merge-gate.js ships as plugin/hooks/merge-gate.js (scripts/kit/build-plugin.js), at the same depth, so its requires resolve the same way.
   const queue = [...packaged, 'scripts/dispatch/merge-gate.js'];
@@ -600,7 +605,7 @@ test('the vsix carries every file its un-ignored kit/ and scripts/ scripts requi
       seen.add(dep);
       if (!fs.existsSync(path.join(root, dep))) continue; // optional, guarded by the caller
       // plugin/hooks/handoff.js is the copy of scripts/dispatch/handoff.js merge-gate.js requires; plugin/** is packaged whole.
-      if (!packaged.has(dep)) missing.push(`${file} requires ${dep}`);
+      if (!isPackaged(dep)) missing.push(`${file} requires ${dep}`);
       queue.push(dep);
     }
   }

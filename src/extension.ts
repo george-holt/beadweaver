@@ -58,7 +58,8 @@ import { fileKeptRateStore, KEPT_RATE_FILE, resolveCapacityCost } from './dispat
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
 import { LABEL_QUEUED, META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutableAsync } from './dispatch/claudeExecutable';
-import { probePrerequisites, setMissingPrerequisites } from './prerequisites';
+import { getMissingPrerequisites, probePrerequisites, setMissingPrerequisites } from './prerequisites';
+import { preflightFinding, preflightMessage } from './dispatch/preflight';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdBackupPorts, codeRemoteBackupNotice, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
 import { bdCompactionPorts,compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
@@ -75,7 +76,9 @@ import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
 import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
 import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateLegacyStore, recordProjectLocation } from './settings/projectFolder';
-import { addProjectValidations, beadweaverHome, defaultProjectSettings, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { activateDisabled, registerDisableCommands } from './disabledMode';
+import { activateOrDisabled } from './settings/disabledGate';
+import { addProjectValidations, beadweaverHome, defaultProjectSettings, mainCheckoutRoot, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } from './settings/settingsLayers';
@@ -84,7 +87,8 @@ import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/
 import { isolationSettingsJson } from './dispatch/isolation';
 import { liteSessionFlags } from './dispatch/permissions';
 import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
-import { HANDOFF_MISSING_MESSAGE, resolveHandoffScript } from './dispatch/stableScripts';
+import { HANDOFF_MISSING_MESSAGE, refreshStagedScripts, resolveHandoffScript, stagedScriptsDir } from './dispatch/stableScripts';
+import { verificationMissing, verificationSetupCommand } from './dispatch/verificationSetup';
 import { shippedPluginDir } from './dispatch/pluginDir';
 import { PendingAsk } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
@@ -94,13 +98,15 @@ import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { extraUsageOfIssue } from './dispatch/extraUsage';
 import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
-import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
+import { appendSkippedRun, liveTestProgress, readFailingHistory, runLogFile, testRunsFor } from './dispatch/testRuns';
 import { liveAgentRuns } from './dispatch/liveAgentRuns';
-import { META_RED_TEST } from './dispatch/conventions';
+import { META_MERGED_COMMIT, META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
 import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
+import { ciOfCommit, mergeCiVerdict } from './dispatch/ciGate';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
+import { runLogPicks } from './views/backgroundRunsModel';
 import { COPY_FAILURE_COMMAND, FailedTestResults, GO_TO_TEST_COMMAND, SHOW_FAILED_TEST_COMMAND, type FailedTestArg } from './views/failedTestResults';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
@@ -146,10 +152,14 @@ import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gi
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { FullPass, knownFailureTitles, passCategoriesOf } from './dispatch/fullPass';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
+import { withCulpritSearch } from './dispatch/culpritSearch';
+import { redMainBeadsOf } from './views/mainCondition';
+import { mainStatusSegment } from './views/mainStatus';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
-import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen } from './dispatch/intervalChecks';
+import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen, tierOfTest } from './dispatch/intervalChecks';
 import { redMainRunIds } from './dispatch/runProtection';
-import { setRunProtection } from './dispatch/runRecord';
+import { listRuns, setRunProtection } from './dispatch/runRecord';
+import { liveRunStepWords } from './dispatch/runSteps';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -167,12 +177,14 @@ import { PlannerPanel } from './views/plannerPanel';
 import { PlanningPanel } from './views/planningPanel';
 import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPanelState } from './views/panelState';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
+import { openWalkthroughOnce } from './views/firstRunWalkthrough';
 import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
 import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthCommands';
 import { configuredRepositoryPath, initializeBeadStore, isStealth, originUrlOf, outsideStoreDir, refreshOriginUrl, repoMode, beadsTrackedAsync, stealthLanding, storeEnv } from './backend/stealth';
 import { KEEP_SYNCING, keepSyncing, keptKey, moveToBackup, MOVE_TO_BACKUP, storeSyncRemote, syncNoticeForRepo, type KeptChoices, type SyncNotice } from './backend/syncNotice';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
+import { classifyFolder } from './backend/folderState';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
 import { registerDispatchStatus, STATUS_CLICK_COMMAND } from './views/dispatchStatus';
@@ -485,7 +497,24 @@ function takeInProjectSettings(): void {
   }
 }
 
-export function activate(context: vscode.ExtensionContext): BeadweaverApi {
+/**
+ * bw-aztk (docs/design/disable.md): a project the user switched off never reaches `activateEnabled`, where every poll, the reconciler,
+ * the merge queue, catch-up fetches, validations, the setup page, kit installs and sessions start. It gets no API (`undefined`).
+ */
+export function activate(context: vscode.ExtensionContext): BeadweaverApi | undefined {
+  registerDisableCommands(context);
+  return activateOrDisabled(
+    { home: beadweaverHome(), workspace: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath },
+    () => activateEnabled(context),
+    () => {
+      activateDisabled(context);
+      return undefined;
+    },
+  );
+}
+
+function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
+  void vscode.commands.executeCommand('setContext', 'beadweaver.disabled', false);
   takeInProjectSettings();
   // Opt-in wall-clock trace (bw-dkuz): off unless the env var or setting names an output file.
   configureTrace(process.env.BEADWEAVER_TRACE || vscode.workspace.getConfiguration('beadweaver').get<string>('trace.path') || undefined);
@@ -519,6 +548,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // activation, and this callback runs after activation returns.
   void probePrerequisites().then((missing) => {
     setMissingPrerequisites(missing);
+    // bw-thax.1: the preflight at activation (it runs again before a sling): one logged message naming what is missing.
+    const note = preflightMessage({ missing, signedIn: undefined, verifyCommands: verifyCommands() });
+    if (note) {
+      output.info(note);
+    }
     if (missing.length > 0) {
       source.requestRefresh();
     }
@@ -764,13 +798,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // finding; a signed-in result is remembered for this window so the probe runs once, a failure is probed again.
   const reportedConfigFindings = new Set<string>();
   let signedIn = false;
+  let toolsFound = false;
   const globalConfigFindings = async (): Promise<ConfigFinding[]> => {
     const findings = detectConfigConflicts(
       { configDir: claudeConfigDir(), configDirOverridden: !!process.env.CLAUDE_CONFIG_DIR, managedDir: path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'ClaudeCode') },
       nodeCommandFs(),
     );
+    // bw-thax.1: the one preflight. PATH is probed again until every tool has been found once; a Claude Code the
+    // launcher resolves itself (a configured or scripted one) counts as present even when `claude` is not on PATH.
+    const exe = await resolveClaudeExecutableAsync();
+    let signedOut = false;
+    if (!toolsFound) {
+      const absent = (await probePrerequisites()).filter((p) => !(p === 'claude' && exe));
+      setMissingPrerequisites(absent);
+      toolsFound = absent.length === 0;
+    }
     if (!signedIn) {
-      const exe = await resolveClaudeExecutableAsync();
       if (exe) {
         const probe = await new Promise<string>((resolve) => {
           try {
@@ -782,11 +825,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         });
         const f = signInFinding(probe);
         if (f) {
-          findings.push(f);
+          signedOut = true;
         } else {
           signedIn = true;
         }
       }
+    }
+    const pre = preflightFinding({ missing: getMissingPrerequisites(), signedIn: signedOut ? false : undefined, verifyCommands: verifyCommands() });
+    if (pre) {
+      findings.push(pre);
     }
     for (const f of findings) {
       const key = `${f.code}:${f.file}`;
@@ -800,7 +847,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   /** The handoff script shipped inside the extension, forward-slashed, for the launch prompt (bw-rdcs.16); undefined if not packaged. */
   // bw-czub: staged under globalStorage, not the versioned extension directory an update deletes under a live session.
   const shippedHandoffScript = (): string | undefined =>
-    resolveHandoffScript(context.extensionUri.fsPath, path.join(context.globalStorageUri.fsPath, 'dispatch-scripts'));
+    resolveHandoffScript(context.extensionUri.fsPath, stagedScriptsDir(context.globalStorageUri.fsPath));
+  // bw-cjus: mirror on activate too, so a Reload Window after an update refreshes the copy before any launch.
+  refreshStagedScripts(context.extensionUri.fsPath, context.globalStorageUri.fsPath);
   // A gasCity-backed bead's pending interaction (bw-hs8.15 AC2), polled: `pollCityAsks` (below, once
   // `requireRealBackend`/`gasCityConfig` exist) drives it on a timer. A Lite session asks in its own terminal
   // (bw-eptd.7), so these are the only asks the cockpit shows.
@@ -1043,6 +1092,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   ) {
     openSetup();
   }
+  // The walkthrough opens once per machine, on first activation (bw-thax.5); it stays reachable from Welcome: Open Walkthrough….
+  void openWalkthroughOnce({
+    state: context.globalState,
+    inTestHost: context.extensionMode === vscode.ExtensionMode.Test,
+    run: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+  });
   const shellPids = {
     get: (id: string) => context.workspaceState.get<number>(`beadweaver.shellPid.${id}`),
     set: (id: string, pid: number | undefined) => void context.workspaceState.update(`beadweaver.shellPid.${id}`, pid),
@@ -1114,7 +1169,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           TRUST,
         );
         return pick === TRUST ? 'trust' : 'cancel';
-      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined), transcriptOnDisk()) : undefined);
+      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined), transcriptOnDisk(), () => verificationMissing(verifyCommands())) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -1202,9 +1257,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     toolVersionReading = true;
     void primeOriginUrl(); // keeps the remote's memoised URL fresh on the same slow timer
-    const root = beadsFolder()?.uri.fsPath;
+    const root = beadsFolder()?.uri.fsPath; // only where the Promote terminal opens; the gap itself reads the checkout tool.json names (bw-ywkp)
     try {
-      toolVersionGap = root ? await readToolVersionGap(root) : undefined;
+      toolVersionGap = await readToolVersionGap();
     } finally {
       toolVersionReading = false;
     }
@@ -1502,6 +1557,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     transcriptOnDisk(),
     () => admission.isWaiting(),
     () => capacityStore.history(),
+    async () => {
+      const folder = beadsFolder();
+      const dir = folder ? await runsDir(folder.uri.fsPath).catch(() => undefined) : undefined;
+      return dir ? liveRunStepWords(await listRuns(dir), Date.now()) : new Map();
+    },
     () => {
       // The agent's own runs going, by bead (bw-dnek): the run directory is resolved once (a git call) and then read synchronously.
       const folder = beadsFolder()?.uri.fsPath;
@@ -1908,7 +1968,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       findCommitsByMessage: (subject) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
     },
     // bw-eptd.2: Set aside… ends the session that stayed alive after its handoff.
-    closeSession: (id) => terminals.stop(id),  });
+    closeSession: (id) => terminals.stop(id),
+    // bw-skty: with `githubCi` on, Merge is queued only when GitHub CI on the bead branch's tip is green; off (the default), never asked.
+    mergeCiGate: async (bead) => {
+      if (currentProjectSettings().githubCi !== true) {
+        return { offered: true };
+      }
+      const branch = bead.metadata?.git_branch;
+      const repo = beadsFolder()?.uri.fsPath;
+      if (typeof branch !== 'string' || branch === '' || !repo) {
+        return { offered: true }; // no branch recorded: nothing for CI to have run on
+      }
+      const tip = await new Promise<string | undefined>((resolve) => {
+        cp.execFile('git', ['rev-parse', '--verify', `refs/heads/${branch}`], { cwd: repo, windowsHide: true }, (err, out) => resolve(err ? undefined : out.trim()));
+      });
+      if (!tip) {
+        return { offered: false, message: `the branch ${branch} was not found, so its GitHub CI result cannot be read` };
+      }
+      return mergeCiVerdict(true, ciOfCommit(await ciWatcher.refresh(), tip));
+    },
+  });
   // The Why section's reads and verbs (bw-uzkw.4), shared by the bead panel and the decision screen.
   const transcriptFs: TranscriptFs = {
     list: (dir) => {
@@ -1978,6 +2057,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         runsDir: async () => {
           const folder = beadsFolder()?.uri.fsPath;
           return folder ? runsDir(folder) : undefined;
+        },
+        // bw-xyyk: the branch's tip now, so a check that tested another tip reads stale. A branch that is gone reads as unknown.
+        branchTip: async (branch) => {
+          const folder = beadsFolder()?.uri.fsPath;
+          const r = folder ? await runGit(folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]) : undefined;
+          return r && r.code === 0 ? r.stdout.trim() || undefined : undefined;
         },
         filesChanged: async (input) => {
           const root = beadsFolder()?.uri.fsPath;
@@ -2516,6 +2601,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const validationRepo = () => beadsFolder()?.uri.fsPath;
   // bw-tbws: pruning old run logs never removes one an open Red main bead points at.
   setRunProtection(async () => redMainRunIds(await requireRealBackend().list()));
+  // bw-bvud: the tier of a red-main bead filed before beads carried one: the validation that ran the test when it failed.
+  const tierOfRedMainTest = async (): Promise<(test: string) => string | undefined> => {
+    const repo = validationRepo();
+    const history = repo ? await readFailingHistory(runLogFile(repo)) : [];
+    const tiers = validationsOf(currentProjectSettings());
+    return (test) => tierOfTest(test, history, tiers);
+  };
   // Files the red-main beads of `titles`, then (with a range) bisects them and responds per onPostMergeFailure.
   const fileAndRespond = async (titles: readonly string[], sha: string, since: string | undefined, tier: string, commands: readonly string[], source: string, run?: FilingRun) => {
     const backend = requireRealBackend();
@@ -2523,7 +2615,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-zwmx.1: with a range, find the commit that broke each test and record it (and its bead) on the red-main bead.
     const repo = validationRepo();
     if (repo && since) {
-      await locateCulprits(backend, { commits: gitCommits(repo), run: (s, cmds) => runInCleanCheckout(repo, s, cmds, {}, source) }, commands, titles);
+      // bw-dtux: the search is one run with a step per commit tested, shown in the Checks view while it goes.
+      await withCulpritSearch(repo, source, (run) => locateCulprits(backend, { commits: gitCommits(repo), run }, commands, titles));
       // bw-zwmx.2 / bw-zwmx.3: fixForward makes the red-main bead the fix bead; revert (the default) sends the
       // culprit's revert through the merge queue as an ordinary bead.
       await respondToRedMain(
@@ -2557,7 +2650,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     known: () => knownFailureTitles(requireRealBackend()),
     fileNew: (c, titles, sha, since, run) => fileAndRespond(titles, sha, since, c.name, c.commands, 'pass', run),
     settle: async (run, sha, c) => {
-      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: c.name, source: 'pass', sha });
+      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: c.name, source: 'pass', sha }, await tierOfRedMainTest());
       if (closed.length > 0) {
         output.appendLine(`full pass ${c.name}: closed fixed red-main beads ${closed.join(', ')}`);
       }
@@ -2600,7 +2693,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     file: (titles, sha, since, v, run) => fileAndRespond(titles, sha, since, v.name, v.commands, 'interval', run),
     // bw-xbqv: a run that no longer fails a red-main bead's test closes that bead.
     settle: async (run, sha, v, source) => {
-      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha });
+      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha }, await tierOfRedMainTest());
       if (closed.length > 0) {
         output.appendLine(`validation ${v.name} (${source}): closed fixed red-main beads ${closed.join(', ')}`);
       }
@@ -2769,10 +2862,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           .map((i) => i.metadata?.[META_RED_TEST])
           .filter((t): t is string => typeof t === 'string' && t !== ''),
       ),
+    mainHead: async () => {
+      const root = beadsFolder()?.uri.fsPath;
+      return root ? gitLocalMainGit(runGit, root, resolveMainRef(root)).landedTip() : undefined;
+    },
+    redMainBeads: async () => redMainBeadsOf(await source.get()),
+    // Merged or closed: a failed run of such a bead is no longer wrong (the Failed group).
+    settledBeads: async () => new Set((await source.get()).filter((i) => i.status === 'closed' || typeof i.metadata?.[META_MERGED_COMMIT] === 'string').map((i) => i.id)),
     notify: (message) => void vscode.window.showWarningMessage(message),
   });
+  // `main red` in the status bar while main is red; selecting it shows the Checks view (bw-dtux).
+  const syncMainStatus = (): void => statusBarHub.set('main', mainStatusSegment(backgroundRuns.mainConditionNow(), () => vscode.commands.executeCommand(`${BACKGROUND_RUNS_VIEW_ID}.focus`)));
   const checksView = vscode.window.createTreeView(BACKGROUND_RUNS_VIEW_ID, { treeDataProvider: backgroundRuns });
-  context.subscriptions.push(backgroundRuns, checksView);
+  context.subscriptions.push(backgroundRuns.onDidChangeMain(syncMainStatus), backgroundRuns, checksView);
   // Opening the view is the user asking: one read if none was made in the last five minutes. A closed view reads nothing.
   let ciReadAt = 0;
   const readCi = (force: boolean): void => {
@@ -2811,9 +2913,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     runLogs,
     vscode.workspace.registerTextDocumentContentProvider(RUN_LOG_SCHEME, runLogs),
     vscode.languages.registerDocumentLinkProvider({ scheme: RUN_LOG_SCHEME }, runLogs),
+    // From a Checks row it opens that row's log; from an overflow menu, the Dispatch view's icon row or the palette
+    // (no row) it offers the runs the Checks view lists (bw-tcqa).
     registerTimed(OPEN_RUN_LOG_COMMAND, async (row?: { logPath?: string; line?: number }) => {
       if (row?.logPath) {
         await openRunLog(row.logPath, row.line);
+        return;
+      }
+      await backgroundRuns.refresh();
+      const picks = runLogPicks(backgroundRuns.current());
+      if (picks.length === 0) {
+        void vscode.window.showInformationMessage('No check has a log to open yet. Checks appear in the Checks view while they run and for six hours after.');
+        return;
+      }
+      const chosen = await vscode.window.showQuickPick(picks, { placeHolder: 'Open the log of a check' });
+      if (chosen) {
+        await openRunLog(chosen.logPath);
       }
     }),
     // A failed test under a step (bw-hxaa): click shows it in Test Results; Go to Test and Copy Failure are its menu.
@@ -2952,7 +3067,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
       reveal,
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: needsYouExtraRows,
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, folderState: () => {
+    // A Stealth repo keeps its store outside the folder (bw-feqw): no `.beads` there is not "not set up".
+    const f = beadsFolder();
+    return f && !isStealth(beadweaverHome(), f.uri.fsPath) ? classifyFolder(f.uri.fsPath) : 'ready';
+  }, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: needsYouExtraRows,
     // The sidebar search box (bw-fffn): one match opens through Show Bead…, several ask, none says so.
     search: (text) =>
       runBeadSearch(text, {
@@ -3339,6 +3458,25 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       );
     }),
     registerTimed('beadweaver.chooseSetup', openSetup),
+    // bw-thax.3: a launch is refused while the project has no gate commands; this is the one action that fixes it. An interactive
+    // Claude session in the main checkout reads the repo, agrees the commands with the user and writes them through
+    // scripts/set-gate-commands.js, the only thing it may write. Settings are read fresh at each launch, so no reload follows.
+    registerTimed('beadweaver.setUpVerification', () => {
+      const folder = beadsFolder()?.uri.fsPath;
+      const root = folder ? mainCheckoutRoot(folder) : undefined;
+      const script = path.join(context.extensionUri.fsPath, 'scripts', 'set-gate-commands.js').split(path.sep).join('/');
+      const plugin = shippedPluginDir(context.extensionUri.fsPath);
+      const command = plugin === undefined ? undefined : verificationSetupCommand(script, plugin.split(path.sep).join('/'));
+      if (root === undefined || command === undefined) {
+        void vscode.window.showWarningMessage(
+          root === undefined ? 'Set up verification: open a folder first.' : 'Set up verification: the extension install path has a space or its plugin is missing, so the setup session cannot be started. Set gateCommands in the project settings file by hand instead.',
+        );
+        return;
+      }
+      const terminal = vscode.window.createTerminal({ name: 'Set up verification', cwd: root });
+      terminal.show();
+      terminal.sendText(command);
+    }),
     // bw-rjqy: change the branch beads land on after onboarding (the setup page has the same field).
     registerTimed('beadweaver.setTargetBranch', async () => {
       const deps = setupDeps();

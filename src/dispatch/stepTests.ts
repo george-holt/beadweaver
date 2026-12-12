@@ -7,6 +7,9 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { FinishedRun } from './backgroundRuns';
+import type { TestResult } from './testResults';
+
+export { passingNames, type TestResult } from './testResults';
 
 /** A failed test as a step shows it. */
 export interface FailedTest {
@@ -49,26 +52,35 @@ function attrs(tag: string): Record<string, string> {
  * JUnit (no `<testcase>`) gives none.
  */
 export function parseJunit(xml: string): FailedTest[] {
-  const out: FailedTest[] = [];
+  return parseJunitResults(xml)
+    .filter((r) => r.outcome === 'failed')
+    .map((r) => ({ name: r.id, ...(r.message ? { message: r.message } : {}) }));
+}
+
+/**
+ * Every `<testcase>` of a JUnit XML document as a `TestResult`: `failed` when it holds a `<failure>` or `<error>`,
+ * `skipped` when it holds `<skipped>`, `passed` otherwise. Ids are named as `parseJunit` names failures.
+ */
+export function parseJunitResults(xml: string): TestResult[] {
+  const out: TestResult[] = [];
   for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
-    const body = m[3];
-    if (body === undefined) {
-      continue;
-    }
-    const bad = /<(failure|error)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/.exec(body);
-    if (!bad) {
-      continue;
-    }
+    const body = m[3] ?? '';
     const tc = attrs(m[1]);
     const name = tc.name ?? '(unnamed test)';
     const cls = tc.classname;
-    const fa = attrs(bad[2]);
-    const text = (bad[4] ?? '').replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, '');
-    const message = (fa.message ?? decode(text)).trim().split('\n')[0]?.trim();
-    out.push({
-      name: cls && cls !== 'test' && !name.includes(cls) ? `${cls} ${name}` : name,
-      ...(message ? { message } : {}),
-    });
+    const id = cls && cls !== 'test' && !name.includes(cls) ? `${cls} ${name}` : name;
+    const file = tc.file ? { file: tc.file } : {};
+    const bad = /<(failure|error)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/.exec(body);
+    if (bad) {
+      const fa = attrs(bad[2]);
+      const text = (bad[4] ?? '').replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, '');
+      const message = (fa.message ?? decode(text)).trim().split('\n')[0]?.trim();
+      out.push({ id, outcome: 'failed', ...file, ...(message ? { message } : {}) });
+    } else if (/<skipped\b/.test(body)) {
+      out.push({ id, outcome: 'skipped', ...file });
+    } else {
+      out.push({ id, outcome: 'passed', ...file });
+    }
   }
   return out;
 }
@@ -119,6 +131,11 @@ export function logFailuresForStep(
  * file or it holds no JUnit results.
  */
 export async function readResultsFile(checkout: string, command: string, declared: Record<string, string> = {}): Promise<FailedTest[] | undefined> {
+  return (await readTestResults(checkout, command, declared))?.filter((r) => r.outcome === 'failed').map((r) => ({ name: r.id, ...(r.message ? { message: r.message } : {}) }));
+}
+
+/** `readResultsFile`, but every test's result, passing ones too (bw-nstj). Undefined when there is no file or it holds no JUnit results. */
+export async function readTestResults(checkout: string, command: string, declared: Record<string, string> = {}): Promise<TestResult[] | undefined> {
   const root = path.resolve(checkout);
   const candidates = declared[command] !== undefined ? [declared[command]] : [...DEFAULT_RESULT_PATHS];
   for (const rel of candidates) {
@@ -129,7 +146,7 @@ export async function readResultsFile(checkout: string, command: string, declare
     try {
       const xml = await fs.readFile(file, 'utf8');
       if (/<testcase\b/.test(xml)) {
-        return parseJunit(xml);
+        return parseJunitResults(xml);
       }
     } catch {
       // not there: try the next

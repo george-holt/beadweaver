@@ -12,7 +12,7 @@ import { CommandFs } from './commandShadow';
 export type ConfigSeverity = 'blocks' | 'notice';
 
 export interface ConfigFinding {
-  code: 'managed-settings' | 'managed-claude-md' | 'user-claude-md' | 'config-dir-override' | 'user-plugins' | 'not-signed-in';
+  code: 'managed-settings' | 'managed-claude-md' | 'user-claude-md' | 'config-dir-override' | 'user-plugins' | 'not-signed-in' | 'preflight';
   severity: ConfigSeverity;
   /** The file (or directory) the finding is about; empty when none applies (not signed in). */
   file: string;

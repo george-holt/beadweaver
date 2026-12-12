@@ -48,7 +48,19 @@ const { stateDir } = require('./lib/kit-location');
 
 const DEBOUNCE_MS = 15 * 60 * 1000;
 const PUSH_TIMEOUT_MS = 10 * 60 * 1000;
+/*
+ * bd's pre-push integrity check (dolt fsck) has its own timeout, BEADS_FSCK_TIMEOUT, a Go duration, separate from the
+ * transfer timeout (BEADS_CLI_TRANSFER_TIMEOUT, 5m). It gave up on a 1.9 GB store on 2026-11-04 (bw-usxe). Raised
+ * to 8 minutes: well above bd's default, and under PUSH_TIMEOUT_MS so the check can fail with bd's own message
+ * instead of this hook killing the whole push first. A value the user already set is kept.
+ */
+const FSCK_TIMEOUT = '8m';
 const STATE_DIR = stateDir(path.join(__dirname, 'state'));
+
+/* True when bd's output says the pre-push integrity check timed out (the case docs/runbooks/bead-store-recovery.md covers). */
+function isFsckTimeout(detail) {
+  return /integrity check.*timed out|fsck.*timed out/i.test(detail);
+}
 
 /* The .beads directory bd resolves for cwd, or null if it can't be read. */
 function resolveWorkspace(cwd) {
@@ -115,14 +127,15 @@ function worker(stateFile, repoDir, delayMs = 0) {
   // BD_EXE_OVERRIDE lets the test suite substitute a fake bd; shell:true on
   // both paths so a .cmd shim works the same as the real exe on Windows.
   const bd = process.env.BD_EXE_OVERRIDE ? `"${process.env.BD_EXE_OVERRIDE}"` : 'bd';
-  const opts = { cwd: repoDir, timeout: PUSH_TIMEOUT_MS, encoding: 'utf8', shell: true, windowsHide: true };
+  const env = { ...process.env, BEADS_FSCK_TIMEOUT: process.env.BEADS_FSCK_TIMEOUT || FSCK_TIMEOUT };
+  const opts = { cwd: repoDir, timeout: PUSH_TIMEOUT_MS, encoding: 'utf8', shell: true, windowsHide: true, env };
 
   execFile(bd, ['dolt', 'push'], opts, (err, stdout, stderr) => {
     if (err) {
       const detail = `${stderr || ''}${stdout || ''}`.trim() || err.message;
-      finish({ last_result: 'error', last_error: detail.slice(0, 600) });
+      finish({ last_result: 'error', last_error: detail.slice(0, 600), last_failure: isFsckTimeout(detail) ? 'fsck-timeout' : null });
     } else {
-      finish({ last_result: 'ok', last_error: null, last_success_at: new Date().toISOString() });
+      finish({ last_result: 'ok', last_error: null, last_failure: null, last_success_at: new Date().toISOString() });
     }
   });
 }

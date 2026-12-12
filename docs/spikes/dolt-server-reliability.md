@@ -18,6 +18,9 @@ supported modes.
 covers Gas Town and Gas City's own Dolt topologies (server per town/city, routing, prefixes) —
 out of scope for this page and bw-gwze's, which only cover Beadweaver's own storage modes.
 
+**Update (bw-wmjz, 2026-12-09).** [gas-dolt-pack-maintenance.md](gas-dolt-pack-maintenance.md) assesses Gas
+City's dolt pack and dog pool as a maintenance layer for Beadweaver's own store: skip.
+
 ## Method and environment
 
 Windows 11 Pro 10.0.26200, 64 GB RAM, `bd 1.2.2`, `dolt 1.83.1` (the installed binary; 2.4.1 was

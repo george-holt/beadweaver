@@ -218,7 +218,7 @@ const READBACK = `
   const reported = h('What the agent reported');
   const notes = reported ? reported.parentElement : d.body;
   const notesEls = [...d.querySelectorAll('p.note')];
-  const card0 = d.querySelector('.checks-card');
+  const card0 = d.querySelector('.checks-section');
   const merge = d.getElementById('btn-merge');
   const stats = h('Stats');
   return {
@@ -319,8 +319,8 @@ suite('bw-xjhp.8: the decision page shows the files a bead changes and the Merge
     const logo = r.filesRows.find((f) => f.path === 'assets/logo.png');
     assert.ok(logo?.binary && logo.buttons === 2 && !logo.link, 'the binary row has two buttons and no link');
     assert.ok(r.filesRows.filter((f) => !f.binary).every((f) => f.link && f.buttons === 0), 'a text row is a link with no buttons');
-    assert.ok(/^#0 Checks/.test(r.card0), `criterion 0 is the check results (${r.card0})`);
-    assert.strictEqual(r.checksHeading, false, 'there is no separate Checks section');
+    assert.ok(r.card0 !== '', 'the check results are in the Checks section');
+    assert.strictEqual(r.checksHeading, true, 'Checks is its own section, above Acceptance criteria (bw-xyyk)');
     assert.ok(r.reasonHidden && r.noteHidden, 'the Reason and Note fields are hidden');
     assert.ok(r.decideBeforeStats && r.mergeBeforeStats, 'Decide and Merge sit above Stats');
     assert.strictEqual(r.statsBeforeCriteria, false, 'statistics do not sit above the criteria');
@@ -332,9 +332,9 @@ suite('bw-xjhp.8: the decision page shows the files a bead changes and the Merge
     await scrollTo('Files changed');
     await sleep(800);
     await shot('Files changed, with a binary row', '02-files-changed', 'The list comes from git, not from the agent\'s text: two text rows with their line counts and a binary row (`assets/logo.png`) with its Reveal in File Explorer and Copy full path buttons. A text row has no buttons; its name opens the diff.');
-    await scrollTo('Acceptance criteria');
+    await scrollTo('Checks');
     await sleep(800);
-    await shot('Criterion 0 holds the check results', '03-criterion-0', 'The checks line is card #0 of Acceptance criteria. There is no separate Checks section.');
+    await shot('The Checks section holds the check results', '03-checks-section', 'The checks are their own section above Acceptance criteria (bw-xyyk), not card #0 of it.');
     await scrollTo('Decide');
     await sleep(800);
     await shot('Decide above Stats, with no Reason or Note fields', '04-decide-above-stats', 'Merge and the other verbs come before Stats. The Reason and Note fields are not on the page until Reject or a rating asks for them.');

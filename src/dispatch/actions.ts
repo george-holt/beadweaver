@@ -7,6 +7,7 @@
 
 import * as os from 'os';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
+import type { MergeCiVerdict } from './ciGate';
 import { recordHumanNote, SEND_BACK_HEADING } from './humanNotes';
 import {
   customerValueFor,
@@ -220,6 +221,11 @@ export interface ActionsDeps {
    * ends it. Best effort, after the bead's own writes. Absent: nothing to close.
    */
   closeSession?: (id: string) => Promise<unknown>;
+  /**
+   * The project's CI gate on Merge (bw-skty, `ciGate.ts`): with `githubCi` on, Merge is queued only for a bead whose branch tip
+   * has a green GitHub CI run. Absent, or answering `offered`, changes nothing (the default).
+   */
+  mergeCiGate?: (bead: Issue) => Promise<MergeCiVerdict>;
 }
 
 /** What the decision's option or Discuss sends (bw-beyk): never "Continue in this worktree", which would let it act at once. */
@@ -239,7 +245,7 @@ export type SlingLaunchResult = LaunchResult | PolicyDeclinedResult;
 export type SlingResult = SlingLaunchResult | { launched: false; reason: 'none-eligible'; message: string };
 /** One bead's outcome in a batch sling: the launcher's own result, `error` when it threw, or `human-only` for a child Sling epic skipped (bw-jbnb.9). */
 export type BatchSlingResult = { id: string } & (SlingLaunchResult | { launched: false; reason: 'error' | 'human-only'; message: string });
-export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready'; message: string };
+export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready' | 'ci-not-green'; message: string };
 /** Merge with override (bw-eptd.4): every refusal writes nothing. */
 export type MergeOverrideResult =
   | { queued: true }
@@ -560,6 +566,10 @@ export class DispatchActions {
     const from = (before.labels ?? []).includes(LABEL_NEEDS_MERGE) ? LABEL_NEEDS_MERGE : verifyPassed(before) ? waitingLabelOf(before) : undefined;
     if (from === undefined) {
       return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge, so it was not queued` };
+    }
+    const ci = await this.deps.mergeCiGate?.(before);
+    if (ci && !ci.offered) {
+      return { queued: false, reason: 'ci-not-green', message: `${id} was not queued: ${ci.message}` };
     }
     await this.enqueue(id, before, from, opts);
     await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);

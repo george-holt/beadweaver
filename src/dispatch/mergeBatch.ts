@@ -21,7 +21,7 @@ import { LABEL_CLEANUP_PENDING, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_
 import { markWaiting, transition } from './lifecycle';
 import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
 import { touchesPaths } from './shadowRuns';
-import { checkBead, CommandPaths, reviewCriteriaOf, VerifyWorkspace } from './verify';
+import { checkBead, CommandPaths, NO_VERIFY_COMMANDS_DETAIL, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import type { RemovalJudge } from './removalJudge';
 import { RunTag, runLogEnv } from './verifyWorkspace';
 
@@ -128,7 +128,7 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
       return { tip: base, landed, excluded, passed: true, detail: 'nothing to check: every candidate was excluded before the batch check' };
     }
     if (ctx.commands.length === 0) {
-      return { tip: landed[landed.length - 1].tip, landed, excluded, passed: false, detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified' };
+      return { tip: landed[landed.length - 1].tip, landed, excluded, passed: false, detail: NO_VERIFY_COMMANDS_DETAIL };
     }
     const landedIds = new Set(landed.map((l) => l.id));
     const selected = selectCommands(ctx.commands, ctx.commandPaths, candidates.filter((c) => landedIds.has(c.id)).flatMap((c) => c.changed));

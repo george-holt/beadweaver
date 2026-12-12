@@ -63,5 +63,7 @@ suite('show all runs for this bead (bw-vezu)', () => {
   test('a row with no bead does nothing', async () => {
     await vscode.commands.executeCommand('beadweaver.showBeadRuns', { kind: 'Scheduled check' });
     await vscode.commands.executeCommand('beadweaver.showBeadRuns');
+    const beadTabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(BEAD_PANEL_VIEW_TYPE)).map((t) => t.label);
+    assert.deepStrictEqual(beadTabs, [], 'no bead panel opens for a row that names no bead');
   });
 });

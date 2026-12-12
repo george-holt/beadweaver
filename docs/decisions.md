@@ -214,6 +214,7 @@ rationale before reversing anything.
 - the plugin's own `PreToolUse` hook firing and denying under `--setting-sources project,local`;
 - a `plugin/` directory packaging into the `.vsix` and resolving by absolute path (`docs/design/clean-install.md`, branch `bead/bw-ymxw`, not yet merged).
 So the kit reaches sessions Beadweaver launches as an extension-bundled plugin loaded with `--plugin-dir`, and the "pinned tool install" of "Tool and workpiece" is that plugin inside the installed VSIX. Limit: only sessions Beadweaver starts get `--plugin-dir`. Manual sessions keep the in-repo `.claude/kit/` until they are retired, which the user intends.*
+*Superseded in part 2026-12-09 (bw-ktzf): the in-repo `.claude/kit/` is no longer tracked, and manual sessions are not retired; they keep the project hooks, from an untracked install. See [The installed kit is per-machine and untracked](#the-installed-kit-is-per-machine-and-untracked-2026-12-09-bw-ktzf).*
 
 ## Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)
 
@@ -676,7 +677,17 @@ Each divergence is explained where the divergent thing is defined.
 **Kind.** one-way door
 **Applies to.** kit/hooks/run.js, kit/settings.fragment.json, scripts/kit/install.js, kit/hooks/bd-claim-guard.js.
 **Revisit if.** Manual sessions also load the shipped plugin, making a per-repo governing copy redundant.
+*Superseded in part 2026-12-09 (bw-ktzf): when main commits no `.claude/kit`, the governing copy is a content-hashed copy of the main checkout's untracked install; main's committed tree still governs a repo that commits its install. See [The installed kit is per-machine and untracked](#the-installed-kit-is-per-machine-and-untracked-2026-12-09-bw-ktzf).*
 *Built in bw-axzc.1: the hook command in settings.json runs `<git-common-dir>/beadweaver/run.js` (installed there by the installer, since a command that points into a working tree stays branch-dependent); that resolver extracts main's `.claude/kit` tree to `beadweaver/kit/<tree id>/` on first use after main moves and runs the hook from it; hook state lives in `beadweaver/state/`, which a kit change does not reset. The working-tree `.claude/kit` stays protected from agent edits (it is the installer's source of record and holds the wrappers an agent runs), but no guard runs from it.*
+
+## The installed kit is per-machine and untracked (2026-12-09, bw-ktzf)
+
+**Rule.** `kit/` is the only tracked copy of the kit. `.claude/kit/` in this repo is an install, written per machine by `scripts/kit/install.js` and gitignored, as on a customer's computer; the repo's own kit config is the tracked `.claude/kit-config.json`, which the installer copies in. When main commits no `.claude/kit`, the hooks run from a content-hashed copy of the main checkout's install (never a bead worktree's); a repo that commits its install still resolves from main's committed tree. The plugin's guard runner stands down for either.
+**Why.** The tracked install duplicated `kit/` (about 125 files) and was re-committed on every kit change. It cannot simply be dropped: the plugin ships only five safety guards (bw-thax.4), and the close, create, repo, decisions, stop and no-progress guards, session recovery and autopush exist only as project hooks from the install.
+**Rejected.** Moving every guard into the plugin (those guards serve this repo's own process, per bw-thax.4). Running the install in place (it could change under a running session; the content hash prevents that).
+**Kind.** contract
+**Applies to.** `kit/hooks/run.js`, `scripts/kit/plugin-guard.js`, `scripts/kit/install.js`, `.gitignore`, `.claude/kit-config.json`, `CLAUDE.md`.
+**Revisit if.** The project-only guards also ship in the plugin, making the per-machine install redundant.
 
 ## Tool and workpiece: the running Beadweaver is a pinned install; the repo is only what it works on (2026-10-14, bw-nqdy)
 
@@ -756,6 +767,17 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Kind.** one-way door
 **Applies to.** `src/gates/policy.ts`, kit hooks (bw-uvke.8), bead panel verbs.
 **Revisit if.** Beadweaver can attribute a metadata write to a session versus a person without relying on the record's presence.
+
+## The always-on safety guards have no off switch a session or a repo file can reach (2026-12-09, bw-thax.4, epic bw-njnn)
+
+*Epic bw-njnn; approved by the user at planning, 2026-12-09. What ships and how is in [clean-install.md](design/clean-install.md), section 6, "The kit: what ships, and why".*
+
+**Rule.** Worktree confinement (with shell-edit and shell-write-outside), the store guard, the process-kill guard, the gate-approval guard, the merge gate and the refusal to rebase or force-push a bead branch ship in the plugin every session Beadweaver launches loads, and nothing a session can write (a repo file, a project setting, an environment variable it sets) removes one from that list. The rules a user may change are separate settings in the local and user layers (epic bw-xwhc), and that epic adds no switch for these.
+**Why.** Safety is part of the product promise to customers (the user, 2026-12-09): a customer is told agents are kept in their worktree and away from the bead store, other processes and the target branch. The code alone would not stop the next change from adding an "off" setting for a guard that causes friction, and the friction is real (confinement-family rules fired 120 times in the 14 days to 2026-12-09), so the pressure to add one will come. A guard the guarded session can turn off protects nothing. A mechanism covers part of this (the plugin build fails when a guard is missing, and the guard runner stands down only when main's committed kit runs the same guard), but no mechanism stops a new settings field, hence the entry.
+**Rejected.** Making every guard a setting (simplest for a team with a different workflow, but it makes the promise conditional on a file an agent may reach). Shipping the kit installer so each repo carries its own guards (writes tracked files into the customer's repo, which Stealth forbids, and lets a bead edit the guards its own session runs under).
+**Kind.** one-way door
+**Applies to.** `scripts/kit/build-plugin.js` (`GUARDS`), `scripts/kit/plugin-guard.js`, the guard settings of epic bw-xwhc, `kit/hooks/bd-claim-guard.js`'s `BW_SHELL_WRITES` (shell-edit keeps a user-set switch by the user's choice, bw-xwhc.3: it is the one named exception).
+**Revisit if.** A guard in the list is shown to block a mainstream workflow that no user-side action can get around.
 
 ## Outside constraint
 

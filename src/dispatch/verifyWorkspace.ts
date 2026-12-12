@@ -27,7 +27,8 @@ import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
 import { appendStoppedRun } from './testRuns';
 import { pruneRunsQuietly, RunHandle } from './runRecord';
-import { readResultsFile } from './stepTests';
+import { readTestResults } from './stepTests';
+import { passingNames, type TestResult } from './testResults';
 import { withoutAsar } from './noAsarFs';
 import type { TestSelection } from './testSelection';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
@@ -98,6 +99,11 @@ export interface GitVerifyOptions {
   timeoutMs?: number;
   /** `runInCleanCheckout` only (bw-jxjg.2): aborting it kills the running command and its children and ends the run as stopped. */
   signal?: AbortSignal;
+  /**
+   * `runInCleanCheckout` only (bw-dtux): the commands' output goes to this stream (`$ <command>`, the output, `[exit N]`)
+   * and no run record of its own is kept: the caller's run holds it, as one step of a culprit search.
+   */
+  stream?: (chunk: string) => void;
   /** Where temporary checkouts live. Default `os.tmpdir()`. */
   tmpDir?: string;
   /** Longest a single stale checkout may take to remove before it is skipped (a locked directory). Default 5 s; the sweep stops at the first skipped entry. */
@@ -779,12 +785,23 @@ export async function runInCleanCheckout(
   options: GitVerifyOptions,
   logTag: string | RunTag,
   extraEnv: Record<string, string> = {},
-): Promise<{ failingTests: string[]; failedCommands: string[]; stopped?: true; runId?: string; logPath?: string }> {
+): Promise<{ failingTests: string[]; failedCommands: string[]; passingTests: string[]; results: TestResult[]; stopped?: true; runId?: string; logPath?: string }> {
   const tag = typeof logTag === 'string' ? { source: logTag, beads: [] as string[] } : logTag;
   const env = { ...extraEnv, ...runLogEnv(tag) };
   // bw-tbws: this run keeps a record and its full log; a repo with no git dir to keep them in runs without.
   const dirForRuns = await runsDir(repo).catch(() => undefined);
-  const run = dirForRuns ? new RunHandle(dirForRuns, { check: tag.scope ?? tag.source, source: tag.source, beads: tag.beads, commit: sha }) : undefined;
+  const run = dirForRuns && !options.stream ? new RunHandle(dirForRuns, { check: tag.scope ?? tag.source, source: tag.source, beads: tag.beads, commit: sha }) : undefined;
+  // A step of a caller's run (a culprit search) logs through its stream instead of a record of its own.
+  const stream = options.stream;
+  const inRun = async (command: string, exec: (onOutput: (chunk: string) => void) => Promise<{ exitCode: number; output: string }>): Promise<{ exitCode: number; output: string }> => {
+    if (run) {
+      return run.command(command, exec);
+    }
+    stream?.(`$ ${command}\n`);
+    const result = await exec((chunk) => stream?.(chunk));
+    stream?.(`\n[exit ${result.exitCode}]\n`);
+    return result;
+  };
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const { signal } = options;
@@ -806,23 +823,32 @@ export async function runInCleanCheckout(
     } else if (lockfile) {
       run?.plan(['npm ci', ...commands]); // bw-gtzc: the install is the run's first step
       const install = (onOutput?: (chunk: string) => void) => runCommand('npm ci', dir, timeoutMs, {}, undefined, signal, onOutput);
-      await (run ? run.command('npm ci', install) : install());
+      await inRun('npm ci', install);
     }
     if (run && !run.record.planned) {
       run.plan(commands);
     }
     const failedCommands: string[] = [];
+    const results: TestResult[] = [];
     for (const command of commands) {
       if (signal?.aborted) {
         break;
       }
       const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, signal, onOutput);
-      if ((await (run ? run.command(command, go) : go())).exitCode !== 0) {
+      const failed = (await inRun(command, go)).exitCode !== 0;
+      if (failed) {
         failedCommands.push(command);
-        // bw-nabw: the failed tests the runner wrote to a JUnit file are kept on the step, while the checkout still exists.
-        const tests = run ? await readResultsFile(dir, command, options.testResultsPaths?.()).catch(() => undefined) : undefined;
-        if (tests) {
-          run?.setFailedTests(command, tests);
+      }
+      // bw-nabw / bw-nstj: the tests the runner wrote to a JUnit file are read while the checkout still exists; the failed
+      // ones are kept on the step, every one (passing too) on its record and in the returned results.
+      const found = await readTestResults(dir, command, options.testResultsPaths?.()).catch(() => undefined);
+      if (found) {
+        results.push(...found);
+        if (run) {
+          run.setTestResults(command, found);
+          if (failed) {
+            run.setFailedTests(command, found.filter((r) => r.outcome === 'failed').map((r) => ({ name: r.id, ...(r.message ? { message: r.message } : {}) })));
+          }
         }
       }
     }
@@ -830,10 +856,16 @@ export async function runInCleanCheckout(
       // bw-jxjg.2: stopped, not failed: no failing tests are read and the run log gets a line that says so.
       appendStoppedRun({ source: typeof logTag === 'string' ? logTag : logTag.source, commands, durationMs: Date.now() - startedAt }, { cwd: repo });
       run?.finish('stopped');
-      return { failingTests: [], failedCommands: [], stopped: true, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
+      return { failingTests: [], failedCommands: [], passingTests: [], results: [], stopped: true, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
     }
     run?.finishFromCommands();
-    return { failingTests: (await readFailingTests(dir, sha)) ?? [], failedCommands, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
+    return {
+      failingTests: (await readFailingTests(dir, sha)) ?? [],
+      failedCommands,
+      passingTests: passingNames(results),
+      results,
+      ...(run ? { runId: run.id, logPath: run.logPath } : {}),
+    };
   } catch (e) {
     checkoutError = e instanceof Error ? e.message : String(e);
     throw e;
@@ -918,7 +950,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       recordDir = await runsDir(worktree);
       const tag = options.runTag ?? { source: 'verify', beads: [options.beadId] };
       const commit = (await git(cwd, ['rev-parse', 'HEAD'])).trim();
-      record = new RunHandle(recordDir, { check: tag.source, source: tag.source, beads: tag.beads, commit });
+      const head = (await git(worktree, ['rev-parse', 'HEAD']).catch(() => '')).trim(); // the branch tip under test, for the stale mark (bw-xyyk)
+      record = new RunHandle(recordDir, { check: tag.source, source: tag.source, beads: tag.beads, commit, ...(head ? { head } : {}) });
     } catch {
       // a run with no place to keep its record still runs
     }

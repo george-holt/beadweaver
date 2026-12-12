@@ -7,7 +7,8 @@ import { SCRIPT_PATH } from './permissions';
  * `george-holt.beadweaver-<version>/`, and VS Code deletes the old directory on an update, so a path into it handed to a
  * session at launch is dead by the time a long-lived session reaches its handoff. The scripts are mirrored on activate into
  * `<dest>/`, which keeps the same relative layout they `require` (`scripts/dispatch/`, `kit/hooks/lib/`, `kit/scripts/`), at
- * a path that does not contain the version. Each activation overwrites it, so it is always the newest extension's copy.
+ * a path that does not contain the version. `activate` refreshes it (`refreshStagedScripts`, so a Reload Window after an update
+ * is enough) and every launch refreshes it again (`resolveHandoffScript`); it is always the newest extension's copy.
  * No `vscode` import.
  */
 export const MIRRORED_DIRS = ['scripts/dispatch', 'kit/hooks/lib', 'kit/scripts'] as const;
@@ -55,6 +56,16 @@ export function mirrorDispatchScripts(extensionRoot: string, dest: string): stri
   } catch {
     return undefined;
   }
+}
+
+/** The folder under the extension's global storage that holds the staged copy. */
+export function stagedScriptsDir(globalStoragePath: string): string {
+  return path.join(globalStoragePath, 'dispatch-scripts');
+}
+
+/** Called from `activate` (bw-cjus), so a Reload Window after an update refreshes the copy before any session launches. */
+export function refreshStagedScripts(extensionRoot: string, globalStoragePath: string): string | undefined {
+  return mirrorDispatchScripts(extensionRoot, stagedScriptsDir(globalStoragePath));
 }
 
 /** The path a launch passes as $1: the stable mirror when it could be staged, else the extension's own copy if shell-inert. */

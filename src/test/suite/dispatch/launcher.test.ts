@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { preflightFinding } from '../../../dispatch/preflight';
 import * as os from 'os';
 import * as path from 'path';
 import { ensureFolderTrusted, TrustChoice } from '../../../dispatch/folderTrust';
@@ -367,6 +368,15 @@ suite('Launcher.launch', () => {
     assert.strictEqual(blocked.terminals.opened.length, 0);
     const noticed = mk('notice');
     assert.strictEqual((await noticed.launcher.launch('bw-a')).launched, true);
+  });
+
+  test('launch refuses with the preflight message when a prerequisite is missing, and starts nothing (bw-thax.1)', async () => {
+    const terminals = new FakeTerminals();
+    const finding = preflightFinding({ missing: ['git'], signedIn: undefined, verifyCommands: ['npm test'] })!;
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, undefined, undefined, undefined, () => ({}), undefined, async () => [finding]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: false, reason: 'config-blocked', message: finding.message });
+    assert.ok(finding.message.includes('git is not installed'));
+    assert.strictEqual(terminals.opened.length, 0);
   });
 
   test('a passing store preflight changes nothing (bw-chny)', async () => {
@@ -2170,6 +2180,46 @@ suite('Launcher.launch folder trust', () => {
     });
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(asked, []);
+  });
+});
+
+suite('a launch while the project has no gate commands is refused, offering Set up verification (bw-thax.3)', () => {
+  const NONE = 'No build or test commands are set for this project. Choose "Set up verification" to agree them first; the bead was not claimed';
+  /** verificationMissing is the Launcher's 21st constructor argument; 8-20 keep their defaults. */
+  const make = (issue: Issue, verification: () => string | undefined) => {
+    const backend = new FakeBackend([issue]);
+    const terminals = new FakeTerminals();
+    const rest: unknown[] = new Array(13).fill(undefined);
+    const launcher = new (Launcher as unknown as new (...a: unknown[]) => Launcher)(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', ...rest, verification);
+    return { backend, terminals, launcher };
+  };
+  const queued = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued'] });
+
+  test('a sling is refused before anything is claimed, naming Set up verification, and opens no session', async () => {
+    const { backend, terminals, launcher } = make(bead('bw-a'), () => NONE);
+    const r = await launcher.launch('bw-a');
+    assert.deepStrictEqual(r, { launched: false, reason: 'no-verification', message: NONE });
+    assert.match(message(r), /Set up verification/);
+    assert.deepStrictEqual([backend.writes, terminals.opened], [[], []]);
+  });
+
+  test('sling epic (enqueue), a queue start and a relaunch are refused the same way', async () => {
+    const e = make(bead('bw-a'), () => NONE);
+    const enq = await e.launcher.enqueueMany(['bw-a'], e.backend.beads);
+    assert.deepStrictEqual(enq, { enqueued: [], refused: [{ id: 'bw-a', reason: 'no-verification', message: NONE }] });
+    const q = make(queued(), () => NONE);
+    assert.deepStrictEqual(await q.launcher.startQueued('bw-a'), { started: false, reason: 'no-verification', message: NONE });
+    assert.ok((q.backend.beads[0].labels ?? []).includes('dispatch-queued'));
+    const lost = bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt', [META_DISPATCH_SESSION]: 'x' } });
+    const r = make(lost, () => NONE);
+    assert.strictEqual((await r.launcher.relaunch('bw-a') as { reason?: string }).reason, 'no-verification');
+    assert.deepStrictEqual([e.terminals.opened, q.terminals.opened, r.terminals.opened], [[], [], []]);
+  });
+
+  test('a project with gate commands never refuses', async () => {
+    const { launcher, terminals } = make(bead('bw-a'), () => undefined);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.strictEqual(terminals.opened.length, 1);
   });
 });
 

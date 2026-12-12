@@ -6,6 +6,7 @@ import { DispatchStore } from '../dispatch/store';
 import { PendingActions, withPending } from '../dispatch/pendingActions';
 import { activeBeadRowId, ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, queuedNode, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
+import { welcomeRows } from './dispatchStripModel';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { pendingLabel, sortScopeKey } from '../dispatch/pendingActions';
 import { activeBeadsNeedsYouRows, AskNode, CAPACITY_ASK_ROW_ID, GUARD_FRICTION_ROW_ID, NeedsYouChild } from './needsYouModel';
@@ -297,8 +298,7 @@ export const ACTIVE_BEADS_GROUP_LABEL = { queued: VISIBLE_GROUP_LABEL.queued, wo
 
 type ActiveBeadsGroup = ActiveBeadsGroupNode | NeedsYouGroupNode | LandedNode;
 
-type ActiveBeadsTreeNode = ActiveBeadsGroup | BeadNode | AskNode | DependencyGroupNode | { message: string };
-
+type ActiveBeadsTreeNode = ActiveBeadsGroup | BeadNode | AskNode | DependencyGroupNode | { message: string; id?: string; command?: string; icon?: string };
 const isTopGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroup => 'kind' in n && (n.kind === 'activeBeadsGroup' || n.kind === 'needsYouGroup' || n.kind === 'landed');
 const isActiveBeadsDependencyGroup = (n: ActiveBeadsTreeNode): n is DependencyGroupNode => 'kind' in n && n.kind === 'dependencyGroup';
 
@@ -349,7 +349,18 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
 
   getTreeItem(node: ActiveBeadsTreeNode): vscode.TreeItem {
     if ('message' in node) {
-      return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
+      const row = new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
+      if (node.id) {
+        row.id = node.id;
+      }
+      if (node.command) {
+        row.command = { command: node.command, title: node.message };
+      }
+      if (node.icon) {
+        row.iconPath = new vscode.ThemeIcon(node.icon);
+      }
+      row.tooltip = node.message;
+      return row;
     }
     if (isTopGroup(node)) {
       // An empty group (bw-kbyk) has nothing to expand, so no arrow; Done starts collapsed (bw-hbeg). No icon: an
@@ -405,6 +416,11 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     if (!model) {
       this.groups = [];
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
+    }
+    if (model.items.length === 0) {
+      // bw-thax.2: an empty store shows the welcome rows (the same words as the Dispatch strip's), not four empty groups.
+      this.groups = [];
+      return welcomeRows();
     }
     // bw-kbyk: each group always shows, an empty one as '<Label> (0)', so the rows below it don't jump as beads move.
     // A pending ask can make Needs You non-empty even when no bead is in it, so its count is the rows under it.
