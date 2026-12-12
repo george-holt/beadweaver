@@ -82,10 +82,40 @@ try {
   console.error(e.message);
   status = 1;
 }
+// bw-fuyk: a PowerShell started with no LOCALAPPDATA (a process Windows' WMI launches, scripts/quiet-launch.js) writes its module
+// cache to Microsoft/Windows/PowerShell/ModuleAnalysisCache under its working directory, which is this checkout. That folder is
+// PowerShell's, not a test's leftover source: remove it when it holds nothing else, so it neither fails the run nor stays behind.
+if (process.platform === 'win32') {
+  const stray = path.join(repoRoot, 'Microsoft');
+  try {
+    const held = fs.readdirSync(stray, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+    if (!gitStatusBefore.some((l) => l.includes('Microsoft/')) && held.every((n) => n === 'ModuleAnalysisCache')) {
+      // Say when it appeared and when it was last written: the log's timestamps then show which tests were running (the writer is not known yet).
+      const cache = fs.readdirSync(stray, { recursive: true, withFileTypes: true }).find((e) => e.isFile());
+      const made = fs.statSync(stray).birthtime.toISOString();
+      const wrote = cache ? fs.statSync(path.join(cache.parentPath ?? cache.path, cache.name)).mtime.toISOString() : 'n/a';
+      console.error(`note: PowerShell's module cache appeared in ${stray} (folder created ${made}, cache last written ${wrote}); removed`);
+      fs.rmSync(stray, { recursive: true, force: true });
+    }
+  } catch {
+    // none there
+  }
+}
 const gitStatusAfter = gitStatusLines(repoRoot);
 const strayFiles = newGitStatusLines(gitStatusBefore, gitStatusAfter);
 if (strayFiles.length) {
   console.error(`git status changed in ${repoRoot} during the run (${strayFiles.length}):\n  ${strayFiles.join('\n  ')}`);
+  // bw-fuyk: a stray folder is named but not what is in it; list a few files so the test that wrote it can be found from the log.
+  for (const line of strayFiles) {
+    const rel = line.replace(/^\S+\s+/, '').replace(/^"|"$/g, '');
+    try {
+      const full = path.join(repoRoot, rel);
+      const names = fs.statSync(full).isDirectory() ? fs.readdirSync(full, { recursive: true }).slice(0, 15) : [];
+      if (names.length) console.error(`  ${rel} holds: ${names.join(', ')}`);
+    } catch {
+      // gone already
+    }
+  }
   status = 1;
 } else {
   console.log(`git status in ${repoRoot}: unchanged before and after the run`);

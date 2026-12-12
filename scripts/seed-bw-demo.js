@@ -130,9 +130,12 @@ function resetCode(target) {
   const tags = git(target, 'tag', '--list', BASELINE_TAG).trim();
   if (!tags) git(target, 'tag', BASELINE_TAG);
   // Remove bead worktrees first, or their branches cannot be deleted.
+  // The main worktree is told apart by its real path (bw-fuyk): git prints C:/Users/runneradmin/..., while a temp directory
+  // can arrive as C:\Users\RUNNER~1\... on Windows, so comparing the plain strings took the main checkout for a bead's.
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
   for (const line of git(target, 'worktree', 'list', '--porcelain').split('\n')) {
     const m = /^worktree (.+)$/.exec(line);
-    if (m && path.resolve(m[1]) !== path.resolve(target)) git(target, 'worktree', 'remove', '--force', m[1]);
+    if (m && real(m[1]) !== real(target)) git(target, 'worktree', 'remove', '--force', m[1]);
   }
   git(target, 'worktree', 'prune');
   git(target, 'checkout', '-q', 'main');

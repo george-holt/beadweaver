@@ -301,8 +301,11 @@ function listWorktrees(repo, git = defaultGit) {
   const r = git(['-C', repo, 'worktree', 'list', '--porcelain']);
   if (r.status !== 0) return [];
   const dirs = r.stdout.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
+  // Compared by real path (bw-fuyk): git prints /private/var/... for a repo a macOS temp folder names /var/...
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+  const repoReal = real(repo);
   return dirs
-    .filter((d) => path.resolve(d) !== path.resolve(repo) && fs.existsSync(d))
+    .filter((d) => fs.existsSync(d) && real(d) !== repoReal)
     .map((d) => ({ path: d, dirty: git(['-C', d, 'status', '--porcelain']).stdout.trim().length > 0 }));
 }
 

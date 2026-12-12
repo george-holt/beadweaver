@@ -125,8 +125,10 @@ test('a suite that loads vscode fails with the named message instead of a bare m
   try {
     const r = runWith([ok.file, bad.file], 2);
     assert.notStrictEqual(r.status, 0);
+    // Node reports the file by its real path, which on macOS is /private/var/... for a temp file named /var/... (bw-fuyk).
+    const named = [bad.file, fs.realpathSync(bad.file)];
     assert.ok(
-      r.stdout.includes(`integration tests run without VS Code: ${bad.file} loads vscode`),
+      named.some((f) => r.stdout.includes(`integration tests run without VS Code: ${f} loads vscode`)),
       r.stdout,
     );
   } finally {

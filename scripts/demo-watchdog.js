@@ -44,7 +44,8 @@ function reap(root, dir, bd, { removeWaitMs = REMOVE_WAIT_MS } = {}) {
   // Whatever held the workspace past the owner's own cleanup may hold it a while longer.
   for (let deadline = Date.now() + removeWaitMs; ; sleepSync(POLL_MS)) {
     try {
-      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
+      // removeTree clears the read-only git object files that make a plain rmSync fail with EPERM on Windows (bw-fuyk).
+      require('./win-rm.js').removeTree(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
       return;
     } catch (e) {
       if (Date.now() > deadline) throw e;
@@ -66,7 +67,7 @@ function reapOrphans(bd, tmp = require('node:os').tmpdir()) {
     let owner;
     try { owner = Number(fs.readFileSync(path.join(root, 'owner.pid'), 'utf8').trim()); } catch { continue; }
     if (!owner || alive(owner)) continue;
-    try { reap(root, path.join(root, 'bw-demo'), bd, { removeWaitMs: 0 }); } catch { /* the next sweep tries again */ }
+    try { reap(root, path.join(root, 'bw-demo'), bd, { removeWaitMs: 15000 }); } catch { /* the next sweep tries again */ }
   }
 }
 

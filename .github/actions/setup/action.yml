@@ -12,6 +12,37 @@ runs:
         # 22, not 20: scripts/demo/dale/seed.js uses node:sqlite (Node 22.5+) and the script tier's reporter tests (bw-ufnv).
         node-version: 22
         cache: npm
+    # Windows runners hand out TEMP as C:\Users\RUNNER~1\..., an 8.3 short name; git and bd print the long form
+    # (C:/Users/runneradmin/...), so tests that compare or pass those paths failed ("main working tree", "Not a valid metadata
+    # file path", EPERM on cleanup; bw-fuyk). Point TEMP and TMP at the long form for every later step.
+    - name: Long TEMP path (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        long=$(node -e "console.log(require('fs').realpathSync.native(process.env.TEMP))")
+        echo "TEMP=$long" >> "$GITHUB_ENV"
+        echo "TMP=$long" >> "$GITHUB_ENV"
+    # Windows only: keep Defender's real-time scan off the test folders. It opens files the tests just wrote (a fresh git repo,
+    # a Dolt store) without sharing delete, so rmdir failed with EPERM/EBUSY for 30+ s while no process of ours named the
+    # folder (bw-fuyk: 25 extension-tests failures in "after each" hooks, plus the demo workspace test). Excluding the temp
+    # folder and the checkout, and turning real-time monitoring off, is the standard CI remedy; each step is allowed to fail.
+    - name: Keep Defender off the test folders (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        try { Add-MpPreference -ExclusionPath $env:TEMP, $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP } catch { Write-Host "exclusion: $_" }
+        try { Set-MpPreference -DisableRealtimeMonitoring $true } catch { Write-Host "realtime: $_" }
+        try { (Get-MpPreference).DisableRealtimeMonitoring } catch { Write-Host "read: $_" }
+    # Windows only: stop git starting its background file-system monitor in the test repos. A running one keeps the repo
+    # folder open, so the tests' after-each cleanup failed with EPERM/EBUSY on rmdir (bw-fuyk; a suspected cause, not yet
+    # confirmed). --system, not --global: the tests replace HOME, so a global setting would never reach them.
+    - name: No git fsmonitor (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        git config --system core.fsmonitor false
+        git config --system core.untrackedCache false
+        git config --system --get core.fsmonitor
     # The script tier's seeded demo workspaces run `bd init --server` and one seed shells out to `python` (bw-ufnv).
     - uses: actions/setup-python@v5
       with:
@@ -20,14 +51,31 @@ runs:
     - run: python -m pip install pytest
       shell: bash
     # Dolt, pinned to one release and checked against that asset's published sha256, so a changed or tampered download fails the job.
+    # One asset per OS (bw-fuyk); the sha256 values are GitHub's published digests for the v2.8.0 release assets.
+    # Installed under RUNNER_TEMP and put on PATH, so no OS needs sudo or a system directory.
     - name: Install Dolt (pinned, checksummed)
       shell: bash
       run: |
-        curl -fsSLO https://github.com/dolthub/dolt/releases/download/v2.8.0/dolt-linux-amd64.tar.gz
-        echo "7114cbaca2e6cfbb55125e02107063848efd126e4ce680fdbd5313171290215f  dolt-linux-amd64.tar.gz" | sha256sum -c -
-        tar -xzf dolt-linux-amd64.tar.gz
-        sudo cp dolt-linux-amd64/bin/dolt /usr/local/bin/dolt
-        rm -rf dolt-linux-amd64 dolt-linux-amd64.tar.gz
+        case "$RUNNER_OS" in
+          Linux)   asset=dolt-linux-amd64.tar.gz;  sum=7114cbaca2e6cfbb55125e02107063848efd126e4ce680fdbd5313171290215f ;;
+          macOS)   asset=dolt-darwin-arm64.tar.gz; sum=e85f2a2015deb49c20150dc0ecbcafe337b0281c400dc4b17262088c61dfdfe1 ;;
+          Windows) asset=dolt-windows-amd64.zip;   sum=dd7fcf150c5ccf29a169d65bacd2841acb485d909257ec15d2feaa0630675e2c ;;
+          *) echo "no pinned Dolt for $RUNNER_OS"; exit 1 ;;
+        esac
+        dest="$RUNNER_TEMP/dolt-install"
+        mkdir -p "$dest"
+        curl -fsSL -o "$dest/$asset" "https://github.com/dolthub/dolt/releases/download/v2.8.0/$asset"
+        got=$(openssl dgst -sha256 "$dest/$asset" | awk '{print $NF}')
+        if [ "$got" != "$sum" ]; then echo "Dolt checksum mismatch: $got"; exit 1; fi
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          7z x -y -o"$dest" "$dest/$asset" > /dev/null
+        else
+          tar -xzf "$dest/$asset" -C "$dest"
+        fi
+        bin=$(find "$dest" -type d -name bin | head -n 1)
+        if [ "$RUNNER_OS" = "Windows" ]; then bin=$(cygpath -w "$bin"); fi
+        echo "$bin" >> "$GITHUB_PATH"
+        export PATH="$bin:$PATH"
         dolt version
     - run: npm ci
       shell: bash

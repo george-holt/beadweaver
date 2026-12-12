@@ -158,7 +158,8 @@ test('budgetsFrom reads the five fixed budgets out of thresholds.json', () => {
 
 test('AC4: ci.yml runs bench:latency with --report-only, uploads out/bench/latency.json and says CI never fails on time', () => {
   const ci = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
-  assert.match(ci, /run: .*npm run bench:latency -- --report-only/);
+  // The step runs the bench in a shell function so it can run once more after a dropped VS Code download (bw-fuyk).
+  assert.match(ci, /npm run bench:latency -- --report-only/);
   assert.match(ci, /path: out\/bench\/latency\.json/);
   assert.match(ci, /upload-artifact@v4[\s\S]*?latency-bench/);
   assert.match(ci, /# .*CI NEVER fails on time/);

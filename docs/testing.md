@@ -1395,11 +1395,22 @@ what runs where, and why, is in
 - **A bead:** Merge is queued only when the CI run on the bead branch's tip is green (`src/dispatch/ciGate.ts`
   `mergeCiVerdict`; tested in `src/test/suite/dispatch/ciGate.test.ts` with green, red, running, none and unreadable results).
 - **After a merge:** unchanged, all local. Reading `main`'s CI run in place of the after-merge full run is epic bw-hwyy's.
-- **The workflow** (`.github/workflows/ci.yml`) runs four jobs in parallel: `extension-tests` (`test:coverage`),
+- **The workflow** (`.github/workflows/ci.yml`) runs four jobs in parallel, each on three operating systems: `extension-tests` (`test:coverage`),
   `script-tests`, `kit-tests` and `latency-bench`, each set up by `.github/actions/setup`. Before the split (bw-skty) it was
   one serial job; three green runs on `main` on 2026-12-09 took 11 min 41 s, 14 min 47 s and 11 min 42 s
   (`gh run list --branch main --workflow CI`, ids 48383126656, 48388325513, 48402297787). After it lands, the same command
   gives the comparison: the run takes as long as its slowest job.
+- **Operating systems (bw-fuyk):** every one of the four jobs runs on `ubuntu-latest`, `windows-latest` and `macos-latest`
+  (a `matrix.os`, `fail-fast: false`, bash on all three), so a change is tested on Linux, Windows and macOS before it can merge.
+  Linux-only parts, each commented in the workflow: `xvfb-run` (the other two have a display), the kit tests' tmpfs `TMPDIR`,
+  and the coverage and latency-bench artifact uploads (to avoid duplicates). `.github/actions/setup` installs a checksummed Dolt
+  asset per OS. **Only some legs gate a run:** Linux, Windows and macOS gate for `kit-tests` and `script-tests`; `extension-tests`
+  and `latency-bench` gate on Linux and Windows. Two legs are `continue-on-error` in the workflow, each with a comment naming why:
+  macOS `extension-tests` and `latency-bench`, where the Dispatch webview never reports ready in VS Code on the hosted runner
+  (bw-mzqx); the other macOS `extension-tests` failures are bw-bygh. The macOS `extension-tests` step stops after 40 minutes.
+  Windows' failures came from temp-folder cleanup (read-only git object files; Defender, git fsmonitor and the 8.3 temp
+  name were tried and are not the cause), fixed in `scripts/win-rm.js` and in the orphan reaper (`scripts/demo-watchdog.js`).
+  A stray `Microsoft/` PowerShell cache still appears in the Windows `script-tests` checkout; the runner removes it. Follow-up beads are named in the workflow comments. Baseline before the matrix: the slowest job was `kit-tests`, 7 min 50 s (run 48500868874, 2026-12-10).
 - **Free-runner limits** are GitHub's, not checked in code; read GitHub's current terms for public repositories before
   relying on concurrency (the four jobs need four concurrent runners).
 

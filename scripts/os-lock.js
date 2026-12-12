@@ -10,6 +10,9 @@
 // timeout: an address in use means held even when the holder (blocked in spawnSync) never answers (bw-dsrq). The server is unref'd, so a
 // held lock never keeps a process alive. CommonJS, so scripts and src both require it.
 const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 const CONNECT_RETRIES = 50;
@@ -21,7 +24,17 @@ function address(name) {
   if (typeof name !== 'string' || !NAME.test(name)) throw new Error(`os-lock: invalid lock name ${JSON.stringify(name)} (letters, digits, . _ - only)`);
   if (process.platform === 'win32') return `\\\\.\\pipe\\beadweaver-${name}`;
   if (process.platform === 'linux') return `\0beadweaver-${name}`;
-  throw new Error(`os-lock: unsupported platform ${process.platform} (needs Windows named pipes or Linux abstract sockets)`);
+  // macOS has no abstract sockets (bw-fuyk): a Unix socket file in the temp directory instead. Unlike the other two, the file
+  // outlives a process that dies without closing, so take() removes a stale one (nobody answers a connect) and retries.
+  // Fixed /tmp, not os.tmpdir(): a sealed test environment points TMPDIR elsewhere, which would give the same lock a
+  // different address, and a long TMPDIR pushes the path past macOS's 104-byte socket path limit. The uid keeps users apart.
+  if (process.platform === 'darwin') return path.join('/tmp', `beadweaver-${os.userInfo().uid}-${name}.sock`);
+  throw new Error(`os-lock: unsupported platform ${process.platform} (needs Windows named pipes, Linux abstract sockets or macOS socket files)`);
+}
+
+/** A socket file is a real file only on macOS; the other two addresses have nothing to delete. */
+function isSocketFile(addr) {
+  return process.platform === 'darwin' && addr.endsWith('.sock');
 }
 
 /** Ask whoever listens on `addr` for its record, giving up after ASK_TIMEOUT_MS (bw-dsrq: the holder answers on its
@@ -64,6 +77,8 @@ function listen(addr, record) {
       server.removeListener('error', reject);
       server.on('error', () => {});
       server.unref();
+      // A normal exit leaves the socket file behind (server.close is not run); remove it. A crash is handled by take().
+      if (isSocketFile(addr)) process.on('exit', () => { try { if (server.listening) fs.unlinkSync(addr); } catch { /* already gone */ } });
       resolve(server);
     });
   });
@@ -89,7 +104,11 @@ async function take(name, record) {
     const got = await ask(addr);
     if (got.state === 'answered') return { held: false, holder: got.record };
     if (got.state === 'silent') return { held: false };
-    // 'free': the holder went away between our listen and our connect, so try the listen again.
+    // 'free': the holder went away between our listen and our connect, so try the listen again. On macOS the address is a
+    // file the dead holder left behind, so remove it first (a connect just failed, so nobody owns it).
+    if (isSocketFile(addr)) {
+      try { fs.unlinkSync(addr); } catch { /* another waiter removed it */ }
+    }
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   throw new Error(`os-lock: ${name} is in use but nothing listens on it`);
