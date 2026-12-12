@@ -10,7 +10,7 @@ on: [push, pull_request]
 jobs:
   extension-tests:
     # The macOS leg reports but does not fail the run (bw-fuyk): VS Code starts and the suite runs 35 to 45 minutes with
-    # failures not yet named (the launcher now prints them). Follow-up: bw-mzqx. Linux and Windows gate (Windows passed three
+    # 96 failures, named in the log: about 40 are the Dispatch webview never reporting ready (bw-mzqx), the rest are bw-bygh. Linux and Windows gate (Windows passed three
     # runs in a row once temp-folder cleanup clears read-only files, scripts/win-rm.js).
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
@@ -47,7 +47,7 @@ jobs:
   script-tests:
     # The Windows leg reports but does not fail the run (bw-fuyk): it has passed once; before that process-launch tests timed
     # out on a loaded runner and a stray PowerShell cache folder appeared in the checkout (traced by the two Windows steps
-    # below). It gates after it passes again. Follow-up: bw-TBD-script-windows (the user files it; replace the placeholder).
+    # below). The orphan reaper now clears read-only files too (scripts/demo-watchdog.js); this bead flips the leg to gating once it passes on consecutive runs.
     # Linux and macOS gate (macOS passed five runs in a row).
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:

@@ -1407,7 +1407,7 @@ what runs where, and why, is in
   asset per OS. **Only some legs gate a run:** Linux (all four jobs), `kit-tests` on all three, `extension-tests` on Windows,
   `script-tests` on macOS and `latency-bench` on Windows fail the run when red. Three legs are `continue-on-error` in the workflow,
   each with a comment naming why: Windows `script-tests` (passed once so far; it gates after it passes again), and macOS
-  `extension-tests` and `latency-bench`, where the Dispatch webview never reports ready in VS Code on the hosted runner (bw-mzqx).
+  `extension-tests` and `latency-bench`, where the Dispatch webview never reports ready in VS Code on the hosted runner (bw-mzqx); the other macOS `extension-tests` failures are bw-bygh.
   Windows' failures came from its tests' temp-folder cleanup (read-only git object files; Defender, git fsmonitor and the 8.3 temp
   name were tried and are not the cause), fixed in `scripts/win-rm.js`. Follow-up beads are named in the workflow comments. Baseline before the matrix: the slowest job was `kit-tests`, 7 min 50 s (run 48500868874, 2026-12-10).
 - **Free-runner limits** are GitHub's, not checked in code; read GitHub's current terms for public repositories before
