@@ -126,7 +126,7 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     const clicks = new ClickLog();
     const evidence: Record<string, unknown> = {};
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

@@ -162,7 +162,7 @@ own `npm list --production` bundling check, which `.vscodeignore` already makes 
 bead worktree with no `node_modules` of its own), `code --install-extension <vsix> --extensions-dir=<tmp>
 --user-data-dir=<tmp>` installs it somewhere with no `node_modules` in its ancestry, and a throwaway probe extension
 (`scripts/check-package-activation/probe/`) activates it from inside that isolated profile and asserts
-`extensions.getExtension('george-holt.beadweaver').isActive`. Confirmed both ways on this host: reverting the bw-jeuj fix
+`extensions.getExtension('Beadweaver.beadweaver').isActive`. Confirmed both ways on this host: reverting the bw-jeuj fix
 (the static import) reproduces the exact reported crash and the check exits 1; restoring the fix passes it (exit 0), with
 the full unit tier (1605 tests) still green either side of that revert/restore. **Clears `ELECTRON_RUN_AS_NODE`** before
 spawning any VS Code binary, for the same reason `runTest.ts` does: a VS Code-hosted terminal (true of this repo's own

@@ -29,7 +29,7 @@ suite('show all runs for this bead (bw-vezu)', () => {
   const panels: BeadPanel[] = [];
   setup(async function () {
     this.timeout(30000);
-    await vscode.extensions.getExtension('george-holt.beadweaver')?.activate();
+    await vscode.extensions.getExtension('Beadweaver.beadweaver')?.activate();
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
   teardown(() => {

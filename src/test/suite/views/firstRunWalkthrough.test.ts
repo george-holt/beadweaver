@@ -26,7 +26,7 @@ suite('first-run walkthrough opens once (bw-thax.5)', () => {
     assert.strictEqual(await openWalkthroughOnce(deps), false);
     assert.strictEqual(calls.length, 1);
     assert.strictEqual(calls[0][0], 'workbench.action.openWalkthrough');
-    assert.strictEqual(calls[0][1], 'george-holt.beadweaver#beadweaver.firstRun');
+    assert.strictEqual(calls[0][1], 'Beadweaver.beadweaver#beadweaver.firstRun');
     assert.strictEqual(store.get(FIRST_RUN_SHOWN_KEY), true);
     assert.strictEqual(FIRST_RUN_SHOWN_KEY, 'beadweaver.firstRunShown');
   });

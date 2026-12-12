@@ -208,7 +208,7 @@ suite('Walk-away demo: three epics slung and left alone', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT && EPICS.length === 3, 'run through scripts/demo/run-walk-away-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     acknowledgeFirstSessionPolicy();

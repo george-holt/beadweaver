@@ -9,7 +9,7 @@ function good(over = {}) {
   const calls = [];
   const deps = {
     env: { VSCE_PAT: 'a', OVSX_PAT: 'b' },
-    manifest: { name: 'beadweaver', version: '0.1.0', publisher: 'george-holt', license: 'MIT', preview: true },
+    manifest: { name: 'beadweaver', version: '0.1.0', publisher: 'Beadweaver', license: 'MIT', preview: true },
     vsixPath: 'out/beadweaver-0.1.0.vsix',
     releaseCheck: () => (calls.push('check'), { exit: 0, output: 'RELEASE ALLOWED' }),
     package: () => (calls.push('package'), { exit: 0 }),
@@ -106,6 +106,17 @@ test('manifest rules for both stores: private, wrong publisher, not Preview, no 
   }
 });
 
+// bw-dwpm: the Marketplace publisher ID is Beadweaver and cannot be changed; the Open VSX namespace is the same name.
+test('a manifest whose publisher is the old george-holt or not exactly Beadweaver is refused for both stores', () => {
+  const base = good().deps.manifest;
+  for (const publisher of ['george-holt', 'beadweaver', 'BeadWeaver', undefined]) {
+    const { deps } = good({ manifest: { ...base, publisher } });
+    const r = release(deps, { dryRun: true });
+    assert.deepEqual(failed(r).sort(), ['validate-marketplace', 'validate-openvsx'], `publisher ${publisher}`);
+    assert.match(format(r), /Beadweaver/);
+  }
+});
+
 test('a package failure or a missing .vsix stops before publishing', () => {
   for (const over of [{ package: () => ({ exit: 2 }) }, { vsixExists: () => false }]) {
     const { deps, calls } = good(over);
@@ -147,7 +158,7 @@ test('GitHub release: after both stores, tag, packaged sha, prerelease, the .vsi
 });
 
 test('GitHub release is not a prerelease once the manifest is not Preview', () => {
-  const { deps } = good({ manifest: { name: 'beadweaver', version: '0.1.0', publisher: 'george-holt', license: 'MIT', preview: false } });
+  const { deps } = good({ manifest: { name: 'beadweaver', version: '0.1.0', publisher: 'Beadweaver', license: 'MIT', preview: false } });
   release(deps, { dryRun: true });
   const r = release(deps, { dryRun: false });
   // validate-marketplace refuses a non-Preview manifest, so nothing is created at all

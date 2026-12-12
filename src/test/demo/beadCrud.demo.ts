@@ -309,7 +309,7 @@ suite('Bead CRUD from VS Code demo', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-bead-crud-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');

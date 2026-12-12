@@ -13,7 +13,7 @@ test('startRunLogs: console output, a failure and the profile logs end up in the
   try {
     const out = path.join(root, 'out');
     const profile = path.join(root, 'profile');
-    const log = path.join(profile, 'logs', '20260101T000000', 'window1', 'exthost', 'george-holt.beadweaver', 'Beadweaver.log');
+    const log = path.join(profile, 'logs', '20260101T000000', 'window1', 'exthost', 'beadweaver.beadweaver', 'Beadweaver.log');
     fs.mkdirSync(path.dirname(log), { recursive: true });
     fs.writeFileSync(log, 'dispatch: started bw-x\n');
 
@@ -30,7 +30,7 @@ test('startRunLogs: console output, a failure and the profile logs end up in the
     assert.match(text, /run failed: Error: timed out waiting for a row; the pane read:\nWorking \(1\)/);
     assert.doesNotMatch(text, /not kept/);
     assert.strictEqual(
-      fs.readFileSync(path.join(out, VSCODE_LOGS, '20260101T000000', 'window1', 'exthost', 'george-holt.beadweaver', 'Beadweaver.log'), 'utf8'),
+      fs.readFileSync(path.join(out, VSCODE_LOGS, '20260101T000000', 'window1', 'exthost', 'beadweaver.beadweaver', 'Beadweaver.log'), 'utf8'),
       'dispatch: started bw-x\n',
     );
   } finally {

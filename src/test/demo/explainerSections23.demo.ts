@@ -170,7 +170,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     const clicks = new ClickLog();
     const evidence: Record<string, unknown> = {};
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

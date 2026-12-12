@@ -236,7 +236,7 @@ suite('Beads issues from VS Code demo', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-beads-ui-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');

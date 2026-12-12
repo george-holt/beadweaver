@@ -86,7 +86,7 @@ suite('A merged bead worktree is cleaned up live, no restart needed (bw-yrka)', 
         return original(message as string, ...(rest as []));
       };
     }
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');
