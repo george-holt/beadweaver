@@ -27,9 +27,12 @@ export function offersVerificationSetup(message: string): boolean {
  * extension's own plugin (which carries `/setup-verification`) and that command with the script's path as its argument. Undefined
  * when the script or plugin path is not shell-inert (a path with a space cannot ride in a prompt or a permission rule).
  */
-export function verificationSetupCommand(setGateScript: string, pluginDir: string): string | undefined {
+export function verificationSetupCommand(setGateScript: string, pluginDir: string, tableFile?: string): string | undefined {
   if (!SCRIPT_PATH.test(setGateScript) || !SCRIPT_PATH.test(pluginDir)) {
     return undefined;
   }
-  return `claude ${verificationSetupFlags(setGateScript)} --plugin-dir "${pluginDir}" "/${PLUGIN_NAME}:setup-verification ${setGateScript}"`;
+  // bw-smtx: a second argument is the file holding the project's current validations table (a rerun, "Set Up Validations...");
+  // one whose path is not shell-inert is left out, and the session reads the table itself with `--show`.
+  const table = tableFile !== undefined && SCRIPT_PATH.test(tableFile) ? ` ${tableFile}` : '';
+  return `claude ${verificationSetupFlags(setGateScript)} --plugin-dir "${pluginDir}" "/${PLUGIN_NAME}:setup-verification ${setGateScript}${table}"`;
 }

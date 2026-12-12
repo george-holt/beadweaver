@@ -3099,6 +3099,36 @@ behaves as before, and a file with no table and no keys runs the gate only:
 
 An explicit entry of the same name replaces its alias. Precedence is the project file only; there is no per-bead override.
 
+**Setting the table up (bw-smtx).** The table is not hand-written. The same session that agrees the gate
+([launch-prerequisites.md](launch-prerequisites.md), bw-thax.3) goes on, after the gate, to walk the rest of it in plain
+language, one step at a time. Each step says what it is for, proposes a value from what the session found in the repo (CI
+jobs are the evidence for the schedules), and has an option that keeps the default, so the user can skip it:
+
+| step | writes | default |
+|---|---|---|
+| 1. gate paths | `gatePaths`: a gate command that runs only when the change touches its paths (`!` excludes) | every gate command always runs |
+| 2. after-merge tiers | `validations` entries, `event` / `bead.merged` with `paths` | none |
+| 3. scheduled runs | `validations` entries, `cooldown` or `cron`, and `quietWindows` | off |
+| 4. red main | `onPostMergeFailure`: `revert` or `fixForward` | `revert` |
+| 5. queue rerun | `queueRerun`: `whenChanged`, `always` or `never`; `never` is explained with its preconditions (the scheduled checks cover every gate command, main's last run was green, and step 4 was set) | `whenChanged` |
+| 6. allowed commands | `allowedCommands`: extra commands a dispatched session may run for red/green TDD | the gate commands only |
+
+It ends by showing the whole table, writing it and reading it back. **Beadweaver: Set Up Validations...**
+(`beadweaver.setUpValidations`) reopens the session on an already-configured project, starting from its current table: the
+extension writes the table as JSON to `current-validations.json` in its storage folder and the file's path is the prompt's
+second argument (`verificationSetupCommand`, `src/dispatch/verificationSetup.ts`), so every step starts at what is saved.
+
+**The writer** is `node scripts/set-gate-commands.js [<repo>] --table '<json>'` (`setValidationTable`,
+`src/settings/setValidations.ts`; `--show` prints the table in the same shape; the gate-only `-- "<cmd>"...` form is unchanged).
+It takes the *whole* table, not a patch: a key left out is written as its default (the key is removed from the file) and every
+key the table does not own is kept. Before anything is written it checks each entry with the parsing the runtime uses and refuses,
+writing nothing and leaving the file byte for byte as it was: a trigger that is not one of the five, a cron that is not five valid
+fields, a command the permission layer's `INERT` filter refuses (gate, allowed, tier, schedule and a condition's `check`), a
+`cooldown` interval that is not `<n>m|h|d`, an `event` that is not `bead.merged` (the merge gate *is* `gateCommands`), an entry
+named `gate` or listed twice, a `gatePaths` key that is not a gate command, a quiet window that is not `HH:MM-HH:MM`, and
+`queueRerun: never` without `onPostMergeFailure` set. It then reads the file back through `readProjectSettings` and
+`validationsOf` and compares.
+
 **The full pass (bw-qhkb.6).** A fifth trigger, `pass`, is Beadweaver's own and replaces the shadow runs, the interval
 checks and the post-merge overlap for a repo that declares it: each `pass` entry is one *category* (unit, scripts,
 each integration subdivision, e2e), and the entries together, in table order, are the one background run

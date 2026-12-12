@@ -123,6 +123,10 @@
         "title": "Beadweaver: Set Up Verification"
       },
       {
+        "command": "beadweaver.setUpValidations",
+        "title": "Beadweaver: Set Up Validations..."
+      },
+      {
         "command": "beadweaver.disableProject",
         "title": "Beadweaver: Switch Off for This Project"
       },
