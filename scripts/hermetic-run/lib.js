@@ -14,16 +14,41 @@ const STAGES = [
   { id: 'repo', what: 'a brand-new git repo with a master default branch, bd init, and a bare origin', needs: ['git', 'bd'] },
   { id: 'install', what: 'only the VSIX is installed into the isolated extensions directory', needs: ['code'] },
   { id: 'activate', what: 'the installed extension activates in a window that opened the fresh repo', needs: ['code'] },
-  { id: 'setup', what: 'setup from the cockpit, with no Beadweaver files in the repo', needs: ['code', 'claude'] },
-  { id: 'create-bead', what: 'create a bead', needs: ['code', 'claude'] },
-  { id: 'sling', what: 'sling it to a real Claude Code session', needs: ['code', 'claude', 'credentials'] },
-  { id: 'handoff', what: 'the session writes its handoff', needs: ['code', 'claude', 'credentials'] },
-  { id: 'verify', what: 'verify passes on the handoff', needs: ['code', 'claude', 'credentials'] },
-  { id: 'merge', what: 'Merge squash-merges onto master, pushes to origin and closes the bead', needs: ['code', 'claude', 'credentials'] },
+  { id: 'setup', what: 'setup: the setup page opens and the installed gate-commands script records the verify commands, with nothing added to the repo', needs: ['code'] },
+  { id: 'create-bead', what: 'a bead created in the fresh repo is seen by the extension', needs: ['code'] },
+  { id: 'sling', what: 'Sling claims it, makes its branch and worktree and starts the stand-in agent session', needs: ['code'] },
+  { id: 'handoff', what: 'the stand-in agent commits and writes its handoff through the extension\'s staged handoff script', needs: ['code'] },
+  { id: 'verify', what: 'the extension verifies the handoff and the bead reaches Ready to merge', needs: ['code'] },
+  { id: 'merge', what: 'Merge squash-merges onto master, pushes to origin and closes the bead', needs: ['code'] },
+  { id: 'real-session', what: 'a real signed-in Claude Code session works a bead from Sling to handoff', needs: ['code', 'claude', 'credentials'] },
 ];
 
-/** The stages the script drives on its own; the rest are done in the opened window (`--open`) and recorded with `--record`. */
-const AUTOMATED = ['vsix', 'isolation', 'repo', 'install', 'activate'];
+/** The stages the script drives on its own; `real-session` alone is done in the opened window (`--open`) and recorded with `--record`. */
+const AUTOMATED = ['vsix', 'isolation', 'repo', 'install', 'activate', 'setup', 'create-bead', 'sling', 'handoff', 'verify', 'merge'];
+
+/** The flow the probe drives inside the window, in order: a stage that fails leaves every later one unreached. */
+const FLOW = ['setup', 'create-bead', 'sling', 'handoff', 'verify', 'merge'];
+
+/**
+ * Puts the probe's per-stage results into the report. A stage the probe did not reach (it stopped at an earlier failure, or
+ * crashed) is `skipped` with the stage that stopped it named, never left looking untested or passed.
+ */
+function applyFlow(report, flow = {}, crash) {
+  let stopped;
+  for (const id of FLOW) {
+    const r = flow[id];
+    if (r && (r.status === 'ok' || r.status === 'fail')) {
+      setStage(report, id, r.status, r.note ?? '');
+      if (r.status === 'fail' && stopped === undefined) stopped = id;
+    } else if (stopped !== undefined) {
+      setStage(report, id, 'skipped', `not reached: ${stopped} failed`);
+    } else {
+      setStage(report, id, 'fail', crash ? `the probe stopped before this stage: ${crash}` : 'the probe reported nothing for this stage');
+      stopped = id;
+    }
+  }
+  return report;
+}
 
 /** Windows' own variables, which a child needs to start at all (and which hold no user data). */
 const KEEP = ['SystemRoot', 'SYSTEMROOT', 'windir', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'ProgramW6432', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'DriverData'];
@@ -124,4 +149,4 @@ function parseRecord(spec) {
   return [m[1], m[2], m[3] ?? ''];
 }
 
-module.exports = { STAGES, AUTOMATED, isolatedEnv, envLeaks, homeExtras, isUnder, newReport, setStage, renderReport, exitCode, parseRecord };
+module.exports = { STAGES, AUTOMATED, FLOW, applyFlow, isolatedEnv, envLeaks, homeExtras, isUnder, newReport, setStage, renderReport, exitCode, parseRecord };

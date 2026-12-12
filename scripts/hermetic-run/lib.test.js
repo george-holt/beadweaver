@@ -73,6 +73,35 @@ test('a report starts all pending, records stages, renders one line each and exi
   assert.throws(() => lib.setStage(r, 'nope', 'ok'), /unknown stage/);
 });
 
+test('applyFlow records each stage the probe reached and marks everything after the first failure as not reached', () => {
+  const r = lib.newReport({ version: '1', vsix: 'x', root: 'r' });
+  lib.applyFlow(r, { setup: { status: 'ok', note: 'gates set' }, 'create-bead': { status: 'ok' }, sling: { status: 'fail', note: 'no worktree' } });
+  assert.deepStrictEqual(r.stages.setup, { status: 'ok', note: 'gates set' });
+  assert.deepStrictEqual(r.stages.sling, { status: 'fail', note: 'no worktree' });
+  for (const id of ['handoff', 'verify', 'merge']) assert.deepStrictEqual(r.stages[id], { status: 'skipped', note: 'not reached: sling failed' });
+  assert.strictEqual(r.stages['real-session'].status, 'pending', 'the real-session stage is never touched by the flow');
+  assert.strictEqual(lib.exitCode(r), 1);
+});
+
+test('applyFlow turns a probe that reported nothing, or crashed, into a failure at the first stage rather than a pass', () => {
+  const none = lib.applyFlow(lib.newReport({ version: '1', vsix: 'x', root: 'r' }), {}, 'host exited');
+  assert.strictEqual(none.stages.setup.status, 'fail');
+  assert.match(none.stages.setup.note, /host exited/);
+  assert.strictEqual(none.stages.merge.status, 'skipped');
+  const all = lib.applyFlow(lib.newReport({ version: '1', vsix: 'x', root: 'r' }), Object.fromEntries(lib.FLOW.map((id) => [id, { status: 'ok' }])));
+  assert.ok(lib.FLOW.every((id) => all.stages[id].status === 'ok'));
+  assert.strictEqual(lib.exitCode(all), 0);
+});
+
+test('slingPipeName is one pipe per workspace, the same for any spelling of its path', () => {
+  const drive = require('./drive.js');
+  const a = drive.slingPipeName(at('r', 'Repo'), 'win32', at('t'));
+  assert.match(a, /^\\\\\.\\pipe\\beadweaver-sling-[0-9a-f]{12}$/);
+  assert.strictEqual(drive.slingPipeName(at('r', 'REPO') + path.sep, 'win32', at('t')), a, 'case and a trailing separator do not matter on Windows');
+  assert.notStrictEqual(drive.slingPipeName(at('r', 'other'), 'win32', at('t')), a);
+  assert.strictEqual(path.posix.dirname(drive.slingPipeName(at('r', 'Repo'), 'linux', '/tmp/x')), '/tmp/x');
+});
+
 test('parseRecord reads stage=status:note and refuses anything else', () => {
   assert.deepStrictEqual(lib.parseRecord('merge=ok'), ['merge', 'ok', '']);
   assert.deepStrictEqual(lib.parseRecord('sling=fail:claude not signed in'), ['sling', 'fail', 'claude not signed in']);

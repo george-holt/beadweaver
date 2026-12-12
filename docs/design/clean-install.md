@@ -622,16 +622,59 @@ home; its real fault is the repo the git call runs in, a call not a path, tracke
 built from a variable at run time is not seen.
 
 **Hermetic run** *(built)*: `npm run check:hermetic` ([docs/testing.md](../testing.md) "Hermetic run in a foreign repo").
-Result of 2026-12-09 (VS Code 1.150.0, Windows, VSIX 0.1.0):
+Result of 2026-12-12 (VS Code 1.150.0, Windows, VSIX 0.1.0, the Claude sign-in copied into the fake home). Every stage but
+`real-session` is driven by the script, with a stand-in for the Claude Code session (below):
 
 | stage | result | what it showed |
 |---|---|---|
 | vsix | ok | built from this worktree |
 | isolation | ok | fake home with only a copy of `.credentials.json`; 3 PATH entries under the checkout or real home removed; no variable names the checkout |
-| repo | ok | `git init -b master`, a pushed first commit, bare origin, `bd init` (the first try failed on the `bd` shell shim: fixed in the script) |
+| repo | ok | `git init -b master`, a pushed first commit that includes the repo's own `check.js`, bare origin, `bd init` |
 | install | ok | the extensions directory held only `george-holt.beadweaver-0.1.0` |
-| activate | ok | window opened the fresh repo; extension active; 125 `beadweaver.*` commands; `os.homedir()` was the fake home; `git status` still clean |
-| setup, create bead, sling, handoff, verify, Merge | **not run** | these need a signed-in Claude Code session and a person in the window; a dispatched session cannot drive them. `--open` leaves the isolated window and `--record <stage>=ok\|fail:<note>` writes each result into the report. No failure is known, so none was filed; running them is deferred |
+| activate | ok | window opened the fresh repo; extension active; 128 `beadweaver.*` commands; `os.homedir()` was the fake home; `git status` still clean |
+| setup | ok | the setup page opens; the installed `scripts/set-gate-commands.js` recorded `node check.js` under the fake home's `.beadweaver/projects/`; the repo had no change |
+| create-bead | ok | the Create form opens; a bead made with `bd create` was listed by the extension |
+| sling | ok | the claim wrote the branch `bead/<id>` and a worktree under the repo's `.beads/worktrees/`, and started the stand-in. See "The first Sling" below |
+| handoff | ok | the stand-in committed and the staged handoff script (from the extension's own storage, not the repo) wrote the handoff; the bead went to `dispatch-verifying` |
+| verify | ok | the branch was pushed to origin and `node check.js` passed on it; the bead reached `dispatch-needs-merge` |
+| merge | ok, with two observations | `beadweaver.mergeBead` closed the bead; `origin/master` held `hello.txt` and equalled `merged_commit`. See "What Merge did to the user's own repo" below |
+| real-session | **not run** | a real signed-in Claude Code session working a bead; it needs a person. `--open` leaves the window, `--record real-session=ok\|fail:<note>` writes the result |
+
+What the stand-in is and is not: `beadweaver.lite.sessionCommand` ([package.json](../../package.json)) replaces the Claude command, so
+Sling, the worktree, the terminal, the shipped handoff script, the push, verify, Ready to merge and Merge are the shipped extension,
+unchanged. It cannot show that a real session follows the `bw-dispatch` command file, or that the permission flags let it
+finish; `real-session` is that, and stays manual.
+
+**Why three windows.** A window launched for extension tests (`--extensionTestsPath`) keeps its storage in memory and throws on
+every dialog (`DialogService: refused to show dialog in tests`), and the first Sling of an installation opens a modal ("Before
+Beadweaver starts its first AI session", bw-cgns) and refuses the launch unless the user presses Continue. The first attempt
+found this the hard way: Sling returned without claiming the bead, and the refusal reached no log, only a toast. So the run asks
+for Sling in a normal window that reads the acknowledgement the script records in the isolated user-data
+(`beadweaver.dispatchPolicyAcknowledged` in the extension's global state), over the agent-sling pipe because it answers with the
+cockpit's own refusal reason, and uses test-host windows only for what they can do (activation, setup, the bead list, Merge).
+A script cannot press Continue, so what the run proves for the disclosure is only that a user who has pressed it gets
+Sling.
+
+**The first Sling.** Worth a user's attention, not a defect found by the run: in a repo that is new to Beadweaver, Sling does
+nothing visible to a script until the modal is answered, and a refusal is shown only as a toast (the one "Not started: …" the
+extension shows). It left no line in `Beadweaver.log` in the first attempt.
+
+**What Merge did to the user's own repo.** `bd init` makes a local commit (19 files: `AGENTS.md`, `CLAUDE.md`,
+`.claude/settings.json`, `.cursor/`, `.codex/`, `.agents/`, `.beads/`). The run does not push it, as a user who has just run
+`bd init` would not. The bead branch is cut from that local `master`, and after Merge:
+
+1. `origin/master` holds one squash commit titled by the bead ("Add hello.txt") that contains **all 20 files**: the bead's file and
+   the user's unpushed `bd init` commit. Merge published the user's unrelated local commit under the bead's name.
+2. The user's local `master` is **1 ahead and 1 behind** `origin/master` afterwards: it does not hold the merged change, and it
+   cannot fast-forward (the cockpit has *Update main*, `beadweaver.updateMain`, which this run did not try).
+
+Neither is a failure of this run's own criteria, so the stage is `ok`; both are recorded for the user to judge as bugs, and are
+deferred in the handoff of bw-xyye, which may not create beads. The observation text is produced by the probe from git, not
+written by hand, so a later run says whether either changed.
+
+A note on `bd init` itself: it writes 19 files into a repo that was clean (agent instructions for several tools and hooks under
+`.beads/hooks/`). That is bd's own behaviour in any repo, not Beadweaver's, and the run's "the repo is unchanged" check starts after
+it.
 
 **Sandbox or directories (decided 2026-12-09).** The flow runs in isolated directories, not Windows Sandbox. Reasons: the flow
 needs git, bd, Node and a signed-in Claude Code, and each would be installed in the sandbox on every run (the install-only
