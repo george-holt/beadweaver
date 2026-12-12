@@ -147,7 +147,9 @@ test('a run killed mid-run leaves no Dolt server and no workspace behind: its wa
   try {
     assert.ok(pid && running(pid), 'a server process is running for the workspace');
     owner.kill('SIGKILL');
-    for (let i = 0; i < 120 && (running(pid) || fs.existsSync(ws.root)); i++) await new Promise((r) => setTimeout(r, 250));
+    // The watchdog is its own process: it polls, runs `bd dolt stop` (up to 30 s) and then removes the tree. On a loaded CI
+    // runner that took longer than the 30 s this used to allow (bw-fuyk), so CI waits up to 150 s.
+    for (let i = 0; i < (process.env.CI ? 600 : 120) && (running(pid) || fs.existsSync(ws.root)); i++) await new Promise((r) => setTimeout(r, 250));
     assert.ok(!running(pid), 'the server is stopped once its run is dead');
     assert.ok(!fs.existsSync(ws.root), 'the run directory is removed once its run is dead');
   } finally {
