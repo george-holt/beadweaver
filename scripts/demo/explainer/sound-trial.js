@@ -28,9 +28,12 @@ const CHORD_SECONDS = 16;
 const CHORD_OVERLAP = 3;
 /** The bed's level before ducking, dB, and the duck: how hard and how fast it gives way when the narration speaks. */
 const BED_GAIN_DB = 0;
-const DUCK = { threshold: 0.012, ratio: 10, attack: 120, release: 700 };
-/** A click's tick: a decaying sine, its pitch (Hz), length and gain (dB). */
-const TICK = { hz: 1900, seconds: 0.05, gainDb: -16 };
+const DUCK = { threshold: 0.02, ratio: 2.5, attack: 150, release: 500 };
+/**
+ * A mouse click: a burst of noise (the switch's snap, no pitch to ring) with a short low thump under it (the button
+ * bottoming out), each dying in milliseconds; `seconds` long, `gainDb` its level.
+ */
+const TICK = { noiseDecay: 450, thumpHz: 160, thumpDecay: 220, seconds: 0.04, gainDb: -12 };
 
 /** The ffmpeg `-f lavfi` sources and the filter graph that make a pad `seconds` long: sines per chord, crossfaded, softened. */
 function chordInputs(seconds) {
@@ -126,7 +129,7 @@ function main(argv) {
 
   const times = tickTimes(plan, clicksByTake, from, length);
   const tickChain = times.length
-    ? `aevalsrc='sin(2*PI*${TICK.hz}*t)*exp(-t*90)':d=${TICK.seconds}:s=48000,volume=${TICK.gainDb}dB,asplit=${times.length}${times.map((_, i) => `[t${i}]`).join('')};` +
+    ? `aevalsrc='(0.8*(2*random(0)-1)*exp(-t*${TICK.noiseDecay})+0.5*sin(2*PI*${TICK.thumpHz}*t)*exp(-t*${TICK.thumpDecay}))':d=${TICK.seconds}:s=48000,highpass=f=120,lowpass=f=7000,volume=${TICK.gainDb}dB,asplit=${times.length}${times.map((_, i) => `[t${i}]`).join('')};` +
       times.map((t, i) => `[t${i}]adelay=${Math.round(t * 1000)}:all=1[u${i}]`).join(';') +
       `;${times.map((_, i) => `[u${i}]`).join('')}amix=inputs=${times.length}:normalize=0,aformat=channel_layouts=stereo,apad=whole_dur=${length}[k]`
     : `anullsrc=r=48000:cl=stereo,atrim=end=${length}[k]`;
