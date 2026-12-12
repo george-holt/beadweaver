@@ -77,8 +77,29 @@ test('a segment takes the stretch of the path it shows, from its own start', () 
 test('the ffmpeg filter is a zoompan of the canvas to the film frame, eased by the path', () => {
   const f = cam.cameraFilter(cam.slicePath(path(), 0, 8), { canvas: CANVAS, duration: 8 });
   assert.ok(f.startsWith("zoompan=z='exp("), f);
-  assert.ok(f.includes('s=1920x1080') && f.includes('d=1'), f);
+  assert.ok(f.includes('s=1920x1080') && f.includes(`d=${cam.BLUR.samples}`), f);
   assert.ok(/x='max\(0,min\(iw-iw\/zoom,/.test(f) && /y='max\(0,min\(ih-ih\/zoom,/.test(f), 'kept inside the canvas');
+});
+
+test('a moving stretch is rendered with motion blur: BLUR.samples sub-frames averaged down to the film rate (bw-dsgg)', () => {
+  const { BLUR } = cam;
+  const f = cam.cameraFilter(cam.slicePath(path(), 0, 8), { canvas: CANVAS, duration: 8 });
+  assert.ok(f.includes(`d=${BLUR.samples}`), `zoompan draws ${BLUR.samples} sub-frames per film frame: ${f}`);
+  assert.ok(f.includes(`fps=${60 * BLUR.samples}`), `at ${BLUR.samples} times the film rate: ${f}`);
+  assert.ok(f.includes(`tmix=frames=${BLUR.samples}`), `averaged: ${f}`);
+  assert.ok(f.includes(`mod(n,${BLUR.samples})`), `down to one frame per ${BLUR.samples}: ${f}`);
+});
+
+test('a held stretch is not blurred: one frame per film frame, as before', () => {
+  const held = cam.slicePath(cam.followPath({ clicks: [], canvas: CANVAS }), 0, 8);
+  const f = cam.cameraFilter(held, { canvas: CANVAS, duration: 8 });
+  assert.ok(!f.includes('tmix'), f);
+  assert.ok(f.includes('d=1:') && f.includes('fps=60,setsar'), f);
+});
+
+test('the blur is one named setting: the shutter is a fraction of a frame and the samples are at least two', () => {
+  assert.ok(cam.BLUR.samples >= 2);
+  assert.ok(cam.BLUR.shutter > 0 && cam.BLUR.shutter <= 1);
 });
 
 test('a take with no targets leaves the camera on the whole screen', () => {

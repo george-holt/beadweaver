@@ -202,6 +202,15 @@ burned in from take 2). The caption band below the picture stays clear for the p
 `npm run demo:cold-open` and assemble again to change it. **Frame rate:** the whole film is 60 fps (`frame.js` `OUTPUT`),
 the cold open's rate, so its camera pan, and the explainer's own camera moves and dissolves, are drawn at 60; the Dale
 film keeps 30. The recordings are screen captures and keep their own rate.
+**Motion blur (bw-dsgg).** While the camera moves, the picture is blurred along the move, as a film camera's shutter would;
+at rest it is not. `camera.js` `cameraFilter` draws a segment whose path moves `BLUR.samples` (8) times per film frame
+(zoompan `d=8` at 8 x 60 fps, each sub-frame at its own instant across a `BLUR.shutter` (0.5, a half-frame shutter) of the
+frame), averages them with `tmix` and keeps one in eight; a segment whose path is held is drawn once, as before, so text at
+rest is exactly as sharp. Both numbers are the one `BLUR` constant in `camera.js`; `samples: 1` turns it off.
+The technique is mcut's (`packages/compositor/src/motion-blur.ts`). It costs the zoompan's work `BLUR.samples` times over
+on a moving segment only: on a synthetic 4K input, a 4 s moving segment took 4.2 s to render against 1.2 s without
+(about 3.5 x on that segment; held segments are unchanged), so a whole assembly takes longer by the share of its time
+spent in moving segments. `camera.test.js` fails a moving path rendered without it, and a held one rendered with it.
 
 **The report.** Every assembly logs, and writes to `take-<n>/film-pacing.json`, one row per beat: the app's own time
 (seconds of take footage it shows; `-` for a beat of slides), the narration's, the viewer minimum, the time shown,
