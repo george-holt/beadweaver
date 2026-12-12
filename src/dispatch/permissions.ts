@@ -103,8 +103,19 @@ export function askPipe(sessionId: string, platform: NodeJS.Platform, tmpdir: st
   if (!SESSION_ID.test(sessionId)) {
     throw new Error(`Not a dispatch session id: ${sessionId}`);
   }
-  return platform === 'win32' ? `\\\\.\\pipe\\beadweaver-${sessionId}` : path.posix.join(tmpdir, `beadweaver-${sessionId}.sock`);
+  if (platform === 'win32') {
+    return `\\\\.\\pipe\\beadweaver-${sessionId}`;
+  }
+  const inTmpdir = path.posix.join(tmpdir, `beadweaver-${sessionId}.sock`);
+  if (inTmpdir.length < MAX_SOCKET_PATH) {
+    return inTmpdir;
+  }
+  // A unix socket path is capped (104 bytes on macOS); a sealed run's temp folder can exceed it (connect EINVAL).
+  return `/tmp/bw-ask-${sessionId.replace(/-/g, '').slice(0, 16)}.sock`;
 }
+
+/** Unix socket paths must stay under this many characters (macOS sun_path is 104 including the terminator). */
+const MAX_SOCKET_PATH = 100;
 
 /** The `--mcp-config` file content: scripts/dispatch/permission-server.js as server `bw`, told its pipe and how long to wait for an absent host. */
 export function askConfigJson(serverScript: string, pipe: string, deadlineMs: number): string {

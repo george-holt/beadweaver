@@ -257,6 +257,15 @@ suite('ask config (bw-qjxw.1)', () => {
     assert.strictEqual(askPipe(SESSION, 'linux', '/tmp'), `/tmp/beadweaver-${SESSION}.sock`);
   });
 
+  test('a temp directory so deep the socket path would pass the macOS limit falls back to a short path in /tmp (bw-bygh)', () => {
+    const deep = '/private/var/folders/zz/abcdefghijklmnopqrstuvwxyz012345/T/sealed-run-folder-with-a-long-name';
+    const pipe = askPipe(SESSION, 'darwin', deep);
+    assert.ok(pipe.length < 104, `${pipe.length} characters`);
+    assert.ok(pipe.startsWith('/tmp/'), pipe);
+    assert.strictEqual(askPipe(SESSION, 'darwin', deep), pipe, 'the same session gets the same pipe');
+    assert.notStrictEqual(askPipe('1f8fad5b-d9cb-469f-a165-70867728950e', 'darwin', deep), pipe);
+  });
+
   test('a session id that is not a UUID gets no pipe (it would name a path)', () => {
     assert.throws(() => askPipe('../x', 'win32', 'C:/tmp'), /session/);
   });
