@@ -53,7 +53,9 @@ function listDoltServers() {
     let text = '';
     try {
       text = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-        encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, timeout: 30000,
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+        // A hosted Windows runner running many test files at once took over 30 s to start PowerShell and answer (bw-fuyk).
+        timeout: process.env.CI ? 120000 : 30000,
       });
     } catch { return out; }
     for (const line of text.split(/\r?\n/)) {

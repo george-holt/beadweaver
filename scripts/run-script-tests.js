@@ -82,6 +82,20 @@ try {
   console.error(e.message);
   status = 1;
 }
+// bw-fuyk: a PowerShell started with no LOCALAPPDATA (a process Windows' WMI launches, scripts/quiet-launch.js) writes its module
+// cache to Microsoft/Windows/PowerShell/ModuleAnalysisCache under its working directory, which is this checkout. That folder is
+// PowerShell's, not a test's leftover source: remove it when it holds nothing else, so it neither fails the run nor stays behind.
+if (process.platform === 'win32') {
+  const stray = path.join(repoRoot, 'Microsoft');
+  try {
+    const held = fs.readdirSync(stray, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+    if (!gitStatusBefore.some((l) => l.includes('Microsoft/')) && held.every((n) => n === 'ModuleAnalysisCache')) {
+      fs.rmSync(stray, { recursive: true, force: true });
+    }
+  } catch {
+    // none there
+  }
+}
 const gitStatusAfter = gitStatusLines(repoRoot);
 const strayFiles = newGitStatusLines(gitStatusBefore, gitStatusAfter);
 if (strayFiles.length) {
