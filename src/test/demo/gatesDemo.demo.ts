@@ -179,7 +179,7 @@ suite('Gates demo (bw-uvke.16)', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-gates-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     acknowledgeFirstSessionPolicy();

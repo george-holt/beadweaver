@@ -47,7 +47,7 @@ suite('bw-ejdw: the Timeline of a bead that predates the store conversion', func
     assert.ok(OUT && BEAD && RESULT, 'run through scripts/demo/run-store-demo.js');
     fs.mkdirSync(path.join(OUT, 'screenshots'), { recursive: true });
     autoAcceptDispatchPolicy();
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');

@@ -26,7 +26,7 @@ test('buildWsb maps the staging folder read-write, enables networking and runs t
 });
 
 test('buildGuestConfig names the vsix and both scenarios', () => {
-  const c = lib.buildGuestConfig({ vsixFile: 'beadweaver.vsix', publisherDotName: 'george-holt.beadweaver' });
+  const c = lib.buildGuestConfig({ vsixFile: 'beadweaver.vsix', publisherDotName: 'Beadweaver.beadweaver' });
   assert.deepStrictEqual(c.scenarios.map((s) => [s.id, s.installTools]), [['bare', false], ['tools', true]]);
   assert.strictEqual(c.vsixFile, 'beadweaver.vsix');
 });

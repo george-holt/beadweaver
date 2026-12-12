@@ -4,7 +4,7 @@ import { SCRIPT_PATH } from './permissions';
 
 /**
  * A version-independent home for the handoff and phase scripts (bw-czub). The extension lives in
- * `george-holt.beadweaver-<version>/`, and VS Code deletes the old directory on an update, so a path into it handed to a
+ * `beadweaver.beadweaver-<version>/`, and VS Code deletes the old directory on an update, so a path into it handed to a
  * session at launch is dead by the time a long-lived session reaches its handoff. The scripts are mirrored on activate into
  * `<dest>/`, which keeps the same relative layout they `require` (`scripts/dispatch/`, `kit/hooks/lib/`, `kit/scripts/`), at
  * a path that does not contain the version. `activate` refreshes it (`refreshStagedScripts`, so a Reload Window after an update

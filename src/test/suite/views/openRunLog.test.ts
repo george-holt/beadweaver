@@ -15,7 +15,7 @@ async function until(cond: () => boolean, ms: number): Promise<void> {
 suite('open log at step (bw-gtzc)', () => {
   test('open log at step: clicking a step opens the log with the cursor on the step\'s first line', async function () {
     this.timeout(30000);
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-open-step-'));
@@ -37,7 +37,7 @@ suite('open log at step (bw-gtzc)', () => {
 suite('open log (bw-ubrt)', () => {
   test('open log: Open Log shows the run log in a read-only tab, and the tab grows while the run is going', async function () {
     this.timeout(30000);
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     assert.ok((await vscode.commands.getCommands(true)).includes('beadweaver.openRunLog'), 'the command is registered');
@@ -65,7 +65,7 @@ suite('open log (bw-ubrt)', () => {
   });
 
   test('open log without a row (an overflow menu, the Dispatch icon row, the palette) asks which check rather than doing nothing (bw-tcqa)', async () => {
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     const win = vscode.window as unknown as Record<string, unknown>;

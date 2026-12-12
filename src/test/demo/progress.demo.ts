@@ -165,7 +165,7 @@ suite('bw-ajwn.9: a bead from scope to Red/Green to merged, and where the time w
     fs.mkdirSync(path.join(OUT, 'screenshots'), { recursive: true });
     captureNotices();
     autoAcceptDispatchPolicy();
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');

@@ -53,7 +53,7 @@ export async function run(): Promise<void> {
     // modules (out/) or from the activated extension's own bundle (dist/), which keeps its own count.
     rootHooks: {
       afterEach() {
-        const ext = vscode.extensions.getExtension<{ webviewErrors?: WebviewErrorSource }>('george-holt.beadweaver');
+        const ext = vscode.extensions.getExtension<{ webviewErrors?: WebviewErrorSource }>('Beadweaver.beadweaver');
         assertNoWebviewErrors([webviewErrors, ext?.isActive ? ext.exports?.webviewErrors : undefined]);
       },
     },

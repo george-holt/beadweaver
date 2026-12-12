@@ -221,7 +221,7 @@ suite('All Issues tree: filters (bw-nzzt.4)', () => {
   });
 
   test('AC3: the extension registers Clear Filters and the three filter commands', async () => {
-    await vscode.extensions.getExtension('george-holt.beadweaver')!.activate();
+    await vscode.extensions.getExtension('Beadweaver.beadweaver')!.activate();
     const commands = await vscode.commands.getCommands(true);
     for (const id of ['beadweaver.filterIssuesByStatus', 'beadweaver.filterIssuesByType', 'beadweaver.filterIssuesByText', 'beadweaver.clearIssueFilters']) {
       assert.ok(commands.includes(id), id);
@@ -413,7 +413,7 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     await handler(true)('bw-cl');
     await handler(false)(undefined);
     assert.deepStrictEqual(calls, ['cleanup bw-cl', 'info bw-cl: cleanup done', 'refresh', 'cleanup bw-cl', 'warn bw-cl: cleanup not done: dirty', 'refresh']);
-    await vscode.extensions.getExtension('george-holt.beadweaver')!.activate();
+    await vscode.extensions.getExtension('Beadweaver.beadweaver')!.activate();
     assert.ok((await vscode.commands.getCommands(true)).includes('beadweaver.retryCleanup'), 'the extension registers it');
   });
 

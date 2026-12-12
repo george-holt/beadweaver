@@ -10,7 +10,7 @@ const repo = path.resolve(__dirname, '../../../../');
 
 /** A stand-in for an installed extension directory: the real shipped scripts, copied under a versioned name. */
 function fakeExtension(root: string, version: string): string {
-  const ext = path.join(root, `george-holt.beadweaver-${version}`);
+  const ext = path.join(root, `beadweaver.beadweaver-${version}`);
   for (const dir of MIRRORED_DIRS) {
     fs.mkdirSync(path.join(ext, dir), { recursive: true });
     for (const f of fs.readdirSync(path.join(repo, dir)).filter((n) => n.endsWith('.js'))) {
