@@ -48,11 +48,10 @@ jobs:
 
   # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
   script-tests:
-    # The Windows leg reports but does not fail the run (bw-fuyk): it has passed once; before that process-launch tests timed
-    # out on a loaded runner and a stray PowerShell cache folder appeared in the checkout (traced by the two Windows steps
-    # below). The orphan reaper now clears read-only files too (scripts/demo-watchdog.js); this bead flips the leg to gating once it passes on consecutive runs.
-    # Linux and macOS gate (macOS passed five runs in a row).
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # All three OSes gate (bw-fuyk). Windows passed in the last two runs after the orphan reaper began clearing read-only files
+    # (scripts/demo-watchdog.js). If it turns flaky again, mark that leg continue-on-error with a bead id, as the macOS legs below do.
+    # A stray PowerShell cache folder (Microsoft/) still appears in the checkout on Windows; scripts/run-script-tests.js removes it
+    # and prints when it appeared. The writer is not found.
     strategy:
       fail-fast: false
       matrix:
@@ -68,15 +67,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           bd: 'true'
-      # Windows only, to find what writes PowerShell's module cache into the checkout (a Microsoft/ folder): have Windows record
-      # every process start with its command line and parent (security event 4688), then print who started PowerShell below.
-      # Remove both Windows steps once the writer is found.
-      - name: Record process starts (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          auditpol /set /subcategory:"Process Creation" /success:enable
-          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit" /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
       # These tiers used to run after test:coverage, which had built out/, dist/ and the plugin; build them here (about 30 s).
       - run: npm run pretest
       # The unit tooling list (files that start no process, scripts/script-test-tiers.json) otherwise runs only as the second
@@ -84,20 +74,6 @@ jobs:
       - name: Unit tooling tests
         run: node scripts/run-script-tests.js --unit
       - run: npm run test:scripts
-      - name: Who started PowerShell (Windows)
-        if: always() && runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $rows = Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4688} -ErrorAction SilentlyContinue | ForEach-Object {
-            $d = @{}; ([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $d[$_.Name] = $_.'#text' }
-            [pscustomobject]@{ Time = $_.TimeCreated.ToUniversalTime(); New = $d.NewProcessName; Parent = $d.ParentProcessName; Cmd = $d.CommandLine }
-          } | Where-Object { $_.New -match 'powershell\.exe$|pwsh\.exe$' }
-          "PowerShell starts recorded: $(@($rows).Count)"
-          $rows | Group-Object { "$(Split-Path $_.Parent -Leaf) -> $(([string]$_.Cmd).Substring(0, [Math]::Min(110, ([string]$_.Cmd).Length)))" } |
-            Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object {
-              $t = $_.Group | Sort-Object Time
-              '{0,5}x  first {1:HH:mm:ss}  last {2:HH:mm:ss}  {3}' -f $_.Count, $t[0].Time, $t[-1].Time, $_.Name
-            }
 
   kit-tests:
     strategy:

@@ -1404,12 +1404,13 @@ what runs where, and why, is in
   (a `matrix.os`, `fail-fast: false`, bash on all three), so a change is tested on Linux, Windows and macOS before it can merge.
   Linux-only parts, each commented in the workflow: `xvfb-run` (the other two have a display), the kit tests' tmpfs `TMPDIR`,
   and the coverage and latency-bench artifact uploads (to avoid duplicates). `.github/actions/setup` installs a checksummed Dolt
-  asset per OS. **Only some legs gate a run:** Linux (all four jobs), `kit-tests` on all three, `extension-tests` on Windows,
-  `script-tests` on macOS and `latency-bench` on Windows fail the run when red. Three legs are `continue-on-error` in the workflow,
-  each with a comment naming why: Windows `script-tests` (passed once so far; it gates after it passes again), and macOS
-  `extension-tests` and `latency-bench`, where the Dispatch webview never reports ready in VS Code on the hosted runner (bw-mzqx); the other macOS `extension-tests` failures are bw-bygh.
-  Windows' failures came from its tests' temp-folder cleanup (read-only git object files; Defender, git fsmonitor and the 8.3 temp
-  name were tried and are not the cause), fixed in `scripts/win-rm.js`. Follow-up beads are named in the workflow comments. Baseline before the matrix: the slowest job was `kit-tests`, 7 min 50 s (run 48500868874, 2026-12-10).
+  asset per OS. **Only some legs gate a run:** Linux, Windows and macOS gate for `kit-tests` and `script-tests`; `extension-tests`
+  and `latency-bench` gate on Linux and Windows. Two legs are `continue-on-error` in the workflow, each with a comment naming why:
+  macOS `extension-tests` and `latency-bench`, where the Dispatch webview never reports ready in VS Code on the hosted runner
+  (bw-mzqx); the other macOS `extension-tests` failures are bw-bygh. The macOS `extension-tests` step stops after 40 minutes.
+  Windows' failures came from temp-folder cleanup (read-only git object files; Defender, git fsmonitor and the 8.3 temp
+  name were tried and are not the cause), fixed in `scripts/win-rm.js` and in the orphan reaper (`scripts/demo-watchdog.js`).
+  A stray `Microsoft/` PowerShell cache still appears in the Windows `script-tests` checkout; the runner removes it. Follow-up beads are named in the workflow comments. Baseline before the matrix: the slowest job was `kit-tests`, 7 min 50 s (run 48500868874, 2026-12-10).
 - **Free-runner limits** are GitHub's, not checked in code; read GitHub's current terms for public repositories before
   relying on concurrency (the four jobs need four concurrent runners).
 
