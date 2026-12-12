@@ -36,12 +36,13 @@ const DEFAULT_TEST_TIMEOUT_MS = 30000;
 export async function run(): Promise<void> {
   // bw-fuyk: tells the launcher the run is over, for a macOS VS Code that does not close its window (scripts/vscode-done-watch.js).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const done = require('../../../scripts/vscode-done-watch.js') as { signalDone(ok: boolean): void };
+  const done = require('../../../scripts/vscode-done-watch.js') as { signalDone(ok: boolean, env?: NodeJS.ProcessEnv, detail?: string): void };
   try {
     await runSuite();
     done.signalDone(true);
   } catch (e) {
-    done.signalDone(false);
+    // The message carries the failing test names (see runSuite), so a log with no mocha output (macOS) still shows them.
+    done.signalDone(false, process.env, String((e as Error)?.message ?? e).slice(0, 8000));
     throw e;
   }
 }
