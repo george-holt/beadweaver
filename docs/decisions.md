@@ -37,6 +37,15 @@ rationale before reversing anything.
 **Applies to.** `src/dispatch/lifecycle.ts` and every writer of a `dispatch-*` label (bw-bbjt moved the merge path; bw-aekv moves the rest and adds the test that forbids direct writes), the kit's label vocabulary (bw-mhaj).
 **Revisit if.** The lifecycle moves out of the extension host (a Gas City controller owns the transitions), or the transition table needs a writer the module cannot serve.
 
+## A validation result counts only for the exact tree it ran on; a GitHub CI result counts on the bead's own tip (2026-12-12, bw-tfwx.2, epic bw-tfwx D2)
+
+**Rule.** A kept validation result (`src/dispatch/validationResults.ts`) answers a lookup only for the validation's name and the git tree it ran on; another tree returns nothing, and a cancelled or stopped run never answers as a pass. The one exception: a GitHub CI result counts on the bead's own tip (the bead branch, not merged with the target).
+**Why.** Counting a result for a moved target would let a pass go stale unseen, so the default is the exact tree. A GitHub CI run costs minutes and the target moves often, so requiring a run on every merged candidate would cost one more CI run per bead for every move of the target. A capable agent would plausibly widen "same tree" to "same bead" or "same diff" to save runs, or narrow the CI case, without knowing this trade was made.
+**Rejected.** Keying on the commit id (a rebuilt or squashed commit with identical files would miss); keying on the bead (a result outlives the code it judged); re-running CI on the merged candidate for every bead (the cost above; bw-hwyy owns CI on the queue's candidate).
+**Kind.** contract
+**Applies to.** `src/dispatch/validationResults.ts`, `docs/design/checks.md` "Validation results", and the children of bw-tfwx that reuse results (the handoff gap-fill, the merge queue's skip).
+**Revisit if.** Failures that appear only after merging with the target become common.
+
 ## The decision page shows what Merge will do, by a read-only trial merge on open (2026-11-30, bw-xjhp.6, epic bw-xjhp D1)
 
 **Rule.** Each time the decision page is opened, re-shown or reloaded, it trial-merges the bead branch with the latest target tip (`git merge-tree --write-tree`) and lists the files that differ between that tip and the result. It never rebases, reruns checks or starts a session, and a conflict found on open is only shown.
