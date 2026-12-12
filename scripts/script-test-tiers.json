@@ -27,6 +27,7 @@
     "scripts/demo/explainer/run.test.js",
     "scripts/demo/explainer/script.test.js",
     "scripts/demo/explainer/slides.test.js",
+    "scripts/demo/explainer/sound-trial.test.js",
     "scripts/demo/explainer/spec-chat.test.js",
     "scripts/demo/explainer/spec.test.js",
     "scripts/demo/explainer/take.test.js",
