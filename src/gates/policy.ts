@@ -70,6 +70,8 @@ export interface GateValue {
   entries?: GateEntry[];
   /** Honoured in the repo layer only. */
   lock?: { minimum: GateMode };
+  /** How the loop runs at this gate (bw-tfwx.8); resolved by `resolveGateLoop`, field by field. */
+  loop?: GateLoop;
   by?: string;
   at?: string;
 }
@@ -277,6 +279,119 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
 
   const mode = winners.reduce<GateMode>((m, e) => stricterMode(m, e.mode), 'automatic');
   return { gate, mode, entries: winners, ...(lock !== undefined ? { lock } : {}), ignored };
+}
+
+// ---- Loop settings (bw-tfwx.8): how long an agent may keep trying at a gate ----
+
+/** What ends the loop and asks the user. */
+export const LOOP_STOP_CONDITIONS = ['repeated-cause', 'rounds-spent', 'budget-used'] as const;
+export type LoopStopCondition = (typeof LOOP_STOP_CONDITIONS)[number];
+/** What cancels runs still going. */
+export const LOOP_CANCEL_RULES = ['new-push', 'bead-closed', 'superseded'] as const;
+export type LoopCancelRule = (typeof LOOP_CANCEL_RULES)[number];
+
+/** One layer's loop settings for one gate, as written: every field optional, each judged on its own. */
+export interface GateLoop {
+  /** Failed rounds the agent may spend before it must stop (integer >= 0). */
+  failedRounds?: number;
+  stopOn?: LoopStopCondition[];
+  cancelOn?: LoopCancelRule[];
+  /** Runs allowed at once (integer >= 1). */
+  runsAtOnce?: number;
+  /** Optional runs the agent may spend (integer >= 0). */
+  optionalRuns?: number;
+  /** Honoured in the repo layer only: the project's values for the fields it sets cannot be changed by a more specific layer. */
+  lock?: boolean;
+}
+
+export const LOOP_FIELDS = ['failedRounds', 'stopOn', 'cancelOn', 'runsAtOnce', 'optionalRuns'] as const;
+export type LoopField = (typeof LOOP_FIELDS)[number];
+
+/** With no loop settings anywhere: 3 failed rounds, 6 optional runs, stop on a repeated cause. */
+export const DEFAULT_LOOP = {
+  failedRounds: 3,
+  stopOn: ['repeated-cause'] as LoopStopCondition[],
+  cancelOn: ['new-push'] as LoopCancelRule[],
+  runsAtOnce: 2,
+  optionalRuns: 6,
+} as const;
+
+export interface ResolvedLoop {
+  gate: GateName;
+  values: { failedRounds: number; stopOn: LoopStopCondition[]; cancelOn: LoopCancelRule[]; runsAtOnce: number; optionalRuns: number };
+  /** The layer each field's value came from. */
+  sources: Record<LoopField, GateSource>;
+  /** True when the project layer's lock holds the field. */
+  locked: Record<LoopField, boolean>;
+  ignored: { layer: GateLayerName; field: LoopField | 'loop' | 'lock'; reason: string }[];
+}
+
+const isInt = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min;
+const listOf = (v: unknown, allowed: readonly string[]): boolean =>
+  Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && allowed.includes(x));
+
+/** Why a raw loop field value is unusable, or undefined. */
+export function loopFieldProblem(field: LoopField, v: unknown): string | undefined {
+  switch (field) {
+    case 'failedRounds': return isInt(v, 0) ? undefined : 'failedRounds must be an integer >= 0';
+    case 'runsAtOnce': return isInt(v, 1) ? undefined : 'runsAtOnce must be an integer >= 1';
+    case 'optionalRuns': return isInt(v, 0) ? undefined : 'optionalRuns must be an integer >= 0';
+    case 'stopOn': return listOf(v, LOOP_STOP_CONDITIONS) ? undefined : `stopOn must be a non-empty list of ${LOOP_STOP_CONDITIONS.join(', ')}`;
+    case 'cancelOn': return listOf(v, LOOP_CANCEL_RULES) ? undefined : `cancelOn must be a non-empty list of ${LOOP_CANCEL_RULES.join(', ')}`;
+  }
+}
+
+/**
+ * The effective loop settings of one gate. Per field the most specific layer with a usable value wins (bead > local > repo >
+ * global > default). A malformed field is ignored with a reason and the layer beneath answers; the gate still resolves. A
+ * repo `loop.lock: true` holds the fields the repo sets: the same field from another layer is ignored with a reason.
+ */
+export function resolveGateLoop(layers: GateLayers, gate: GateName): ResolvedLoop {
+  const ignored: ResolvedLoop['ignored'] = [];
+  const values: Record<string, unknown> = { ...DEFAULT_LOOP };
+  const sources = {} as Record<LoopField, GateSource>;
+  const locked = {} as Record<LoopField, boolean>;
+  for (const f of LOOP_FIELDS) { sources[f] = 'default'; locked[f] = false; }
+
+  const rawLoops = LAYERS.map((layer) => ({ layer, raw: (layers[layer]?.[gate] as { loop?: unknown } | undefined)?.loop }));
+  const repoLoop = rawLoops.find((l) => l.layer === 'repo')?.raw;
+  const lockWanted = isRecord(repoLoop) && repoLoop.lock !== undefined;
+  const lockOn = isRecord(repoLoop) && repoLoop.lock === true;
+  if (lockWanted && !lockOn && isRecord(repoLoop) && typeof repoLoop.lock !== 'boolean') {
+    ignored.push({ layer: 'repo', field: 'lock', reason: 'lock must be true or false' });
+  }
+
+  for (const { layer, raw } of rawLoops) {
+    if (raw === undefined) { continue; }
+    if (!isRecord(raw)) { ignored.push({ layer, field: 'loop', reason: 'loop must be an object' }); continue; }
+    if (layer !== 'repo' && raw.lock !== undefined) {
+      ignored.push({ layer, field: 'lock', reason: `a lock is honoured only in the project layer, not ${layerName(layer)}` });
+    }
+    for (const field of LOOP_FIELDS) {
+      if (raw[field] === undefined) { continue; }
+      const problem = loopFieldProblem(field, raw[field]);
+      if (problem) { ignored.push({ layer, field, reason: problem }); continue; }
+      if (lockOn && layer !== 'repo' && layer !== 'global' && locked[field]) {
+        ignored.push({ layer, field, reason: `held by the project lock (${field} is set in the ${layerName('repo')} layer)` });
+        continue;
+      }
+      values[field] = raw[field];
+      sources[field] = layer;
+      if (layer === 'repo' && lockOn) { locked[field] = true; }
+    }
+  }
+  return { gate, values: values as ResolvedLoop['values'], sources, locked, ignored };
+}
+
+/** `bw gates show <gate> --loop`: one line per setting with the layer it came from, then one line per ignored value. */
+export function formatLoopShow(loop: ResolvedLoop): string {
+  const show = (f: LoopField): string => {
+    const v = loop.values[f];
+    return Array.isArray(v) ? v.join(', ') : String(v);
+  };
+  const lines = LOOP_FIELDS.map((f) => `loop.${f}  ${show(f)}  (${layerName(loop.sources[f])}${loop.locked[f] ? ', locked' : ''})`);
+  for (const i of loop.ignored) { lines.push(`warning: gates.${loop.gate}.loop: ${layerName(i.layer)} ${i.field} ignored -- ${i.reason}`); }
+  return lines.join('\n') + '\n';
 }
 
 /** The effective gate policy for one bead; with no layers, today's behaviour. */

@@ -12,7 +12,7 @@
 
 import type { Issue } from '../backend/types';
 import { readRawLayers, type ReadSettingsInput } from '../settings/settingsLayers';
-import { entryProblem, GATE_NAMES, layerName, modeProblem, resolveGatePolicy, type BeadFacts, type GateEntry, type GateLayers, type GateName, type GateSettings, type ResolvedGatePolicy } from './policy';
+import { entryProblem, GATE_NAMES, layerName, modeProblem, resolveGateLoop, resolveGatePolicy, type ResolvedLoop, type BeadFacts, type GateEntry, type GateLayers, type GateName, type GateSettings, type ResolvedGatePolicy } from './policy';
 
 /** The three settings files' layers (the `bead` layer is metadata, not a file), by their internal identifiers: `layerName` is what is shown. */
 type FileLayer = 'global' | 'repo' | 'local';
@@ -27,6 +27,8 @@ export interface AreaRule {
 /** The resolved policy plus what the readers noticed on the way. */
 export interface EffectiveGates {
   policy: ResolvedGatePolicy;
+  /** Each gate's loop settings with the layer each came from (bw-tfwx.8). */
+  loops?: Record<GateName, ResolvedLoop>;
   /**
    * Every well-formed area-scoped entry each gate's layers configure, in layer order (global, repo, local) then written
    * order, unresolved: the whole-project view lists these because `policy` holds only what applies with no bead facts.
@@ -128,7 +130,9 @@ export function effectiveGates(source: ReadSettingsInput, bead?: Issue, files: r
     ...(bead ? { type: bead.issueType, labels: bead.labels ?? [], hasReview: hasReviewCriteria(bead) } : {}),
     areas: beadAreas,
   };
-  return { policy: resolveGatePolicy(layers, facts), areaRules: areaRulesOf(layers), areas, beadAreas, warnings };
+  const loops = {} as Record<GateName, ResolvedLoop>;
+  for (const gate of GATE_NAMES) { loops[gate] = resolveGateLoop(layers, gate); }
+  return { policy: resolveGatePolicy(layers, facts), loops, areaRules: areaRulesOf(layers), areas, beadAreas, warnings };
 }
 
 /** The area-scoped entries of each gate across the three settings layers (a malformed entry is the resolver's to report, not listed here). */

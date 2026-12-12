@@ -19,7 +19,7 @@ import { gitBatchGit, gitQueueGit } from '../dispatch/mergeGit';
 import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
 import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
-import { GATE_NAMES, type GateName } from '../gates/policy';
+import { formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../gates/policy';
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
 import { beadweaverHome,migrateProjectSettings, projectName } from '../settings/projectSettings';
 import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
@@ -78,14 +78,18 @@ async function cmdEligible(deps: CliDeps): Promise<CliResult> {
 
 /** `bw gates show <gate> [--bead <id>]`: the effective mode of one gate, alone on a line (bw-uvke.13; scripts/gates/show.js reads it). */
 async function cmdGatesShow(args: readonly string[], deps: CliDeps): Promise<CliResult> {
-  const text = 'usage: bw gates show <plan|launch|merge|afterMerge|close> [--bead <id>]';
+  const text = 'usage: bw gates show <plan|launch|merge|afterMerge|close> [--bead <id>] [--loop]';
   const [sub, gate, ...flags] = args;
   if (sub !== 'show' || !deps.gates || !(GATE_NAMES as readonly string[]).includes(gate)) { return usage(text); }
   const at = flags.indexOf('--bead');
   if (at !== -1 && !flags[at + 1]) { return usage(text); }
   const bead = at === -1 ? undefined : await deps.backend.show(flags[at + 1]);
   const eff = deps.gates(bead);
-  const lines = [eff.policy[gate as GateName].mode, ...eff.warnings.map((w) => `warning: ${w}`)];
+  if (flags.includes('--loop')) {
+    const loop = eff.loops?.[gate as GateName] ?? resolveGateLoop({}, gate as GateName);
+    return { exitCode: 0, stdout: formatLoopShow(loop) + eff.warnings.map((w) => `warning: ${w}\n`).join('') };
+  }
+  const lines =[eff.policy[gate as GateName].mode, ...eff.warnings.map((w) => `warning: ${w}`)];
   return { exitCode: 0, stdout: `${lines.join('\n')}\n` };
 }
 

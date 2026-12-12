@@ -329,6 +329,19 @@ treated as `human-before`.
 `bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (project)`), each project lock and
 each area with the layer it came from, and a line for anything ignored.
 
+### Loop settings (bw-tfwx.8)
+
+A gate value may hold `loop`: how long an agent may keep trying there. Fields, each optional:
+`failedRounds` (integer >= 0, default 3), `stopOn` (any of `repeated-cause`, `rounds-spent`, `budget-used`;
+default `repeated-cause`), `cancelOn` (any of `new-push`, `bead-closed`, `superseded`; default `new-push`),
+`runsAtOnce` (integer >= 1, default 2) and `optionalRuns` (integer >= 0, the optional-run budget, default 6).
+Resolved by `resolveGateLoop` (`src/gates/policy.ts`) through the same layers as the gate, but **per field**: the most
+specific layer with a usable value answers each field. A malformed field is ignored with a reason and the layer
+beneath answers, so the gate still resolves. `loop.lock: true` in the project layer holds the fields the project sets:
+the same field from the local or bead layer is ignored with a reason (a lock elsewhere is ignored).
+`bw gates show <gate> --loop` prints each setting with its layer (`loop.failedRounds  5  (project, locked)`) and a
+warning line per ignored value. Not yet enforced by a loop: bw-tfwx.9 reads these.
+
 ### Why
 
 - Loosening is judged against the *accepted* value beneath (after locks and records), not the raw
