@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { stopServersUnder, reapStragglers, listDoltServers, parseServerCommand, OWNER_FILE } = require('./dolt-stragglers.js');
+const { stopServersUnder, reapStragglers, listDoltServers, parseServerCommand, parseElapsedSeconds, OWNER_FILE } = require('./dolt-stragglers.js');
 const { createTestEnv } = require('./test-env.js');
 
 const alive = (pid) => {
@@ -41,6 +41,15 @@ test('parseServerCommand reads --config out of a dolt sql-server command line on
   assert.strictEqual(parseServerCommand('/usr/bin/dolt', 'dolt sql-server --config="/t/a b/c.yaml"'), '/t/a b/c.yaml');
   assert.strictEqual(parseServerCommand('/usr/bin/dolt', 'dolt status'), undefined);
   assert.strictEqual(parseServerCommand('/usr/bin/node', 'node sql-server --config /x.yaml'), undefined);
+});
+
+test('parseElapsedSeconds reads Linux etimes seconds and macOS etime [[dd-]hh:]mm:ss, and nothing else (bw-fuyk)', () => {
+  assert.strictEqual(parseElapsedSeconds('42'), 42);
+  assert.strictEqual(parseElapsedSeconds('00:07'), 7);
+  assert.strictEqual(parseElapsedSeconds('03:07'), 187);
+  assert.strictEqual(parseElapsedSeconds('01:03:07'), 3787);
+  assert.strictEqual(parseElapsedSeconds('2-01:03:07'), 2 * 86400 + 3787);
+  assert.strictEqual(parseElapsedSeconds('abc'), undefined);
 });
 
 test('stopServersUnder stops a server whose config lies under the folder and leaves one elsewhere', async () => {

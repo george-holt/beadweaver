@@ -34,6 +34,19 @@ const REPO_ROOT = path.resolve(__dirname, '../../../');
 const DEFAULT_TEST_TIMEOUT_MS = 30000;
 
 export async function run(): Promise<void> {
+  // bw-fuyk: tells the launcher the run is over, for a macOS VS Code that does not close its window (scripts/vscode-done-watch.js).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const done = require('../../../scripts/vscode-done-watch.js') as { signalDone(ok: boolean): void };
+  try {
+    await runSuite();
+    done.signalDone(true);
+  } catch (e) {
+    done.signalDone(false);
+    throw e;
+  }
+}
+
+async function runSuite(): Promise<void> {
   // bw-zdns: before the process-child guard below goes active (it would throw on the PowerShell call this
   // makes) -- the window already exists by the time this `run()` executes, so no race/retry is needed, same as
   // src/test/demo/index.ts.
@@ -42,6 +55,10 @@ export async function run(): Promise<void> {
   // scripts/test-env.js), so runTest.ts's leak check fails on them but not on other sessions' entries.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   (require('../../../scripts/leak-hook.js') as { install(): void }).install();
+  // bw-fuyk: on a Windows runner a test's "after each" removal of its real-git temp folder failed with EPERM/EBUSY;
+  // this clears read-only files and retries, and on CI reports a folder that still stays as a warning.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  (require('../../../scripts/win-rm.js') as { install(): void }).install();
   // bw-qhru.3: elapsed times, slow-test heartbeat, summary and test-results/timings.json (repo root).
   const mocha = new Mocha({
     ui: 'tdd',
@@ -145,7 +162,9 @@ export async function run(): Promise<void> {
     // The closed-bead half of the check needs bd and the real environment, which this sealed host lacks: an empty
     // status map skips it here, and runTest.ts runs it before sealing.
     if (failures > 0 && quarantine.settle({ tier, status: 1, line, statuses: new Map() }) !== 0) {
-      runFailure ??= new Error(`${line.failed} tests failed.`);
+      // bw-fuyk: the failing titles with the first line of each message, so a CI log that carries no mocha output (macOS) still names them.
+      const named = ((tracked?.failures ?? []) as unknown as { test?: string; message?: string }[]).map((f) => `${f.test ?? '?'}: ${(f.message ?? '').split('\n')[0]}`);
+      runFailure ??= new Error(`${line.failed} tests failed.\n${named.slice(0, 40).join('\n')}`);
     }
   }
   if (runFailure) throw runFailure;

@@ -38,7 +38,30 @@ const { reapOrphans, OWNER_FILE } = require('./demo-watchdog.js');
 const bdNoTelemetry = () => { process.env.DO_NOT_TRACK = '1'; };
 
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+// A hosted Windows runner is slow enough that a process of ours still holds the folder after 2.4 s (EBUSY on rmdir
+// bw-demo in CI, bw-fuyk), so wait up to ~40 s there (it was still held after 20 s). When it still fails, say which processes name the folder, so the
+// holder is read from the log instead of guessed at.
+const RM_RETRIES = process.platform === 'win32' ? { maxRetries: 80, retryDelay: 500 } : { maxRetries: 8, retryDelay: 300 };
+function whoHolds(dir) {
+  if (process.platform !== 'win32') return '';
+  try {
+    const needle = path.basename(path.dirname(dir)).replace(/'/g, "''");
+    // Not only command lines naming the folder: a holder's cwd is not in its command line, so also list the usual suspects.
+    const script = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${needle}*' -or $_.Name -match '^(bd|dolt|git|MsMpEng|node)' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }`;
+    // By absolute path and with the failure reported: the sealed test environment's PATH may not carry powershell, and the
+    // earlier "(none found)" could not tell "nothing holds it" from "the lookup did not run".
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    return execFileSync(ps, ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30000 }).trim();
+  } catch (e) { return `(the lookup failed: ${e.message.split('\n')[0]})`; }
+}
+const rmDir = (dir) => {
+  try {
+    require('./win-rm.js').removeTree(dir, { recursive: true, force: true, ...RM_RETRIES });
+  } catch (e) {
+    if (process.env.CI) console.error(`could not remove ${dir} (${e.code}); processes naming it:\n${whoHolds(dir) || '(none found)'}`);
+    throw e;
+  }
+};
 
 function copyTree(from, to) {
   fs.mkdirSync(to, { recursive: true });

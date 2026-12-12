@@ -18,7 +18,16 @@ const vscodeTestCache = require('../../../scripts/vscode-test-cache.js') as {
   resolveVscodeTestCache(opts: { repoRoot: string; env?: NodeJS.ProcessEnv }): string;
   downloadDeadlineMs(env?: NodeJS.ProcessEnv): number;
   withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T>;
+  resolveExecutable(executablePath: string): string;
 };
+
+// bw-fuyk: a macOS VS Code whose tests are over but whose window stays open must not hold this run until the job times out.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const doneWatch = require('../../../scripts/vscode-done-watch.js') as {
+  DONE_ENV: string;
+  untilDone<T>(run: Promise<T>, doneFile: string, opts?: { state?: { orphaned?: boolean } }): Promise<T | undefined>;
+};
+const watchState: { orphaned?: boolean } = {};
 
 async function main(): Promise<void> {
   const raw = process.env.BW_BENCH_RAW;
@@ -32,24 +41,35 @@ async function main(): Promise<void> {
   const sealed = testEnv.createTestEnv();
   testEnv.sealProcessEnv(sealed.env);
   try {
-    const vscodeExecutablePath = await vscodeTestCache.withDeadline(downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }), deadlineMs, 'VS Code download');
+    const vscodeExecutablePath = vscodeTestCache.resolveExecutable(
+      await vscodeTestCache.withDeadline(downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }), deadlineMs, 'VS Code download'),
+    );
     const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
     const extensionsDir = path.join(sealed.runDir, 'vscode-extensions');
     fs.mkdirSync(userDataDir, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
-    await runTests({
-      vscodeExecutablePath,
-      extensionDevelopmentPath,
-      extensionTestsPath: path.resolve(__dirname, './index'),
-      launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
-      extensionTestsEnv: { BW_BENCH_RAW: raw, BW_BENCH_RUNS: runs, BW_DEMO_STORAGE: userDataDir },
-    });
+    const doneFile = path.join(sealed.runDir, 'tests-done.json');
+    await doneWatch.untilDone(
+      runTests({
+        vscodeExecutablePath,
+        extensionDevelopmentPath,
+        extensionTestsPath: path.resolve(__dirname, './index'),
+        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
+        extensionTestsEnv: { BW_BENCH_RAW: raw, BW_BENCH_RUNS: runs, BW_DEMO_STORAGE: userDataDir, [doneWatch.DONE_ENV]: doneFile },
+      }),
+      doneFile,
+      { state: watchState },
+    );
   } finally {
     sealed.cleanup();
   }
 }
 
-main().catch((err) => {
+main().then(() => {
+  if (watchState.orphaned) {
+    process.exit(0); // VS Code was left running with no window (macOS); it would keep this process alive
+  }
+}, (err) => {
   console.error('Failed to run the latency bench', err);
   process.exit(1);
 });

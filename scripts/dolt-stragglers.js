@@ -63,17 +63,30 @@ function listDoltServers() {
     }
     return out;
   }
+  // macOS's ps has no `etimes` (seconds), only `etime` ([[dd-]hh:]mm:ss), so ask for `etime` there (bw-fuyk).
+  const elapsedColumn = process.platform === 'darwin' ? 'etime=' : 'etimes=';
   let text = '';
   try {
-    text = execFileSync('ps', ['-eo', 'pid=,etimes=,args='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    text = execFileSync('ps', ['-eo', `pid=,${elapsedColumn},args=`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch { return out; }
   for (const line of text.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/.exec(line);
+    const m = /^\s*(\d+)\s+(\S+)\s+(\S+)\s*(.*)$/.exec(line);
     if (!m) continue;
+    const elapsed = parseElapsedSeconds(m[2]);
+    if (elapsed === undefined) continue;
     const config = parseServerCommand(m[3], `${m[3]} ${m[4]}`);
-    if (config) out.push({ pid: Number(m[1]), config, startedMs: Date.now() - Number(m[2]) * 1000 });
+    if (config) out.push({ pid: Number(m[1]), config, startedMs: Date.now() - elapsed * 1000 });
   }
   return out;
+}
+
+/** ps's elapsed time as seconds: a plain number (`etimes`) or `[[dd-]hh:]mm:ss` (`etime`); undefined when it is neither. */
+function parseElapsedSeconds(text) {
+  if (/^\d+$/.test(text)) return Number(text);
+  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(text);
+  if (!m) return undefined;
+  const [, d = 0, h = 0, min, s] = m;
+  return ((Number(d) * 24 + Number(h)) * 60 + Number(min)) * 60 + Number(s);
 }
 
 function killPid(pid) {
@@ -122,7 +135,7 @@ function reapStragglers({ tmpRoot = os.tmpdir(), minAgeMs = DEFAULT_MIN_AGE_MS, 
   return stopped;
 }
 
-module.exports = { listDoltServers, stopServersUnder, reapStragglers, parseServerCommand, OWNER_FILE };
+module.exports = { listDoltServers, stopServersUnder, reapStragglers, parseServerCommand, parseElapsedSeconds, OWNER_FILE };
 
 if (require.main === module) {
   const stopped = reapStragglers({ minAgeMs: Number(process.argv[2] ?? DEFAULT_MIN_AGE_MS) });

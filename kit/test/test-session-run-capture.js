@@ -108,7 +108,9 @@ record('AC1: a recognised test runner is recorded (node --test <file>)', () => {
 record('AC1: a configured check command (project gateCommands) is recorded, demo or not', () => {
   clear();
   assert.strictEqual(hook('Bash', 'npm run demo:capture'), null, 'a demo command is not a check until declared');
-  const main = SANDBOX;
+  // The project key hashes the main checkout's path, and the hook resolves it through git (the real path): on macOS
+  // os.tmpdir() is /var/..., a symlink to /private/var/..., so key the settings file by the real one (bw-fuyk).
+  const main = fs.realpathSync(SANDBOX);
   const { projectKey, projectSettingsFile } = require('../hooks/lib/project-key');
   const file = projectSettingsFile(HOME, projectKey(main));
   fs.mkdirSync(path.dirname(file), { recursive: true });

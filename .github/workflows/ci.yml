@@ -4,13 +4,32 @@ on: [push, pull_request]
 # its parts; now it waits for the slowest. With the project setting `githubCi` on, Beadweaver reads this workflow's result for a
 # bead branch's tip (Merge is offered only when it is green) and for main's tip (the after-merge full check), so the user's
 # computer runs only the quick gate (docs/design/gates.md "Where each check runs").
+# Every job runs on Linux, Windows and macOS (bw-fuyk): the user ships on Windows, and path, shell, line-ending and spawn bugs
+# only show on the OS that has them. `fail-fast: false` so one OS's failure does not hide the others'. Steps use bash on every
+# OS (Git Bash on Windows) so one script serves all three. Artifact uploads stay Linux-only to avoid duplicate artifacts.
 jobs:
   extension-tests:
-    runs-on: ubuntu-latest
+    # Windows and macOS legs report but do not fail the run (bw-fuyk, only on Linux is it gating). Windows: passed once the
+    # temp-folder cleanup clears read-only files (scripts/win-rm.js); kept non-blocking until it passes again. macOS: VS Code
+    # starts and the suite runs 35 to 45 minutes with failures not yet named (the launcher now prints them). Follow-up:
+    # bw-TBD-ext-windows (the user files it; replace the placeholder with its id), bw-mzqx (macOS).
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # A hung job fails in 60 minutes instead of GitHub's 360. extension-tests alone gets 60 (the other jobs 45): the suite
+    # takes 35 to 45 minutes on macOS, so 45 cut it off before it reported.
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: xvfb-run -a npm run test:coverage
+      # xvfb-run is Linux only: Windows and macOS runners have a display, so the VS Code host starts without it.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:coverage
       # The honest total (every src file, unloaded ones at 0%) and the webview files c8 cannot measure (bw-jztx.1),
       # on the run's summary page too, so it is read without downloading the coverage artifact.
       - name: Coverage summary
@@ -20,14 +39,27 @@ jobs:
           node scripts/coverage-summary.js >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && runner.os == 'Linux'
         with:
           name: coverage-report
           path: coverage/
 
   # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
   script-tests:
-    runs-on: ubuntu-latest
+    # Windows and macOS legs report but do not fail the run (bw-fuyk). Windows: the first demo-workspace test fails with EBUSY
+    # removing bw-demo (the later ones pass); macOS: the job hangs after the stryker config test until the timeout.
+    # Follow-up: bw-TBD-script-windows, bw-TBD-script-macos (the user files these; replace the placeholders).
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # A hung job (macOS script-tests ran 94 minutes before being cancelled, bw-fuyk) fails in 45 instead of GitHub's 360.
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -42,7 +74,16 @@ jobs:
       - run: npm run test:scripts
 
   kit-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # A hung job (macOS script-tests ran 94 minutes before being cancelled, bw-fuyk) fails in 45 instead of GitHub's 360.
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -54,14 +95,31 @@ jobs:
       # what pushed nine files past the 1200 s per-file limit. run-all.js puts the files' sandboxes under TMPDIR, so
       # point it at RAM (bw-syrv).
       # Its own exec-enabled tmpfs: some kit tests write and run fake bd scripts, and /dev/shm may be noexec.
-      - name: Kit tests
+      # The tmpfs is Linux only (bw-fuyk): Windows and macOS have no such mount and use their default temp directory.
+      - name: Kit tests (Linux, tmpfs)
+        if: runner.os == 'Linux'
         run: |
           sudo mkdir -p /mnt/ramtmp
           sudo mount -t tmpfs -o exec,mode=1777,size=6g tmpfs /mnt/ramtmp
           TMPDIR=/mnt/ramtmp npm run test:kit
+      - name: Kit tests (Windows, macOS)
+        if: runner.os != 'Linux'
+        run: npm run test:kit
 
   latency-bench:
-    runs-on: ubuntu-latest
+    # The macOS leg reports but does not fail the run (bw-fuyk): the VS Code host starts and then goes silent until the
+    # timeout. Linux and Windows gate. Follow-up: bw-mzqx.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # A hung job (macOS script-tests ran 94 minutes before being cancelled, bw-fuyk) fails in 45 instead of GitHub's 360.
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -70,9 +128,21 @@ jobs:
       # judged by `npm run bench:latency` on a developer machine. CI only records the numbers and uploads the JSON.
       # It still fails if the bench cannot run at all (the host does not start): that is a broken bench, not a slow one.
       - name: Latency bench (report only)
-        run: xvfb-run -a npm run bench:latency -- --report-only
+        # The bench takes about a minute on Linux; ten is the limit on every OS for a host that hangs, so it fails fast. (On macOS VS Code
+        # also stayed open after its tests finished; the launcher now stops waiting for it, scripts/vscode-done-watch.js.)
+        timeout-minutes: 10
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run bench:latency -- --report-only
+      # macOS only, to find where the VS Code host goes silent: the tails of VS Code's own logs from the run's sealed folder
+      # (its extension host log is the one that says why). Remove with the macOS follow-up bead's fix.
+      - name: VS Code logs (macOS)
+        if: always() && runner.os == 'macOS'
+        run: |
+          for f in $(find "${TMPDIR:-/tmp}" -maxdepth 8 -path '*bw-sealed-*' \( -name 'exthost.log' -o -name 'main.log' -o -name 'sharedprocess.log' \) 2>/dev/null | head -n 12); do
+            echo "=== $f"; tail -n 60 "$f"
+          done
+          ls -la "${TMPDIR:-/tmp}" | head -n 30
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && runner.os == 'Linux'
         with:
           name: latency-bench
           path: out/bench/latency.json
