@@ -108,7 +108,9 @@ jobs:
 
   latency-bench:
     # The macOS leg reports but does not fail the run (bw-fuyk): the VS Code host starts and then goes silent until the
-    # timeout. Linux and Windows gate. Follow-up: bw-mzqx.
+    # timeout. Linux and Windows gate. Follow-up: bw-mzqx. Known so far (run 48901416086): the extension loads, then Sling and
+    # Hold both fail with "timed out waiting for the Dispatch page's ready" and VS Code's window stays open; the cause is not
+    # yet named, the step below now keeps VS Code's logs so the next run shows it.
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
@@ -132,15 +134,23 @@ jobs:
         # also stayed open after its tests finished; the launcher now stops waiting for it, scripts/vscode-done-watch.js.)
         timeout-minutes: 10
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run bench:latency -- --report-only
-      # macOS only, to find where the VS Code host goes silent: the tails of VS Code's own logs from the run's sealed folder
-      # (its extension host log is the one that says why). Remove with the macOS follow-up bead's fix.
+        env:
+          # The bench deletes its sealed folder when it ends, VS Code's logs with it; this keeps them (src/test/bench/runBench.ts).
+          BW_BENCH_KEEP_LOGS: ${{ runner.temp }}/vscode-logs
+      # macOS only, to find why the Dispatch page never reports ready (bw-mzqx). The first attempt looked for the logs in the
+      # sealed folder after the bench had deleted it and printed nothing; now the bench copies them to BW_BENCH_KEEP_LOGS and
+      # this prints the renderer and extension host logs (where a webview that fails to load says so) and every webview or
+      # service-worker line. Remove with the macOS follow-up bead's fix.
       - name: VS Code logs (macOS)
         if: always() && runner.os == 'macOS'
         run: |
-          for f in $(find "${TMPDIR:-/tmp}" -maxdepth 8 -path '*bw-sealed-*' \( -name 'exthost.log' -o -name 'main.log' -o -name 'sharedprocess.log' \) 2>/dev/null | head -n 12); do
+          dir="${RUNNER_TEMP}/vscode-logs"
+          ls -R "$dir" 2>&1 | head -n 40
+          for f in $(find "$dir" -type f \( -name 'exthost.log' -o -name 'renderer.log' -o -name 'main.log' \) | head -n 12); do
             echo "=== $f"; tail -n 60 "$f"
           done
-          ls -la "${TMPDIR:-/tmp}" | head -n 30
+          echo "=== webview / service worker lines in every log"
+          grep -rhiE 'webview|service ?worker|ERR_|Unable to load|iframe' "$dir" --include='*.log' | head -n 60 || true
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
