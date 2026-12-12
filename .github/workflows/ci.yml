@@ -12,7 +12,7 @@ jobs:
     # Windows and macOS legs report but do not fail the run (bw-fuyk, only on Linux is it gating). Windows: passed once the
     # temp-folder cleanup clears read-only files (scripts/win-rm.js); kept non-blocking until it passes again. macOS: VS Code
     # starts and the suite runs 35 to 45 minutes with failures not yet named (the launcher now prints them). Follow-up:
-    # bw-TBD-ext-windows, bw-TBD-ext-macos (the user files these; replace the placeholders with their ids).
+    # bw-TBD-ext-windows (the user files it; replace the placeholder with its id), bw-mzqx (macOS).
     continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -108,7 +108,7 @@ jobs:
 
   latency-bench:
     # The macOS leg reports but does not fail the run (bw-fuyk): the VS Code host starts and then goes silent until the
-    # timeout. Linux and Windows gate. Follow-up: bw-TBD-bench-macos (the user files it; replace the placeholder).
+    # timeout. Linux and Windows gate. Follow-up: bw-mzqx.
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
