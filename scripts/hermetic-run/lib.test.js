@@ -5,15 +5,21 @@ const assert = require('node:assert');
 const path = require('node:path');
 const lib = require('./lib.js');
 
+// Absolute paths on whatever OS runs this (a drive letter means nothing on Linux, and ':' is its PATH separator).
+const at = (...p) => path.resolve(path.parse(process.cwd()).root, ...p);
+const CHECKOUT = at('beadweaver');
+const GIT_BIN = at('git', 'bin');
+const NODE_BIN = at('node');
+
 const base = (extra = {}) => ({
-  SystemRoot: 'C:\\Windows',
-  TEMP: 'C:\\t',
-  APPDATA: 'C:\\Users\\real\\AppData\\Roaming',
-  USERPROFILE: 'C:\\Users\\real',
-  HOME: 'C:\\Users\\real',
-  CLAUDE_CONFIG_DIR: 'C:\\Users\\real\\.claude',
-  BEADS_DIR: 'Z:\\beadweaver\\.beads',
-  PATH: ['C:\\git\\bin', 'Z:\\beadweaver\\node_modules\\.bin', 'C:\\node'].join(path.delimiter),
+  SystemRoot: at('Windows'),
+  TEMP: at('t'),
+  APPDATA: at('Users', 'real', 'AppData', 'Roaming'),
+  USERPROFILE: at('Users', 'real'),
+  HOME: at('Users', 'real'),
+  CLAUDE_CONFIG_DIR: at('Users', 'real', '.claude'),
+  BEADS_DIR: path.join(CHECKOUT, '.beads'),
+  PATH: [GIT_BIN, path.join(CHECKOUT, 'node_modules', '.bin'), NODE_BIN].join(path.delimiter),
   ...extra,
 });
 
@@ -25,18 +31,18 @@ test('isolatedEnv points every home variable at the fake home and drops the host
   assert.strictEqual(env.CLAUDE_CONFIG_DIR, path.join(home, '.claude'));
   assert.strictEqual(env.APPDATA, path.join(home, 'AppData', 'Roaming'));
   assert.strictEqual(env.BEADS_DIR, undefined, 'a store the shell points at never reaches the run');
-  assert.strictEqual(env.SystemRoot, 'C:\\Windows');
+  assert.strictEqual(env.SystemRoot, at('Windows'));
 });
 
 test('isolatedEnv removes PATH entries under the forbidden checkout and says which', () => {
-  const { env, droppedPath } = lib.isolatedEnv({ base: base(), home: path.resolve('/fake/home'), forbidden: [path.resolve('Z:/beadweaver')] });
-  assert.deepStrictEqual(env.PATH.split(path.delimiter), ['C:\\git\\bin', 'C:\\node']);
+  const { env, droppedPath } = lib.isolatedEnv({ base: base(), home: path.resolve('/fake/home'), forbidden: [CHECKOUT] });
+  assert.deepStrictEqual(env.PATH.split(path.delimiter), [GIT_BIN, NODE_BIN]);
   assert.strictEqual(droppedPath.length, 1);
 });
 
 test('envLeaks names a variable that still reaches into a forbidden path, and passes a clean env', () => {
-  const forbidden = [path.resolve('Z:/beadweaver')];
-  assert.deepStrictEqual(lib.envLeaks({ A: path.resolve('Z:/beadweaver/x'), B: 'C:\\other', C: undefined }, forbidden), [`A=${path.resolve('Z:/beadweaver/x')}`]);
+  const forbidden = [CHECKOUT];
+  assert.deepStrictEqual(lib.envLeaks({ A: path.join(CHECKOUT, 'x'), B: at('other'), C: undefined }, forbidden), [`A=${path.join(CHECKOUT, 'x')}`]);
   const { env } = lib.isolatedEnv({ base: base(), home: path.resolve('/fake/home'), forbidden });
   assert.deepStrictEqual(lib.envLeaks(env, forbidden), []);
 });
