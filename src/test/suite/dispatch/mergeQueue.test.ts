@@ -8,6 +8,9 @@ import type { IntegrationFailure, MergeFixOutcome } from '../../../dispatch/retr
 import { batchRunTag, MergeBatch } from '../../../dispatch/mergeBatch';
 import { CheckResult, VerifyResult, VerifyWorkspace } from '../../../dispatch/verify';
 import type { TestSelection } from '../../../dispatch/testSelection';
+import type { ValidationResult } from '../../../dispatch/validationResults';
+import type { ValidationReuse } from '../../../dispatch/validationReuse';
+import type { Validation } from '../../../dispatch/validations';
 import { runLogEnv } from '../../../dispatch/verifyWorkspace';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { MemoryBackend, memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
@@ -186,6 +189,95 @@ suite('MergeQueue (in-memory repo)', () => {
       const backend = memoryBackend([verified('bw-a', wt, undefined)]);
       await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, recordSkippedRun: (e) => void runs.push(e) }).process([...backend.all.values()]);
       assert.deepStrictEqual(runs, []);
+    });
+  });
+
+  suite('queue: reuse of kept validation results (bw-tfwx.12)', () => {
+    const result = (validation: string, tree: string, over: Partial<ValidationResult> = {}): ValidationResult => ({
+      validation,
+      tree,
+      requestedBy: 'agent',
+      state: 'passed',
+      recordedAt: '2026-12-12T00:00:00.000Z',
+      beads: [],
+      where: 'local',
+      ...over,
+    });
+    const gate = (name: string, commands: string[]): Validation => ({ name, commands, trigger: 'event', on: 'bead.merge-gate' });
+    const ciGate: Validation = { name: 'ci', commands: [], trigger: 'event', on: 'bead.merge-gate', runsOn: 'githubCi', workflow: 'ci.yml' };
+    const reuseOf = (table: Validation[], results: ValidationResult[]): ValidationReuse => ({
+      table: () => table,
+      lookup: async (v, t) => results.filter((r) => r.validation === v && r.tree === t && (r.state === 'passed' || r.state === 'failed')).pop(),
+    });
+    const gateCalls = (): string[] => {
+      const calls: string[] = [];
+      repo.runner = (command) => {
+        calls.push(command);
+        return 0;
+      };
+      return calls;
+    };
+    const rerunDetail = (events: Array<[string, BeadEvent]>): string => {
+      const ended = events.map(([, e]) => e).find((e) => e.kind === 'step' && e.step === 'rerun' && e.edge === 'ended');
+      return ended && ended.kind === 'step' ? (ended.detail ?? '') : '';
+    };
+    /** One bead through the queue: `resultsFor` is given the branch tip's tree and the merged tree once the bead and `before` (e.g. main moving) are in place. */
+    const run = async (table: Validation[], resultsFor: (ctx: { tip: string; merged: string }) => ValidationResult[], commands: string[], over: Partial<MergeQueueDeps> = {}, before?: () => void) => {
+      const events: Array<[string, BeadEvent]> = [];
+      const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+      before?.();
+      const calls = gateCalls();
+      const results = resultsFor({ tip: repo.tipTreeOf(branch), merged: repo.rebasedTreeOf(branch) });
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands, validationReuse: reuseOf(table, results), events: { record: async (i, e) => void events.push([i, e]) }, ...over }).process([...backend.all.values()]);
+      return { out, events, calls };
+    };
+
+    suite('queue: ci on the tip', () => {
+      test('a GitHub CI validation that passed on the branch tip counts: it is named as reused and the rest still runs', async () => {
+        const { out, events, calls } = await run([gate('unit', PASS), ciGate], ({ tip }) => [result('ci', tip, { where: 'github-ci' })], PASS);
+        assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+        assert.deepStrictEqual(calls, PASS, 'the local validation ran; CI is never run by the queue');
+        assert.match(rerunDetail(events), /reused[^;]*ci \(passed on the branch tip, [0-9a-f]{12} \(GitHub CI\), asked by agent\)/);
+      });
+
+      test('with only a GitHub CI validation required and it passed on the tip, the bead lands with nothing run, though main moved', async () => {
+        // Main moved after the branch was cut: the merged tree is not the tip's tree, and CI still counts on the tip.
+        const { out, events, calls } = await run([ciGate], ({ tip, merged }) => (assert.notStrictEqual(tip, merged), [result('ci', tip, { where: 'github-ci' })]), [], {}, () => repo.commitMain('other.txt'));
+        assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+        assert.deepStrictEqual(calls, []);
+        assert.match(rerunDetail(events), /every required validation already passed on this code/);
+      });
+
+      test('a GitHub CI result for other code, a failed one, or one that ran locally does not count', async () => {
+        const cases: Array<[string, (tip: string) => ValidationResult]> = [
+          ['other code', () => result('ci', 'not-this-tree', { where: 'github-ci' })],
+          ['failed', (tip) => result('ci', tip, { where: 'github-ci', state: 'failed' })],
+          ['cancelled', (tip) => result('ci', tip, { where: 'github-ci', state: 'cancelled' })],
+          ['ran locally', (tip) => result('ci', tip, { where: 'local' })],
+        ];
+        for (const [name, make] of cases) {
+          repo = new FakeRepo();
+          const { out } = await run([ciGate], ({ tip }) => [make(tip)], []);
+          assert.notStrictEqual(out[0].kind, 'merged', name);
+        }
+      });
+    });
+
+    suite('queue: rerun always', () => {
+      test('every gate command runs even though each required validation already passed on the merged tree', async () => {
+        const table = [gate('unit', ['unit-cmd']), gate('lint', ['lint-cmd'])];
+        const { out, calls } = await run(table, ({ merged }) => [result('unit', merged), result('lint', merged)], ['unit-cmd', 'lint-cmd'], { queueRerun: () => 'always' });
+        assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+        assert.deepStrictEqual(calls, ['unit-cmd', 'lint-cmd']);
+      });
+
+      test('the same results are used when the project is on whenChanged, so the setting is what made the difference', async () => {
+        const table = [gate('unit', ['unit-cmd']), gate('lint', ['lint-cmd'])];
+        const { out, calls } = await run(table, ({ merged }) => [result('unit', merged), result('lint', merged)], ['unit-cmd', 'lint-cmd'], { queueRerun: () => 'whenChanged' });
+        assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+        assert.deepStrictEqual(calls, []);
+      });
     });
   });
 

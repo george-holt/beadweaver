@@ -1134,6 +1134,15 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       return verifiedTree;
     },
 
+    /** bw-tfwx.12: the tree of the bead branch's own tip, which is what a GitHub CI run of the branch ran on. */
+    async branchTree() {
+      try {
+        return (await git(worktree, ['rev-parse', 'HEAD^{tree}'])).trim() || undefined;
+      } catch {
+        return undefined;
+      }
+    },
+
     declareUntested(reason) {
       untested = reason;
     },

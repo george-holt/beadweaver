@@ -527,8 +527,18 @@ export class FakeRepo implements LocalMainContractWorld {
           .flatMap((c) => (this.files(tip).get(c.path) ?? '').split('\n').map((text) => ({ path: c.path, text }))),
       run: async (command) => ({ exitCode: this.runner(command, this.threeWay(tip, this.ref).files), output: '' }),
       mergedTree: async () => this.treeIdOf(this.threeWay(tip, this.ref).files),
+      branchTree: async () => this.treeIdOf(this.files(tip)),
     };
   };
+
+  /** The tree id the fake workspace reports for `branch`'s own tip (bw-tfwx.12): what a GitHub CI run of the branch ran on. */
+  tipTreeOf(branch: string): string {
+    const tip = this.branches.get(branch);
+    if (tip === undefined) {
+      throw new Error(`FakeRepo: unknown branch ${branch}`);
+    }
+    return this.treeIdOf(this.files(tip));
+  }
 
   /** The tree id the fake workspace reports for `branch` rebased on main now (bw-unfy.1): what a verify run would have recorded as `verifiedTree`. */
   rebasedTreeOf(branch: string): string {

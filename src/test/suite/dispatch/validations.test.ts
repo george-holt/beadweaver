@@ -218,6 +218,13 @@ suite('validation pool: where it runs', () => {
     assert.strictEqual(whereItRuns(whole as Validation), 'GitHub CI: ci.yml');
   });
 
+  test('a GitHub CI entry can be required at the merge gate (event on bead.merge-gate), bw-tfwx.12', () => {
+    const required = parseValidation({ name: 'ci', runsOn: 'githubCi', workflow: 'ci.yml', trigger: 'event', on: 'bead.merge-gate' });
+    assert.deepStrictEqual(required, { name: 'ci', commands: [], trigger: 'event', on: 'bead.merge-gate', runsOn: 'githubCi', workflow: 'ci.yml' });
+    assert.deepStrictEqual(gateCommandsOf([required as Validation]), [], 'the queue never runs it');
+    assert.strictEqual(parseValidation({ name: 'ci', runsOn: 'githubCi', workflow: 'ci.yml', trigger: 'manual', on: 'bead.merge-gate' })?.on, undefined, 'only an event carries `on`');
+  });
+
   test('an entry with no runsOn, or "local", runs on this computer and still needs commands', () => {
     const v = parseValidation({ name: 'a', commands: ['npm test'], trigger: 'manual' });
     assert.strictEqual(v?.runsOn, undefined);

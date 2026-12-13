@@ -104,7 +104,11 @@ export function checkValidation(raw: unknown): { ok: true; validation: Validatio
     if (!t) {
       return bad(`trigger ${JSON.stringify(r.trigger)} is not one of ${TRIGGERS.join(', ')}`);
     }
-    return { ok: true, validation: { name, commands: [], trigger: t, runsOn: 'githubCi', workflow, ...(job ? { job } : {}), ...mark } };
+    // bw-tfwx.12: a GitHub CI validation can be required at the merge gate (`event` on `bead.merge-gate`); the queue never runs
+    // it, it counts it when it passed on the bead branch's current tip.
+    const named = t === 'event' ? str(r.on) : undefined;
+    const on = named === EVENT_MERGE_GATE || named === EVENT_MERGED ? named : undefined;
+    return { ok: true, validation: { name, commands: [], trigger: t, ...(on ? { on } : {}), runsOn: 'githubCi', workflow, ...(job ? { job } : {}), ...mark } };
   }
   const trigger = TRIGGERS.find((t) => t === r.trigger);
   if (!trigger) {

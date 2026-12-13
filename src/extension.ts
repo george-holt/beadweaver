@@ -162,6 +162,8 @@ import { redMainRunIds } from './dispatch/runProtection';
 import { listRuns, setRunProtection } from './dispatch/runRecord';
 import { liveRunStepWords } from './dispatch/runSteps';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
+import { gitValidatePorts } from './dispatch/validateRequest';
+import { lookupValidationResult } from './dispatch/validationResults';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
@@ -2258,6 +2260,14 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     events,
     // bw-unfy.1: skip the rerun when the merged tree is the tree verify passed (project setting queueRerun).
     queueRerun: () => currentProjectSettings().queueRerun,
+    // bw-tfwx.12: skip each required validation that already passed on the exact merged code, whoever asked for it.
+    validationReuse: {
+      table: () => validationsOf(currentProjectSettings()),
+      lookup: async (name, tree) => {
+        const root = beadsFolder()?.uri.fsPath;
+        return root === undefined ? undefined : lookupValidationResult(await gitValidatePorts(() => []).resultsDir(root), name, tree);
+      },
+    },
     // bw-unfy.2: what `queueRerun: never` needs -- interval commands covering the gate, a chosen onPostMergeFailure, a green main.
     intervalCommands: () => currentProjectSettings().intervalCommands,
     onPostMergeFailureSet: () => currentProjectSettings().onPostMergeFailureSet === true,

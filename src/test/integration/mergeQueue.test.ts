@@ -6,6 +6,8 @@ import * as path from 'path';
 import { Issue } from '../../backend/types';
 import { META_DISPATCH_SESSION, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_MERGED_COMMIT, META_WAITING_REASON } from '../../dispatch/conventions';
 import type { BeadEvent } from '../../dispatch/events';
+import { lookupValidationResult, recordValidationResult, type ValidationResultInput } from '../../dispatch/validationResults';
+import { gateCommandsOf, type Validation } from '../../dispatch/validations';
 import { gitQueueGit } from '../../dispatch/mergeGit';
 import { MergeQueue } from '../../dispatch/mergeQueue';
 import { type MergeFixDeps, sendMergeFix } from '../../dispatch/retry';
@@ -650,6 +652,92 @@ suite('MergeQueue end to end (real git, real check command)', function () {
           process.env.BW_RUN_LOG_FILE = priorLog;
         }
       }
+    });
+  });
+
+  /**
+   * One bead through the real queue with per-validation reuse (bw-tfwx.12): each required validation's command appends its name
+   * to `ran.log`, and `kept` says which kept results exist, given the branch's tree (main has not moved, so it is also the merged tree).
+   */
+  async function reuseRun(kept: (tree: string) => ValidationResultInput[]) {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'root'), 'root');
+    git(repo, 'add', 'root');
+    git(repo, 'commit', '-q', '-m', 'add root');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const wt = path.join(repo, '.beads', 'worktrees', 'bw-a');
+    git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-a', wt, 'main');
+    fs.writeFileSync(path.join(wt, 'a.txt'), 'a');
+    git(wt, 'add', 'a.txt');
+    git(wt, 'commit', '-q', '-m', 'add a.txt');
+    git(wt, 'push', '-q', '-u', 'origin', 'bead/bw-a');
+
+    const mark = path.join(root, 'mark.js').replace(/\\/g, '/');
+    fs.writeFileSync(mark, "require('fs').appendFileSync(__dirname + '/ran.log', process.argv[2] + '\\n');");
+    const table: Validation[] = ['build', 'test'].map((name) => ({ name, commands: [`node "${mark}" ${name}`], trigger: 'event', on: 'bead.merge-gate' }));
+    const resultsDir = path.join(root, 'validation-results');
+    for (const input of kept(git(wt, 'rev-parse', 'HEAD^{tree}'))) {
+      await recordValidationResult(resultsDir, input);
+    }
+    const events: BeadEvent[] = [];
+    const backend = memoryBackend([queuedBead('bw-a', wt)]);
+    const out = await new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: gateCommandsOf(table),
+      validationReuse: { table: () => table, lookup: (name, tree) => lookupValidationResult(resultsDir, name, tree) },
+      events: { record: async (_id, e) => void events.push(e) },
+    }).process([...backend.all.values()]);
+    const log = path.join(root, 'ran.log');
+    const ran = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+    const ended = events.find((e) => e.kind === 'step' && e.step === 'rerun' && e.edge === 'ended');
+    return { out, ran, bead: backend.all.get('bw-a') as Issue, rerunDetail: ended && ended.kind === 'step' ? (ended.detail ?? '') : '' };
+  }
+
+  const passedOn = (validation: string, tree: string, over: Partial<ValidationResultInput> = {}): ValidationResultInput => ({ validation, tree, requestedBy: 'agent', state: 'passed', where: 'local', ...over });
+
+  suite('queue: reuse per validation', () => {
+    test('a required validation that passed on the merged code is skipped and listed as reused; the other one runs', async () => {
+      const { out, ran, rerunDetail } = await reuseRun((tree) => [passedOn('build', tree)]);
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.deepStrictEqual(ran, ['test'], 'only the validation with no kept pass ran');
+      assert.match(rerunDetail, /reused, already passed on this code: build \(passed on the merged tree [0-9a-f]{12}, asked by agent\)/);
+    });
+
+    test('whoever asked for it, a kept pass counts', async () => {
+      const { ran, rerunDetail } = await reuseRun((tree) => [passedOn('build', tree, { requestedBy: 'user' }), passedOn('test', tree, { requestedBy: 'queue' })]);
+      assert.deepStrictEqual(ran, []);
+      assert.match(rerunDetail, /build \(passed on the merged tree [0-9a-f]{12}, asked by user\), test \(passed on the merged tree [0-9a-f]{12}, asked by queue\)/);
+    });
+
+    test('a failed result and a pass on other code are not reused: everything runs', async () => {
+      const { out, ran } = await reuseRun((tree) => [passedOn('build', tree, { state: 'failed' }), passedOn('test', 'a-different-tree')]);
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.deepStrictEqual(ran, ['build', 'test']);
+    });
+
+    test('a cancelled result is not reused', async () => {
+      const { ran } = await reuseRun((tree) => [passedOn('build', tree, { state: 'cancelled', cancelReason: 'stopped' })]);
+      assert.deepStrictEqual(ran, ['build', 'test']);
+    });
+  });
+
+  suite('queue: nothing to run', () => {
+    test('with every required validation already passed, the bead lands with no run and the Re-check row says why', async () => {
+      const { out, ran, bead, rerunDetail } = await reuseRun((tree) => [passedOn('build', tree), passedOn('test', tree)]);
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.deepStrictEqual(ran, [], 'no command ran');
+      assert.strictEqual(bead.status, 'closed');
+      assert.match(rerunDetail, /skipped: every required validation already passed on this code, so nothing was run: build \(.*\), test \(.*\)/);
     });
   });
 });

@@ -35,6 +35,7 @@ import { failedSelection, planSelection, type TestSelection } from './testSelect
 import { checkMedia } from './mediaRule';
 import { checkStealthLeaks } from './stealthLeaks';
 import type { RemovalJudge } from './removalJudge';
+import { decideReuse, describeReuse, type ValidationReuse } from './validationReuse';
 
 /**
  * Path filters for gate commands (bw-zgdn): a command named here runs only when the bead's diff touches one of its
@@ -120,6 +121,11 @@ export interface VerifyWorkspace {
    */
   mergedTree?(): Promise<string | undefined>;
   /**
+   * The tree id of the bead branch's own tip (bw-tfwx.12): what a GitHub CI run of the branch ran on, which is not the merged
+   * tree. Undefined when the workspace cannot say, which a caller reads as "not known", never "same".
+   */
+  branchTree?(): Promise<string | undefined>;
+  /**
    * The commit the last `prepare` merged the branch onto (bw-unfa): a local land compares it with the target's tip before
    * it squashes. Undefined when the workspace cannot say, which a caller reads as "not known to be the same".
    */
@@ -139,6 +145,9 @@ export interface VerifyOptions {
   /** The tree an earlier verify passed (`VerifyResult.verifiedTree`, bw-unfy.1): when the rebased tree is exactly this one
    * the rerun cannot say anything new, so it is skipped and recorded as `skipped` with that reason. Absent: always rerun. */
   reuseVerifiedTree?: string;
+  /** Per validation (bw-tfwx.12): a required validation that already passed on this exact code is not run again, and one that
+   * ran on GitHub CI counts when it passed on the branch tip. Absent (`queueRerun: always`, or no table): everything runs. */
+  reuseValidations?: ValidationReuse;
   /** `queueRerun: never` applies (bw-unfy.2): the rerun is skipped with this reason, whatever the tree, and nothing is run. */
   skipRerunBecause?: string;
   /** `queueRerun: never` could not apply (bw-unfy.2): why it acts as `whenChanged`, prefixed to the rerun check's detail. */
@@ -204,6 +213,8 @@ export interface CheckResult {
    * passed. `detail` says so; the check is `ok`, with `skipReason` as the text a state event and run-log line carry. */
   skipped?: true;
   skipReason?: string;
+  /** `rerun` only (bw-tfwx.12): the required validations that already passed on this code and were not run again, with where each passed. */
+  reusedValidations?: string[];
   /** `test-integrity` only (bw-xrxu): the independent check's verdict on each removed test no tests_touched entry matched. */
   removals?: RemovalRecord[];
 }
@@ -1030,17 +1041,29 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
           const reason = `skipped: the merged tree ${tree.slice(0, 12)} is the tree verify already passed`;
           checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: note + reason, skipped: true, skipReason: note + reason })));
         } else if (!opts.skipRerun) {
-          checks.push(
-            await runCheck(events, id, 'rerun', async () => {
-              const repair = await ws.dependencyRepair?.();
-              if (repair && !repair.ok) {
-                // The dependency install failed, not the configured commands: nothing was run to blame on the code.
-                return { name: 'rerun', ok: false, detail: `${note}dependency install failed: ${repair.detail}` };
-              }
-              const rerun = await checkRerun(ws, opts.commands, now, opts.commandPaths);
-              return { ...rerun, detail: `${note}${repair ? `dependencies repaired (${repair.detail}); ` : ''}${rerun.detail}` };
-            }),
-          );
+          // bw-tfwx.12: each required validation that already passed on this exact code is not run again.
+          const reuse = opts.reuseValidations ? await decideReuse(opts.reuseValidations, opts.commands, tree, await ws.branchTree?.()) : undefined;
+          if (reuse?.nothingToRun) {
+            const reason = `skipped: every required validation already passed on this code, so nothing was run: ${describeReuse(reuse.reused)}`;
+            checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: note + reason, skipped: true, skipReason: note + reason, reusedValidations: reuse.reused.map((r) => r.name) })));
+          } else {
+            checks.push(
+              await runCheck(events, id, 'rerun', async () => {
+                const repair = await ws.dependencyRepair?.();
+                if (repair && !repair.ok) {
+                  // The dependency install failed, not the configured commands: nothing was run to blame on the code.
+                  return { name: 'rerun', ok: false, detail: `${note}dependency install failed: ${repair.detail}` };
+                }
+                const rerun = await checkRerun(ws, reuse ? reuse.remaining : opts.commands, now, opts.commandPaths);
+                const reusedNote = reuse && reuse.reused.length > 0 ? `reused, already passed on this code: ${describeReuse(reuse.reused)}; ` : '';
+                return {
+                  ...rerun,
+                  detail: `${note}${reusedNote}${repair ? `dependencies repaired (${repair.detail}); ` : ''}${rerun.detail}`,
+                  ...(reuse && reuse.reused.length > 0 ? { reusedValidations: reuse.reused.map((r) => r.name) } : {}),
+                };
+              }),
+            );
+          }
         }
         checks.push(await runCheck(events, id, 'test-integrity', () => checkIntegrity(issue, ws, h, opts.judgeRemoval)));
         checks.push(await runCheck(events, id, 'media', () => checkMedia(ws)));
