@@ -19,7 +19,7 @@ import { gitBatchGit, gitQueueGit } from '../dispatch/mergeGit';
 import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
 import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
-import { formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../gates/policy';
+import { DEFAULT_LOOP, formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../gates/policy';
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
 import { formatValidationsList, type Validation } from '../dispatch/validations';
 import { gitCiPorts, gitValidatePorts, requestValidation, targetBaselinePort, type ValidateDeps } from '../dispatch/validateRequest';
@@ -185,6 +185,8 @@ function realDeps(repo: string): CliDeps {
       backend,
       events: new EventLog(backend, { log: (line) => process.stderr.write(`${line}\n`), now: Date.now }),
       ci: gitCiPorts(repo, (line) => process.stdout.write(`${line}\n`)),
+      // The merge gate's loop settings for this bead (bw-tfwx.9): its failed rounds, what stops it, and the optional-run budget.
+      loop: (bead) => effectiveGates({ home, name, repoRoot: repo }, bead).loops?.merge.values ?? DEFAULT_LOOP,
     },
     prices: {
       backend,

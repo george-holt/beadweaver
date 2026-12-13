@@ -64,7 +64,7 @@ validation the agent may ask for (and any the gate requires), computed from the 
   `validation` result that really ran (not `refused`, not `reused`) of a validation the gate does not require. A validation the
   gate requires anyway is marked `the gate requires it anyway`: asking for it spends nothing.
 
-Reading it is free: no run starts, and nothing is journaled. The budget is shown here; enforcing it is bw-tfwx.9.
+Reading it is free: no run starts, and nothing is journaled. The budget is shown here and enforced by `bw validate` (bw-tfwx.9, below).
 
 ## Built (bw-tfwx.4): a validation that runs on GitHub CI
 
@@ -142,6 +142,40 @@ Code: `src/dispatch/failureCauses.ts` (pure), used by `validateRequest.ts` and `
   the journal's `requested` event (`cause`, `category`). The first request, one after a pass, and one on code already answered
   need neither.
 
+## Built (bw-tfwx.9): the loop stops and asks the user
+
+An agent that cannot fix a failure stops and asks instead of spending more runs. `bw validate` reads the bead's journal against
+the Merge gate's loop settings ([gates.md](gates.md) "Loop settings", resolved for the bead) before it runs anything. Code:
+`src/dispatch/validationLoop.ts` (pure), used by `requestValidation` (`loopStopped`, `validateRequest.ts`).
+
+| Limit | Refused when | Bead |
+|---|---|---|
+| rounds spent | the bead's failed rounds since the last stop reach `failedRounds` (`failedRounds: 0` stops at the first failure) | Waiting on the user |
+| same cause | `stopOn` lists `repeated-cause` and the latest two failed rounds of one validation, on different commits, share a cause | Waiting on the user |
+| budget | the validation is optional (the gate does not require it) and `optionalRuns` real optional runs are spent | stays Running |
+
+- **A failed round** is a request that really ran and failed: not `reused`, not `refused`, not `unavailable`. A failure that is
+  all inherited from the target is a pass (bw-tfwx.6) and a failure that passes on its rerun is flaky (bw-tfwx.7); neither counts.
+- **Same cause** compares what a failed result's journal event records as `causes`: the signatures of its grouped causes
+  (bw-tfwx.7), else, when a run names no test and shows no error, the failed command (`command: <cmd>`), else the failing test
+  names. Any key in common is the same cause.
+- **Rounds and budget are always enforced**; `stopOn` switches only `repeated-cause` (its default). `rounds-spent` and
+  `budget-used` are accepted in `stopOn` and change nothing.
+- **A stop that asks the user** writes a `validation` event with `edge: stop`, `stop` (`rounds-spent`, `repeated-cause`) and `detail`
+  (the reason), then moves the bead to Waiting on the user with `waiting_reason: loop-stopped` and the reason in `failure_reason`,
+  which Needs You shows as "Validation loop stopped". The request prints `refused: <reason>: stop and ask the user ...`
+  (exit 2) and nothing runs.
+- **Still stopped.** A request made while the bead waits with `loop-stopped` is refused again (journaled `refused`, no second `stop`).
+  Once the user has answered and the bead is Running again, rounds are counted from after the stop: the user's answer is what
+  gives the agent another go.
+- **A budget stop** is journaled (`edge: stop`, `stop: budget-used`, the budget in `detail`) and prints `refused: the optional-run
+  budget is used: N of N optional runs; a validation the gate requires still runs`. A validation the gate requires is never
+  refused for the budget and spends none. The budget is never reset by a stop.
+- **Order.** The check comes after the answer from a kept result (`reused` costs and counts nothing) and before the cause
+  requirement of bw-tfwx.7, the push and the run.
+- **No loop port, no limits.** `ValidateDeps.loop` is the real `bw`'s merge-gate settings (`DEFAULT_LOOP` when none resolve); a
+  caller without it (the older unit suites) is never refused for the loop.
+
 ## Why it is built this way
 
 - **A run Beadweaver makes at the agent's request is evidence; the request adds, never lowers.** What the gate requires at
@@ -155,7 +189,7 @@ Code: `src/dispatch/failureCauses.ts` (pure), used by `validateRequest.ts` and `
 
 ## Not built
 
-Cancelling (bw-tfwx.5), the loop's limits (bw-tfwx.8, .9) and the handoff gap-fill (bw-tfwx.10).
+Cancelling (bw-tfwx.5) and the handoff gap-fill (bw-tfwx.10).
 
 ## Built (bw-tfwx.14): the session is told it can ask, and may
 

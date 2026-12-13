@@ -14,7 +14,8 @@ import type { IssueBackend } from '../backend/types';
 import { inArea } from '../gates/readPolicy';
 import { eventsFromComments } from './events';
 import { RunRecord, STALLED_RUN_MS } from './runRecord';
-import { Validation, EVENT_MERGE_GATE } from './validations';
+import { gateRequires, optionalRunsSpent } from './validationLoop';
+import { Validation } from './validations';
 
 /** A rate from fewer results than this is noise: the list says "too few results" instead (bw-tfwx.13 AC3). */
 export const MIN_RESULTS_FOR_RATE = 5;
@@ -73,8 +74,6 @@ function median(values: readonly number[]): number | undefined {
 /** A conclusive result: a run that ended `passed` or `failed`. A stopped or still-running run is not one. */
 const isResult = (r: RunRecord): boolean => (r.state === 'passed' || r.state === 'failed') && r.endedAt !== undefined;
 
-const gateRequires = (v: Validation): boolean => v.trigger === 'event' && v.on === EVENT_MERGE_GATE;
-
 function waitFor(runs: readonly RunRecord[], runsAtOnce: number, now: number): string {
   const live = runs.filter((r) => r.state === 'running' && now - Date.parse(r.startedAt) < STALLED_RUN_MS).length;
   if (live < runsAtOnce) {
@@ -106,9 +105,7 @@ export async function listPrices(req: PriceRequest, deps: PriceDeps): Promise<st
   const runs = await deps.runs(worktree);
 
   // Optional runs spent: the real runs an agent asked for here (not answered from a kept result, not refused) of a validation the gate does not require anyway.
-  const spent = eventsFromComments(await deps.backend.comments(req.beadId)).filter(
-    (e) => e.kind === 'validation' && e.edge === 'result' && (e.state === 'passed' || e.state === 'failed' || e.state === 'stopped') && e.reused !== true && !required.has(e.validation),
-  ).length;
+  const spent = optionalRunsSpent(eventsFromComments(await deps.backend.comments(req.beadId)), required);
 
   const wait = waitFor(runs, loop.runsAtOnce, now);
   const rows: Array<{ name: string; cells: string[] }> = [];

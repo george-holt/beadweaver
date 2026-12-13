@@ -92,8 +92,13 @@ export type BeadEvent =
    */
   | {
       kind: 'validation';
-      edge: 'requested' | 'result';
+      /** `stop` (bw-tfwx.9): the loop's limits refused a request; `stop` says which limit and `detail` why. */
+      edge: 'requested' | 'result' | 'stop';
       validation: string;
+      /** `stop` edge only: the limit that refused the request. */
+      stop?: 'rounds-spent' | 'repeated-cause' | 'budget-used';
+      /** A failed `result`: the signatures of the causes it grouped (bw-tfwx.7), so the next failure can be compared (bw-tfwx.9). */
+      causes?: string[];
       commit?: string;
       reason?: string;
       /** `unavailable` (bw-tfwx.4): GitHub CI could not be used (gh missing or signed out, push failed, no run started); nothing was recorded as a result. */
@@ -190,7 +195,7 @@ export function parseEvent(text: string): StoredEvent | undefined {
   if (b.kind === 'result' && typeof b.ok !== 'boolean') {
     return undefined;
   }
-  if (b.kind === 'validation' && (typeof b.validation !== 'string' || (b.edge !== 'requested' && b.edge !== 'result'))) {
+  if (b.kind === 'validation' && (typeof b.validation !== 'string' || (b.edge !== 'requested' && b.edge !== 'result' && b.edge !== 'stop'))) {
     return undefined;
   }
   if (b.kind === 'state' && !STATE_SOURCES.has(b.source as string)) {

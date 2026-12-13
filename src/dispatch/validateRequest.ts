@@ -10,8 +10,11 @@
  */
 
 import { execFile } from 'child_process';
-import type { IssueBackend } from '../backend/types';
-import { boundReason, EventSink } from './events';
+import type { Issue, IssueBackend } from '../backend/types';
+import { META_FAILURE_REASON, isDispatchLabel, waitingReasonOf } from './conventions';
+import { boundReason, eventsFromComments, EventSink } from './events';
+import { markWaiting } from './lifecycle';
+import { budgetStop, gateRequires, loopStop, type LoopLimits, type LoopStop } from './validationLoop';
 import { pushBeadBranch } from './branchPush';
 import { ghCiHost } from './githubCi';
 import { resolveMainRef } from '../backend/mainBranch';
@@ -56,8 +59,11 @@ export interface ValidatePorts {
 }
 
 export interface ValidateDeps extends ValidatePorts {
-  backend: Pick<IssueBackend, 'show'>;
+  /** `comments` (the journal) and `update`/`relabel`/`setMetadata` (Waiting on the user) are read and written only when `loop` is given. */
+  backend: Pick<IssueBackend, 'show'> & Partial<Pick<IssueBackend, 'comments' | 'update' | 'relabel' | 'setMetadata'>>;
   events: EventSink;
+  /** The loop's limits for this bead (the merge gate's loop settings, bw-tfwx.8); without it a request is never refused for the loop (bw-tfwx.9). */
+  loop?(bead: Issue): LoopLimits;
   /** A validation that runs on GitHub CI (bw-tfwx.4); without it such a request is refused. */
   ci?: CiValidatePorts;
 }
@@ -180,6 +186,15 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
     return answerFromEarlier(earlier, v, code, record);
   }
 
+  // The loop's limits (bw-tfwx.9): out of failed rounds or the same cause again stops the loop and asks the user; a spent budget only refuses optional runs.
+  const limits = deps.loop?.(issue);
+  if (limits) {
+    const stopped = await loopStopped(issue, limits, v, table, deps, record, code.commit);
+    if (stopped) {
+      return refuse(stopped, code.commit);
+    }
+  }
+
   // Asking again after a failure: say what the cause was (bw-tfwx.7). The first request, and one after a pass, need no cause.
   if (!said.ok && (await lastResultFailed(dir, v.name, beadId, code.tree))) {
     return refuse(said.why, code.commit);
@@ -239,13 +254,58 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   } catch {
     // a kept result is a convenience: the agent still gets this one
   }
-  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, ...(failing.length > 0 ? { failing } : {}), ...(flaky.length > 0 ? { flaky } : {}), ...(run.logPath ? { logPath: run.logPath } : {}) });
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, ...(failing.length > 0 ? { failing } : {}), ...(state === 'failed' ? causeKeys(causes, run.failedCommands) : {}), ...(flaky.length > 0 ? { flaky } : {}), ...(run.logPath ? { logPath: run.logPath } : {}) });
   if (state === 'stopped') {
     return { exitCode: 1, stdout: report(`stopped: ${v.name} on ${short(code.commit)} did not finish`, v, [], [], run.logPath) };
   }
   const head = `${state}: ${v.name} on ${short(code.commit)}${state === 'passed' && cmp ? ': no new failures' : ''}`;
   return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, state === 'passed' ? [] : run.failedCommands, run.logPath, cmp, { causes, flaky }) };
 }
+
+/**
+ * Why the loop's limits refuse this request, or undefined (bw-tfwx.9). A stop that asks the user is journaled (`edge: 'stop'`) and
+ * moves the bead to Waiting on the user (`loop-stopped`, the reason in `failure_reason`); a request made while the bead still
+ * waits is refused again, so the user's answer is what gives the agent another go. A spent budget is journaled and refuses the
+ * optional request only: the bead is not sent to the user, and a validation the gate requires still runs.
+ */
+async function loopStopped(
+  issue: Issue,
+  limits: LoopLimits,
+  v: Validation,
+  table: readonly Validation[],
+  deps: ValidateDeps,
+  record: (e: Parameters<EventSink['record']>[1]) => Promise<void>,
+  commit: string,
+): Promise<string | undefined> {
+  if (waitingReasonOf(issue) === 'loop-stopped') {
+    return `the validation loop is stopped and the bead waits for the user (${issue.metadata?.[META_FAILURE_REASON] ?? 'no reason recorded'}): do not ask again until the user has answered`;
+  }
+  const events = deps.backend.comments ? eventsFromComments(await deps.backend.comments(issue.id)) : [];
+  const stop = loopStop(events, limits);
+  const kept = (s: LoopStop): Promise<void> => record({ kind: 'validation', edge: 'stop', validation: v.name, stop: s.stop, commit, detail: s.reason });
+  if (stop) {
+    await kept(stop);
+    try {
+      await markWaiting(deps.backend as Parameters<typeof markWaiting>[0], issue.id, 'loop-stopped', (issue.labels ?? []).filter(isDispatchLabel), { [META_FAILURE_REASON]: stop.reason });
+    } catch {
+      // the stop is journaled and the request refused; the bead's label is a convenience the user's view reads
+    }
+    return `${stop.reason}: stop and ask the user what to do; Beadweaver has marked the bead as waiting on the user`;
+  }
+  const budget = budgetStop(events, limits, v.name, new Set(table.filter(gateRequires).map((t) => t.name)));
+  if (budget) {
+    await kept(budget);
+    return budget.reason;
+  }
+  return undefined;
+}
+
+/** The result event's `causes` field: the signatures of the grouped causes (bounded), so a later failure can be compared with this one (bw-tfwx.9). */
+const causeKeys = (causes: readonly FailureCause[], failedCommands: readonly string[] = []): { causes?: string[] } => {
+  // A failure that names no test and shows no error is told apart by the command that failed: the best cause there is.
+  const keys = causes.length > 0 ? causes.map((c) => c.signature) : failedCommands.map((c) => `command: ${c}`);
+  return keys.length === 0 ? {} : { causes: keys.slice(0, 10).map((k) => k.slice(0, 300)) };
+};
 
 /** True when the bead's latest conclusive result of `validation` on other code was a failure: asking again then needs a cause (bw-tfwx.7). */
 async function lastResultFailed(dir: string, validation: string, beadId: string, tree: string): Promise<boolean> {
@@ -306,7 +366,7 @@ async function viaGithubCi(
   } catch {
     // a kept result is a convenience: the agent still gets this one
   }
-  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...(flaky.length > 0 ? { flaky } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...causeKeys(causes), ...(flaky.length > 0 ? { flaky } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
   const cmp: Comparison | undefined = out.comparison ? { inherited: out.inheritedFailures ?? [], compared: out.comparison.compared, target: out.comparison.target } : undefined;
   const head =
     out.state === 'stopped'

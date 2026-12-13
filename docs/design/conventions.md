@@ -41,7 +41,8 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 Every view that groups beads — Needs the user, the Dispatch panel's Now tab, the Active Beads tree, the Graph — shows a
 slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../../src/dispatch/model/dispatch.ts)):
 **Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on the user** with a reason (`question`, `blocked`,
-`checks-failed`, `criteria-unmet`, `conflict`, `permission`, or `ready-to-merge` for a `dispatch-needs-merge` bead;
+`checks-failed`, `criteria-unmet`, `conflict`, `permission`, `loop-stopped` (the agent's validation loop spent its failed rounds or hit
+the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), or `ready-to-merge` for a `dispatch-needs-merge` bead;
 `waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-the-user reason offers the same five verbs from the one
 `VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current

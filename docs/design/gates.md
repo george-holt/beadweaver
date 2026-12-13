@@ -340,7 +340,8 @@ specific layer with a usable value answers each field. A malformed field is igno
 beneath answers, so the gate still resolves. `loop.lock: true` in the project layer holds the fields the project sets:
 the same field from the local or bead layer is ignored with a reason (a lock elsewhere is ignored).
 `bw gates show <gate> --loop` prints each setting with its layer (`loop.failedRounds  5  (project, locked)`) and a
-warning line per ignored value. Not yet enforced by a loop: bw-tfwx.9 reads these.
+warning line per ignored value. `bw validate` enforces `failedRounds`, `stopOn: repeated-cause` and `optionalRuns` from the
+Merge gate's settings ([validation-loop.md](validation-loop.md), bw-tfwx.9); `cancelOn` and `runsAtOnce` are read by later beads.
 
 **On the Gates page (bw-tfwx.16).** Each gate's effective-policy block is followed by *How the loop runs*: the failed
 rounds, what stops the loop and asks the user, the optional-run budget, runs at once and what cancels runs, each in a
