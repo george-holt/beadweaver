@@ -8,7 +8,7 @@
 
 import * as fs from 'fs/promises';
 import { failingTestNames, failureDetailsFromLog, type FailureDetail } from './failureCauses';
-import { ciUnavailableWords, writeJobLog, type CiHost, type CiJob, type CiRun, type CiState } from './githubCi';
+import { ciUnavailableWords, readCommitRuns, writeJobLog, type CiHost, type CiJob, type CiRun, type CiState } from './githubCi';
 import { noNewFailures, splitInherited } from './mainBaseline';
 import type { Validation } from './validations';
 
@@ -142,7 +142,7 @@ export async function runOnGithubCi(
   // The one rerun of a known-flaky failure: `since` is when it was asked for, until the jobs are seen running again.
   let reran: { firstFailing: string[]; since: number; restarted: boolean } | undefined;
   for (;;) {
-    const reading = await ci.host.runs();
+    const reading = await readCommitRuns(ci.host, commit);
     if (!reading.ok) {
       return unavailable(ciUnavailableWords(reading));
     }
@@ -212,7 +212,10 @@ export async function runOnGithubCi(
       // Only a run that failed on named tests is compared: a failed job that names none (a build error) is the bead's.
       if (state === 'failed' && failingTests.length > 0 && failed.every((f) => f.tests.length > 0)) {
         const target = ci.target ?? CI_TARGET;
-        const split = splitInherited(failingTests, await targetFailures(ci, v, reading.runs, target, dir));
+        // The target's latest run is not among the runs of this commit, so the repo's newest runs are read for the comparison (bw-gnmj).
+        // A host that reads by commit has only this commit's runs in `reading`; one that does not already read the newest runs.
+        const recent = ci.host.runsOfCommit ? await ci.host.runs() : reading;
+        const split = splitInherited(failingTests, await targetFailures(ci, v, recent.ok ? recent.runs : reading.runs, target, dir));
         return {
           ...base,
           state: noNewFailures(split) ? 'passed' : 'failed',

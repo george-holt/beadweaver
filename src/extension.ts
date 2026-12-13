@@ -104,7 +104,7 @@ import { liveAgentRuns } from './dispatch/liveAgentRuns';
 import { META_MERGED_COMMIT, META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
 import { readBeadRuns } from './views/beadRunsSource';
-import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
+import { CiWatcher, ghCiHost, readCommitRuns, writeJobLog } from './dispatch/githubCi';
 import { ciOfCommit, mergeCiVerdict } from './dispatch/ciGate';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { runLogPicks } from './views/backgroundRunsModel';
@@ -2033,7 +2033,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       if (!tip) {
         return { offered: false, message: `the branch ${branch} was not found, so its GitHub CI result cannot be read` };
       }
-      return mergeCiVerdict(true, ciOfCommit(await ciWatcher.refresh(), tip));
+      return mergeCiVerdict(true, ciOfCommit(await readCommitRuns(ciHost, tip), tip)); // by commit, not a window of the repo's newest runs (bw-gnmj)
     },
   });
   // The Why section's reads and verbs (bw-uzkw.4), shared by the bead panel and the decision screen.

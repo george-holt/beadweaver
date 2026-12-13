@@ -195,7 +195,8 @@ GitHub's workflow runs appear in the Checks view as **GitHub CI** rows beside Be
 the names and conclusions of the checks on one commit while a land waits; `src/dispatch/githubCi.ts` reads the runs themselves
 through `gh` behind the `CiHost` seam.
 
-- **Reading:** `gh run list --limit 20 --json ...` for the runs, then `gh run view <id> --json jobs` for each of the newest 8.
+- **Reading:** `gh run list --limit 20 --json ...` for the runs, then `gh run view <id> --json jobs` for each of the newest 8. That list is for display only: the Merge gate and a validation waiting on a commit's run read by commit
+  (`gh run list --commit <sha>`, bw-gnmj), so a tip whose run is older than the newest 20 is still found.
   GitHub's `status` and `conclusion` become one state (`running`, `waiting`, `passed`, `failed`, `stopped`; `skipped` and
   `neutral` count as passed, as `landChecks` does).
 - **Rows** (`src/views/githubCiModel.ts`): the latest 3 runs on the main branch and the latest run of each workflow on each

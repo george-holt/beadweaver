@@ -47,6 +47,11 @@ export interface CiHost {
   runs(): Promise<CiReading>;
   /** The log of the failed steps of one job (`gh run view --job <id> --log-failed`). */
   failedLog(runId: number, jobId: number): Promise<CiLog>;
+  /**
+   * The workflow runs on one commit (`gh run list --commit <sha>`), each with its jobs (bw-gnmj). Unlike `runs()` it does not
+   * depend on how many newer runs the repo has, so a tip whose green run is older than the newest 20 is still found.
+   */
+  runsOfCommit?(sha: string): Promise<CiReading>;
   /** The jobs of one run, for a run `runs()` listed without them (bw-tfwx.6: the target's latest finished run). */
   jobsOf?(runId: number): Promise<CiJob[]>;
   /** Reruns the failed jobs of one run (`gh run rerun <id> --failed`); false when GitHub refused (bw-tfwx.7: the one rerun of a known-flaky failure). */
@@ -174,27 +179,37 @@ export const CI_RUNS_LISTED = 20;
  * The real {@link CiHost}: `gh run list` and `gh run view`, run in `cwd` (the main checkout, where `gh` finds the repo from
  * origin). `run` is injectable so a test can stand in for gh.
  */
+/** The reading of the runs on `sha`: by commit when the host can, else the host's newest runs (filter by sha after). */
+export function readCommitRuns(host: CiHost, sha: string): Promise<CiReading> {
+  return host.runsOfCommit ? host.runsOfCommit(sha) : host.runs();
+}
+
+const RUN_FIELDS = 'databaseId,name,workflowName,status,conclusion,url,headBranch,headSha,createdAt,updatedAt';
+
 export function ghCiHost(cwd: () => string, run: CommandRun = runCommand): CiHost {
-  return {
-    async runs() {
-      try {
-        const list = await run('gh', ['run', 'list', '--limit', String(CI_RUNS_LISTED), '--json', 'databaseId,name,workflowName,status,conclusion,url,headBranch,headSha,createdAt,updatedAt'], cwd());
-        if (list.code !== 0) {
-          return { ok: false, ...classifyGhFailure(list.code, list.stderr || list.stdout) };
-        }
-        const runs = parseRunList(list.stdout);
-        for (const r of runs.slice(0, CI_RUNS_WITH_JOBS)) {
-          const view = await run('gh', ['run', 'view', String(r.id), '--json', 'jobs'], cwd());
-          if (view.code !== 0) {
-            return { ok: false, ...classifyGhFailure(view.code, view.stderr || view.stdout) };
-          }
-          r.jobs = parseJobs(view.stdout);
-        }
-        return { ok: true, runs };
-      } catch (e) {
-        return { ok: false, why: 'unreadable', message: e instanceof Error ? e.message : String(e) };
+  /** Lists runs with `listArgs` (after `gh run list`) and reads the jobs of the first `withJobs`. */
+  const read = async (listArgs: string[], withJobs: number): Promise<CiReading> => {
+    try {
+      const list = await run('gh', ['run', 'list', ...listArgs, '--json', RUN_FIELDS], cwd());
+      if (list.code !== 0) {
+        return { ok: false, ...classifyGhFailure(list.code, list.stderr || list.stdout) };
       }
-    },
+      const runs = parseRunList(list.stdout);
+      for (const r of runs.slice(0, withJobs)) {
+        const view = await run('gh', ['run', 'view', String(r.id), '--json', 'jobs'], cwd());
+        if (view.code !== 0) {
+          return { ok: false, ...classifyGhFailure(view.code, view.stderr || view.stdout) };
+        }
+        r.jobs = parseJobs(view.stdout);
+      }
+      return { ok: true, runs };
+    } catch (e) {
+      return { ok: false, why: 'unreadable', message: e instanceof Error ? e.message : String(e) };
+    }
+  };
+  return {
+    runs: () => read(['--limit', String(CI_RUNS_LISTED)], CI_RUNS_WITH_JOBS),
+    runsOfCommit: (sha) => read(['--commit', sha, '--limit', String(CI_RUNS_LISTED)], CI_RUNS_LISTED),
     async jobsOf(runId) {
       const view = await run('gh', ['run', 'view', String(runId), '--json', 'jobs'], cwd());
       return view.code === 0 ? parseJobs(view.stdout) : [];
