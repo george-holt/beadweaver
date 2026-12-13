@@ -8,6 +8,7 @@
 
 import * as fs from 'fs/promises';
 import { ciUnavailableWords, writeJobLog, type CiHost, type CiJob, type CiRun, type CiState } from './githubCi';
+import { noNewFailures, splitInherited } from './mainBaseline';
 import type { Validation } from './validations';
 
 export interface CiValidatePorts {
@@ -24,13 +25,27 @@ export interface CiValidatePorts {
   pollMs?: number;
   /** How long to wait for a run to start on the pushed commit. */
   startTimeoutMs?: number;
+  /** The branch a bead lands on: its latest finished run is what a failure is compared with (bw-tfwx.6). Default `main`. */
+  target?: string;
 }
 
 export const CI_POLL_MS = 10_000;
 export const CI_START_TIMEOUT_MS = 2 * 60 * 1000;
+export const CI_TARGET = 'main';
 
 export type CiOutcome =
-  | { kind: 'finished'; state: 'passed' | 'failed' | 'stopped'; failingTests: string[]; logPath?: string; runUrl?: string }
+  | {
+      kind: 'finished';
+      state: 'passed' | 'failed' | 'stopped';
+      /** The failing tests that are the bead's: all of them when no comparison was possible. */
+      failingTests: string[];
+      /** Failing tests already red on the target's latest finished run (bw-tfwx.6). */
+      inheritedFailures?: string[];
+      /** Set when a failed run was compared with the target; `target` names the branch. */
+      comparison?: { target: string; compared: boolean };
+      logPath?: string;
+      runUrl?: string;
+    }
   | { kind: 'unavailable'; detail: string };
 
 const isTerminal = (s: CiState): boolean => s === 'passed' || s === 'failed' || s === 'stopped';
@@ -50,6 +65,32 @@ export function failingTestsFromLog(text: string): string[] {
     const m = /^\s*\d+\) (.+?):?\s*$/.exec(line) ?? /^\s*not ok \d+ - (.+?)\s*$/.exec(line) ?? /^\s*✖ (.+?)(?: \(\d+(?:\.\d+)?ms\))?\s*$/.exec(line);
     if (m && !names.includes(m[1])) {
       names.push(m[1]);
+    }
+  }
+  return names;
+}
+
+/**
+ * The tests failing on the target's latest finished run of `v`'s workflow (and job, when it names one): `[]` when that run
+ * passed, undefined when the target has no finished run to compare with or GitHub cannot be read (bw-tfwx.6). A cancelled
+ * run says nothing about the target, so it is skipped.
+ */
+export async function targetFailures(ci: CiValidatePorts, v: Validation, runs: readonly CiRun[], target: string, dir: string): Promise<string[] | undefined> {
+  const latest = runs.find((r) => r.branch === target && (r.state === 'passed' || r.state === 'failed') && (!v.workflow || stem(r.name) === stem(v.workflow)));
+  if (!latest) {
+    return undefined;
+  }
+  if (latest.state === 'passed') {
+    return [];
+  }
+  const jobs = latest.jobs.length > 0 ? latest.jobs : ((await ci.host.jobsOf?.(latest.id)) ?? []);
+  const names: string[] = [];
+  for (const job of jobs.filter((j) => j.state === 'failed' && (!v.job || j.name === v.job))) {
+    const path = await writeJobLog(ci.host, latest, job, dir);
+    for (const t of failingTestsFromLog(await fs.readFile(path, 'utf8').catch(() => ''))) {
+      if (!names.includes(t)) {
+        names.push(t);
+      }
     }
   }
   return names;
@@ -138,13 +179,21 @@ export async function runOnGithubCi(
       const states = judged.map((x) => x.state);
       const state = states.includes('failed') ? 'failed' : states.includes('stopped') ? 'stopped' : 'passed';
       const failed = [...failedLogs.values()];
-      return {
-        kind: 'finished',
-        state,
-        failingTests: [...new Set(failed.flatMap((f) => f.tests))],
-        ...(failed[0]?.path ? { logPath: failed[0].path } : {}),
-        runUrl: runs[0].url,
-      };
+      const failingTests = [...new Set(failed.flatMap((f) => f.tests))];
+      const base = { kind: 'finished' as const, ...(failed[0]?.path ? { logPath: failed[0].path } : {}), runUrl: runs[0].url };
+      // Only a run that failed on named tests is compared: a failed job that names none (a build error) is the bead's.
+      if (state === 'failed' && failingTests.length > 0 && failed.every((f) => f.tests.length > 0)) {
+        const target = ci.target ?? CI_TARGET;
+        const split = splitInherited(failingTests, await targetFailures(ci, v, reading.runs, target, dir));
+        return {
+          ...base,
+          state: noNewFailures(split) ? 'passed' : 'failed',
+          failingTests: split.newlyFailing,
+          inheritedFailures: split.inherited,
+          comparison: { target, compared: split.compared },
+        };
+      }
+      return { ...base, state, failingTests };
     }
     await ci.sleep(pollMs);
   }

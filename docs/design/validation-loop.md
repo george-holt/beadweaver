@@ -88,7 +88,36 @@ starting within two minutes. It is journaled as a `validation` result with `stat
 not a spent optional run. The push is Beadweaver's, not the session's: a session still cannot run `git push`
 ([decision](../decisions.md#at-an-agents-request-for-a-github-ci-validation-beadweaver-pushes-the-beads-own-branch-a-session-still-cannot-push-2026-12-12-bw-tfwx4-epic-bw-tfwx-d1)).
 
-Not yet: cancelling a run nobody needs (bw-tfwx.5), and a failure already red on the target (bw-tfwx.6).
+Not yet: cancelling a run nobody needs (bw-tfwx.5).
+
+## Built (bw-tfwx.6): a failure already red on the target is not the bead's
+
+Most red runs on bead branches fail only on tests already red on `main`. When a validation fails on **named tests**, the report
+splits them against the target's latest finished run (`splitInherited`, `mainBaseline.ts`):
+
+```
+failed: ci on c0ffee1 (GitHub CI)
+failing tests new with this bead:
+  - <test>
+already failing on main, not this bead's:
+  - <test>
+```
+
+- **No new failures counts as passed.** Every failing test is already failing on the target: the head reads
+  `passed: ... : no new failures`, the exit code is 0 and the kept result is `passed`, with the target's failures in its
+  `inheritedFailures`. A reused result prints the same split.
+- **No finished run to compare with.** Every failure is the bead's and the report says `no comparison was possible: no finished
+  run on <target>`. The target's latest finished run is the newest `passed` or `failed` run of the validation's workflow on the
+  target branch (default `main`, `CiValidatePorts.target`); a cancelled or still-running run says nothing. A passed one
+  compares as an empty list.
+- **GitHub CI** reads the target run's failed jobs' logs the way the bead's own are read (`targetFailures`,
+  `validateGithubCi.ts`); the runs come from the reading the wait loop already made, so no extra `gh` list call.
+- **On this computer** the target's tip runs once in a clean checkout with the validation's own commands
+  (`targetBaselinePort`, `validateRequest.ts`, reusing `computeMainBaseline`), kept per tip and validation under
+  `<git-common-dir>/beadweaver/validation-baselines`. A validation with no commands, or a request with no `baseline` port,
+  makes no comparison.
+- **Never inherited:** a run that failed without naming a test (a build error, a job whose log names none) is the bead's, however
+  red the target is.
 
 ## Why it is built this way
 

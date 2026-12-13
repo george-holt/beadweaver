@@ -34,6 +34,8 @@ export interface ValidationResult {
   cancelReason?: string;
   /** The tests that failed, and the full log: what a later request that reuses this result shows (bw-tfwx.3). */
   failingTests?: string[];
+  /** Failing tests already red on the target when this ran, so not the bead's (bw-tfwx.6). */
+  inheritedFailures?: string[];
   logPath?: string;
 }
 
@@ -48,6 +50,7 @@ export interface ValidationResultInput {
   runId?: string;
   cancelReason?: string;
   failingTests?: readonly string[];
+  inheritedFailures?: readonly string[];
   logPath?: string;
   now?: Date;
 }
@@ -81,6 +84,7 @@ export async function recordValidationResult(dir: string, input: ValidationResul
     ...(input.runId ? { runId: input.runId } : {}),
     ...(input.cancelReason ? { cancelReason: input.cancelReason } : {}),
     ...(input.failingTests && input.failingTests.length > 0 ? { failingTests: [...input.failingTests] } : {}),
+    ...(input.inheritedFailures && input.inheritedFailures.length > 0 ? { inheritedFailures: [...input.inheritedFailures] } : {}),
     ...(input.logPath ? { logPath: input.logPath } : {}),
   };
   await fs.mkdir(dir, { recursive: true });

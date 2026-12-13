@@ -14,10 +14,12 @@ import type { IssueBackend } from '../backend/types';
 import { boundReason, EventSink } from './events';
 import { pushBeadBranch } from './branchPush';
 import { ghCiHost } from './githubCi';
-import { runOnGithubCi, type CiValidatePorts } from './validateGithubCi';
+import { resolveMainRef } from '../backend/mainBranch';
+import { fileMainBaselineStore, mainBaselineGate, noNewFailures, splitInherited } from './mainBaseline';
+import { CI_TARGET, runOnGithubCi, type CiValidatePorts } from './validateGithubCi';
 import { lookupValidationResult, recordValidationResult, ValidationResult } from './validationResults';
 import { Validation, whereItRuns } from './validations';
-import { GitVerifyOptions, runInCleanCheckout } from './verifyWorkspace';
+import { computeMainBaseline, GitVerifyOptions, runInCleanCheckout } from './verifyWorkspace';
 
 /** What the bead's worktree holds right now. */
 export interface CodeState {
@@ -46,6 +48,8 @@ export interface ValidatePorts {
   resultsDir(worktree: string): Promise<string>;
   /** Runs `v` on `commit` in a clean copy. */
   run(worktree: string, commit: string, v: Validation, beadId: string): Promise<ValidateRunResult>;
+  /** The tests failing on the target for `v` (bw-tfwx.6); undefined when there is nothing to compare with. Absent: no comparison is made. */
+  baseline?(worktree: string, v: Validation): Promise<readonly string[] | undefined>;
 }
 
 export interface ValidateDeps extends ValidatePorts {
@@ -79,9 +83,26 @@ function offeredList(table: readonly Validation[], withCi = false): string {
   return names.length === 0 ? 'no validation is offered to agents on this computer\n' : `validations an agent may ask for here:\n${names.join('\n')}\n`;
 }
 
-function report(head: string, v: Validation, failing: readonly string[], failedCommands: readonly string[], logPath: string | undefined): string {
+/** How a failed run was compared with the target's latest finished run (bw-tfwx.6). */
+interface Comparison {
+  inherited: readonly string[];
+  compared: boolean;
+  target: string;
+}
+
+function report(head: string, v: Validation, failing: readonly string[], failedCommands: readonly string[], logPath: string | undefined, cmp?: Comparison): string {
   const lines = [head];
-  if (failing.length > 0) {
+  if (cmp) {
+    if (!cmp.compared) {
+      lines.push(`no comparison was possible: no finished run on ${cmp.target}; every failure counts as this bead's`);
+    }
+    if (failing.length > 0) {
+      lines.push('failing tests new with this bead:', ...failing.map((t) => `  - ${t}`));
+    }
+    if (cmp.inherited.length > 0) {
+      lines.push(`already failing on ${cmp.target}, not this bead's:`, ...cmp.inherited.map((t) => `  - ${t}`));
+    }
+  } else if (failing.length > 0) {
     lines.push('failing tests:', ...failing.map((t) => `  - ${t}`));
   } else if (failedCommands.length > 0) {
     lines.push('failed commands:', ...failedCommands.map((c) => `  - ${c}`));
@@ -138,8 +159,19 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   }
 
   const run = await deps.run(worktree, code.commit, v, beadId);
-  const failing = [...run.failingTests];
-  const state = run.stopped ? 'stopped' : run.failedCommands.length === 0 && failing.length === 0 ? 'passed' : 'failed';
+  let failing = [...run.failingTests];
+  let state: 'passed' | 'failed' | 'stopped' = run.stopped ? 'stopped' : run.failedCommands.length === 0 && failing.length === 0 ? 'passed' : 'failed';
+  // A failure already red on the target is not the bead's (bw-tfwx.6): same rule as a GitHub CI run.
+  let cmp: Comparison | undefined;
+  if (state === 'failed' && failing.length > 0 && deps.baseline) {
+    const baseline = await deps.baseline(worktree, v).catch(() => undefined);
+    const split = splitInherited(failing, baseline);
+    cmp = { inherited: split.inherited, compared: split.compared, target: CI_TARGET };
+    failing = split.newlyFailing;
+    if (noNewFailures(split)) {
+      state = 'passed';
+    }
+  }
   try {
     await recordValidationResult(dir, {
       validation: v.name,
@@ -151,6 +183,7 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
       beads: [beadId],
       ...(run.runId ? { runId: run.runId } : {}),
       ...(failing.length > 0 ? { failingTests: failing } : {}),
+      ...(cmp && cmp.inherited.length > 0 ? { inheritedFailures: cmp.inherited } : {}),
       ...(run.logPath ? { logPath: run.logPath } : {}),
       ...(state === 'stopped' ? { cancelReason: 'the run was stopped' } : {}),
     });
@@ -161,7 +194,8 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   if (state === 'stopped') {
     return { exitCode: 1, stdout: report(`stopped: ${v.name} on ${short(code.commit)} did not finish`, v, [], [], run.logPath) };
   }
-  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(`${state}: ${v.name} on ${short(code.commit)}`, v, failing, run.failedCommands, run.logPath) };
+  const head = `${state}: ${v.name} on ${short(code.commit)}${state === 'passed' && cmp ? ': no new failures' : ''}`;
+  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, state === 'passed' ? [] : run.failedCommands, run.logPath, cmp) };
 }
 
 /** A validation that runs on GitHub CI (bw-tfwx.4): the result is recorded for the pushed commit; an unavailable GitHub records none. */
@@ -194,6 +228,7 @@ async function viaGithubCi(
       where: 'github-ci',
       beads: [beadId],
       ...(out.failingTests.length > 0 ? { failingTests: out.failingTests } : {}),
+      ...(out.inheritedFailures && out.inheritedFailures.length > 0 ? { inheritedFailures: out.inheritedFailures } : {}),
       ...(out.logPath ? { logPath: out.logPath } : {}),
       ...(out.state === 'stopped' ? { cancelReason: 'the GitHub CI run was cancelled' } : {}),
     });
@@ -201,8 +236,12 @@ async function viaGithubCi(
     // a kept result is a convenience: the agent still gets this one
   }
   await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
-  const head = out.state === 'stopped' ? `stopped: ${v.name} on ${short(code.commit)} did not finish on GitHub CI` : `${out.state}: ${v.name} on ${short(code.commit)} (GitHub CI)`;
-  return { exitCode: out.state === 'passed' ? 0 : 1, stdout: report(head, v, out.failingTests, [], out.logPath) };
+  const cmp: Comparison | undefined = out.comparison ? { inherited: out.inheritedFailures ?? [], compared: out.comparison.compared, target: out.comparison.target } : undefined;
+  const head =
+    out.state === 'stopped'
+      ? `stopped: ${v.name} on ${short(code.commit)} did not finish on GitHub CI`
+      : `${out.state}: ${v.name} on ${short(code.commit)} (GitHub CI)${out.state === 'passed' && cmp ? ': no new failures' : ''}`;
+  return { exitCode: out.state === 'passed' ? 0 : 1, stdout: report(head, v, out.failingTests, [], out.logPath, cmp) };
 }
 
 async function answerFromEarlier(
@@ -215,7 +254,8 @@ async function answerFromEarlier(
   const failing = earlier.failingTests ?? [];
   await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, reused: true, ...(failing.length > 0 ? { failing } : {}), ...(earlier.logPath ? { logPath: earlier.logPath } : {}) });
   const head = `reused: ${v.name} already ${state} on this code (commit ${short(earlier.commit ?? code.commit)}, ${earlier.recordedAt}); not run again`;
-  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, [], earlier.logPath) };
+  const inherited = earlier.inheritedFailures ?? [];
+  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, [], earlier.logPath, inherited.length > 0 ? { inherited, compared: true, target: CI_TARGET } : undefined) };
 }
 
 function gitText(cwd: string, args: readonly string[]): Promise<string> {
@@ -236,6 +276,29 @@ export function gitCiPorts(repo: string, write: (line: string) => void): CiValid
     progress: write,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: Date.now,
+  };
+}
+
+/**
+ * The real `baseline` port (bw-tfwx.6): the target's tip run once in a clean checkout with the validation's own commands, kept
+ * per tip and validation under `<git-common-dir>/beadweaver/validation-baselines`, so the next request on the same tip reads
+ * it. Undefined (no comparison) when the validation has no commands or the target's tip cannot be read.
+ */
+export function targetBaselinePort(repo: string, options: GitVerifyOptions = {}): NonNullable<ValidatePorts['baseline']> {
+  return async (_worktree, v) => {
+    if (v.commands.length === 0) {
+      return undefined;
+    }
+    let sha: string;
+    let dir: string;
+    try {
+      sha = (await gitText(repo, ['rev-parse', resolveMainRef(repo)])).trim();
+      dir = `${(await gitText(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim()}/beadweaver/validation-baselines`;
+    } catch {
+      return undefined;
+    }
+    const key = `${sha}-${v.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+    return mainBaselineGate(fileMainBaselineStore(dir), () => computeMainBaseline(repo, sha, v.commands, options)).failingTestsOnMain(key);
   };
 }
 

@@ -22,7 +22,7 @@ import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
 import { formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../gates/policy';
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
 import { formatValidationsList, type Validation } from '../dispatch/validations';
-import { gitCiPorts, gitValidatePorts, requestValidation, type ValidateDeps } from '../dispatch/validateRequest';
+import { gitCiPorts, gitValidatePorts, requestValidation, targetBaselinePort, type ValidateDeps } from '../dispatch/validateRequest';
 import { gitPricePorts, listPrices, type PriceDeps } from '../dispatch/validationPrices';
 import { listRuns } from '../dispatch/runRecord';
 import { resolveMainRef } from '../backend/mainBranch';
@@ -173,6 +173,7 @@ function realDeps(repo: string): CliDeps {
     validations: table,
     validate: {
       ...gitValidatePorts(table),
+      baseline: targetBaselinePort(repo),
       backend,
       events: new EventLog(backend, { log: (line) => process.stderr.write(`${line}\n`), now: Date.now }),
       ci: gitCiPorts(repo, (line) => process.stdout.write(`${line}\n`)),
