@@ -65,6 +65,17 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   the Merge gate runs Build and tests on the bead before it lands, and Scheduled checks cover the
   full tiers (docs/testing.md "Test scope in a session"). A criterion that names a test run is the
   exception: run it as written.
+- **Asking for a validation (bw-tfwx.14).** You can ask Beadweaver to run a validation on your latest
+  commit, in a clean copy, and get the result: a run Beadweaver makes counts as evidence, your own does not.
+  `bw validate --list <bead>` lists what you may ask for, with each validation's typical duration, the wait
+  for a runner, how often it failed for changes to the same areas and the optional runs left. `bw validate
+  <bead> <validation> --reason "why you ask"` runs one: commit first (uncommitted changes are refused) and
+  give a reason, which is journaled. Pick the cheapest validation that addresses the risk of what you
+  changed, not every one on the list. A validation that runs on GitHub CI pushes your bead branch for you
+  (Beadweaver pushes, you still never `git push`) and prints a line per job as it finishes. If you no
+  longer need a run you started (a newer commit replaced it, or the change it checked is gone), cancel it
+  rather than leaving it to use a runner. It runs without asking. (docs/testing.md "Asking for a
+  validation in a session"; docs/design/validation-loop.md.)
 - **A failure that also fails on main is not yours to block on.** If a suite-wide criterion
   (`npm test` exit 0, "no new failures") fails only on tests that are already red on `main`,
   show that by running the same command on `main`'s commit (a temporary worktree of `main` in

@@ -56,6 +56,9 @@ const ALLOWED = [
   'Bash(bd show:*)',
   'Bash(bd list:*)',
   'Bash(bd ready:*)',
+  // bw-tfwx.14: an agent asks Beadweaver to run a validation on its latest commit (docs/design/validation-loop.md). Only this
+  // verb: the push of a GitHub CI validation is Beadweaver's own, so it does not widen what a session may push.
+  'Bash(bw validate:*)',
   'Bash(node scripts/dispatch/handoff.js:*)',
 ];
 

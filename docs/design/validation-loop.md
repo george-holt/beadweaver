@@ -103,5 +103,11 @@ Not yet: cancelling a run nobody needs (bw-tfwx.5), and a failure already red on
 
 ## Not built
 
-Cancelling (bw-tfwx.5), the loop's limits (bw-tfwx.8, .9), the
-handoff gap-fill (bw-tfwx.10) and the session prompt that tells an agent it can ask (bw-tfwx.14).
+Cancelling (bw-tfwx.5), the loop's limits (bw-tfwx.8, .9) and the handoff gap-fill (bw-tfwx.10).
+
+## Built (bw-tfwx.14): the session is told it can ask, and may
+
+The dispatched and manual session instructions say how to list and ask, to give a reason, to pick the cheapest
+validation that addresses the risk and to cancel a run no longer needed; a dispatched session runs `bw validate` without a
+permission question (`Bash(bw validate:*)`, `src/dispatch/permissions.ts`). Text and test: [testing.md](../testing.md)
+"Asking for a validation in a session".

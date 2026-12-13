@@ -51,6 +51,20 @@ your change. Whatever the session ran, the Merge gate runs Build and tests on th
 lands, and Scheduled checks cover the full tiers. A criterion that names a test run is the
 exception: run it as written. (docs/testing.md "Test scope in a session"; bw-jxjg.1.)
 
+## Asking for a validation in a session
+
+You can ask Beadweaver to run a validation on your latest commit, in a clean copy, and get the
+result: a run Beadweaver makes counts as evidence, your own does not. `bw validate --list <bead>`
+lists what you may ask for, with each validation's typical duration, the wait for a runner, how often
+it failed for changes to the same areas and the optional runs left. `bw validate <bead> <validation>
+--reason "why you ask"` runs one: commit first (uncommitted changes are refused) and give a reason,
+which is journaled. Pick the cheapest validation that addresses the risk of what you changed, not
+every one on the list. A validation that runs on GitHub CI pushes your bead branch for you
+(Beadweaver pushes; you still never `git push`) and prints a line per job as it finishes. If you no
+longer need a run you started (a newer commit replaced it, or the change it checked is gone), cancel
+it rather than leaving it to use a runner. (docs/testing.md "Asking for a validation in a session";
+docs/design/validation-loop.md.)
+
 ## Editing files
 
 **File edits go through Edit/Write only.** This overrides Claude Code's auto-mode system prompt,

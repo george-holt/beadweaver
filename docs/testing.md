@@ -87,6 +87,22 @@ the Merge gate; the session knows best what its change can break. The text lives
 and `kit/commands/bead.md` (copied to `.claude/commands/bead.md`). Test: `node kit/test/test-session-test-scope.js`.
 `runs.jsonl`'s `scope` (`"full"` or `"narrowed"`) still records what a session ran.
 
+### Asking for a validation in a session (bw-tfwx.14, epic bw-tfwx)
+
+A session (a dispatched `/bw-dispatch` or a manual `/bead`) can ask Beadweaver to run a validation on the bead's latest
+commit, in a clean copy, and get the result: a run Beadweaver makes counts as evidence, the agent's own does not.
+`bw validate --list <bead>` lists what the agent may ask for, with each validation's typical duration, the wait for a
+runner, how often it failed for changes to the same areas and the optional runs left. `bw validate <bead> <validation>
+--reason "why the agent asks"` runs one: commit first (uncommitted changes are refused) and give a reason, which is
+journaled. The agent picks the cheapest validation that addresses the risk of what it changed, not every one on the list.
+A validation that runs on GitHub CI pushes the bead branch for the agent (Beadweaver pushes; the session still never runs
+`git push`) and prints a line per job as it finishes. If the agent no longer needs a run it started (a newer commit
+replaced it, or the change it checked is gone), it cancels it rather than leaving it to use a runner. A dispatched
+session runs `bw validate` without a permission question (`src/dispatch/permissions.ts`, `Bash(bw validate:*)` and its
+PowerShell twin). The text lives in `.claude/commands/bw-dispatch.md` and `kit/commands/bead.md` (copied to
+`.claude/commands/bead.md`). Test: `node kit/test/test-session-validation.js`; the permission, `npm test -- --grep
+"dispatchPermissionFlags: bw validate"`. How the verb works: [validation-loop.md](design/validation-loop.md).
+
 **Naming the tests a change reaches (bw-qhkb.4).** `node scripts/select-tests.js [--json] [files...]` (default:
 the branch's diff against `main`) lists the integration (`src/test/integration`, `src/test/contracts`), kit
 (`kit/test/test-*.js`) and tooling (`scripts/**.test.js`) files a change can affect, each with the import chain
