@@ -1,5 +1,5 @@
-import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage } from '../gates/lifecycleModel';
-import { layerName, MODE_WORDS, type GateMode, type GateSource, type ResolvedEntry, type ResolvedGate, type ValidationType } from '../gates/policy';
+import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage, type ValidationRow } from '../gates/lifecycleModel';
+import { layerName, LOOP_CANCEL_RULES, LOOP_FIELD_WORDS, LOOP_STOP_CONDITIONS, MODE_WORDS, type GateMode, type GateSource, type LoopCancelRule, type LoopField, type LoopStopCondition, type ResolvedEntry, type ResolvedGate, type ResolvedLoop, type ValidationType } from '../gates/policy';
 import type { AreaRule } from '../gates/readPolicy';
 import type { ScopeChoice } from '../gates/scope';
 import { esc, TOKEN_STYLE } from './html';
@@ -190,6 +190,38 @@ function policyBlock(p: ResolvedGate, editable: boolean, areaRules: readonly Are
   return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${rules}${edit}</div>`;
 }
 
+/** The Merge gate's validations (bw-tfwx.16): each with where it runs, whether it runs on its own, and whether an agent may ask for it. */
+function validationsBlock(rows: readonly ValidationRow[]): string {
+  if (rows.length === 0) {
+    return '<div class="pool" data-validation-pool><h4>Validations</h4><p class="muted">No validations are declared in this project’s settings.</p></div>';
+  }
+  const row = (r: ValidationRow): string =>
+    `<li class="entry pool-entry" data-validation="${esc(r.name)}"><span class="step"><code>${esc(r.name)}</code></span><span class="what muted">${esc(r.where)}</span><span class="what">` +
+    `<span class="chip" data-required="${r.required}">${r.required ? 'Required' : 'Optional'}</span> ` +
+    `<span class="chip ask" data-agent-may-ask="${r.agentMayAsk}">${r.agentMayAsk ? 'An agent may ask for it' : 'An agent may not ask for it'}</span></span></li>`;
+  return `<div class="pool" data-validation-pool><h4>Validations</h4><p class="muted">Required ones run at this gate on their own; an optional one runs only when someone asks.</p><ul class="entries">${rows.map(row).join('')}</ul></div>`;
+}
+
+const STOP_WORDS: Readonly<Record<LoopStopCondition, string>> = { 'repeated-cause': 'the same cause repeats', 'rounds-spent': 'the failed rounds are spent', 'budget-used': 'the optional-run budget is used' };
+const CANCEL_WORDS: Readonly<Record<LoopCancelRule, string>> = { 'new-push': 'a new push arrives', 'bead-closed': 'the bead is closed', superseded: 'a newer run supersedes it' };
+
+/** How the loop runs at a gate, in words, each setting with the layer it came from. */
+function loopBlock(l: ResolvedLoop): string {
+  const v = l.values;
+  const chips = (f: LoopField): string =>
+    `<span class="chip layer" data-layer="${esc(l.sources[f])}">from ${esc(layerLabel(l.sources[f]))}</span>${l.locked[f] ? ` <span class="chip lock"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span></span>` : ''}`;
+  const li = (f: LoopField, text: string): string => `<li class="entry loop-entry" data-loop-field="${f}"><span class="step">${esc(upperFirst(LOOP_FIELD_WORDS[f]))}</span><span class="what">${esc(text)} ${chips(f)}</span></li>`;
+  const list = (items: readonly string[]): string => items.join(', ');
+  const items = [
+    li('failedRounds', `${plural(v.failedRounds, 'failed round')} before the agent must stop`),
+    li('stopOn', `Stops and asks the user when ${list(v.stopOn.map((s) => STOP_WORDS[s]))}`),
+    li('optionalRuns', `${plural(v.optionalRuns, 'optional run')} the agent may spend`),
+    li('runsAtOnce', `${plural(v.runsAtOnce, 'run')} at once`),
+    li('cancelOn', `Cancels runs still going when ${list(v.cancelOn.map((c) => CANCEL_WORDS[c]))}`),
+  ];
+  return `<div class="loop" data-loop="${esc(l.gate)}"><h4>How the loop runs</h4><ul class="entries">${items.join('')}</ul></div>`;
+}
+
 const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Every layer that could not be read or was ignored, in one place near the top (bw-qzkv); empty when there is none. */
@@ -207,7 +239,8 @@ function noticesBlock(notices: readonly LayerNotice[]): string {
 function gateCard(g: GateView, s: LifecycleStage, editable: boolean): string {
   const stage = s.id;
   const entries = g.entries.filter((e) => e.stage === stage);
-  const policy = g.policy && g.stage === stage ? policyBlock(g.policy, editable, g.areaRules) : '';
+  const here = g.stage === stage;
+  const policy = (g.policy && here ? policyBlock(g.policy, editable, g.areaRules) : '') + (g.validations && here ? validationsBlock(g.validations) : '') + (g.loop && here ? loopBlock(g.loop) : '');
   const note = entries.some((e) => e.validation) ? undefined : settingsChecksNote(g.policy && g.stage === stage ? g.policy : undefined) ?? EMPTY_NOTES[`${g.id}:${stage}`];
   if (entries.length === 0 && !note && !policy) {
     return '';
@@ -305,6 +338,23 @@ export interface GateEditorOptions {
   checkNames?: readonly string[];
   /** The result of the last save: shown at the top. */
   notice?: { ok: boolean; text: string };
+  /** The gate's effective loop settings (bw-tfwx.16): the editor shows them, and posts only the ones the user changed. */
+  loop?: ResolvedLoop;
+}
+
+/** The loop fieldset of the gate editor: the effective values as the form's starting point, each field's layer beside it. */
+function loopFieldset(l: ResolvedLoop): string {
+  const v = l.values;
+  const num = (f: 'failedRounds' | 'runsAtOnce' | 'optionalRuns', min: number): string =>
+    `<label>${esc(upperFirst(LOOP_FIELD_WORDS[f]))} <input type="number" name="${f}" min="${min}" value="${v[f]}" data-initial="${v[f]}"> <span class="muted">from ${esc(layerLabel(l.sources[f]))}${l.locked[f] ? ', locked by the project' : ''}</span></label>`;
+  const boxes = <T extends string>(f: 'stopOn' | 'cancelOn', all: readonly T[], words: Readonly<Record<T, string>>, on: readonly T[]): string =>
+    `<div class="row" data-loop-list="${f}" data-initial="${esc(all.filter((x) => on.includes(x)).join(','))}"><span>${esc(upperFirst(LOOP_FIELD_WORDS[f]))} <span class="muted">from ${esc(layerLabel(l.sources[f]))}${l.locked[f] ? ', locked by the project' : ''}</span></span>${all.map((x) => `<label><input type="checkbox" name="${f}" value="${esc(x)}"${on.includes(x) ? ' checked' : ''}> ${esc(upperFirst(words[x]))}</label>`).join('')}</div>`;
+  return `<fieldset data-loop-fields><legend>How the loop runs</legend>
+<p class="muted">Changes here go to the layer chosen below. Only the settings changed are written; the rest stay as they are.</p>
+<div class="row">${num('failedRounds', 0)}${num('optionalRuns', 0)}${num('runsAtOnce', 1)}</div>
+${boxes('stopOn', LOOP_STOP_CONDITIONS, STOP_WORDS, v.stopOn)}
+${boxes('cancelOn', LOOP_CANCEL_RULES, CANCEL_WORDS, v.cancelOn)}
+</fieldset>`;
 }
 
 const EDITOR_STYLE = `
@@ -399,6 +449,7 @@ export function renderGateEditor(gate: string, current: ResolvedGate, o: GateEdi
 ${noticeHtml(o.notice)}
 <form id="gate-form" data-gate="${esc(gate)}">
 <fieldset><legend>Entries</legend><div id="entries">${rows}</div><template id="blank">${entryEditRow(undefined, checkNames)}</template><p><button type="button" class="btn-secondary" id="add">Add an entry</button></p></fieldset>
+${o.loop ? loopFieldset(o.loop) : ''}
 ${layerFieldset(current.lock, `the ${GATE_TITLES[gate] ?? gate} gate`)}
 <p><button type="submit" class="btn-primary">Save</button><button type="button" class="btn-secondary" id="cancel">Back to the gates</button></p>
 </form>`;
@@ -425,8 +476,22 @@ document.getElementById('cancel').addEventListener('click', () => vscode.postMes
 form.addEventListener('submit', (ev) => {
   ev.preventDefault();
   const layer = form.querySelector('[name=layer]:checked').value;
-  vscode.postMessage({ save: { gate: form.getAttribute('data-gate'), layer, entries: [...document.querySelectorAll('#entries [data-entry]')].map(readRow) } });
-});`;
+  vscode.postMessage({ save: { gate: form.getAttribute('data-gate'), layer, entries: [...document.querySelectorAll('#entries [data-entry]')].map(readRow), loop: readLoop() } });
+});
+function readLoop() {
+  const loop = {};
+  for (const n of ['failedRounds', 'optionalRuns', 'runsAtOnce']) {
+    const i = form.querySelector('[name=' + n + ']');
+    if (i && i.value !== i.getAttribute('data-initial')) { loop[n] = Number(i.value); }
+  }
+  for (const n of ['stopOn', 'cancelOn']) {
+    const g = form.querySelector('[data-loop-list=' + n + ']');
+    if (!g) { continue; }
+    const now = [...g.querySelectorAll('input:checked')].map((c) => c.value);
+    if (now.join(',') !== g.getAttribute('data-initial')) { loop[n] = now; }
+  }
+  return Object.keys(loop).length ? loop : undefined;
+}`;
   return editorPage(body, script, o);
 }
 

@@ -9,9 +9,9 @@
  * and `automatic` occur), a *validation type* is what kind of check an entry runs (`check`, `human`).
  */
 
-import { EVENT_MERGED, EVENT_MERGE_GATE, type Validation } from '../dispatch/validations';
+import { EVENT_MERGED, EVENT_MERGE_GATE, whereItRuns, type Validation } from '../dispatch/validations';
 import type { MergePath, PostMergeFailure } from '../settings/projectSettings';
-import type { GateMode, GateName, GateSource, ResolvedGate, ValidationType } from './policy';
+import type { GateMode, GateName, GateSource, ResolvedGate, ResolvedLoop, ValidationType } from './policy';
 import type { AreaRule, EffectiveGates } from './readPolicy';
 
 /** The slice of the project's settings the page draws from. */
@@ -137,6 +137,21 @@ export interface GateView {
   policy?: ResolvedGate;
   /** The whole-project view only (bw-yswa): every configured area-scoped entry, which `policy` leaves out because no bead is in an area. */
   areaRules?: AreaRule[];
+  /** The Merge gate only (bw-tfwx.16): every validation the project declares, with where it runs and who may ask for it. */
+  validations?: ValidationRow[];
+  /** How the loop runs at this gate, each setting with the layer it came from (bw-tfwx.8). */
+  loop?: ResolvedLoop;
+}
+
+/** One validation of the project's table as the Merge gate shows it. */
+export interface ValidationRow {
+  name: string;
+  /** `whereItRuns`: "this computer" or "GitHub CI: <workflow>[, job <job>]". */
+  where: string;
+  /** It runs at the gate on its own (the merge-gate event), so no one has to ask. Otherwise it is optional. */
+  required: boolean;
+  /** The project marked it `agentMayRequest`. */
+  agentMayAsk: boolean;
 }
 
 /** A fixed check from gates.md "Today" that no setting changes: drawn on its stage, not part of a configurable gate. */
@@ -333,7 +348,9 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
   ];
 
   const checkpoints = CHECKPOINTS.map((c) => ({ ...c }));
-  const withPolicy = effective ? gates.map((g) => (g.id in effective.policy ? { ...g, policy: effective.policy[g.id as GateName], ...(effective.wholeProject ? { areaRules: effective.areaRules?.[g.id as GateName] ?? [] } : {}) } : g)) : gates;
+  const pool: ValidationRow[] = settings.validations.map((v) => ({ name: v.name, where: whereItRuns(v), required: isEvent(v, EVENT_MERGE_GATE), agentMayAsk: v.agentMayRequest === true }));
+  const withPolicy = (effective ? gates.map((g) => (g.id in effective.policy ? { ...g, policy: effective.policy[g.id as GateName], ...(effective.wholeProject ? { areaRules: effective.areaRules?.[g.id as GateName] ?? [] } : {}), ...(effective.loops?.[g.id as GateName] ? { loop: effective.loops[g.id as GateName] } : {}) } : g)) : gates)
+    .map((g) => (g.id === 'merge' ? { ...g, validations: pool } : g));
   return {
     notices: layerNotices(effective, withPolicy),
     stages: STAGES.map((s) => {

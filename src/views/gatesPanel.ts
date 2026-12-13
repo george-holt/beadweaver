@@ -12,7 +12,7 @@ import { buildLifecycle, reviewCriteriaHistory, type LifecycleSettings } from '.
 import { effectiveForScope, PROJECT_SCOPE, scopeChoices } from '../gates/scope';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
 import { effectiveGates } from '../gates/readPolicy';
-import { GATE_NAMES, type GateEntry, type GateName } from '../gates/policy';
+import { GATE_NAMES, type GateEntry, type GateLoop, type GateName } from '../gates/policy';
 import type { EditLayer } from '../gates/writePolicy';
 import { parseAreasText, renderAreasEditor, renderGateEditor, renderGatesMessage, renderGatesPage } from './gatesHtml';
 
@@ -26,7 +26,8 @@ export interface EditOutcome {
 
 /** The writers behind the editor (bw-uvke.6); absent, the page is read-only. */
 export interface GatesEditDeps {
-  saveGate(layer: EditLayer, gate: GateName, entries: GateEntry[]): Promise<EditOutcome>;
+  /** `loop` holds only the loop settings the user changed (bw-tfwx.16); absent, the gate's loop settings are left alone. */
+  saveGate(layer: EditLayer, gate: GateName, entries: GateEntry[], loop?: GateLoop): Promise<EditOutcome>;
   saveAreas(layer: EditLayer, areas: Record<string, string[]>): Promise<EditOutcome>;
   /** The validations table's entry names, for a check entry to pick from. */
   checkNames(): string[];
@@ -90,9 +91,10 @@ export class GatesPanel {
       this.editing = undefined;
       this.notice = undefined;
     } else if (edit && this.editing?.kind === 'gate' && isRecord(msg.save) && msg.save.gate === this.editing.gate && typeof msg.save.layer === 'string' && Array.isArray(msg.save.entries) && isLayer(msg.save.layer)) {
-      const { layer, entries } = msg.save as { layer: EditLayer; entries: GateEntry[] };
+      const { layer, entries, loop } = msg.save as { layer: EditLayer; entries: GateEntry[]; loop?: unknown };
       const gate = this.editing.gate;
-      this.notice = await attempt(() => edit.saveGate(layer, gate, entries));
+      const changed = isRecord(loop) ? (loop as GateLoop) : undefined;
+      this.notice = await attempt(() => edit.saveGate(layer, gate, entries, changed));
     } else if (edit && this.editing?.kind === 'areas' && isRecord(msg.saveAreas) && typeof msg.saveAreas.text === 'string' && isLayer(msg.saveAreas.layer)) {
       const parsed = parseAreasText(msg.saveAreas.text);
       const layer = msg.saveAreas.layer;
@@ -112,7 +114,7 @@ export class GatesPanel {
       if (this.editing && this.deps.edit) {
         const nonce = crypto.randomBytes(16).toString('hex');
         const eff = effectiveGates(source);
-        const options = { nonce, cspSource: this.panel.webview.cspSource, checkNames: this.deps.edit.checkNames(), ...(this.notice ? { notice: this.notice } : {}) };
+        const options = { nonce, cspSource: this.panel.webview.cspSource, checkNames: this.deps.edit.checkNames(), ...(this.editing.kind === 'gate' && eff.loops ? { loop: eff.loops[this.editing.gate] } : {}), ...(this.notice ? { notice: this.notice } : {}) };
         this.panel.webview.html = this.editing.kind === 'gate' ? renderGateEditor(this.editing.gate, eff.policy[this.editing.gate], options) : renderAreasEditor(eff.areas, options);
         return;
       }

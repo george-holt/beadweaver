@@ -342,6 +342,22 @@ the same field from the local or bead layer is ignored with a reason (a lock els
 `bw gates show <gate> --loop` prints each setting with its layer (`loop.failedRounds  5  (project, locked)`) and a
 warning line per ignored value. Not yet enforced by a loop: bw-tfwx.9 reads these.
 
+**On the Gates page (bw-tfwx.16).** Each gate's effective-policy block is followed by *How the loop runs*: the failed
+rounds, what stops the loop and asks the user, the optional-run budget, runs at once and what cancels runs, each in a
+sentence with the layer it came from and *Locked* where the project holds it (`loopBlock`, `src/views/gatesHtml.ts`;
+the model is `GateView.loop`, `src/gates/lifecycleModel.ts`). The **Merge** gate also lists *Validations*
+(`GateView.validations`): every entry of the project's table with where it runs (`whereItRuns`), *Required* (it is an
+`event` validation on `bead.merge-gate`, so it runs at the gate unasked) or *Optional*, and *An agent may ask for it*
+or *may not* (`agentMayRequest`). Tests: `gates page: validation pool`, `gates page: loop settings`.
+
+**Editing the loop.** *Edit this gate…* shows the five settings with their effective values and posts **only the ones
+changed**, to the layer chosen as for entries. `writeLoopLayer` (user and local files) validates each field with the
+resolver's own rule (`loopFieldProblem`), merges into the layer's existing `loop` keeping every other field and key, and
+reads it back. A field the project locks is refused below the project layer with the reason and the project layer
+offered, as a gate lock is. The project layer goes through `teamGateEdit` (`loop`), one bead changing only
+`.beadweaver/settings.json`. Saving a gate's entries keeps the layer's existing `loop` (`withGate`). Test: `gates: write loop`.
+Capture: `npm run demo:capture -- gates-loop` writes the screenshots to `.beads/bw-media/bw-tfwx.16/` (not committed).
+
 ### Why
 
 - Loosening is judged against the *accepted* value beneath (after locks and records), not the raw

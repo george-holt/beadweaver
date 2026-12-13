@@ -316,6 +316,15 @@ export const DEFAULT_LOOP = {
   optionalRuns: 6,
 } as const;
 
+/** Each loop setting as a noun phrase for a sentence, never the setting's own name. */
+export const LOOP_FIELD_WORDS: Readonly<Record<LoopField, string>> = {
+  failedRounds: 'failed rounds',
+  stopOn: 'stop conditions',
+  cancelOn: 'cancel rules',
+  runsAtOnce: 'runs at once',
+  optionalRuns: 'optional runs',
+};
+
 export interface ResolvedLoop {
   gate: GateName;
   values: { failedRounds: number; stopOn: LoopStopCondition[]; cancelOn: LoopCancelRule[]; runsAtOnce: number; optionalRuns: number };

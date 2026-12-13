@@ -19,7 +19,7 @@ import type { IssueBackend, Issue } from '../backend/types';
 import { projectSettingsPath } from '../settings/projectSettings';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
 import { beadGateOverride, effectiveGates } from './readPolicy';
-import { entryProblem, layerName, modeProblem, strictness, GATE_NAMES, type GateEntry, type GateMode, type GateName, type GateSettings, type GateValue } from './policy';
+import { entryProblem, layerName, loopFieldProblem, LOOP_FIELD_WORDS, LOOP_FIELDS, modeProblem, strictness, GATE_NAMES, type GateLoop, type LoopField, type GateEntry, type GateMode, type GateName, type GateSettings, type GateValue } from './policy';
 
 export const TEAM_SETTINGS_FILE = '.beadweaver/settings.json';
 export const META_GATE_OVERRIDE = 'gate_override';
@@ -66,10 +66,60 @@ function readLooseFile(file: string): Record<string, unknown> {
   return {};
 }
 
-/** `gates` with `gate` set to `value`, every other key of `settings` kept. */
+/**
+ * `gates` with `gate` set to `value`, every other key of `settings` kept. A value with no `loop` keeps the loop settings the
+ * layer already holds for the gate (bw-tfwx.16): editing who checks does not discard how the loop runs.
+ */
 export function withGate(settings: Record<string, unknown>, gate: GateName, value: GateValue): Record<string, unknown> {
   const gates = isRecord(settings.gates) ? settings.gates : {};
-  return { ...settings, gates: { ...gates, [gate]: value } };
+  const existing = isRecord(gates[gate]) ? (gates[gate] as Record<string, unknown>) : {};
+  const keep = value.loop === undefined && existing.loop !== undefined ? { loop: existing.loop } : {};
+  return { ...settings, gates: { ...gates, [gate]: { ...value, ...keep } } };
+}
+
+/** Why `loop` cannot be saved, or undefined: each field is judged by the same rule the resolver applies. */
+export function loopProblem(loop: GateLoop): string | undefined {
+  if (!isRecord(loop) || Object.keys(loop).length === 0) { return 'there is no loop setting to change'; }
+  for (const [k, v] of Object.entries(loop)) {
+    if (!(LOOP_FIELDS as readonly string[]).includes(k)) { return `${k} is not a loop setting`; }
+    const p = loopFieldProblem(k as LoopField, v);
+    if (p) { return p; }
+  }
+  return undefined;
+}
+
+/** `gates.<gate>.loop` with the fields of `loop` set, every other field and key kept. */
+export function withGateLoop(settings: Record<string, unknown>, gate: GateName, loop: GateLoop): Record<string, unknown> {
+  const gates = isRecord(settings.gates) ? settings.gates : {};
+  const existing = isRecord(gates[gate]) ? (gates[gate] as Record<string, unknown>) : {};
+  const was = isRecord(existing.loop) ? existing.loop : {};
+  return { ...settings, gates: { ...gates, [gate]: { ...existing, loop: { ...was, ...loop } } } };
+}
+
+/** The refusal for a loop field the project locks, written from a layer below the project, or undefined. */
+export function loopLockProblem(source: ReadSettingsInput, layer: 'global' | 'local', gate: GateName, loop: GateLoop): EditRefusal | undefined {
+  if (layer === 'global') { return undefined; }
+  const held = LOOP_FIELDS.filter((f) => loop[f] !== undefined && effectiveGates(source).loops?.[gate].locked[f]);
+  if (held.length === 0) { return undefined; }
+  return {
+    ok: false,
+    offer: 'team',
+    reason: `The ${gate} gate's ${held.map((f) => LOOP_FIELD_WORDS[f]).join(', ')} ${held.length === 1 ? 'is' : 'are'} locked by the project settings. The ${layerName(layer)} layer cannot change ${held.length === 1 ? 'it' : 'them'}; use the project layer instead, which is reviewed and merged like any change.`,
+  };
+}
+
+/** Writes some of one gate's loop settings into the user or local file, keeping the rest, then reads the file back; throws if it differs. */
+export function writeLoopLayer(source: ReadSettingsInput, layer: 'global' | 'local', gate: GateName, loop: GateLoop): WriteResult {
+  const problem = loopProblem(loop);
+  if (problem) { return { ok: false, reason: problem }; }
+  const refused = loopLockProblem(source, layer, gate, loop);
+  if (refused) { return refused; }
+  const file = layer === 'global' ? path.join(source.home, 'settings.json') : projectSettingsPath(source.home, source.name);
+  writeLayerFile(file, (cur) => withGateLoop(cur, gate, loop), (back) => {
+    const got = ((back.gates as GateSettings | undefined)?.[gate]?.loop ?? {}) as Record<string, unknown>;
+    return Object.entries(loop).every(([k, v]) => JSON.stringify(got[k]) === JSON.stringify(v));
+  }, `${gate} loop in ${file}`);
+  return { ok: true, layer, file };
 }
 
 /** `areas` replaced whole, every other key kept. */
@@ -86,7 +136,11 @@ export function writeGateLayer(source: ReadSettingsInput, layer: 'global' | 'loc
   const refused = lockProblem(source, layer, gate, value);
   if (refused) { return refused; }
   const file = layer === 'global' ? path.join(source.home, 'settings.json') : projectSettingsPath(source.home, source.name);
-  writeLayerFile(file, (cur) => withGate(cur, gate, value), (back) => JSON.stringify((back.gates as GateSettings | undefined)?.[gate]) === JSON.stringify(value), `${gate} in ${file}`);
+  writeLayerFile(file, (cur) => withGate(cur, gate, value), (back) => {
+    const { loop: _kept, ...got } = ((back.gates as GateSettings | undefined)?.[gate] ?? {}) as GateValue;
+    const { loop: _own, ...want } = value;
+    return JSON.stringify(got) === JSON.stringify(want) && (value.loop === undefined || JSON.stringify(_kept) === JSON.stringify(_own));
+  }, `${gate} in ${file}`);
   return { ok: true, layer, file };
 }
 
@@ -125,7 +179,9 @@ export interface TeamEditInput {
   backend: Pick<IssueBackend, 'create' | 'show'>;
   gate?: GateName;
   value?: GateValue;
-  /** Or areas, edited on the same page. Exactly one of `gate` (with `value`) and `areas`. */
+  /** Or some of the gate's loop settings (bw-tfwx.16), merged into the landed gate. With `gate`, instead of `value`. */
+  loop?: GateLoop;
+  /** Or areas, edited on the same page. Exactly one of `gate` (with `value`, or `loop`) and `areas`. */
   areas?: Record<string, string[]>;
   by: string;
   /** The landed ref the team layer is read from: `refs/beadweaver/<the repo's main branch>`. */
@@ -140,9 +196,9 @@ export interface TeamEditInput {
  */
 export async function teamGateEdit(i: TeamEditInput): Promise<TeamEditResult> {
   const { git, backend } = i;
-  const what = i.gate ? `${i.gate} gate` : 'areas';
+  const what = i.gate ? (i.loop && !i.value ? `${i.gate} gate's loop settings` : `${i.gate} gate`) : 'areas';
   if (i.gate) {
-    const problem = i.value ? valueProblem(i.gate, i.value) : 'no value to write';
+    const problem = i.value ? valueProblem(i.gate, i.value) : i.loop ? loopProblem(i.loop) : 'no value to write';
     if (problem) { return { ok: false, reason: problem }; }
   }
   const ref = i.baseRef;
@@ -153,7 +209,8 @@ export async function teamGateEdit(i: TeamEditInput): Promise<TeamEditResult> {
   if (landedText !== undefined) {
     try { const raw = JSON.parse(landedText) as unknown; if (isRecord(raw)) { current = raw; } } catch { return { ok: false, reason: `${TEAM_SETTINGS_FILE} on ${ref} is not valid JSON; fix it first` }; }
   }
-  const next = i.gate && i.value ? withGate(current, i.gate, i.value) : withAreas(current, i.areas ?? {});
+  const gated = i.gate && i.value ? withGate(current, i.gate, i.value) : current;
+  const next = i.gate && i.loop ? withGateLoop(gated, i.gate, i.loop) : i.gate ? gated : withAreas(current, i.areas ?? {});
   const created = await backend.create({
     title: `Project gate settings: change the ${what}`,
     issueType: 'task',

@@ -28,6 +28,12 @@ const SCENARIOS = {
     prepare: ['compile:demo'],
     scratchHome: true,
   },
+  // bw-tfwx.16: the Merge gate's validations (where each runs, who may ask) and its loop settings, with the layer of each.
+  'gates-loop': {
+    script: 'out/demo/capture-bw-tfwx-16.js',
+    prepare: ['compile:demo'],
+    scratchHome: true,
+  },
   // bw-gyke.7: every action is acknowledged at once. `slowBd` puts a `bd` that is slow to write first on PATH (slow-bd.js), switched on
   // by the script per click through the flag file it names in BW_SLOW_BD_FLAG; `captureSettings` hands sessions off at once and
   // replaces the verify check with one that passes, so Merge and Verify now have a real bead to act on.
