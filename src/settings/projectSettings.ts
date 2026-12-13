@@ -306,18 +306,30 @@ function readLoose(dest: string): Record<string, unknown> {
   return { ...defaultProjectSettings() };
 }
 
+let settingsGeneration = 0;
+
+/** Counts the settings-file writes made through this module (bw-caec): a memo keyed on it (rootMemo.ts) is invalid after any of them. */
+export function projectSettingsGeneration(): number {
+  return settingsGeneration;
+}
+
+function writeSettingsFile(dest: string, text: string): void {
+  fs.writeFileSync(dest, text);
+  settingsGeneration += 1;
+}
+
 /** Records one boolean flag for `name` in `home`'s settings file, keeping every other key. Writes only under `home`. */
 export function writeProjectFlag(home: string, name: string, flag: 'snapshotPromptDismissed', value: boolean): void {
   const dest = projectSettingsPath(home, name);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), [flag]: value }, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify({ ...readLoose(dest), [flag]: value }, null, 2) + '\n');
 }
 
 /** Records `repositoryPath` or `rankMode` for `name` in `home`'s settings file (bw-dfsv.3), keeping every other key. Writes only under `home`. */
 export function writeProjectValue(home: string, name: string, key: 'repositoryPath' | 'rankMode', value: string): void {
   const dest = projectSettingsPath(home, name);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), [key]: value }, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify({ ...readLoose(dest), [key]: value }, null, 2) + '\n');
 }
 
 /**
@@ -343,7 +355,7 @@ export function writeProjectMode(home: string, name: string, mode: RepoMode, sto
     delete next.storeLocation;
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify(next, null, 2) + '\n');
 }
 
 /**
@@ -359,7 +371,7 @@ export function writeProjectDisabled(home: string, name: string, disabled: boole
     delete next.disabled;
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify(next, null, 2) + '\n');
 }
 
 /** Whether the user switched Beadweaver off for the project at `repoRoot` (bw-aztk). Reads one file under `home`; never throws. */
@@ -377,7 +389,7 @@ export function writeProjectLanding(home: string, name: string, landing: Stealth
     next.landing = landing;
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify(next, null, 2) + '\n');
 }
 
 /**
@@ -403,7 +415,7 @@ export function writeProjectTargetBranch(home: string, name: string, branch: str
     next.targetBranch = trimmed;
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify(next, null, 2) + '\n');
 }
 
 /**
@@ -436,7 +448,7 @@ export function migrateProjectSettings(home: string, name: string, vscodeSetting
   }
   const settings: ProjectSettings = { ...defaultProjectSettings(), gateCommands, allowedCommands };
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify(settings, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify(settings, null, 2) + '\n');
   return { migrated: true };
 }
 
@@ -476,7 +488,7 @@ export function addProjectValidations(home: string, name: string, entries: reado
   }
   if (added.length > 0) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, JSON.stringify({ ...existing, validations: table }, null, 2) + '\n');
+    writeSettingsFile(dest, JSON.stringify({ ...existing, validations: table }, null, 2) + '\n');
   }
   return { added, kept };
 }
@@ -485,7 +497,7 @@ export function addProjectValidations(home: string, name: string, entries: reado
 export function writeProjectGateCommands(home: string, name: string, commands: readonly string[]): void {
   const dest = projectSettingsPath(home, name);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), gateCommands: [...commands] }, null, 2) + '\n');
+  writeSettingsFile(dest, JSON.stringify({ ...readLoose(dest), gateCommands: [...commands] }, null, 2) + '\n');
 }
 
 /** The effective validations table of `settings`: the three older keys as aliases, then the explicit table. */

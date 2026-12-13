@@ -64,7 +64,12 @@ export function weekStatements(
   for (const r of readings) {
     if (r.week && !Number.isNaN(Date.parse(r.week.resetsAt))) {
       const key = minuteOf(r.week.resetsAt);
-      groups.set(key, [...(groups.get(key) ?? []), r]);
+      const group = groups.get(key);
+      if (group) {
+        group.push(r);
+      } else {
+        groups.set(key, [r]);
+      }
     }
   }
   const out: WeekStatement[] = [];

@@ -177,4 +177,22 @@ suite('batchOpens (bw-1wr.10: When this batch lands)', () => {
     assert.deepStrictEqual(batchOpens(opensOf, []), []);
     assert.deepStrictEqual(batchOpens(opensOf, ['bw-zz']), []);
   });
+
+  test('500 open beads in a layered, cross-linked graph work out in under 400 ms, with the right counts (bw-caec)', () => {
+    // 50 layers of 10 beads; each bead is blocked by two beads of the layer before, so the closures are wide.
+    const beads = Array.from({ length: 500 }, (_, n) => {
+      const layer = Math.floor(n / 10);
+      const deps = layer === 0 ? [] : blocks(`bw-n${(layer - 1) * 10 + (n % 10)}`, `bw-n${(layer - 1) * 10 + ((n + 3) % 10)}`);
+      return bead(`bw-n${n}`, { dependencies: deps });
+    });
+    const started = Date.now();
+    const g = computeGraph(beads, none);
+    const took = Date.now() - started;
+    assert.strictEqual(g.get('bw-n0')!.blockerCount, 0);
+    assert.strictEqual(g.get('bw-n499')!.blockerCount > 0, true);
+    assert.strictEqual(g.get('bw-n499')!.unblockCount, 0);
+    assert.strictEqual(g.get('bw-n0')!.unblockCount > 0, true);
+    assert.deepStrictEqual(g.get('bw-n0')!.unblocks, [...g.get('bw-n0')!.unblocks].sort());
+    assert.ok(took < 400, `computeGraph took ${took} ms`);
+  });
 });
