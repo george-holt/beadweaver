@@ -128,7 +128,17 @@ export async function rig(opts: RigOptions = {}) {
       ready += (m as { type?: unknown } | null)?.type === 'ready' ? 1 : 0;
       return handle(m);
     };
-    await until("the Dispatch page's ready", () => ready > 0);
+    // bw-mzqx: on the hosted macOS runner this wait times out with nothing else in the logs. Say what the host knows about the
+    // panel and what, if anything, the page posted, so the failure names where the page stopped.
+    const seen: string[] = [];
+    panel.panel.webview.onDidReceiveMessage((m: { type?: unknown } | null) => seen.push(String(m?.type)));
+    try {
+      await until("the Dispatch page's ready", () => ready > 0);
+    } catch (err) {
+      const p = panel.panel;
+      const probe = { visible: p.visible, active: p.active, column: p.viewColumn, focused: vscode.window.state.focused, htmlLength: p.webview.html.length, posted: seen };
+      throw new Error(`${(err as Error).message} (panel ${JSON.stringify(probe)})`);
+    }
     if (opts.hideDispatch) {
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: 'over the Dispatch tab' }), { viewColumn: vscode.ViewColumn.Active, preview: false });
     } else {

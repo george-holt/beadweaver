@@ -38,13 +38,16 @@ async function main(): Promise<void> {
   const extensionDevelopmentPath = path.resolve(__dirname, '../../../');
   const cachePath = vscodeTestCache.resolveVscodeTestCache({ repoRoot: extensionDevelopmentPath, env: process.env });
   const deadlineMs = vscodeTestCache.downloadDeadlineMs(process.env);
+  const keepLogs = process.env.BW_BENCH_KEEP_LOGS; // read before the seal, like the two above
+  // bw-mzqx: extra VS Code flags for a CI leg that needs them (macOS: --disable-gpu, Chromium's console on stderr).
+  const extraArgs = (process.env.BW_BENCH_VSCODE_ARGS ?? '').split(/\s+/).filter(Boolean);
   const sealed = testEnv.createTestEnv();
   testEnv.sealProcessEnv(sealed.env);
+  const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
   try {
     const vscodeExecutablePath = vscodeTestCache.resolveExecutable(
       await vscodeTestCache.withDeadline(downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }), deadlineMs, 'VS Code download'),
     );
-    const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
     const extensionsDir = path.join(sealed.runDir, 'vscode-extensions');
     fs.mkdirSync(userDataDir, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
@@ -54,13 +57,22 @@ async function main(): Promise<void> {
         vscodeExecutablePath,
         extensionDevelopmentPath,
         extensionTestsPath: path.resolve(__dirname, './index'),
-        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
+        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`, ...extraArgs],
         extensionTestsEnv: { BW_BENCH_RAW: raw, BW_BENCH_RUNS: runs, BW_DEMO_STORAGE: userDataDir, [doneWatch.DONE_ENV]: doneFile },
       }),
       doneFile,
       { state: watchState },
     );
   } finally {
+    // bw-mzqx: the sealed folder (and VS Code's own logs in it) is deleted below, so a CI run that wants them (the macOS step
+    // that reads why the Dispatch page never reports ready) names a folder in BW_BENCH_KEEP_LOGS and they are copied there first.
+    if (keepLogs) {
+      try {
+        fs.cpSync(path.join(userDataDir, 'logs'), keepLogs, { recursive: true });
+      } catch (err) {
+        console.error('could not keep the VS Code logs', err);
+      }
+    }
     sealed.cleanup();
   }
 }
