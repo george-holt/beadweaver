@@ -155,10 +155,11 @@ test('the close: a blank slide under the close, the title card fading in on its 
   const parts = p.segments.filter((s) => s.beat === 20);
   assert.deepStrictEqual(parts.map((s) => [s.slide, s.take, s.strip]), [['title-blank', undefined, undefined], ['title-card', undefined, undefined]], 'no UI, no strip');
   assert.ok(near(parts[1].start - parts[0].start, a.phraseAt(b.text, b.duration, "We'd like you")), 'on "We\'d like you to try it for yourself"');
-  assert.strictEqual(parts[1].fadeIn, a.TITLE_FADE);
+  assert.strictEqual(parts[1].entrance, 'pop', 'the title card arrives with the title entrance, not a plain fade (bw-mcqv)');
+  assert.ok(!parts[1].fadeIn, 'one entrance only');
   const filter = filterOf(ARGS(p));
   const i = p.segments.indexOf(parts[1]);
-  assert.match(filter, new RegExp(`fade=t=in:st=0:d=${a.TITLE_FADE}[^;]*\\[s${i}\\]`), 'faded in from the blank');
+  assert.match(filter, new RegExp(`fade=t=in:st=0:d=${a.ENTRANCE.fade}:alpha=1[^;]*\\[ent${i}\\]`), 'arrives over the blank');
   assert.strictEqual(p.title.slide, 'title-card', 'and held after the narration');
 });
 
@@ -1307,4 +1308,74 @@ test("the join keeps the cold open's soft subtitles and the film's loudness (bw-
   assert.ok(args.includes('cold-open/film.srt'), "the cold open's own captions when no joined track is given");
   assert.match(filterOf(a.joinArgs({ coldOpen: COLD, body: 'b.mp4', out: 'o.mp4', measured: { input_i: '-25', input_tp: '-5', input_lra: '5', input_thresh: '-35', target_offset: '0' } })), /loudnorm=I=-14:TP=-1\.5/, 'the film is levelled to -14 LUFS');
   assert.strictEqual(args.at(-1), 'take/film.mp4');
+});
+
+// --- Entrances (bw-mcqv) ---------------------------------------------------------------------------------------------
+
+/** A slide's family: itself, or the slide it is a variant of. */
+const familyOf = (id) => SLIDES.find((s) => s.id === id)?.variantOf ?? id;
+
+test('a text slide and the title cards arrive with a designed motion on their first showing, not a plain fade (bw-mcqv)', () => {
+  const p = plan();
+  const entering = p.segments.filter((s) => s.entrance);
+  assert.deepStrictEqual(entering.map((s) => [s.slide, s.entrance]), [['opening-title', 'pop'], ['failures-together', 'rise'], ['gates-flow', 'rise'], ['title-card', 'pop']]);
+  const filter = filterOf(ARGS(p));
+  for (const s of entering) assert.match(filter, new RegExp(`\\[ent${p.segments.indexOf(s)}\\]`), `${s.slide} has its entrance chain`);
+  assert.match(a.entranceFilter('pop').pre, /1\.70158/, 'the title pop-in is outBack, a ten percent overshoot');
+  assert.match(a.entranceFilter('rise').overlay, /pow\(2,-10/, 'the text rise-in is outExpo');
+});
+
+test('an element has at most one entrance and one exit (bw-mcqv)', () => {
+  const p = plan();
+  const filter = filterOf(ARGS(p));
+  for (const [i, s] of p.segments.entries()) {
+    const entrances = ['entrance', 'fadeIn', 'crossFrom'].filter((k) => s[k]);
+    assert.ok(entrances.length <= 1, `segment ${i} (${s.slide ?? s.take}) has ${entrances.join(' and ')}`);
+    if (s.entrance) assert.strictEqual((filter.match(new RegExp(`\\[ent${i}\\]`, 'g')) ?? []).length, 2, 'drawn once, used once');
+  }
+  const outs = (filter.match(/fade=t=out:st=0:d=0\.7:alpha=1/g) ?? []).length;
+  assert.strictEqual(outs, p.segments.filter((s) => s.crossfade).length, 'one exit (the held frame dissolving out) per cut');
+});
+
+test('a slide carried on, shown again or recalled does not animate a second time (bw-mcqv)', () => {
+  const p = plan();
+  const seen = new Set();
+  // A blank slide has nothing to enter; it does not use up its family's entrance (the close's blank sits under the card).
+  const drawn = (id) => SLIDES.find((x) => x.id === id).text.trim() || SLIDES.find((x) => x.id === id).kind === 'svg';
+  for (const s of p.segments.filter((x) => x.slide && !x.take && drawn(x.slide))) {
+    const family = familyOf(s.slide);
+    if (seen.has(family)) assert.ok(!s.entrance, `${s.slide} (family ${family}) was already shown and enters again`);
+    seen.add(family);
+  }
+  const gates = p.segments.filter((s) => familyOf(s.slide ?? '') === 'gates-flow');
+  assert.deepStrictEqual(gates.map((s) => Boolean(s.entrance)), [true, false, false], 'gates-flow enters once; its Merge-gate variant lights in place');
+  assert.ok(!p.segments.find((s) => s.slide === 'five-things').entrance, 'the five words were shown by their variants');
+  assert.ok(!('entrance' in p.title), 'the closing hold of the title card is the same showing');
+  assert.ok(p.segments.filter((s) => s.slide?.startsWith('failure-dice-roll')).every((s) => !s.entrance), 'the Mona Lisa slide has its own push-in');
+});
+
+test("entrances move no narration clip and no cut: every clip and segment keeps its start and length, so the silences and the loudness are what they were (bw-mcqv)", () => {
+  const withEntrances = plan();
+  const keep = a.ENTRANCE.seconds;
+  a.ENTRANCE.seconds = 0; // the viewer minimums as they were before the entrances
+  let before;
+  try {
+    before = plan();
+  } finally {
+    a.ENTRANCE.seconds = keep;
+  }
+  const timing = (p) => ({ clips: p.clips.map((c) => [c.beat, c.start, c.duration]), segments: p.segments.map((s) => [s.beat, s.start, s.duration]), end: p.duration });
+  assert.deepStrictEqual(timing(withEntrances), timing(before));
+});
+
+test("the text rests for the viewer's minimum after its entrance, and no beat is short (bw-mcqv)", () => {
+  const p = plan();
+  const { viewerMinimum, slideCounts, pacingReport } = require('./pacing');
+  for (const s of p.segments.filter((x) => x.entrance)) {
+    const slide = SLIDES.find((x) => x.id === s.slide);
+    const rest = s.variant || s.again ? viewerMinimum({ words: 0, elements: 1 }) : viewerMinimum(slideCounts(slide));
+    assert.ok(s.viewer + 1e-9 >= rest + a.ENTRANCE.seconds, `${s.slide}: viewer ${s.viewer} leaves ${a.ENTRANCE.seconds}s for the entrance after ${rest}s`);
+    assert.ok(s.duration + 1e-9 >= s.viewer, `${s.slide} is shown ${s.duration}s`);
+  }
+  assert.deepStrictEqual(pacingReport(p).filter((r) => r.short), [], 'no beat shorter than its viewer minimum');
 });

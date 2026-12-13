@@ -45,9 +45,38 @@ const FOOTAGE_DIR = path.join(DEMO_DIR, 'footage');
 /** Seconds a fix's recall of its failure is shown before its footage (the script's "caption for two seconds"). */
 const RECALL_SECONDS = 2;
 const TITLE_SECONDS = 6;
-/** The closing title card's slide, and the seconds it takes to fade in from the blank slide before it. */
+/** The closing title card's slide. */
 const TITLE_SLIDE_ID = 'title-card';
-const TITLE_FADE = 1;
+/**
+ * A slide's entrance (bw-mcqv): the slide arrives as one piece (its lines are one picture, slides.js), once, on its first
+ * showing; a slide carried on, shown again or recalled does not move again. `rise` (text slides) lifts it RISE pixels into
+ * place on outExpo; `pop` (the title cards) grows it from `from` of its size to full on outBack, a ten percent overshoot
+ * (mcut's curves, skills/mcut-editing/references/animation.md). Both fade in over `fade` seconds. `seconds` is how long the
+ * motion takes: the text is at rest only after it, so a slide's viewer minimum counts from there (planFilm).
+ */
+const ENTRANCE = { seconds: 0.7, fade: 0.45, rise: 48, from: 0.9 };
+/** The slides that are title cards: they pop in, other text slides rise. */
+const TITLE_CARDS = new Set(['opening-title', TITLE_SLIDE_ID]);
+/** outExpo and outBack (easings.net) of the progress `p` (an ffmpeg expression in 0..1), as expressions. */
+const outExpo = (p) => `((1-pow(2,-10*(${p})))/(1-pow(2,-10)))`;
+const outBack = (p) => `(1+2.70158*pow((${p})-1,3)+1.70158*pow((${p})-1,2))`;
+/**
+ * The ffmpeg for `preset`: `pre` filters the slide's rgba still, `overlay` the overlay options placing it over the
+ * background (both in the film's own time: the slide starts at 0).
+ */
+function entranceFilter(preset) {
+  const progress = `min(t/${ENTRANCE.seconds},1)`;
+  const fade = `fade=t=in:st=0:d=${ENTRANCE.fade}:alpha=1`;
+  if (preset === 'pop') {
+    const size = (dim) => `2*trunc(${dim}*(${ENTRANCE.from}+${1 - ENTRANCE.from}*${outBack(progress)})/2)`;
+    return {
+      pre: `${fade},scale=w='${size('iw')}':h='${size('ih')}':eval=frame`,
+      overlay: `x='(main_w-overlay_w)/2':y='(main_h-overlay_h)/2'`,
+    };
+  }
+  if (preset === 'rise') return { pre: fade, overlay: `x=0:y='${ENTRANCE.rise}*(1-${outExpo(progress)})'` };
+  throw new Error(`no entrance ${preset}`);
+}
 /** Seconds a cut's crossfade takes: the last frame before it dissolving over the start of what follows. */
 const CROSSFADE = 0.7;
 /** Seconds the Mona Lisa reroll is held after its clip ends: the film's one deliberate silence (bw-acee). */
@@ -469,7 +498,7 @@ const BEAT_PARTS = [
       until: "We'd like you",
       captions: ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers-focused', 'close-answers-control'],
     },
-    { slide: TITLE_SLIDE_ID, again: true, fadeIn: TITLE_FADE },
+    { slide: TITLE_SLIDE_ID, again: true },
   ],
 ];
 /**
@@ -788,6 +817,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
   };
   const segments = [];
   const clips = [];
+  /** The slide families already shown: a slide enters once (ENTRANCE). */
+  const entered = new Set();
   let start = 0;
   beats.forEach((b, i) => {
     const section = SECTION_OF[b.slug];
@@ -905,6 +936,19 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       // A variant or a slide shown again is the same text the viewer has already read; a slide the narration has `read`
       // aloud needs no reading time of its own.
       if (p.slide && !p.take) viewer = p.read ? 0 : p.recall || p.variant || p.again || p.seen ? viewerMinimum({ words: 0, elements: 1 }) : viewerMinimum(slideCounts(slideOf[p.slide]));
+      // A slide's entrance (bw-mcqv): once per slide family, on its first showing, for a slide with text drawn as one piece
+      // (a picture slide pushes in, a zoom and a recall have their own motion). The text is at rest only after it.
+      if (p.slide && !p.take) {
+        const family = slideOf[p.slide]?.variantOf ?? p.slide;
+        // A blank slide (no text, no diagram) shows nothing to enter, so it does not use up its family's entrance: the title
+        // card's blank variant sits under the close before the card itself arrives.
+        const drawn = (slideOf[p.slide]?.text ?? '').trim() || slideOf[p.slide]?.kind === 'svg';
+        if (drawn && !entered.has(family) && !p.zoom && !p.picture && !p.recall && !p.seen && !p.crossFrom) {
+          seg.entrance = TITLE_CARDS.has(p.slide) ? 'pop' : 'rise';
+          if (!p.read) viewer += ENTRANCE.seconds;
+        }
+        if (drawn) entered.add(family);
+      }
       if (p.zoom) viewer = viewerMinimum({ words: 0, elements: 1 });
       if (p.until) {
         footage = phraseAt(b.text, b.duration, p.until) - elapsed;
@@ -1098,9 +1142,18 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       return;
     }
     if (!s.take) {
-      // A slide that fades in (the closing title card) comes up from black over its first `fadeIn` seconds.
+      // A slide that fades in comes up from black over its first `fadeIn` seconds.
       const fade = s.fadeIn ? `,fade=t=in:st=0:d=${s.fadeIn}` : '';
-      const cut = `${still(s.slide, s.duration)},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS${fade}`;
+      let cut;
+      if (!s.entrance) cut = `${still(s.slide, s.duration)},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS${fade}`;
+      else {
+        // The slide's entrance (ENTRANCE): its rgba still, faded in and moved by its preset, over the slides' background.
+        const { pre, overlay } = entranceFilter(s.entrance);
+        args.push('-f', 'lavfi', '-t', s.duration.toFixed(3), '-i', `color=c=${SLIDE_BACKGROUND}:s=${OUTPUT.width}x${OUTPUT.height}:r=${OUTPUT.fps}`);
+        const bg = n++;
+        chains.push(`${still(s.slide, s.duration)},format=rgba,${pre}[ent${i}]`);
+        cut = `[${bg}:v]setsar=1[bg${i}];[bg${i}][ent${i}]overlay=${overlay}:shortest=1,format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS`;
+      }
       if (s.captions?.length) captioned(cut);
       else chains.push(`${cut}[${o}]`);
       return;
@@ -1585,4 +1638,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { COLD_OPEN, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, TITLE_FADE, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { COLD_OPEN, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };

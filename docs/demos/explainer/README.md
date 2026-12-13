@@ -156,6 +156,17 @@ The app is no longer what sets a beat's length; the viewer's time to take the sc
 - Something the viewer has already read (a recall, a variant, a slide carried on or shown again, the BASIS word
   whole) counts as one element and no words.
 
+**Slide entrances (bw-mcqv).** A slide's lines are one picture (`slides.js`), so a slide enters as one piece, not line by
+line on the narration's words; entering line by line would need a render per line and is left out. On its first showing
+(`planFilm`'s `entered` set, by slide family: a variant, a slide carried on, shown again or recalled never moves again) a
+slide with text or a diagram gets one entrance, `assemble.js` `ENTRANCE`/`entranceFilter`: a text slide *rises* 48 px into
+place on outExpo, a title card (`opening-title`, `title-card`) *pops* in from 90% on outBack (a 10% overshoot), both fading
+in over 0.45 s and settling in 0.7 s (mcut's curves, `skills/mcut-editing/references/animation.md`). The cut's crossfade
+is the previous element's one exit. Picture slides (the Mona Lisa) and the terminals' zoom keep their own motion. The text
+is at rest only after the entrance, so such a slide's viewer minimum is the minimum plus 0.7 s; no beat's length changes
+(assemble.test.js: the clips and cuts keep their starts and lengths). Frames of two entrances (start, middle, end) are in
+`docs/demos/explainer/entrances/` (`node scripts/demo/explainer/entrance-frames.js`).
+
 **The tail depends on the cut (bw-acee).** `TAIL` below is `tailAfter(beats, i)` in `assemble.js`: `HARD_TAIL` 0.3 s
 when the next beat is in the same section (a hard cut, no crossfade between the beats), `BREATH_TAIL` 1.5 s at a
 section boundary (crossfaded), so the silences are not one metronome length; the Mona Lisa reroll keeps its own
