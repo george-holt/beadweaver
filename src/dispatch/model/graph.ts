@@ -96,19 +96,22 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
     unmet.set(b.id, mine);
   }
 
-  const reach = (start: string, next: Map<string, string[]>): string[] => {
-    const seen = new Set<string>([start]);
-    const stack = [...(next.get(start) ?? [])];
+  // The ids reachable from `start` along `next`, not `start` itself. One walk, no array copies (bw-caec: the old
+  // per-bead walk spread and sorted arrays and was 44% of a 3.2 s freeze with 434 open beads).
+  const reachSet = (start: string, next: Map<string, string[]>): Set<string> => {
+    const seen = new Set<string>();
+    const stack = [start];
     while (stack.length > 0) {
-      const id = stack.pop()!;
-      if (!seen.has(id)) {
-        seen.add(id);
-        stack.push(...(next.get(id) ?? []));
+      for (const id of next.get(stack.pop()!) ?? []) {
+        if (id !== start && !seen.has(id)) {
+          seen.add(id);
+          stack.push(id);
+        }
       }
     }
-    seen.delete(start);
-    return [...seen].sort();
+    return seen;
   };
+  const reach = (start: string, next: Map<string, string[]>): string[] => [...reachSet(start, next)].sort();
 
   const waits = new Map<string, number>();
   const visiting = new Set<string>();
@@ -195,7 +198,7 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
       unmet: mine,
       wait,
       tier: isHeld(b.id) ? 0 : Math.min(3, 1 + wait),
-      blockerCount: reach(b.id, unmet).length,
+      blockerCount: reachSet(b.id, unmet).size,
       unblocks,
       unblockCount: unblocks.length,
       effectivePriority,

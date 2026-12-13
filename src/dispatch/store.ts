@@ -212,7 +212,38 @@ export class DispatchStore {
 
   /** Re-derive from the snapshot as it is now. A slower, older refresh never overwrites a newer one. */
   refresh(trigger = 'direct call'): Promise<void> {
-    return traceAsync('refresh', 'refresh', { trigger }, () => this.doRefresh());
+    if (!this.running) {
+      return this.start(trigger);
+    }
+    // Coalesced (bw-caec): at most one pass running plus one queued, so a burst of triggers costs two passes, not N.
+    // The queued pass starts after the running one lands and reads the source as it is then, so every caller waiting on
+    // it gets a result at least as new as its own request.
+    this.queued ??= this.running.catch(() => undefined).then(() => {
+      this.queued = undefined;
+      return this.start(trigger);
+    });
+    return this.queued;
+  }
+
+  private running: Promise<void> | undefined;
+  private queued: Promise<void> | undefined;
+
+  private start(trigger: string): Promise<void> {
+    const pass: Promise<void> = traceAsync('refresh', 'refresh', { trigger }, () => this.doRefresh()).then(
+      () => {
+        if (this.running === pass) {
+          this.running = undefined;
+        }
+      },
+      (err) => {
+        if (this.running === pass) {
+          this.running = undefined;
+        }
+        throw err;
+      },
+    );
+    this.running = pass;
+    return pass;
   }
 
   private async doRefresh(): Promise<void> {

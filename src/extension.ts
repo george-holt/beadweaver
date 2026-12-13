@@ -79,7 +79,8 @@ import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateL
 import { activateDisabled, registerDisableCommands } from './disabledMode';
 import { activateOrDisabled } from './settings/disabledGate';
 import { currentTable } from './settings/setValidations';
-import { addProjectValidations, beadweaverHome, defaultProjectSettings, mainCheckoutRoot, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { RootMemo } from './backend/rootMemo';
+import { projectSettingsGeneration, addProjectValidations, beadweaverHome, defaultProjectSettings, mainCheckoutRoot, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } from './settings/settingsLayers';
@@ -217,9 +218,14 @@ import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueComman
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
 function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
-  const configured = configuredRepositoryPath(beadweaverHome(), folder.uri.fsPath, vscode.workspace.getConfiguration('beadweaver', folder.uri).get<string>('repository.path'));
-  return vscode.Uri.file(resolveBeadsRoot(configured, folder.uri.fsPath));
+  const setting = vscode.workspace.getConfiguration('beadweaver', folder.uri).get<string>('repository.path');
+  // bw-caec: this runs on every refresh from 125 call sites; the project settings file is read once per change, not per call.
+  const root = beadsRootMemo.get(`${folder.uri.fsPath}|${setting ?? ''}|${projectSettingsGeneration()}`, () =>
+    resolveBeadsRoot(configuredRepositoryPath(beadweaverHome(), folder.uri.fsPath, setting), folder.uri.fsPath),
+  );
+  return vscode.Uri.file(root);
 }
+const beadsRootMemo = new RootMemo();
 
 /** The project whose `.beads` every surface reads: the first workspace folder, or where its `beadweaver.repository.path` points (multi-root is otherwise an open question in docs/design/architecture.md). */
 function beadsFolder(): { uri: vscode.Uri } | undefined {
