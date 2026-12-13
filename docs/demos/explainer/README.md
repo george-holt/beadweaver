@@ -607,3 +607,21 @@ How it is kept true:
   webview's own Cut/Copy/Paste menu), and fails if the item is still not shown.
 - State's footage no longer waits for the bead panel's paint (`PAINT_MARKS` is empty): it opens on the Dispatch panel, whole window,
   and the camera frames the fields once the take logs `State: bead panel`.
+
+## Framed window: decided against (bw-vabd, 2026-12-12)
+
+The film keeps the recorded window edge to edge on the near-black canvas (`frame.js`, `intoFrame` in `assemble.js`). It does
+not inset the window with rounded corners, a shadow and a background.
+
+- **Looks compared.** Edge to edge (BEFORE) and an inset window at 87% on a lighter coloured canvas (A) were mocked side by side
+  on four take-1 shots: 0:09 graph, 2:39 five words, 4:21 graph and 5:09 board
+  ([mock-compare-9s.jpg](picture-review/mock-compare-9s.jpg), [159s](picture-review/mock-compare-159s.jpg),
+  [261s](picture-review/mock-compare-261s.jpg), [309s](picture-review/mock-compare-309s.jpg)). No take or assembly code was
+  changed to make them. The 0:09 and 5:09 shots are full-width with small text.
+- **Choice: edge to edge.** The user answered no on 2026-12-12 (recorded in [picture-review/findings.md](picture-review/findings.md),
+  "Decision").
+- **Reason.** The film is mostly reading. The inset scales the text down to 87% and the window itself stays dark, so it makes
+  small text smaller and does not fix the dark, flat picture. Tighter framing (bw-myte) makes the same text 1.2 to 1.5 times
+  larger and removes the empty lower third, which is what the picture needs.
+- **Not applicable.** The smallest-text list for an inset window and the `assemble.test.js` check that no shot cuts the window's
+  left edge apply only if the inset is picked. It was not.
