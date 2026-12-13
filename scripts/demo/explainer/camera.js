@@ -4,7 +4,7 @@
  * The explainer film's follow camera (bw-edyw): the viewport follows the pointer, pushing in on each target it logged
  * (clicks.json, one entry per visible action, bw-ccnp), gliding to the next when it is soon, easing out to the whole
  * screen when it is far off. Pure: a path is `[{ t, z, cx, cy }]` keyframes in a take's own time -- `z` how many times
- * the canvas is magnified, `cx`,`cy` the view's centre in canvas pixels -- eased (smoothstep) between neighbours, `z` in
+ * the canvas is magnified, `cx`,`cy` the view's centre in canvas pixels -- eased (exponential ease-out, easeOutExpo) between neighbours, `z` in
  * log space (so a push-in looks even). `canvas` is the take at its recorded size on its 16:9 canvas (assemble.js
  * canvasOf), the pointer already drawn into it: the camera crops the composite, so the pointer zooms with the interface.
  *
@@ -95,9 +95,15 @@ function followPath({ clicks, canvas }) {
   return kf;
 }
 
-const smooth = (x) => {
+/**
+ * The one ease every camera move uses (bw-qqtg): exponential ease-out, mcut's default zoom curve -- a fast departure and a
+ * long settle into the end. `1 - 2^(-10u)` stops a hair short of 1 at u = 1 (by 2^-10), so it is rescaled to land exactly;
+ * `EASE_SCALE` is that rescale, shared with the ffmpeg term so the two cannot drift.
+ */
+const EASE_SCALE = 1 / (1 - 2 ** -10);
+const easeOutExpo = (x) => {
   const u = Math.max(0, Math.min(1, x));
-  return u * u * (3 - 2 * u);
+  return (1 - 2 ** (-10 * u)) * EASE_SCALE;
 };
 
 /** The camera's framing at time `t` of `path`. */
@@ -106,7 +112,7 @@ function stateAt(path, t) {
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]];
     if (t < b.t) {
-      const k = smooth((t - a.t) / (b.t - a.t));
+      const k = easeOutExpo((t - a.t) / (b.t - a.t));
       return { z: Math.exp(Math.log(a.z) + (Math.log(b.z) - Math.log(a.z)) * k), cx: a.cx + (b.cx - a.cx) * k, cy: a.cy + (b.cy - a.cy) * k };
     }
   }
@@ -128,10 +134,10 @@ function slicePath(path, from, to) {
 
 const num = (v) => String(Math.round(v * 1000) / 1000);
 
-/** One eased move as an ffmpeg expression term: 0 before `t0`, `d` after `t1`, smoothstep between; `now` is the expression for the time in seconds. */
+/** One eased move as an ffmpeg expression term: 0 before `t0`, `d` after `t1`, `easeOutExpo` between; `now` is the expression for the time in seconds. */
 function term(d, t0, t1, now) {
   const u = `clip((${now}-${num(t0)})/${num(t1 - t0)},0,1)`;
-  return `(${num(d)})*${u}*${u}*(3-2*${u})`;
+  return `(${num(d)})*(1-pow(2,-10*${u}))*${EASE_SCALE}`;
 }
 
 /** Whether the camera moves anywhere in `path` (its keyframes differ in framing between two times). */
@@ -173,4 +179,4 @@ function closerTo(frame, expected, other) {
   return diff(frame, expected) < diff(frame, other);
 }
 
-module.exports = { CAMERA, BLUR, zoomCap, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };
+module.exports = { CAMERA, BLUR, easeOutExpo, zoomCap, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };

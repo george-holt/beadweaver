@@ -821,8 +821,10 @@ test('no screen-take shot cuts off the left edge of the window: every hand view 
     for (const t of [0, seg.duration / 4, seg.duration / 2, seg.duration]) {
       const k = stateAt(seg.camera, t * (seg.speed > 1 ? seg.speed : 1));
       const left = k.cx - canvas.width / k.z / 2;
-      // Held framings sit exactly on it; only the camera's easing between two of them strays, by a fraction of a percent.
-      assert.ok(Math.abs(left - canvas.left) < 0.005 * take.width, `beat ${seg.beat} ${seg.take} at ${t.toFixed(1)}s starts ${(left - canvas.left).toFixed(1)}px from the take's left edge`);
+      // Held framings sit exactly on it; only the camera's easing between two of them strays, by a percent or so: the
+      // exponential ease-out (bw-qqtg) is mostly done a quarter into a move, where the zoom and the centre are far from
+      // linear in each other, so it strays further than smoothstep did (0.5%) while still well short of a cut-off window.
+      assert.ok(Math.abs(left - canvas.left) < 0.02 * take.width, `beat ${seg.beat} ${seg.take} at ${t.toFixed(1)}s starts ${(left - canvas.left).toFixed(1)}px from the take's left edge`);
       checked++;
     }
   }
