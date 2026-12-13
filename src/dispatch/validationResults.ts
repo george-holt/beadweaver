@@ -10,6 +10,7 @@
 import * as fsSync from 'fs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import type { FailureCause } from './failureCauses';
 
 /** `passed` and `failed` are conclusions; `cancelled` and `stopped` ended before one and are never a pass. */
 export type ValidationState = 'passed' | 'failed' | 'cancelled' | 'stopped';
@@ -36,6 +37,10 @@ export interface ValidationResult {
   failingTests?: string[];
   /** Failing tests already red on the target when this ran, so not the bead's (bw-tfwx.6). */
   inheritedFailures?: string[];
+  /** Tests that failed and then passed on Beadweaver's one rerun: flaky, and not counted against the bead (bw-tfwx.7). */
+  flaky?: string[];
+  /** The failing tests grouped by their first error (bw-tfwx.7). */
+  causes?: FailureCause[];
   logPath?: string;
 }
 
@@ -51,6 +56,8 @@ export interface ValidationResultInput {
   cancelReason?: string;
   failingTests?: readonly string[];
   inheritedFailures?: readonly string[];
+  flaky?: readonly string[];
+  causes?: readonly FailureCause[];
   logPath?: string;
   now?: Date;
 }
@@ -85,6 +92,8 @@ export async function recordValidationResult(dir: string, input: ValidationResul
     ...(input.cancelReason ? { cancelReason: input.cancelReason } : {}),
     ...(input.failingTests && input.failingTests.length > 0 ? { failingTests: [...input.failingTests] } : {}),
     ...(input.inheritedFailures && input.inheritedFailures.length > 0 ? { inheritedFailures: [...input.inheritedFailures] } : {}),
+    ...(input.flaky && input.flaky.length > 0 ? { flaky: [...input.flaky] } : {}),
+    ...(input.causes && input.causes.length > 0 ? { causes: input.causes.map((c) => ({ ...c, tests: [...c.tests] })) } : {}),
     ...(input.logPath ? { logPath: input.logPath } : {}),
   };
   await fs.mkdir(dir, { recursive: true });

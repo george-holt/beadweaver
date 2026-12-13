@@ -119,6 +119,29 @@ already failing on main, not this bead's:
 - **Never inherited:** a run that failed without naming a test (a build error, a job whose log names none) is the bead's, however
   red the target is.
 
+## Built (bw-tfwx.7): failures grouped by cause, a known-flaky failure rerun once, a fix says what the cause was
+
+Code: `src/dispatch/failureCauses.ts` (pure), used by `validateRequest.ts` and `validateGithubCi.ts`.
+
+- **Grouped by cause.** Each failing test keeps the first error its log (or local result message) shows. Tests whose first error
+  is the same after masking paths, hashes and numbers (`causeSignature`) are one cause: the report ends with
+  `failure causes:` and `- 40 tests: <error>` once, not forty times. A test whose log shows no error is in no group. The
+  groups are kept on the result (`causes`), so a reused result prints them too.
+- **A known-flaky failure is rerun once.** A test is *known flaky* when the kept results (`validation-results`) show it failing
+  in one and passing in another on the same tree (`knownFlaky`). When a run fails on such a test it is run again once before
+  it is reported: a local validation runs its commands again; on GitHub CI Beadweaver reruns the failed jobs
+  (`gh run rerun --failed`, `CiHost.rerun`) and waits for them again. A host that cannot rerun, or a rerun GitHub never shows
+  within the start timeout, reports the run as it stood. Never more than one rerun.
+- **Flaky is recorded, and does not count.** A test that failed and then passed on the rerun is `flaky`: printed under
+  `flaky, passed on a rerun and not counted against this bead:`, kept on the result (`flaky`) and in the journal's `result`
+  event, and the first attempt is kept as a `failed` result on the same tree, so the pass-and-fail history builds. A test that
+  fails again on the rerun still counts, and the rerun's result is the one reuse finds.
+- **Asking again after a failure says why.** When the bead's latest conclusive result of that validation, on other code, was a
+  failure, `bw validate` refuses (exit 2, journaled `refused`) unless it carries `--cause "<one sentence>"` and
+  `--category code|test|environment|config|flaky|other`. The sentence is one line of at most 300 characters; both are written on
+  the journal's `requested` event (`cause`, `category`). The first request, one after a pass, and one on code already answered
+  need neither.
+
 ## Why it is built this way
 
 - **A run Beadweaver makes at the agent's request is evidence; the request adds, never lowers.** What the gate requires at

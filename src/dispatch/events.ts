@@ -100,6 +100,11 @@ export type BeadEvent =
       state?: 'passed' | 'failed' | 'refused' | 'stopped' | 'unavailable';
       reused?: true;
       failing?: string[];
+      /** Tests that failed and passed on the one rerun: flaky, not counted against the bead (bw-tfwx.7). */
+      flaky?: string[];
+      /** An agent asking again after a failure: its one-sentence cause and the category, on the `requested` edge (bw-tfwx.7). */
+      cause?: string;
+      category?: string;
       logPath?: string;
       detail?: string;
     }

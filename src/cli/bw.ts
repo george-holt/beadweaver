@@ -107,7 +107,7 @@ async function cmdGatesShow(args: readonly string[], deps: CliDeps): Promise<Cli
 
 /** `bw validate <bead> <validation> [--reason "..."]` (bw-tfwx.3): exit 0 passed, 1 failed, 2 refused or misused. */
 async function cmdValidate(args: readonly string[], deps: CliDeps): Promise<CliResult> {
-  const text = 'usage: bw validate <bead> <validation> [--reason "why the agent asks"] | bw validate --list <bead>';
+  const text = 'usage: bw validate <bead> <validation> [--reason "why the agent asks"] [--cause "one sentence: what broke last time" --category <code|test|environment|config|flaky|other>] | bw validate --list <bead>';
   if (args.includes('--list')) {
     const rest = args.filter((a) => a !== '--list');
     if (!deps.prices || rest.length !== 1 || rest[0].startsWith('--')) {
@@ -115,17 +115,25 @@ async function cmdValidate(args: readonly string[], deps: CliDeps): Promise<CliR
     }
     return { exitCode: 0, stdout: await listPrices({ beadId: rest[0] }, deps.prices) };
   }
-  const at = args.indexOf('--reason');
-  const reason = at === -1 ? undefined : args[at + 1];
-  if (at !== -1 && !reason) {
-    return usage(text);
+  const valued = ['--reason', '--cause', '--category'];
+  const given: Record<string, string> = {};
+  const positional: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (valued.includes(args[i])) {
+      if (!args[i + 1]) {
+        return usage(text);
+      }
+      given[args[i]] = args[++i];
+    } else if (!args[i].startsWith('--')) {
+      positional.push(args[i]);
+    }
   }
-  const positional = args.filter((a, i) => (at === -1 || (i !== at && i !== at + 1)) && !a.startsWith('--'));
   const [bead, validation] = positional;
   if (!deps.validate || !bead || !validation || positional.length > 2) {
     return usage(text);
   }
-  return requestValidation({ beadId: bead, validation, ...(reason ? { reason } : {}) }, deps.validate);
+  const { '--reason': reason, '--cause': cause, '--category': category } = given;
+  return requestValidation({ beadId: bead, validation, ...(reason ? { reason } : {}), ...(cause ? { cause } : {}), ...(category ? { category } : {}) }, deps.validate);
 }
 
 /** The argv-parsing and dispatch shared by `main` and the unit suite (bw-smgt.2 AC1): same verbs, same output shape. */

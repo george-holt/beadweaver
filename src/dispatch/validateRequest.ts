@@ -15,9 +15,10 @@ import { boundReason, EventSink } from './events';
 import { pushBeadBranch } from './branchPush';
 import { ghCiHost } from './githubCi';
 import { resolveMainRef } from '../backend/mainBranch';
+import { checkCause, formatCauses, groupByCause, knownFlaky, type FailureCause, type FailureDetail } from './failureCauses';
 import { fileMainBaselineStore, mainBaselineGate, noNewFailures, splitInherited } from './mainBaseline';
 import { CI_TARGET, runOnGithubCi, type CiValidatePorts } from './validateGithubCi';
-import { lookupValidationResult, recordValidationResult, ValidationResult } from './validationResults';
+import { listValidationResults, lookupValidationResult, recordValidationResult, ValidationResult, type ValidationResultInput } from './validationResults';
 import { Validation, whereItRuns } from './validations';
 import { computeMainBaseline, GitVerifyOptions, runInCleanCheckout } from './verifyWorkspace';
 
@@ -37,6 +38,8 @@ export interface ValidateRunResult {
   logPath?: string;
   runId?: string;
   stopped?: true;
+  /** Each test's outcome and message, when the runner has them: the first error of a failing test (bw-tfwx.7). */
+  results?: readonly { id: string; outcome: string; message?: string }[];
 }
 
 /** The side effects `requestValidation` needs; `gitValidatePorts` is the real implementation of the first four. */
@@ -64,6 +67,9 @@ export interface ValidateRequest {
   validation: string;
   /** The agent's stated reason, kept in the journal. */
   reason?: string;
+  /** What broke last time, in one sentence, and its category: required when the agent asks again after a failure (bw-tfwx.7). */
+  cause?: string;
+  category?: string;
 }
 
 export interface ValidateOutcome {
@@ -90,7 +96,13 @@ interface Comparison {
   target: string;
 }
 
-function report(head: string, v: Validation, failing: readonly string[], failedCommands: readonly string[], logPath: string | undefined, cmp?: Comparison): string {
+/** Failures grouped by cause and the tests that passed on the rerun, for the report (bw-tfwx.7). */
+interface Causes {
+  causes: readonly FailureCause[];
+  flaky: readonly string[];
+}
+
+function report(head: string, v: Validation, failing: readonly string[], failedCommands: readonly string[], logPath: string | undefined, cmp?: Comparison, why?: Causes): string {
   const lines = [head];
   if (cmp) {
     if (!cmp.compared) {
@@ -107,6 +119,12 @@ function report(head: string, v: Validation, failing: readonly string[], failedC
   } else if (failedCommands.length > 0) {
     lines.push('failed commands:', ...failedCommands.map((c) => `  - ${c}`));
   }
+  if (why) {
+    lines.push(...formatCauses(why.causes));
+    if (why.flaky.length > 0) {
+      lines.push('flaky, passed on a rerun and not counted against this bead:', ...why.flaky.map((t) => `  - ${t}`));
+    }
+  }
   lines.push(logPath ? `log: ${logPath}` : `log: none kept for ${v.name}`);
   return `${lines.join('\n')}\n`;
 }
@@ -116,8 +134,16 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   const { beadId } = req;
   const table = deps.table();
   const record = (e: Parameters<EventSink['record']>[1]): Promise<void> => deps.events.record(beadId, e);
+  const said = checkCause(req.cause, req.category);
   const requested = (commit?: string): Promise<void> =>
-    record({ kind: 'validation', edge: 'requested', validation: req.validation, ...(commit ? { commit } : {}), ...(reason ? { reason } : {}) });
+    record({
+      kind: 'validation',
+      edge: 'requested',
+      validation: req.validation,
+      ...(commit ? { commit } : {}),
+      ...(reason ? { reason } : {}),
+      ...(said.ok ? { cause: said.cause, category: said.category } : {}),
+    });
   const refuse = async (detail: string, commit?: string): Promise<ValidateOutcome> => {
     await record({ kind: 'validation', edge: 'result', validation: req.validation, state: 'refused', ...(commit ? { commit } : {}), detail });
     return { exitCode: 2, stdout: `refused: ${detail}\n` };
@@ -154,12 +180,32 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
     return answerFromEarlier(earlier, v, code, record);
   }
 
+  // Asking again after a failure: say what the cause was (bw-tfwx.7). The first request, and one after a pass, need no cause.
+  if (!said.ok && (await lastResultFailed(dir, v.name, beadId, code.tree))) {
+    return refuse(said.why, code.commit);
+  }
+
   if (v.runsOn === 'githubCi' && deps.ci) {
     return viaGithubCi(deps.ci, v, beadId, issue.metadata?.git_branch, worktree, code, dir, record);
   }
 
-  const run = await deps.run(worktree, code.commit, v, beadId);
+  let run = await deps.run(worktree, code.commit, v, beadId);
+  let flaky: string[] = [];
+  // A failure of a test known to pass and fail on the same code is rerun once before it is reported (bw-tfwx.7).
+  if (!run.stopped && run.failingTests.length > 0 && knownFlaky(await listValidationResults(dir), v.name, run.failingTests).length > 0) {
+    await keepFirstFailure(dir, { validation: v.name, tree: code.tree, requestedBy: 'agent', state: 'failed', commit: code.commit, where: 'local', beads: [beadId], failingTests: run.failingTests, ...(run.runId ? { runId: run.runId } : {}), ...(run.logPath ? { logPath: run.logPath } : {}) });
+    const again = await deps.run(worktree, code.commit, v, beadId);
+    if (!again.stopped) {
+      flaky = run.failingTests.filter((t) => !again.failingTests.includes(t));
+      run = again;
+    }
+  }
   let failing = [...run.failingTests];
+  const details: FailureDetail[] = failing.map((name) => {
+    const message = run.results?.find((r) => r.id === name && r.outcome === 'failed')?.message;
+    const error = message?.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '');
+    return { name, ...(error ? { error } : {}) };
+  });
   let state: 'passed' | 'failed' | 'stopped' = run.stopped ? 'stopped' : run.failedCommands.length === 0 && failing.length === 0 ? 'passed' : 'failed';
   // A failure already red on the target is not the bead's (bw-tfwx.6): same rule as a GitHub CI run.
   let cmp: Comparison | undefined;
@@ -172,6 +218,7 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
       state = 'passed';
     }
   }
+  const causes = groupByCause(details.filter((d) => failing.includes(d.name)));
   try {
     await recordValidationResult(dir, {
       validation: v.name,
@@ -184,18 +231,35 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
       ...(run.runId ? { runId: run.runId } : {}),
       ...(failing.length > 0 ? { failingTests: failing } : {}),
       ...(cmp && cmp.inherited.length > 0 ? { inheritedFailures: cmp.inherited } : {}),
+      ...(flaky.length > 0 ? { flaky } : {}),
+      ...(causes.length > 0 ? { causes } : {}),
       ...(run.logPath ? { logPath: run.logPath } : {}),
       ...(state === 'stopped' ? { cancelReason: 'the run was stopped' } : {}),
     });
   } catch {
     // a kept result is a convenience: the agent still gets this one
   }
-  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, ...(failing.length > 0 ? { failing } : {}), ...(run.logPath ? { logPath: run.logPath } : {}) });
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, ...(failing.length > 0 ? { failing } : {}), ...(flaky.length > 0 ? { flaky } : {}), ...(run.logPath ? { logPath: run.logPath } : {}) });
   if (state === 'stopped') {
     return { exitCode: 1, stdout: report(`stopped: ${v.name} on ${short(code.commit)} did not finish`, v, [], [], run.logPath) };
   }
   const head = `${state}: ${v.name} on ${short(code.commit)}${state === 'passed' && cmp ? ': no new failures' : ''}`;
-  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, state === 'passed' ? [] : run.failedCommands, run.logPath, cmp) };
+  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, state === 'passed' ? [] : run.failedCommands, run.logPath, cmp, { causes, flaky }) };
+}
+
+/** True when the bead's latest conclusive result of `validation` on other code was a failure: asking again then needs a cause (bw-tfwx.7). */
+async function lastResultFailed(dir: string, validation: string, beadId: string, tree: string): Promise<boolean> {
+  const mine = (await listValidationResults(dir)).filter((r) => r.validation === validation && r.beads.includes(beadId) && r.tree !== tree && (r.state === 'passed' || r.state === 'failed'));
+  return mine.length > 0 && mine[mine.length - 1].state === 'failed';
+}
+
+/** Keeps the result of a run that is about to be rerun, dated just before, so the rerun's own result is the newer one a lookup finds. */
+async function keepFirstFailure(dir: string, input: ValidationResultInput): Promise<void> {
+  try {
+    await recordValidationResult(dir, { ...input, now: new Date(Date.now() - 1000) });
+  } catch {
+    // history is a convenience
+  }
 }
 
 /** A validation that runs on GitHub CI (bw-tfwx.4): the result is recorded for the pushed commit; an unavailable GitHub records none. */
@@ -213,10 +277,15 @@ async function viaGithubCi(
     await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'refused', commit: code.commit, detail: `${beadId} records no git_branch, so there is no branch to push` });
     return { exitCode: 2, stdout: `refused: ${beadId} records no git_branch, so there is no branch to push\n` };
   }
-  const out = await runOnGithubCi(ci, v, worktree, branch, code.commit);
+  const out = await runOnGithubCi(ci, v, worktree, branch, code.commit, async (failing) => knownFlaky(await listValidationResults(dir), v.name, failing));
   if (out.kind === 'unavailable') {
     await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'unavailable', commit: code.commit, detail: out.detail });
     return { exitCode: 2, stdout: `unavailable: ${out.detail}\nno result was recorded\n` };
+  }
+  const flaky = out.rerun?.flaky ?? [];
+  const causes = groupByCause(out.failures ?? []);
+  if (out.rerun && flaky.length > 0) {
+    await keepFirstFailure(dir, { validation: v.name, tree: code.tree, requestedBy: 'agent', state: 'failed', commit: code.commit, where: 'github-ci', beads: [beadId], failingTests: out.rerun.firstFailing });
   }
   try {
     await recordValidationResult(dir, {
@@ -229,19 +298,21 @@ async function viaGithubCi(
       beads: [beadId],
       ...(out.failingTests.length > 0 ? { failingTests: out.failingTests } : {}),
       ...(out.inheritedFailures && out.inheritedFailures.length > 0 ? { inheritedFailures: out.inheritedFailures } : {}),
+      ...(flaky.length > 0 ? { flaky } : {}),
+      ...(causes.length > 0 ? { causes } : {}),
       ...(out.logPath ? { logPath: out.logPath } : {}),
       ...(out.state === 'stopped' ? { cancelReason: 'the GitHub CI run was cancelled' } : {}),
     });
   } catch {
     // a kept result is a convenience: the agent still gets this one
   }
-  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...(flaky.length > 0 ? { flaky } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
   const cmp: Comparison | undefined = out.comparison ? { inherited: out.inheritedFailures ?? [], compared: out.comparison.compared, target: out.comparison.target } : undefined;
   const head =
     out.state === 'stopped'
       ? `stopped: ${v.name} on ${short(code.commit)} did not finish on GitHub CI`
       : `${out.state}: ${v.name} on ${short(code.commit)} (GitHub CI)${out.state === 'passed' && cmp ? ': no new failures' : ''}`;
-  return { exitCode: out.state === 'passed' ? 0 : 1, stdout: report(head, v, out.failingTests, [], out.logPath, cmp) };
+  return { exitCode: out.state === 'passed' ? 0 : 1, stdout: report(head, v, out.failingTests, [], out.logPath, cmp, { causes, flaky }) };
 }
 
 async function answerFromEarlier(
@@ -255,7 +326,10 @@ async function answerFromEarlier(
   await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, reused: true, ...(failing.length > 0 ? { failing } : {}), ...(earlier.logPath ? { logPath: earlier.logPath } : {}) });
   const head = `reused: ${v.name} already ${state} on this code (commit ${short(earlier.commit ?? code.commit)}, ${earlier.recordedAt}); not run again`;
   const inherited = earlier.inheritedFailures ?? [];
-  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, [], earlier.logPath, inherited.length > 0 ? { inherited, compared: true, target: CI_TARGET } : undefined) };
+  return {
+    exitCode: state === 'passed' ? 0 : 1,
+    stdout: report(head, v, failing, [], earlier.logPath, inherited.length > 0 ? { inherited, compared: true, target: CI_TARGET } : undefined, { causes: earlier.causes ?? [], flaky: earlier.flaky ?? [] }),
+  };
 }
 
 function gitText(cwd: string, args: readonly string[]): Promise<string> {

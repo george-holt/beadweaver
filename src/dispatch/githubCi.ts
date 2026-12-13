@@ -49,6 +49,8 @@ export interface CiHost {
   failedLog(runId: number, jobId: number): Promise<CiLog>;
   /** The jobs of one run, for a run `runs()` listed without them (bw-tfwx.6: the target's latest finished run). */
   jobsOf?(runId: number): Promise<CiJob[]>;
+  /** Reruns the failed jobs of one run (`gh run rerun <id> --failed`); false when GitHub refused (bw-tfwx.7: the one rerun of a known-flaky failure). */
+  rerun?(runId: number): Promise<boolean>;
 }
 
 /** The state of a run or job from GitHub's `status` and `conclusion`. */
@@ -196,6 +198,13 @@ export function ghCiHost(cwd: () => string, run: CommandRun = runCommand): CiHos
     async jobsOf(runId) {
       const view = await run('gh', ['run', 'view', String(runId), '--json', 'jobs'], cwd());
       return view.code === 0 ? parseJobs(view.stdout) : [];
+    },
+    async rerun(runId) {
+      try {
+        return (await run('gh', ['run', 'rerun', String(runId), '--failed'], cwd())).code === 0;
+      } catch {
+        return false;
+      }
     },
     async failedLog(runId, jobId) {
       try {

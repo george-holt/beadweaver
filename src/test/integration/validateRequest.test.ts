@@ -188,7 +188,11 @@ suite('bw validate (real git, bw-tfwx.3)', function () {
 
       fs.writeFileSync(path.join(root, 'marker.txt'), 'v1');
       git(root, 'commit', '-q', '-am', 'fix it');
-      const third = await cli(['unit']);
+      // Asking again after a failure needs the cause and a category (bw-tfwx.7).
+      const refused = await cli(['unit']);
+      assert.strictEqual(refused.exitCode, 2, refused.stdout);
+      assert.strictEqual(runs(), 1);
+      const third = await cli(['unit', '--cause', 'The marker file held the wrong version.', '--category', 'code']);
       assert.strictEqual(third.exitCode, 0, third.stdout);
       assert.strictEqual(runs(), 2);
     });
