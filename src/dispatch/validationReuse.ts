@@ -28,6 +28,14 @@ export interface ReusedValidation {
   /** Where the pass was, in words: `the merged tree` or `the branch tip (GitHub CI)`. */
   on: string;
   by: string;
+  /** The commit the kept result ran on, and its log (bw-tfwx.10): what the Merge form shows for a reused result. */
+  commit?: string;
+  logPath?: string;
+}
+
+/** Who ran a reused result, in the words the Merge form uses: Beadweaver ran it, at the request of `by`. */
+export function reusedByWords(by: string): string {
+  return by === 'agent' || by === 'user' ? `run by Beadweaver at the ${by}'s request` : `run by Beadweaver (${by})`;
 }
 
 export interface ReuseDecision {
@@ -63,7 +71,7 @@ export async function decideReuse(reuse: ValidationReuse, configured: readonly s
     }
     if (hit?.state === 'passed' && (ci ? hit.where === 'github-ci' : hit.where !== 'github-ci')) {
       reusedNames.add(v.name);
-      reused.push({ name: v.name, on: ci ? `the branch tip, ${tree.slice(0, 12)} (GitHub CI)` : `the merged tree ${tree.slice(0, 12)}`, by: hit.requestedBy });
+      reused.push({ name: v.name, on: ci ? `the branch tip, ${tree.slice(0, 12)} (GitHub CI)` : `the merged tree ${tree.slice(0, 12)}`, by: hit.requestedBy, ...(hit.commit ? { commit: hit.commit } : {}), ...(hit.logPath ? { logPath: hit.logPath } : {}) });
     }
   }
   const stillNeeded = new Set(required.filter((v) => !reusedNames.has(v.name)).flatMap((v) => v.commands));

@@ -1385,6 +1385,7 @@ export async function verifyFinishedSession(
   stealth?: boolean,
   mergeGate?: VerifyOptions['mergeGate'],
   judgeRemoval?: VerifyOptions['judgeRemoval'],
+  reuseValidations?: VerifyOptions['reuseValidations'],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
@@ -1394,7 +1395,7 @@ export async function verifyFinishedSession(
   if (!sessionEnded && !verifying && !verifyOwed(issue)) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack, onConflict, stealth, mergeGate, judgeRemoval);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack, onConflict, stealth, mergeGate, judgeRemoval, reuseValidations);
 }
 
 /**
@@ -1413,13 +1414,14 @@ export async function recheckBead(
   stealth?: boolean,
   mergeGate?: VerifyOptions['mergeGate'],
   judgeRemoval?: VerifyOptions['judgeRemoval'],
+  reuseValidations?: VerifyOptions['reuseValidations'],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
   if (issue.status === 'closed' || isHeld(issue) || !(waitingLabelOf(issue) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim, undefined, undefined, stealth, mergeGate, judgeRemoval);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, undefined, undefined, stealth, mergeGate, judgeRemoval, reuseValidations);
 }
 
 /**
@@ -1482,6 +1484,7 @@ async function runVerify(
   stealth?: boolean,
   mergeGate?: VerifyOptions['mergeGate'],
   judgeRemoval?: VerifyOptions['judgeRemoval'],
+  reuseValidations?: VerifyOptions['reuseValidations'],
 ): Promise<VerifyResult> {
   const id = issue.id;
   const labels = issue.labels ?? [];
@@ -1514,7 +1517,7 @@ async function runVerify(
     }
     try {
       // `events` reaches the checks too (bw-ajwn.9): each records a step pair, the Timeline's observed verify entries.
-      result = await verifyBead(id, backend, ws, { commands, events, ...(stealth ? { stealth } : {}), ...(mergeGate ? { mergeGate } : {}), ...(judgeRemoval ? { judgeRemoval } : {}), ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
+      result = await verifyBead(id, backend, ws, { commands, events, ...(stealth ? { stealth } : {}), ...(mergeGate ? { mergeGate } : {}), ...(judgeRemoval ? { judgeRemoval } : {}), ...(reuseValidations ? { reuseValidations } : {}), ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
     } catch (err) {
       // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
       // dependency install that threw). A result that landed and failed to read back is not this: the bead has left

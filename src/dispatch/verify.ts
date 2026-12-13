@@ -35,7 +35,7 @@ import { failedSelection, planSelection, type TestSelection } from './testSelect
 import { checkMedia } from './mediaRule';
 import { checkStealthLeaks } from './stealthLeaks';
 import type { RemovalJudge } from './removalJudge';
-import { decideReuse, describeReuse, type ValidationReuse } from './validationReuse';
+import { decideReuse, describeReuse, type ReusedValidation, type ValidationReuse } from './validationReuse';
 
 /**
  * Path filters for gate commands (bw-zgdn): a command named here runs only when the bead's diff touches one of its
@@ -215,6 +215,8 @@ export interface CheckResult {
   skipReason?: string;
   /** `rerun` only (bw-tfwx.12): the required validations that already passed on this code and were not run again, with where each passed. */
   reusedValidations?: string[];
+  /** `rerun` only (bw-tfwx.10): the same results with who asked, the commit and the log, for the Merge form's rows. */
+  reusedResults?: ReusedValidation[];
   /** `test-integrity` only (bw-xrxu): the independent check's verdict on each removed test no tests_touched entry matched. */
   removals?: RemovalRecord[];
 }
@@ -1045,7 +1047,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
           const reuse = opts.reuseValidations ? await decideReuse(opts.reuseValidations, opts.commands, tree, await ws.branchTree?.()) : undefined;
           if (reuse?.nothingToRun) {
             const reason = `skipped: every required validation already passed on this code, so nothing was run: ${describeReuse(reuse.reused)}`;
-            checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: note + reason, skipped: true, skipReason: note + reason, reusedValidations: reuse.reused.map((r) => r.name) })));
+            checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: note + reason, skipped: true, skipReason: note + reason, reusedValidations: reuse.reused.map((r) => r.name), reusedResults: reuse.reused })));
           } else {
             checks.push(
               await runCheck(events, id, 'rerun', async () => {
@@ -1059,7 +1061,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
                 return {
                   ...rerun,
                   detail: `${note}${reusedNote}${repair ? `dependencies repaired (${repair.detail}); ` : ''}${rerun.detail}`,
-                  ...(reuse && reuse.reused.length > 0 ? { reusedValidations: reuse.reused.map((r) => r.name) } : {}),
+                  ...(reuse && reuse.reused.length > 0 ? { reusedValidations: reuse.reused.map((r) => r.name), reusedResults: reuse.reused } : {}),
                 };
               }),
             );

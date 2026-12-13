@@ -28,6 +28,7 @@ import type { RemovalJudge } from './removalJudge';
 import type { VerifyWorkspace } from './verify';
 import { gitVerifyWorkspace, recheckBead, VerifyClaim, verifyFinishedSession } from './verifyWorkspace';
 import { claudeConfigDir, transcriptPath } from './sessionTranscript';
+import type { ValidationReuse } from './validationReuse';
 import { sessionNeverStarted, type TranscriptCheck } from './sessionStarted';
 
 export interface SessionEndChainDeps {
@@ -78,6 +79,8 @@ export interface SessionEndChainDeps {
   mergeGate?(): MergeGateReader | undefined;
   /** The independent judge of a removed test no tests_touched entry matches (bw-xrxu). Absent: such a removal fails as before. */
   judgeRemoval?(): RemovalJudge | undefined;
+  /** The kept validation results (bw-tfwx.10), read per verify: a required validation that already passed on the merged code is not run again at handoff. Absent: every one runs. */
+  validationReuse?(): ValidationReuse | undefined;
   /** The git that merges the ref into a conflicting bead in its own worktree (bw-xncg.4); defaults to the merge queue's own over `root()`. */
   queueGit?(): IntegrationDeps['git'] & { targetTip?(): Promise<string | undefined> };
 }
@@ -138,7 +141,7 @@ export class SessionEndChain {
       };
       // A conflict with main alone goes to the session under mergeFixRetries instead (bw-xncg.4), never under verifyRetries.
       const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), sendBack, (issue) =>
-        this.conflictToSession(backend, issue), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.(),
+        this.conflictToSession(backend, issue), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.(), this.deps.validationReuse?.(),
       );
       if (r?.sentBack) {
         this.deps.notify.warning(`${id}: conflicts with main, sent back to its session to resolve — ${r.reason}`);
@@ -202,7 +205,7 @@ export class SessionEndChain {
           return;
         }
         try {
-          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.());
+          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.(), this.deps.validationReuse?.());
           if (r) {
             if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question') {
               await this.deps.events.record(id, { kind: 'state', to: 'failed' });

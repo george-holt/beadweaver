@@ -163,6 +163,7 @@ import { listRuns, setRunProtection } from './dispatch/runRecord';
 import { liveRunStepWords } from './dispatch/runSteps';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { gitValidatePorts } from './dispatch/validateRequest';
+import type { ValidationReuse } from './dispatch/validationReuse';
 import { lookupValidationResult } from './dispatch/validationResults';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -386,6 +387,17 @@ function claudeSettingsHaveApiKeyHelper(workspace: string | undefined): boolean 
       return false;
     }
   });
+}
+
+/** bw-tfwx.10, bw-tfwx.12: the kept validation results, read fresh each time. Handoff verify and the merge queue's Re-check skip a required validation that already passed on the exact code. */
+function validationReuse(): ValidationReuse {
+  return {
+    table: () => validationsOf(currentProjectSettings()),
+    lookup: async (name, tree) => {
+      const root = beadsFolder()?.uri.fsPath;
+      return root === undefined ? undefined : lookupValidationResult(await gitValidatePorts(() => []).resultsDir(root), name, tree);
+    },
+  };
 }
 
 function verifyCommands(): string[] {
@@ -806,6 +818,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     },
     // bw-xrxu: a removed test no tests_touched entry matches goes to an independent read-only model before it fails test-integrity.
     judgeRemoval: () => worktreeRemovalJudge(),
+    // bw-tfwx.10: handoff runs only the required validations with no passing result on the merged code.
+    validationReuse,
     // bw-vbsy.4: folders the media rule allows beyond its built-in list.
     mediaFolders: () => currentProjectSettings().mediaFolders,
     // bw-dfsv.4: in Stealth, verify also checks the branch for anything that shows Beads or Beadweaver.
@@ -2261,13 +2275,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-unfy.1: skip the rerun when the merged tree is the tree verify passed (project setting queueRerun).
     queueRerun: () => currentProjectSettings().queueRerun,
     // bw-tfwx.12: skip each required validation that already passed on the exact merged code, whoever asked for it.
-    validationReuse: {
-      table: () => validationsOf(currentProjectSettings()),
-      lookup: async (name, tree) => {
-        const root = beadsFolder()?.uri.fsPath;
-        return root === undefined ? undefined : lookupValidationResult(await gitValidatePorts(() => []).resultsDir(root), name, tree);
-      },
-    },
+    validationReuse: validationReuse(),
     // bw-unfy.2: what `queueRerun: never` needs -- interval commands covering the gate, a chosen onPostMergeFailure, a green main.
     intervalCommands: () => currentProjectSettings().intervalCommands,
     onPostMergeFailureSet: () => currentProjectSettings().onPostMergeFailureSet === true,

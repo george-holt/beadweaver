@@ -9,6 +9,7 @@
 import type { CheckResult } from '../dispatch/verify';
 import { STALLED_RUN_MS, type RunRecord } from '../dispatch/runRecord';
 import { runSteps, RunStep, stepSummary } from '../dispatch/runSteps';
+import { reusedByWords } from '../dispatch/validationReuse';
 import { kindLabel } from './backgroundRunsModel';
 
 /** The run records' `check` of the Merge gate's two checks: Build and tests, and Re-check (a batch's too). */
@@ -142,6 +143,21 @@ export function mergeChecksOf(records: readonly RunRecord[], verifyChecks: reado
     if (skipped) {
       rows.push({ name: kindLabel('queue'), state: 'skipped', words: skippedWords(skipped.skipReason ?? skipped.detail), steps: [], failing: [], latestOfCheck: true, counts: false });
     }
+  }
+  // bw-tfwx.10: a validation not run again because it already passed on this code is a passed row of its own, saying who asked
+  // and where it passed, with the log of the run that did it.
+  for (const r of verifyChecks.find((c) => c.name === 'rerun')?.reusedResults ?? []) {
+    rows.push({
+      name: r.name,
+      state: 'passed',
+      words: `reused, passed on ${r.on}, ${reusedByWords(r.by)}`,
+      steps: [],
+      ...(r.logPath ? { logPath: r.logPath } : {}),
+      ...(r.commit ? { commit: r.commit.slice(0, 9) } : {}),
+      failing: [],
+      latestOfCheck: true,
+      counts: false,
+    });
   }
   return rows;
 }

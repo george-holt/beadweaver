@@ -367,6 +367,16 @@ two validations share runs unless every validation holding it was reused. Code: 
 Tests: `queue: reuse per validation`, `queue: nothing to run` (real git, `src/test/integration/mergeQueue.test.ts`),
 `queue: ci on the tip`, `queue: rerun always` (`src/test/suite/dispatch/mergeQueue.test.ts`).
 
+**Handoff reuses it too (bw-tfwx.10).** Verify at handoff (`verifyFinishedSession`, and Verify now, `recheckBead`) makes the
+same per-validation decision (`decideReuse`, wired as `SessionEndChainDeps.validationReuse` in `src/extension.ts`): a
+required validation that already passed on the bead's merged code is not run again, one with no passing result is run, and
+a result stops counting once the target moves and changes the merged code (the tree differs). The `rerun` check keeps
+`reusedResults` (name, who asked, where it passed, commit, log). The Merge form shows each as a passed row, `reused, passed
+on the merged tree …, run by Beadweaver at the agent's request`, with Open Log pointing at the run that did it
+(`mergeChecksOf`, `src/views/mergeChecksModel.ts`). Tests: `verify: reuse a result`, `verify: fill the gap`,
+`verify: stale result` (real git, `src/test/integration/verifyReuse.test.ts`), `merge checks: reused result`
+(`src/test/suite/views/decisionHtml.test.ts`).
+
 **Editing the loop.** *Edit this gate…* shows the five settings with their effective values and posts **only the ones
 changed**, to the layer chosen as for entries. `writeLoopLayer` (user and local files) validates each field with the
 resolver's own rule (`loopFieldProblem`), merges into the layer's existing `loop` keeping every other field and key, and
