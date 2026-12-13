@@ -98,7 +98,7 @@ export function beadGateOverride(bead: Issue | undefined, warnings: string[]): G
 
 const norm = (p: string): string => p.replace(/\\/g, '/').replace(/^\.\//, '');
 
-function inArea(file: string, paths: readonly string[]): boolean {
+export function inArea(file: string, paths: readonly string[]): boolean {
   const f = norm(file);
   return paths.some((p) => { const a = norm(p); return a.endsWith('/') ? f.startsWith(a) : f === a || f.startsWith(`${a}/`); });
 }

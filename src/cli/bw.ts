@@ -23,6 +23,9 @@ import { formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../g
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
 import { formatValidationsList, type Validation } from '../dispatch/validations';
 import { gitValidatePorts, requestValidation, type ValidateDeps } from '../dispatch/validateRequest';
+import { gitPricePorts, listPrices, type PriceDeps } from '../dispatch/validationPrices';
+import { listRuns } from '../dispatch/runRecord';
+import { resolveMainRef } from '../backend/mainBranch';
 import { EventLog } from '../dispatch/events';
 import { beadweaverHome,migrateProjectSettings, projectName, validationsOf } from '../settings/projectSettings';
 import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
@@ -42,6 +45,8 @@ export interface CliDeps {
   validations?: () => readonly Validation[];
   /** `bw validate`: the ports and journal a validation request needs (bw-tfwx.3). */
   validate?: ValidateDeps;
+  /** `bw validate --list`: what each validation costs before the agent asks (bw-tfwx.13). */
+  prices?: PriceDeps;
 }
 
 export interface CliResult {
@@ -102,7 +107,14 @@ async function cmdGatesShow(args: readonly string[], deps: CliDeps): Promise<Cli
 
 /** `bw validate <bead> <validation> [--reason "..."]` (bw-tfwx.3): exit 0 passed, 1 failed, 2 refused or misused. */
 async function cmdValidate(args: readonly string[], deps: CliDeps): Promise<CliResult> {
-  const text = 'usage: bw validate <bead> <validation> [--reason "why the agent asks"]';
+  const text = 'usage: bw validate <bead> <validation> [--reason "why the agent asks"] | bw validate --list <bead>';
+  if (args.includes('--list')) {
+    const rest = args.filter((a) => a !== '--list');
+    if (!deps.prices || rest.length !== 1 || rest[0].startsWith('--')) {
+      return usage(text);
+    }
+    return { exitCode: 0, stdout: await listPrices({ beadId: rest[0] }, deps.prices) };
+  }
   const at = args.indexOf('--reason');
   const reason = at === -1 ? undefined : args[at + 1];
   if (at !== -1 && !reason) {
@@ -163,6 +175,15 @@ function realDeps(repo: string): CliDeps {
       ...gitValidatePorts(table),
       backend,
       events: new EventLog(backend, { log: (line) => process.stderr.write(`${line}\n`), now: Date.now }),
+    },
+    prices: {
+      backend,
+      ...gitPricePorts(() => resolveMainRef(repo), listRuns, {
+        table,
+        areas: () => Object.fromEntries(Object.entries(effectiveGates({ home, name, repoRoot: repo }).areas).map(([n, a]) => [n, a.paths])),
+        loop: () => effectiveGates({ home, name, repoRoot: repo }).loops?.merge.values ?? { optionalRuns: 6, runsAtOnce: 2 },
+        now: Date.now,
+      }),
     },
   };
 }

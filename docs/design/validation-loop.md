@@ -46,6 +46,26 @@ characters), then `edge: result` with `state` (`passed`, `failed`, `stopped` or 
 answered, the failing test names, the log path and, for a refusal, `detail`. A refusal is journaled too: an agent asking
 for something it may not have is a fact worth reading back.
 
+## Built (bw-tfwx.13): `bw validate --list <bead>`, what each validation costs before the agent asks
+
+An agent that can ask for any validation asks for all of them unless it can see the cost. The list shows one line per
+validation the agent may ask for (and any the gate requires), computed from the run records Beadweaver already keeps
+(`runRecord.ts`). Code: `src/dispatch/validationPrices.ts`.
+
+- **Typical duration**: the median of the finished runs (`passed` or `failed`) of that validation. None yet: `no runs recorded`.
+- **Wait for a runner**: `none` while fewer runs are going than the merge gate's `runsAtOnce` (a run counts as going until it
+  has run an hour, `STALLED_RUN_MS`); otherwise `about <time> (runners busy)`, the median of the last five recorded
+  `runnerWaitMs`.
+- **How often it failed for changes to the same areas**: among that validation's finished runs, those whose branch changed a
+  file in one of the areas the bead is in (the same `areas` and prefix match the gate policy uses), `failed X of N (P%) for
+  changes to <areas>`. A bead in no configured area compares against every run. Fewer than five results (`MIN_RESULTS_FOR_RATE`)
+  shows `too few results (N of 5 needed)` in place of a rate: a rate from three runs is noise, and an agent would trust it.
+- **Optional runs left**: the merge gate's `optionalRuns` minus the runs the bead's journal shows the agent has spent: a
+  `validation` result that really ran (not `refused`, not `reused`) of a validation the gate does not require. A validation the
+  gate requires anyway is marked `the gate requires it anyway`: asking for it spends nothing.
+
+Reading it is free: no run starts, and nothing is journaled. The budget is shown here; enforcing it is bw-tfwx.9.
+
 ## Why it is built this way
 
 - **A run Beadweaver makes at the agent's request is evidence; the request adds, never lowers.** What the gate requires at
