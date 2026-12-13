@@ -55,6 +55,15 @@ rationale before reversing anything.
 **Applies to.** `src/dispatch/validateRequest.ts`, `docs/design/validation-loop.md`, and the children of bw-tfwx that count a kept result toward the gate (the handoff gap-fill, the merge queue's skip).
 **Revisit if.** An agent can alter the clean copy's inputs (a validation that reads from outside the commit), or results begin to disagree with the gate's own runs on the same tree.
 
+## At an agent's request for a GitHub CI validation, Beadweaver pushes the bead's own branch; a session still cannot push (2026-12-12, bw-tfwx.4, epic bw-tfwx D1)
+
+**Rule.** When an agent asks `bw validate` for a validation that runs on GitHub CI, Beadweaver (the `bw` process, not the agent's `git`) pushes the bead's own branch to origin with the existing plain fast-forward push (`src/dispatch/branchPush.ts`). Nothing but that one branch is pushed: never `main`, never another ref. A session itself still cannot run `git push` (its permission rules deny it). A push that origin refuses, or a branch not at the worktree's latest commit, pushes nothing and records no result.
+**Why.** This amends the git profile ("agents do not push; the dispatcher's own handoff push is the one exception"): checks that run only on GitHub CI need the branch there, and the alternative was the user pushing by hand and prompting the agent to read the run. The push is made by Beadweaver, bounded to the bead's own branch, on an explicit request, so the reason sessions may not push (an agent publishing arbitrary refs, or `main`) does not apply. A capable agent would plausibly either widen the push (a bare `git push`, `--all`, a force) or move it into the session's own shell to avoid the round trip, without knowing the push was kept out of the session on purpose.
+**Rejected.** Letting the session run `git push` for its own branch (the guard that stops it from pushing `main` would need to tell branches apart, and a denied rule is simpler than an allowed exception); the user pushing by hand (the loop would wait on the user); pushing on every commit (a CI run nobody asked for).
+**Kind.** contract
+**Applies to.** `src/dispatch/validateGithubCi.ts`, `src/dispatch/branchPush.ts`, `docs/design/validation-loop.md`, the git-profile decision, and the children of bw-tfwx that cancel or re-request a CI run (bw-tfwx.5).
+**Revisit if.** An agent needs to push a branch that is not its bead's (a stacked or shared branch), or the repository's CI is triggered by something other than a push of the bead branch.
+
 ## The decision page shows what Merge will do, by a read-only trial merge on open (2026-11-30, bw-xjhp.6, epic bw-xjhp D1)
 
 **Rule.** Each time the decision page is opened, re-shown or reloaded, it trial-merges the bead branch with the latest target tip (`git merge-tree --write-tree`) and lists the files that differ between that tip and the result. It never rebases, reruns checks or starts a session, and a conflict found on open is only shown.

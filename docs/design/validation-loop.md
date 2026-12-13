@@ -31,7 +31,7 @@ Every outcome except a refusal ends with `log: <path>`: the run's full log under
 - The validation is not offered to agents (the project did not set `agentMayRequest`), or has no such name: the refusal
   lists the validations an agent may ask for here. Offering a validation is the project's choice, in the validations table
   ([conventions.md](conventions.md) "Validations").
-- The validation runs on GitHub CI. `bw validate` runs only what runs on this computer; asking for a CI run is bw-tfwx.4.
+- The validation runs on GitHub CI and the process has no GitHub CI ports (the unit tests' fake deps). The real `bw` always has them; see "Built (bw-tfwx.4)".
 - The worktree has changes that are not committed (modified or untracked files). The copy holds the commit, so a result
   would describe code the agent is not looking at: the refusal says to commit first.
 
@@ -66,6 +66,30 @@ validation the agent may ask for (and any the gate requires), computed from the 
 
 Reading it is free: no run starts, and nothing is journaled. The budget is shown here; enforcing it is bw-tfwx.9.
 
+## Built (bw-tfwx.4): a validation that runs on GitHub CI
+
+`bw validate <bead> <name>` for a validation whose `runsOn` is `githubCi` pushes the bead's own branch, watches the run for
+that commit and prints a line per job as it finishes. Code: `src/dispatch/validateGithubCi.ts` (the loop), `githubCi.ts`
+(`gh`), `branchPush.ts` (the push); the verb's ports are `gitCiPorts` in `validateRequest.ts`.
+
+1. Uncommitted changes are refused first, as for a local validation; so is a result already kept for the same tree (`reused`).
+2. `gh` is read once before the push. Missing or signed out: `unavailable: ...`, nothing pushed, no result.
+3. The branch (`git_branch`) is pushed with the plain fast-forward push; only that ref. If the pushed tip is not the
+   worktree's HEAD, or origin refuses, nothing more happens: `unavailable`.
+4. The run for that commit (and the validation's `workflow`, by file name or name) is read every 10 seconds. Each job prints
+   once when it finishes: `job <name>: passed|failed|stopped`, and for a failed job its `failing tests:` (read from the
+   failed log) and `log: <path>` (under `<git-common-dir>/beadweaver/ci-logs/`). A validation that names a `job` is judged by
+   that job alone.
+5. When every run for the commit has finished the request ends with `passed:` (exit 0) or `failed:` / `stopped:` (exit 1) and
+   the result is kept for the commit's tree (`where: github-ci`). A cancelled run is kept as `cancelled`, never as a pass.
+
+`unavailable` (exit 2, `no result was recorded`) covers: gh missing, gh signed out, gh unreadable, the push refused, and no run
+starting within two minutes. It is journaled as a `validation` result with `state: unavailable` and is not a kept result and
+not a spent optional run. The push is Beadweaver's, not the session's: a session still cannot run `git push`
+([decision](../decisions.md#at-an-agents-request-for-a-github-ci-validation-beadweaver-pushes-the-beads-own-branch-a-session-still-cannot-push-2026-12-12-bw-tfwx4-epic-bw-tfwx-d1)).
+
+Not yet: cancelling a run nobody needs (bw-tfwx.5), and a failure already red on the target (bw-tfwx.6).
+
 ## Why it is built this way
 
 - **A run Beadweaver makes at the agent's request is evidence; the request adds, never lowers.** What the gate requires at
@@ -79,5 +103,5 @@ Reading it is free: no run starts, and nothing is journaled. The budget is shown
 
 ## Not built
 
-GitHub CI validations and their progress (bw-tfwx.4), cancelling (bw-tfwx.5), the loop's limits (bw-tfwx.8, .9), the
+Cancelling (bw-tfwx.5), the loop's limits (bw-tfwx.8, .9), the
 handoff gap-fill (bw-tfwx.10) and the session prompt that tells an agent it can ask (bw-tfwx.14).

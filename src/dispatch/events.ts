@@ -96,7 +96,8 @@ export type BeadEvent =
       validation: string;
       commit?: string;
       reason?: string;
-      state?: 'passed' | 'failed' | 'refused' | 'stopped';
+      /** `unavailable` (bw-tfwx.4): GitHub CI could not be used (gh missing or signed out, push failed, no run started); nothing was recorded as a result. */
+      state?: 'passed' | 'failed' | 'refused' | 'stopped' | 'unavailable';
       reused?: true;
       failing?: string[];
       logPath?: string;

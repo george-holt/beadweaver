@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { runCli } from '../../cli/bw';
 import { BeadEvent } from '../../dispatch/events';
-import { gitValidatePorts } from '../../dispatch/validateRequest';
+import { gitCiPorts, gitValidatePorts } from '../../dispatch/validateRequest';
 import type { Validation } from '../../dispatch/validations';
 import { FakeRepo } from '../fakes/fakeRepo';
 import { MemoryBackend, queuedBead } from '../fakes/memoryBackend';
@@ -110,6 +110,57 @@ suite('bw validate (real git, bw-tfwx.3)', function () {
       const r = await cli(['unit']);
       assert.strictEqual(r.exitCode, 2);
       assert.match(r.stdout, /uncommitted changes/);
+    });
+  });
+
+  suite('bw validate: push (bw-tfwx.4)', () => {
+    test('a GitHub CI validation pushes the bead branch to origin and nothing else: main and other local branches stay as they were', async () => {
+      const origin = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-validate-origin-'));
+      try {
+        git(origin, 'init', '-q', '--bare', '-b', 'main');
+        git(root, 'remote', 'add', 'origin', origin);
+        git(root, 'push', '-q', 'origin', 'main');
+        git(root, 'branch', 'other');
+        git(root, 'checkout', '-q', '-b', 'bead/bw-v');
+        fs.writeFileSync(path.join(root, 'marker.txt'), 'v1 plus');
+        git(root, 'commit', '-q', '-am', 'bead work');
+        // main moves on locally too: a push of "everything" or of main would show.
+        git(root, 'branch', '-f', 'main', 'HEAD');
+        const commit = git(root, 'rev-parse', 'HEAD');
+        const mainBefore = git(origin, 'rev-parse', 'refs/heads/main');
+        table.push({ name: 'ci', commands: [], trigger: 'manual', runsOn: 'githubCi', workflow: 'ci.yml', agentMayRequest: true });
+
+        const fake = new FakeRepo();
+        const lines: string[] = [];
+        let reads = 0;
+        const run = { id: 9, name: 'CI', state: 'passed' as const, url: 'https://github.test/run/9', branch: 'bead/bw-v', sha: commit, createdAt: 'x', jobs: [{ id: 1, name: 'linux', state: 'passed' as const }] };
+        const r = await runCli(['validate', 'bw-v', 'ci'], {
+          backend: new MemoryBackend([queuedBead('bw-v', root)]),
+          workspaceFor: fake.workspaceFor,
+          commands: [],
+          git: fake.git,
+          batchGit: fake.batchGit,
+          validate: {
+            ...gitValidatePorts(() => table, { tmpDir: tmp }),
+            backend: new MemoryBackend([queuedBead('bw-v', root)]),
+            events: { record: async (_id, e) => void events.push(e) },
+            ci: {
+              ...gitCiPorts(root, (l) => void lines.push(l)),
+              host: { runs: async () => ({ ok: true, runs: reads++ < 2 ? [] : [run] }), failedLog: async () => ({ ok: false, why: 'unreadable', message: 'not used' }) },
+              sleep: async () => undefined,
+              pollMs: 1,
+            },
+          },
+        });
+        assert.strictEqual(r.exitCode, 0, r.stdout);
+        assert.match(r.stdout, /^passed: ci on [0-9a-f]{7} \(GitHub CI\)/m);
+        assert.strictEqual(git(origin, 'rev-parse', 'refs/heads/bead/bw-v'), commit, 'origin holds the bead branch at its tip');
+        assert.deepStrictEqual(git(origin, 'for-each-ref', '--format=%(refname)').split('\n').sort(), ['refs/heads/bead/bw-v', 'refs/heads/main'], 'no other branch reached origin');
+        assert.strictEqual(git(origin, 'rev-parse', 'refs/heads/main'), mainBefore, 'origin main did not move');
+        assert.ok(lines.some((l) => l.startsWith('job linux: passed')));
+      } finally {
+        fs.rmSync(origin, { recursive: true, force: true });
+      }
     });
   });
 

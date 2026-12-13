@@ -12,6 +12,9 @@
 import { execFile } from 'child_process';
 import type { IssueBackend } from '../backend/types';
 import { boundReason, EventSink } from './events';
+import { pushBeadBranch } from './branchPush';
+import { ghCiHost } from './githubCi';
+import { runOnGithubCi, type CiValidatePorts } from './validateGithubCi';
 import { lookupValidationResult, recordValidationResult, ValidationResult } from './validationResults';
 import { Validation, whereItRuns } from './validations';
 import { GitVerifyOptions, runInCleanCheckout } from './verifyWorkspace';
@@ -48,6 +51,8 @@ export interface ValidatePorts {
 export interface ValidateDeps extends ValidatePorts {
   backend: Pick<IssueBackend, 'show'>;
   events: EventSink;
+  /** A validation that runs on GitHub CI (bw-tfwx.4); without it such a request is refused. */
+  ci?: CiValidatePorts;
 }
 
 export interface ValidateRequest {
@@ -65,12 +70,12 @@ export interface ValidateOutcome {
 
 const short = (commit: string): string => commit.slice(0, 7);
 
-function offeredHere(table: readonly Validation[]): Validation[] {
-  return table.filter((v) => v.agentMayRequest === true && v.runsOn !== 'githubCi');
+function offeredHere(table: readonly Validation[], withCi = false): Validation[] {
+  return table.filter((v) => v.agentMayRequest === true && (withCi || v.runsOn !== 'githubCi'));
 }
 
-function offeredList(table: readonly Validation[]): string {
-  const names = offeredHere(table).map((v) => `  ${v.name}`);
+function offeredList(table: readonly Validation[], withCi = false): string {
+  const names = offeredHere(table, withCi).map((v) => `  ${v.name}`);
   return names.length === 0 ? 'no validation is offered to agents on this computer\n' : `validations an agent may ask for here:\n${names.join('\n')}\n`;
 }
 
@@ -102,9 +107,9 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
     await requested();
     const why = !v ? `no validation named ${req.validation}` : `${v.name} is not offered to agents`;
     const out = await refuse(why);
-    return { exitCode: 2, stdout: `${out.stdout}${offeredList(table)}` };
+    return { exitCode: 2, stdout: `${out.stdout}${offeredList(table, deps.ci !== undefined)}` };
   }
-  if (v.runsOn === 'githubCi') {
+  if (v.runsOn === 'githubCi' && !deps.ci) {
     await requested();
     const out = await refuse(`${v.name} runs on GitHub CI (${whereItRuns(v)}), which bw validate does not run`);
     return { exitCode: 2, stdout: `${out.stdout}${offeredList(table)}` };
@@ -126,6 +131,10 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   const earlier = await lookupValidationResult(dir, v.name, code.tree);
   if (earlier) {
     return answerFromEarlier(earlier, v, code, record);
+  }
+
+  if (v.runsOn === 'githubCi' && deps.ci) {
+    return viaGithubCi(deps.ci, v, beadId, issue.metadata?.git_branch, worktree, code, dir, record);
   }
 
   const run = await deps.run(worktree, code.commit, v, beadId);
@@ -155,6 +164,47 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   return { exitCode: state === 'passed' ? 0 : 1, stdout: report(`${state}: ${v.name} on ${short(code.commit)}`, v, failing, run.failedCommands, run.logPath) };
 }
 
+/** A validation that runs on GitHub CI (bw-tfwx.4): the result is recorded for the pushed commit; an unavailable GitHub records none. */
+async function viaGithubCi(
+  ci: CiValidatePorts,
+  v: Validation,
+  beadId: string,
+  branch: unknown,
+  worktree: string,
+  code: CodeState,
+  dir: string,
+  record: (e: Parameters<EventSink['record']>[1]) => Promise<void>,
+): Promise<ValidateOutcome> {
+  if (typeof branch !== 'string' || branch.trim() === '') {
+    await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'refused', commit: code.commit, detail: `${beadId} records no git_branch, so there is no branch to push` });
+    return { exitCode: 2, stdout: `refused: ${beadId} records no git_branch, so there is no branch to push\n` };
+  }
+  const out = await runOnGithubCi(ci, v, worktree, branch, code.commit);
+  if (out.kind === 'unavailable') {
+    await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'unavailable', commit: code.commit, detail: out.detail });
+    return { exitCode: 2, stdout: `unavailable: ${out.detail}\nno result was recorded\n` };
+  }
+  try {
+    await recordValidationResult(dir, {
+      validation: v.name,
+      tree: code.tree,
+      requestedBy: 'agent',
+      state: out.state === 'stopped' ? 'cancelled' : out.state,
+      commit: code.commit,
+      where: 'github-ci',
+      beads: [beadId],
+      ...(out.failingTests.length > 0 ? { failingTests: out.failingTests } : {}),
+      ...(out.logPath ? { logPath: out.logPath } : {}),
+      ...(out.state === 'stopped' ? { cancelReason: 'the GitHub CI run was cancelled' } : {}),
+    });
+  } catch {
+    // a kept result is a convenience: the agent still gets this one
+  }
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
+  const head = out.state === 'stopped' ? `stopped: ${v.name} on ${short(code.commit)} did not finish on GitHub CI` : `${out.state}: ${v.name} on ${short(code.commit)} (GitHub CI)`;
+  return { exitCode: out.state === 'passed' ? 0 : 1, stdout: report(head, v, out.failingTests, [], out.logPath) };
+}
+
 async function answerFromEarlier(
   earlier: ValidationResult,
   v: Validation,
@@ -172,6 +222,21 @@ function gitText(cwd: string, args: readonly string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile('git', [...args], { cwd, windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(new Error(`git ${args.join(' ')}: ${stderr || err.message}`)) : resolve(stdout)));
   });
+}
+
+/** The real GitHub CI side (bw-tfwx.4): `gh` run from `repo`, the plain push of the bead's own branch, and progress lines on stdout as they happen. */
+export function gitCiPorts(repo: string, write: (line: string) => void): CiValidatePorts {
+  return {
+    host: ghCiHost(() => repo),
+    push: pushBeadBranch,
+    async logsDir(worktree) {
+      const common = (await gitText(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+      return `${common}/beadweaver/ci-logs`;
+    },
+    progress: write,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now: Date.now,
+  };
 }
 
 /** The real ports: git for HEAD, its tree and what is uncommitted, and `runInCleanCheckout` for the run (Beadweaver's own, so its log is the evidence). */
