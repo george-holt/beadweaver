@@ -46,6 +46,15 @@ rationale before reversing anything.
 **Applies to.** `src/dispatch/validationResults.ts`, `docs/design/checks.md` "Validation results", and the children of bw-tfwx that reuse results (the handoff gap-fill, the merge queue's skip).
 **Revisit if.** Failures that appear only after merging with the target become common.
 
+## A run Beadweaver makes at an agent's request, on a commit, is evidence; the request only adds to the gate's bar (2026-12-12, bw-tfwx.3, epic bw-tfwx D3)
+
+**Rule.** A validation run that Beadweaver makes at an agent's request (`bw validate`), on a commit, in a clean copy, is evidence and may stand in for the gate's own run of the same validation on the same tree. A run in the agent's own shell still is not. An agent's request adds validation and never lowers the gate's bar: nothing the gate requires is dropped, and no validation becomes optional, because an agent asked for it.
+**Why.** This amends "an agent's runs are never evidence" (bw-dnek), which existed because the agent controls its own shell and can report anything. A run Beadweaver makes is Beadweaver's own, on a commit it names, with a log it keeps, so the reason for distrust is gone, and re-running every validation at handoff only to repeat what Beadweaver already ran costs minutes per bead. A capable agent would plausibly either keep refusing every agent-requested result (the old rule, read literally) or let a request replace a required validation (widening "evidence" to "waiver"), without knowing where the line was drawn.
+**Rejected.** Treating the agent's own shell runs as evidence (the agent controls them); letting a request lower the gate's bar or skip a required validation (an agent could then ask for the easy ones and be done); re-running every validation at handoff regardless (the cost above).
+**Kind.** contract
+**Applies to.** `src/dispatch/validateRequest.ts`, `docs/design/validation-loop.md`, and the children of bw-tfwx that count a kept result toward the gate (the handoff gap-fill, the merge queue's skip).
+**Revisit if.** An agent can alter the clean copy's inputs (a validation that reads from outside the commit), or results begin to disagree with the gate's own runs on the same tree.
+
 ## The decision page shows what Merge will do, by a read-only trial merge on open (2026-11-30, bw-xjhp.6, epic bw-xjhp D1)
 
 **Rule.** Each time the decision page is opened, re-shown or reloaded, it trial-merges the bead branch with the latest target tip (`git merge-tree --write-tree`) and lists the files that differ between that tip and the result. It never rebases, reruns checks or starts a session, and a conflict found on open is only shown.

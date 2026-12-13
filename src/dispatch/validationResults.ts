@@ -32,6 +32,9 @@ export interface ValidationResult {
   runId?: string;
   /** Why it was cancelled, on a `cancelled` or `stopped` result. */
   cancelReason?: string;
+  /** The tests that failed, and the full log: what a later request that reuses this result shows (bw-tfwx.3). */
+  failingTests?: string[];
+  logPath?: string;
 }
 
 export interface ValidationResultInput {
@@ -44,6 +47,8 @@ export interface ValidationResultInput {
   beads?: readonly string[];
   runId?: string;
   cancelReason?: string;
+  failingTests?: readonly string[];
+  logPath?: string;
   now?: Date;
 }
 
@@ -75,6 +80,8 @@ export async function recordValidationResult(dir: string, input: ValidationResul
     beads: [...(input.beads ?? [])],
     ...(input.runId ? { runId: input.runId } : {}),
     ...(input.cancelReason ? { cancelReason: input.cancelReason } : {}),
+    ...(input.failingTests && input.failingTests.length > 0 ? { failingTests: [...input.failingTests] } : {}),
+    ...(input.logPath ? { logPath: input.logPath } : {}),
   };
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, fileName(input.validation, input.tree, at)), JSON.stringify(result, null, 2));

@@ -2844,6 +2844,10 @@ overwritten per verify and stripped at close (bw-wcph).
     reached the session, never for a refused or unsent click.
   - `decision-discuss` (bw-beyk): no further fields; Discuss… reached the session.
   - `decision-detail` (bw-beyk): no further fields; the user opened the decision's collapsed technical detail.
+  - `validation` (bw-tfwx.3, [validation-loop.md](validation-loop.md)): `edge` (`requested` | `result`), `validation`
+    (its name), `commit?`; `requested` also carries the agent's `reason?` (bounded to `REASON_MAX_LENGTH`); `result` carries
+    `state` (`passed` | `failed` | `stopped` | `refused`), `reused?: true` when a kept result answered, `failing?` (test
+    names), `logPath?` and, for a refusal, `detail?`. Written by `requestValidation` (`bw validate`); local.
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
   has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
   (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed,
@@ -2892,6 +2896,7 @@ overwritten per verify and stripped at close (bw-wcph).
   | `step`, `phase`, `state` to `queued` / `running` / `verifying` | **local** | the progress timeline and `currentPhase` (src/views/beadPanelModel.ts:119, src/dispatch/store.ts:297), display only on the machine that ran the bead |
   | `session` | **local** | active-versus-parked time (scripts/metrics/harness-baseline.js:67 `eventsOf`; scripts/metrics/flow.js `sessionsOf`) |
   | `sling`, `dependency-repair` | **local** | scripts/metrics/host.js:73 `launchStarts`; the timeline |
+  | `validation` | **local** | the request and result of an agent's `bw validate` (bw-tfwx.3); the durable result is the validation-results store |
   | `verb`, `decision-pick`, `decision-detail`, `decision-discuss`, `reconcile` | **local** | human-touch counts in scripts/metrics/harness-baseline.js:67 and reconcile counts in scripts/metrics/report.js:122 `analyse` |
 
   `BdBackend.comments(id)` returns the store's comments and then the local events, so every reader of

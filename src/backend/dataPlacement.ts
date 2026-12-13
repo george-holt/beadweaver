@@ -144,6 +144,7 @@ export const EVENT_PLACEMENT: Readonly<Record<string, Placement>> = {
   'decision-discuss': journal('a user interaction, telemetry'),
   request: journal('what the user confirmed, read back at activation to restore a pending action; never a bead write (bw-gyke.5)'),
   result: journal('what came of a request: done, or failed with the reason; ends the pending action (bw-gyke.5)'),
+  validation: journal('an agent\'s validation request and its result; the durable result is the validation-results store (bw-tfwx.3)'),
 };
 
 /** `state` events to these targets are durable outcomes another machine or a later session needs: they stay on the bead. */

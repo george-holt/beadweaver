@@ -1,0 +1,195 @@
+/**
+ * `bw validate <bead> <validation>` (bw-tfwx.3, docs/design/validation-loop.md): an agent asks Beadweaver to run one of the
+ * project's validations on the bead's latest commit, in a clean copy, and gets the result. The run is Beadweaver's, not the
+ * agent's, so it is evidence ([decision](../../docs/decisions.md)); the request only adds to the gate's bar.
+ *
+ * The request is refused, never run, when the validation is not one the project offers to agents, runs somewhere other than
+ * this computer, or the bead's worktree has changes that are not committed (the copy would not hold them). A second request
+ * on the same tree returns the kept result (validationResults.ts) without running. Every request, and what came of it, is a
+ * `validation` event in the bead's journal. Pure ports in, text out: `gitValidatePorts` is the real git and clean-checkout side.
+ */
+
+import { execFile } from 'child_process';
+import type { IssueBackend } from '../backend/types';
+import { boundReason, EventSink } from './events';
+import { lookupValidationResult, recordValidationResult, ValidationResult } from './validationResults';
+import { Validation, whereItRuns } from './validations';
+import { GitVerifyOptions, runInCleanCheckout } from './verifyWorkspace';
+
+/** What the bead's worktree holds right now. */
+export interface CodeState {
+  /** HEAD. */
+  commit: string;
+  /** HEAD's git tree id: the key a result is kept under. */
+  tree: string;
+  /** Uncommitted or untracked files: the clean copy would not hold them. */
+  dirty: boolean;
+}
+
+export interface ValidateRunResult {
+  failingTests: readonly string[];
+  failedCommands: readonly string[];
+  logPath?: string;
+  runId?: string;
+  stopped?: true;
+}
+
+/** The side effects `requestValidation` needs; `gitValidatePorts` is the real implementation of the first four. */
+export interface ValidatePorts {
+  /** The effective validations table. */
+  table(): readonly Validation[];
+  inspect(worktree: string): Promise<CodeState>;
+  /** Where results are kept (`<git-common-dir>/beadweaver/validation-results`). */
+  resultsDir(worktree: string): Promise<string>;
+  /** Runs `v` on `commit` in a clean copy. */
+  run(worktree: string, commit: string, v: Validation, beadId: string): Promise<ValidateRunResult>;
+}
+
+export interface ValidateDeps extends ValidatePorts {
+  backend: Pick<IssueBackend, 'show'>;
+  events: EventSink;
+}
+
+export interface ValidateRequest {
+  beadId: string;
+  validation: string;
+  /** The agent's stated reason, kept in the journal. */
+  reason?: string;
+}
+
+export interface ValidateOutcome {
+  /** 0 passed, 1 failed, 2 refused (nothing ran). */
+  exitCode: number;
+  stdout: string;
+}
+
+const short = (commit: string): string => commit.slice(0, 7);
+
+function offeredHere(table: readonly Validation[]): Validation[] {
+  return table.filter((v) => v.agentMayRequest === true && v.runsOn !== 'githubCi');
+}
+
+function offeredList(table: readonly Validation[]): string {
+  const names = offeredHere(table).map((v) => `  ${v.name}`);
+  return names.length === 0 ? 'no validation is offered to agents on this computer\n' : `validations an agent may ask for here:\n${names.join('\n')}\n`;
+}
+
+function report(head: string, v: Validation, failing: readonly string[], failedCommands: readonly string[], logPath: string | undefined): string {
+  const lines = [head];
+  if (failing.length > 0) {
+    lines.push('failing tests:', ...failing.map((t) => `  - ${t}`));
+  } else if (failedCommands.length > 0) {
+    lines.push('failed commands:', ...failedCommands.map((c) => `  - ${c}`));
+  }
+  lines.push(logPath ? `log: ${logPath}` : `log: none kept for ${v.name}`);
+  return `${lines.join('\n')}\n`;
+}
+
+export async function requestValidation(req: ValidateRequest, deps: ValidateDeps): Promise<ValidateOutcome> {
+  const reason = boundReason(req.reason);
+  const { beadId } = req;
+  const table = deps.table();
+  const record = (e: Parameters<EventSink['record']>[1]): Promise<void> => deps.events.record(beadId, e);
+  const requested = (commit?: string): Promise<void> =>
+    record({ kind: 'validation', edge: 'requested', validation: req.validation, ...(commit ? { commit } : {}), ...(reason ? { reason } : {}) });
+  const refuse = async (detail: string, commit?: string): Promise<ValidateOutcome> => {
+    await record({ kind: 'validation', edge: 'result', validation: req.validation, state: 'refused', ...(commit ? { commit } : {}), detail });
+    return { exitCode: 2, stdout: `refused: ${detail}\n` };
+  };
+
+  const v = table.find((t) => t.name === req.validation);
+  if (!v || v.agentMayRequest !== true) {
+    await requested();
+    const why = !v ? `no validation named ${req.validation}` : `${v.name} is not offered to agents`;
+    const out = await refuse(why);
+    return { exitCode: 2, stdout: `${out.stdout}${offeredList(table)}` };
+  }
+  if (v.runsOn === 'githubCi') {
+    await requested();
+    const out = await refuse(`${v.name} runs on GitHub CI (${whereItRuns(v)}), which bw validate does not run`);
+    return { exitCode: 2, stdout: `${out.stdout}${offeredList(table)}` };
+  }
+
+  const issue = await deps.backend.show(beadId);
+  const worktree = issue.metadata?.git_worktree_path;
+  if (typeof worktree !== 'string' || worktree.trim() === '') {
+    await requested();
+    return refuse(`${beadId} records no git_worktree_path, so there is no commit to validate`);
+  }
+  const code = await deps.inspect(worktree);
+  await requested(code.commit);
+  if (code.dirty) {
+    return refuse(`the worktree has uncommitted changes, and the validation runs on a clean copy of the latest commit: commit them first, then ask again`, code.commit);
+  }
+
+  const dir = await deps.resultsDir(worktree);
+  const earlier = await lookupValidationResult(dir, v.name, code.tree);
+  if (earlier) {
+    return answerFromEarlier(earlier, v, code, record);
+  }
+
+  const run = await deps.run(worktree, code.commit, v, beadId);
+  const failing = [...run.failingTests];
+  const state = run.stopped ? 'stopped' : run.failedCommands.length === 0 && failing.length === 0 ? 'passed' : 'failed';
+  try {
+    await recordValidationResult(dir, {
+      validation: v.name,
+      tree: code.tree,
+      requestedBy: 'agent',
+      state,
+      commit: code.commit,
+      where: 'local',
+      beads: [beadId],
+      ...(run.runId ? { runId: run.runId } : {}),
+      ...(failing.length > 0 ? { failingTests: failing } : {}),
+      ...(run.logPath ? { logPath: run.logPath } : {}),
+      ...(state === 'stopped' ? { cancelReason: 'the run was stopped' } : {}),
+    });
+  } catch {
+    // a kept result is a convenience: the agent still gets this one
+  }
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, ...(failing.length > 0 ? { failing } : {}), ...(run.logPath ? { logPath: run.logPath } : {}) });
+  if (state === 'stopped') {
+    return { exitCode: 1, stdout: report(`stopped: ${v.name} on ${short(code.commit)} did not finish`, v, [], [], run.logPath) };
+  }
+  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(`${state}: ${v.name} on ${short(code.commit)}`, v, failing, run.failedCommands, run.logPath) };
+}
+
+async function answerFromEarlier(
+  earlier: ValidationResult,
+  v: Validation,
+  code: CodeState,
+  record: (e: Parameters<EventSink['record']>[1]) => Promise<void>,
+): Promise<ValidateOutcome> {
+  const state = earlier.state === 'passed' ? 'passed' : 'failed';
+  const failing = earlier.failingTests ?? [];
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, reused: true, ...(failing.length > 0 ? { failing } : {}), ...(earlier.logPath ? { logPath: earlier.logPath } : {}) });
+  const head = `reused: ${v.name} already ${state} on this code (commit ${short(earlier.commit ?? code.commit)}, ${earlier.recordedAt}); not run again`;
+  return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, [], earlier.logPath) };
+}
+
+function gitText(cwd: string, args: readonly string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile('git', [...args], { cwd, windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(new Error(`git ${args.join(' ')}: ${stderr || err.message}`)) : resolve(stdout)));
+  });
+}
+
+/** The real ports: git for HEAD, its tree and what is uncommitted, and `runInCleanCheckout` for the run (Beadweaver's own, so its log is the evidence). */
+export function gitValidatePorts(table: () => readonly Validation[], options: GitVerifyOptions = {}): ValidatePorts {
+  return {
+    table,
+    async inspect(worktree) {
+      const commit = (await gitText(worktree, ['rev-parse', 'HEAD'])).trim();
+      const tree = (await gitText(worktree, ['rev-parse', 'HEAD^{tree}'])).trim();
+      const dirty = (await gitText(worktree, ['status', '--porcelain'])).trim() !== '';
+      return { commit, tree, dirty };
+    },
+    async resultsDir(worktree) {
+      const common = (await gitText(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+      return `${common}/beadweaver/validation-results`;
+    },
+    run(worktree, commit, v, beadId) {
+      return runInCleanCheckout(worktree, commit, v.commands, options, { source: 'validate', beads: [beadId], scope: v.name }, { BW_NO_CACHE: '1' });
+    },
+  };
+}

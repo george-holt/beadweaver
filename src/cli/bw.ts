@@ -22,6 +22,8 @@ import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
 import { formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../gates/policy';
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
 import { formatValidationsList, type Validation } from '../dispatch/validations';
+import { gitValidatePorts, requestValidation, type ValidateDeps } from '../dispatch/validateRequest';
+import { EventLog } from '../dispatch/events';
 import { beadweaverHome,migrateProjectSettings, projectName, validationsOf } from '../settings/projectSettings';
 import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
 
@@ -38,6 +40,8 @@ export interface CliDeps {
   gates?: (bead?: Issue) => EffectiveGates;
   /** `bw validations list`: the effective validations table (bw-tfwx.1). */
   validations?: () => readonly Validation[];
+  /** `bw validate`: the ports and journal a validation request needs (bw-tfwx.3). */
+  validate?: ValidateDeps;
 }
 
 export interface CliResult {
@@ -96,6 +100,22 @@ async function cmdGatesShow(args: readonly string[], deps: CliDeps): Promise<Cli
   return { exitCode: 0, stdout: `${lines.join('\n')}\n` };
 }
 
+/** `bw validate <bead> <validation> [--reason "..."]` (bw-tfwx.3): exit 0 passed, 1 failed, 2 refused or misused. */
+async function cmdValidate(args: readonly string[], deps: CliDeps): Promise<CliResult> {
+  const text = 'usage: bw validate <bead> <validation> [--reason "why the agent asks"]';
+  const at = args.indexOf('--reason');
+  const reason = at === -1 ? undefined : args[at + 1];
+  if (at !== -1 && !reason) {
+    return usage(text);
+  }
+  const positional = args.filter((a, i) => (at === -1 || (i !== at && i !== at + 1)) && !a.startsWith('--'));
+  const [bead, validation] = positional;
+  if (!deps.validate || !bead || !validation || positional.length > 2) {
+    return usage(text);
+  }
+  return requestValidation({ beadId: bead, validation, ...(reason ? { reason } : {}) }, deps.validate);
+}
+
 /** The argv-parsing and dispatch shared by `main` and the unit suite (bw-smgt.2 AC1): same verbs, same output shape. */
 export async function runCli(argv: readonly string[], deps: CliDeps): Promise<CliResult> {
   const [verb, ...rest] = argv;
@@ -112,8 +132,10 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<Cl
       return cmdGatesShow(rest, deps);
     case 'validations':
       return rest[0] === 'list' && deps.validations ? { exitCode: 0, stdout: formatValidationsList(deps.validations()) } : usage('usage: bw validations list');
+    case 'validate':
+      return cmdValidate(rest, deps);
     default:
-      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show | bw gates show <gate> [--bead <id>] | bw validations list');
+      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show | bw gates show <gate> [--bead <id>] | bw validations list | bw validate <bead> <validation>');
   }
 }
 
@@ -123,8 +145,10 @@ function realDeps(repo: string): CliDeps {
   const name = projectName(repo);
   migrateProjectSettings(home, name, path.join(repo, '.vscode', 'settings.json'));
   const strategy = () => readSettings({ home, name, repoRoot: repo }).settings.landStrategy;
+  const backend = new BdBackend(repo, execBd);
+  const table = () => validationsOf(readSettings({ home, name, repoRoot: repo }).settings);
   return {
-    backend: new BdBackend(repo, execBd),
+    backend,
     workspaceFor: (issue, runTag) => {
       const wt = issue.metadata?.git_worktree_path;
       return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
@@ -134,7 +158,12 @@ function realDeps(repo: string): CliDeps {
     batchGit: gitBatchGit(repo, undefined, undefined, strategy),
     settings: () => readSettings({ home, name, repoRoot: repo }),
     gates: (bead) => effectiveGates({ home, name, repoRoot: repo }, bead),
-    validations: () => validationsOf(readSettings({ home, name, repoRoot: repo }).settings),
+    validations: table,
+    validate: {
+      ...gitValidatePorts(table),
+      backend,
+      events: new EventLog(backend, { log: (line) => process.stderr.write(`${line}\n`), now: Date.now }),
+    },
   };
 }
 

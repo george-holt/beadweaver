@@ -86,6 +86,23 @@ export type BeadEvent =
   /** What came of the action `request` asked for (bw-gyke.5): `ok: false` carries the `reason` shown to the user, bounded like a `state` event's. */
   | { kind: 'result'; action: string; ok: boolean; reason?: string }
   /**
+   * An agent's `bw validate` request and what came of it (bw-tfwx.3). `requested` carries the agent's stated `reason`
+   * (bounded) and the commit; `result` carries the `state` (`refused`: the request was not run, `detail` says why),
+   * `reused` when an earlier result on the same tree answered it, the `failing` test names and the run's `logPath`.
+   */
+  | {
+      kind: 'validation';
+      edge: 'requested' | 'result';
+      validation: string;
+      commit?: string;
+      reason?: string;
+      state?: 'passed' | 'failed' | 'refused' | 'stopped';
+      reused?: true;
+      failing?: string[];
+      logPath?: string;
+      detail?: string;
+    }
+  /**
    * A session's lifecycle (bw-sheg). `since` (went-quiet, active-again): when the quiet began (the last output) or
    * the output that ended it -- the event itself is written when the change is noticed, up to a refresh later.
    * `blockers`/`waits`/`throttled` (went-quiet only): why it might be parked -- open `blocks` dependencies, pending
@@ -106,7 +123,7 @@ export type BeadEvent =
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
 /** Every event kind, once; the type check below fails when a `BeadEvent` kind is missing from it, and the data placement table (dataPlacement.ts, bw-turs) needs a home for each. */
-export const EVENT_KINDS = ['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session', 'decision-pick', 'decision-detail', 'decision-discuss', 'request', 'result'] as const satisfies readonly BeadEvent['kind'][];
+export const EVENT_KINDS = ['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session', 'decision-pick', 'decision-detail', 'decision-discuss', 'request', 'result', 'validation'] as const satisfies readonly BeadEvent['kind'][];
 
 /** Compile-time only: `never` when every `BeadEvent` kind is in `EVENT_KINDS`. */
 export type UnlistedEventKind = Exclude<BeadEvent['kind'], (typeof EVENT_KINDS)[number]>;
@@ -165,6 +182,9 @@ export function parseEvent(text: string): StoredEvent | undefined {
     return undefined;
   }
   if (b.kind === 'result' && typeof b.ok !== 'boolean') {
+    return undefined;
+  }
+  if (b.kind === 'validation' && (typeof b.validation !== 'string' || (b.edge !== 'requested' && b.edge !== 'result'))) {
     return undefined;
   }
   if (b.kind === 'state' && !STATE_SOURCES.has(b.source as string)) {

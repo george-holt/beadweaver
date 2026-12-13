@@ -1,0 +1,63 @@
+# The validation loop: an agent asks for a validation and gets the result
+
+*(partly built, epic bw-tfwx; this page starts with bw-tfwx.3, `bw validate` for validations that run on this
+computer. GitHub CI validations, progress, cancelling, the loop settings and the handoff gap-fill are the epic's later
+children.)*
+
+## Why
+
+An agent's own test runs are never evidence ([decision](../decisions.md#a-run-beadweaver-makes-at-an-agents-request-on-a-commit-is-evidence-the-request-only-adds-to-the-gates-bar-2026-12-12-bw-tfwx3-epic-bw-tfwx-d3)),
+so everything it ran was run again at handoff, and it had no way to ask for a run that counts. The loop in the epic
+(agent codes, asks for a validation, fixes a failure, asks again) needs that one request.
+
+## Built (bw-tfwx.3): `bw validate <bead> <validation> [--reason "..."]`
+
+Run by the agent in its own shell, in the bead's worktree. Beadweaver runs the validation on the bead's **latest commit**
+in a clean copy (`runInCleanCheckout`, the same runner Scheduled checks and the main baseline use) and prints the result.
+Code: `src/dispatch/validateRequest.ts`; the verb is in `src/cli/bw.ts`.
+
+| Exit | First line | Meaning |
+|---|---|---|
+| 0 | `passed: <name> on <commit>` | every command exited 0 |
+| 1 | `failed: <name> on <commit>` | then `failing tests:` (or `failed commands:` when a command failed without naming a test) |
+| 1 | `stopped: ...` | the run did not finish; it is kept for the record and never counts as a pass |
+| 0 or 1 | `reused: <name> already passed (or failed) on this code ...; not run again` | the kept result for the same tree answered it |
+| 2 | `refused: <why>` | nothing ran |
+
+Every outcome except a refusal ends with `log: <path>`: the run's full log under `<git-common-dir>/beadweaver/runs/`.
+
+**Refused, never run:**
+
+- The validation is not offered to agents (the project did not set `agentMayRequest`), or has no such name: the refusal
+  lists the validations an agent may ask for here. Offering a validation is the project's choice, in the validations table
+  ([conventions.md](conventions.md) "Validations").
+- The validation runs on GitHub CI. `bw validate` runs only what runs on this computer; asking for a CI run is bw-tfwx.4.
+- The worktree has changes that are not committed (modified or untracked files). The copy holds the commit, so a result
+  would describe code the agent is not looking at: the refusal says to commit first.
+
+**Reuse.** Results are kept per validation and git **tree** ([checks.md](checks.md) "Validation results"), so the same
+files in a new commit (an empty commit, a rebuilt commit) reuse the result, and a different tree runs. A reused result
+prints the earlier outcome, its failing tests and its log, and says `not run again`. A run that had no conclusion
+(`stopped`) is never reused.
+
+**The journal.** Each request writes a `validation` event to the bead's journal (`<beads dir>/bw-events/<id>.jsonl`,
+[data-placement.md](data-placement.md)): `edge: requested` with the commit and the agent's `--reason` (bounded to 500
+characters), then `edge: result` with `state` (`passed`, `failed`, `stopped` or `refused`), `reused` when the kept result
+answered, the failing test names, the log path and, for a refusal, `detail`. A refusal is journaled too: an agent asking
+for something it may not have is a fact worth reading back.
+
+## Why it is built this way
+
+- **A run Beadweaver makes at the agent's request is evidence; the request adds, never lowers.** What the gate requires at
+  handoff does not change because the agent asked for a run: a request can only add a passing result the gate would
+  otherwise have to produce itself, and a failing one is the agent's to fix.
+- **A clean copy of the commit, never the worktree.** The same reason Build and tests runs in one: nothing uncommitted or
+  untracked can make a run pass or fail. That is why uncommitted changes are refused rather than included.
+- **The tree, not the commit, keys the result** ([decision](../decisions.md#a-validation-result-counts-only-for-the-exact-tree-it-ran-on-a-github-ci-result-counts-on-the-beads-own-tip-2026-12-12-bw-tfwx2-epic-bw-tfwx-d2)).
+- **The kept result carries the failing tests and the log path** (`validationResults.ts`: `failingTests`, `logPath`), so a
+  reused failure is as useful as a fresh one.
+
+## Not built
+
+GitHub CI validations and their progress (bw-tfwx.4), cancelling (bw-tfwx.5), the loop's limits (bw-tfwx.8, .9), the
+handoff gap-fill (bw-tfwx.10) and the session prompt that tells an agent it can ask (bw-tfwx.14).
