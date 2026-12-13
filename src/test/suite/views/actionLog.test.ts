@@ -38,13 +38,7 @@ suite('action log (bw-bscm)', () => {
     assert.match(text, /beadweaver\.d threw \d+ms/);
   });
 
-  test('AC1 parity: no vscode.commands.registerCommand outside verbLog.ts', () => {
-    const offenders = sources(path.join(ROOT, 'src'))
-      .filter((f) => !f.endsWith(path.join('views', 'verbLog.ts')))
-      .filter((f) => /vscode\.commands\.registerCommand\(/.test(fs.readFileSync(f, 'utf8')))
-      .map((f) => path.relative(ROOT, f));
-    assert.deepStrictEqual(offenders, []);
-  });
+  // "AC1 parity: no vscode.commands.registerCommand outside verbLog.ts" moved to src/test/suite/rules/repoRules.test.ts (bw-fmsy).
 
   test('AC2: a webview message logs the panel, type and bead id', () => {
     const s = sink();

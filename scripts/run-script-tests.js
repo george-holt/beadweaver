@@ -18,6 +18,7 @@ const { gitStatusLines, newGitStatusLines } = require('./git-status-check.js');
 const { settle, readResultFile } = require('./quarantine.js');
 const { checkCache, vetoFailedPass } = require('./pass-cache.js');
 const { readTiers } = require('./script-test-tiers.js');
+const { handIn } = require('./tracked-files.js');
 
 /**
  * bw-qhkb.3: the tooling tests are two lists (scripts/script-test-tiers.json). Default: the integration list, the files
@@ -59,6 +60,8 @@ const gitStatusBefore = gitStatusLines(repoRoot);
 const runLogReporter = pathToFileURL(path.join(__dirname, 'test-run-log-reporter.js')).href;
 // bw-hgax: the reporter writes the run line here, so a run failing only on quarantined tests can settle to 0.
 const resultFile = path.join(sealed.runDir, 'run-result.json');
+// bw-fmsy: the unit repo rules that compare a folder with `git ls-files` read the list from here, not from a process they start.
+const trackedFilesEnv = unitMode ? handIn(path.join(sealed.runDir, 'tracked-files.txt')) : {};
 // nodeEnv preloads scripts/leak-hook.js, so bw-* entries the tests create in the real temp are attributed to them (bw-snxn).
 const r = spawnSync(
   process.execPath,
@@ -66,7 +69,7 @@ const r = spawnSync(
     ...(unitMode ? ['--require', path.join(__dirname, 'script-test-guard-preload.js')] : []),
     '--test', '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${runLogReporter}`, '--test-reporter-destination=stdout', ...files,
   ],
-  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: tier, BW_RUN_LOG_COMMAND: command, BW_RUN_RESULT_FILE: resultFile, ...(unitMode ? { BW_SCRIPT_GUARD_LOG: guardLog } : {}), ...(cache.inputsHash ? { BW_RUN_INPUTS_HASH: cache.inputsHash } : {}) } },
+  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: tier, BW_RUN_LOG_COMMAND: command, BW_RUN_RESULT_FILE: resultFile, ...(unitMode ? { BW_SCRIPT_GUARD_LOG: guardLog } : {}), ...trackedFilesEnv, ...(cache.inputsHash ? { BW_RUN_INPUTS_HASH: cache.inputsHash } : {}) } },
 );
 const line = readResultFile(resultFile);
 const guardHits = unitMode && fs.existsSync(guardLog) ? fs.readFileSync(guardLog, 'utf8').trim() : '';

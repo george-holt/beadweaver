@@ -44,9 +44,41 @@ scripts/script-test-tiers.json". Every hit is also logged to a file the runner r
 error still fails the run (two did in bw-qhru.4). `node scripts/sort-script-tests.js [--write]` redoes the sorting by
 running each file alone under the guard (about 2 minutes) and lists unit files with **skipped tests**: a skip on a missing
 venv or `out/` never reaches the guard (`run-narrate.test.js` and `unit-node-split.test.js` were two, and are integration
-because their skipped tests start processes). A new tooling test file must be added to one list: `scripts/script-test-tiers.test.js` compares both lists with `git ls-files` and
-fails on a file in neither or both. Measured 2026-11-29: 87 unit files, 679 tests, 0 skipped, 1.6 s (the unit line of `test-results/runs.jsonl`); sort with `out/` built, since `mutation/derive-lists.test.js` starts a process only then; the guard fixtures are in
+because their skipped tests start processes). A new tooling test file must be added to one list: the "script tiers" tests in `scripts/repo-rules.test.js` compare both lists with `git ls-files` and
+fail on a file in neither or both. Measured 2026-11-29: 87 unit files, 679 tests, 0 skipped, 1.6 s (the unit line of `test-results/runs.jsonl`); sort with `out/` built, since `mutation/derive-lists.test.js` starts a process only then; the guard fixtures are in
 `scripts/run-script-tests.test.js`. `npm test --grep` skips this step (node:test has no pattern filter here).
+
+**Repo rules that only read files run in the unit run (bw-fmsy).** Between 8 and 12 Dec 2026, 18 tests went newly red on main 25
+times; 21 of those events were tests that only read files or compare against a plain constant, but sat in the window tier (a
+test file that loads `vscode` is a window test) or the script integration tier (a file where something starts a process), which
+run after merge. Eleven of them now run in `npm test`, each next to a "reproduce" test that feeds the rule the escape that was
+seen and checks it is reported. Moved, and why (the assertion is identical; the original was removed from the slower file):
+
+| Rule | Was | Now |
+|---|---|---|
+| every contributed open command is in `VIEW_ENTRIES`; every view lists every open command in its overflow menu | `views/viewsTree.test.ts` (window) | `src/test/suite/rules/repoRules.test.ts` (node) |
+| no `vscode.commands.registerCommand` outside `verbLog.ts` | `views/actionLog.test.ts` (window) | same file |
+| every key `parseProjectSettings` reads is in the project schema, which `package.json` registers | `settings/settingsSchema.test.ts` (window) | same file |
+| no user-facing string outside the Gates page says "gate" | `vocabulary.test.ts` (window) | same file |
+| `package.json` menus name only cataloged commands | `views/actionCatalogue.test.ts` (window) | same file |
+| unit and integration script lists are disjoint and are the tracked tests; files on disk are the tracked files | `scripts/script-test-tiers.test.js` (integration; file removed) | `scripts/repo-rules.test.js` (unit) |
+| the vsix carries every file its un-ignored scripts require | `scripts/dispatch/handoff.test.js` (integration) | same file |
+| no tracked media outside the allowed folders, no dead image link | `scripts/check-tree-media.test.js` (integration) | same file |
+| the real `src/test` suite has no assertion-free test | `scripts/check-test-assertions.test.js` (integration) | same file |
+| no runner script makes a `bw-*` folder with a bare `mkdtemp` | `scripts/temp-workspace.test.js` (integration) | same file |
+
+The rest of each original file stays where it was. A `.ts` rule reads `package.json` and `src/` with `fs` and imports only
+`views/viewsTree` and `views/actionCatalogue`, neither of which imports `vscode` (`node scripts/unit-vscode-walk.js` lists
+the file as vscode-free). **Tracked-file list, decided:** the unit script runner asks git once and hands the list to the tests in
+a file named by `BW_TRACKED_FILES_FILE` ([scripts/tracked-files.js](../scripts/tracked-files.js)); a test run alone, without the
+runner, asks git itself. The alternative, walking the tree with the ignore rules, would reimplement `.gitignore` (nested files,
+the global one, `!` rules, tracked-but-ignored files), and a walk that disagreed with git would fail the rule for a reason that
+is not the rule's. Two more are unit tests over a fake, with the real-input original kept: `backupStore` over an in-memory file
+system and a recording `bd` (`scripts/backup/backup-store.test.js`; `backupStore` and `readConfiguredBackup` take the file
+reader as an optional last argument), and a Submit refused for a bead with no `dispatch-*` label or another session's
+(`scripts/kit/submit-refusals.test.js`, over `submitRefusals` in `kit/hooks/lib/handoff.js`, which was inline in `bd-submit.js`).
+`scripts/demo/window-settings.test.js` and `scripts/ui-review/window.test.js` were already unit tests; they escaped because the
+unit tier ran only on Windows before merge, which this bead does not change.
 
 **The coverage total counts every src file; webview is listed apart (bw-jztx.1).** `.c8rc.json` sets `all: true`, so a
 src file no test loads is in `coverage/lcov.info` at 0% instead of dropping out of the denominator. `test:coverage` runs

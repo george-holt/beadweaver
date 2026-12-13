@@ -17,36 +17,7 @@ import { BOARD_COLUMNS, LANE_COLUMN_LABELS } from '../../views/planningModel';
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const SRC = path.join(ROOT, 'src');
 
-/**
- * The Gates page and panel are the lifecycle gates themselves: "gate" is the right word there. So are the editor's host flow
- * (gatesEditHost.ts) and the bead panel (beadPanelHtml.ts), whose "Gates for this bead…" section is the same lifecycle gate
- * edited per bead (bw-uvke.6); beadPanelHtml.ts has no other "gate" string. beadRunsModel.ts names the Merge gate's group of
- * runs in the bead panel's Runs list (bw-vezu): the lifecycle gate itself; its only "gate" strings are that group's id and title.
- */
-const LIFECYCLE_FILES = new Set(['gatesHtml.ts', 'gatesPanel.ts', 'gatesEditHost.ts', 'beadPanelHtml.ts', 'beadRunsModel.ts']);
-
-/** Literals that are identifiers, not words a person reads: model keys, ids, import paths. */
-const INTERNAL = new Set(['gated', 'ready-gated', 'gate-label', 'beadweaver.gates', 'bead.merge-gate']);
-
-const filesToScan = (): string[] => {
-  const views = fs.readdirSync(path.join(SRC, 'views')).filter((f) => f.endsWith('.ts') && !LIFECYCLE_FILES.has(f)).map((f) => path.join(SRC, 'views', f));
-  const dispatch = ['model/dispatch.ts', 'autoRevert.ts', 'waitQueue.ts'].map((f) => path.join(SRC, 'dispatch', f));
-  return [...views, ...dispatch];
-};
-
-/** Every string literal on a code line that says gate/gates/gated as a word, outside comments, imports and `${}` code. */
-const gateLiterals = (file: string): Array<{ line: number; text: string }> => {
-  const out: Array<{ line: number; text: string }> = [];
-  fs.readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, i) => {
-    const t = raw.trim();
-    if (t.startsWith('//') || t.startsWith('/*') || t.startsWith('*') || t.startsWith('import ') || /\bfrom\s+['"]/.test(t)) { return; }
-    for (const m of raw.replace(/\$\{[^}]*\}/g, '').matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`\n]*)`/g)) {
-      const text = m[1] ?? m[2] ?? m[3] ?? '';
-      if (/\bgate[sd]?\b/i.test(text) && !INTERNAL.has(text)) { out.push({ line: i + 1, text }); }
-    }
-  });
-  return out;
-};
+/** The gate-word scan itself (`gateLiterals`, which files it reads) moved to src/test/suite/rules/repoRules.test.ts (bw-fmsy). */
 
 /**
  * The waiting group is named "Needs the user", never "Needs you" / "Waiting on you" (bw-bymr, docs/design/conventions.md
@@ -218,10 +189,7 @@ suite('vocabulary: every state and group string is in the conventions.md table (
 });
 
 suite('vocabulary: "gate" is only the lifecycle gate (bw-uvke.15)', () => {
-  test('no user-facing string outside the Gates page says "gate"', () => {
-    const found = filesToScan().flatMap((f) => gateLiterals(f).map((g) => `${path.relative(ROOT, f)}:${g.line}: ${g.text}`));
-    assert.deepStrictEqual(found, []);
-  });
+  // "no user-facing string outside the Gates page says "gate"" moved to src/test/suite/rules/repoRules.test.ts (bw-fmsy).
 
   test('the presentation tables use the new words', () => {
     assert.strictEqual(STATE_PRESENTATION.gated.word, 'Needs setup');

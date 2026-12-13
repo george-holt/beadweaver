@@ -3,9 +3,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
-const { check, trackedFiles } = require('./check-tree-media.js');
+const { check } = require('./check-tree-media.js');
 
 const run = (tree) => check(Object.keys(tree), (f) => tree[f]);
 
@@ -56,16 +54,4 @@ test('the Marketplace README, whose images vsce resolves from the repo root, may
   assert.deepStrictEqual(dead.map((d) => `${d.file}: ${d.link}`), ['docs/marketplace/README.md: docs/images/marketplace/gone.png', 'docs/other/README.md: docs/images/marketplace/a.png']);
 });
 
-test('this repo: no tracked media outside the allowed folders unless a page or test names it, and no dead image link', () => {
-  const repo = path.resolve(__dirname, '..');
-  const files = trackedFiles(repo);
-  const { stray, dead } = check(files, (f) => {
-    try {
-      return fs.readFileSync(path.join(repo, f), 'utf8');
-    } catch {
-      return '';
-    }
-  });
-  assert.deepStrictEqual(stray, [], `stray media:\n${stray.join('\n')}`);
-  assert.deepStrictEqual(dead, [], `dead links:\n${dead.map((d) => `${d.file}: ${d.link}`).join('\n')}`);
-});
+// "this repo: no tracked media outside the allowed folders ..." moved to scripts/repo-rules.test.js, a unit file (bw-fmsy).

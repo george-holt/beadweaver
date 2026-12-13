@@ -335,4 +335,25 @@ function labelErrors(change, after) {
   ];
 }
 
-module.exports = { CONTRACT, OUTCOMES, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors };
+/** The metadata key that names the session that owns a bead (bd-claim.js writes it, bd-submit.js clears it). */
+const SESSION_KEY = 'claude_session_id';
+
+/**
+ * Why a Submit by `sessionId` of `bead` (a `bd show --json` record) is refused before anything is read or written, as a list of
+ * one message, or [] when it may go on. Pure, so a unit test calls it with a plain object and no bd store (bw-fmsy). The first
+ * rule that fails is the only one reported, in this order: the session owns the bead; the bead carries a dispatch-* label.
+ * A bead with no dispatch-* label would be accepted by `bd update` and then never verified: nothing in the lifecycle reads it.
+ */
+function submitRefusals(bead, id, sessionId) {
+  if (((bead.metadata || {})[SESSION_KEY]) !== sessionId) {
+    return [`this session does not own ${id}; only the session that claimed it can submit it`];
+  }
+  if (!(bead.labels || []).some((l) => l.startsWith(DISPATCH_LABEL_PREFIX))) {
+    return [
+      `${id} carries no dispatch-* label, so nothing would verify its handoff: claim it with dispatchHumanLabel on (.claude/kit/config.json), which makes it dispatch-running`,
+    ];
+  }
+  return [];
+}
+
+module.exports = { SESSION_KEY, submitRefusals, CONTRACT, OUTCOMES, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors };

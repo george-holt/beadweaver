@@ -210,9 +210,10 @@ function defaultBd(args, opts = {}) {
 const fileUrl = (p) => `file://${p}`;
 const fromFileUrl = (u) => u.replace(/^file:\/\//, '');
 
-function readConfiguredBackup(repo) {
+/** `fsLike` is the one thing read here (`readFileSync`); a unit test passes an in-memory one so no real path is touched (bw-fmsy). */
+function readConfiguredBackup(repo, fsLike = fs) {
   try {
-    return JSON.parse(fs.readFileSync(path.join(repo, '.beads', 'dolt-backup.json'), 'utf8')).backup_url;
+    return JSON.parse(fsLike.readFileSync(path.join(repo, '.beads', 'dolt-backup.json'), 'utf8')).backup_url;
   } catch {
     return undefined;
   }
@@ -226,8 +227,8 @@ function countIssues(bd, cwd, env) {
 }
 
 /** Sync the live store to `storeDest`, then put the previously configured backup destination back. */
-function backupStore(repo, storeDest, bd = defaultBd) {
-  const previous = readConfiguredBackup(repo);
+function backupStore(repo, storeDest, bd = defaultBd, fsLike = fs) {
+  const previous = readConfiguredBackup(repo, fsLike);
   const run = (args) => {
     const r = bd(args, { cwd: repo });
     if (r.status !== 0) throw new Error(`bd ${args.join(' ')} failed: ${(r.stderr || r.stdout).trim()}`);

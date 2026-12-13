@@ -29,9 +29,7 @@ const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-co
 const guardCache = require('./lib/guard-cache');
 const { recordSessionEvent } = require('./lib/session-events');
 const { resolveIntegrationBranch } = require('./lib/git-workspace');
-const { KEYS, HANDOFF_AT, branchErrors, inspectBranch, metadataArgs, validateHandoff, labelChange, labelArgs, labelErrors } = require('./lib/handoff');
-
-const SESSION_KEY = 'claude_session_id';
+const { KEYS, HANDOFF_AT, SESSION_KEY, branchErrors, inspectBranch, metadataArgs, submitRefusals, validateHandoff, labelChange, labelArgs, labelErrors } = require('./lib/handoff');
 
 /** @returns {never} */
 function fail(msg) {
@@ -66,14 +64,8 @@ function main() {
     fail(`Cannot read ${id}: ${e.message}`);
   }
   const meta = bead.metadata || {};
-  if (meta[SESSION_KEY] !== sessionId) {
-    rejected(id, [`this session does not own ${id}; only the session that claimed it can submit it`]);
-  }
-  if (!(bead.labels || []).some((l) => l.startsWith('dispatch-'))) {
-    rejected(id, [
-      `${id} carries no dispatch-* label, so nothing would verify its handoff: claim it with dispatchHumanLabel on (.claude/kit/config.json), which makes it dispatch-running`,
-    ]);
-  }
+  const refusals = submitRefusals(bead, id, sessionId);
+  if (refusals.length > 0) rejected(id, refusals);
 
   let handoff;
   try {
