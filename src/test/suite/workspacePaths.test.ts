@@ -101,6 +101,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'settings/machineSettings.ts', paths: ['machine.json'], kind: 'shipped', why: HOME },
   { file: 'settings/projectFolder.ts', paths: ['stores', 'projects'], kind: 'shipped', why: HOME },
   { file: 'settings/projectFolder.ts', paths: ['.git'], kind: 'shipped', why: GIT },
+  { file: 'backend/folderFacts.ts', paths: ['.git'], kind: 'shipped', why: `${GIT}; an existence check that decides whether the setup page offers to run git init` },
   { file: 'settings/settingsLayers.ts', paths: ['settings.json'], kind: 'shipped', why: HOME },
   { file: 'views/decisionPanel.ts', paths: ['docs/demos'], kind: 'opt-in', why: 'the legacy demo folder, listed only to show demos a bead committed there; none means none shown' },
   { file: 'views/decisionPanel.ts', paths: ['docs/demos/'], kind: 'opt-in', why: 'same as above: read from the main checkout when present' },
