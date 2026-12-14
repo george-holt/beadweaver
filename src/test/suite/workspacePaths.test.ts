@@ -81,6 +81,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'extension.ts', paths: ['settings.json', '.claude/settings.json', '.claude/settings.local.json'], kind: 'opt-in', why: 'read to detect settings that would override the dispatch isolation, and for the user\'s `tui` value; absent means nothing to report' },
   { file: 'extension.ts', paths: ['sessions', 'isolation.json', 'main-baseline'], kind: 'shipped', why: STORAGE },
   { file: 'dispatch/stableScripts.ts', paths: ['dispatch-scripts'], kind: 'shipped', why: STORAGE },
+  { file: 'extension.ts', paths: ['current-validations.json'], kind: 'shipped', why: `the validations table handed to the setup session, ${STORAGE}` },
   { file: 'backend/folderState.ts', paths: ['.beads'], kind: 'shipped', why: BEADS },
   { file: 'extension.ts', paths: ['scripts/set-gate-commands.js'], kind: 'shipped', why: `the script that writes the gate commands, ${EXT_ROOT}` },
   { file: 'extension.ts', paths: ['plugin'], kind: 'shipped', why: `the shipped plugin folder, ${EXT_ROOT}` },

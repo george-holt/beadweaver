@@ -156,7 +156,7 @@ async function runSession({ vscodeExecutablePath, repo, extensionsDir, userDataD
           const now = drive.showBeadIn(repo, env, id);
           const ls = now.labels ?? [];
           if (ls.includes('dispatch-needs-merge')) return now;
-          const stuck = ls.find((l) => ['dispatch-waiting', 'dispatch-retrying', 'dispatch-parked'].includes(l));
+          const stuck = ls.find((l) => /^dispatch-(waiting|retry|parked)/.test(l));
           return stuck ? { giveUp: `${id} went to ${stuck} instead: ${now.metadata?.failure_reason ?? 'no failure_reason recorded'}` } : undefined;
         });
         const branch = b.metadata.git_branch;
