@@ -131,6 +131,16 @@ const t = (text, font, size, color, x, y) => ({ text, font, size, color, x: Stri
 const SOURCE_Y = CAPTION_TOP - 90;
 
 /**
+ * The lighter surface the sparse text slides sit on (bw-krqn): a panel inset 30-40px from the picture area (the frame
+ * above the caption band), so no more than a quarter of that area is bare background. It stays above CAPTION_TOP like
+ * every box.
+ */
+const PANEL = { x: 40, y: 30, w: OUTPUT.width - 80, h: CAPTION_TOP - 60 };
+const panelBox = () => ({ ...PANEL, color: '0x2b2f37', t: 'fill' });
+/** The y that centres a block `blockHeight` tall in the panel. */
+const centredTop = (blockHeight) => Math.round(PANEL.y + (PANEL.h - blockHeight) / 2);
+
+/**
  * The lowest pixel a drawn text can reach: its y with the frame's h and the text's height put in, taking a line as
  * 1.35 times its font size (ascent plus descent) so the bound holds for any glyphs.
  */
@@ -185,9 +195,9 @@ const FIGURES_X = '1420-text_w/2';
 function figureTexts(d) {
   const [slower, faster] = need(captionsOf(d).length === 2 && captionsOf(d), `two "figure" on "words" captions in "${d.text}"`);
   return [
-    { ...t(slower.text, 'bold', 72, COLORS.primary, FIGURES_X, 330), on: slower.on },
-    { ...t(faster.text, 'bold', 72, COLORS.primary, FIGURES_X, 440), on: faster.on },
-    t(sourceOf(d), 'regular', 30, COLORS.muted, FIGURES_X, 570),
+    { ...t(slower.text, 'bold', 100, COLORS.primary, FIGURES_X, 270), on: slower.on },
+    { ...t(faster.text, 'bold', 84, COLORS.primary, FIGURES_X, 430), on: faster.on },
+    t(sourceOf(d), 'regular', 40, COLORS.muted, FIGURES_X, 590),
   ];
 }
 const plain = ({ on, ...x }) => x;
@@ -198,17 +208,19 @@ function figureCaption(d, at) {
   return { kind: 'caption', on: shown[0].on, texts: shown.map(plain) };
 }
 
-/** Where the second failure's quotes sit: centred as a block in the space above the source line, 150px apart. */
+/** The quotes' size, and their pitch: the longest quote still fits the panel's width (bw-krqn). */
+const QUOTE = { size: 64, pitch: 230 };
+/** Where the second failure's quotes sit: centred as a block in the panel above the source line. */
 function quoteTexts(d) {
   const quotes = quotesOf(d);
   if (quotes.length < 2 || quotes.length > 3) throw new Error(`script.md: expected the second failure's two or three quotes, found ${quotes.length}`);
-  const top = Math.round((SOURCE_Y - (quotes.length - 1) * 150) / 2) - 40;
-  return quotes.map((q, i) => ({ ...t(curly(q), 'italic', 50, COLORS.primary, center, top + i * 150), on: q.quote.split(' ').slice(0, 3).join(' ') }));
+  const top = Math.round(PANEL.y + (SOURCE_Y - 40 - PANEL.y - ((quotes.length - 1) * QUOTE.pitch + 1.35 * QUOTE.size)) / 2);
+  return quotes.map((q, i) => ({ ...t(curly(q), 'italic', QUOTE.size, COLORS.primary, center, top + i * QUOTE.pitch), on: q.quote.split(' ').slice(0, 3).join(' ') }));
 }
-/** The second failure opens blank; each quote is a variant the assembly fades in on its words, the source with the first. */
+/** The second failure opens on the lighter surface, empty; each quote is a variant the assembly fades in on its words, the source with the first. */
 function quoteCaption(d, i) {
   const q = quoteTexts(d)[i];
-  return { kind: 'caption', on: q.on, texts: [plain(q), ...(i === 0 ? [t(sourceOf(d), 'regular', 30, COLORS.muted, center, SOURCE_Y)] : [])] };
+  return { kind: 'caption', on: q.on, boxes: [], texts: [plain(q), ...(i === 0 ? [t(sourceOf(d), 'regular', 40, COLORS.muted, center, SOURCE_Y)] : [])] };
 }
 
 /**
@@ -217,11 +229,15 @@ function quoteCaption(d, i) {
  */
 function togetherSlide(failures, names = failures) {
   const lines = [figureOf(failures[0]), curly(quotesOf(failures[1])[0]), figureOf(failures[2])];
+  // 66px is the largest the longest line ("Worked 19% slower, but ...") sets on one line inside the panel.
+  const pitch = 250;
+  const top = centredTop(2 * pitch + 1.35 * 66 + 75);
   return {
     kind: 'text',
+    boxes: [panelBox()],
     texts: failures.flatMap((f, i) => [
-      t(failureName(names[i]), 'semibold', 38, COLORS.muted, center, 220 + i * 230),
-      t(lines[i], 'bold', 56, COLORS.primary, center, 275 + i * 230),
+      t(failureName(names[i]), 'semibold', 52, COLORS.muted, center, top + i * pitch),
+      t(lines[i], 'bold', 66, COLORS.primary, center, top + 75 + i * pitch),
     ]),
   };
 }
@@ -245,11 +261,15 @@ function fiveWords(narration) {
  * spoken (assemble.js).
  */
 function fiveSlide(words, lit = words.length) {
-  const col = OUTPUT.width / 5;
+  // One word to a row, centred in the panel, so the words fill the frame's height instead of a thin row across its middle (bw-krqn).
+  const [size, pitch] = [80, 130];
+  // The glyphs sit high in their line box, so the block is nudged down to look centred.
+  const top = centredTop((words.length - 1) * pitch + 1.35 * size) + 20;
   return {
     kind: 'text',
     words,
-    texts: words.slice(0, lit).map((w, i) => t(w, 'bold', 54, COLORS.accent, `${Math.round(col * i + col / 2)}-text_w/2`, 360)),
+    boxes: [panelBox()],
+    texts: words.slice(0, lit).map((w, i) => t(w, 'bold', size, COLORS.accent, center, top + i * pitch)),
   };
 }
 
@@ -389,7 +409,7 @@ const SLIDES = [
   {
     id: 'failure-many-windows',
     section: 1,
-    build: () => ({ kind: 'text', texts: [] }),
+    build: () => ({ kind: 'text', texts: [], boxes: [panelBox()] }),
     variants: [0, 1].map((i) => ({ id: `failure-many-windows-${i + 1}`, build: (ctx, d) => quoteCaption(d, i) })),
   },
   // The dice roll; its reroll; and its figure and source alone, transparent, faded out as the film pushes in on her face.

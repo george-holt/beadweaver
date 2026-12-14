@@ -326,6 +326,27 @@ test('nothing on a slide reaches into the band where the film burns in its capti
   assert.match(vf, /pad=1920:1080:\(ow-iw\)\/2:0:/, 'top-aligned, the band left empty');
 });
 
+test('the sparse text slides are re-laid out larger on a lighter surface that fills the picture area (bw-krqn)', () => {
+  // Take-1's sizes (bw-gczn picture review): the five words 54, the summary lines 56 and names 38, the quotes 50, the figures 72 and source 30.
+  const sizes = (id) => byId(id).texts.map((x) => x.size);
+  assert.ok(sizes('five-things').every((s) => s >= 54 * 1.4), 'the five words at least 1.4 times take-1\'s size');
+  const together = byId('failures-together').texts;
+  assert.ok(together.filter((x) => x.font === 'bold').every((x) => x.size > 56) && together.filter((x) => x.font === 'semibold').every((x) => x.size > 38), 'the summary lines and names larger');
+  assert.ok(byId('failure-many-windows-1').texts.every((x) => (x.font === 'italic' ? x.size > 50 : x.size > 30)), 'the quotes and their source larger');
+  assert.ok(byId('failure-long-conversation').texts.every((x, i) => x.size > [72, 72, 30][i]), 'the 19% figures and source larger');
+  const picture = OUTPUT.width * CAPTION_TOP;
+  for (const id of ['five-things', 'five-0', 'failures-together', 'failure-many-windows']) {
+    const [panel, ...more] = byId(id).boxes;
+    assert.strictEqual(more.length, 0, `${id}: one surface`);
+    assert.ok(panel.w * panel.h >= 0.75 * picture, `${id}: the surface covers at least three quarters of the picture area`);
+    assert.ok(panel.color !== '0x15171b', `${id}: a lighter surface than the film's background`);
+  }
+  const five = byId('five-things').texts;
+  const [first, last] = [five[0], five.at(-1)];
+  assert.ok(Number(first.y) > 30 && textBottom(last) < 30 + 800, 'the words sit inside the surface');
+  assert.ok(five.every((x) => x.x === '(w-text_w)/2'), 'centred');
+});
+
 test('text is drawn as Dale\'s slides draw it: drawtext from a text file per line, with % left unexpanded', () => {
   const slide = bySection(1)[0];
   const files = slide.texts.map((_, i) => path.join('C:/tmp', `${i}.txt`));
