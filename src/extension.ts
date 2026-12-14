@@ -194,6 +194,7 @@ import { KEEP_SYNCING, keepSyncing, keptKey, moveToBackup, MOVE_TO_BACKUP, store
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { classifyFolder } from './backend/folderState';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
+import { readFolderFacts } from './backend/folderFacts';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
 import { registerDispatchStatus, STATUS_CLICK_COMMAND } from './views/dispatchStatus';
 import { registerStatusBarHub } from './views/statusBarHub';
@@ -1161,7 +1162,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showWarningMessage('Setup: open a folder first.');
       return;
     }
-    SetupPage.show(deps);
+    // bw-dmyj: what the folder has (git, identity) is read off the host thread first, so the page asks only for what it lacks.
+    void readFolderFacts(deps.repoRoot).then((facts) => SetupPage.show({ ...deps, folder: () => facts }));
   };
   // First open of a repo with no recorded choice: show the page. Not under the extension-host tests, and a setting turns it off.
   const firstOpenDeps = setupDeps();

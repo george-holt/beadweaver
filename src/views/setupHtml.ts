@@ -1,13 +1,16 @@
 import { MODE_OPTIONS, STORE_OPTIONS, TRACKED_BEADS_WARNING, type RepoMode, type StealthLanding, type StoreLocation } from '../backend/stealth';
 import { esc, PANEL_STYLE } from './html';
+import type { SetupNeeds } from './setupNeeds';
 
 /** What the setup page (bw-dfsv.1) shows. Nothing here is applied until the user presses Save. */
 export interface SetupModel {
   repoName: string;
   /** Whether the repo tracks `.beads/`: pre-selects the recommendation and decides the Stealth warning. */
   beadsTracked: boolean;
-  /** The mode pre-selected (the recommendation for an unset repo, the recorded mode otherwise). */
-  preselected: RepoMode;
+  /** The mode pre-selected (the recommendation for an unset repo, the recorded mode otherwise); absent when setup will create the repo (bw-dmyj). */
+  preselected?: RepoMode;
+  /** What the folder still needs: only the fields it lacks are asked for (bw-dmyj). */
+  needs: SetupNeeds;
   /** The mode the user already recorded, if any. */
   recorded?: RepoMode;
   storeLocation: StoreLocation;
@@ -32,7 +35,7 @@ const list = (items: readonly string[]): string => `<ul>${items.map((i) => `<li>
 /** The setup page: one card per mode with its implications, the store choice for Stealth, and a Save button. */
 export function renderSetup(m: SetupModel, nonce: string): string {
   const cards = MODE_OPTIONS.map((o) => {
-    const recommended = (o.mode === 'stealthOff') === m.beadsTracked;
+    const recommended = m.preselected !== undefined && (o.mode === 'stealthOff') === m.beadsTracked;
     return `<label class="card" for="mode-${o.mode}">
   <input type="radio" name="mode" id="mode-${o.mode}" value="${o.mode}"${m.preselected === o.mode ? ' checked' : ''}>
   <span class="card-body">
@@ -46,7 +49,16 @@ export function renderSetup(m: SetupModel, nonce: string): string {
   const stores = STORE_OPTIONS.map(
     (s) => `<label class="store"><input type="radio" name="store" value="${s.location}"${m.storeLocation === s.location ? ' checked' : ''}${s.available ? '' : ' disabled'}> <strong>${esc(s.title)}</strong> <span class="muted">${esc(s.detail)}</span></label>`,
   ).join('\n');
-  const why = m.beadsTracked ? 'This repository already tracks .beads/, so Stealth off is suggested.' : 'This repository does not track .beads/, so Stealth on is suggested.';
+  const need = m.needs;
+  const field = (id: string, label: string, value: string, hint: string): string =>
+    `<p><label class="store"><strong>${label}</strong> <input type="text" id="${id}" value="${esc(value)}" spellcheck="false"> <span class="muted">${hint}</span></label></p>`;
+  const needsHtml = [
+    need.branch ? field('init-branch', 'Branch name', need.branch.value, 'This folder has no git yet; the first branch is created with this name.') : '',
+    need.identity?.name ? field('git-name', 'Git user name', '', 'Git has no user.name for this folder; commits need one.') : '',
+    need.identity?.email ? field('git-email', 'Git user email', '', 'Git has no user.email for this folder; commits need one.') : '',
+    field('id-prefix', 'Bead id prefix', need.idPrefix.value, 'Beads are named with this prefix, for example ' + esc(need.idPrefix.value) + '-abc. Start with a letter or underscore; use letters, digits, underscores and hyphens.'),
+  ].join('\n');
+  const why = m.preselected === undefined ? 'This folder has no git yet, so no mode is suggested: the user chooses.' : m.beadsTracked ? 'This repository already tracks .beads/, so Stealth off is suggested.' : 'This repository does not track .beads/, so Stealth on is suggested.';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
@@ -65,6 +77,8 @@ export function renderSetup(m: SetupModel, nonce: string): string {
 <h1>How should Beadweaver live in ${esc(m.repoName)}?</h1>
 <p class="muted">${esc(why)} The suggestion only pre-selects a choice: nothing changes until the user presses Save. The choice is stored in the user's home folder, never in the repository, and the user can come back here to change it.</p>
 ${cards}
+<h2>What this folder needs</h2>
+${needsHtml}
 <div id="store" ${m.preselected === 'stealthOn' ? '' : 'hidden'}>
 <h2>Where should the bead store live?</h2>
 ${stores}
@@ -117,7 +131,7 @@ if (list) {
 const metricsBox = document.getElementById('metrics-off');
 let metricsBase;
 document.getElementById('save').addEventListener('click', () => {
-  const msg = { type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value };
+  const msg = { type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value, idPrefix: document.getElementById('id-prefix').value.trim() };
   if (metricsBase !== undefined && metricsBox.checked !== metricsBase) { msg.usageMetricsOff = metricsBox.checked; }
   vscode.postMessage(msg);
 });

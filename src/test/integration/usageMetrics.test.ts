@@ -27,7 +27,7 @@ suite('usage figures switch on the setup page (bw-egej.2)', function () {
   teardown(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
 
   const page = (): string =>
-    renderSetup({ repoName: 'r', beadsTracked: false, preselected: 'stealthOn', storeLocation: 'checkout', targetBranch: '', landing: '', branches: [] }, 'n');
+    renderSetup({ repoName: 'r', beadsTracked: false, preselected: 'stealthOn', storeLocation: 'checkout', targetBranch: '', landing: '', branches: [], needs: { idPrefix: { value: 'r' } } }, 'n');
 
   test('the page states it and carries one switch, off until the user ticks it', () => {
     const html = page();
