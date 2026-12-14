@@ -416,9 +416,11 @@ async function viaGithubCi(
     async (failing) => knownFlaky(await listValidationResults(dir), v.name, failing),
     (c) => record({ kind: 'validation', edge: 'cancel', validation: v.name, commit: code.commit, run: c.run, by: 'beadweaver', why: c.why, detail: c.detail }),
   );
-  if (out.kind === 'unavailable') {
-    await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'unavailable', commit: code.commit, detail: out.detail });
-    return { exitCode: 2, stdout: `unavailable: ${out.detail}\nno result was recorded\n` };
+  if (out.kind !== 'finished') {
+    // `left` needs a `leaving` port, which a request from the agent's own process never has (bw-tfwx.11).
+    const detail = out.kind === 'unavailable' ? out.detail : 'the request was abandoned';
+    await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'unavailable', commit: code.commit, detail });
+    return { exitCode: 2, stdout: `unavailable: ${detail}\nno result was recorded\n` };
   }
   const flaky = out.rerun?.flaky ?? [];
   const causes = groupByCause(out.failures ?? []);

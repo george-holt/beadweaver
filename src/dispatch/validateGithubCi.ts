@@ -28,6 +28,11 @@ export interface CiValidatePorts {
   startTimeoutMs?: number;
   /** The branch a bead lands on: its latest finished run is what a failure is compared with (bw-tfwx.6). Default `main`. */
   target?: string;
+  /**
+   * Asked before the push and at every poll (bw-tfwx.11): true when the one waiting on this run has gone (the bead was rejected,
+   * set aside or closed). The runs then going on the commit are cancelled and the wait ends as `left`.
+   */
+  leaving?(): Promise<boolean>;
 }
 
 export const CI_POLL_MS = 10_000;
@@ -68,7 +73,9 @@ export type CiOutcome =
       /** The words for a superseded or stalled run: the newer commit, or the job and how long it showed no progress. */
       detail?: string;
     }
-  | { kind: 'unavailable'; detail: string };
+  | { kind: 'unavailable'; detail: string }
+  /** The waiter left (`CiValidatePorts.leaving`): the runs still going were cancelled, nothing was concluded. */
+  | { kind: 'left'; cancelled: number[] };
 
 const isTerminal = (s: CiState): boolean => s === 'passed' || s === 'failed' || s === 'stopped';
 
@@ -157,6 +164,20 @@ export async function runOnGithubCi(
   onCancelled?: (c: CancelledRun) => Promise<void>,
 ): Promise<CiOutcome> {
   const unavailable = (detail: string): CiOutcome => ({ kind: 'unavailable', detail });
+  // The runs going on `commit` as last read: what is cancelled when the waiter leaves.
+  let going: CiRun[] = [];
+  const left = async (): Promise<CiOutcome> => {
+    const cancelled: number[] = [];
+    for (const r of going.filter((x) => !isTerminal(x.state))) {
+      if (await ci.host.cancel?.(r.id).catch(() => false)) {
+        cancelled.push(r.id);
+      }
+    }
+    return { kind: 'left', cancelled };
+  };
+  if (await ci.leaving?.()) {
+    return left();
+  }
   // Read first: with gh missing or signed out the push would buy nothing.
   const before = await ci.host.runs();
   if (!before.ok) {
@@ -185,6 +206,9 @@ export async function runOnGithubCi(
   let supersededDone = false;
   const firstSeen = new Map<string, number>();
   for (;;) {
+    if (await ci.leaving?.()) {
+      return left();
+    }
     const reading = await readCommitRuns(ci.host, commit);
     if (!reading.ok) {
       return unavailable(ciUnavailableWords(reading));
@@ -203,6 +227,7 @@ export async function runOnGithubCi(
       }
     }
     const runs = runsFor(reading.runs, commit, v);
+    going = runs;
     if (runs.length === 0) {
       if (ci.now() >= startBy) {
         return unavailable(`GitHub CI: no run started for ${commit.slice(0, 7)} within ${Math.round((ci.startTimeoutMs ?? CI_START_TIMEOUT_MS) / 1000)} seconds`);

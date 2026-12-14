@@ -163,9 +163,12 @@ import { redMainRunIds } from './dispatch/runProtection';
 import { listRuns, setRunProtection } from './dispatch/runRecord';
 import { liveRunStepWords } from './dispatch/runSteps';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
-import { gitValidatePorts } from './dispatch/validateRequest';
+import { gitCiPorts, gitValidatePorts } from './dispatch/validateRequest';
+import { requiredCi } from './dispatch/verifyCi';
+import type { RequiredCi } from './dispatch/verify';
+import { knownFlaky } from './dispatch/failureCauses';
 import type { ValidationReuse } from './dispatch/validationReuse';
-import { lookupValidationResult } from './dispatch/validationResults';
+import { listValidationResults, lookupValidationResult, recordValidationResult } from './dispatch/validationResults';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
@@ -404,6 +407,29 @@ function validationReuse(): ValidationReuse {
       return root === undefined ? undefined : lookupValidationResult(await gitValidatePorts(() => []).resultsDir(root), name, tree);
     },
   };
+}
+
+/**
+ * bw-tfwx.11: the GitHub CI validations the gate requires, awaited by handoff verify (verifyCi.ts). `gh` runs from the main checkout,
+ * the push is Beadweaver's plain push of the bead's own branch, and a result is kept for the tip's tree where `bw validate` keeps its own.
+ */
+function requiredCiForVerify(): RequiredCi | undefined {
+  const root = beadsFolder()?.uri.fsPath;
+  if (root === undefined) {
+    return undefined;
+  }
+  const git = gitValidatePorts(() => []);
+  return requiredCi({
+    table: () => validationsOf(currentProjectSettings()),
+    lookup: async (name, tree) => lookupValidationResult(await git.resultsDir(root), name, tree),
+    record: async (input) => void (await recordValidationResult(await git.resultsDir(root), input)),
+    ports: (progress) => gitCiPorts(root, progress),
+    head: async (worktree) => {
+      const { commit, tree } = await git.inspect(worktree);
+      return { commit, tree };
+    },
+    flakyOf: async (name, failing) => knownFlaky(await listValidationResults(await git.resultsDir(root)), name, failing),
+  });
 }
 
 function verifyCommands(): string[] {
@@ -826,6 +852,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     judgeRemoval: () => worktreeRemovalJudge(),
     // bw-tfwx.10: handoff runs only the required validations with no passing result on the merged code.
     validationReuse,
+    // bw-tfwx.11: a GitHub CI validation the gate requires is awaited with the bead Verifying; red goes back to the session.
+    requiredCi: requiredCiForVerify,
     // bw-vbsy.4: folders the media rule allows beyond its built-in list.
     mediaFolders: () => currentProjectSettings().mediaFolders,
     // bw-dfsv.4: in Stealth, verify also checks the branch for anything that shows Beads or Beadweaver.

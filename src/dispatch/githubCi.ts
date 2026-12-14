@@ -58,7 +58,7 @@ export interface CiHost {
   jobsOf?(runId: number): Promise<CiJob[]>;
   /** Reruns the failed jobs of one run (`gh run rerun <id> --failed`); false when GitHub refused (bw-tfwx.7: the one rerun of a known-flaky failure). */
   rerun?(runId: number): Promise<boolean>;
-  /** Cancels one run (`gh run cancel <id>`); false when GitHub refused (bw-tfwx.5). */
+  /** Cancels one run (`gh run cancel <id>`); false when GitHub refused (bw-tfwx.5; also bw-tfwx.11: a bead left Verifying while its required run was going). */
   cancel?(runId: number): Promise<boolean>;
 }
 

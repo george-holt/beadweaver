@@ -378,6 +378,39 @@ on the merged tree …, run by Beadweaver at the agent's request`, with Open Log
 `verify: stale result` (real git, `src/test/integration/verifyReuse.test.ts`), `merge checks: reused result`
 (`src/test/suite/views/decisionHtml.test.ts`).
 
+**Required GitHub CI is awaited at handoff (bw-tfwx.11).** A `githubCi` validation the gate requires (`trigger: event`,
+`on: bead.merge-gate`) is a check of handoff verify, named `ci`, run after the local rerun and only while every earlier check
+is green (a bead already failing is not pushed). Verify pushes the bead's own branch (Beadweaver's plain fast-forward push,
+the one `bw validate` makes; the session still cannot push), then **the bead stays Verifying** with a `ci` step on its card for
+as long as the run takes, reading GitHub once per poll (`CI_POLL_MS`). The outcome:
+
+- *green*: the check passes and the bead reaches Ready to merge as any verified bead does; the result is kept for the tip's
+  tree (`where: github-ci`, `requestedBy: verify`) so the merge queue's Re-check reuses it (bw-tfwx.12).
+- *red with new failures*: the check fails with the failing tests and the failed job's log path in its detail, and
+  `VerifyResult.logPath` is that log, so the ordinary send-back (`verifyRetries`, bw-xncg.3) resumes the bead's own session with
+  both. A failure already red on the target's latest run is not the bead's (bw-tfwx.6), so a run whose failures are all inherited
+  passes.
+- *a pass already kept for this tip*, whoever asked (typically the agent through `bw validate`): reused, nothing pushed, GitHub
+  not read; the row says `reused, already passed on this code: ci (…, asked by agent)`. A failed or local result for the tree is
+  no pass, so the run starts.
+- *GitHub cannot answer* (gh missing or signed out, no run within two minutes, the run cancelled, no origin): the check fails
+  with `ciUnavailable`, which verify does **not** send back, since a session cannot fix it; the bead waits on the user
+  (`checks-failed`).
+
+**Leaving.** The wait asks `leaving()` before the push and at every poll: true when the bead is closed, held (set aside) or
+no longer `dispatch-verifying` (the user rejected it). The runs going on the commit are then cancelled (`gh run cancel`,
+`CiHost.cancel`) and verify returns `leftWhileWaiting` and **writes nothing**: whoever moved the bead owns its labels, and no
+`verify` event is recorded. **Idle.** Nothing polls GitHub for this: the wait is the only reader, it reads while it waits and
+stops when the run ends or the bead leaves, and a verify with no required GitHub CI validation never reads at all (the
+Checks view's `CiWatcher` is unchanged and still reads only when asked or while a run is unfinished).
+
+Code: `src/dispatch/verifyCi.ts` (`requiredCi`, `checkRequiredCi`; it reads GitHub and the disk, so `verify.ts`, which webviews
+bundle, knows only the `RequiredCi` interface), `runOnGithubCi`'s `leaving` port and `left` outcome in
+`src/dispatch/validateGithubCi.ts`, `checkBead` and `verifyBead` in `src/dispatch/verify.ts`, `SessionEndChainDeps.requiredCi`
+wired in `src/extension.ts`. The merge queue's own re-check does not set `requiredCi`: it never runs CI. Tests: `verify: required ci`,
+`verify: ci send-back`, `verify: ci reuse` (real git, `src/test/integration/verifyCi.test.ts`), `verify: ci cancel on leaving`,
+`github ci idle` (`src/test/suite/dispatch/verifyCi.test.ts`).
+
 **Editing the loop.** *Edit this gate…* shows the five settings with their effective values and posts **only the ones
 changed**, to the layer chosen as for entries. `writeLoopLayer` (user and local files) validates each field with the
 resolver's own rule (`loopFieldProblem`), merges into the layer's existing `loop` keeping every other field and key, and

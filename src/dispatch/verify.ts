@@ -9,9 +9,11 @@ import { Issue, IssueBackend } from '../backend/types';
 import {
   isAnswerReason,
   isDispatchLabel,
+  isHeld,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
+  LABEL_VERIFYING,
   LABEL_WAITING,
   META_DISPATCH_STARTED_AT,
   META_EXIT_CODE,
@@ -132,7 +134,22 @@ export interface VerifyWorkspace {
   mergedBase?(): Promise<string | undefined>;
 }
 
+/**
+ * A required GitHub CI validation at handoff (bw-tfwx.11, verifyCi.ts is the implementation): `check` pushes the branch, waits for the
+ * run while the bead stays Verifying, and answers with the `ci` check; undefined when the gate requires none. `leaving` is true once the
+ * bead is no longer being verified (rejected, set aside, closed), and ends the wait, cancelling the run.
+ */
+export interface RequiredCi {
+  /** Whether the gate requires any GitHub CI validation now: decides, before anything starts, whether verify has a `ci` step. */
+  applies(): boolean;
+  check(issue: Issue, leaving: () => Promise<boolean>, progress?: (line: string) => void): Promise<CheckResult | undefined>;
+}
+
 export interface VerifyOptions {
+  /** bw-tfwx.11: the GitHub CI validations the gate requires are a check of this verify. Absent (the merge queue's re-check, a bead with none): no `ci` check. */
+  requiredCi?: RequiredCi;
+  /** bw-tfwx.11: whether the one verifying has gone (see `RequiredCi`); `verifyBead` supplies it from the bead's own labels. */
+  leaving?: () => Promise<boolean>;
   /** The configured build and test commands (the project settings file's `gateCommands`). */
   commands: readonly string[];
   /** Per-command path filters (bw-zgdn): a command listed here runs only when the bead changed one of its paths. */
@@ -194,13 +211,19 @@ export interface CommandRun {
 
 export interface CheckResult {
   /** `start` only on a verify that could not start (bw-xncg.2, `VerifyResult.notStarted`). */
-  name: 'handoff' | 'acceptance' | 'merge' | 'rerun' | 'test-integrity' | 'media' | 'stealth-leaks' | 'start';
+  name: 'handoff' | 'acceptance' | 'merge' | 'rerun' | 'ci' | 'test-integrity' | 'media' | 'stealth-leaks' | 'start';
   ok: boolean;
   detail: string;
+  /** `ci` only: the failed job's log, which a bead sent back to its session is told the path of. */
+  logPath?: string;
+  /** `ci` only: GitHub could not answer (gh missing or signed out, no run started, the run was cancelled): nothing the session could fix, so verify does not send it back. */
+  ciUnavailable?: true;
+  /** `ci` only: the bead left Verifying (rejected, set aside, closed) while the run was awaited; the run was cancelled and verify writes nothing. */
+  left?: true;
   /** ok, but worth surfacing. */
   warning?: boolean;
   runs?: CommandRun[];
-  /** `rerun` only, and only when it failed: the failing test names `ws.failingTests()` read back, if any
+  /** `rerun` and `ci`, only when it failed: for `rerun` the failing test names `ws.failingTests()` read back, if any; for `ci` (bw-tfwx.11) the failing tests that are the bead's, from the GitHub run
    * (bw-eptd.9). Absent when there is no such signal -- a caller must not read that as "nothing failing". */
   failingTests?: string[];
   /** `rerun` only: every failed command never got a machine-wide test slot (bw-cbqz.3, `neverGotTestSlot`), so
@@ -254,6 +277,7 @@ const CHECK_LABEL: Record<CheckResult['name'], string> = {
   acceptance: 'evidence',
   merge: 'merge',
   rerun: 'rerun',
+  ci: 'ci',
   'test-integrity': 'integrity',
   media: 'media',
   'stealth-leaks': 'stealth',
@@ -313,6 +337,8 @@ export interface VerifyResult {
   /** The Merge gate queued the bead for merge with no human (bw-uvke.7): it is `dispatch-merging`, not `label`, which
    * only says what verify recorded. Absent when the bead waits at Ready to merge. */
   queued?: true;
+  /** The bead left Verifying while a required GitHub CI run was awaited (bw-tfwx.11): the run was cancelled and nothing was written to the bead. */
+  leftWhileWaiting?: true;
 }
 
 /** The `logPath` a verify run recorded, if any (bw-fgum): parses the `verify` metadata JSON value (raw string or
@@ -1067,6 +1093,14 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
             );
           }
         }
+        // bw-tfwx.11: a required GitHub CI validation is awaited here, with the bead still Verifying. Nothing is pushed for a bead
+        // whose earlier checks already failed: it is going back to its session anyway.
+        if (opts.requiredCi?.applies() && !opts.skipRerun && opts.leaving && checks.every((c) => c.ok)) {
+          const required = opts.requiredCi;
+          const gone = opts.leaving;
+          // The step starts before the wait, so the card shows CI running for as long as the run takes.
+          checks.push(await runCheck(events, id, 'ci', async () => (await required.check(issue, gone)) ?? { name: 'ci', ok: true, detail: 'no GitHub CI validation is required' }));
+        }
         checks.push(await runCheck(events, id, 'test-integrity', () => checkIntegrity(issue, ws, h, opts.judgeRemoval)));
         checks.push(await runCheck(events, id, 'media', () => checkMedia(ws)));
         if (opts.stealth) {
@@ -1081,6 +1115,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     const awaiting = reviewCriteriaOf(issue.acceptanceCriteria);
     const awaitingAfterMerge = afterMergeCriteriaOf(issue.acceptanceCriteria);
     const failed = checks.filter((c) => !c.ok);
+    const ciLog = failed.find((c) => c.name === 'ci')?.logPath;
     // The tree the commands actually ran and passed on (bw-unfy.1): never one the rerun skipped, overrode or only trivially passed.
     const rerun = checks.find((c) => c.name === 'rerun');
     const verifiedTree = mergedTree !== undefined && rerun?.ok && !rerun.skipped && !rerun.warning && (rerun.runs?.length ?? 0) > 0 ? mergedTree : undefined;
@@ -1093,7 +1128,9 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
             waitingReason: waitingReasonOfFailedChecks(failed),
             reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '),
             checks,
-            ...(logPath ? { logPath } : {}),
+            // A failed GitHub CI run's own log is the one the session is told to read (bw-tfwx.11).
+            ...(ciLog ?? logPath ? { logPath: ciLog ?? logPath } : {}),
+            ...(failed.some((c) => c.left) ? { leftWhileWaiting: true as const } : {}),
           };
   }
   return result;
@@ -1126,7 +1163,16 @@ export function onlyConflicts(r: Pick<VerifyResult, 'passed' | 'waitingReason' |
  */
 export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
   const issue = await backend.show(id);
-  const result = await checkBead(issue, ws, opts);
+  // bw-tfwx.11: the bead has left Verifying once it is closed, held, or carries another dispatch state (the user rejected it).
+  const leaving = opts.leaving ?? (async (): Promise<boolean> => {
+    const now = await backend.show(id);
+    return now.status === 'closed' || isHeld(now) || !(now.labels ?? []).includes(LABEL_VERIFYING);
+  });
+  const result = await checkBead(issue, ws, { ...opts, leaving });
+  if (result.leftWhileWaiting) {
+    // Whoever moved the bead owns its labels now: a verify that was waiting writes nothing over them.
+    return result;
+  }
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
   // One write per result (bw-kmvu): the record, failure reason, AI review and gate decision are collected here and land
@@ -1168,7 +1214,8 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   // A sendBack that throws leaves the bead Waiting on you, and the error is raised once that label is read back.
   let sentBack = false;
   let sendBackError: unknown;
-  if (failure && !conflict && opts.sendBack) {
+  // GitHub that could not answer (bw-tfwx.11) is nothing the session can fix: it waits on the user instead.
+  if (failure && !conflict && opts.sendBack && !result.checks.some((c) => c.ciUnavailable)) {
     try {
       await flush();
       sentBack = await opts.sendBack(result);

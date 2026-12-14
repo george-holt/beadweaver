@@ -1386,6 +1386,7 @@ export async function verifyFinishedSession(
   mergeGate?: VerifyOptions['mergeGate'],
   judgeRemoval?: VerifyOptions['judgeRemoval'],
   reuseValidations?: VerifyOptions['reuseValidations'],
+  requiredCi?: VerifyOptions['requiredCi'],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
@@ -1395,7 +1396,7 @@ export async function verifyFinishedSession(
   if (!sessionEnded && !verifying && !verifyOwed(issue)) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack, onConflict, stealth, mergeGate, judgeRemoval, reuseValidations);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack, onConflict, stealth, mergeGate, judgeRemoval, reuseValidations, requiredCi);
 }
 
 /**
@@ -1415,13 +1416,14 @@ export async function recheckBead(
   mergeGate?: VerifyOptions['mergeGate'],
   judgeRemoval?: VerifyOptions['judgeRemoval'],
   reuseValidations?: VerifyOptions['reuseValidations'],
+  requiredCi?: VerifyOptions['requiredCi'],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
   if (issue.status === 'closed' || isHeld(issue) || !(waitingLabelOf(issue) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim, undefined, undefined, stealth, mergeGate, judgeRemoval, reuseValidations);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, undefined, undefined, stealth, mergeGate, judgeRemoval, reuseValidations, requiredCi);
 }
 
 /**
@@ -1485,6 +1487,7 @@ async function runVerify(
   mergeGate?: VerifyOptions['mergeGate'],
   judgeRemoval?: VerifyOptions['judgeRemoval'],
   reuseValidations?: VerifyOptions['reuseValidations'],
+  requiredCi?: VerifyOptions['requiredCi'],
 ): Promise<VerifyResult> {
   const id = issue.id;
   const labels = issue.labels ?? [];
@@ -1517,7 +1520,7 @@ async function runVerify(
     }
     try {
       // `events` reaches the checks too (bw-ajwn.9): each records a step pair, the Timeline's observed verify entries.
-      result = await verifyBead(id, backend, ws, { commands, events, ...(stealth ? { stealth } : {}), ...(mergeGate ? { mergeGate } : {}), ...(judgeRemoval ? { judgeRemoval } : {}), ...(reuseValidations ? { reuseValidations } : {}), ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
+      result = await verifyBead(id, backend, ws, { commands, events, ...(stealth ? { stealth } : {}), ...(mergeGate ? { mergeGate } : {}), ...(judgeRemoval ? { judgeRemoval } : {}), ...(reuseValidations ? { reuseValidations } : {}), ...(requiredCi ? { requiredCi } : {}), ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
     } catch (err) {
       // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
       // dependency install that threw). A result that landed and failed to read back is not this: the bead has left
@@ -1530,7 +1533,8 @@ async function runVerify(
   } finally {
     releaseClaim();
   }
-  if (events) {
+  // A verify that waited on GitHub CI for a bead that has since left Verifying (bw-tfwx.11) records no outcome: the bead is no longer its.
+  if (events && !result.leftWhileWaiting) {
     const repair = await ws.dependencyRepair?.();
     if (repair) {
       await events.record(id, { kind: 'dependency-repair', context: 'verify', ok: repair.ok, detail: repair.detail });
