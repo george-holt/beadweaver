@@ -84,6 +84,7 @@
     "scripts/metrics/retry-delivery.test.js",
     "scripts/metrics/slots.test.js",
     "scripts/metrics/transcripts.test.js",
+    "scripts/metrics/validation.test.js",
     "scripts/public-repo-files.test.js",
     "scripts/quarantine.test.js",
     "scripts/release/changelog.test.js",

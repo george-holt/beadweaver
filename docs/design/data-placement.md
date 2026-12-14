@@ -90,6 +90,8 @@ judgments and the check result).
 
 `dispatch_usage` (the cost total and its per-model breakdown, one JSON string kept whole; see "How a journal key is written and read"), `dispatch_plan_share` (a finished plan bead's share of the week and window, one JSON string fixed at session end, bw-erbt).
 
+`validation_summary` (a bead's validation loop in one JSON line, written when verify lands it at Ready to merge, bw-tfwx.15).
+
 `gas_city_bead`, `bw_origin`, `gc.work_outcome`, `gc.session_id`, `gc.claimed_at`, `gc.routed_to` (the Gas City
 bridge; the pack owns them).
 

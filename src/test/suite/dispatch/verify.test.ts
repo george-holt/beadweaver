@@ -148,6 +148,44 @@ suite('verifyBead read-back (bw-dnqf): a write bd accepts but does not store is 
 
 });
 
+/** bw-tfwx.15: a bead that reaches Ready to merge keeps its validation loop in one line. */
+suite('validation summary', () => {
+  const event = (at: string, e: Record<string, unknown>) => ({ text: `bw-event ${JSON.stringify({ v: 1, kind: 'validation', at, ...e })}` });
+  const journal = [
+    event('2026-12-10T10:01:00.000Z', { edge: 'result', validation: 'unit', state: 'failed', commit: 'c1' }),
+    event('2026-12-10T10:02:00.000Z', { edge: 'stop', validation: 'unit', stop: 'repeated-cause', detail: 'same' }),
+    event('2026-12-10T10:03:00.000Z', { edge: 'result', validation: 'unit', state: 'passed', commit: 'c2' }),
+    event('2026-12-10T10:04:00.000Z', { edge: 'result', validation: 'lint', state: 'passed', reused: true }),
+    event('2026-12-10T10:05:00.000Z', { edge: 'result', validation: 'e2e', state: 'failed', commit: 'c2' }),
+    event('2026-12-10T10:06:00.000Z', { edge: 'result', validation: 'unit', state: 'refused', detail: 'x' }),
+  ];
+
+  test('Ready to merge keeps the rounds, the stop reason and which results met the bar', async () => {
+    const issue = bead();
+    const backend: VerifyBackend = { ...fakeBackend(issue), comments: async () => journal };
+    const r = await verifyBead('bw-x', backend, fakeWorkspace(), CMDS);
+    assert.strictEqual(r.label, 'dispatch-needs-merge');
+    assert.deepStrictEqual(JSON.parse(issue.metadata?.validation_summary as string), { rounds: 4 - 1, failedRounds: 2, reused: 1, stop: 'repeated-cause', met: ['lint', 'unit'], notMet: ['e2e'] });
+  });
+
+  test('a bead that never asked for a validation keeps no summary, and a failed verify keeps none', async () => {
+    const none = bead();
+    await verifyBead('bw-x', { ...fakeBackend(none), comments: async () => [] }, fakeWorkspace(), CMDS);
+    assert.strictEqual(none.metadata?.validation_summary, undefined);
+    const failed = bead({ outcome: 'blocked' });
+    const r = await verifyBead('bw-x', { ...fakeBackend(failed), comments: async () => journal }, fakeWorkspace(), CMDS);
+    assert.strictEqual(r.passed, false);
+    assert.strictEqual(failed.metadata?.validation_summary, undefined);
+  });
+
+  test('a journal that cannot be read leaves the summary out and the verify result stands', async () => {
+    const issue = bead();
+    const r = await verifyBead('bw-x', { ...fakeBackend(issue), comments: async () => Promise.reject(new Error('no journal')) }, fakeWorkspace(), CMDS);
+    assert.strictEqual(r.label, 'dispatch-needs-merge');
+    assert.strictEqual(issue.metadata?.validation_summary, undefined);
+  });
+});
+
 suite('verifyBead', () => {
   test('all four checks pass: dispatch-needs-merge, label swapped without a gap, result recorded and read back', async () => {
     const issue = bead();

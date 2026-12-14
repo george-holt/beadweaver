@@ -197,6 +197,14 @@ the Merge gate's loop settings ([gates.md](gates.md) "Loop settings", resolved f
 - **No loop port, no limits.** `ValidateDeps.loop` is the real `bw`'s merge-gate settings (`DEFAULT_LOOP` when none resolve); a
   caller without it (the older unit suites) is never refused for the loop.
 
+## Built (bw-tfwx.15): the report and the bead's own summary
+
+`report.js --validation` ([delivery-metrics.md](delivery-metrics.md) "Validation report") reads the journal events above;
+a `result` that ran now carries `durationMs`. When verify lands a bead at Ready to merge, `verifyBead` reads the bead's journal and
+writes `validation_summary` (`src/dispatch/validationSummary.ts`): `rounds` (requests that ran), `failedRounds`, `reused`, the
+last `stop`, and `met` / `notMet` (validations whose latest conclusive result passed / failed). It is left out when the agent asked
+for nothing, and an unreadable journal never fails the verify. Tests: "validation summary" (verify.test.ts).
+
 ## Why it is built this way
 
 - **A run Beadweaver makes at the agent's request is evidence; the request adds, never lowers.** What the gate requires at

@@ -21,6 +21,7 @@ import {
   META_HANDOFF_AT,
   META_RETRY_COUNT,
   META_SESSION_LOG,
+  META_VALIDATION_SUMMARY,
   META_VERIFY,
   META_WAITING_REASON,
   waitingReasonOf,
@@ -30,7 +31,8 @@ import { transition } from './lifecycle';
 import { decisionRecord, META_GATE_DECISION, type MergeGateDecision } from '../gates/mergeDecision';
 import type { MergeGateReader } from '../gates/mergeGate';
 import { detectDecisionEntries, type DecisionFile } from '../gates/decisionReview';
-import { boundReason, type EventSink } from './events';
+import { boundReason, eventsFromComments, type EventSink } from './events';
+import { summarizeValidationLoop } from './validationSummary';
 import { holdingFindings, META_AI_REVIEW } from './aiReview';
 import { touchesPaths } from './shadowRuns';
 import { failedSelection, planSelection, type TestSelection } from './testSelection';
@@ -45,7 +47,7 @@ import { decideReuse, describeReuse, type ReusedValidation, type ValidationReuse
  */
 export type CommandPaths = Readonly<Record<string, readonly string[]>>;
 
-export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'> & Partial<Pick<IssueBackend, 'update'>>;
+export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'> & Partial<Pick<IssueBackend, 'update' | 'comments'>>;
 
 export interface ChangedFile {
   path: string;
@@ -1275,6 +1277,18 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   }
   const label = sentBack ? LABEL_RUNNING : queued ? LABEL_MERGING : aiHeld ? LABEL_WAITING : result.label;
   const waitingReason: WaitingReason | undefined = label !== LABEL_WAITING ? undefined : aiHeld ? 'ai-review' : result.waitingReason;
+  // A bead that reaches Ready to merge keeps its validation loop in one line (bw-tfwx.15). The journal is read here, never written;
+  // a journal that cannot be read leaves the summary out and the verify result stands.
+  if (result.passed && (label === LABEL_NEEDS_MERGE || label === LABEL_MERGING) && backend.comments) {
+    try {
+      const summary = summarizeValidationLoop(eventsFromComments(await backend.comments(id)));
+      if (summary) {
+        pending[META_VALIDATION_SUMMARY] = JSON.stringify(summary);
+      }
+    } catch {
+      // a convenience for the user at Merge, not part of the verdict
+    }
+  }
   // One write that adds the result and removes every other dispatch-* label: never outside a held state, and
   // never two labels on a read in between (bw-yyag). The labels are read again here, not taken from the
   // snapshot above: the checks take minutes, and an overlapping verify or retry may have relabelled the bead

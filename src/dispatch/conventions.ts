@@ -332,6 +332,9 @@ export const META_FOOTPRINT = 'footprint';
 /** metadata key holding the verify result (JSON; see verify.ts). */
 export const META_VERIFY = 'verify';
 
+/** metadata key holding a bead's validation loop in one JSON line, written when verify lands it at Ready to merge (validationSummary.ts, bw-tfwx.15). */
+export const META_VALIDATION_SUMMARY = 'validation_summary';
+
 /** Handoff metadata written by the session's last step, for every outcome. */
 export const HANDOFF_KEYS = [
   'outcome',

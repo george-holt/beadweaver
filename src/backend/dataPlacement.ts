@@ -61,6 +61,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   handoff_at: bead('handoff: freshness stamp the reconciler compares'),
   // Verify, review and approval
   verify: bead('the verify result; Merge and the gate read it'),
+  validation_summary: bead('a durable outcome: the validation loop in one line (rounds, stop reason, what met the bar), written when the bead reaches Ready to merge so Merge reads it without the journal (bw-tfwx.15)'),
   failure_reason: bead('why a bead waits on a failure; Needs You shows it'),
   verify_override: bead('the user\'s override of failed checks'),
   review_approval: bead('the user\'s approval of [review] criteria; the merge gate refuses without it'),

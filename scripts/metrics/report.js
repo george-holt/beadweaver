@@ -10,6 +10,7 @@
  *   npm run metrics -- --tests [repo] [--runs <runs.jsonl>] [--transcripts <file-or-dir>...]  (test-run cost per tier; tests.js)
  *   node scripts/metrics/report.js --bd-writes [repo]           (bd writes per landed bead; bdWrites.js)
  *   node scripts/metrics/report.js [--store [repo]]             (bead store commits, MB, integrity-check seconds; store.js, bw-wdyn)
+ *   node scripts/metrics/report.js --validation [repo] [--since <iso>]  (what the validation loop costs and catches; validation.js, bw-tfwx.15)
  *   npm run metrics -- --verify-causes [repo] [--week YYYY-Www] [--check handoff] [--since <iso>]  (one week's failed verify checks by cause; verifyCauses)
  *
  * Reads each repo's store (`bd list --all --json`; one `bd export --all` for every bead's comments),
@@ -740,6 +741,33 @@ function loadRepo(repo) {
   return { beads, comments, windows: readFiles(transcriptFiles(repo)) };
 }
 
+/** The validation report's inputs (bw-tfwx.15, validation.js): the bead rows, the journal, and the run records of Beadweaver's own runs. */
+function loadValidationData(repo) {
+  const beads = bd(repo, ['list', '--all', '--json', '--limit', '0']);
+  const comments = {};
+  const beadsDir = localEvents.beadsDirOf(repo);
+  for (const b of beads) {
+    const texts = localEvents.localEventTexts(beadsDir, b.id);
+    if (texts.length) comments[b.id] = texts;
+  }
+  const runsDir = path.join(repo, '.git', 'beadweaver', 'runs');
+  let names = [];
+  try {
+    names = fs.readdirSync(runsDir).filter((n) => n.endsWith('.json'));
+  } catch {
+    /* no runs kept yet */
+  }
+  const runs = [];
+  for (const n of names) {
+    try {
+      runs.push(JSON.parse(fs.readFileSync(path.join(runsDir, n), 'utf8')));
+    } catch {
+      /* a half-written record */
+    }
+  }
+  return { beads, comments, runs };
+}
+
 /** The deploy log's entries (docs/design/delivery-metrics.md "Deploy log"): `<home>/deploys.jsonl`,
  * `[]` when it does not exist yet. */
 function readDeployLog(home) {
@@ -815,6 +843,9 @@ if (require.main === module) {
       console.log(text);
       if (breaches !== null) mergeAndWriteBreaches(home, new Set(metrics.map((m) => m.key)), breaches);
     }
+  } else if (argv.includes('--validation')) {
+    // bw-tfwx.15: what the validation loop costs and what it catches.
+    process.exitCode = require('./validation.js').runValidationCli(argv, (s) => process.stdout.write(s), (repo) => loadValidationData(repo || mainRepoRoot(process.cwd())));
   } else if (argv.includes('--tests')) {
     // bw-eawb: per tier, what test runs cost in machine time and tokens, and how their failures split.
     const tests = require('./tests.js');

@@ -535,6 +535,34 @@ bead — at the cost of the export's lag.
 Deferred: triggered xperf/WPR capture, if these counters show launches still hanging while memory
 is fine.
 
+## Validation report (bw-tfwx.15, epic bw-tfwx)
+
+How to keep validation balanced against delivery speed: what the loop costs and what it catches.
+`node scripts/metrics/report.js --validation [repo] [--since <iso>]`
+([validation.js](../../scripts/metrics/validation.js)), read-only, beside `--failures` and `--efficiency`.
+
+- **Per validation**: requests by who asked (`agent`, or a gate run's `requestedBy`: `verify`, `queue`...), the share an
+  earlier kept result answered (reuse), minutes run, failures caught before merge, and optional requests that found nothing.
+- **Whole period**: time from handoff to merged (median hours, `handoff_at` to `closed_at` of landed beads), validation
+  minutes per landed bead, failures that reached the target after merge (red-main beads whose `culprit_bead` landed),
+  failure causes by how many beads they hit, and the loop's stop reasons (`rounds-spent`, `repeated-cause`, `budget-used`).
+- **An empty period** prints `no validation requests`, never a table of zeros.
+
+**Sources.** The bead journal's `validation` events ([validation-loop.md](validation-loop.md)) for an agent's requests, and
+the run records (`<git-common-dir>/beadweaver/runs/`) for a gate's runs; an agent's own runs are in the journal only, so none is
+counted twice. A journal `result` carries `durationMs` for minutes.
+
+**Definitions.** A request is a served `result` (`passed`, `failed`, `stopped`); a refused or unavailable one is not. *Caught* is a
+failed run that really ran. An *optional* request is an agent's request for a validation no gate run covered on the same bead;
+it *found nothing* when it passed.
+
+**Gaps, stated.** A gate run that reused a kept result writes no record, so reuse counts only the agent's requests; run records
+are pruned (checks.md "Keeping and pruning"), so an old period's gate minutes are partial; a result from before `durationMs`
+counts no minutes.
+
+**A bead keeps a summary of its own loop**: `validation_summary` (bead metadata, one JSON line: `rounds`, `failedRounds`,
+`reused`, `stop`, `met`, `notMet`), written when verify lands the bead at Ready to merge; none when the agent asked for nothing.
+
 ## Failure cost and efficiency (bw-jbnb.10)
 
 The input to each round of the reliability loop (epic bw-jbnb), and the answer to "did the

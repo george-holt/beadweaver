@@ -204,6 +204,7 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
     return viaGithubCi(deps.ci, v, beadId, issue.metadata?.git_branch, worktree, code, dir, record);
   }
 
+  const startedAt = Date.now();
   let run = await deps.run(worktree, code.commit, v, beadId);
   let flaky: string[] = [];
   // A failure of a test known to pass and fail on the same code is rerun once before it is reported (bw-tfwx.7).
@@ -254,7 +255,7 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   } catch {
     // a kept result is a convenience: the agent still gets this one
   }
-  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, ...(failing.length > 0 ? { failing } : {}), ...(state === 'failed' ? causeKeys(causes, run.failedCommands) : {}), ...(flaky.length > 0 ? { flaky } : {}), ...(run.logPath ? { logPath: run.logPath } : {}) });
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state, commit: code.commit, ...(failing.length > 0 ? { failing } : {}), ...(state === 'failed' ? causeKeys(causes, run.failedCommands) : {}), ...(flaky.length > 0 ? { flaky } : {}), ...(run.logPath ? { logPath: run.logPath } : {}), durationMs: Date.now() - startedAt });
   if (state === 'stopped') {
     return { exitCode: 1, stdout: report(`stopped: ${v.name} on ${short(code.commit)} did not finish`, v, [], [], run.logPath) };
   }
@@ -407,6 +408,7 @@ async function viaGithubCi(
     await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'refused', commit: code.commit, detail: `${beadId} records no git_branch, so there is no branch to push` });
     return { exitCode: 2, stdout: `refused: ${beadId} records no git_branch, so there is no branch to push\n` };
   }
+  const startedAt = Date.now();
   const out = await runOnGithubCi(
     ci,
     v,
@@ -446,7 +448,7 @@ async function viaGithubCi(
   } catch {
     // a kept result is a convenience: the agent still gets this one
   }
-  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.state === 'stopped' && out.why ? { why: out.why, ...(out.detail ? { detail: out.detail } : {}) } : {}), ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...causeKeys(causes), ...(flaky.length > 0 ? { flaky } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.state === 'stopped' && out.why ? { why: out.why, ...(out.detail ? { detail: out.detail } : {}) } : {}), ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...causeKeys(causes), ...(flaky.length > 0 ? { flaky } : {}), ...(out.logPath ? { logPath: out.logPath } : {}), durationMs: Date.now() - startedAt });
   const cmp: Comparison | undefined = out.comparison ? { inherited: out.inheritedFailures ?? [], compared: out.comparison.compared, target: out.comparison.target } : undefined;
   const head =
     out.state === 'stopped'

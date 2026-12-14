@@ -121,6 +121,8 @@ export type BeadEvent =
       category?: string;
       logPath?: string;
       detail?: string;
+      /** A `result` that really ran (not `reused`, not `refused`): how long the run took, so the validation report can total minutes (bw-tfwx.15). */
+      durationMs?: number;
     }
   /**
    * A session's lifecycle (bw-sheg). `since` (went-quiet, active-again): when the quiet began (the last output) or
