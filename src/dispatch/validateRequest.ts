@@ -16,11 +16,11 @@ import { boundReason, eventsFromComments, EventSink } from './events';
 import { markWaiting } from './lifecycle';
 import { budgetStop, gateRequires, loopStop, type LoopLimits, type LoopStop } from './validationLoop';
 import { pushBeadBranch } from './branchPush';
-import { ghCiHost } from './githubCi';
+import { ciUnavailableWords, ghCiHost, type CiRun } from './githubCi';
 import { resolveMainRef } from '../backend/mainBranch';
 import { checkCause, formatCauses, groupByCause, knownFlaky, type FailureCause, type FailureDetail } from './failureCauses';
 import { fileMainBaselineStore, mainBaselineGate, noNewFailures, splitInherited } from './mainBaseline';
-import { CI_TARGET, runOnGithubCi, type CiValidatePorts } from './validateGithubCi';
+import { CI_TARGET, runOnGithubCi, type CancelWhy, type CiValidatePorts } from './validateGithubCi';
 import { listValidationResults, lookupValidationResult, recordValidationResult, ValidationResult, type ValidationResultInput } from './validationResults';
 import { Validation, whereItRuns } from './validations';
 import { computeMainBaseline, GitVerifyOptions, runInCleanCheckout } from './verifyWorkspace';
@@ -262,6 +262,73 @@ export async function requestValidation(req: ValidateRequest, deps: ValidateDeps
   return { exitCode: state === 'passed' ? 0 : 1, stdout: report(head, v, failing, state === 'passed' ? [] : run.failedCommands, run.logPath, cmp, { causes, flaky }) };
 }
 
+export interface CancelRequest {
+  beadId: string;
+  /** One run to cancel; absent means every run still going on the bead's own branch. */
+  run?: number;
+  /** Why the agent no longer needs the run, kept in the journal. */
+  reason?: string;
+}
+
+/**
+ * `bw validate --cancel <bead> [--run <id>] [--reason "..."]` (bw-tfwx.5): the agent cancels the rest of a GitHub CI run it no
+ * longer needs. Only a run on the bead's own branch may be cancelled; any other is refused (exit 2) and the refusal is journaled.
+ * Each cancel is a `validation` event on the `cancel` edge saying who (`agent`) and why.
+ */
+export async function cancelValidation(req: CancelRequest, deps: ValidateDeps): Promise<ValidateOutcome> {
+  const { beadId } = req;
+  const reason = boundReason(req.reason) ?? 'no reason given';
+  const record = (e: Parameters<EventSink['record']>[1]): Promise<void> => deps.events.record(beadId, e);
+  const refuse = async (detail: string, validation = 'github-ci'): Promise<ValidateOutcome> => {
+    await record({ kind: 'validation', edge: 'cancel', validation, by: 'agent', refused: true, ...(req.run !== undefined ? { run: req.run } : {}), detail, reason });
+    return { exitCode: 2, stdout: `refused: ${detail}\n` };
+  };
+  const host = deps.ci?.host;
+  if (!host?.cancel) {
+    return refuse('GitHub CI runs cannot be cancelled here: there is no GitHub CI host');
+  }
+  const branch = (await deps.backend.show(beadId)).metadata?.git_branch;
+  if (typeof branch !== 'string' || branch.trim() === '') {
+    return refuse(`${beadId} records no git_branch, so it has no run of its own to cancel`);
+  }
+  const reading = await host.runs();
+  if (!reading.ok) {
+    return refuse(ciUnavailableWords(reading));
+  }
+  const going = (r: CiRun): boolean => r.state === 'running' || r.state === 'waiting';
+  let targets: CiRun[];
+  if (req.run !== undefined) {
+    const one = reading.runs.find((r) => r.id === req.run);
+    if (!one) {
+      return refuse(`run ${req.run} is not among GitHub's recent runs`);
+    }
+    if (one.branch !== branch) {
+      return refuse(`run ${one.id} is on ${one.branch || 'another branch'}, not on ${beadId}'s own branch ${branch}: a bead may cancel only its own runs`, one.name);
+    }
+    if (!going(one)) {
+      return { exitCode: 0, stdout: `nothing to cancel: run ${one.id} has already ${one.state === 'stopped' ? 'been cancelled' : `finished (${one.state})`}\n` };
+    }
+    targets = [one];
+  } else {
+    targets = reading.runs.filter((r) => r.branch === branch && going(r));
+    if (targets.length === 0) {
+      return { exitCode: 0, stdout: `nothing to cancel: no run is going on ${branch}\n` };
+    }
+  }
+  const lines: string[] = [];
+  let failed = false;
+  for (const r of targets) {
+    if (await host.cancel(r.id)) {
+      await record({ kind: 'validation', edge: 'cancel', validation: r.name, commit: r.sha, run: r.id, by: 'agent', why: 'cancelled', detail: reason });
+      lines.push(`cancelled run ${r.id} (${r.name} on ${short(r.sha)}) on ${branch}: ${reason}`);
+    } else {
+      failed = true;
+      lines.push(`GitHub refused to cancel run ${r.id}`);
+    }
+  }
+  return { exitCode: failed ? 2 : 0, stdout: `${lines.join('\n')}\n` };
+}
+
 /**
  * Why the loop's limits refuse this request, or undefined (bw-tfwx.9). A stop that asks the user is journaled (`edge: 'stop'`) and
  * moves the bead to Waiting on the user (`loop-stopped`, the reason in `failure_reason`); a request made while the bead still
@@ -322,6 +389,9 @@ async function keepFirstFailure(dir: string, input: ValidationResultInput): Prom
   }
 }
 
+const cancelWords = (why: CancelWhy | undefined, detail: string | undefined): string =>
+  why === 'stalled' ? `stalled: ${detail}` : why === 'superseded' ? `superseded: ${detail}` : 'the GitHub CI run was cancelled';
+
 /** A validation that runs on GitHub CI (bw-tfwx.4): the result is recorded for the pushed commit; an unavailable GitHub records none. */
 async function viaGithubCi(
   ci: CiValidatePorts,
@@ -337,7 +407,15 @@ async function viaGithubCi(
     await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'refused', commit: code.commit, detail: `${beadId} records no git_branch, so there is no branch to push` });
     return { exitCode: 2, stdout: `refused: ${beadId} records no git_branch, so there is no branch to push\n` };
   }
-  const out = await runOnGithubCi(ci, v, worktree, branch, code.commit, async (failing) => knownFlaky(await listValidationResults(dir), v.name, failing));
+  const out = await runOnGithubCi(
+    ci,
+    v,
+    worktree,
+    branch,
+    code.commit,
+    async (failing) => knownFlaky(await listValidationResults(dir), v.name, failing),
+    (c) => record({ kind: 'validation', edge: 'cancel', validation: v.name, commit: code.commit, run: c.run, by: 'beadweaver', why: c.why, detail: c.detail }),
+  );
   if (out.kind === 'unavailable') {
     await record({ kind: 'validation', edge: 'result', validation: v.name, state: 'unavailable', commit: code.commit, detail: out.detail });
     return { exitCode: 2, stdout: `unavailable: ${out.detail}\nno result was recorded\n` };
@@ -361,17 +439,21 @@ async function viaGithubCi(
       ...(flaky.length > 0 ? { flaky } : {}),
       ...(causes.length > 0 ? { causes } : {}),
       ...(out.logPath ? { logPath: out.logPath } : {}),
-      ...(out.state === 'stopped' ? { cancelReason: 'the GitHub CI run was cancelled' } : {}),
+      ...(out.state === 'stopped' ? { cancelReason: cancelWords(out.why, out.detail) } : {}),
     });
   } catch {
     // a kept result is a convenience: the agent still gets this one
   }
-  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...causeKeys(causes), ...(flaky.length > 0 ? { flaky } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
+  await record({ kind: 'validation', edge: 'result', validation: v.name, state: out.state, commit: code.commit, ...(out.state === 'stopped' && out.why ? { why: out.why, ...(out.detail ? { detail: out.detail } : {}) } : {}), ...(out.failingTests.length > 0 ? { failing: out.failingTests } : {}), ...causeKeys(causes), ...(flaky.length > 0 ? { flaky } : {}), ...(out.logPath ? { logPath: out.logPath } : {}) });
   const cmp: Comparison | undefined = out.comparison ? { inherited: out.inheritedFailures ?? [], compared: out.comparison.compared, target: out.comparison.target } : undefined;
   const head =
     out.state === 'stopped'
-      ? `stopped: ${v.name} on ${short(code.commit)} did not finish on GitHub CI`
-      : `${out.state}: ${v.name} on ${short(code.commit)} (GitHub CI)${out.state === 'passed' && cmp ? ': no new failures' : ''}`;
+      ? out.why === 'stalled'
+        ? `stalled: ${v.name} on ${short(code.commit)}: ${out.detail}; the run was cancelled`
+        : out.why === 'superseded'
+          ? `superseded: ${out.detail}; ${v.name} on ${short(code.commit)} was cancelled and is not a result`
+          : `stopped: ${v.name} on ${short(code.commit)} did not finish on GitHub CI (the run was cancelled)`
+      :`${out.state}: ${v.name} on ${short(code.commit)} (GitHub CI)${out.state === 'passed' && cmp ? ': no new failures' : ''}`;
   return { exitCode: out.state === 'passed' ? 0 : 1, stdout: report(head, v, out.failingTests, [], out.logPath, cmp, { causes, flaky }) };
 }
 

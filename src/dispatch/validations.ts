@@ -37,6 +37,8 @@ export interface Validation {
   workflow?: string;
   /** githubCi: one job of that workflow; absent means the whole workflow. */
   job?: string;
+  /** githubCi: minutes a job may show no progress before Beadweaver cancels the run as stalled (bw-tfwx.5); absent means 60. */
+  stallMinutes?: number;
   /** An agent may ask Beadweaver to run it, only when the project says so; absent means it may not. */
   agentMayRequest?: true;
 }
@@ -100,6 +102,9 @@ export function checkValidation(raw: unknown): { ok: true; validation: Validatio
       return bad('a githubCi validation must name its workflow');
     }
     const job = str(r.job);
+    if (r.stallMinutes !== undefined && !(typeof r.stallMinutes === 'number' && r.stallMinutes >= 1)) {
+      return bad(`stallMinutes must be a number of minutes, 1 or more, not ${JSON.stringify(r.stallMinutes)}`);
+    }
     const t = r.trigger === undefined ? 'manual' : TRIGGERS.find((x) => x === r.trigger);
     if (!t) {
       return bad(`trigger ${JSON.stringify(r.trigger)} is not one of ${TRIGGERS.join(', ')}`);
@@ -108,7 +113,7 @@ export function checkValidation(raw: unknown): { ok: true; validation: Validatio
     // it, it counts it when it passed on the bead branch's current tip.
     const named = t === 'event' ? str(r.on) : undefined;
     const on = named === EVENT_MERGE_GATE || named === EVENT_MERGED ? named : undefined;
-    return { ok: true, validation: { name, commands: [], trigger: t, ...(on ? { on } : {}), runsOn: 'githubCi', workflow, ...(job ? { job } : {}), ...mark } };
+    return { ok: true, validation: { name, commands: [], trigger: t, ...(on ? { on } : {}), runsOn: 'githubCi', workflow, ...(job ? { job } : {}), ...(typeof r.stallMinutes === 'number' ? { stallMinutes: r.stallMinutes } : {}), ...mark } };
   }
   const trigger = TRIGGERS.find((t) => t === r.trigger);
   if (!trigger) {

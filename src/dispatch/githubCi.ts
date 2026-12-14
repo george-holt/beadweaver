@@ -19,6 +19,8 @@ export interface CiJob {
   url?: string;
   startedAt?: string;
   completedAt?: string;
+  /** The latest time the job did anything: its start, or a step's start or end (bw-tfwx.5: a job with none for the stall limit is stalled). */
+  progressAt?: string;
 }
 
 export interface CiRun {
@@ -56,6 +58,8 @@ export interface CiHost {
   jobsOf?(runId: number): Promise<CiJob[]>;
   /** Reruns the failed jobs of one run (`gh run rerun <id> --failed`); false when GitHub refused (bw-tfwx.7: the one rerun of a known-flaky failure). */
   rerun?(runId: number): Promise<boolean>;
+  /** Cancels one run (`gh run cancel <id>`); false when GitHub refused (bw-tfwx.5). */
+  cancel?(runId: number): Promise<boolean>;
 }
 
 /** The state of a run or job from GitHub's `status` and `conclusion`. */
@@ -85,6 +89,7 @@ interface RawJob {
   url?: unknown;
   startedAt?: unknown;
   completedAt?: unknown;
+  steps?: unknown;
 }
 interface RawRun {
   databaseId?: unknown;
@@ -104,13 +109,18 @@ export function parseJob(raw: RawJob): CiJob | undefined {
   if (typeof raw.databaseId !== 'number') {
     return undefined;
   }
+  const real = (v: unknown): string | undefined => (str(v) && !str(v)!.startsWith('0001') ? str(v) : undefined);
+  const times = [real(raw.startedAt), ...(Array.isArray(raw.steps) ? (raw.steps as RawJob[]).flatMap((s) => [real(s?.startedAt), real(s?.completedAt)]) : [])]
+    .filter((t): t is string => t !== undefined && !Number.isNaN(Date.parse(t)))
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
   return {
     id: raw.databaseId,
     name: str(raw.name) ?? `job ${raw.databaseId}`,
     state: ciState(raw.status, raw.conclusion),
     ...(str(raw.url) ? { url: str(raw.url) } : {}),
-    ...(str(raw.startedAt) && !str(raw.startedAt)!.startsWith('0001') ? { startedAt: str(raw.startedAt) } : {}),
-    ...(str(raw.completedAt) && !str(raw.completedAt)!.startsWith('0001') ? { completedAt: str(raw.completedAt) } : {}),
+    ...(real(raw.startedAt) ? { startedAt: real(raw.startedAt) } : {}),
+    ...(real(raw.completedAt) ? { completedAt: real(raw.completedAt) } : {}),
+    ...(times.length > 0 ? { progressAt: times[times.length - 1] } : {}),
   };
 }
 
@@ -217,6 +227,13 @@ export function ghCiHost(cwd: () => string, run: CommandRun = runCommand): CiHos
     async rerun(runId) {
       try {
         return (await run('gh', ['run', 'rerun', String(runId), '--failed'], cwd())).code === 0;
+      } catch {
+        return false;
+      }
+    },
+    async cancel(runId) {
+      try {
+        return (await run('gh', ['run', 'cancel', String(runId)], cwd())).code === 0;
       } catch {
         return false;
       }

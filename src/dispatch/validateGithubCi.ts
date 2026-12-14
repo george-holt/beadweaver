@@ -33,6 +33,19 @@ export interface CiValidatePorts {
 export const CI_POLL_MS = 10_000;
 export const CI_START_TIMEOUT_MS = 2 * 60 * 1000;
 export const CI_TARGET = 'main';
+/** A job with no progress for this long is stalled when the validation names no `stallMinutes` (bw-tfwx.5; two macOS jobs ran 252 and 141 minutes on bw-fuyk). */
+export const CI_STALL_MINUTES = 60;
+
+/** Why a run Beadweaver or the agent cancelled ended early. */
+export type CancelWhy = 'cancelled' | 'superseded' | 'stalled';
+
+/** A run cancelled while a request waited: a run on an older commit of the bead (superseded) or one with a stalled job. */
+export interface CancelledRun {
+  run: number;
+  sha: string;
+  why: 'superseded' | 'stalled';
+  detail: string;
+}
 
 export type CiOutcome =
   | {
@@ -50,6 +63,10 @@ export type CiOutcome =
       rerun?: { firstFailing: string[]; flaky: string[] };
       logPath?: string;
       runUrl?: string;
+      /** A `stopped` run: cancelled by the agent or on GitHub, superseded by a newer commit of the bead, or stalled (bw-tfwx.5); never a failure. */
+      why?: CancelWhy;
+      /** The words for a superseded or stalled run: the newer commit, or the job and how long it showed no progress. */
+      detail?: string;
     }
   | { kind: 'unavailable'; detail: string };
 
@@ -59,7 +76,29 @@ const stem = (w: string): string => w.trim().toLowerCase().replace(/\.ya?ml$/, '
 
 /** The runs for `commit` that `v` asks about: its workflow (by file or name), or any when it names none. */
 export function runsFor(runs: readonly CiRun[], commit: string, v: Validation): CiRun[] {
-  return runs.filter((r) => r.sha === commit && (!v.workflow || stem(r.name) === stem(v.workflow)));
+  return runs.filter((r) => r.sha === commit && inWorkflow(r, v));
+}
+
+const inWorkflow = (r: CiRun, v: Validation): boolean => !v.workflow || stem(r.name) === stem(v.workflow);
+
+/** Runs of `v`'s workflow on `branch` not yet finished and not on `commit`: what a newer commit of the bead makes pointless (bw-tfwx.5). */
+export function supersededRuns(runs: readonly CiRun[], branch: string, commit: string, v: Validation): CiRun[] {
+  return runs.filter((r) => r.branch === branch && r.sha !== commit && !isTerminal(r.state) && inWorkflow(r, v));
+}
+
+/** The jobs of `runs` that are not finished and have shown no progress for `stallMs` at `now`; `firstSeen` stands in for a job that reports no time. */
+export function stalledJobs(runs: readonly CiRun[], v: Validation, now: number, firstSeen: ReadonlyMap<string, number>): Array<{ run: CiRun; job: CiJob; quietMs: number }> {
+  const stallMs = (v.stallMinutes ?? CI_STALL_MINUTES) * 60_000;
+  const out: Array<{ run: CiRun; job: CiJob; quietMs: number }> = [];
+  for (const run of runs) {
+    for (const job of run.jobs.filter((j) => !isTerminal(j.state) && (!v.job || j.name === v.job))) {
+      const at = job.progressAt ? Date.parse(job.progressAt) : (firstSeen.get(`${run.id}/${job.id}`) ?? now);
+      if (now - at >= stallMs) {
+        out.push({ run, job, quietMs: now - at });
+      }
+    }
+  }
+  return out;
 }
 
 /** The test names a failed job's log shows: mocha's numbered failures, node:test's `not ok` and `✖` lines. GitHub prefixes each log line with job, step and timestamp. */
@@ -114,6 +153,8 @@ export async function runOnGithubCi(
   commit: string,
   /** Which of these failing tests are known flaky (bw-tfwx.7); with it, and a host that can rerun, a run that failed on one is rerun once before it is reported. */
   flakyOf?: (failing: readonly string[]) => Promise<readonly string[]>,
+  /** Called for each run this request cancelled (superseded or stalled), so the caller can journal it (bw-tfwx.5). */
+  onCancelled?: (c: CancelledRun) => Promise<void>,
 ): Promise<CiOutcome> {
   const unavailable = (detail: string): CiOutcome => ({ kind: 'unavailable', detail });
   // Read first: with gh missing or signed out the push would buy nothing.
@@ -141,10 +182,25 @@ export async function runOnGithubCi(
   const dir = await ci.logsDir(worktree);
   // The one rerun of a known-flaky failure: `since` is when it was asked for, until the jobs are seen running again.
   let reran: { firstFailing: string[]; since: number; restarted: boolean } | undefined;
+  let supersededDone = false;
+  const firstSeen = new Map<string, number>();
   for (;;) {
     const reading = await readCommitRuns(ci.host, commit);
     if (!reading.ok) {
       return unavailable(ciUnavailableWords(reading));
+    }
+    // A newer commit of this bead is the one that counts: a run still going on an older one is cancelled, once (bw-tfwx.5).
+    if (!supersededDone) {
+      supersededDone = true;
+      for (const old of supersededRuns(reading.runs, branch, commit, v)) {
+        const detail = `run ${old.id} on ${old.sha.slice(0, 7)} is superseded by ${commit.slice(0, 7)}`;
+        if (await ci.host.cancel?.(old.id)) {
+          ci.progress(`${detail}: cancelled`);
+          await onCancelled?.({ run: old.id, sha: old.sha, why: 'superseded', detail });
+        } else {
+          ci.progress(`${detail}: it could not be cancelled`);
+        }
+      }
     }
     const runs = runsFor(reading.runs, commit, v);
     if (runs.length === 0) {
@@ -181,6 +237,27 @@ export async function runOnGithubCi(
         }
         ci.progress(jobLine(job, log.tests.map((t) => t.name), log.path));
       }
+    }
+    for (const r of runs) {
+      for (const j of r.jobs.filter((x) => !isTerminal(x.state))) {
+        const key = `${r.id}/${j.id}`;
+        if (!firstSeen.has(key)) {
+          firstSeen.set(key, ci.now());
+        }
+      }
+    }
+    const stalled = stalledJobs(runs, v, ci.now(), firstSeen);
+    if (stalled.length > 0) {
+      const minutes = Math.floor(Math.max(...stalled.map((s) => s.quietMs)) / 60_000);
+      const detail = `${stalled.map((s) => `job ${s.job.name}`).join(', ')} showed no progress for ${minutes} minutes (the limit is ${v.stallMinutes ?? CI_STALL_MINUTES})`;
+      for (const r of runs.filter((x) => !isTerminal(x.state))) {
+        if (await ci.host.cancel?.(r.id)) {
+          await onCancelled?.({ run: r.id, sha: r.sha, why: 'stalled', detail });
+        } else {
+          ci.progress(`run ${r.id} could not be cancelled on GitHub`);
+        }
+      }
+      return { kind: 'finished', state: 'stopped', why: 'stalled', detail, failingTests: [], runUrl: runs[0].url };
     }
     if (runs.every((r) => isTerminal(r.state))) {
       const judged = v.job ? runs.flatMap((r) => r.jobs.filter((j) => j.name === v.job)) : runs;
@@ -224,6 +301,14 @@ export async function runOnGithubCi(
           inheritedFailures: split.inherited,
           comparison: { target, compared: split.compared },
         };
+      }
+      if (state === 'stopped') {
+        // GitHub lists runs newest first: another commit's run listed before this one is newer, so this run was cancelled for it.
+        const mine = reading.runs.findIndex((r) => r.id === runs[0].id);
+        const newer = reading.runs.slice(0, Math.max(mine, 0)).find((r) => r.branch === branch && r.sha !== commit && inWorkflow(r, v));
+        return newer
+          ? { ...base, state, failingTests, why: 'superseded', detail: `run ${runs[0].id} on ${commit.slice(0, 7)} is superseded by ${newer.sha.slice(0, 7)}` }
+          : { ...base, state, failingTests, why: 'cancelled' };
       }
       return { ...base, state, failingTests, failures: details };
     }

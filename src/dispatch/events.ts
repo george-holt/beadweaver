@@ -93,8 +93,17 @@ export type BeadEvent =
   | {
       kind: 'validation';
       /** `stop` (bw-tfwx.9): the loop's limits refused a request; `stop` says which limit and `detail` why. */
-      edge: 'requested' | 'result' | 'stop';
+      edge: 'requested' | 'result' | 'stop' | 'cancel';
       validation: string;
+      /**
+       * `cancel` edge (bw-tfwx.5): a GitHub CI run Beadweaver cancelled, `run` its id; `by` who asked (`agent` for `bw validate --cancel`,
+       * `beadweaver` for a superseded or stalled run), `why` which of the three, `detail` the agent's reason or the words for the report;
+       * `refused: true` when the cancel was not done. A `result` of a cancelled run carries `why` too.
+       */
+      run?: number;
+      by?: 'agent' | 'beadweaver';
+      why?: 'cancelled' | 'superseded' | 'stalled';
+      refused?: true;
       /** `stop` edge only: the limit that refused the request. */
       stop?: 'rounds-spent' | 'repeated-cause' | 'budget-used';
       /** A failed `result`: the signatures of the causes it grouped (bw-tfwx.7), so the next failure can be compared (bw-tfwx.9). */
@@ -195,7 +204,7 @@ export function parseEvent(text: string): StoredEvent | undefined {
   if (b.kind === 'result' && typeof b.ok !== 'boolean') {
     return undefined;
   }
-  if (b.kind === 'validation' && (typeof b.validation !== 'string' || (b.edge !== 'requested' && b.edge !== 'result' && b.edge !== 'stop'))) {
+  if (b.kind === 'validation' && (typeof b.validation !== 'string' || (b.edge !== 'requested' && b.edge !== 'result' && b.edge !== 'stop' && b.edge !== 'cancel'))) {
     return undefined;
   }
   if (b.kind === 'state' && !STATE_SOURCES.has(b.source as string)) {

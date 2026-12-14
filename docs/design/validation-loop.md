@@ -88,7 +88,28 @@ starting within two minutes. It is journaled as a `validation` result with `stat
 not a spent optional run. The push is Beadweaver's, not the session's: a session still cannot run `git push`
 ([decision](../decisions.md#at-an-agents-request-for-a-github-ci-validation-beadweaver-pushes-the-beads-own-branch-a-session-still-cannot-push-2026-12-12-bw-tfwx4-epic-bw-tfwx-d1)).
 
-Not yet: cancelling a run nobody needs (bw-tfwx.5).
+Cancelling a run nobody needs is built (bw-tfwx.5, below).
+
+## Built (bw-tfwx.5): a run nobody needs is cancelled
+
+CI runs nobody needs keep using runners (two macOS jobs stalled 252 and 141 minutes on bw-fuyk until the user cancelled
+them). Three ways a run ends early, each kept as `cancelled` (never a pass, never `failed`) with the reason in
+`cancelReason`, and journaled as a `validation` event on the `cancel` edge (`by`, `why`, `run`, `detail`):
+
+- **The agent cancels**: `bw validate --cancel <bead> [--run <id>] [--reason "..."]` cancels every run still going on the
+  bead's own branch (or the one `--run`), `gh run cancel`. A run on **any other branch** (another bead's, `main`), or one
+  GitHub does not list, is refused (exit 2) and the refusal is journaled (`refused: true`). `by: agent`, `why: cancelled`.
+- **A newer commit supersedes**: a `bw validate` that pushes a new commit cancels the unfinished runs of the validation's
+  workflow on the same branch at other commits (`why: superseded`, `by: beadweaver`). A request still waiting on the older
+  commit sees its run stopped with a newer run listed ahead of it and ends `superseded:` (exit 1).
+- **A job stalls**: a job not finished, with no progress (its start, or a step's start or end, `CiJob.progressAt`; a job that
+  reports none counts from when it was first seen) for the validation's `stallMinutes` (default 60, `CI_STALL_MINUTES`),
+  cancels the run and ends `stalled:` (exit 1), `why: stalled`. A stalled run is not a failure and is not compared with the
+  target.
+
+Code: `cancelValidation` (validateRequest.ts), `supersededRuns`, `stalledJobs` and `runOnGithubCi` (validateGithubCi.ts),
+`CiHost.cancel` (githubCi.ts). Tests: "bw validate: cancel", "cancel other branch", "superseded" and "stalled"
+(validateGithubCi.test.ts).
 
 ## Built (bw-tfwx.6): a failure already red on the target is not the bead's
 
@@ -189,7 +210,7 @@ the Merge gate's loop settings ([gates.md](gates.md) "Loop settings", resolved f
 
 ## Not built
 
-Cancelling (bw-tfwx.5) and the handoff gap-fill (bw-tfwx.10).
+The handoff gap-fill (bw-tfwx.10).
 
 ## Built (bw-tfwx.14): the session is told it can ask, and may
 

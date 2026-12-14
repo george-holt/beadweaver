@@ -5,7 +5,8 @@ import * as path from 'path';
 import type { BeadEvent } from '../../../dispatch/events';
 import type { CiHost, CiJob, CiReading, CiRun } from '../../../dispatch/githubCi';
 import { failingTestsFromLog, runsFor, type CiValidatePorts } from '../../../dispatch/validateGithubCi';
-import { requestValidation, type ValidateDeps } from '../../../dispatch/validateRequest';
+import { runCli, type CliDeps } from '../../../cli/bw';
+import { cancelValidation, requestValidation, type ValidateDeps } from '../../../dispatch/validateRequest';
 import { listValidationResults } from '../../../dispatch/validationResults';
 import type { Validation } from '../../../dispatch/validations';
 import { MemoryBackend, queuedBead } from '../../fakes/memoryBackend';
@@ -16,6 +17,7 @@ const SHA = 'c0ffee1234567890';
 const TABLE: Validation[] = [
   { name: 'ci', commands: [], trigger: 'manual', runsOn: 'githubCi', workflow: 'ci.yml', agentMayRequest: true },
   { name: 'ci-linux', commands: [], trigger: 'manual', runsOn: 'githubCi', workflow: 'ci.yml', job: 'linux', agentMayRequest: true },
+  { name: 'ci-stall', commands: [], trigger: 'manual', runsOn: 'githubCi', workflow: 'ci.yml', stallMinutes: 5, agentMayRequest: true },
 ];
 
 const job = (id: number, name: string, state: CiJob['state']): CiJob => ({ id, name, state });
@@ -31,12 +33,14 @@ interface Harness {
   saidAtRead: string[][];
   dir: string;
   reads: number;
+  /** The runs `cancel` was called for (bw-tfwx.5). */
+  cancels: number[];
 }
 
 /** `readings` are what gh returns, one per read; the last repeats. `log` is a failed job's log. */
-function harness(readings: CiReading[], over: { dirty?: boolean; pushTip?: string | undefined; failedLog?: string; startTimeoutMs?: number; pushThrows?: string } = {}): Harness {
+function harness(readings: CiReading[], over: { dirty?: boolean; pushTip?: string | undefined; failedLog?: string; startTimeoutMs?: number; pushThrows?: string; cancelRefused?: boolean } = {}): Harness {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-validate-ci-'));
-  const h: Harness = { deps: undefined as unknown as ValidateDeps, said: [], events: [], pushes: [], saidAtRead: [], dir, reads: 0 };
+  const h: Harness = { deps: undefined as unknown as ValidateDeps, said: [], events: [], pushes: [], saidAtRead: [], dir, reads: 0, cancels: [] };
   const host: CiHost = {
     async runs() {
       h.saidAtRead.push([...h.said]);
@@ -44,6 +48,10 @@ function harness(readings: CiReading[], over: { dirty?: boolean; pushTip?: strin
     },
     async failedLog() {
       return { ok: true, text: over.failedLog ?? 'nothing' };
+    },
+    async cancel(runId) {
+      h.cancels.push(runId);
+      return over.cancelRefused !== true;
     },
   };
   let clock = 0;
@@ -224,5 +232,148 @@ suite('bw validate: ci unavailable (bw-tfwx.4)', () => {
     assert.strictEqual(r.exitCode, 2);
     assert.match(r.stdout, /uncommitted changes/);
     assert.deepStrictEqual(h.pushes, []);
+  });
+});
+
+/** bw-tfwx.5: cancelling a run nobody needs: by the agent, by a newer commit, or because a job stalled. */
+const runOf = (id: number, branch: string, sha: string, state: CiRun['state'], jobs: CiJob[] = []): CiRun => ({ id, name: 'CI', state, url: `https://github.test/run/${id}`, branch, sha, createdAt: 'x', jobs });
+const validationEvents = (h: Harness, edge: string): BeadEvent[] => h.events.filter((e) => e.kind === 'validation' && e.edge === edge);
+
+suite('bw validate: cancel (bw-tfwx.5)', () => {
+  test('--cancel stops every run still going on the bead\'s own branch and journals who cancelled it and why', async () => {
+    const h = harness([ok(runOf(7, 'bead/bw-v', SHA, 'running', [job(1, 'linux', 'running')]), runOf(6, 'bead/bw-v', 'aaaa111', 'passed'), runOf(5, 'main', 'bbbb222', 'running'))]);
+    const r = await runCli(['validate', '--cancel', 'bw-v', '--reason', 'the linux job already showed the bug'], { validate: h.deps } as unknown as CliDeps);
+    assert.strictEqual(r.exitCode, 0, r.stdout);
+    assert.match(r.stdout, /cancelled run 7 \(CI on c0ffee1\) on bead\/bw-v: the linux job already showed the bug/);
+    assert.deepStrictEqual(h.cancels, [7], 'only the running run on the bead\'s branch');
+    const [event] = validationEvents(h, 'cancel');
+    assert.ok(event.kind === 'validation');
+    assert.deepStrictEqual([event.by, event.why, event.run, event.detail, event.refused], ['agent', 'cancelled', 7, 'the linux job already showed the bug', undefined]);
+  });
+
+  test('--cancel with nothing going on the branch cancels nothing and says so', async () => {
+    const h = harness([ok(runOf(6, 'bead/bw-v', SHA, 'passed'))]);
+    const r = await cancelValidation({ beadId: 'bw-v' }, h.deps);
+    assert.strictEqual(r.exitCode, 0);
+    assert.match(r.stdout, /nothing to cancel/);
+    assert.deepStrictEqual(h.cancels, []);
+  });
+
+  test('a run GitHub will not cancel is reported, not recorded as cancelled', async () => {
+    const h = harness([ok(runOf(7, 'bead/bw-v', SHA, 'running'))], { cancelRefused: true });
+    const r = await cancelValidation({ beadId: 'bw-v' }, h.deps);
+    assert.strictEqual(r.exitCode, 2);
+    assert.match(r.stdout, /GitHub refused to cancel run 7/);
+    assert.deepStrictEqual(validationEvents(h, 'cancel'), []);
+  });
+});
+
+suite('bw validate: cancel other branch (bw-tfwx.5)', () => {
+  test('a run on any other branch is refused: nothing is cancelled and the refusal is journaled', async () => {
+    const h = harness([ok(runOf(9, 'bead/bw-other', 'cccc333', 'running'), runOf(8, 'main', 'dddd444', 'running'))]);
+    for (const run of [9, 8]) {
+      const r = await runCli(['validate', '--cancel', 'bw-v', '--run', String(run)], { validate: h.deps } as unknown as CliDeps);
+      assert.strictEqual(r.exitCode, 2, r.stdout);
+      assert.match(r.stdout, /^refused: run \d+ is on .*not on bw-v's own branch bead\/bw-v/);
+    }
+    assert.deepStrictEqual(h.cancels, []);
+    const refused = validationEvents(h, 'cancel');
+    assert.strictEqual(refused.length, 2);
+    assert.ok(refused.every((e) => e.kind === 'validation' && e.refused === true && e.by === 'agent'));
+  });
+
+  test('a run GitHub does not list is refused too', async () => {
+    const h = harness([ok(runOf(7, 'bead/bw-v', SHA, 'running'))]);
+    const r = await cancelValidation({ beadId: 'bw-v', run: 99 }, h.deps);
+    assert.strictEqual(r.exitCode, 2);
+    assert.deepStrictEqual(h.cancels, []);
+  });
+
+  test('--cancel needs a bead and a numeric --run', async () => {
+    const h = harness([ok()]);
+    for (const argv of [['--cancel'], ['--cancel', 'bw-v', '--run', 'x'], ['--cancel', 'bw-v', '--run']]) {
+      assert.strictEqual((await runCli(['validate', ...argv], { validate: h.deps } as unknown as CliDeps)).exitCode, 2, argv.join(' '));
+    }
+  });
+});
+
+suite('bw validate: superseded (bw-tfwx.5)', () => {
+  const OLD = 'oldc0de9999';
+
+  test('asking for a newer commit cancels the run still going on the older one, and journals it as superseded', async () => {
+    const stale = runOf(5, 'bead/bw-v', OLD, 'running', [job(1, 'linux', 'running')]);
+    const h = harness([
+      ok(stale), // before the push
+      ok(stale), // first read after the push: the new commit has no run yet
+      ok(runOf(7, 'bead/bw-v', SHA, 'running', [job(2, 'linux', 'running')]), { ...stale, state: 'stopped' }),
+      ok(runOf(7, 'bead/bw-v', SHA, 'passed', [job(2, 'linux', 'passed')]), { ...stale, state: 'stopped' }),
+    ]);
+    const r = await requestValidation({ beadId: 'bw-v', validation: 'ci' }, h.deps);
+    assert.strictEqual(r.exitCode, 0, r.stdout);
+    assert.deepStrictEqual(h.cancels, [5], 'the older commit\'s run, once');
+    assert.ok(h.said.some((l) => /run 5 on oldc0d.* is superseded by c0ffee1: cancelled/.test(l)), h.said.join('\n'));
+    const [event] = validationEvents(h, 'cancel');
+    assert.ok(event.kind === 'validation');
+    assert.deepStrictEqual([event.by, event.why, event.run], ['beadweaver', 'superseded', 5]);
+  });
+
+  test('a run on another bead\'s branch is left alone', async () => {
+    const elsewhere = runOf(5, 'bead/bw-other', OLD, 'running');
+    const h = harness([ok(elsewhere), ok(runOf(7, 'bead/bw-v', SHA, 'passed', [job(2, 'linux', 'passed')]), elsewhere)]);
+    assert.strictEqual((await requestValidation({ beadId: 'bw-v', validation: 'ci' }, h.deps)).exitCode, 0);
+    assert.deepStrictEqual(h.cancels, []);
+  });
+
+  test('the request waiting on the older commit ends superseded, kept as cancelled and never as a pass or a failure', async () => {
+    const h = harness([
+      ok(),
+      ok(runOf(5, 'bead/bw-v', SHA, 'running', [job(1, 'linux', 'running')])),
+      // a newer commit's run is listed first (newest first); this one was cancelled for it
+      ok(runOf(6, 'bead/bw-v', 'newer1234567', 'running'), runOf(5, 'bead/bw-v', SHA, 'stopped', [job(1, 'linux', 'stopped')])),
+    ]);
+    const r = await requestValidation({ beadId: 'bw-v', validation: 'ci' }, h.deps);
+    assert.strictEqual(r.exitCode, 1, r.stdout);
+    assert.match(r.stdout, /^superseded: run 5 on c0ffee1 is superseded by newer12/m);
+    const [kept] = await listValidationResults(h.dir);
+    assert.deepStrictEqual([kept.state, /^superseded: /.test(kept.cancelReason ?? '')], ['cancelled', true]);
+    const [result] = validationEvents(h, 'result');
+    assert.ok(result.kind === 'validation');
+    assert.deepStrictEqual([result.state, result.why], ['stopped', 'superseded']);
+  });
+});
+
+suite('bw validate: stalled (bw-tfwx.5)', () => {
+  const EPOCH = new Date(0).toISOString();
+  const quiet = (progressAt?: string): CiJob => ({ id: 1, name: 'macos', state: 'running', ...(progressAt ? { progressAt } : {}) });
+
+  test('a job with no progress past the validation\'s stall limit is cancelled and reported as stalled, not failed', async () => {
+    const h = harness([ok(), ok(runOf(7, 'bead/bw-v', SHA, 'running', [quiet(EPOCH)]))]);
+    const r = await requestValidation({ beadId: 'bw-v', validation: 'ci-stall' }, h.deps);
+    assert.strictEqual(r.exitCode, 1, r.stdout);
+    assert.match(r.stdout, /^stalled: ci-stall on c0ffee1: job macos showed no progress for 5 minutes \(the limit is 5\); the run was cancelled/m);
+    assert.doesNotMatch(r.stdout, /^failed/m);
+    assert.deepStrictEqual(h.cancels, [7]);
+    const [kept] = await listValidationResults(h.dir);
+    assert.deepStrictEqual([kept.state, /^stalled: /.test(kept.cancelReason ?? '')], ['cancelled', true]);
+    const [result] = validationEvents(h, 'result');
+    assert.ok(result.kind === 'validation');
+    assert.deepStrictEqual([result.state, result.why], ['stopped', 'stalled']);
+    const [cancel] = validationEvents(h, 'cancel');
+    assert.ok(cancel.kind === 'validation');
+    assert.deepStrictEqual([cancel.by, cancel.why, cancel.run], ['beadweaver', 'stalled', 7]);
+  });
+
+  test('a job that reports no time is judged from when it was first seen waiting', async () => {
+    const h = harness([ok(), ok(runOf(7, 'bead/bw-v', SHA, 'waiting', [{ id: 1, name: 'macos', state: 'waiting' }]))]);
+    const r = await requestValidation({ beadId: 'bw-v', validation: 'ci-stall' }, h.deps);
+    assert.match(r.stdout, /^stalled: /m);
+    assert.deepStrictEqual(h.cancels, [7]);
+  });
+
+  test('a job inside the limit is left running to its end', async () => {
+    const h = harness([ok(), ok(runOf(7, 'bead/bw-v', SHA, 'running', [quiet(EPOCH)])), ok(runOf(7, 'bead/bw-v', SHA, 'passed', [{ id: 1, name: 'macos', state: 'passed' }]))]);
+    const r = await requestValidation({ beadId: 'bw-v', validation: 'ci' }, h.deps); // the default limit is 60 minutes
+    assert.strictEqual(r.exitCode, 0, r.stdout);
+    assert.deepStrictEqual(h.cancels, []);
   });
 });

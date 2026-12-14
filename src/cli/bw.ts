@@ -22,7 +22,7 @@ import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
 import { DEFAULT_LOOP, formatLoopShow, GATE_NAMES, resolveGateLoop, type GateName } from '../gates/policy';
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
 import { formatValidationsList, type Validation } from '../dispatch/validations';
-import { gitCiPorts, gitValidatePorts, requestValidation, targetBaselinePort, type ValidateDeps } from '../dispatch/validateRequest';
+import { cancelValidation, gitCiPorts, gitValidatePorts, requestValidation, targetBaselinePort, type ValidateDeps } from '../dispatch/validateRequest';
 import { gitPricePorts, listPrices, type PriceDeps } from '../dispatch/validationPrices';
 import { listRuns } from '../dispatch/runRecord';
 import { resolveMainRef } from '../backend/mainBranch';
@@ -107,7 +107,29 @@ async function cmdGatesShow(args: readonly string[], deps: CliDeps): Promise<Cli
 
 /** `bw validate <bead> <validation> [--reason "..."]` (bw-tfwx.3): exit 0 passed, 1 failed, 2 refused or misused. */
 async function cmdValidate(args: readonly string[], deps: CliDeps): Promise<CliResult> {
-  const text = 'usage: bw validate <bead> <validation> [--reason "why the agent asks"] [--cause "one sentence: what broke last time" --category <code|test|environment|config|flaky|other>] | bw validate --list <bead>';
+  const text = 'usage: bw validate <bead> <validation> [--reason "why the agent asks"] [--cause "one sentence: what broke last time" --category <code|test|environment|config|flaky|other>] | bw validate --list <bead> | bw validate --cancel <bead> [--run <id>] [--reason "why the run is no longer needed"]';
+  if (args.includes('--cancel')) {
+    // `bw validate --cancel <bead> [--run <id>] [--reason "..."]` (bw-tfwx.5)
+    const rest = args.filter((a) => a !== '--cancel');
+    const valuedHere = ['--run', '--reason'];
+    const got: Record<string, string> = {};
+    const loose: string[] = [];
+    for (let i = 0; i < rest.length; i++) {
+      if (valuedHere.includes(rest[i])) {
+        if (!rest[i + 1]) {
+          return usage(text);
+        }
+        got[rest[i]] = rest[++i];
+      } else {
+        loose.push(rest[i]);
+      }
+    }
+    const runId = got['--run'] === undefined ? undefined : Number(got['--run']);
+    if (!deps.validate || loose.length !== 1 || loose[0].startsWith('--') || (runId !== undefined && !Number.isInteger(runId))) {
+      return usage(text);
+    }
+    return cancelValidation({ beadId: loose[0], ...(runId !== undefined ? { run: runId } : {}), ...(got['--reason'] ? { reason: got['--reason'] } : {}) }, deps.validate);
+  }
   if (args.includes('--list')) {
     const rest = args.filter((a) => a !== '--list');
     if (!deps.prices || rest.length !== 1 || rest[0].startsWith('--')) {
