@@ -2,7 +2,23 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { shippedPluginDir } from '../../../dispatch/pluginDir';
+import { PLUGIN_MISSING_MESSAGE, pluginMissingBlocker, shippedPluginDir } from '../../../dispatch/pluginDir';
+
+suite('a Stealth launch without the shipped plugin dir is refused (bw-jqva)', () => {
+  test('Stealth + no plugin dir: refused with a reload-the-window message', () => {
+    const msg = pluginMissingBlocker(true, undefined);
+    assert.strictEqual(msg, PLUGIN_MISSING_MESSAGE);
+    assert.match(msg ?? '', /Reload Window/);
+  });
+
+  test('Stealth + plugin dir present: not refused', () => {
+    assert.strictEqual(pluginMissingBlocker(true, '/ext/plugin'), undefined);
+  });
+
+  test('not Stealth: not refused (the command is not plugin-only there; a dev checkout has no plugin/)', () => {
+    assert.strictEqual(pluginMissingBlocker(false, undefined), undefined);
+  });
+});
 
 suite('shippedPluginDir (bw-jhhv.1)', () => {
   let root: string;
