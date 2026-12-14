@@ -147,6 +147,17 @@ test('createDemoWorkspace store "server" runs its own Dolt server, and cleanup s
   assert.ok(!running(pid), 'the server is stopped');
 });
 
+// bw-qdyj: `bd dolt stop` can return before the server process has exited and released its handles on the folder, and the
+// removal that follows then got EBUSY. cleanup() waits for the pid it read before stopping, so it is gone when cleanup returns.
+test('cleanup of a server-store workspace returns only once the Dolt server process has exited (bw-qdyj)', () => {
+  const ws = createDemoWorkspace({ store: 'server' });
+  const pid = serverPid(ws.path);
+  assert.ok(pid && running(pid), 'a server process is running for the workspace');
+  ws.cleanup();
+  assert.ok(!running(pid), 'the server is already gone when cleanup returns, with no grace period');
+  assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
+});
+
 test('a run killed mid-run leaves no Dolt server and no workspace behind: its watchdog stops the server and removes the run directory (bw-tzrz)', async () => {
   // The owner is a child process, killed outright (TerminateProcess on Windows): no exit handler of its runs.
   const { spawn } = require('node:child_process');

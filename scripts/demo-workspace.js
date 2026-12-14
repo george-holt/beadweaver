@@ -128,8 +128,17 @@ function buildDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = tr
   const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
   const dir = path.join(root, 'bw-demo');
   const stopServer = () => {
-    if (store !== 'server' || !fs.existsSync(path.join(dir, '.beads', 'dolt-server.pid'))) return;
+    const pidFile = path.join(dir, '.beads', 'dolt-server.pid');
+    if (store !== 'server' || !fs.existsSync(pidFile)) return;
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
     try { sh(dir, BD, ['dolt', 'stop']); } catch { /* already gone: nothing holds the directory */ }
+    // bw-qdyj: `bd dolt stop` may return before the server has exited and let go of the folder, so wait for the pid read
+    // beforehand (up to 30 s, then kill it) instead of trusting the removal's retries to outlast it.
+    const alive = () => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+    if (!pid) return;
+    const until = Date.now() + 30000;
+    while (alive() && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    if (alive()) try { process.kill(pid); } catch { /* gone in the meantime */ }
   };
   fs.mkdirSync(root, { recursive: true });
   // Only a watched root names its owner: a kept one (watch: false) is meant to outlive this process, so no sweep reaps it.
