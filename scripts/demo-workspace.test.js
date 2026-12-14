@@ -158,6 +158,31 @@ test('cleanup of a server-store workspace returns only once the Dolt server proc
   assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
 });
 
+// bw-ybxd: on the Windows runner the removal of a server-store workspace still got EBUSY on `rmdir bw-demo` after the
+// Dolt server had exited, with no process naming the folder on its command line: a process's working directory locks its
+// folder and is not in its command line. The holder is found by its cwd and ended, and the removal goes on.
+test('removing a run root ends a process whose working directory is inside it, instead of failing with EBUSY (bw-ybxd)', { skip: process.platform !== 'win32' && 'a working directory only locks its folder on Windows' }, async () => {
+  const { spawn } = require('node:child_process');
+  const { removeRunRoot, cwdHolders } = require('./demo-workspace.js');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bw-demo-cwdlock-'));
+  const dir = path.join(root, 'bw-demo');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+  const holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: dir, stdio: 'ignore', windowsHide: true });
+  try {
+    await new Promise((r) => setTimeout(r, 500));
+    assert.throws(() => fs.rmSync(root, { recursive: true, force: true }), (e) => e.code === 'EBUSY', 'the child\'s cwd locks the folder (the reproduction)');
+    assert.ok(cwdHolders(root).some((h) => h.pid === holder.pid), 'the holder is found by its working directory');
+    removeRunRoot(root);
+    assert.ok(!fs.existsSync(root), 'the run root is removed');
+    for (let i = 0; i < 20 && running(holder.pid); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!running(holder.pid), 'the holder was ended');
+  } finally {
+    try { holder.kill(); } catch { /* gone */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  }
+});
+
 test('a run killed mid-run leaves no Dolt server and no workspace behind: its watchdog stops the server and removes the run directory (bw-tzrz)', async () => {
   // The owner is a child process, killed outright (TerminateProcess on Windows): no exit handler of its runs.
   const { spawn } = require('node:child_process');
@@ -265,7 +290,7 @@ test('createDemoRun --keep with store "server" leaves the workspace and its serv
     assert.ok(pid && running(pid), 'its server is still running');
   } finally {
     try { sh(kept.demo, BD, ['dolt', 'stop']); } catch { /* not a server workspace: the assertions above say why */ }
-    fs.rmSync(path.dirname(kept.demo), { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+    require('./demo-workspace.js').removeRunRoot(path.dirname(kept.demo)); // ends whatever still has its cwd in it (bw-ybxd)
     fs.rmSync(path.dirname(kept.profile), { recursive: true, force: true });
   }
 });

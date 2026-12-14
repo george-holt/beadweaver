@@ -14,6 +14,7 @@ const { execFileSync, spawn } = require('node:child_process');
 const { seedUnlocked, BD } = require('./seed-bw-demo.js');
 const { acquire } = require('./demo-lock.js');
 const { take } = require('./os-lock.js');
+const { cwdHolders } = require('./win-cwd.js');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspace.js');
 
 // The seed-baseline tree of ~/source/bw-demo, minus its beads config directory (which the bd initialiser writes itself).
@@ -52,7 +53,7 @@ const RM_RETRIES = process.platform === 'win32' ? { maxRetries: 80, retryDelay: 
 function whoHolds(dir) {
   if (process.platform !== 'win32') return '';
   try {
-    const needle = path.basename(path.dirname(dir)).replace(/'/g, "''");
+    const needle = path.basename(dir).replace(/'/g, "''"); // the folder's own name (was its parent's, "tmp", which matched everything)
     // Not only command lines naming the folder: a holder's cwd is not in its command line, so also list the usual suspects.
     const script = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${needle}*' -or $_.Name -match '^(bd|dolt|git|MsMpEng|node)' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }`;
     // By absolute path and with the failure reported: the sealed test environment's PATH may not carry powershell, and the
@@ -61,14 +62,35 @@ function whoHolds(dir) {
     return execFileSync(ps, ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30000 }).trim();
   } catch (e) { return `(the lookup failed: ${e.message.split('\n')[0]})`; }
 }
-const rmDir = (dir) => {
+/**
+ * Removes a run root (bw-ybxd). On Windows a process whose working directory is inside it locks it (EBUSY on rmdir
+ * bw-demo) without naming it on its command line, which is why the lookup above never found the holder on CI. So a
+ * first short attempt, then the processes whose cwd is inside the root are ended (never this process) and the removal
+ * goes on with the long retries.
+ */
+const removeRunRoot = (dir) => {
+  const { removeTree } = require('./win-rm.js');
   try {
-    require('./win-rm.js').removeTree(dir, { recursive: true, force: true, ...RM_RETRIES });
+    if (process.platform === 'win32') {
+      try {
+        removeTree(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
+        return;
+      } catch (e) {
+        if (e.code !== 'EBUSY') throw e;
+        const holders = cwdHolders(dir).filter((h) => h.pid !== process.pid);
+        for (const h of holders) {
+          console.error(`ending ${h.name} (${h.pid}), whose working directory ${h.cwd} holds ${dir}`);
+          try { process.kill(h.pid); } catch { /* gone in the meantime */ }
+        }
+      }
+    }
+    removeTree(dir, { recursive: true, force: true, ...RM_RETRIES });
   } catch (e) {
-    if (process.env.CI) console.error(`could not remove ${dir} (${e.code}); processes naming it:\n${whoHolds(dir) || '(none found)'}`);
+    if (process.env.CI) console.error(`could not remove ${dir} (${e.code}); working directories inside it:\n${cwdHolders(dir).map((h) => `${h.pid} ${h.name} ${h.cwd}`).join('\n') || '(none)'}\nprocesses naming it:\n${whoHolds(dir) || '(none found)'}`);
     throw e;
   }
 };
+const rmDir = removeRunRoot;
 
 function copyTree(from, to) {
   fs.mkdirSync(to, { recursive: true });
@@ -284,4 +306,4 @@ function ensureVSCode({ download } = {}) {
   return withExclusive('vscode-download', () => downloadAndUnzipVSCode({ cachePath }));
 }
 
-module.exports = { createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };
+module.exports = { removeRunRoot, cwdHolders, createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };
