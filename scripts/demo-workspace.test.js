@@ -47,10 +47,29 @@ test('every bd run in a demo workspace has usage metrics off, so no detached sen
   try {
     assert.match(sh(run.demo, BD, ['metrics']), /^Anonymous usage metrics: OFF/, 'bd reports metrics off in the workspace');
     assert.strictEqual(process.env.DO_NOT_TRACK, '1', 'the run\'s later children (VS Code, extest, the extension\'s bd) inherit it');
+    assert.strictEqual(process.env.DOLT_DISABLE_EVENT_FLUSH, '1', 'and so does Dolt\'s own flusher switch (bw-qdyj)');
   } finally {
     run.cleanup();
     if (saved === undefined) delete process.env.DO_NOT_TRACK;
     else process.env.DO_NOT_TRACK = saved;
+    delete process.env.DOLT_DISABLE_EVENT_FLUSH;
+  }
+});
+
+// bw-qdyj: Windows CI run 49070088830 found two `dolt.exe send-metrics` alive when bw-demo's removal got EBUSY: Dolt's own
+// detached flusher, which DO_NOT_TRACK does not reach. The library call turns it off too, and leaves the env as found.
+test('createDemoWorkspace leaves DOLT_DISABLE_EVENT_FLUSH as it found it, and bd runs while it is set (bw-qdyj)', () => {
+  const saved = process.env.DOLT_DISABLE_EVENT_FLUSH;
+  try {
+    delete process.env.DOLT_DISABLE_EVENT_FLUSH;
+    createDemoWorkspace().cleanup();
+    assert.ok(!('DOLT_DISABLE_EVENT_FLUSH' in process.env), 'unset stays unset');
+    process.env.DOLT_DISABLE_EVENT_FLUSH = '';
+    createDemoWorkspace().cleanup();
+    assert.strictEqual(process.env.DOLT_DISABLE_EVENT_FLUSH, '', 'an empty value stays empty');
+  } finally {
+    if (saved === undefined) delete process.env.DOLT_DISABLE_EVENT_FLUSH;
+    else process.env.DOLT_DISABLE_EVENT_FLUSH = saved;
   }
 });
 
@@ -126,6 +145,17 @@ test('createDemoWorkspace store "server" runs its own Dolt server, and cleanup s
   assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
   for (let i = 0; i < 20 && running(pid); i++) await new Promise((r) => setTimeout(r, 250));
   assert.ok(!running(pid), 'the server is stopped');
+});
+
+// bw-qdyj: `bd dolt stop` can return before the server process has exited and released its handles on the folder, and the
+// removal that follows then got EBUSY. cleanup() waits for the pid it read before stopping, so it is gone when cleanup returns.
+test('cleanup of a server-store workspace returns only once the Dolt server process has exited (bw-qdyj)', () => {
+  const ws = createDemoWorkspace({ store: 'server' });
+  const pid = serverPid(ws.path);
+  assert.ok(pid && running(pid), 'a server process is running for the workspace');
+  ws.cleanup();
+  assert.ok(!running(pid), 'the server is already gone when cleanup returns, with no grace period');
+  assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
 });
 
 test('a run killed mid-run leaves no Dolt server and no workspace behind: its watchdog stops the server and removes the run directory (bw-tzrz)', async () => {

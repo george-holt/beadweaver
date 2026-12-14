@@ -35,7 +35,14 @@ const { reapOrphans, OWNER_FILE } = require('./demo-watchdog.js');
  * the owner does can wait for a process it did not start. bd's off switch is DO_NOT_TRACK, set before any bd runs
  * (the seed, the VS Code and extension bd calls of the demo that follows) so the flusher is never spawned.
  */
-const bdNoTelemetry = () => { process.env.DO_NOT_TRACK = '1'; };
+/*
+ * bw-qdyj: Dolt has the same flusher of its own. bd runs the dolt CLI (`dolt config --global --get user.name`), and each
+ * dolt command spawns a detached `dolt send-metrics` that inherits its cwd, the workspace. The failing Windows CI run
+ * 49070088830 (job 150941387890) listed two `dolt.exe send-metrics` alive when the removal of bw-demo-97e64fe4 got EBUSY;
+ * DO_NOT_TRACK does not reach them. Dolt's off switch for the flush is DOLT_DISABLE_EVENT_FLUSH.
+ */
+const TELEMETRY_OFF = { DO_NOT_TRACK: '1', DOLT_DISABLE_EVENT_FLUSH: '1' };
+const bdNoTelemetry = () => { Object.assign(process.env, TELEMETRY_OFF); };
 
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 // A hosted Windows runner is slow enough that a process of ours still holds the folder after 2.4 s (EBUSY on rmdir
@@ -102,14 +109,15 @@ function createDemoWorkspace(opts = {}) {
   // bw-ttnk: metrics are off for the bd runs that build the workspace, but the process's own env is put back as found.
   // A library caller (a test in a shared mocha process) must not have metrics switched off for everything after it; a demo
   // run's CLI entry point calls bdNoTelemetry() (createDemoRun does) for what the run starts later.
-  const had = Object.prototype.hasOwnProperty.call(process.env, 'DO_NOT_TRACK');
-  const saved = process.env.DO_NOT_TRACK;
+  const before = Object.keys(TELEMETRY_OFF).map((k) => [k, Object.prototype.hasOwnProperty.call(process.env, k), process.env[k]]);
   bdNoTelemetry();
   try {
     return buildDemoWorkspace(opts);
   } finally {
-    if (had) process.env.DO_NOT_TRACK = saved;
-    else delete process.env.DO_NOT_TRACK;
+    for (const [k, had, saved] of before) {
+      if (had) process.env[k] = saved;
+      else delete process.env[k];
+    }
   }
 }
 
@@ -120,8 +128,17 @@ function buildDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = tr
   const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
   const dir = path.join(root, 'bw-demo');
   const stopServer = () => {
-    if (store !== 'server' || !fs.existsSync(path.join(dir, '.beads', 'dolt-server.pid'))) return;
+    const pidFile = path.join(dir, '.beads', 'dolt-server.pid');
+    if (store !== 'server' || !fs.existsSync(pidFile)) return;
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
     try { sh(dir, BD, ['dolt', 'stop']); } catch { /* already gone: nothing holds the directory */ }
+    // bw-qdyj: `bd dolt stop` may return before the server has exited and let go of the folder, so wait for the pid read
+    // beforehand (up to 30 s, then kill it) instead of trusting the removal's retries to outlast it.
+    const alive = () => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+    if (!pid) return;
+    const until = Date.now() + 30000;
+    while (alive() && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    if (alive()) try { process.kill(pid); } catch { /* gone in the meantime */ }
   };
   fs.mkdirSync(root, { recursive: true });
   // Only a watched root names its owner: a kept one (watch: false) is meant to outlive this process, so no sweep reaps it.
