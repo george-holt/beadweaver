@@ -602,3 +602,86 @@ Follow-ups from the `sdk` row (bw-fmrd): none — rejected, human-approved 2026-
 if" condition are recorded in
 [decisions.md](../decisions.md#dispatched-sessions-do-not-run-through-the-claude-agent-sdk-2026-10-12-bw-fmrd), not
 duplicated here.
+
+## 9. Hermetic run in a foreign repo (bw-xyye)
+
+Nothing before this tested the *installed* extension in a repo that is not Beadweaver's: `check:clean-install` probes the
+launch flags in a copy of `bw-demo`, which this repo seeds. The jastudy run of 2026-11-06 found what that misses (the
+default-branch-is-main assumption, the tool-version check against the wrong repo, the reconcile TypeError, the missing
+`bw-dispatch` command before setup). Two checks now cover it.
+
+**Static audit** *(built)*: `src/test/suite/workspacePaths.test.ts` lists every `path.join`/`resolve` with a literal file or
+folder name, and every string literal naming a Beadweaver-repo file (`scripts/`, `docs/`, `kit/`, `.claude/kit`), in the
+non-test files of `src/`. It fails on one that is not in its `ALLOWED` list, and on a list entry nothing matches any more. Each
+entry is `shipped` (the extension's own file, one it creates, or git's/bd's/Claude Code's own in every repo or home) or
+`opt-in` (read only when present, absence degrades), with a reason. There is no `leak` class: a path that assumes a
+Beadweaver-only file is fixed before it lands. The sites named in the bead all turned out to degrade: `guardFriction.ts`
+(`hasScripts` checks first), `bdBackend.ts` (opt-in config), `mergeGit.ts` (`exists(...)` before running the installer),
+`launcher.ts` (a fallback used only when no shipped handoff script is passed) and `toolVersion.ts`, whose paths are Beadweaver's
+home; its real fault is the repo the git call runs in, a call not a path, tracked by bw-ywkp. Limit: it reads text, so a path
+built from a variable at run time is not seen.
+
+**Hermetic run** *(built)*: `npm run check:hermetic` ([docs/testing.md](../testing.md) "Hermetic run in a foreign repo").
+Result of 2026-12-12 (VS Code 1.150.0, Windows, VSIX 0.1.0, the Claude sign-in copied into the fake home). Every stage but
+`real-session` is driven by the script, with a stand-in for the Claude Code session (below):
+
+| stage | result | what it showed |
+|---|---|---|
+| vsix | ok | built from this worktree |
+| isolation | ok | fake home with only a copy of `.credentials.json`; 3 PATH entries under the checkout or real home removed; no variable names the checkout |
+| repo | ok | `git init -b master`, a pushed first commit that includes the repo's own `check.js`, bare origin, `bd init` |
+| install | ok | the extensions directory held only `george-holt.beadweaver-0.1.0` |
+| activate | ok | window opened the fresh repo; extension active; 128 `beadweaver.*` commands; `os.homedir()` was the fake home; `git status` still clean |
+| setup | ok | the setup page opens; the installed `scripts/set-gate-commands.js` recorded `node check.js` under the fake home's `.beadweaver/projects/`; the repo had no change |
+| create-bead | ok | the Create form opens; a bead made with `bd create` was listed by the extension |
+| sling | ok | the claim wrote the branch `bead/<id>` and a worktree under the repo's `.beads/worktrees/`, and started the stand-in. See "The first Sling" below |
+| handoff | ok | the stand-in committed and the staged handoff script (from the extension's own storage, not the repo) wrote the handoff; the bead went to `dispatch-verifying` |
+| verify | ok | the branch was pushed to origin and `node check.js` passed on it; the bead reached `dispatch-needs-merge` |
+| merge | ok, with two observations | `beadweaver.mergeBead` closed the bead; `origin/master` held `hello.txt` and equalled `merged_commit`. See "What Merge did to the user's own repo" below |
+| real-session | **not run** | a real signed-in Claude Code session working a bead; it needs a person. `--open` leaves the window, `--record real-session=ok\|fail:<note>` writes the result |
+
+What the stand-in is and is not: `beadweaver.lite.sessionCommand` ([package.json](../../package.json)) replaces the Claude command, so
+Sling, the worktree, the terminal, the shipped handoff script, the push, verify, Ready to merge and Merge are the shipped extension,
+unchanged. It cannot show that a real session follows the `bw-dispatch` command file, or that the permission flags let it
+finish; `real-session` is that, and stays manual.
+
+**Why three windows.** A window launched for extension tests (`--extensionTestsPath`) keeps its storage in memory and throws on
+every dialog (`DialogService: refused to show dialog in tests`), and the first Sling of an installation opens a modal ("Before
+Beadweaver starts its first AI session", bw-cgns) and refuses the launch unless the user presses Continue. The first attempt
+found this the hard way: Sling returned without claiming the bead, and the refusal reached no log, only a toast. So the run asks
+for Sling in a normal window that reads the acknowledgement the script records in the isolated user-data
+(`beadweaver.dispatchPolicyAcknowledged` in the extension's global state), over the agent-sling pipe because it answers with the
+cockpit's own refusal reason, and uses test-host windows only for what they can do (activation, setup, the bead list, Merge).
+A script cannot press Continue, so what the run proves for the disclosure is only that a user who has pressed it gets
+Sling.
+
+**The first Sling.** Worth a user's attention, not a defect found by the run: in a repo that is new to Beadweaver, Sling does
+nothing visible to a script until the modal is answered, and a refusal is shown only as a toast (the one "Not started: …" the
+extension shows). It left no line in `Beadweaver.log` in the first attempt.
+
+**What Merge did to the user's own repo.** `bd init` makes a local commit (19 files: `AGENTS.md`, `CLAUDE.md`,
+`.claude/settings.json`, `.cursor/`, `.codex/`, `.agents/`, `.beads/`). The run does not push it, as a user who has just run
+`bd init` would not. The bead branch is cut from that local `master`, and after Merge:
+
+1. `origin/master` holds one squash commit titled by the bead ("Add hello.txt") that contains **all 20 files**: the bead's file and
+   the user's unpushed `bd init` commit. Merge published the user's unrelated local commit under the bead's name.
+2. The user's local `master` is **1 ahead and 1 behind** `origin/master` afterwards: it does not hold the merged change, and it
+   cannot fast-forward (the cockpit has *Update main*, `beadweaver.updateMain`, which this run did not try).
+
+Neither is a failure of this run's own criteria, so the stage is `ok`. Both are filed as beads: the first as bw-kfph (P1), the
+second as bw-dehq (P2). The observation text is produced by the probe from git, not
+written by hand, so a later run says whether either changed.
+
+A note on `bd init` itself: it writes 19 files into a repo that was clean (agent instructions for several tools and hooks under
+`.beads/hooks/`). That is bd's own behaviour in any repo, not Beadweaver's, and the run's "the repo is unchanged" check starts after
+it.
+
+**Sandbox or directories (decided 2026-12-09).** The flow runs in isolated directories, not Windows Sandbox. Reasons: the flow
+needs git, bd, Node and a signed-in Claude Code, and each would be installed in the sandbox on every run (the install-only
+`check:clean-windows` already takes about 15 minutes); the sign-in would have to be copied into the VM anyway, so it protects
+nothing there; a sandbox cannot be reused between runs, so the manual stages would restart from nothing. What fails foreign repos
+in practice is paths and environment, which isolated directories with a stripped environment catch in minutes. Windows Sandbox
+stays for what only it shows: that the VSIX installs and opens on a machine with none of those tools (`check:clean-windows`).
+Residual of the choice: machine-global state (system git config, tools on `PATH`, `C:\Program Files\ClaudeCode` managed
+settings, the registry) is this machine's, and a path to the checkout still exists on disk; the run removes it from the
+environment, it cannot prove the extension never guesses one.

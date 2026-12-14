@@ -1,0 +1,12 @@
+{
+  "name": "bw-hermetic-probe",
+  "displayName": "Beadweaver hermetic-run probe",
+  "description": "A throwaway Extension Development Host vessel for the hermetic run (bw-xyye): opens a fresh repo with only the packaged beadweaver VSIX installed and asserts it activated. Never published.",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": []
+}

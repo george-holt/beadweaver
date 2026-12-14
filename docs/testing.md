@@ -175,6 +175,38 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
 | the **packaged VSIX itself** activates (its own `node_modules`, not the repo's devDependencies) | end-to-end | `npm run check:package-activation` | `--extensions-dir`/`--user-data-dir` under the OS temp dir, no ancestor `node_modules` anywhere |
 | the VSIX **installs and opens on a clean Windows** (nothing of this machine's VS Code, git, bd or Claude Code) | end-to-end, needs Windows Sandbox | `npm run check:clean-windows` (`-- --status` reads the last run) | Windows Sandbox: a throwaway Windows, the output kept under `%LOCALAPPDATA%\Beadweaver\clean-windows` |
+| the **installed extension works in a repo that is not Beadweaver's**: only the built VSIX, a fake home, a fresh `master` repo | end-to-end; all but a real Claude Code session | `npm run check:hermetic` (`-- --open` leaves the window for the one manual stage, `-- --record real-session=ok\|fail[:note]`, `-- --status`) | temp `--extensions-dir`, `--user-data-dir`, HOME/USERPROFILE/APPDATA/CLAUDE_CONFIG_DIR/TEMP; `git init -b master`, `bd init`, a bare origin; no PATH entry or variable under this checkout |
+| no production code builds a path under the workspace or home that is not reviewed | unit | `npm test` (`src/test/suite/workspacePaths.test.ts`, allowlist in that file) | reads `src/` text, no process |
+
+**Hermetic run in a foreign repo (bw-xyye).** `npm run check:hermetic`
+([scripts/hermetic-run/run.js](../scripts/hermetic-run/run.js)) builds the VSIX (or takes `--vsix <file>`), then runs eleven
+stages itself and reports each (`ok`, `fail`, `skipped` when an earlier stage failed, `pending`): `vsix`; `isolation` (a fake home holding only a copy of the Claude
+sign-in `.credentials.json`, no variable or `PATH` entry naming this checkout, the main checkout or the real user's
+`.claude`/`.beads`/`.gitconfig`/`AppData\Roaming`, `TEMP` inside the run); `repo` (`git init -b master`, a commit, a bare origin
+it pushed to, `bd init`); `install` (`code --install-extension` into an empty `--extensions-dir`, which must then hold only
+`george-holt.beadweaver-*`); `activate` (a VS Code window on the fresh repo, driven by
+`scripts/hermetic-run/probe/`, asserts activation, that `os.homedir()` is the fake home, that the extension loaded from
+outside this checkout, that `beadweaver.*` commands exist and that `git status` is still clean). Then the flow, in three
+windows on the same isolated directories, because a window started for extension tests keeps its state in memory and refuses every
+dialog, while the first Sling of an installation opens a modal disclosure (bw-cgns): (1) the probe window runs `setup` (the setup
+page opens; the installed `scripts/set-gate-commands.js`, which "Set up verification" tells a session to run, records the verify
+command; the repo stays unchanged) and `create-bead` (the Create form opens; a bead made with `bd` is listed by the extension);
+(2) a normal window, which reads the disclosure acknowledgement the run records in the isolated user-data, is asked to Sling over
+the workspace's agent-sling pipe (the same handler as the Sling verb, which answers with the cockpit's own refusal reason), and
+the run watches `bd` for `sling` (claimed, worktree made), `handoff` (the staged handoff script ran) and `verify` (pushed,
+checked, Ready to merge); it is stopped by its pid afterwards; (3) a probe window runs `merge` (`beadweaver.mergeBead`; the bead
+must close with `merged_commit` equal to `origin/master`, which must hold the change). The one thing replaced is the Claude Code
+session: `beadweaver.lite.sessionCommand` runs a stand-in agent (`scripts/hermetic-run/agent/standin.js`) that commits a file and
+runs the handoff script, so everything the extension does around a session is the shipped code, and nothing here says whether a
+real session follows the command file. That is `real-session`, the only manual stage: `--open` leaves a window with the real
+session and the sign-in, and `--record real-session=ok|fail:<note>` writes the result. The merge stage also reports what it
+observed of the user's own repo (for instance files in the squash that are not the bead's). The report is `last-run.json` under
+`%LOCALAPPDATA%\Beadweaver\hermetic-run`
+(`BW_HERMETIC_RUN_DIR` moves it), outside the repo. It takes a test slot, like the other window checks, and about three minutes
+on a built VSIX. The
+helpers are unit-tested without VS Code (`node --test scripts/hermetic-run/lib.test.js`). Results are recorded in
+[design/clean-install.md](design/clean-install.md#9-hermetic-run-in-a-foreign-repo-bw-xyye), which also says why it runs in
+isolated directories rather than Windows Sandbox.
 
 **Clean Windows install (bw-egej.11).** `npm run check:clean-windows`
 ([scripts/clean-windows/run.js](../scripts/clean-windows/run.js)) builds the VSIX, writes a Windows Sandbox
