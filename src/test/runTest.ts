@@ -42,6 +42,24 @@ const doneWatch = require('../../scripts/vscode-done-watch.js') as {
   untilDone<T>(run: Promise<T>, doneFile: string, opts?: { state?: { orphaned?: boolean } }): Promise<T | undefined>;
 };
 const watchState: { orphaned?: boolean } = {};
+// bw-bygh: on macOS the directly started VS Code is never the active app; this activates it every few seconds (scripts/mac-activate.js).
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const macActivate = require('../../scripts/mac-activate.js') as { keepFrontmost(executablePath: string): () => void };
+
+/**
+ * macOS-only VS Code launch switches (bw-bygh); empty elsewhere.
+ * --use-mock-keychain: the sealed run sets HOME to an empty folder (scripts/test-env.js), so macOS finds no login keychain, and
+ * Electron's network service and safeStorage then wait on a keychain dialog nobody can see. Every test that needs the main process
+ * (a webview page, an editor tab, the clipboard) timed out on the hosted runner while tests inside the extension host passed.
+ * Electron's own macOS tests use this switch for the same reason.
+ * The Chromium log file was empty in run 49188129649; kept in case another switch makes it useful.
+ */
+function chromiumLogArgs(userDataDir: string): string[] {
+  if (process.platform !== 'darwin') return [];
+  const logs = path.join(userDataDir, 'logs');
+  fs.mkdirSync(logs, { recursive: true });
+  return ['--use-mock-keychain', '--enable-logging', `--log-file=${path.join(logs, 'chromium.log')}`];
+}
 
 async function main(): Promise<void> {
   // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
@@ -79,6 +97,7 @@ async function main(): Promise<void> {
   testEnv.sealProcessEnv(sealed.env);
   process.env.BW_TEST_TIER = tier;
   let failure: unknown;
+  let stopActivating = (): void => undefined;
   try {
     console.log(`VS Code test cache: ${cachePath}`);
     // @vscode/test-electron's own default (15s) is an idle timeout on the VS Code archive download, not a
@@ -104,12 +123,16 @@ async function main(): Promise<void> {
     const extensionsDir = path.join(sealed.runDir, 'vscode-extensions');
     fs.mkdirSync(extensionsDir, { recursive: true });
     const doneFile = path.join(sealed.runDir, 'tests-done.json');
+    stopActivating = macActivate.keepFrontmost(vscodeExecutablePath);
     await doneWatch.untilDone(
       runTests({
         vscodeExecutablePath,
         extensionDevelopmentPath,
         extensionTestsPath,
-        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
+        // bw-bygh: on macOS also have Chromium write its console messages and errors (every window and webview) to
+        // <user data>/logs/chromium.log, which the suite copies into the CI artifact: a webview page there never runs and nothing
+        // else says why.
+        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`, ...chromiumLogArgs(userDataDir)],
         extensionTestsEnv: { ...resolveScreenEnv({ choice: screenChoice }), BW_DEMO_STORAGE: userDataDir, [doneWatch.DONE_ENV]: doneFile },
       }),
       doneFile,
@@ -118,6 +141,7 @@ async function main(): Promise<void> {
   } catch (e) {
     failure = e;
   } finally {
+    stopActivating();
     slot.release();
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
   }

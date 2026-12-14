@@ -45,7 +45,10 @@ jobs:
       # xvfb-run is Linux only: Windows and macOS runners have a display, so the VS Code host starts without it.
       # The step has its own limit so a macOS run that never ends FAILS the leg (non-blocking) instead of hitting the job limit,
       # which cancels the whole run (run 48935783374). Linux takes about 5 minutes and Windows about 23.
-      - timeout-minutes: 40
+      # 55, not 40 (bw-bygh): run 49066835418 on macOS hit 40 minutes with no result, and run 49073262686 hit 50 with a fifth of the suite unrun.
+      # Back to the full suite on every OS (bw-bygh): the 4-test macOS sample passed once --use-mock-keychain was on (runs 49195716518,
+      # 49198058923). On macOS src/test/suite/windowPreflight.ts stops a full run in under a minute if the window does not answer.
+      - timeout-minutes: 55
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:coverage
       # The honest total (every src file, unloaded ones at 0%) and the webview files c8 cannot measure (bw-jztx.1),
       # on the run's summary page too, so it is read without downloading the coverage artifact.
@@ -60,6 +63,16 @@ jobs:
         with:
           name: coverage-report
           path: coverage/
+      # macOS prints no mocha output, so the per-test progress file (src/test/suite/index.ts, bw-bygh) is the only record of
+      # which tests passed or failed if the step hits its limit.
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: test-progress-macos
+          path: |
+            test-results/progress.log
+            test-results/vscode-logs/
+          if-no-files-found: warn
 
   # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
   script-tests:

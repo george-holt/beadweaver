@@ -53,6 +53,17 @@ suite('Unit tier process guard (bw-qhru.4)', () => {
     guard.restore();
   });
 
+  test('bw-bygh: an exempt root whose path holds spaces (macOS "Visual Studio Code.app") still exempts its callers', () => {
+    const root = require('path').join(__dirname, 'Visual Studio Code.app', 'Contents', 'Resources', 'app');
+    const fake: Record<string, unknown> = { fork: () => 'fork' };
+    const guard = installProcessGuard(fake, { exemptRoots: [root] });
+    guard.setActive(true);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const run = require('vm').runInThisContext(`(f) => f()`, { filename: require('path').join(root, 'extensions', 'x.js') }) as (f: () => unknown) => unknown;
+    assert.strictEqual(run(fake.fork as () => unknown), 'fork');
+    guard.restore();
+  });
+
   test('the util.promisify form of execFile is guarded too and keeps its custom promisify while inactive', async () => {
     const { promisify } = await import('util');
     const fake: Record<string, unknown> = {};

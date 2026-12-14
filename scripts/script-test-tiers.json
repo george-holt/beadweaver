@@ -124,6 +124,7 @@
     "scripts/ci-workflow.test.js",
     "scripts/win-rm.test.js",
     "scripts/vscode-done-watch.test.js",
+    "scripts/mac-activate.test.js",
     "scripts/clean-install/run.test.js",
     "scripts/clean-windows/lib.test.js",
     "scripts/coverage-summary.test.js",

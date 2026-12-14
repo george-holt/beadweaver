@@ -10,7 +10,9 @@ const kitKey = require('../../../../kit/hooks/lib/project-key.js') as { projectK
 
 /** A scratch folder holding a home and any number of fake clones (a `.git` directory each). */
 function scratch(): { root: string; home: string; clone: (...parts: string[]) => string } {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-egej5-'));
+  // The real path: macOS temp is /var, a symlink to /private/var, and a key is made from the real path while the folder exists
+  // (kit/hooks/lib/project-key.js), so a key taken after the clone is deleted must start from the same spelling (bw-bygh).
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-egej5-')));
   const home = path.join(root, 'home');
   fs.mkdirSync(home);
   return {

@@ -58,7 +58,18 @@ function projectCode(mainRoot) {
  * treated as its own main checkout, so a fixture folder still gets a stable key.
  */
 function projectKey(repoRoot) {
-  const main = mainCheckoutOf(repoRoot) ?? path.resolve(repoRoot);
+  const found = mainCheckoutOf(repoRoot) ?? path.resolve(repoRoot);
+  // bw-bygh: a worktree's `.git` file names the main checkout by its real path, which on macOS is /private/var/... where the
+  // caller may hold /var/... (a temp folder), so the two routes hashed differently. macOS only: on Windows realpath can turn a
+  // mapped drive into a share path and change every existing key.
+  let main = found;
+  if (process.platform === 'darwin') {
+    try {
+      main = fs.realpathSync.native(found);
+    } catch {
+      // not on disk: the path as given
+    }
+  }
   return `${path.basename(main)}-${projectCode(main)}`;
 }
 

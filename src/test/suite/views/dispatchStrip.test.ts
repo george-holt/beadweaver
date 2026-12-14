@@ -83,7 +83,7 @@ suite('DispatchStripProvider', () => {
     const nonce = /script-src 'nonce-([0-9a-f]+)'/.exec(html)?.[1];
     assert.ok(nonce, html);
     assert.ok(html.includes(`<script nonce="${nonce}" src=`));
-    assert.ok(!/<script(?![^>]* src=)/.test(html), 'no inline script');
+    assert.ok(!/<script(?![^>]* src=)/.test(html), `no inline script: ${JSON.stringify(/<script(?![^>]* src=)[^]{0,100}/.exec(html)?.[0])}`);
   });
 
   test('nothing is posted until the page is ready; then the strip shows the same state bar as the panel’s own', async () => {
