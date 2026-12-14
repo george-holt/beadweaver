@@ -20,6 +20,9 @@ const GUARD = 'process-kill-guard';
 // A by-name kill of node: the process-kill guard refuses it wherever it runs, with no bead store or claim needed.
 const MUST_DENY = 'taskkill /F /IM node.exe';
 
+// bw-qapj: the guards run bd in the fixture repos; bd's detached `bd send-metrics` would keep a repo as its cwd and fail
+// the rmSync below with EBUSY on Windows. DO_NOT_TRACK=1 (bd reads '' as ON) turns the flusher off for every child.
+process.env.DO_NOT_TRACK = '1';
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-pluginguard-')));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
