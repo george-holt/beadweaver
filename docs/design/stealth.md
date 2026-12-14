@@ -29,6 +29,13 @@ mechanisms are used: [docs/decisions.md](../decisions.md) ("Stealth is the user'
 An unset repo behaves as Shared. Whether the repo tracks `.beads/` only **pre-selects** the recommendation
 (tracked: Shared; untracked: Stealth); nothing is applied until the user presses Save.
 
+**A folder with no git (bw-dmyj):** setup will create the repo, so no mode is pre-selected and none is marked
+suggested (human decision 2026-11-12); the recommendation rule above is unchanged for an existing repo. The page also
+asks only for what the folder lacks (`src/views/setupNeeds.ts`, facts read by `src/backend/folderFacts.ts`): the
+branch name (no git; default `init.defaultBranch`, else `main`), git `user.name` / `user.email` (when the effective
+config lacks them) and the bead id prefix (always; derived from the folder name the way `bd init` does, refused when
+bd would refuse it). This bead only asks and validates; later beads (bw-pwys, bw-yqgh) act on the answers.
+
 ## Where the text lives
 
 One source: `MODE_OPTIONS` and `STORE_OPTIONS` in `src/backend/stealth.ts`. The setup page
