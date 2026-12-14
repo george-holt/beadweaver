@@ -4,7 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
 import { projectName, projectSettingsPath, readProjectSettings, writeProjectTargetBranch } from '../../../settings/projectSettings';
-import { SetupPage, applyChoice, setupModel } from '../../../views/setupPage';
+import { SetupPage, applyChoice, setupModel, type SetupDeps } from '../../../views/setupPage';
+import type { DependencyPorts } from '../../../views/setupChecks';
 import { renderSetup } from '../../../views/setupHtml';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -133,18 +134,58 @@ suite('setup page closes on a saved choice (bw-hzqw)', () => {
   const noMetrics = async (): Promise<string> => {
     throw new Error('no bd or dolt in this test');
   };
-  const open = (f: { home: string; repo: string; tracked: () => boolean }) => {
+  const present: DependencyPorts = {
+    git: async () => 'git version 2.51.0',
+    bd: async () => 'bd version 1.3.1',
+    claude: async () => '/usr/bin/claude',
+    gh: async () => 'ok',
+    commandsInstalled: () => true,
+  };
+  // This tier starts no process, so the repo reconcile step is off (`hasGit: false`: no repository to read; its own tests are
+  // src/test/integration/setupSave.test.ts) and every tool the dependency check probes is a stub.
+  const open = (f: { home: string; repo: string; tracked: () => boolean }, over: Partial<SetupDeps> = {}) => {
     const shown: Array<{ message: string; level: string }> = [];
     const page = SetupPage.show({
       home: f.home,
       repoRoot: f.repo,
       tracked: f.tracked,
       metricsRunner: noMetrics,
+      folder: () => ({ hasGit: false }),
+      checks: present,
+      originUrl: () => undefined,
       notify: (message, level) => shown.push({ message, level }),
+      ...over,
     });
     return { page, shown };
   };
   teardown(() => SetupPage.current?.panel.dispose());
+
+  test('a missing tool keeps the panel open, shows nothing as a notification, posts the plan with its fix, and records nothing (bw-mmxu AC4)', async () => {
+    const f = fixture(false);
+    const { page, shown } = open(f, { checks: { ...present, bd: async () => undefined } });
+    const posted: Array<{ type?: string; missing?: Array<{ id: string; fix: { text: string } }> }> = [];
+    const original = page.panel.webview.postMessage.bind(page.panel.webview);
+    page.panel.webview.postMessage = (m: unknown) => (posted.push(m as (typeof posted)[number]), original(m));
+    await page.handleMessage({ type: 'choose', mode: 'stealthOff' });
+    assert.strictEqual(SetupPage.current, page, 'still open');
+    assert.deepStrictEqual(shown, []);
+    const plan = posted.find((m) => m.type === 'plan');
+    assert.deepStrictEqual(plan?.missing?.map((m) => m.id), ['bd']);
+    assert.ok((plan?.missing?.[0].fix.text ?? '').length > 0, 'the page is told how to fix it');
+    assert.strictEqual(fs.existsSync(projectSettingsPath(f.home, projectName(f.repo))), false, 'no mode recorded');
+  });
+
+  test('a residual warning (the user kept a store syncing to the code remote) is shown at warning level (bw-mmxu AC5)', async () => {
+    const f = fixture(false);
+    fs.mkdirSync(path.join(f.repo, '.beads'));
+    fs.writeFileSync(path.join(f.repo, '.beads', 'config.yaml'), 'sync.remote: git+https://example.invalid/team.git\n');
+    const { page, shown } = open(f, { syncKept: () => true });
+    await page.handleMessage({ type: 'choose', mode: 'stealthOff' });
+    assert.strictEqual(SetupPage.current, undefined);
+    assert.strictEqual(shown.length, 1);
+    assert.strictEqual(shown[0].level, 'warning');
+    assert.match(shown[0].message, /still syncs to git\+https:\/\/example\.invalid\/team\.git/);
+  });
 
   test('a successful save disposes the panel and shows the saved message as an information notification', async () => {
     const f = fixture(false);
@@ -185,6 +226,20 @@ suite('setup page closes on a saved choice (bw-hzqw)', () => {
     const second = open(f);
     assert.notStrictEqual(second.page, first.page);
     assert.strictEqual(SetupPage.current, second.page);
+  });
+});
+
+suite('setup page lists changes for approval (bw-mmxu AC2)', () => {
+  test('the page has a hidden approval section with Approve and Decline, and its script parses and sends the approved ids', () => {
+    const f = fixture(false);
+    const html = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
+    assert.match(html, /id="plan"[^>]*hidden/);
+    assert.match(html, /id="approve"/);
+    assert.match(html, /id="decline"/);
+    assert.match(html, /approve: pending\.changes\.map\(\(c\) => c\.id\)/, 'Approve sends the ids of the changes the user was shown');
+    assert.match(html, /Teammates will see it\. /);
+    const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(html)![1];
+    assert.doesNotThrow(() => new Function('acquireVsCodeApi', 'document', 'window', script.replace(/\bconst vscode = acquireVsCodeApi\(\);/, 'const vscode = acquireVsCodeApi();') + '\nreturn 0;'), 'the inline script is valid JavaScript');
   });
 });
 

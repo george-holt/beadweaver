@@ -66,12 +66,39 @@ Regenerate the file by writing `modeMarkdown()`'s output over it.
    --set metrics.disabled true`); unticking turns both on. The box starts at the real state, read when the page opens
    (`src/backend/usageMetrics.ts`), and Save sends it only when the user changed it: not choosing changes nothing. Both
    settings are user-global, so tests run with an isolated home (`src/test/integration/usageMetrics.test.ts`).
-4. **Recorded** in `~/.beadweaver/projects/<name>.json` as `mode` (and `storeLocation` for Stealth) by
-   `writeProjectMode`, which keeps every other key in the file (`targetBranch`, when set, by `writeProjectTargetBranch`, the
-   same way). Nothing is written into the repo. A successful save **closes the page** (bw-hzqw) and its outcome is
-   shown as a VS Code notification instead (warning level when the save carried a warning, such as
-   `TRACKED_BEADS_WARNING`; information otherwise); a failed save keeps the page open with the error in its status
-   line. The page can be reopened with *Beadweaver: Choose Setup* (a fresh panel) and the choice changed.
+4. **Save choice** (`saveChoice`, `src/views/setupSave.ts`, bw-mmxu) runs these in order; nothing is changed or
+   recorded before step 2 is answered, and any failure keeps the page open with the reason in its status line:
+   1. **Reconcile** (`reconcile`, `src/backend/setupReconcile.ts`). Compare the repo with the chosen mode and list each
+      mismatch with the change that fixes it, what it touches, and whether teammates will see it. Both modes keep the
+      same kind of store (bw-egej.7), so the checks do not depend on the mode; only where the store lives does. The
+      mismatches, in the order their fixes run: `.beads/` is tracked (fix: `git rm -r --cached` and one commit
+      "Stop tracking .beads/" on the current branch, **teammates see it**; refused when the user already has other
+      changes staged, and the index is put back if the commit fails); `.git/info/exclude` lacks `.beads/` or
+      `test-results/` (fix: add the lines); the store is still in the checkout though Stealth on chose the home folder
+      (fix: move it); no store exists (fix: `bd init` with the id prefix from the page, `initializeBeadStore`);
+      the store has `sync.remote` set (fix: `bd config unset sync.remote`; skipped when the user chose *Keep syncing* for
+      it, bw-uang, which then stays as a warning). A folder with no git repository reconciles to nothing: creating it comes first.
+   2. **Approval.** When anything is listed, the page shows each change and asks. *Approve* sends the same choice with the
+      ids shown (`approve`); only a message that lists every current id applies anything. *Decline* leaves the repo and
+      `~/.beadweaver/projects/<name>.json` byte-identical and the page open. A missing dependency (3) is shown in
+      the same place and hides *Approve*: nothing is applied while a tool is missing.
+   3. **Dependencies** (`checkDependencies`, `src/views/setupChecks.ts`): git; bd at 1.3.1 or newer (`MIN_BD_VERSION`, the
+      version the adapter is verified on); the `claude` CLI on PATH (`resolveClaudeExecutableAsync`); Beadweaver's commands
+      when `installCommandsOffered` (none are shipped today); and `gh`, installed and signed in, only when Stealth on lands
+      by pull request (the chosen landing, else a GitHub origin). Each missing item is listed with a command to run or
+      where to get it; Beadweaver installs none of them itself.
+   4. **Apply and read back** (`applyMismatches`). The approved changes run in order and are read back: each must be gone.
+      The first failure stops the save, with nothing recorded (earlier changes stay; saving again finds them done).
+   5. **Record** the choice in `~/.beadweaver/projects/<name>.json` as `mode` (and `storeLocation` for Stealth) by
+      `writeProjectMode`, which keeps every other key in the file (`targetBranch`, when set, by `writeProjectTargetBranch`, the
+      same way). The usage-figures switch is applied here, not before. Beyond the reconcile fixes above, nothing is written into the repo.
+   6. **Verify, then close.** Re-read `repoMode` and the reconcile; only when both hold does the page **close**
+      (bw-hzqw) and the outcome appear as a VS Code notification: warning level when one remains (`TRACKED_BEADS_WARNING`,
+      or a store the user kept syncing to the code remote), information otherwise. The page can be reopened with
+      *Beadweaver: Choose Setup* (a fresh panel) and the choice changed.
+
+   Why approval comes before everything: un-committing `.beads/` is a commit teammates see, so it is offered, never done
+   silently; and a refused save must leave nothing half-recorded, so the mode is the last write.
 5. **Read** through `repoMode(home, repoRoot)` / `isStealth(...)` in `src/backend/stealth.ts`, the one accessor
    every later child consults.
 

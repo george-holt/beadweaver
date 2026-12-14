@@ -110,6 +110,12 @@ ${m.branches.map((b) => `<option value="${esc(b)}"${m.targetBranch === b ? ' sel
 <p class="muted">${esc(USAGE_METRICS_STATEMENT)} Nothing changes unless the user ticks the box and presses Save, and the user can come back here to change it.</p>
 <p><label class="store"><input type="checkbox" id="metrics-off" disabled> <strong>Turn off usage figures for both bd and Dolt</strong> <span class="muted" id="metrics-note">Checking the current setting.</span></label></p>
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
+<div id="plan" class="warning" role="region" aria-label="Changes to approve" hidden>
+<strong id="plan-message"></strong>
+<div id="plan-missing"></div>
+<div id="plan-changes"></div>
+<p id="plan-buttons"><button type="button" class="btn btn-primary" id="approve">Approve and apply these changes</button> <button type="button" class="btn" id="decline">Decline</button></p>
+</div>
 <p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
 <p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded === 'stealthOn' ? 'Stealth on' : 'Stealth off')}.` : 'No choice recorded yet; Beadweaver behaves as Stealth off until the user chooses.'}</p>
 <script nonce="${nonce}">
@@ -130,13 +136,55 @@ if (list) {
 }
 const metricsBox = document.getElementById('metrics-off');
 let metricsBase;
-document.getElementById('save').addEventListener('click', () => {
+const plan = document.getElementById('plan');
+let pending;
+const hidePlan = () => { plan.hidden = true; pending = undefined; };
+const add = (parent, tag, text) => { const el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; };
+const build = () => {
   const msg = { type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value, idPrefix: document.getElementById('id-prefix').value.trim() };
   if (metricsBase !== undefined && metricsBox.checked !== metricsBase) { msg.usageMetricsOff = metricsBox.checked; }
+  return msg;
+};
+document.getElementById('save').addEventListener('click', () => { hidePlan(); vscode.postMessage(build()); });
+// Approve sends the same choice again with the ids of the changes the user was shown; Beadweaver applies only those.
+document.getElementById('approve').addEventListener('click', () => {
+  if (!pending) { return; }
+  const msg = { ...build(), approve: pending.changes.map((c) => c.id) };
+  hidePlan();
+  document.getElementById('status').textContent = 'Applying the approved changes...';
   vscode.postMessage(msg);
+});
+document.getElementById('decline').addEventListener('click', () => {
+  hidePlan();
+  document.getElementById('status').textContent = 'Declined. Nothing was changed and no choice was recorded.';
 });
 window.addEventListener('message', (e) => {
   if (e.data?.type === 'status') { document.getElementById('status').textContent = e.data.message; }
+  if (e.data?.type === 'plan') {
+    pending = e.data;
+    document.getElementById('status').textContent = e.data.message;
+    document.getElementById('plan-message').textContent = e.data.message;
+    const missing = document.getElementById('plan-missing');
+    const changes = document.getElementById('plan-changes');
+    missing.textContent = '';
+    changes.textContent = '';
+    for (const m of e.data.missing) {
+      const box = add(missing, 'p', '');
+      add(box, 'strong', 'Missing: ' + m.label + ' ');
+      add(box, 'span', (m.fix.kind === 'command' ? 'Run: ' : 'Get it from: ') + m.fix.text);
+    }
+    for (const c of e.data.changes) {
+      const box = add(changes, 'div', '');
+      box.className = 'card';
+      const body = add(box, 'span', '');
+      add(body, 'strong', c.title);
+      add(body, 'p', 'Change: ' + c.change);
+      add(body, 'p', 'Touches: ' + c.touches);
+      add(body, 'p', (c.teammatesSee ? 'Teammates will see it. ' : 'Teammates will not see it. ') + c.teammates);
+    }
+    document.getElementById('plan-buttons').hidden = e.data.missing.length > 0;
+    plan.hidden = false;
+  }
   if (e.data?.type === 'metrics') {
     metricsBase = e.data.off;
     metricsBox.checked = e.data.off;

@@ -281,8 +281,8 @@ export const STEALTH_EXCLUDES: readonly { line: string; alternatives: readonly s
   { line: 'test-results/', alternatives: ['test-results/', 'test-results'] },
 ];
 
-/** Adds each of {@link STEALTH_EXCLUDES} to the common `.git/info/exclude` unless a line already says so. Returns whether it wrote. */
-export function excludeBeads(repoRoot: string, env?: NodeJS.ProcessEnv): boolean {
+/** The lines of {@link STEALTH_EXCLUDES} the common `.git/info/exclude` lacks (read only; the setup reconcile step, bw-mmxu), and its current text. */
+export function missingExcludes(repoRoot: string, env?: NodeJS.ProcessEnv): { file: string; current: string; missing: string[] } {
   const file = commonExcludePath(repoRoot, env);
   let current = '';
   try {
@@ -291,7 +291,12 @@ export function excludeBeads(repoRoot: string, env?: NodeJS.ProcessEnv): boolean
     // no exclude file yet
   }
   const present = current.split(/\r?\n/).map((l) => l.trim());
-  const missing = STEALTH_EXCLUDES.filter((e) => !e.alternatives.some((a) => present.includes(a))).map((e) => e.line);
+  return { file, current, missing: STEALTH_EXCLUDES.filter((e) => !e.alternatives.some((a) => present.includes(a))).map((e) => e.line) };
+}
+
+/** Adds each of {@link STEALTH_EXCLUDES} to the common `.git/info/exclude` unless a line already says so. Returns whether it wrote. */
+export function excludeBeads(repoRoot: string, env?: NodeJS.ProcessEnv): boolean {
+  const { file, current, missing } = missingExcludes(repoRoot, env);
   if (missing.length === 0) {
     return false;
   }

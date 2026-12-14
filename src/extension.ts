@@ -1105,7 +1105,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const setupDeps = () => {
     const repoRoot = beadsFolder()?.uri.fsPath;
     return repoRoot
-      ? { home: beadweaverHome(), repoRoot, defaultBranch: () => defaultBranchOf(repoRoot), branches: () => localBranches(repoRoot), onChosen: () => {
+      ? { home: beadweaverHome(), repoRoot, defaultBranch: () => defaultBranchOf(repoRoot), branches: () => localBranches(repoRoot), syncKept: (remote: string) => keptSync.has(keptKey(repoRoot, remote)), onChosen: () => {
             void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true);
             warnStealthSyncRemote();
           },

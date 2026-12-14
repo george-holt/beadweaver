@@ -2,37 +2,20 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
-import { beadsTracked, modeWarning, recommendedMode, recordMode, repoMode, type RepoMode, type StoreLocation } from '../backend/stealth';
-import { projectName, readProjectSettings, writeProjectLanding } from '../settings/projectSettings';
-import { setTargetBranch, type TargetResult } from '../dispatch/targetBranch';
+import { beadsTracked, recommendedMode, repoMode } from '../backend/stealth';
+import { projectName, readProjectSettings } from '../settings/projectSettings';
 import { applyUsageMetricsChoice, readUsageMetrics, realMetricsRunner, type MetricsRunner } from '../backend/usageMetrics';
 import { renderSetup, type SetupModel } from './setupHtml';
-import { setupNeeds, validateIdPrefix, type FolderFacts } from './setupNeeds';
+import { setupNeeds } from './setupNeeds';
+import { applyChoice, saveChoice, type SetupDeps } from './setupSave';
+
+// What Save choice does lives in setupSave.ts (no vscode import); re-exported so the page and its callers keep one import.
+export { applyChoice, saveChoice, type SaveResult, type SetupDeps } from './setupSave';
+export type { FolderFacts } from './setupNeeds';
 
 export const SETUP_VIEW_TYPE = 'beadweaver.setup';
 /** Context key the walkthrough step completes on (the choice is not a VS Code setting). */
 export const MODE_CHOSEN_CONTEXT = 'beadweaver.modeChosen';
-
-export interface SetupDeps {
-  home: string;
-  repoRoot: string;
-  /** Whether the repo tracks `.beads/`; the real check by default (a test passes a fake). */
-  tracked?: (repoRoot: string) => boolean;
-  /** Called after a choice is recorded. */
-  onChosen?: (mode: RepoMode, warning: string | undefined) => void;
-  /** The repo's default branch, named in the target field's hint (bw-rjqy). Git-backed in the extension, so injected: the page model starts no process. */
-  defaultBranch?: () => string | undefined;
-  /** Validates and records the target branch (bw-rjqy); the real `setTargetBranch` (git) by default, a fake in a unit test. */
-  setTarget?: (branch: string) => TargetResult;
-  /** The repo's local branches, listed on the page to pick the target from (bw-rjqy); injected for the same reason as `defaultBranch`. */
-  branches?: () => string[];
-  /** Runs bd and dolt for the usage-figures switch (bw-egej.2); the real processes by default, a fake or an isolated home in a test. */
-  metricsRunner?: MetricsRunner;
-  /** What the folder has (git, identity, init.defaultBranch) so the page asks only for what it lacks (bw-dmyj); git-backed in the extension. */
-  folder?: () => FolderFacts;
-  /** Shows the outcome of a successful save once the page has closed (bw-hzqw); a VS Code notification by default, a fake in a test. */
-  notify?: (message: string, level: 'info' | 'warning') => void;
-}
 
 /** The model the page renders for `deps`: pure of the webview, so a test reads it directly. */
 export function setupModel(deps: SetupDeps): SetupModel {
@@ -55,53 +38,6 @@ export function setupModel(deps: SetupDeps): SetupModel {
     ...(defaultBranch ? { defaultBranch } : {}),
     branches: deps.branches?.() ?? [],
   };
-}
-
-/**
- * Applies a `choose` message from the page: validates it, records it under the home folder and reports the warning
- * (Stealth over tracked beads). Writes nothing in the repository. Returns the status line for the page.
- */
-export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; message: string; warning?: string } {
-  const m = message as { mode?: unknown; storeLocation?: unknown; targetBranch?: unknown; landing?: unknown } | undefined;
-  // Only the current values are accepted from the page; the old `shared`/`stealth` are read from files, never chosen (bw-gmwb).
-  if (m?.mode !== 'stealthOff' && m?.mode !== 'stealthOn') {
-    return { ok: false, message: 'Choose Stealth on or Stealth off first.' };
-  }
-  // bw-perw: how a Stealth repo's beads land; absent leaves the recorded choice alone, '' clears it, anything else unknown refuses the save.
-  const landing = m.landing;
-  if (landing !== undefined && landing !== '' && landing !== 'pullRequest' && landing !== 'local') {
-    return { ok: false, message: 'Landing must be pull request, local, or left to decide from origin.' };
-  }
-  // bw-dmyj: the id prefix is only validated here; bd init uses it in a later bead (bw-yqgh).
-  const idPrefix = (message as { idPrefix?: unknown }).idPrefix;
-  if (idPrefix !== undefined) {
-    const problem = typeof idPrefix === 'string' ? validateIdPrefix(idPrefix) : 'The id prefix must be text.';
-    if (problem) {
-      return { ok: false, message: problem };
-    }
-  }
-  const location: StoreLocation | undefined = m.storeLocation === 'checkout' || m.storeLocation === 'home' ? m.storeLocation : undefined;
-  // bw-rjqy: the target branch is saved with the choice; a message without the field leaves the recorded target alone.
-  // It goes first, so a branch that does not exist refuses the whole save and nothing is written.
-  let targetNote = '';
-  if (typeof m.targetBranch === 'string') {
-    const t = (deps.setTarget ?? ((b: string) => setTargetBranch(deps.home, deps.repoRoot, b)))(m.targetBranch);
-    if (!t.ok) {
-      return { ok: false, message: t.message };
-    }
-    targetNote = ` ${t.message}`;
-  }
-  try {
-    recordMode(deps.home, deps.repoRoot, m.mode, location);
-    if (m.mode === 'stealthOn' && landing !== undefined) {
-      writeProjectLanding(deps.home, projectName(deps.repoRoot), landing === '' ? undefined : landing);
-    }
-  } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : String(err) };
-  }
-  const warning = modeWarning(m.mode, (deps.tracked ?? beadsTracked)(deps.repoRoot));
-  deps.onChosen?.(m.mode, warning);
-  return { ok: true, message: `Saved: ${m.mode === 'stealthOn' ? 'Stealth on' : 'Stealth off'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
 }
 
 function defaultNotify(message: string, level: 'info' | 'warning'): void {
@@ -153,19 +89,21 @@ export class SetupPage {
     if ((message as { type?: unknown } | undefined)?.type !== 'choose') {
       return;
     }
-    const r = applyChoice(this.deps, message);
-    const metrics = await applyUsageMetricsChoice(this.metricsRunner, message);
-    const text = metrics ? `${r.message} ${metrics.message}` : r.message;
-    if (r.ok) {
-      // bw-hzqw: a saved choice closes the page; the outcome goes to a notification so it is not lost with it.
-      this.panel.dispose();
-      const level = r.warning ? 'warning' : 'info';
-      (this.deps.notify ?? defaultNotify)(text, level);
+    const r = await saveChoice(this.deps, message);
+    if (r.kind === 'plan') {
+      // bw-mmxu: nothing was changed. The page lists the changes for approval and any missing dependency.
+      void this.paint.post({ type: 'plan', message: r.message, changes: r.changes, missing: r.missing });
       return;
     }
-    void this.paint.post({ type: 'status', message: text });
-    if (metrics) {
-      await this.postMetricsStatus();
+    if (r.kind === 'refused') {
+      void this.paint.post({ type: 'status', message: r.message });
+      return;
     }
+    // The usage-figures switch is the user's, outside the repo; it applies only once the whole save has succeeded.
+    const metrics = await applyUsageMetricsChoice(this.metricsRunner, message);
+    const text = metrics ? `${r.message} ${metrics.message}` : r.message;
+    // bw-hzqw: a saved choice closes the page; the outcome goes to a notification so it is not lost with it.
+    this.panel.dispose();
+    (this.deps.notify ?? defaultNotify)(text, r.warning ? 'warning' : 'info');
   }
 }

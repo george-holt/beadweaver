@@ -47,6 +47,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'backend/cityStore.ts', paths: ['supervisor.toml'], kind: 'opt-in', why: 'Gas City home, read only when the Gas City engine is selected' },
   { file: 'backend/repositoryPath.ts', paths: ['stores/.beads'], kind: 'shipped', why: HOME },
   { file: 'backend/snapshotFile.ts', paths: ['.beads'], kind: 'shipped', why: BEADS },
+  { file: 'backend/setupReconcile.ts', paths: ['.beads', 'config.yaml'], kind: 'shipped', why: `${BEADS}; Save choice on the setup page checks whether the store is tracked, in the checkout or missing, and moves it to the user's home when Stealth on asks for that` },
   { file: 'backend/stealth.ts', paths: ['info/exclude'], kind: 'shipped', why: `${GIT}; Stealth mode adds its ignore lines there instead of the tracked .gitignore` },
   { file: 'backend/stealth.ts', paths: ['.beads/config.yaml'], kind: 'shipped', why: `bd's own config under the user's home (\`os.homedir()\`), read to learn bd's global settings` },
   { file: 'backend/stealth.ts', paths: ['.gitconfig'], kind: 'opt-in', why: 'the user\'s own git config, copied into a scratch HOME for Stealth git calls when present' },
