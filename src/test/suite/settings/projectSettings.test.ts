@@ -45,6 +45,31 @@ suite('project settings (bw-smgt.1)', () => {
     });
   });
 
+  test('githubCi, requireChecks and disabled (bw-nhtn): false and a missing key both read as off; true reads as on', () => {
+    const home = fixtureHome();
+    fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });
+    for (const key of ['githubCi', 'requireChecks', 'disabled'] as const) {
+      fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ [key]: false }));
+      assert.notStrictEqual(readProjectSettings(home, 'p')[key], true, `${key}: false reads as off`);
+      fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({}));
+      assert.notStrictEqual(readProjectSettings(home, 'p')[key], true, `${key}: missing reads as off`);
+      fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ [key]: true }));
+      assert.strictEqual(readProjectSettings(home, 'p')[key], true, `${key}: true reads as on`);
+    }
+  });
+
+  test('the project schema accepts true and false for githubCi, requireChecks and disabled, and describes all three states (bw-nhtn)', () => {
+    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'schemas', 'project-settings.schema.json'), 'utf8'));
+    for (const key of ['githubCi', 'requireChecks', 'disabled']) {
+      const prop = schema.properties[key];
+      assert.strictEqual(prop.type, 'boolean', `${key} accepts true and false`);
+      assert.strictEqual('const' in prop, false, `${key} is not pinned to one value`);
+      assert.match(prop.description, /true:/, `${key} description says what true does`);
+      assert.match(prop.description, /false/, `${key} description says what false does`);
+      assert.match(prop.description, /[Aa]bsent/, `${key} description says what a missing setting does`);
+    }
+  });
+
   test('passGroupSize (bw-jxjg.2): a positive whole number is the group size of a scheduled check; 5 applies when it is not set or invalid', () => {
     const home = fixtureHome();
     fs.mkdirSync(path.dirname(projectSettingsPath(home, 'p')), { recursive: true });

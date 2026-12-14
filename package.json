@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "preview": true,
   "license": "MIT",
-  "publisher": "george-holt",
+  "publisher": "Beadweaver",
   "icon": "resources/logo/icon-blue-256.png",
   "repository": {
     "type": "git",
@@ -121,6 +121,10 @@
       {
         "command": "beadweaver.setUpVerification",
         "title": "Beadweaver: Set Up Verification"
+      },
+      {
+        "command": "beadweaver.setUpValidations",
+        "title": "Beadweaver: Set Up Validations..."
       },
       {
         "command": "beadweaver.disableProject",
@@ -1996,6 +2000,7 @@
     "c8": "^12.0.0",
     "esbuild": "^0.25.0",
     "fontkit": "^2.0.4",
+    "js-yaml": "^4.3.2",
     "marked": "^18.1.0",
     "mocha": "^10.0.0",
     "node-pty": "^1.1.0",

@@ -4,7 +4,7 @@
  * The explainer film's follow camera (bw-edyw): the viewport follows the pointer, pushing in on each target it logged
  * (clicks.json, one entry per visible action, bw-ccnp), gliding to the next when it is soon, easing out to the whole
  * screen when it is far off. Pure: a path is `[{ t, z, cx, cy }]` keyframes in a take's own time -- `z` how many times
- * the canvas is magnified, `cx`,`cy` the view's centre in canvas pixels -- eased (smoothstep) between neighbours, `z` in
+ * the canvas is magnified, `cx`,`cy` the view's centre in canvas pixels -- eased (exponential ease-out, easeOutExpo) between neighbours, `z` in
  * log space (so a push-in looks even). `canvas` is the take at its recorded size on its 16:9 canvas (assemble.js
  * canvasOf), the pointer already drawn into it: the camera crops the composite, so the pointer zooms with the interface.
  *
@@ -32,6 +32,15 @@ const CAMERA = {
   /** A framing tighter than this is worth a crop; looser, the camera shows the whole screen. */
   minZoom: 1.15,
 };
+
+/**
+ * The motion blur of a camera move (bw-dsgg), set here and nowhere else. A stretch where the camera moves is drawn
+ * `samples` times per film frame, at instants spread over `shutter` of a frame centred on the frame's time (0.5 is a
+ * 180 degree shutter, as mcut's), and the samples are averaged into the frame. A stretch where the camera rests is drawn
+ * once, so the interface at rest is exactly as sharp as without the blur. The cost is `samples` times the zoompan's work
+ * on a moving segment (docs/demos/explainer/README.md).
+ */
+const BLUR = { samples: 8, shutter: 0.5 };
 
 /** The most the camera may zoom in a canvas: one recorded pixel per film pixel. */
 const zoomCap = (canvas) => Math.max(1, canvas.width / OUTPUT.width);
@@ -86,9 +95,15 @@ function followPath({ clicks, canvas }) {
   return kf;
 }
 
-const smooth = (x) => {
+/**
+ * The one ease every camera move uses (bw-qqtg): exponential ease-out, mcut's default zoom curve -- a fast departure and a
+ * long settle into the end. `1 - 2^(-10u)` stops a hair short of 1 at u = 1 (by 2^-10), so it is rescaled to land exactly;
+ * `EASE_SCALE` is that rescale, shared with the ffmpeg term so the two cannot drift.
+ */
+const EASE_SCALE = 1 / (1 - 2 ** -10);
+const easeOutExpo = (x) => {
   const u = Math.max(0, Math.min(1, x));
-  return u * u * (3 - 2 * u);
+  return (1 - 2 ** (-10 * u)) * EASE_SCALE;
 };
 
 /** The camera's framing at time `t` of `path`. */
@@ -97,7 +112,7 @@ function stateAt(path, t) {
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]];
     if (t < b.t) {
-      const k = smooth((t - a.t) / (b.t - a.t));
+      const k = easeOutExpo((t - a.t) / (b.t - a.t));
       return { z: Math.exp(Math.log(a.z) + (Math.log(b.z) - Math.log(a.z)) * k), cx: a.cx + (b.cx - a.cx) * k, cy: a.cy + (b.cy - a.cy) * k };
     }
   }
@@ -119,10 +134,15 @@ function slicePath(path, from, to) {
 
 const num = (v) => String(Math.round(v * 1000) / 1000);
 
-/** One eased move as an ffmpeg expression term: 0 before `t0`, `d` after `t1`, smoothstep between. */
-function term(d, t0, t1, fps) {
-  const u = `clip((in/${fps}-${num(t0)})/${num(t1 - t0)},0,1)`;
-  return `(${num(d)})*${u}*${u}*(3-2*${u})`;
+/** One eased move as an ffmpeg expression term: 0 before `t0`, `d` after `t1`, `easeOutExpo` between; `now` is the expression for the time in seconds. */
+function term(d, t0, t1, now) {
+  const u = `clip((${now}-${num(t0)})/${num(t1 - t0)},0,1)`;
+  return `(${num(d)})*(1-pow(2,-10*${u}))*${EASE_SCALE}`;
+}
+
+/** Whether the camera moves anywhere in `path` (its keyframes differ in framing between two times). */
+function moves(path) {
+  return path.some((k, i) => i > 0 && k.t > path[i - 1].t && ['z', 'cx', 'cy'].some((key) => Math.abs(k[key] - path[i - 1][key]) > 1e-9));
 }
 
 /**
@@ -132,11 +152,15 @@ function term(d, t0, t1, fps) {
 function cameraFilter(path, { canvas, duration, size = OUTPUT }) {
   const { width: W, height: H } = size;
   const { fps } = OUTPUT;
+  // A moving path is drawn BLUR.samples times per film frame (zoompan d=N, `on` the sub-frame), each at its own instant
+  // within the shutter, then averaged down by tmix and one sub-frame in N kept; a held one is drawn once.
+  const n = moves(path) ? BLUR.samples : 1;
+  const now = n > 1 ? `(in/${fps}+(mod(on,${n})/${n}-0.5)*${num(BLUR.shutter)}/${fps})` : `in/${fps}`;
   const sum = (key, f = (v) => v) => {
     const terms = [];
     for (let i = 1; i < path.length; i++) {
       const d = f(path[i][key]) - f(path[i - 1][key]);
-      if (Math.abs(d) > 1e-9 && path[i].t > path[i - 1].t) terms.push(term(d, path[i - 1].t, path[i].t, fps));
+      if (Math.abs(d) > 1e-9 && path[i].t > path[i - 1].t) terms.push(term(d, path[i - 1].t, path[i].t, now));
     }
     return `${num(f(path[0][key]))}${terms.map((x) => `+${x}`).join('')}`;
   };
@@ -145,7 +169,8 @@ function cameraFilter(path, { canvas, duration, size = OUTPUT }) {
   const cy = sum('cy');
   const x = `max(0,min(iw-iw/zoom,(${cx})-iw/zoom/2))`;
   const y = `max(0,min(ih-ih/zoom,(${cy})-ih/zoom/2))`;
-  return `zoompan=z='exp(${lz})':x='${x}':y='${y}':d=1:s=${W}x${H}:fps=${fps},setsar=1`;
+  const blur = n > 1 ? `,tmix=frames=${n},select='eq(mod(n,${n}),${n - 1})',setpts='PTS-${num((n - 1) / (n * fps))}/TB',fps=${fps}` : ''; // the kept sub-frame ends its window: its time moves back so film frame k is at k / fps, not a frame late
+  return `zoompan=z='exp(${lz})':x='${x}':y='${y}':d=${n}:s=${W}x${H}:fps=${fps * n}${blur},setsar=1`;
 }
 
 /** Whether gray `frame` is closer (mean absolute difference) to `expected` than to `other`. */
@@ -154,4 +179,4 @@ function closerTo(frame, expected, other) {
   return diff(frame, expected) < diff(frame, other);
 }
 
-module.exports = { CAMERA, zoomCap, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };
+module.exports = { CAMERA, BLUR, easeOutExpo, zoomCap, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };

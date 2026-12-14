@@ -77,8 +77,90 @@ test('a segment takes the stretch of the path it shows, from its own start', () 
 test('the ffmpeg filter is a zoompan of the canvas to the film frame, eased by the path', () => {
   const f = cam.cameraFilter(cam.slicePath(path(), 0, 8), { canvas: CANVAS, duration: 8 });
   assert.ok(f.startsWith("zoompan=z='exp("), f);
-  assert.ok(f.includes('s=1920x1080') && f.includes('d=1'), f);
+  assert.ok(f.includes('s=1920x1080') && f.includes(`d=${cam.BLUR.samples}`), f);
   assert.ok(/x='max\(0,min\(iw-iw\/zoom,/.test(f) && /y='max\(0,min\(ih-ih\/zoom,/.test(f), 'kept inside the canvas');
+});
+
+test('a moving stretch is rendered with motion blur: BLUR.samples sub-frames averaged down to the film rate (bw-dsgg)', () => {
+  const { BLUR } = cam;
+  const f = cam.cameraFilter(cam.slicePath(path(), 0, 8), { canvas: CANVAS, duration: 8 });
+  assert.ok(f.includes(`d=${BLUR.samples}`), `zoompan draws ${BLUR.samples} sub-frames per film frame: ${f}`);
+  assert.ok(f.includes(`fps=${60 * BLUR.samples}`), `at ${BLUR.samples} times the film rate: ${f}`);
+  assert.ok(f.includes(`tmix=frames=${BLUR.samples}`), `averaged: ${f}`);
+  assert.ok(f.includes(`mod(n,${BLUR.samples})`), `down to one frame per ${BLUR.samples}: ${f}`);
+});
+
+test('a held stretch is not blurred: one frame per film frame, as before', () => {
+  const held = cam.slicePath(cam.followPath({ clicks: [], canvas: CANVAS }), 0, 8);
+  const f = cam.cameraFilter(held, { canvas: CANVAS, duration: 8 });
+  assert.ok(!f.includes('tmix'), f);
+  assert.ok(f.includes('d=1:') && f.includes('fps=60,setsar'), f);
+});
+
+test('the blur is one named setting: the shutter is a fraction of a frame and the samples are at least two', () => {
+  assert.ok(cam.BLUR.samples >= 2);
+  assert.ok(cam.BLUR.shutter > 0 && cam.BLUR.shutter <= 1);
+});
+
+// bw-qqtg: every camera move eases out exponentially (fast departure, long settle) instead of smoothstep.
+test('the ease is one named exponential ease-out: 0 at its start, 1 at its end, fast early and slow late', () => {
+  assert.strictEqual(typeof cam.easeOutExpo, 'function');
+  near(cam.easeOutExpo(0), 0, 1e-12);
+  near(cam.easeOutExpo(1), 1, 1e-12);
+  near(cam.easeOutExpo(-1), 0, 1e-12, 'clamped below');
+  near(cam.easeOutExpo(2), 1, 1e-12, 'clamped above');
+  assert.ok(cam.easeOutExpo(0.25) > 0.8, `most of the move done a quarter in: ${cam.easeOutExpo(0.25)}`);
+  assert.ok(cam.easeOutExpo(0.5) > cam.easeOutExpo(0.25) && cam.easeOutExpo(0.75) > cam.easeOutExpo(0.5), 'increasing');
+  assert.ok(1 - cam.easeOutExpo(0.75) < 0.2 * (1 - cam.easeOutExpo(0.25)), 'the last quarter covers little');
+  // Not smoothstep: at 0.1 smoothstep is 0.028, the exponential ease is already well along.
+  assert.ok(cam.easeOutExpo(0.1) > 0.4, `${cam.easeOutExpo(0.1)}`);
+});
+
+test('a move follows the ease in position and in log zoom: halfway in time is far past halfway in distance', () => {
+  const p = [{ t: 0, z: 1, cx: 1000, cy: 500 }, { t: 2, z: 2, cx: 3000, cy: 1500 }];
+  const s = cam.stateAt(p, 0.5);
+  const k = cam.easeOutExpo(0.25);
+  near(s.cx, 1000 + 2000 * k, 1e-6);
+  near(s.cy, 500 + 1000 * k, 1e-6);
+  near(s.z, Math.exp(Math.log(2) * k), 1e-9);
+  near(cam.stateAt(p, 0).z, 1, 1e-9);
+  near(cam.stateAt(p, 2).z, 2, 1e-9);
+  near(cam.stateAt(p, 2).cx, 3000, 1e-9);
+});
+
+test('the ffmpeg term is the same curve: evaluated at sample times it matches stateAt', () => {
+  const f = cam.cameraFilter([{ t: 0, z: 1, cx: 1000, cy: 500 }, { t: 2, z: 1, cx: 3000, cy: 500 }], { canvas: CANVAS, duration: 2 });
+  assert.ok(f.includes('pow(2,-10*'), `an exponential in the expression: ${f}`);
+  assert.ok(!f.includes('3-2*'), `no smoothstep left: ${f}`);
+  const m = /x='max\(0,min\(iw-iw\/zoom,\((.*?)\)-iw\/zoom\/2\)\)'/.exec(f);
+  assert.ok(m, f);
+  for (const tt of [0, 0.1, 0.5, 1, 1.9, 2]) {
+    const expr = m[1].replace(/\(in\/60\+\(mod\(on,\d+\)\/\d+-0\.5\)\*[\d.]+\/60\)/g, String(tt)).replace(/clip\(/g, 'clip(').replace(/pow\(/g, 'pow(');
+    const clip = (v, a, b) => Math.max(a, Math.min(b, v));
+    const pow = Math.pow;
+    const got = eval(expr); // eslint-disable-line no-eval -- the expression is our own, over numbers only
+    near(got, cam.stateAt([{ t: 0, z: 1, cx: 1000, cy: 500 }, { t: 2, z: 1, cx: 3000, cy: 500 }], tt).cx, 0.05, `at ${tt}`);
+  }
+});
+
+test('no move begins with a visible jump: the first 100 ms of a push-in and a pull-out advance in small, shrinking steps', () => {
+  const p = path();
+  const frames = (from) => Array.from({ length: 7 }, (_, i) => cam.stateAt(p, from + i / 60)); // 0..100 ms at 60 fps
+  const pushStart = 2 - cam.CAMERA.arrive - cam.CAMERA.push;
+  const pullStart = 4 + cam.CAMERA.hold;
+  for (const [name, from, span] of [['push-in', pushStart, cam.CAMERA.push], ['pull-out', pullStart, cam.CAMERA.out]]) {
+    const f = frames(from);
+    near(f[0].z, name === 'push-in' ? 1 : cam.stateAt(p, 4.5).z, 1e-6, `${name} starts at rest`);
+    const lz = f.map((s) => Math.log(s.z));
+    const total = Math.abs(Math.log(name === 'push-in' ? cam.stateAt(p, 2 - cam.CAMERA.arrive).z : cam.stateAt(p, 4.5).z));
+    const steps = lz.slice(1).map((v, i) => Math.abs(v - lz[i]));
+    assert.ok(steps[0] > 0, `${name} leaves at once`);
+    // The exponential ease departs at full speed (about 7 move-lengths a second); over the shortest move, 0.9 s, that is
+    // 12% in the first frame, which the motion blur (bw-dsgg) smears. A jump would be a first step near the whole move.
+    assert.ok(steps[0] <= 0.15 * total, `${name}: first frame covers ${(100 * steps[0] / total).toFixed(1)}% of the move`);
+    for (let i = 1; i < steps.length; i++) assert.ok(steps[i] <= steps[i - 1] + 1e-12, `${name}: steps shrink, frame ${i}`);
+    assert.ok(span > 0.1);
+  }
 });
 
 test('a take with no targets leaves the camera on the whole screen', () => {

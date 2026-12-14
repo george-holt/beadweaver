@@ -21,16 +21,30 @@
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const path = require('path');
 
 const BD_EXE_CANDIDATES = [
   'C:/nvm/nodejs/node_modules/@beads/bd/bin/bd.exe',
 ];
 
+/* Where npm puts the exe next to its shim: <npm prefix>/bd.cmd and <npm prefix>/node_modules/@beads/bd/bin/bd.exe.
+ * Found from PATH so any Windows npm prefix works, not only the one hardcoded above (bw-fuyk: on a GitHub runner the
+ * prefix differs, the shell fallback split titles at spaces and every kit test that creates a bead failed). */
+function bdExeFromPath() {
+  if (process.platform !== 'win32') return null;
+  for (const dir of (process.env.PATH || process.env.Path || '').split(path.delimiter)) {
+    if (!dir) continue;
+    const exe = path.join(dir, 'node_modules', '@beads', 'bd', 'bin', 'bd.exe');
+    if (fs.existsSync(path.join(dir, 'bd.cmd')) && fs.existsSync(exe)) return exe;
+  }
+  return null;
+}
+
 function findBdExe() {
   for (const p of BD_EXE_CANDIDATES) {
     if (fs.existsSync(p)) return p;
   }
-  return null;
+  return bdExeFromPath();
 }
 
 function readStdinJson() {

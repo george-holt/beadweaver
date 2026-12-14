@@ -18,6 +18,7 @@ const { gitStatusLines, newGitStatusLines } = require('./git-status-check.js');
 const { settle, readResultFile } = require('./quarantine.js');
 const { checkCache, vetoFailedPass } = require('./pass-cache.js');
 const { readTiers } = require('./script-test-tiers.js');
+const { handIn } = require('./tracked-files.js');
 
 /**
  * bw-qhkb.3: the tooling tests are two lists (scripts/script-test-tiers.json). Default: the integration list, the files
@@ -59,6 +60,8 @@ const gitStatusBefore = gitStatusLines(repoRoot);
 const runLogReporter = pathToFileURL(path.join(__dirname, 'test-run-log-reporter.js')).href;
 // bw-hgax: the reporter writes the run line here, so a run failing only on quarantined tests can settle to 0.
 const resultFile = path.join(sealed.runDir, 'run-result.json');
+// bw-fmsy: the unit repo rules that compare a folder with `git ls-files` read the list from here, not from a process they start.
+const trackedFilesEnv = unitMode ? handIn(path.join(sealed.runDir, 'tracked-files.txt')) : {};
 // nodeEnv preloads scripts/leak-hook.js, so bw-* entries the tests create in the real temp are attributed to them (bw-snxn).
 const r = spawnSync(
   process.execPath,
@@ -66,7 +69,7 @@ const r = spawnSync(
     ...(unitMode ? ['--require', path.join(__dirname, 'script-test-guard-preload.js')] : []),
     '--test', '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${runLogReporter}`, '--test-reporter-destination=stdout', ...files,
   ],
-  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: tier, BW_RUN_LOG_COMMAND: command, BW_RUN_RESULT_FILE: resultFile, ...(unitMode ? { BW_SCRIPT_GUARD_LOG: guardLog } : {}), ...(cache.inputsHash ? { BW_RUN_INPUTS_HASH: cache.inputsHash } : {}) } },
+  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: tier, BW_RUN_LOG_COMMAND: command, BW_RUN_RESULT_FILE: resultFile, ...(unitMode ? { BW_SCRIPT_GUARD_LOG: guardLog } : {}), ...trackedFilesEnv, ...(cache.inputsHash ? { BW_RUN_INPUTS_HASH: cache.inputsHash } : {}) } },
 );
 const line = readResultFile(resultFile);
 const guardHits = unitMode && fs.existsSync(guardLog) ? fs.readFileSync(guardLog, 'utf8').trim() : '';
@@ -82,10 +85,40 @@ try {
   console.error(e.message);
   status = 1;
 }
+// bw-fuyk: a PowerShell started with no LOCALAPPDATA (a process Windows' WMI launches, scripts/quiet-launch.js) writes its module
+// cache to Microsoft/Windows/PowerShell/ModuleAnalysisCache under its working directory, which is this checkout. That folder is
+// PowerShell's, not a test's leftover source: remove it when it holds nothing else, so it neither fails the run nor stays behind.
+if (process.platform === 'win32') {
+  const stray = path.join(repoRoot, 'Microsoft');
+  try {
+    const held = fs.readdirSync(stray, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+    if (!gitStatusBefore.some((l) => l.includes('Microsoft/')) && held.every((n) => n === 'ModuleAnalysisCache')) {
+      // Say when it appeared and when it was last written: the log's timestamps then show which tests were running (the writer is not known yet).
+      const cache = fs.readdirSync(stray, { recursive: true, withFileTypes: true }).find((e) => e.isFile());
+      const made = fs.statSync(stray).birthtime.toISOString();
+      const wrote = cache ? fs.statSync(path.join(cache.parentPath ?? cache.path, cache.name)).mtime.toISOString() : 'n/a';
+      console.error(`note: PowerShell's module cache appeared in ${stray} (folder created ${made}, cache last written ${wrote}); removed`);
+      fs.rmSync(stray, { recursive: true, force: true });
+    }
+  } catch {
+    // none there
+  }
+}
 const gitStatusAfter = gitStatusLines(repoRoot);
 const strayFiles = newGitStatusLines(gitStatusBefore, gitStatusAfter);
 if (strayFiles.length) {
   console.error(`git status changed in ${repoRoot} during the run (${strayFiles.length}):\n  ${strayFiles.join('\n  ')}`);
+  // bw-fuyk: a stray folder is named but not what is in it; list a few files so the test that wrote it can be found from the log.
+  for (const line of strayFiles) {
+    const rel = line.replace(/^\S+\s+/, '').replace(/^"|"$/g, '');
+    try {
+      const full = path.join(repoRoot, rel);
+      const names = fs.statSync(full).isDirectory() ? fs.readdirSync(full, { recursive: true }).slice(0, 15) : [];
+      if (names.length) console.error(`  ${rel} holds: ${names.join(', ')}`);
+    } catch {
+      // gone already
+    }
+  }
   status = 1;
 } else {
   console.log(`git status in ${repoRoot}: unchanged before and after the run`);

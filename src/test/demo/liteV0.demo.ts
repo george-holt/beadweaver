@@ -110,7 +110,7 @@ suite('Lite v0 demo', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-lite-v0.js');
-    const ext = vscode.extensions.getExtension<BeadweaverApi>('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension<BeadweaverApi>('Beadweaver.beadweaver');
     assert.ok(ext);
     api = await ext.activate();
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');

@@ -41,6 +41,7 @@ import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
 import type { CatchUp, LandedPass } from './landedRef';
 import type { QueueRerun } from '../settings/projectSettings';
+import { decideReuse, type ValidationReuse } from './validationReuse';
 import { humanAfterDecisionOf } from '../gates/mergeDecision';
 import type { AdmissionPort } from './admission';
 import type { RemovalJudge } from './removalJudge';
@@ -313,6 +314,12 @@ export interface MergeQueueDeps {
    * is the tree verify passed, `always` reruns. Absent: `whenChanged`, the setting's default.
    */
   queueRerun?(): QueueRerun;
+  /**
+   * The project's validations and their kept results (bw-tfwx.12): with it, `whenChanged` also skips each required validation
+   * that already passed on the exact merged code, whoever asked for it, and counts a GitHub CI validation that passed on the
+   * bead branch's current tip. Absent, or `queueRerun: always`: every gate command runs.
+   */
+  validationReuse?: ValidationReuse;
   /**
    * What `queueRerun: never` needs (bw-unfy.2, `neverRerunFallback`): the project's interval commands, whether it names
    * `onPostMergeFailure`, and whether main's last interval run was green. Any of them absent: `never` acts as `whenChanged`.
@@ -724,7 +731,8 @@ export class MergeQueue {
       return false;
     }
     const reuse = plan.mode === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
-    if (reuse === undefined) {
+    const perValidation = plan.mode === 'whenChanged' ? this.deps.validationReuse : undefined;
+    if (reuse === undefined && perValidation === undefined) {
       return true;
     }
     const ws = this.deps.workspaceFor(issue);
@@ -735,7 +743,12 @@ export class MergeQueue {
       if (ws.prepare && !(await ws.prepare()).ok) {
         return false;
       }
-      return (await ws.mergedTree()) !== reuse;
+      const tree = await ws.mergedTree();
+      if (reuse !== undefined && tree === reuse) {
+        return false;
+      }
+      // bw-tfwx.12: nothing to run when every required validation already passed on this code.
+      return perValidation ? !(await decideReuse(perValidation, this.deps.commands, tree, await ws.branchTree?.())).nothingToRun : true;
     } catch {
       return true;
     } finally {
@@ -1073,6 +1086,7 @@ export class MergeQueue {
             ...(judge ? { judgeRemoval: judge } : {}),
             skipRerun: overridden.includes('rerun'),
             ...(reuse ? { reuseVerifiedTree: reuse } : {}),
+            ...(plan.mode === 'whenChanged' && this.deps.validationReuse ? { reuseValidations: this.deps.validationReuse } : {}),
             ...(plan.mode === 'never' ? { skipRerunBecause: LANDED_UNTESTED } : {}),
             ...(plan.note ? { rerunNote: plan.note } : {}),
           }),

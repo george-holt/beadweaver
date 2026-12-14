@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { stopServersUnder, reapStragglers, listDoltServers, parseServerCommand, OWNER_FILE } = require('./dolt-stragglers.js');
+const { stopServersUnder, reapStragglers, listDoltServers, parseServerCommand, parseElapsedSeconds, OWNER_FILE } = require('./dolt-stragglers.js');
 const { createTestEnv } = require('./test-env.js');
 
 const alive = (pid) => {
@@ -41,6 +41,15 @@ test('parseServerCommand reads --config out of a dolt sql-server command line on
   assert.strictEqual(parseServerCommand('/usr/bin/dolt', 'dolt sql-server --config="/t/a b/c.yaml"'), '/t/a b/c.yaml');
   assert.strictEqual(parseServerCommand('/usr/bin/dolt', 'dolt status'), undefined);
   assert.strictEqual(parseServerCommand('/usr/bin/node', 'node sql-server --config /x.yaml'), undefined);
+});
+
+test('parseElapsedSeconds reads Linux etimes seconds and macOS etime [[dd-]hh:]mm:ss, and nothing else (bw-fuyk)', () => {
+  assert.strictEqual(parseElapsedSeconds('42'), 42);
+  assert.strictEqual(parseElapsedSeconds('00:07'), 7);
+  assert.strictEqual(parseElapsedSeconds('03:07'), 187);
+  assert.strictEqual(parseElapsedSeconds('01:03:07'), 3787);
+  assert.strictEqual(parseElapsedSeconds('2-01:03:07'), 2 * 86400 + 3787);
+  assert.strictEqual(parseElapsedSeconds('abc'), undefined);
 });
 
 test('stopServersUnder stops a server whose config lies under the folder and leaves one elsewhere', async () => {
@@ -88,12 +97,19 @@ test('reapStragglers stops servers of dead runs, keeps live-owned ones and young
     fs.writeFileSync(path.join(dead, OWNER_FILE), String(gone.pid));
     fs.writeFileSync(path.join(live, OWNER_FILE), String(process.pid));
     await sleep(500);
-    const stopped = reapStragglers({ tmpRoot: tmp });
+    // On a loaded hosted Windows runner the process listing can time out and answer nothing (bw-fuyk); nothing was stopped
+    // then, so asking again is safe. Locally the first answer counts.
+    const reapAgain = (opts) => {
+      let stopped = reapStragglers(opts);
+      for (let i = 0; process.env.CI && !stopped.length && i < 4; i++) stopped = reapStragglers(opts);
+      return stopped;
+    };
+    const stopped = reapAgain({ tmpRoot: tmp });
     assert.deepStrictEqual(stopped, [a.child.pid]);
     assert.ok(await waitDead(a.child.pid));
     assert.ok(alive(b.child.pid), 'owned by a live run');
     assert.ok(alive(c.child.pid), 'no owner and younger than minAgeMs');
-    assert.deepStrictEqual(reapStragglers({ tmpRoot: tmp, now: Date.now() + 2 * 3600 * 1000 }), [c.child.pid], 'an old ownerless one goes');
+    assert.deepStrictEqual(reapAgain({ tmpRoot: tmp, now: Date.now() + 2 * 3600 * 1000 }), [c.child.pid], 'an old ownerless one goes');
     assert.ok(await waitDead(c.child.pid));
     assert.ok(alive(b.child.pid));
   } finally {

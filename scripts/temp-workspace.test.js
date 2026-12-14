@@ -75,20 +75,7 @@ test('temp workspace: BW_KEEP_TEMP=1 keeps it and prints the path', () => {
 
 // Every runner (non-test script under scripts/) makes its bw-* temp folders through tempWorkspace, so the rules above
 // apply to all of them: demos, the clean-install harness, check:package-activation, promote, the spikes.
-test('temp workspace: no runner script creates a bw-* temp folder with a bare mkdtemp', () => {
-  const find = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) return e.name === 'node_modules' ? [] : find(p);
-    return e.name.endsWith('.js') && !e.name.endsWith('.test.js') && p !== HELPER ? [p] : [];
-  });
-  const bare = [];
-  for (const file of find(__dirname)) {
-    fs.readFileSync(file, 'utf8').split(/\r?\n/).forEach((line, i) => {
-      if (/mkdtemp(Sync)?\(.*['"`]bw-/.test(line)) bare.push(`${path.relative(__dirname, file)}:${i + 1}`);
-    });
-  }
-  assert.deepStrictEqual(bare, [], 'use tempWorkspace() from scripts/temp-workspace.js');
-});
+// "no runner script creates a bw-* temp folder with a bare mkdtemp" moved to scripts/repo-rules.test.js, a unit file (bw-fmsy).
 
 test('temp workspace: removeTempWorkspace removes it before exit', () => {
   withRoot((root) => {

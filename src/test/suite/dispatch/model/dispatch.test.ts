@@ -1286,7 +1286,7 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
       deferred: 'Later', waiting: 'Waiting on other beads', gated: 'Needs setup', ready: 'Ready',
     });
     assert.deepStrictEqual(Object.fromEntries(Object.entries(WAITING_REASON_PRESENTATION).map(([r, p]) => [r, p.word])), {
-      question: 'Question', blocked: 'Decision needed', 'checks-failed': 'Checks failed', 'criteria-unmet': 'Acceptance criteria not met', conflict: 'Merge conflict', permission: 'Permission', 'ai-review': 'AI review found a problem', 'ready-to-merge': 'Ready to merge',
+      question: 'Question', blocked: 'Decision needed', 'checks-failed': 'Checks failed', 'criteria-unmet': 'Acceptance criteria not met', conflict: 'Merge conflict', permission: 'Permission', 'ai-review': 'AI review found a problem', 'loop-stopped': 'Validation loop stopped', 'ready-to-merge': 'Ready to merge',
     });
   });
 });

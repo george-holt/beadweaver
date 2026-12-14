@@ -194,7 +194,7 @@ suite('bw-yzwf.13: the bead form sizes each control to its content', function ()
   suiteSetup(async function () {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-bead-form-sizing-demo.js');
     fs.mkdirSync(path.join(OUT, 'screenshots'), { recursive: true });
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     bd('update', BEAD, '--description', DESCRIPTION, '--acceptance', ACCEPTANCE, '--design', DESIGN, '--notes', NOTES);

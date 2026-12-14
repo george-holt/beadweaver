@@ -48,7 +48,7 @@ suite('Promo capture shot 7: the decision screen, then Merge clicked and the bea
     assert.ok(DEMO && OUT && BEAD, 'run through scripts/demo/promo/shot7.js');
     const scenarioStart = new Date().toISOString();
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

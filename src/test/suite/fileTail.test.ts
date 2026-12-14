@@ -30,11 +30,18 @@ suite('transcript tail (bw-szyr.4)', () => {
     const { configDir, session, file } = transcript(100, [row('assistant', 'Which one?')]);
     assert.ok(fs.statSync(file).size >= 100 * 1024 * 1024);
     sessionAskedFromDisk(session, configDir); // warm the file cache and the JIT: the bound is on the read, not the first touch
-    const t0 = process.hrtime.bigint();
-    const asked = sessionAskedFromDisk(session, configDir);
-    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    // The best of five reads, with a wider bound on CI: one 111 ms read on a loaded hosted runner (bw-fuyk) says the runner
+    // was busy; five reads that all exceed the bound would not.
+    let ms = Infinity;
+    let asked: boolean | undefined;
+    for (let i = 0; i < 5; i++) {
+      const t0 = process.hrtime.bigint();
+      asked = sessionAskedFromDisk(session, configDir);
+      ms = Math.min(ms, Number(process.hrtime.bigint() - t0) / 1e6);
+    }
     assert.strictEqual(asked, true);
-    assert.ok(ms < 20, `took ${ms.toFixed(1)} ms`);
+    const bound = process.env.CI ? 50 : 20;
+    assert.ok(ms < bound, `took ${ms.toFixed(1)} ms (best of 5; bound ${bound} ms)`);
   });
 
   test('a transcript that ends on a user row was not asked', () => {

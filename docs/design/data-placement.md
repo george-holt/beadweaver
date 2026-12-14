@@ -122,6 +122,7 @@ bridge; the pack owns them).
 | `decision-discuss` | `journal` | |
 | `request` | `journal` | the user confirmed an action; a request with no later `result` is a pending action, restored at activation (bw-gyke.5) |
 | `result` | `journal` | what came of a request, done or failed with the reason |
+| `validation` | `journal` | an agent's `bw validate` request and its result (bw-tfwx.3); the durable result is the validation-results store |
 
 The event routing is `isLocalEvent` (`src/backend/localEvents.ts`); the test checks it agrees with this table.
 

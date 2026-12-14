@@ -9,7 +9,7 @@
 import { execFile } from 'child_process';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
 import { traceAsync } from '../metrics/trace';
-import { promises as fs } from 'fs';
+import { promises as fs, realpathSync } from 'fs';
 import * as path from 'path';
 import { BranchCheckedOutError, mainCheckoutHolding } from './branchCheckout';
 import { pushBeadBranch } from './branchPush';
@@ -52,7 +52,16 @@ async function git(cwd: string, args: string[]): Promise<string> {
 }
 
 const forward = (p: string) => p.split(path.sep).join('/');
-const normal = (p: string) => forward(path.resolve(p)).toLowerCase();
+// bw-bygh: git lists worktrees by real path; macOS temp folders sit behind a symlink (/var -> /private/var), so use the real path when there is one.
+const normal = (p: string) => {
+  let resolved = path.resolve(p);
+  try {
+    resolved = realpathSync.native(resolved);
+  } catch {
+    // not on disk yet: the resolved path is all there is
+  }
+  return forward(resolved).toLowerCase();
+};
 
 /**
  * bw-rggx: the dispatcher's own copy of the claim hook's ensureWorktreesIgnored (bw-efzs), so a repo without the

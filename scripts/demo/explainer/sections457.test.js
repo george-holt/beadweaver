@@ -300,7 +300,7 @@ test('the take sets plan billing and a seeded rate itself: extra usage off, no A
     try {
       s.seedKeptRate(profile);
       assert.ok(s.keptRateFile(profile).startsWith(profile), 'inside the take\'s profile, not the recorder\'s');
-      assert.ok(s.keptRateFile(profile).endsWith(path.join('User', 'globalStorage', 'george-holt.beadweaver', 'kept-rate.json')));
+      assert.ok(s.keptRateFile(profile).endsWith(path.join('User', 'globalStorage', 'beadweaver.beadweaver', 'kept-rate.json')));
       const kept = parseKeptRate(fs.readFileSync(s.keptRateFile(profile), 'utf8'));
       assert.ok(kept.week.perMillionTokens > 0 && kept.window.perMillionTokens > 0, 'a rate for each period');
     } finally {

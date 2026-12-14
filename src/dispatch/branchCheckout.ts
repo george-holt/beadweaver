@@ -5,9 +5,18 @@
  * No `vscode` import. Mirrors kit/hooks/lib/git-workspace.js `checkedOutInMainMessage`.
  */
 
+import * as fs from 'fs';
 import * as path from 'path';
 
-const same = (a: string, b: string) => path.resolve(a).replace(/\\/g, '/').toLowerCase() === path.resolve(b).replace(/\\/g, '/').toLowerCase();
+// bw-bygh: git lists worktrees by real path; macOS temp folders sit behind a symlink (/var -> /private/var), so resolve both sides.
+const real = (p: string): string => {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+const same = (a: string, b: string) => real(a).replace(/\\/g, '/').toLowerCase() === real(b).replace(/\\/g, '/').toLowerCase();
 
 /** The plain sentence: where the branch is checked out, and the two ways out. */
 export function checkedOutInMainMessage(branch: string, checkout: string): string {

@@ -238,6 +238,9 @@ function storeFixture({ runbookSteps }) {
   git(store, 'config', 'beads.role', 'contributor');
   git(store, 'remote', 'add', 'origin', code);
   initStore(['--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ws'], { cwd: store });
+  // bd warns twice when .beads is 0755 (macOS creates it that way), and the hook keeps only the first 600 characters of
+  // stderr, so the warnings pushed "will not adopt one without consent" out of last_error (bw-fuyk).
+  if (process.platform !== 'win32') fs.chmodSync(path.join(store, '.beads'), 0o700);
   const bd = (...args) => runBd([...args, '-C', store], { cwd: store }).out;
   bd('config', 'set', 'sync.remote', url(code));
   bd('dolt', 'remote', 'add', 'origin', url(code));

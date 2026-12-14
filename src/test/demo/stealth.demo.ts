@@ -180,7 +180,7 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT && HOME && ORIGIN && PRS && BEAD && TEAMMATE, 'run through scripts/demo/run-stealth-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     acknowledgeFirstSessionPolicy();
@@ -192,7 +192,7 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
   test('1. a fresh install on a team repo that has no Beads: the walkthrough', async () => {
     assert.ok(!fs.existsSync(path.join(DEMO, '.beads')), 'the team repo starts without a .beads folder');
     assert.strictEqual(git(DEMO, 'status', '--porcelain'), '');
-    const ids = { category: 'george-holt.beadweaver#beadweaver.firstRun' };
+    const ids = { category: 'Beadweaver.beadweaver#beadweaver.firstRun' };
     await vscode.commands.executeCommand('workbench.action.openWalkthrough', { ...ids, step: `${ids.category}.repository` });
     await sleep(2500);
     await step(

@@ -207,7 +207,7 @@ suite('Unattended-verification demo', function () {
   this.bail(true); // a failed sling or wait leaves nothing for the later tests to check
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-unattended-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     const sessionCommand = vscode.workspace.getConfiguration('beadweaver.lite').get<string>('sessionCommand', '');
     assert.strictEqual(sessionCommand, '', `beadweaver.lite.sessionCommand is set (${sessionCommand}): these must be real Claude sessions`);

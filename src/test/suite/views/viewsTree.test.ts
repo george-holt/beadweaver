@@ -32,11 +32,7 @@ suite('Views row (Dispatch sidebar view) entry points', () => {
     assert.ok(openCommands.length >= 4, openCommands.join(', '));
   });
 
-  test('every contributed open command is in VIEW_ENTRIES', () => {
-    const inEntries = VIEW_ENTRIES.map((e) => e.command);
-    const missing = openCommands.filter((c) => !inEntries.includes(c));
-    assert.deepStrictEqual(missing, [], `missing from VIEW_ENTRIES: ${missing.join(', ')}`);
-  });
+  // "every contributed open command is in VIEW_ENTRIES" moved to src/test/suite/rules/repoRules.test.ts (bw-fmsy).
 
   test('every VIEW_ENTRIES item opens a contributed command', () => {
     const stale = VIEW_ENTRIES.map((e) => e.command).filter((c) => !openCommands.includes(c));
@@ -88,19 +84,5 @@ suite('Views row (Dispatch sidebar view) entry points', () => {
     assert.ok(manifest.contributes.views.beadweaver.some((v) => v.id === 'beadweaver.dispatchStrip'));
   });
 
-  test('every Beadweaver view lists every open command in its overflow menu', () => {
-    const viewIds = manifest.contributes.views.beadweaver.map((v) => v.id);
-    const menu = manifest.contributes.menus['view/title'];
-    const problems: string[] = [];
-    assert.ok(viewIds.length >= 4);
-    // One entry with a regex `when` covers all views, today and for views added later.
-    const wildcard = (command: string) =>
-      menu.some((m) => m.command === command && /^view =~ \/\^beadweaver\\.\/$/.test(m.when) && !m.group.startsWith('navigation'));
-    for (const c of openCommands) {
-      if (!wildcard(c)) {
-        problems.push(`${c}: no overflow entry with when "view =~ /^beadweaver\./"`);
-      }
-    }
-    assert.deepStrictEqual(problems, []);
-  });
+  // "every Beadweaver view lists every open command in its overflow menu" moved to src/test/suite/rules/repoRules.test.ts (bw-fmsy).
 });

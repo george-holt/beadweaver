@@ -51,7 +51,7 @@ suite('Promo capture shot 5: two conflicting beads, the second fixed by its own 
     assert.ok(DEMO && OUT && BEAD_A && BEAD_B, 'run through scripts/demo/promo/shot5.js');
     const scenarioStart = new Date().toISOString();
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

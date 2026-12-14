@@ -118,6 +118,11 @@ function migrateLegacyCommands(settings, fragment) {
   return migrated;
 }
 
+/** The real path of `p` (symlinks resolved), or `p` itself when it cannot be read. */
+function realOr(p) {
+  try { return fs.realpathSync.native(p); } catch { return p; }
+}
+
 /** <git-common-dir>/beadweaver/run.js of `repo`, or null when it is not a git checkout. */
 function resolverTarget(repo) {
   const r = spawnSync('git', ['-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
@@ -162,7 +167,8 @@ function installKit(kitDir, repo, { check = false } = {}) {
   if (resolver && fs.existsSync(resolverSource)) {
     const bytes = fs.readFileSync(resolverSource);
     if (!(fs.existsSync(resolver) && fs.readFileSync(resolver).equals(bytes))) {
-      drift.push(path.relative(repo, resolver).split(path.sep).join('/'));
+      // Relative to the repo's real path: git prints /private/var/... where a macOS temp repo is named /var/... (bw-fuyk).
+      drift.push(path.relative(realOr(repo), resolver).split(path.sep).join('/'));
       if (!check) {
         fs.mkdirSync(path.dirname(resolver), { recursive: true });
         fs.writeFileSync(resolver, bytes);

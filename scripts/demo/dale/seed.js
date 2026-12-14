@@ -17,7 +17,7 @@ const { createDemoWorkspace } = require('../../demo-workspace.js');
 const { seed, BD } = require('../../seed-bw-demo.js');
 const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
 
-const EXTENSION_ID = 'george-holt.beadweaver'; // package.json publisher.name: the key context.globalState is stored under
+const EXTENSION_ID = 'Beadweaver.beadweaver'; // package.json publisher.name: the key context.globalState is stored under
 const POLICY_ACK_KEY = 'beadweaver.dispatchPolicyAcknowledged'; // src/extension.ts DISPATCH_POLICY_ACK_KEY
 const SESSION_CAP = 2;
 const EPIC_ID = 'demo-farewell'; // not the basic seed's demo-bye, which this replaces

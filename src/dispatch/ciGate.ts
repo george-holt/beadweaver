@@ -8,6 +8,7 @@
  */
 
 import { ciUnavailableWords, type CiReading, type CiRun } from './githubCi';
+import type { Validation } from './validations';
 
 /** What CI says about one commit, folded over every workflow that ran on it. */
 export type CommitCi =
@@ -54,7 +55,55 @@ export function ciOfCommit(reading: CiReading, sha: string): CommitCi {
   return pending ? { state: 'running' } : { state: 'green' };
 }
 
-export type MergeCiVerdict = { offered: true } | { offered: false; message: string };
+/** The `bead.merge-gate` spelling, as in validationReuse.ts (this file stays free of validations.ts's disk reads). */
+const MERGE_GATE_EVENT = 'bead.merge-gate';
+
+/**
+ * The validations the project requires at Merge that are one GitHub CI job (bw-fqhc): an `event` validation on `bead.merge-gate`
+ * that runs on GitHub CI and names a `job`. Read from the table alone, so it holds whether or not the whole-workflow `githubCi`
+ * switch is on. (A required validation naming a whole workflow is the `githubCi` switch's own ground.)
+ */
+export function requiredCiJobs(table: readonly Validation[]): Validation[] {
+  return table.filter((v) => v.trigger === 'event' && v.on === MERGE_GATE_EVENT && v.runsOn === 'githubCi' && !!v.job);
+}
+
+/** Whether a run of the workflow named `run` is the one a validation's `workflow` means: its file (`ci.yml`, with or without the folder) or its name. */
+function isWorkflow(run: string, workflow: string | undefined): boolean {
+  const base = (workflow ?? '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, '');
+  return base !== '' && base.toLowerCase() === run.toLowerCase();
+}
+
+/**
+ * Whether Merge is offered given the required GitHub CI jobs of `table` on `sha`: each must have passed in the newest run of its
+ * workflow on that exact commit. Red, running, missing (no run on the commit, or the run has no such job) and unreadable GitHub each
+ * refuse, and the message names the job.
+ */
+export function requiredCiJobsVerdict(table: readonly Validation[], reading: CiReading, sha: string): MergeCiVerdict {
+  const required = requiredCiJobs(table);
+  if (required.length === 0) {
+    return { offered: true };
+  }
+  const names = required.map((v) => v.job).join(', ');
+  if (!reading.ok) {
+    return { offered: false, message: `${ciUnavailableWords(reading)}; Merge needs the GitHub CI job ${names} to be green on the bead branch` };
+  }
+  const problems: string[] = [];
+  for (const v of required) {
+    const runs = reading.runs.filter((r) => r.sha === sha && isWorkflow(r.name, v.workflow));
+    const newest = runs.reduce<CiRun | undefined>((a, r) => (!a || r.id > a.id ? r : a), undefined);
+    const job = newest?.jobs.find((j) => j.name === v.job);
+    if (!newest || !job) {
+      problems.push(newest ? `the GitHub CI job ${v.job} is not in the ${newest.name} run on the bead branch tip (no job by that name)` : `the GitHub CI job ${v.job} has not run on the bead branch tip yet (is the branch pushed?)`);
+    } else if (job.state === 'failed' || job.state === 'stopped') {
+      problems.push(`the GitHub CI job ${v.job} ${job.state === 'failed' ? 'failed' : 'was stopped'} on the bead branch; fix it and push before merging`);
+    } else if (job.state !== 'passed') {
+      problems.push(`the GitHub CI job ${v.job} is still running on the bead branch; Merge is offered when it is green`);
+    }
+  }
+  return problems.length === 0 ? { offered: true } : { offered: false, message: problems.join('; ') };
+}
+
+export type MergeCiVerdict ={ offered: true } | { offered: false; message: string };
 
 /** Whether Merge is offered for a bead whose branch tip has CI state `ci`. With the project setting off, always. */
 export function mergeCiVerdict(enabled: boolean, ci: CommitCi): MergeCiVerdict {

@@ -246,6 +246,22 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   });
 });
 
+suite('dispatchPermissionFlags: bw validate (bw-tfwx.14)', () => {
+  test('AC2: bw validate (the request and --list), with its PowerShell twin, runs without a permission question in every composition', () => {
+    for (const flags of [dispatchPermissionFlags([]), liteSessionFlags({ verifyCommands: [], allowedCommands: [] })]) {
+      const r = rules(flags);
+      assert.ok(r.allowed.includes('Bash(bw validate:*)'), r.allowed.join(' | '));
+      assert.ok(r.allowed.includes('PowerShell(bw validate:*)'), r.allowed.join(' | '));
+      assert.ok(!r.disallowed.some((d) => d.includes('bw validate')), 'never denied');
+    }
+  });
+
+  test('AC2: only the validate verb is allowed, not every bw verb', () => {
+    const r = rules(dispatchPermissionFlags([]));
+    assert.ok(!r.allowed.some((a) => /\(bw(:|\))/.test(a) || /\(bw \*/.test(a)), r.allowed.join(' | '));
+  });
+});
+
 suite('ask config (bw-qjxw.1)', () => {
   const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -255,6 +271,15 @@ suite('ask config (bw-qjxw.1)', () => {
 
   test('elsewhere the pipe is a socket file in the temp directory', () => {
     assert.strictEqual(askPipe(SESSION, 'linux', '/tmp'), `/tmp/beadweaver-${SESSION}.sock`);
+  });
+
+  test('a temp directory so deep the socket path would pass the macOS limit falls back to a short path in /tmp (bw-bygh)', () => {
+    const deep = '/private/var/folders/zz/abcdefghijklmnopqrstuvwxyz012345/T/sealed-run-folder-with-a-long-name';
+    const pipe = askPipe(SESSION, 'darwin', deep);
+    assert.ok(pipe.length < 104, `${pipe.length} characters`);
+    assert.ok(pipe.startsWith('/tmp/'), pipe);
+    assert.strictEqual(askPipe(SESSION, 'darwin', deep), pipe, 'the same session gets the same pipe');
+    assert.notStrictEqual(askPipe('1f8fad5b-d9cb-469f-a165-70867728950e', 'darwin', deep), pipe);
   });
 
   test('a session id that is not a UUID gets no pipe (it would name a path)', () => {

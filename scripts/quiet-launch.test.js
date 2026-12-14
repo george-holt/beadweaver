@@ -44,7 +44,8 @@ test('quiet mode: a launcher that dies takes the launched tree with it', { skip:
     const sleeper = path.join(dir, 'sleeper.js');
     fs.writeFileSync(sleeper, `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);\n`);
     const launcher = spawn(process.execPath, [SCRIPT, 'node', sleeper], { stdio: 'ignore' });
-    const deadline = Date.now() + 30_000;
+    // The WMI launch took over 30 s on a loaded hosted Windows runner (bw-fuyk), so CI waits up to 120 s.
+    const deadline = Date.now() + (process.env.CI ? 120_000 : 30_000);
     while (!fs.existsSync(pidFile) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
     launcher.kill(); // TerminateProcess on Windows: no handler runs, like a closed terminal

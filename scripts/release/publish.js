@@ -23,7 +23,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const PUBLISHER = 'george-holt';
+/** The Marketplace publisher ID (it cannot be changed) and the Open VSX namespace: the same name, exact spelling (bw-dwpm). */
+const PUBLISHER = 'Beadweaver';
 const REPO = 'george-holt/beadweaver';
 /** vsce reads VSCE_PAT and ovsx reads OVSX_PAT from the environment themselves, so neither ever sits on a command line. */
 const TOKENS = ['VSCE_PAT', 'OVSX_PAT'];

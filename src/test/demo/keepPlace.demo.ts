@@ -187,7 +187,7 @@ suite('your place survives a refresh demo (bw-mysd.7)', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-keep-place-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     acknowledgeFirstSessionPolicy();

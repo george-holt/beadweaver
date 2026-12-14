@@ -9,25 +9,7 @@ import { projectName, projectSettingsPath } from '../../../settings/projectSetti
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 
 suite('project settings schema and Open Project Settings (bw-unfy.4)', () => {
-  test('every key readProjectSettings reads appears in the project schema, which package.json registers', () => {
-    const source = fs.readFileSync(path.join(ROOT, 'src', 'settings', 'projectSettings.ts'), 'utf8');
-    const start = source.indexOf('export function parseProjectSettings');
-    const end = source.indexOf('\n}\n', start);
-    assert.ok(start > 0 && end > start, 'found readProjectSettings');
-    const read = new Set([...source.slice(start, end).matchAll(/\br\.(\w+)/g)].map((m) => m[1]));
-    assert.ok(read.size >= 10, `found the keys it reads (${[...read].join(', ')})`);
-    const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schemas', 'project-settings.schema.json'), 'utf8'));
-    const missing = [...read].filter((k) => !(k in schema.properties));
-    assert.deepStrictEqual(missing, [], `settings read but missing from schemas/project-settings.schema.json: ${missing.join(', ')}`);
-
-    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    const urls = (manifest.contributes.jsonValidation as { fileMatch: string; url: string }[]).map((j) => j.url);
-    assert.ok(urls.includes('./schemas/project-settings.schema.json'));
-    assert.ok(urls.includes('./schemas/machine-settings.schema.json'));
-    for (const url of urls) {
-      assert.ok(fs.existsSync(path.join(ROOT, url)), `${url} exists`);
-    }
-  });
+  // "every key readProjectSettings reads appears in the project schema" moved to src/test/suite/rules/repoRules.test.ts (bw-fmsy).
 
   test('Open Project Settings creates <home>/projects/<name>.json under the fixture home and opens it; an existing file is kept', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-open-settings-'));

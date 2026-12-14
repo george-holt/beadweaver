@@ -31,6 +31,39 @@ export interface Validation {
   on?: string;
   /** event: path prefixes (a leading `!` excludes); the validation runs only when the change touches them. */
   paths?: string[];
+  /** Where it runs (bw-tfwx.1): absent is this computer; `githubCi` is a GitHub CI workflow (and optionally one job) that Beadweaver reads, never runs. */
+  runsOn?: 'githubCi';
+  /** githubCi: the workflow file or name; absent only on the `githubCi` alias, which means any workflow. */
+  workflow?: string;
+  /** githubCi: one job of that workflow; absent means the whole workflow. */
+  job?: string;
+  /** githubCi: minutes a job may show no progress before Beadweaver cancels the run as stalled (bw-tfwx.5); absent means 60. */
+  stallMinutes?: number;
+  /** An agent may ask Beadweaver to run it, only when the project says so; absent means it may not. */
+  agentMayRequest?: true;
+}
+
+/** Where a validation runs, in words for the `bw validations list` and the settings screens. */
+export function whereItRuns(v: Validation): string {
+  if (v.runsOn !== 'githubCi') {
+    return 'this computer';
+  }
+  return `GitHub CI: ${v.workflow ?? 'any workflow'}${v.job ? `, job ${v.job}` : ''}`;
+}
+
+/** The validation `name` if an agent may ask for it (the project marked it `agentMayRequest`), else undefined. */
+export function agentRequestable(table: readonly Validation[], name: string): Validation | undefined {
+  return table.find((v) => v.name === name && v.agentMayRequest === true);
+}
+
+/** `bw validations list`: one line per validation, its name, where it runs and whether an agent may ask for it. */
+export function formatValidationsList(table: readonly Validation[]): string {
+  if (table.length === 0) {
+    return 'no validations declared\n';
+  }
+  const width = Math.max(...table.map((v) => v.name.length));
+  const where = Math.max(...table.map((v) => whereItRuns(v).length));
+  return table.map((v) => `${v.name.padEnd(width)}  ${whereItRuns(v).padEnd(where)}  ${v.agentMayRequest ? 'agent may ask' : 'agent may not ask'}`).join('\n') + '\n';
 }
 
 const TRIGGERS: readonly TriggerKind[] = ['cooldown', 'cron', 'condition', 'event', 'manual', 'pass'];
@@ -44,40 +77,73 @@ export function intervalMinutes(interval: string | undefined): number | undefine
   return Number(m[1]) * { m: 1, h: 60, d: 1440 }[m[2] as 'm' | 'h' | 'd'];
 }
 
-/** One entry of the table as written, or undefined when it is not a usable validation (never throws). */
-export function parseValidation(raw: unknown): Validation | undefined {
+/** One entry of the table as written: the validation, or the reason it is not usable (never throws). */
+export function checkValidation(raw: unknown): { ok: true; validation: Validation } | { ok: false; reason: string } {
+  const bad = (reason: string) => ({ ok: false as const, reason });
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return undefined;
+    return bad('not an object');
   }
   const r = raw as Record<string, unknown>;
   const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
   const name = str(r.name);
-  const trigger = TRIGGERS.find((t) => t === r.trigger);
-  const commands = Array.isArray(r.commands) ? r.commands.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : [];
-  if (!name || !trigger || commands.length === 0) {
-    return undefined;
+  if (!name) {
+    return bad('it has no name');
   }
-  const v: Validation = { name, commands, trigger };
+  if (r.runsOn !== undefined && r.runsOn !== 'local' && r.runsOn !== 'githubCi') {
+    return bad(`runsOn must be "local" or "githubCi", not ${JSON.stringify(r.runsOn)}`);
+  }
+  if (r.agentMayRequest !== undefined && typeof r.agentMayRequest !== 'boolean') {
+    return bad(`agentMayRequest must be true or false, not ${JSON.stringify(r.agentMayRequest)}`);
+  }
+  const mark = r.agentMayRequest === true ? { agentMayRequest: true as const } : {};
+  if (r.runsOn === 'githubCi') {
+    const workflow = str(r.workflow);
+    if (!workflow) {
+      return bad('a githubCi validation must name its workflow');
+    }
+    const job = str(r.job);
+    if (r.stallMinutes !== undefined && !(typeof r.stallMinutes === 'number' && r.stallMinutes >= 1)) {
+      return bad(`stallMinutes must be a number of minutes, 1 or more, not ${JSON.stringify(r.stallMinutes)}`);
+    }
+    const t = r.trigger === undefined ? 'manual' : TRIGGERS.find((x) => x === r.trigger);
+    if (!t) {
+      return bad(`trigger ${JSON.stringify(r.trigger)} is not one of ${TRIGGERS.join(', ')}`);
+    }
+    // bw-tfwx.12: a GitHub CI validation can be required at the merge gate (`event` on `bead.merge-gate`); the queue never runs
+    // it, it counts it when it passed on the bead branch's current tip.
+    const named = t === 'event' ? str(r.on) : undefined;
+    const on = named === EVENT_MERGE_GATE || named === EVENT_MERGED ? named : undefined;
+    return { ok: true, validation: { name, commands: [], trigger: t, ...(on ? { on } : {}), runsOn: 'githubCi', workflow, ...(job ? { job } : {}), ...(typeof r.stallMinutes === 'number' ? { stallMinutes: r.stallMinutes } : {}), ...mark } };
+  }
+  const trigger = TRIGGERS.find((t) => t === r.trigger);
+  if (!trigger) {
+    return bad(`trigger ${JSON.stringify(r.trigger)} is not one of ${TRIGGERS.join(', ')}`);
+  }
+  const commands = Array.isArray(r.commands) ? r.commands.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : [];
+  if (commands.length === 0) {
+    return bad('it has no commands');
+  }
+  const v: Validation = { name, commands, trigger, ...mark };
   if (trigger === 'cooldown') {
     if (intervalMinutes(str(r.interval)) === undefined) {
-      return undefined;
+      return bad('interval must be like "30m", "2h" or "1d"');
     }
     v.interval = str(r.interval);
   } else if (trigger === 'cron') {
     if (!parseCron(str(r.schedule))) {
-      return undefined;
+      return bad('schedule must be five cron fields');
     }
     v.schedule = str(r.schedule);
   } else if (trigger === 'condition') {
     const check = str(r.check);
     if (!check) {
-      return undefined;
+      return bad('a condition needs a check command');
     }
     v.check = check;
   } else if (trigger === 'event') {
     const on = str(r.on);
     if (on !== EVENT_MERGE_GATE && on !== EVENT_MERGED) {
-      return undefined;
+      return bad(`on must be ${EVENT_MERGE_GATE} or ${EVENT_MERGED}`);
     }
     v.on = on;
     if (Array.isArray(r.paths)) {
@@ -87,7 +153,13 @@ export function parseValidation(raw: unknown): Validation | undefined {
       }
     }
   }
-  return v;
+  return { ok: true, validation: v };
+}
+
+/** One entry of the table as written, or undefined when it is not a usable validation (never throws). */
+export function parseValidation(raw: unknown): Validation | undefined {
+  const r = checkValidation(raw);
+  return r.ok ? r.validation : undefined;
 }
 
 /** The legacy keys of a project file, as the table entries they stand for (docs/design/conventions.md, "Validations"). */
@@ -96,6 +168,8 @@ export interface LegacyKeys {
   intervalCommands: readonly string[];
   intervalMinutes: number;
   shadowTiers: readonly ShadowTier[];
+  /** The older `githubCi: true` switch, listed as one validation that runs on GitHub CI (bw-tfwx.1). */
+  githubCi?: boolean;
 }
 
 export function legacyValidations(k: LegacyKeys): Validation[] {
@@ -108,6 +182,9 @@ export function legacyValidations(k: LegacyKeys): Validation[] {
   }
   for (const t of k.shadowTiers) {
     out.push({ name: t.tier, commands: [t.command], trigger: 'event', on: EVENT_MERGED, ...(t.paths.length > 0 ? { paths: [...t.paths] } : {}) });
+  }
+  if (k.githubCi === true) {
+    out.push({ name: 'githubCi', commands: [], trigger: 'manual', runsOn: 'githubCi' });
   }
   return out;
 }
@@ -288,7 +365,7 @@ export class Validations {
     if (!v) {
       return { name, kind: 'unknown' };
     }
-    if (v.trigger !== 'manual') {
+    if (v.trigger !== 'manual' || v.runsOn === 'githubCi') {
       return { name, kind: 'not-manual' };
     }
     return this.go(v, 'manual');

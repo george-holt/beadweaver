@@ -60,6 +60,14 @@ export interface RunRecord {
   recognisedAs?: string;
   /** The Claude session that ran it. */
   session?: string;
+  /** The validation this run ran, by the name the validations table gives it (bw-tfwx.2). */
+  validation?: string;
+  /** Who asked for it: `agent`, `user`, `queue`, `verify`... */
+  requestedBy?: string;
+  /** Why it was cancelled, on a run that ended `stopped` because someone or something cancelled it. */
+  cancelReason?: string;
+  /** How long it waited for a runner before its first command started, in milliseconds. */
+  runnerWaitMs?: number;
 }
 
 export interface RunStart {
@@ -69,6 +77,12 @@ export interface RunStart {
   commit?: string;
   /** The bead branch's tip under test (`RunRecord.head`). */
   head?: string;
+  /** The validation the run runs (`RunRecord.validation`). */
+  validation?: string;
+  /** Who asked for it (`RunRecord.requestedBy`). */
+  requestedBy?: string;
+  /** How long it waited for a runner (`RunRecord.runnerWaitMs`). */
+  runnerWaitMs?: number;
 }
 
 /** The pruning rule (docs/design/checks.md "Keeping and pruning"). */
@@ -114,6 +128,9 @@ export class RunHandle {
       beads: [...(start.beads ?? [])],
       ...(start.commit ? { commit: start.commit } : {}),
       ...(start.head ? { head: start.head } : {}),
+      ...(start.validation ? { validation: start.validation } : {}),
+      ...(start.requestedBy ? { requestedBy: start.requestedBy } : {}),
+      ...(start.runnerWaitMs !== undefined ? { runnerWaitMs: start.runnerWaitMs } : {}),
       state: 'running',
       startedAt: now.toISOString(),
       commands: [],
@@ -227,6 +244,21 @@ export class RunHandle {
       finish(-1);
       throw e;
     }
+  }
+
+  /** Records how long the run waited for a runner before it started. */
+  setRunnerWait(ms: number): void {
+    this.record.runnerWaitMs = ms;
+    this.save();
+  }
+
+  /** Ends a running run as `stopped` because it was cancelled, with the reason; never a pass. */
+  cancel(reason: string): void {
+    if (this.record.state !== 'running') {
+      return;
+    }
+    this.record.cancelReason = reason;
+    this.finish('stopped');
   }
 
   /** Ends the run: `state` and the end time are written. Calling it twice keeps the first. */

@@ -10,7 +10,6 @@ const { execFileSync } = require('node:child_process');
 const { scanSource } = require('./check-test-assertions.js');
 
 const SCRIPT = path.resolve(__dirname, 'check-test-assertions.js');
-const REPO_ROOT = path.resolve(__dirname, '..');
 
 function makeTestDir(files) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-asserts-'));
@@ -98,7 +97,4 @@ test('only/skip modifiers on test/it are checked; a RegExp .test() call is not a
   assert.deepStrictEqual(scanSource('g.test.ts', src).map((v) => v.name), ['skipped', 'focused']);
 });
 
-test('the real src/test suite has no assertion-free test (bw-jztx.2 fixed the hits)', () => {
-  const { status, stdout } = run(path.join(REPO_ROOT, 'src', 'test'));
-  assert.strictEqual(status, 0, stdout);
-});
+// "the real src/test suite has no assertion-free test" moved to scripts/repo-rules.test.js, a unit file (bw-fmsy).

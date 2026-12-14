@@ -32,7 +32,8 @@ export interface ProcessGuardOptions {
 function callerFile(): string | undefined {
   const frames = (new Error().stack ?? '').split('\n').slice(1);
   for (const frame of frames) {
-    const m = /\(?([^\s(]+?):\d+:\d+\)?\s*$/.exec(frame);
+    // A path may hold spaces (macOS: "Visual Studio Code.app"), so take everything up to the final :line:col.
+    const m = /\((.+?):\d+:\d+\)\s*$/.exec(frame) ?? /^\s*at (.+?):\d+:\d+\s*$/.exec(frame);
     if (!m) continue;
     const file = m[1].startsWith('file://') ? fileURLToPath(m[1]) : m[1];
     if (path.resolve(file) !== __filename) return file;

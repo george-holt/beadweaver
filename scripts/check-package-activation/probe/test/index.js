@@ -7,7 +7,7 @@ const path = require('node:path');
 const vscode = require('vscode');
 
 exports.run = async function run() {
-  const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+  const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
   if (!ext) {
     throw new Error("beadweaver is not among the installed extensions -- was the VSIX installed into --extensions-dir?");
   }

@@ -44,9 +44,41 @@ scripts/script-test-tiers.json". Every hit is also logged to a file the runner r
 error still fails the run (two did in bw-qhru.4). `node scripts/sort-script-tests.js [--write]` redoes the sorting by
 running each file alone under the guard (about 2 minutes) and lists unit files with **skipped tests**: a skip on a missing
 venv or `out/` never reaches the guard (`run-narrate.test.js` and `unit-node-split.test.js` were two, and are integration
-because their skipped tests start processes). A new tooling test file must be added to one list: `scripts/script-test-tiers.test.js` compares both lists with `git ls-files` and
-fails on a file in neither or both. Measured 2026-11-29: 87 unit files, 679 tests, 0 skipped, 1.6 s (the unit line of `test-results/runs.jsonl`); sort with `out/` built, since `mutation/derive-lists.test.js` starts a process only then; the guard fixtures are in
+because their skipped tests start processes). A new tooling test file must be added to one list: the "script tiers" tests in `scripts/repo-rules.test.js` compare both lists with `git ls-files` and
+fail on a file in neither or both. Measured 2026-11-29: 87 unit files, 679 tests, 0 skipped, 1.6 s (the unit line of `test-results/runs.jsonl`); sort with `out/` built, since `mutation/derive-lists.test.js` starts a process only then; the guard fixtures are in
 `scripts/run-script-tests.test.js`. `npm test --grep` skips this step (node:test has no pattern filter here).
+
+**Repo rules that only read files run in the unit run (bw-fmsy).** Between 8 and 12 Dec 2026, 18 tests went newly red on main 25
+times; 21 of those events were tests that only read files or compare against a plain constant, but sat in the window tier (a
+test file that loads `vscode` is a window test) or the script integration tier (a file where something starts a process), which
+run after merge. Eleven of them now run in `npm test`, each next to a "reproduce" test that feeds the rule the escape that was
+seen and checks it is reported. Moved, and why (the assertion is identical; the original was removed from the slower file):
+
+| Rule | Was | Now |
+|---|---|---|
+| every contributed open command is in `VIEW_ENTRIES`; every view lists every open command in its overflow menu | `views/viewsTree.test.ts` (window) | `src/test/suite/rules/repoRules.test.ts` (node) |
+| no `vscode.commands.registerCommand` outside `verbLog.ts` | `views/actionLog.test.ts` (window) | same file |
+| every key `parseProjectSettings` reads is in the project schema, which `package.json` registers | `settings/settingsSchema.test.ts` (window) | same file |
+| no user-facing string outside the Gates page says "gate" | `vocabulary.test.ts` (window) | same file |
+| `package.json` menus name only cataloged commands | `views/actionCatalogue.test.ts` (window) | same file |
+| unit and integration script lists are disjoint and are the tracked tests; files on disk are the tracked files | `scripts/script-test-tiers.test.js` (integration; file removed) | `scripts/repo-rules.test.js` (unit) |
+| the vsix carries every file its un-ignored scripts require | `scripts/dispatch/handoff.test.js` (integration) | same file |
+| no tracked media outside the allowed folders, no dead image link | `scripts/check-tree-media.test.js` (integration) | same file |
+| the real `src/test` suite has no assertion-free test | `scripts/check-test-assertions.test.js` (integration) | same file |
+| no runner script makes a `bw-*` folder with a bare `mkdtemp` | `scripts/temp-workspace.test.js` (integration) | same file |
+
+The rest of each original file stays where it was. A `.ts` rule reads `package.json` and `src/` with `fs` and imports only
+`views/viewsTree` and `views/actionCatalogue`, neither of which imports `vscode` (`node scripts/unit-vscode-walk.js` lists
+the file as vscode-free). **Tracked-file list, decided:** the unit script runner asks git once and hands the list to the tests in
+a file named by `BW_TRACKED_FILES_FILE` ([scripts/tracked-files.js](../scripts/tracked-files.js)); a test run alone, without the
+runner, asks git itself. The alternative, walking the tree with the ignore rules, would reimplement `.gitignore` (nested files,
+the global one, `!` rules, tracked-but-ignored files), and a walk that disagreed with git would fail the rule for a reason that
+is not the rule's. Two more are unit tests over a fake, with the real-input original kept: `backupStore` over an in-memory file
+system and a recording `bd` (`scripts/backup/backup-store.test.js`; `backupStore` and `readConfiguredBackup` take the file
+reader as an optional last argument), and a Submit refused for a bead with no `dispatch-*` label or another session's
+(`scripts/kit/submit-refusals.test.js`, over `submitRefusals` in `kit/hooks/lib/handoff.js`, which was inline in `bd-submit.js`).
+`scripts/demo/window-settings.test.js` and `scripts/ui-review/window.test.js` were already unit tests; they escaped because the
+unit tier ran only on Windows before merge, which this bead does not change.
 
 **The coverage total counts every src file; webview is listed apart (bw-jztx.1).** `.c8rc.json` sets `all: true`, so a
 src file no test loads is in `coverage/lcov.info` at 0% instead of dropping out of the denominator. `test:coverage` runs
@@ -86,6 +118,22 @@ runs Build and tests on the bead before it lands, and Scheduled checks (the
 the Merge gate; the session knows best what its change can break. The text lives in `.claude/commands/bw-dispatch.md`
 and `kit/commands/bead.md` (copied to `.claude/commands/bead.md`). Test: `node kit/test/test-session-test-scope.js`.
 `runs.jsonl`'s `scope` (`"full"` or `"narrowed"`) still records what a session ran.
+
+### Asking for a validation in a session (bw-tfwx.14, epic bw-tfwx)
+
+A session (a dispatched `/bw-dispatch` or a manual `/bead`) can ask Beadweaver to run a validation on the bead's latest
+commit, in a clean copy, and get the result: a run Beadweaver makes counts as evidence, the agent's own does not.
+`bw validate --list <bead>` lists what the agent may ask for, with each validation's typical duration, the wait for a
+runner, how often it failed for changes to the same areas and the optional runs left. `bw validate <bead> <validation>
+--reason "why the agent asks"` runs one: commit first (uncommitted changes are refused) and give a reason, which is
+journaled. The agent picks the cheapest validation that addresses the risk of what it changed, not every one on the list.
+A validation that runs on GitHub CI pushes the bead branch for the agent (Beadweaver pushes; the session still never runs
+`git push`) and prints a line per job as it finishes. If the agent no longer needs a run it started (a newer commit
+replaced it, or the change it checked is gone), it cancels it rather than leaving it to use a runner. A dispatched
+session runs `bw validate` without a permission question (`src/dispatch/permissions.ts`, `Bash(bw validate:*)` and its
+PowerShell twin). The text lives in `.claude/commands/bw-dispatch.md` and `kit/commands/bead.md` (copied to
+`.claude/commands/bead.md`). Test: `node kit/test/test-session-validation.js`; the permission, `npm test -- --grep
+"dispatchPermissionFlags: bw validate"`. How the verb works: [validation-loop.md](design/validation-loop.md).
 
 **Naming the tests a change reaches (bw-qhkb.4).** `node scripts/select-tests.js [--json] [files...]` (default:
 the branch's diff against `main`) lists the integration (`src/test/integration`, `src/test/contracts`), kit
@@ -194,7 +242,7 @@ own `npm list --production` bundling check, which `.vscodeignore` already makes 
 bead worktree with no `node_modules` of its own), `code --install-extension <vsix> --extensions-dir=<tmp>
 --user-data-dir=<tmp>` installs it somewhere with no `node_modules` in its ancestry, and a throwaway probe extension
 (`scripts/check-package-activation/probe/`) activates it from inside that isolated profile and asserts
-`extensions.getExtension('george-holt.beadweaver').isActive`. Confirmed both ways on this host: reverting the bw-jeuj fix
+`extensions.getExtension('Beadweaver.beadweaver').isActive`. Confirmed both ways on this host: reverting the bw-jeuj fix
 (the static import) reproduces the exact reported crash and the check exits 1; restoring the fix passes it (exit 0), with
 the full unit tier (1605 tests) still green either side of that revert/restore. **Clears `ELECTRON_RUN_AS_NODE`** before
 spawning any VS Code binary, for the same reason `runTest.ts` does: a VS Code-hosted terminal (true of this repo's own
@@ -1427,11 +1475,30 @@ what runs where, and why, is in
 - **A bead:** Merge is queued only when the CI run on the bead branch's tip is green (`src/dispatch/ciGate.ts`
   `mergeCiVerdict`; tested in `src/test/suite/dispatch/ciGate.test.ts` with green, red, running, none and unreadable results).
 - **After a merge:** unchanged, all local. Reading `main`'s CI run in place of the after-merge full run is epic bw-hwyy's.
-- **The workflow** (`.github/workflows/ci.yml`) runs four jobs in parallel: `extension-tests` (`test:coverage`),
+- **The workflow** (`.github/workflows/ci.yml`) runs `unit-linux` (below) and four jobs in parallel, each on three operating systems: `extension-tests` (`test:coverage`),
   `script-tests`, `kit-tests` and `latency-bench`, each set up by `.github/actions/setup`. Before the split (bw-skty) it was
   one serial job; three green runs on `main` on 2026-12-09 took 11 min 41 s, 14 min 47 s and 11 min 42 s
   (`gh run list --branch main --workflow CI`, ids 48383126656, 48388325513, 48402297787). After it lands, the same command
   gives the comparison: the run takes as long as its slowest job.
+- **Operating systems (bw-fuyk):** every one of the four jobs runs on `ubuntu-latest`, `windows-latest` and `macos-latest`
+  (a `matrix.os`, `fail-fast: false`, bash on all three), so a change is tested on Linux, Windows and macOS before it can merge.
+  Linux-only parts, each commented in the workflow: `xvfb-run` (the other two have a display), the kit tests' tmpfs `TMPDIR`,
+  and the coverage and latency-bench artifact uploads (to avoid duplicates). `.github/actions/setup` installs a checksummed Dolt
+  asset per OS. **Only some legs gate a run:** Linux, Windows and macOS gate for `kit-tests` and `script-tests`; `extension-tests`
+  and `latency-bench` gate on Linux and Windows. Two legs are `continue-on-error` in the workflow, each with a comment naming why:
+  macOS `extension-tests` and `latency-bench`, where the Dispatch webview never reports ready in VS Code on the hosted runner
+  (bw-mzqx); the other macOS `extension-tests` failures are bw-bygh. The macOS `extension-tests` step stops after 40 minutes.
+  Windows' failures came from temp-folder cleanup (read-only git object files; Defender, git fsmonitor and the 8.3 temp
+  name were tried and are not the cause), fixed in `scripts/win-rm.js` and in the orphan reaper (`scripts/demo-watchdog.js`).
+  A stray `Microsoft/` PowerShell cache still appears in the Windows `script-tests` checkout; the runner removes it. Follow-up beads are named in the workflow comments. Baseline before the matrix: the slowest job was `kit-tests`, 7 min 50 s (run 48500868874, 2026-12-10).
+- **The Linux unit run, required on its own (bw-fqhc):** a fifth job, `unit-linux`, runs `npm test` on `ubuntu-latest` and nothing
+  else (no matrix, no VS Code, no `bd`), so the unit run is proven on Linux, not only on the user's Windows computer, before a
+  bead merges. Two of the 25 test escapes to `main` between 8 and 12 Dec were unit tests that assumed Windows paths (bw-qwwn).
+  This project requires it at Merge with a `validations` entry in its settings file (`{ "name": "unit-linux", "runsOn": "githubCi",
+  "workflow": "ci.yml", "job": "unit-linux", "trigger": "event", "on": "bead.merge-gate" }`); Merge is refused when that job is
+  red, running or missing on the branch tip, with `githubCi` on or off (`requiredCiJobsVerdict`, tested in `ciGate.test.ts` with
+  a stand-in `CiReading`; no real `gh`). The same entry works for any other single job. Spec: [design/gates.md](design/gates.md)
+  "A required GitHub CI job: the Linux unit run". Reproduce its Linux run locally with `npm run test:linux` (Docker lane below).
 - **Free-runner limits** are GitHub's, not checked in code; read GitHub's current terms for public repositories before
   relying on concurrency (the four jobs need four concurrent runners).
 

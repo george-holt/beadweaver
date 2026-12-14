@@ -1104,3 +1104,30 @@ suite('decision screen first paint (bw-jgxh): a read still under way shows a mar
     assert.ok(own.includes('own value') && !own.includes('data-read="epic"'));
   });
 });
+
+suite('merge checks: reused result (bw-tfwx.10)', () => {
+  const reusedCheck = (by: string) => ({
+    name: 'rerun',
+    ok: true,
+    detail: 'skipped: every required validation already passed on this code, so nothing was run',
+    skipped: true,
+    skipReason: 'skipped: every required validation already passed on this code, so nothing was run',
+    reusedResults: [{ name: 'unit tests', on: 'the merged tree 0123456789ab', by, commit: 'abcdef0123456789', logPath: 'C:/repo/.git/beadweaver/runs/u1.log' }],
+  });
+  const page = (check: unknown) => renderDecisionPanel({ kind: 'ready', issue: issue('bw-m', { metadata: { verify: JSON.stringify({ checks: [check] }) } }), demoMedia: [], runs: [] }, undefined, 'n0nce');
+
+  test('a reused result is a passed row saying Beadweaver ran it at the agent\'s request, with its log', () => {
+    const html = page(reusedCheck('agent'));
+    const at = html.indexOf('<span class="check-name">unit tests</span>');
+    assert.ok(at > 0, 'a row for the validation');
+    const card = html.slice(at, html.indexOf('</details></div></div>', at));
+    assert.ok(card.includes('passed'), card);
+    assert.ok(card.includes("run by Beadweaver at the agent&#39;s request") || card.includes("run by Beadweaver at the agent's request"), card);
+    assert.ok(card.includes('reused'), card);
+    assert.ok(card.includes('data-log="C:/repo/.git/beadweaver/runs/u1.log"'), 'Open Log points at the run that did it');
+  });
+
+  test('a result the user asked for says so', () => {
+    assert.ok(/at the user(&#39;|')s request/.test(page(reusedCheck('user'))));
+  });
+});

@@ -67,7 +67,7 @@ suite("Dale cut, sections 0 and 2: the cold open's sidebar, then the plan (bw-db
     const clicks = new ClickLog();
     const evidence: Record<string, unknown> = {};
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

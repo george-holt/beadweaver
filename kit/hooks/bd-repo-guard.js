@@ -35,6 +35,7 @@
  * "Edit-requires-a-repo invariant".
  */
 
+const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { readStdinJson, getSessionId } = require('./lib/bd-common');
@@ -62,8 +63,19 @@ function deny(reason, rule) {
   process.exit(0);
 }
 
+// Both spellings of the temp directory (bw-fuyk): on macOS os.tmpdir() is /var/folders/..., a symlink to /private/var/...,
+// and a session's file path may arrive in either form (bd-claim-guard.js's scratchpad root resolves it the same way).
+function realScratchpadRoot() {
+  try {
+    return normalizePath(path.join(fs.realpathSync(os.tmpdir()), 'claude'));
+  } catch {
+    return SCRATCHPAD_ROOT;
+  }
+}
+const SCRATCHPAD_ROOTS = [...new Set([SCRATCHPAD_ROOT, realScratchpadRoot()])];
+
 function isInScratchpad(normalizedFile) {
-  return normalizedFile === SCRATCHPAD_ROOT || normalizedFile.startsWith(`${SCRATCHPAD_ROOT}/`);
+  return SCRATCHPAD_ROOTS.some((root) => normalizedFile === root || normalizedFile.startsWith(`${root}/`));
 }
 
 function main() {

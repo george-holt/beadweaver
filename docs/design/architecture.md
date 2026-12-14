@@ -507,7 +507,7 @@ session must *run* ships inside it and is referenced by absolute path, not insta
 `src/extension.ts`, passed by `Launcher`). Only the slash-command *text* is installed into a workspace
 (`src/dispatch/installCommands.ts`). Detail: [conventions.md, Launch](conventions.md#launch-and-takeover).
 
-**The path names no version (bw-czub).** The extension directory is `george-holt.beadweaver-<version>/` and an update
+**The path names no version (bw-czub).** The extension directory is `beadweaver.beadweaver-<version>/` and an update
 deletes the old one, under sessions that may live for days. So `shippedHandoffScript` stages the scripts and the
 libraries they `require` (`MIRRORED_DIRS` in `src/dispatch/stableScripts.ts`) into
 `<globalStorage>/dispatch-scripts/` on each call, overwriting in place, and hands sessions that path. If nothing can

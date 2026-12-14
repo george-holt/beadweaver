@@ -4,7 +4,9 @@ Status: **built (bw-0mc)**. `npm run release` (`scripts/release/publish.js`, tes
 
 The user publishes by running this one command on the user's machine, with tokens from the environment. No token is
 stored in GitHub, and no workflow or agent publishes: the forbidden-actions guard denies publishing and is unchanged.
-Creating the `george-holt` publisher accounts (VS Code Marketplace, Open VSX) and their tokens is the user's step.
+The publisher is `Beadweaver` (bw-dwpm): the Marketplace publisher ID, which cannot be changed, so the extension ID is
+`Beadweaver.beadweaver` and VS Code keeps its global storage in `beadweaver.beadweaver/`. The user created the Marketplace
+publisher and claims the Open VSX namespace `Beadweaver`; creating the tokens is also the user's step.
 
 `npm run release` publishes. `npm run release -- --dry-run` does everything except publish; it is what tests and
 agents use.
@@ -14,8 +16,8 @@ agents use.
 | tokens | `VSCE_PAT` and `OVSX_PAT` are both set in the environment (each tool reads its own; neither is put on a command line) |
 | release check | `npm run release:check` ([release-check.md](release-check.md)) exits 0 |
 | package | `npm run package` writes one universal `out/release/beadweaver-<version>.vsix` |
-| validate, Marketplace | not `private`, publisher `george-holt`, `"preview": true` |
-| validate, Open VSX | not `private`, namespace `george-holt`, a license, plain `major.minor.patch` version |
+| validate, Marketplace | not `private`, publisher exactly `Beadweaver` (the old `george-holt` or another spelling is refused), `"preview": true` |
+| validate, Open VSX | not `private`, namespace exactly `Beadweaver` (the manifest's publisher), a license, plain `major.minor.patch` version |
 | GitHub preflight (bw-cdtm), before packaging | `gh` is installed and signed in (the user's own `gh auth`), `CHANGELOG.md` has a section for the version, and no release or tag `v<version>` exists on `george-holt/beadweaver` |
 | publish | `vsce publish --packagePath <vsix>`, then `ovsx publish <vsix>`, the same file |
 | GitHub release (bw-cdtm), last | `gh release create v<version> <vsix> --target <packaged commit> --title v<version> --notes-file out/release/notes-<version>.md`, plus `--prerelease` while `package.json` has `"preview": true`; the notes are the version's `CHANGELOG.md` section |

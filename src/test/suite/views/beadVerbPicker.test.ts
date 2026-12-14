@@ -88,7 +88,7 @@ suite('beadVerbs: Act on Bead…', () => {
   test('beadweaver.beadVerbs is contributed as "Beadweaver: Act on Bead…" and registered', async () => {
     const contributed = (manifest.contributes.commands as { command: string; title: string }[]).find((c) => c.command === BEAD_VERBS_COMMAND);
     assert.strictEqual(contributed?.title, 'Beadweaver: Act on Bead…');
-    await vscode.extensions.getExtension('george-holt.beadweaver')?.activate();
+    await vscode.extensions.getExtension('Beadweaver.beadweaver')?.activate();
     assert.ok((await vscode.commands.getCommands(true)).includes(BEAD_VERBS_COMMAND));
   });
 });

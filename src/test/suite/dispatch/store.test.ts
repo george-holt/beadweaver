@@ -186,18 +186,58 @@ suite('DispatchStore', () => {
     assert.strictEqual(store.error, undefined);
   });
 
-  test('a slow older read never overwrites a newer one', async () => {
+  test('a slow older read never overwrites a newer one: the newer refresh waits for the older and lands last (bw-caec)', async () => {
     const { source, store } = make();
     source.hold = true;
     source.issues = [bead('bw-old')];
     const first = store.refresh();
     source.issues = [bead('bw-newer')];
     const second = store.refresh();
-    source.gets[1]();
-    await second;
+    await tick();
     source.gets[0]();
     await first;
+    await tick();
+    source.gets[1]();
+    await second;
     assert.deepStrictEqual(store.model!.items.map((i) => i.id), ['bw-newer']);
+  });
+
+  test('a burst of triggers runs at most two passes: the one running and one queued (bw-caec)', async () => {
+    const { source, sessions, claude, store } = make();
+    let reads = 0;
+    const get = source.get.bind(source);
+    source.get = async () => {
+      reads++;
+      return get();
+    };
+    source.hold = true;
+    const all = [store.refresh('a'), store.refresh('b'), store.refresh('c')];
+    source.fire();
+    sessions.fire();
+    claude.fire();
+    await tick();
+    assert.strictEqual(reads, 1, 'only the first pass has started');
+    source.hold = false;
+    source.gets[0]();
+    await Promise.all(all);
+    await tick();
+    assert.strictEqual(reads, 2, 'the whole burst after the first costs one more pass');
+    assert.ok(store.model);
+  });
+
+  test('a refresh asked for after the running pass began is not answered by that pass (bw-caec)', async () => {
+    const { source, store } = make();
+    source.hold = true;
+    const first = store.refresh();
+    await tick();
+    const second = store.refresh();
+    await tick();
+    assert.strictEqual(source.gets.length, 1, 'the queued pass has not read yet: it starts after the running one lands');
+    source.hold = false;
+    source.gets[0]();
+    await first;
+    await second;
+    assert.ok(store.model);
   });
 
   test('select shares one selected bead id and fires only when it changes', async () => {

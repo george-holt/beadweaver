@@ -52,7 +52,7 @@ suite('Promo capture shot 3: a batch of independent beads dispatched together, e
     assert.ok(DEMO && OUT && IDS.length >= 2, 'run through scripts/demo/promo/shot3.js');
     const scenarioStart = new Date().toISOString();
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

@@ -83,5 +83,5 @@ test('the Dale profile caps sessions at 2 and records the dispatch policy as ack
 
   // context.globalState lives in the profile's User/globalStorage/state.vscdb, one JSON row per extension id.
   assert.strictEqual(readGlobalState(profile)[POLICY_ACK_KEY], true);
-  assert.strictEqual(EXTENSION_ID, 'george-holt.beadweaver');
+  assert.strictEqual(EXTENSION_ID, 'Beadweaver.beadweaver');
 });

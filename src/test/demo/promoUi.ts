@@ -210,7 +210,7 @@ export async function mergeOnDecisionScreen(id: string, holdMs = 2500): Promise<
     const script = await screen<string>(`(() => { try { return document.defaultView.eval('typeof vscode') + ', scripts ' + document.scripts.length; } catch (e) { return 'probe failed: ' + e.message; } })()`).catch(
       (e: Error) => `(${e.message})`,
     );
-    throw new Error(`${err.message} (${clicks} clicks); labels: ${labels.join(', ')}; screen hint: ${hint}; page script: ${script}; extension ${vscode.extensions.getExtension('george-holt.beadweaver')?.extensionPath}; toasts: ${JSON.stringify(suppressedToasts.slice(-5))}`);
+    throw new Error(`${err.message} (${clicks} clicks); labels: ${labels.join(', ')}; screen hint: ${hint}; page script: ${script}; extension ${vscode.extensions.getExtension('Beadweaver.beadweaver')?.extensionPath}; toasts: ${JSON.stringify(suppressedToasts.slice(-5))}`);
   });
   mergeClicks.push({ id, clicks });
   return shown;

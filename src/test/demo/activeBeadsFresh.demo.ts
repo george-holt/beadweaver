@@ -165,7 +165,7 @@ suite('Active Beads follows a bead with no reload (bw-qkja)', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT && BEAD, 'run through scripts/demo/run-active-beads-fresh-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');

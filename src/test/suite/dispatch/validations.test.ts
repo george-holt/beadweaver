@@ -1,6 +1,10 @@
 import * as assert from 'assert';
 import { IntervalRun, IntervalState } from '../../../dispatch/intervalChecks';
+import { resolveSettings } from '../../../settings/settingsLayers';
 import {
+  agentRequestable,
+  checkValidation,
+  whereItRuns,
   cronDue,
   EVENT_MERGED,
   EVENT_MERGE_GATE,
@@ -199,5 +203,111 @@ suite('validations: the runner (bw-djaj)', () => {
     const no = harness([cond], { checkExit: 1 });
     assert.strictEqual((await no.v.tick())[0].kind, 'not-due');
     assert.strictEqual(no.ran.length, 0);
+  });
+});
+
+// bw-tfwx.1: the validations table says where each runs and which an agent may ask for.
+
+suite('validation pool: where it runs', () => {
+  test('an entry can run on GitHub CI, naming the workflow and optionally one job', () => {
+    const whole = parseValidation({ name: 'ci', runsOn: 'githubCi', workflow: 'ci.yml' });
+    assert.deepStrictEqual(whole, { name: 'ci', commands: [], trigger: 'manual', runsOn: 'githubCi', workflow: 'ci.yml' });
+    const one = parseValidation({ name: 'unit', runsOn: 'githubCi', workflow: 'ci.yml', job: 'unit' });
+    assert.strictEqual(one?.job, 'unit');
+    assert.strictEqual(whereItRuns(one as Validation), 'GitHub CI: ci.yml, job unit');
+    assert.strictEqual(whereItRuns(whole as Validation), 'GitHub CI: ci.yml');
+  });
+
+  test('a GitHub CI entry can be required at the merge gate (event on bead.merge-gate), bw-tfwx.12', () => {
+    const required = parseValidation({ name: 'ci', runsOn: 'githubCi', workflow: 'ci.yml', trigger: 'event', on: 'bead.merge-gate' });
+    assert.deepStrictEqual(required, { name: 'ci', commands: [], trigger: 'event', on: 'bead.merge-gate', runsOn: 'githubCi', workflow: 'ci.yml' });
+    assert.deepStrictEqual(gateCommandsOf([required as Validation]), [], 'the queue never runs it');
+    assert.strictEqual(parseValidation({ name: 'ci', runsOn: 'githubCi', workflow: 'ci.yml', trigger: 'manual', on: 'bead.merge-gate' })?.on, undefined, 'only an event carries `on`');
+  });
+
+  test('an entry with no runsOn, or "local", runs on this computer and still needs commands', () => {
+    const v = parseValidation({ name: 'a', commands: ['npm test'], trigger: 'manual' });
+    assert.strictEqual(v?.runsOn, undefined);
+    assert.strictEqual(whereItRuns(v as Validation), 'this computer');
+    assert.strictEqual(parseValidation({ name: 'a', runsOn: 'local', commands: ['x'], trigger: 'manual' })?.runsOn, undefined);
+    assert.strictEqual(parseValidation({ name: 'a', runsOn: 'local', trigger: 'manual' }), undefined);
+  });
+});
+
+suite('validation pool: agent may request', () => {
+  const table: Validation[] = [
+    { name: 'unit', commands: ['npm test'], trigger: 'manual', agentMayRequest: true },
+    { name: 'e2e', commands: ['npm run e2e'], trigger: 'manual' },
+  ];
+
+  test('only an entry the project marks can be asked for by an agent', () => {
+    assert.strictEqual(agentRequestable(table, 'unit')?.name, 'unit');
+    assert.strictEqual(agentRequestable(table, 'e2e'), undefined);
+    assert.strictEqual(agentRequestable(table, 'nope'), undefined);
+  });
+
+  test('the mark is read from the file as agentMayRequest: true, and nothing else counts', () => {
+    assert.strictEqual(parseValidation({ name: 'a', commands: ['x'], trigger: 'manual', agentMayRequest: true })?.agentMayRequest, true);
+    assert.strictEqual(parseValidation({ name: 'a', commands: ['x'], trigger: 'manual', agentMayRequest: false })?.agentMayRequest, undefined);
+  });
+});
+
+suite('validation pool: githubCi alias', () => {
+  test('the GitHub CI switch is listed as one validation that runs on GitHub CI', () => {
+    const table = validationsOf({ ...defaultProjectSettings(), githubCi: true });
+    assert.deepStrictEqual(table, [{ name: 'githubCi', commands: [], trigger: 'manual', runsOn: 'githubCi' }]);
+    assert.strictEqual(whereItRuns(table[0]), 'GitHub CI: any workflow');
+  });
+
+  test('a project without the switch lists nothing for it, and the gate commands are unchanged', () => {
+    const s = { ...defaultProjectSettings(), gateCommands: ['npm test'] };
+    assert.deepStrictEqual(validationsOf(s).map((v) => v.name), ['gate']);
+    assert.deepStrictEqual(gateCommandsOf(validationsOf({ ...s, githubCi: true })), ['npm test']);
+  });
+
+  test('an explicit entry named githubCi replaces the alias', () => {
+    const s = { ...defaultProjectSettings(), githubCi: true as const, validations: [{ name: 'githubCi', commands: [], trigger: 'manual' as const, runsOn: 'githubCi' as const, workflow: 'ci.yml' }] };
+    assert.deepStrictEqual(validationsOf(s).map((v) => v.workflow), ['ci.yml']);
+  });
+
+  test('a GitHub CI entry is not run on this computer by Run Validation', async () => {
+    const v = new Validations({
+      table: () => validationsOf({ ...defaultProjectSettings(), githubCi: true }),
+      quietWindows: () => [],
+      mainTip: async () => 'sha',
+      run: async () => {
+        throw new Error('must not run');
+      },
+      file: async () => undefined,
+      check: async () => 0,
+      state: () => ({ get: async () => ({}), set: async () => undefined }),
+      now: () => 0,
+    });
+    assert.deepStrictEqual(await v.runManual('githubCi'), { name: 'githubCi', kind: 'not-manual' });
+  });
+});
+
+suite('validation pool: malformed', () => {
+  test('each malformed entry gets a reason', () => {
+    const reason = (raw: unknown): string => {
+      const r = checkValidation(raw);
+      return r.ok ? 'ok' : r.reason;
+    };
+    assert.match(reason('x'), /not an object/);
+    assert.match(reason({ commands: ['x'], trigger: 'manual' }), /name/);
+    assert.match(reason({ name: 'a', trigger: 'manual' }), /commands/);
+    assert.match(reason({ name: 'a', commands: ['x'], trigger: 'weekly' }), /trigger/);
+    assert.match(reason({ name: 'a', runsOn: 'githubCi' }), /workflow/);
+    assert.match(reason({ name: 'a', runsOn: 'mars', commands: ['x'], trigger: 'manual' }), /runsOn/);
+    assert.match(reason({ name: 'a', commands: ['x'], trigger: 'manual', agentMayRequest: 'yes' }), /agentMayRequest/);
+    assert.match(reason({ name: 'a', commands: ['x'], trigger: 'cooldown', interval: 'soon' }), /interval/);
+    assert.strictEqual(parseValidation({ name: 'a', runsOn: 'mars', commands: ['x'], trigger: 'manual' }), undefined);
+  });
+
+  test('the settings listing shows the ignored entry and why, and keeps the good ones', () => {
+    const report = resolveSettings({ local: { validations: [{ name: 'ok', commands: ['x'], trigger: 'manual' }, { name: 'bad', runsOn: 'githubCi' }, 7] } });
+    assert.deepStrictEqual(report.settings.validations.map((v) => v.name), ['ok']);
+    assert.ok(report.warnings.some((w) => /^local settings: validations\[1\] "bad" ignored \(.*workflow.*\)$/.test(w)), report.warnings.join('\n'));
+    assert.ok(report.warnings.some((w) => /validations\[2\] ignored \(.*not an object.*\)/.test(w)), report.warnings.join('\n'));
   });
 });

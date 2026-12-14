@@ -46,7 +46,7 @@ suite('bw-qvwf: the cost demo\'s drive, for observing bd', function () {
   this.timeout((SECONDS + 120) * 1000);
 
   test(`opens ${BEAD} repeatedly for ${SECONDS} s`, async () => {
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     await ext?.activate();
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');
     await vscode.commands.executeCommand('workbench.action.closePanel');

@@ -136,6 +136,12 @@ for (const dir of made) {
   } catch {
     /* no server */
   }
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // A leftover folder is not a failed scenario: on a loaded Windows runner a just-stopped bd/dolt can hold it (EBUSY, bw-fuyk),
+  // and the kit run's own temp folder is removed when the run ends. The scenarios' verdict is `code`.
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 500 });
+  } catch (e) {
+    console.error(`warning: could not remove ${dir} (${e.code}); left for the run's temp folder`);
+  }
 }
 process.exit(code);

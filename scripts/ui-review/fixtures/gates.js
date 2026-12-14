@@ -152,7 +152,7 @@ function applyFixture(workspace, home, name) {
   assertInTempRoot('workspace', workspace);
   assertInTempRoot('home', home);
   if (fixture.globalSettings !== undefined) { writeJson(path.join(home, 'settings.json'), fixture.globalSettings); }
-  if (fixture.projectSettings !== undefined) { const projectKeys = require('../../../kit/hooks/lib/project-key.js'); writeJson(projectKeys.projectSettingsFile(home, projectKeys.projectKey(workspace)), fixture.projectSettings); }
+  if (fixture.projectSettings !== undefined) { const projectKeys = require('../../../kit/hooks/lib/project-key.js'); writeJson(projectKeys.projectSettingsFile(home, projectKeys.projectKey(realTarget(workspace))), fixture.projectSettings); } // the real path: bw hashes it, and macOS names a temp folder /var/... for /private/var/... (bw-fuyk)
   if (fixture.teamSettings !== undefined) { landTeamSettings(workspace, fixture.teamSettings, `team gate settings (fixture ${name})`); }
   return fixture;
 }

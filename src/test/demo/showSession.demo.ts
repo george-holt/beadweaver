@@ -179,7 +179,7 @@ async function step(title: string, name: string, body: string): Promise<void> {
 suite('Show session demo (bw-eptd.2)', function () {
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-show-session-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     autoAcceptDispatchPolicy(); // the first-session disclosure is a modal, which a test host refuses (promoDialogs.ts)
     await ext.activate();

@@ -49,7 +49,7 @@ suite('Promo capture shot 2: graph reveal, then dispatch one bead into a hidden 
     assert.ok(DEMO && OUT && BEAD, 'run through scripts/demo/promo/shot2.js');
     const scenarioStart = new Date().toISOString();
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

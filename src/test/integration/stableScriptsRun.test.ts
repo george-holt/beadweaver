@@ -13,7 +13,7 @@ suite('the staged handoff script runs after the extension version that staged it
   test('handoff.js and phase.js start from the stable path once the versioned directory is deleted', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-czub-run-'));
     try {
-      const v1 = path.join(root, 'george-holt.beadweaver-1.0.1');
+      const v1 = path.join(root, 'beadweaver.beadweaver-1.0.1');
       for (const dir of MIRRORED_DIRS) {
         fs.mkdirSync(path.join(v1, dir), { recursive: true });
         for (const f of fs.readdirSync(path.join(repo, dir)).filter((n) => n.endsWith('.js'))) {

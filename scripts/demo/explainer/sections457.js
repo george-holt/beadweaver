@@ -58,7 +58,7 @@ const KEPT_RATE = {
   window: { perMillionTokens: 13, basisCount: 5, learnedAt: '2026-11-01T00:00:00.000Z' },
 };
 /** Where the extension reads it: the global storage of the take's own profile (`--user-data-dir`), never the recorder's. */
-const keptRateFile = (profile) => path.join(profile, 'User', 'globalStorage', 'george-holt.beadweaver', 'kept-rate.json');
+const keptRateFile = (profile) => path.join(profile, 'User', 'globalStorage', 'beadweaver.beadweaver', 'kept-rate.json');
 function seedKeptRate(profile) {
   fs.mkdirSync(path.dirname(keptRateFile(profile)), { recursive: true });
   fs.writeFileSync(keptRateFile(profile), JSON.stringify(KEPT_RATE, null, 2));

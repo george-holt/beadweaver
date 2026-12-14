@@ -94,11 +94,7 @@ function allMenuEntries(): MenuEntry[] {
 }
 
 suite('actionCatalogue: every bead-row menu command is a catalogue entry (bw-eazq.1 AC1)', () => {
-  test('package.json\'s webview/context and view/item/context menus name only cataloged commands', () => {
-    for (const command of beadRowMenuCommands(manifest.contributes.menus)) {
-      assert.ok(catalogueEntryFor(command), `${command} is offered by a menu but has no actionCatalogue entry`);
-    }
-  });
+  // "package.json's webview/context and view/item/context menus name only cataloged commands" moved to src/test/suite/rules/repoRules.test.ts (bw-fmsy).
 
   test('every catalogue entry names a command package.json declares', () => {
     const declared = new Set((manifest.contributes.commands as { command: string }[]).map((c) => c.command));

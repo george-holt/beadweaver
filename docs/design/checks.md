@@ -195,7 +195,8 @@ GitHub's workflow runs appear in the Checks view as **GitHub CI** rows beside Be
 the names and conclusions of the checks on one commit while a land waits; `src/dispatch/githubCi.ts` reads the runs themselves
 through `gh` behind the `CiHost` seam.
 
-- **Reading:** `gh run list --limit 20 --json ...` for the runs, then `gh run view <id> --json jobs` for each of the newest 8.
+- **Reading:** `gh run list --limit 20 --json ...` for the runs, then `gh run view <id> --json jobs` for each of the newest 8. That list is for display only: the Merge gate and a validation waiting on a commit's run read by commit
+  (`gh run list --commit <sha>`, bw-gnmj), so a tip whose run is older than the newest 20 is still found.
   GitHub's `status` and `conclusion` become one state (`running`, `waiting`, `passed`, `failed`, `stopped`; `skipped` and
   `neutral` count as passed, as `landChecks` does).
 - **Rows** (`src/views/githubCiModel.ts`): the latest 3 runs on the main branch and the latest run of each workflow on each
@@ -254,6 +255,23 @@ records (`listRuns`, filtered to the bead by `DecisionPanel`).
   no Open Log.
 - Every attempt is listed, so a failed one that sent the bead back is not lost behind the pass that followed; the whole of the bead's runs, including after-merge ones, is the bead panel's Runs list ("Runs on the bead panel" above).
 - GitHub CI runs are not in this table yet: `ciChecksForMerge` (GitHub CI, above) is ready for it; wiring it is open.
+
+## Validation results (bw-tfwx.2)
+
+`src/dispatch/validationResults.ts` keeps what a validation said about one exact tree of files, so the same code is not
+validated twice. One file per result under `<git-common-dir>/beadweaver/validation-results/`: the validation's name, the
+git tree id it ran on, who asked (`requestedBy`), the state (`passed`, `failed`, `cancelled`, `stopped`), the commit, the
+beads, the run id and a cancel reason.
+
+- **Lookup** (`lookupValidationResult(dir, name, tree)`) returns the newest `passed` or `failed` result on exactly that
+  tree; another tree, another name, or only a cancelled or stopped run returns nothing. A cancelled or stopped run is kept
+  but never answers a lookup, and a `passed` result carrying a cancel reason is kept as `cancelled`: it is never a pass.
+- **Pruning** (`pruneValidationResults`) removes results older than 30 days, except the newest result naming each open bead.
+- **A GitHub CI result counts on the bead's own tip**, not merged with the target; every other result counts only for the tree
+  it ran on. ([decision](../decisions.md#a-validation-result-counts-only-for-the-exact-tree-it-ran-on-a-github-ci-result-counts-on-the-beads-own-tip-2026-12-12-bw-tfwx2-epic-bw-tfwx-d2).)
+- **The run record gains four fields** (`runRecord.ts`): `validation`, `requestedBy`, `cancelReason` (on a run that ends
+  `stopped` through `RunHandle.cancel`) and `runnerWaitMs` (`RunHandle.setRunnerWait`). No caller sets them yet; later
+  children of bw-tfwx do.
 
 ## Not built
 

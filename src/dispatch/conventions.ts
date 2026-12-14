@@ -62,8 +62,9 @@ export const META_WAITING_REASON = 'waiting_reason';
  * `criteria-unmet` (bw-derz): the handoff came back and the `acceptance` check failed -- a criterion is unmet or has no
  * usable evidence -- so the failure is the work's, not a test's, a merge's or a session's. It is a failure wait (the
  * session can be sent back, Retry), and the decision form shows the unmet criteria and the agent's evidence.
+ * `loop-stopped` (bw-tfwx.9): the agent's validation loop spent its failed rounds or hit the same cause again; `failure_reason` says which.
  */
-export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'criteria-unmet', 'conflict', 'permission', 'ai-review'] as const;
+export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'criteria-unmet', 'conflict', 'permission', 'ai-review', 'loop-stopped'] as const;
 export type WaitingReason = (typeof WAITING_REASONS)[number];
 /** Read only, for beads labelled before bw-eptd.3: the model shows them as `dispatch-waiting` and the reconciler migrates them. Never written. */
 export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';

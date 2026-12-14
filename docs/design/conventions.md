@@ -41,7 +41,8 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 Every view that groups beads — Needs the user, the Dispatch panel's Now tab, the Active Beads tree, the Graph — shows a
 slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../../src/dispatch/model/dispatch.ts)):
 **Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on the user** with a reason (`question`, `blocked`,
-`checks-failed`, `criteria-unmet`, `conflict`, `permission`, or `ready-to-merge` for a `dispatch-needs-merge` bead;
+`checks-failed`, `criteria-unmet`, `conflict`, `permission`, `loop-stopped` (the agent's validation loop spent its failed rounds or hit
+the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), or `ready-to-merge` for a `dispatch-needs-merge` bead;
 `waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-the-user reason offers the same five verbs from the one
 `VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current
@@ -2844,6 +2845,10 @@ overwritten per verify and stripped at close (bw-wcph).
     reached the session, never for a refused or unsent click.
   - `decision-discuss` (bw-beyk): no further fields; Discuss… reached the session.
   - `decision-detail` (bw-beyk): no further fields; the user opened the decision's collapsed technical detail.
+  - `validation` (bw-tfwx.3, [validation-loop.md](validation-loop.md)): `edge` (`requested` | `result`), `validation`
+    (its name), `commit?`; `requested` also carries the agent's `reason?` (bounded to `REASON_MAX_LENGTH`); `result` carries
+    `state` (`passed` | `failed` | `stopped` | `refused`), `reused?: true` when a kept result answered, `failing?` (test
+    names), `logPath?` and, for a refusal, `detail?`. Written by `requestValidation` (`bw validate`); local.
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
   has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
   (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed,
@@ -2892,6 +2897,7 @@ overwritten per verify and stripped at close (bw-wcph).
   | `step`, `phase`, `state` to `queued` / `running` / `verifying` | **local** | the progress timeline and `currentPhase` (src/views/beadPanelModel.ts:119, src/dispatch/store.ts:297), display only on the machine that ran the bead |
   | `session` | **local** | active-versus-parked time (scripts/metrics/harness-baseline.js:67 `eventsOf`; scripts/metrics/flow.js `sessionsOf`) |
   | `sling`, `dependency-repair` | **local** | scripts/metrics/host.js:73 `launchStarts`; the timeline |
+  | `validation` | **local** | the request and result of an agent's `bw validate` (bw-tfwx.3); the durable result is the validation-results store |
   | `verb`, `decision-pick`, `decision-detail`, `decision-discuss`, `reconcile` | **local** | human-touch counts in scripts/metrics/harness-baseline.js:67 and reconcile counts in scripts/metrics/report.js:122 `analyse` |
 
   `BdBackend.comments(id)` returns the store's comments and then the local events, so every reader of
@@ -3097,7 +3103,47 @@ behaves as before, and a file with no table and no keys runs the gate only:
 | `intervalCommands` + `intervalMinutes` | `{ name: "interval", trigger: "cooldown", interval: "<n>m", commands }` |
 | each `shadowTiers` entry | `{ name: <tier>, trigger: "event", on: "bead.merged", commands: [command], paths }` |
 
+| `githubCi: true` (bw-tfwx.1) | `{ name: "githubCi", trigger: "manual", runsOn: "githubCi", commands: [] }`, any workflow |
+
 An explicit entry of the same name replaces its alias. Precedence is the project file only; there is no per-bead override.
+
+**Where it runs, and who may ask (bw-tfwx.1).** Two fields on any entry. `runsOn` is `"local"` (the default: this
+computer, `commands` required) or `"githubCi"`: a GitHub CI workflow, `workflow` required and `job` optional, which
+Beadweaver reads and never runs (`commands` not needed, trigger defaults to `manual`, and Run Validation refuses it).
+`agentMayRequest: true` marks a validation an agent may ask Beadweaver to run; absent means it may not, and
+`agentRequestable` (`src/dispatch/validations.ts`) is the one check. `bw validations list` prints every validation with
+where it runs and whether an agent may ask. An entry that is not usable is dropped, and `bw settings show` prints a
+warning line with its index, name and the reason (`validations[1] "bad" ignored (a githubCi validation must name its workflow)`).
+
+**Setting the table up (bw-smtx).** The table is not hand-written. The same session that agrees the gate
+([launch-prerequisites.md](launch-prerequisites.md), bw-thax.3) goes on, after the gate, to walk the rest of it in plain
+language, one step at a time. Each step says what it is for, proposes a value from what the session found in the repo (CI
+jobs are the evidence for the schedules), and has an option that keeps the default, so the user can skip it:
+
+| step | writes | default |
+|---|---|---|
+| 1. gate paths | `gatePaths`: a gate command that runs only when the change touches its paths (`!` excludes) | every gate command always runs |
+| 2. after-merge tiers | `validations` entries, `event` / `bead.merged` with `paths` | none |
+| 3. scheduled runs | `validations` entries, `cooldown` or `cron`, and `quietWindows` | off |
+| 4. red main | `onPostMergeFailure`: `revert` or `fixForward` | `revert` |
+| 5. queue rerun | `queueRerun`: `whenChanged`, `always` or `never`; `never` is explained with its preconditions (the scheduled checks cover every gate command, main's last run was green, and step 4 was set) | `whenChanged` |
+| 6. allowed commands | `allowedCommands`: extra commands a dispatched session may run for red/green TDD | the gate commands only |
+
+It ends by showing the whole table, writing it and reading it back. **Beadweaver: Set Up Validations...**
+(`beadweaver.setUpValidations`) reopens the session on an already-configured project, starting from its current table: the
+extension writes the table as JSON to `current-validations.json` in its storage folder and the file's path is the prompt's
+second argument (`verificationSetupCommand`, `src/dispatch/verificationSetup.ts`), so every step starts at what is saved.
+
+**The writer** is `node scripts/set-gate-commands.js [<repo>] --table '<json>'` (`setValidationTable`,
+`src/settings/setValidations.ts`; `--show` prints the table in the same shape; the gate-only `-- "<cmd>"...` form is unchanged).
+It takes the *whole* table, not a patch: a key left out is written as its default (the key is removed from the file) and every
+key the table does not own is kept. Before anything is written it checks each entry with the parsing the runtime uses and refuses,
+writing nothing and leaving the file byte for byte as it was: a trigger that is not one of the five, a cron that is not five valid
+fields, a command the permission layer's `INERT` filter refuses (gate, allowed, tier, schedule and a condition's `check`), a
+`cooldown` interval that is not `<n>m|h|d`, an `event` that is not `bead.merged` (the merge gate *is* `gateCommands`), an entry
+named `gate` or listed twice, a `gatePaths` key that is not a gate command, a quiet window that is not `HH:MM-HH:MM`, and
+`queueRerun: never` without `onPostMergeFailure` set. It then reads the file back through `readProjectSettings` and
+`validationsOf` and compares.
 
 **The full pass (bw-qhkb.6).** A fifth trigger, `pass`, is Beadweaver's own and replaces the shadow runs, the interval
 checks and the post-merge overlap for a repo that declares it: each `pass` entry is one *category* (unit, scripts,

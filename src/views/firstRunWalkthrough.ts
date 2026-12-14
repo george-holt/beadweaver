@@ -3,7 +3,7 @@
  * No vscode import: the caller passes the globalState, the command runner and the test-host flag.
  */
 export const FIRST_RUN_SHOWN_KEY = 'beadweaver.firstRunShown';
-export const WALKTHROUGH_OPEN_ARGS = ['workbench.action.openWalkthrough', 'george-holt.beadweaver#beadweaver.firstRun', false] as const;
+export const WALKTHROUGH_OPEN_ARGS = ['workbench.action.openWalkthrough', 'Beadweaver.beadweaver#beadweaver.firstRun', false] as const;
 
 export interface FirstRunDeps {
   state: { get<T>(key: string): T | undefined; update(key: string, value: unknown): PromiseLike<void> | void };

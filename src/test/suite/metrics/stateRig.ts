@@ -51,6 +51,35 @@ function captureCommands(): { handler(id: string): (...args: any[]) => unknown; 
   };
 }
 
+let probedWebview = false;
+
+/**
+ * bw-bygh: when the Dispatch page never reports ready, open a second page that logs what runs in a webview on this machine:
+ * whether an inline script runs, whether dispatch.js loads, and every error or CSP violation, posted back as messages.
+ * Once per run (the first failure), about 8 s. The answer goes into the failure message, which the CI log keeps.
+ */
+async function probeWebview(): Promise<string> {
+  if (probedWebview) {
+    return 'webview probe: done on an earlier failure';
+  }
+  probedWebview = true;
+  const root = vscode.Uri.joinPath(vscode.Uri.file(ROOT), 'dist', 'webview');
+  const panel = vscode.window.createWebviewPanel('bwProbe', 'probe', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [root] });
+  const seen: string[] = [];
+  panel.webview.onDidReceiveMessage((m: { s?: unknown; type?: unknown }) => seen.push(typeof m?.s === 'string' ? m.s : `msg:${String(m?.type)}`));
+  const src = panel.webview.asWebviewUri(vscode.Uri.joinPath(root, 'dispatch.js')).toString();
+  const nonce = 'bwprobe0123456789';
+  panel.webview.html = `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${panel.webview.cspSource}; font-src ${panel.webview.cspSource}; script-src 'nonce-${nonce}';"></head><body><div id="root"></div>
+<script nonce="${nonce}">const v=acquireVsCodeApi();window.acquireVsCodeApi=()=>v;const send=(s)=>v.postMessage({s});send('inline script ran');
+window.addEventListener('error',(e)=>send('error: '+e.message+' @ '+String(e.filename).slice(-40)+':'+e.lineno));
+document.addEventListener('securitypolicyviolation',(e)=>send('csp: '+e.violatedDirective+' '+String(e.blockedURI).slice(-60)));
+const s=document.createElement('script');s.nonce='${nonce}';s.src=${JSON.stringify(src)};s.onload=()=>send('dispatch.js loaded');s.onerror=()=>send('dispatch.js did not load');document.body.appendChild(s);
+send('visibility '+document.visibilityState+' hasFocus '+document.hasFocus());</script></body></html>`;
+  await sleep(8000);
+  panel.dispose();
+  return `webview probe: ${JSON.stringify(seen).slice(0, 700)}`;
+}
+
 /** The write that bd refuses: exit 1. */
 export class FailingBackend extends FakeIssueBackend {
   async addLabel(): Promise<void> {
@@ -71,7 +100,22 @@ export interface RigOptions {
   hideDispatch?: boolean;
 }
 
+/**
+ * bw-bygh: a rig that throws part-way (the Dispatch page never reports ready on the hosted macOS runner) never reaches
+ * `dispose`, and the paint listener it set stays on: every later page then gets the paint-ack script injected, which broke
+ * the "no inline script" and "tracing off injects nothing" tests that run after it. Undo those two on a failed setup.
+ */
 export async function rig(opts: RigOptions = {}) {
+  try {
+    return await rigUnchecked(opts);
+  } catch (e) {
+    setStateLatency(undefined);
+    setPaintListener(undefined);
+    throw e;
+  }
+}
+
+async function rigUnchecked(opts: RigOptions = {}) {
   const backend = opts.backend ?? new FakeIssueBackend();
   backend.seed(bead('bw-a'));
   const live = new Set<string>();
@@ -128,7 +172,17 @@ export async function rig(opts: RigOptions = {}) {
       ready += (m as { type?: unknown } | null)?.type === 'ready' ? 1 : 0;
       return handle(m);
     };
-    await until("the Dispatch page's ready", () => ready > 0);
+    // bw-mzqx: on the hosted macOS runner this wait times out with nothing else in the logs. Say what the host knows about the
+    // panel and what, if anything, the page posted, so the failure names where the page stopped.
+    const seen: string[] = [];
+    panel.panel.webview.onDidReceiveMessage((m: { type?: unknown } | null) => seen.push(String(m?.type)));
+    try {
+      await until("the Dispatch page's ready", () => ready > 0);
+    } catch (err) {
+      const p = panel.panel;
+      const probe = { visible: p.visible, active: p.active, column: p.viewColumn, focused: vscode.window.state.focused, htmlLength: p.webview.html.length, posted: seen };
+      throw new Error(`${(err as Error).message} (panel ${JSON.stringify(probe)}) ${await probeWebview()}`);
+    }
     if (opts.hideDispatch) {
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: 'over the Dispatch tab' }), { viewColumn: vscode.ViewColumn.Active, preview: false });
     } else {

@@ -55,7 +55,7 @@ suite("Promo capture shot 8: an agent's forbidden git action denied by the real 
     assert.ok(DEMO && OUT && BEAD && LOG && FORBIDDEN, 'run through scripts/demo/promo/shot8.js');
     const scenarioStart = new Date().toISOString();
 
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();

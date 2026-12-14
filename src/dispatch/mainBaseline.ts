@@ -47,6 +47,27 @@ export function notOnMain(failingTests: readonly string[], baseline: readonly st
   return baseline === undefined ? [...failingTests] : failingTests.filter((t) => !baseline.includes(t));
 }
 
+/** A failing run's tests split against the target's latest finished run (bw-tfwx.6). `compared` is false when there was
+ * nothing to compare with, so every failure is in `newlyFailing` and the report must say no comparison was possible. */
+export interface InheritedSplit {
+  newlyFailing: string[];
+  inherited: string[];
+  compared: boolean;
+}
+
+export function splitInherited(failingTests: readonly string[], baseline: readonly string[] | undefined): InheritedSplit {
+  return {
+    newlyFailing: notOnMain(failingTests, baseline),
+    inherited: baseline === undefined ? [] : failingTests.filter((t) => baseline.includes(t)),
+    compared: baseline !== undefined,
+  };
+}
+
+/** True when the run failed on named tests, all of them already failing on the target: it counts as passed for the bead. */
+export function noNewFailures(split: InheritedSplit): boolean {
+  return split.compared && split.newlyFailing.length === 0 && split.inherited.length > 0;
+}
+
 /**
  * True when every one of `failingTests` is also failing on `main`'s own baseline (bw-eptd.9 AC1): nothing
  * here is this bead's own doing, so it is `main` that needs to change, not the bead's session. False (never

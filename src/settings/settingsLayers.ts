@@ -18,6 +18,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { promisify } from 'util';
 import { resolveMainRef, resolveMainRefAsync } from '../dispatch/mainBranch';
+import { checkValidation } from '../dispatch/validations';
 import { parseProjectSettings, projectSettingsPath, type ProjectSettings } from './projectSettings';
 
 /** The layers as shown (bw-egej.4, Claude Code's words): `project` is `RawLayers.repo`, `user` is `RawLayers.global`. */
@@ -130,6 +131,16 @@ export function resolveSettings(layers: RawLayers): SettingsReport {
         continue;
       }
       if (field.valid(obj[key])) {
+        if (key === 'validations') {
+          // bw-tfwx.1: an entry that is not a usable validation is dropped by the parser; say which and why.
+          (obj[key] as unknown[]).forEach((entry, i) => {
+            const checked = checkValidation(entry);
+            if (!checked.ok) {
+              const label = isObject(entry) && typeof (entry as Record<string, unknown>).name === 'string' ? ` ${JSON.stringify((entry as Record<string, unknown>).name)}` : '';
+              warnings.push(`${layer} settings: validations[${i}]${label} ignored (${checked.reason})`);
+            }
+          });
+        }
         found = layer;
         value = valueOf(field.key, obj[key]);
         break;

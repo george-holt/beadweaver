@@ -140,9 +140,12 @@ suite('Landed through the snapshot read (bw-mmqk)', () => {
     writeSnapshot(store());
     const { source, store: s } = await modelThrough(new SnapshotFileReader(file, fallbackOf([])));
     const changed = new Promise<void>((resolve) => {
+      // A pass already running when the file changed fires first with the old data (refreshes coalesce, bw-caec): wait for the new.
       const sub = s.onDidChange(() => {
-        sub.dispose();
-        resolve();
+        if (s.model?.landed.some((l) => l.id === 'bw-freed' && l.age === '10m')) {
+          sub.dispose();
+          resolve();
+        }
       });
     });
     writeSnapshot(store().map((i) => (i.id === 'bw-freed' ? { ...i, status: 'closed', closedAt: at(10 * 60 * 1000) } : i)));

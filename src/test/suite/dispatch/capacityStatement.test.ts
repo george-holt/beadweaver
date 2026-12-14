@@ -170,4 +170,20 @@ suite('capacityStatement', () => {
     assert.strictEqual(s.week.beadweaver, 0);
     assert.match(s.detail[0]!, /20% beads/);
   });
+
+  test('weekStatements stays fast on a long history: 6000 readings in one week under 250 ms, same figures (bw-caec)', () => {
+    const base = Date.parse('2026-10-20T00:00:00.000Z');
+    const many: CapacityReading[] = Array.from({ length: 6000 }, (_, i) => ({
+      window: undefined,
+      week: { utilization: Math.min(100, i / 60), resetsAt: WEEK_RESET },
+      observedAt: new Date(base + i * 60_000).toISOString(),
+      sessionId: 'probe',
+    }));
+    const started = Date.now();
+    const out = weekStatements(many, [{ id: 'bw-a', startMs: base, endMs: base + 6000 * 60_000, tokens: 1 }], 10, NOW);
+    const took = Date.now() - started;
+    assert.strictEqual(out.length, 1);
+    close(out[0]!.beads, 99.98333333333333);
+    assert.ok(took < 250, `weekStatements took ${took} ms`);
+  });
 });

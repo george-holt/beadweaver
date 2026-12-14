@@ -13,6 +13,7 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
 import * as os from 'os';
+import { realpathSync } from 'fs';
 import * as path from 'path';
 import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
@@ -264,7 +265,15 @@ export function gitQueueGit(
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
   const sameDir = (a: string, b: string): boolean => {
-    const norm = (p: string) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+    // bw-bygh: git lists worktrees by real path; on macOS /var/folders is /private/var/folders, so compare real paths.
+    const real = (p: string): string => {
+      try {
+        return realpathSync.native(p);
+      } catch {
+        return path.resolve(p);
+      }
+    };
+    const norm = (p: string) => (process.platform === 'win32' ? real(p).toLowerCase() : real(p));
     return norm(a) === norm(b);
   };
 

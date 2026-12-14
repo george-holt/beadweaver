@@ -3,7 +3,7 @@
  * Which tier each tooling test file (scripts/**\/*.test.js) belongs to (bw-qhkb.3). The sorted lists are
  * scripts/script-test-tiers.json: `unit` files start no process and run with `npm test`; `integration` files start
  * git, bd, node or another process and run with `npm run test:scripts`. Every file is in exactly one list; the test
- * scripts/script-test-tiers.test.js compares both lists with `git ls-files`.
+ * the "script tiers" tests in scripts/repo-rules.test.js compare both lists with `git ls-files`.
  */
 const fs = require('node:fs');
 const path = require('node:path');

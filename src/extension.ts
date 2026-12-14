@@ -78,7 +78,9 @@ import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
 import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateLegacyStore, recordProjectLocation } from './settings/projectFolder';
 import { activateDisabled, registerDisableCommands } from './disabledMode';
 import { activateOrDisabled } from './settings/disabledGate';
-import { addProjectValidations, beadweaverHome, defaultProjectSettings, mainCheckoutRoot, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { currentTable } from './settings/setValidations';
+import { RootMemo } from './backend/rootMemo';
+import { projectSettingsGeneration, addProjectValidations, beadweaverHome, defaultProjectSettings, mainCheckoutRoot, migrateProjectSettings, migrationNotice, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } from './settings/settingsLayers';
@@ -103,8 +105,8 @@ import { liveAgentRuns } from './dispatch/liveAgentRuns';
 import { META_MERGED_COMMIT, META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
 import { readBeadRuns } from './views/beadRunsSource';
-import { CiWatcher, ghCiHost, writeJobLog } from './dispatch/githubCi';
-import { ciOfCommit, mergeCiVerdict } from './dispatch/ciGate';
+import { CiWatcher, ghCiHost, readCommitRuns, writeJobLog } from './dispatch/githubCi';
+import { ciOfCommit, mergeCiVerdict, requiredCiJobs, requiredCiJobsVerdict } from './dispatch/ciGate';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { runLogPicks } from './views/backgroundRunsModel';
 import { COPY_FAILURE_COMMAND, FailedTestResults, GO_TO_TEST_COMMAND, SHOW_FAILED_TEST_COMMAND, type FailedTestArg } from './views/failedTestResults';
@@ -161,6 +163,12 @@ import { redMainRunIds } from './dispatch/runProtection';
 import { listRuns, setRunProtection } from './dispatch/runRecord';
 import { liveRunStepWords } from './dispatch/runSteps';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
+import { gitCiPorts, gitValidatePorts } from './dispatch/validateRequest';
+import { requiredCi } from './dispatch/verifyCi';
+import type { RequiredCi } from './dispatch/verify';
+import { knownFlaky } from './dispatch/failureCauses';
+import type { ValidationReuse } from './dispatch/validationReuse';
+import { listValidationResults, lookupValidationResult, recordValidationResult } from './dispatch/validationResults';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
@@ -213,9 +221,14 @@ import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueComman
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
 function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
-  const configured = configuredRepositoryPath(beadweaverHome(), folder.uri.fsPath, vscode.workspace.getConfiguration('beadweaver', folder.uri).get<string>('repository.path'));
-  return vscode.Uri.file(resolveBeadsRoot(configured, folder.uri.fsPath));
+  const setting = vscode.workspace.getConfiguration('beadweaver', folder.uri).get<string>('repository.path');
+  // bw-caec: this runs on every refresh from 125 call sites; the project settings file is read once per change, not per call.
+  const root = beadsRootMemo.get(`${folder.uri.fsPath}|${setting ?? ''}|${projectSettingsGeneration()}`, () =>
+    resolveBeadsRoot(configuredRepositoryPath(beadweaverHome(), folder.uri.fsPath, setting), folder.uri.fsPath),
+  );
+  return vscode.Uri.file(root);
 }
+const beadsRootMemo = new RootMemo();
 
 /** The project whose `.beads` every surface reads: the first workspace folder, or where its `beadweaver.repository.path` points (multi-root is otherwise an open question in docs/design/architecture.md). */
 function beadsFolder(): { uri: vscode.Uri } | undefined {
@@ -385,6 +398,40 @@ function claudeSettingsHaveApiKeyHelper(workspace: string | undefined): boolean 
   });
 }
 
+/** bw-tfwx.10, bw-tfwx.12: the kept validation results, read fresh each time. Handoff verify and the merge queue's Re-check skip a required validation that already passed on the exact code. */
+function validationReuse(): ValidationReuse {
+  return {
+    table: () => validationsOf(currentProjectSettings()),
+    lookup: async (name, tree) => {
+      const root = beadsFolder()?.uri.fsPath;
+      return root === undefined ? undefined : lookupValidationResult(await gitValidatePorts(() => []).resultsDir(root), name, tree);
+    },
+  };
+}
+
+/**
+ * bw-tfwx.11: the GitHub CI validations the gate requires, awaited by handoff verify (verifyCi.ts). `gh` runs from the main checkout,
+ * the push is Beadweaver's plain push of the bead's own branch, and a result is kept for the tip's tree where `bw validate` keeps its own.
+ */
+function requiredCiForVerify(): RequiredCi | undefined {
+  const root = beadsFolder()?.uri.fsPath;
+  if (root === undefined) {
+    return undefined;
+  }
+  const git = gitValidatePorts(() => []);
+  return requiredCi({
+    table: () => validationsOf(currentProjectSettings()),
+    lookup: async (name, tree) => lookupValidationResult(await git.resultsDir(root), name, tree),
+    record: async (input) => void (await recordValidationResult(await git.resultsDir(root), input)),
+    ports: (progress) => gitCiPorts(root, progress),
+    head: async (worktree) => {
+      const { commit, tree } = await git.inspect(worktree);
+      return { commit, tree };
+    },
+    flakyOf: async (name, failing) => knownFlaky(await listValidationResults(await git.resultsDir(root)), name, failing),
+  });
+}
+
 function verifyCommands(): string[] {
   return gateCommandsOf(validationsOf(currentProjectSettings()));
 }
@@ -461,6 +508,37 @@ export interface BeadweaverApi {
 
 /** `vscode.commands.registerCommand`, timed when the command has a latency definition (bw-pjwd.8, metrics/catalogueLatency.ts). */
 const registerTimed = (command: string, fn: (...args: any[]) => unknown): vscode.Disposable => registerLoggedCommand(command, timedCommand(command, fn));
+
+/**
+ * bw-thax.3, bw-smtx: opens the setup session, an interactive Claude session in the main checkout that agrees the project's
+ * verification with the user and writes it through scripts/set-gate-commands.js, the only thing it may write. `rerun` starts it from
+ * the project's current validations table: the table is written to a file under the extension's storage (an agent cannot be handed
+ * JSON on a command line) and the file's path rides in the prompt. Settings are read fresh at each launch, so no reload follows.
+ */
+function launchSetupSession(context: vscode.ExtensionContext, title: string, rerun: boolean): void {
+  const folder = beadsFolder()?.uri.fsPath;
+  const root = folder ? mainCheckoutRoot(folder) : undefined;
+  const script = path.join(context.extensionUri.fsPath, 'scripts', 'set-gate-commands.js').split(path.sep).join('/');
+  const plugin = shippedPluginDir(context.extensionUri.fsPath);
+  let tableFile: string | undefined;
+  if (rerun && root !== undefined) {
+    const home = beadweaverHome();
+    const file = path.join(context.globalStorageUri.fsPath, 'current-validations.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(currentTable(home, projectName(root)), null, 2) + '\n');
+    tableFile = file.split(path.sep).join('/');
+  }
+  const command = plugin === undefined ? undefined : verificationSetupCommand(script, plugin.split(path.sep).join('/'), tableFile);
+  if (root === undefined || command === undefined) {
+    void vscode.window.showWarningMessage(
+      root === undefined ? `${title}: open a folder first.` : `${title}: the extension install path has a space or its plugin is missing, so the setup session cannot be started. Set the validations in the project settings file by hand instead.`,
+    );
+    return;
+  }
+  const terminal = vscode.window.createTerminal({ name: title, cwd: root });
+  terminal.show();
+  terminal.sendText(command);
+}
 
 /**
  * bw-egej.5: takes in the old `<name>.json` once, keeps the project folder's recorded location current, and, when this folder has no
@@ -772,6 +850,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     },
     // bw-xrxu: a removed test no tests_touched entry matches goes to an independent read-only model before it fails test-integrity.
     judgeRemoval: () => worktreeRemovalJudge(),
+    // bw-tfwx.10: handoff runs only the required validations with no passing result on the merged code.
+    validationReuse,
+    // bw-tfwx.11: a GitHub CI validation the gate requires is awaited with the bead Verifying; red goes back to the session.
+    requiredCi: requiredCiForVerify,
     // bw-vbsy.4: folders the media rule allows beyond its built-in list.
     mediaFolders: () => currentProjectSettings().mediaFolders,
     // bw-dfsv.4: in Stealth, verify also checks the branch for anything that shows Beads or Beadweaver.
@@ -1971,7 +2053,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     closeSession: (id) => terminals.stop(id),
     // bw-skty: with `githubCi` on, Merge is queued only when GitHub CI on the bead branch's tip is green; off (the default), never asked.
     mergeCiGate: async (bead) => {
-      if (currentProjectSettings().githubCi !== true) {
+      // bw-fqhc: a GitHub CI job the project requires at Merge (a `bead.merge-gate` validation naming a job) is checked on its own,
+      // whether or not the whole-workflow switch is on.
+      const settings = currentProjectSettings();
+      const requiredJobs = requiredCiJobs(validationsOf(settings));
+      if (settings.githubCi !== true && requiredJobs.length === 0) {
         return { offered: true };
       }
       const branch = bead.metadata?.git_branch;
@@ -1985,7 +2071,12 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       if (!tip) {
         return { offered: false, message: `the branch ${branch} was not found, so its GitHub CI result cannot be read` };
       }
-      return mergeCiVerdict(true, ciOfCommit(await ciWatcher.refresh(), tip));
+      const reading = await readCommitRuns(ciHost, tip); // by commit, not a window of the repo's newest runs (bw-gnmj)
+      const jobs = requiredCiJobsVerdict(validationsOf(settings), reading, tip);
+      if (!jobs.offered) {
+        return jobs;
+      }
+      return settings.githubCi === true ? mergeCiVerdict(true, ciOfCommit(reading, tip)) : { offered: true };
     },
   });
   // The Why section's reads and verbs (bw-uzkw.4), shared by the bead panel and the decision screen.
@@ -2226,6 +2317,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     events,
     // bw-unfy.1: skip the rerun when the merged tree is the tree verify passed (project setting queueRerun).
     queueRerun: () => currentProjectSettings().queueRerun,
+    // bw-tfwx.12: skip each required validation that already passed on the exact merged code, whoever asked for it.
+    validationReuse: validationReuse(),
     // bw-unfy.2: what `queueRerun: never` needs -- interval commands covering the gate, a chosen onPostMergeFailure, a green main.
     intervalCommands: () => currentProjectSettings().intervalCommands,
     onPostMergeFailureSet: () => currentProjectSettings().onPostMergeFailureSet === true,
@@ -3461,22 +3554,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-thax.3: a launch is refused while the project has no gate commands; this is the one action that fixes it. An interactive
     // Claude session in the main checkout reads the repo, agrees the commands with the user and writes them through
     // scripts/set-gate-commands.js, the only thing it may write. Settings are read fresh at each launch, so no reload follows.
-    registerTimed('beadweaver.setUpVerification', () => {
-      const folder = beadsFolder()?.uri.fsPath;
-      const root = folder ? mainCheckoutRoot(folder) : undefined;
-      const script = path.join(context.extensionUri.fsPath, 'scripts', 'set-gate-commands.js').split(path.sep).join('/');
-      const plugin = shippedPluginDir(context.extensionUri.fsPath);
-      const command = plugin === undefined ? undefined : verificationSetupCommand(script, plugin.split(path.sep).join('/'));
-      if (root === undefined || command === undefined) {
-        void vscode.window.showWarningMessage(
-          root === undefined ? 'Set up verification: open a folder first.' : 'Set up verification: the extension install path has a space or its plugin is missing, so the setup session cannot be started. Set gateCommands in the project settings file by hand instead.',
-        );
-        return;
-      }
-      const terminal = vscode.window.createTerminal({ name: 'Set up verification', cwd: root });
-      terminal.show();
-      terminal.sendText(command);
-    }),
+    registerTimed('beadweaver.setUpVerification', () => launchSetupSession(context, 'Set up verification', false)),
+    // bw-smtx: the same session, rerun on a configured project: it starts from the project's current table (written to a file whose
+    // path rides in the prompt) and walks every step again, each defaulting to what is saved.
+    registerTimed('beadweaver.setUpValidations', () => launchSetupSession(context, 'Set up validations', true)),
     // bw-rjqy: change the branch beads land on after onboarding (the setup page has the same field).
     registerTimed('beadweaver.setTargetBranch', async () => {
       const deps = setupDeps();

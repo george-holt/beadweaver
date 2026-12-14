@@ -112,7 +112,7 @@ launch permission rules, kit hook, or prose only); **configured today** (the set
 | C4 | **Handoff** (`handoff.js`; `bd-submit.js` for a manual `/bead` session) | The handoff JSON is validated before anything is written: `outcome`, `summary`, `tests_touched` (each with a reason), one `ac_evidence` entry per acceptance criterion, a `check {command, exit}` on any criterion that names a command in backticks, a `review` pointer on every `[review]` criterion (and on no other), and no `decision` on a `done` handoff. A `done` handoff is refused unless the worktree is clean and the branch has a commit beyond `main`. Rejected, nothing is written. A `[review]` criterion needs the pointer to exist, not to be true. | Automatic (the agent supplies the evidence; the script judges its shape). | Before the bead leaves the session (the write moves it to Verifying). | Handoff scripts (`kit/hooks/lib/handoff.js` is the one implementation both use). | Fixed. Manual sessions opt in to Submit with `submit` in `.claude/kit/config.json`. | `kit/hooks/lib/handoff.js:131-192`; `kit/hooks/bd-submit.js:84-92`; `docs/design/conventions.md:870-956` |
 | C5 | **Verify** (after the handoff, before Ready to merge) | Run by the dispatcher in a temporary checkout of the integration ref with the branch merged in, never in the session's worktree: 1. `handoff` present and `done`. 2. `acceptance`: an `ac_evidence` entry per criterion, none not met (`[review]` criteria are only *counted* as awaiting review). 3. `merge`: the branch merges onto the ref without conflict. 4. `rerun`: the project's configured build and test commands (empty means verify fails). 5. `test-integrity`: no deleted tests, no new skip/only markers, no `tests_touched` without a reason. 6. `stealth-leaks` (Stealth repos only). | Automatic. | After the session's handoff, before the bead can reach Ready to merge: no bead reaches `dispatch-needs-merge` until it passes. | Extension host (`verifyBead` / `checkBead`; the reconciler's `verifyOwed` is the trigger). | `beadweaver.lite.verifyCommands` (migrated to the project's `gateCommands`, or a `validations` entry with `on: bead.merge-gate`); `beadweaver.lite.verifyRetries` (1; 0 turns the send-back off). The five checks themselves: fixed. | `src/dispatch/verify.ts:763-840`, `:590`, `:693`, `:821`; `src/dispatch/reconcile.ts:219`; `src/dispatch/retry.ts:153`; `package.json:515-520`, `:683-689`; `docs/design/conventions.md:957-976` |
 | C6 | **Ready to merge** (`dispatch-needs-merge`) | The user reads the handoff summary, each criterion with its `ac_evidence`, the verify result, the `[review]` table with each criterion's review pointer, the demo media under `docs/demos/<id>/`, and the diff (a separate verb). They choose **Merge**, **Merge…** (panel plus confirm), **Reject with reason…** (recorded as `review_rejection`, session brought forward), or **Accept and defer** (a `[review]` criterion becomes a follow-up bead). Merge writes `review_approval` for the `[review]` criteria and reads it back before queueing. A bead whose verify failed with `checks-failed` can be queued by **Merge with override** only after naming the failed checks and a reason (`verify_override`); `handoff` and `merge` failures cannot be overridden. | User. | Before the merge queue touches the bead. | Cockpit routing (`BEAD_MENU`, `package.json` menus, `DispatchActions`). | Fixed. No setting makes a merge automatic: the `auto` merge mode is designed and not built. | `src/dispatch/actions.ts:468-481`, `:495-525`, `:531-542`, `:566`, `:607`; `docs/design/conventions.md:1176-1227`, `:1714-1733`; `src/dispatch/demoMedia.ts:25-30`; `package.json:908-912` |
-| C7 | **Merge** (the merge queue) | One bead at a time, in order: 1. every `[review]` criterion is in `review_approval`, else Stuck; 2. origin's copy of the branch holds nothing the local branch never had; 3. in Stealth, a pull request can be opened; 4. the verify checks run again against a freshly fetched `origin/main`; 5. if the only failures are tests that already fail on `main`, the bead is **parked** until `main` moves; 6. a merge conflict or post-merge test failure goes back to the bead's own session, and a changed diff returns to Ready to merge for re-approval; 7. squash, push (never forced), kit reinstall when `kit/` changed; 8. the squash's tree must equal the tree that was tested, else Stuck with the commit kept. | Automatic. The user is asked only when the bead goes Stuck / Waiting on you. | Before the commit reaches `main` (1-7); just after the push, before the close (8). | Merge queue (extension host); `merge-gate.js` denies the same routes to any agent. | `queueRerun` (`whenChanged` skips the rerun on an identical tree, or `always`), `mergePath` (`queue` or `pr`) in the project settings file; `beadweaver.lite.mergeFixRetries` (2), `mergeLandRetries` (3), `mergeBatchSize` (1). Steps 1, 2, 4-8: fixed. | `src/dispatch/mergeQueue.ts:687-691`, `:704-717`, `:719-732`, `:734-759`, `:765-801`; `src/dispatch/mainBaseline.ts:56`; `src/settings/projectSettings.ts:29`, `:45-47`; `package.json:521-538`; `docs/design/conventions.md:1759-1904` |
+| C7 | **Merge** (the merge queue) | One bead at a time, in order: 1. every `[review]` criterion is in `review_approval`, else Stuck; 2. origin's copy of the branch holds nothing the local branch never had; 3. in Stealth, a pull request can be opened; 4. the verify checks run again against a freshly fetched `origin/main`, except each required validation that already passed on the exact merged code (see "Re-check reuses a validation's kept result"); 5. if the only failures are tests that already fail on `main`, the bead is **parked** until `main` moves; 6. a merge conflict or post-merge test failure goes back to the bead's own session, and a changed diff returns to Ready to merge for re-approval; 7. squash, push (never forced), kit reinstall when `kit/` changed; 8. the squash's tree must equal the tree that was tested, else Stuck with the commit kept. | Automatic. The user is asked only when the bead goes Stuck / Waiting on you. | Before the commit reaches `main` (1-7); just after the push, before the close (8). | Merge queue (extension host); `merge-gate.js` denies the same routes to any agent. | `queueRerun` (`whenChanged` skips the rerun on an identical tree, and each required validation that already passed on the merged code; `always` runs everything), `mergePath` (`queue` or `pr`) in the project settings file; `beadweaver.lite.mergeFixRetries` (2), `mergeLandRetries` (3), `mergeBatchSize` (1). Steps 1, 2, 4-8: fixed. | `src/dispatch/mergeQueue.ts:687-691`, `:704-717`, `:719-732`, `:734-759`, `:765-801`; `src/dispatch/mainBaseline.ts:56`; `src/settings/projectSettings.ts:29`, `:45-47`; `package.json:521-538`; `docs/design/conventions.md:1759-1904` |
 | C8 | **Done** (after the push) | Validations triggered by the landing run against `main`: `event: bead.merged` entries (non-blocking, only when the merged changes touch their `paths`), plus `cooldown`, `cron`, `condition` and `manual` entries against `main`'s tip in a clean checkout, never inside a `quietWindows` window. A red run files one `Red main: <test>` bead per failing test, bisects to the culprit and responds per `onPostMergeFailure`: `revert` (default; the revert is an ordinary bead through the merge queue's gate) or `fixForward`. In Stealth, the merge watcher follows the pull request to `MERGED`. No user reviews what landed. | Automatic. | After the work is on `main`. | Extension host (`Validations`, `ShadowRuns`, interval checks, `respondToRedMain`). | The `validations` table, `quietWindows` and `onPostMergeFailure` in the project settings file (empty table: only the gate runs); the three older keys are read as table entries. | `docs/design/conventions.md:2299-2349`; `src/dispatch/validations.ts:255`; `src/dispatch/shadowRuns.ts:56`; `src/dispatch/intervalChecks.ts:130`; `src/dispatch/autoRevert.ts:246`; `src/extension.ts:1634`; `src/settings/projectSettings.ts:44` |
 | C9 | **Closed** (`bd close`, the queue's own close) | For a bead with a branch: the branch is merged (or a recorded `merged_commit` is on the integration branch), the worktree is clean, the bead is not already closed. For a dispatched bead: `verify` passed and every `[review]` criterion is in `review_approval`. With `BW_QUEUE_ONLY` on, an agent may not close a bead with branch work at all (only the queue does), nor push `main`. A bead with no branch work closes directly. What the close reason says (commands run, counts) is **prose only**. | Automatic for agents' attempts; the queue closes after its own landing and the tree check. | Before the close happens. | Kit hooks (`bd-close-guard`, `merge-gate.js`) for agents; the queue is not subject to hooks. | `BW_QUEUE_ONLY` in the session's `.claude/settings.local.json` (default on). Otherwise fixed. | `kit/hooks/bd-close-guard.js:142-147`, `:183-224`, `:240-268`; `scripts/dispatch/merge-gate.js:87-122`, `:124-129`, `:190-209`; `CLAUDE.md:64-75`; `docs/design/conventions.md:1738-1757` |
 | C10 | **Epic close** | An epic closes only when the user, in this session, types `confirm epic <id>` on its own as a chat message; the guard denies `bd close <epic>` otherwise. That the user was first shown each child's close reason and the demo is prose only, as is the rule that an epic's last child is a user-point-of-view demo. | User. | Before the epic closes. | Kit hook (`bd-close-guard`, confirmation recorded per session) for the yes; prose for the evidence and the demo. | Fixed. | `kit/hooks/bd-close-guard.js:275-300`; `kit/hooks/bd-epic-close-confirm.js:1-33`; `CLAUDE.md:153-166` |
@@ -329,6 +329,96 @@ treated as `human-before`.
 `bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (project)`), each project lock and
 each area with the layer it came from, and a line for anything ignored.
 
+### Loop settings (bw-tfwx.8)
+
+A gate value may hold `loop`: how long an agent may keep trying there. Fields, each optional:
+`failedRounds` (integer >= 0, default 3), `stopOn` (any of `repeated-cause`, `rounds-spent`, `budget-used`;
+default `repeated-cause`), `cancelOn` (any of `new-push`, `bead-closed`, `superseded`; default `new-push`),
+`runsAtOnce` (integer >= 1, default 2) and `optionalRuns` (integer >= 0, the optional-run budget, default 6).
+Resolved by `resolveGateLoop` (`src/gates/policy.ts`) through the same layers as the gate, but **per field**: the most
+specific layer with a usable value answers each field. A malformed field is ignored with a reason and the layer
+beneath answers, so the gate still resolves. `loop.lock: true` in the project layer holds the fields the project sets:
+the same field from the local or bead layer is ignored with a reason (a lock elsewhere is ignored).
+`bw gates show <gate> --loop` prints each setting with its layer (`loop.failedRounds  5  (project, locked)`) and a
+warning line per ignored value. `bw validate` enforces `failedRounds`, `stopOn: repeated-cause` and `optionalRuns` from the
+Merge gate's settings ([validation-loop.md](validation-loop.md), bw-tfwx.9); `cancelOn` and `runsAtOnce` are read by later beads.
+
+**On the Gates page (bw-tfwx.16).** Each gate's effective-policy block is followed by *How the loop runs*: the failed
+rounds, what stops the loop and asks the user, the optional-run budget, runs at once and what cancels runs, each in a
+sentence with the layer it came from and *Locked* where the project holds it (`loopBlock`, `src/views/gatesHtml.ts`;
+the model is `GateView.loop`, `src/gates/lifecycleModel.ts`). The **Merge** gate also lists *Validations*
+(`GateView.validations`): every entry of the project's table with where it runs (`whereItRuns`), *Required* (it is an
+`event` validation on `bead.merge-gate`, so it runs at the gate unasked) or *Optional*, and *An agent may ask for it*
+or *may not* (`agentMayRequest`). Tests: `gates page: validation pool`, `gates page: loop settings`.
+
+**Re-check reuses a validation's kept result (bw-tfwx.12).** Under `queueRerun: whenChanged` (the default) the merge
+queue's Re-check no longer runs a *required* validation (an `event` validation on `bead.merge-gate`) whose result is
+already kept as a pass on the exact code it is about to land (`validation-results`, bw-tfwx.2), **whoever asked for it**:
+the agent through `bw validate`, the user, or the queue. A local validation counts when it passed on the *merged* tree
+(the branch merged onto the target; if main moved, the tree differs and it runs again). A GitHub CI validation (a
+`githubCi` entry with `trigger: event`, `on: bead.merge-gate`) counts when it passed on the *bead branch's current tip*,
+because GitHub ran the branch, not the branch merged with the target; the queue never runs it. A failed, cancelled or
+stopped result, a pass on other code, and a CI result recorded as a local run never count. Each reused validation is listed
+in the Re-check row (`reused, already passed on this code: build (passed on the merged tree 1a2b…, asked by agent)`),
+and only the commands of the validations not reused run. With every required validation reused the bead lands with no run
+and the row says `skipped: every required validation already passed on this code, so nothing was run: …`, which also
+means it needs no test slot (`needsGate`). `queueRerun: always` runs everything, as before; `never` is unchanged. A command
+two validations share runs unless every validation holding it was reused. Code: `src/dispatch/validationReuse.ts`
+(`decideReuse`), `checkBead` in `src/dispatch/verify.ts`, `MergeQueueDeps.validationReuse`, wired in `src/extension.ts`.
+Tests: `queue: reuse per validation`, `queue: nothing to run` (real git, `src/test/integration/mergeQueue.test.ts`),
+`queue: ci on the tip`, `queue: rerun always` (`src/test/suite/dispatch/mergeQueue.test.ts`).
+
+**Handoff reuses it too (bw-tfwx.10).** Verify at handoff (`verifyFinishedSession`, and Verify now, `recheckBead`) makes the
+same per-validation decision (`decideReuse`, wired as `SessionEndChainDeps.validationReuse` in `src/extension.ts`): a
+required validation that already passed on the bead's merged code is not run again, one with no passing result is run, and
+a result stops counting once the target moves and changes the merged code (the tree differs). The `rerun` check keeps
+`reusedResults` (name, who asked, where it passed, commit, log). The Merge form shows each as a passed row, `reused, passed
+on the merged tree …, run by Beadweaver at the agent's request`, with Open Log pointing at the run that did it
+(`mergeChecksOf`, `src/views/mergeChecksModel.ts`). Tests: `verify: reuse a result`, `verify: fill the gap`,
+`verify: stale result` (real git, `src/test/integration/verifyReuse.test.ts`), `merge checks: reused result`
+(`src/test/suite/views/decisionHtml.test.ts`).
+
+**Required GitHub CI is awaited at handoff (bw-tfwx.11).** A `githubCi` validation the gate requires (`trigger: event`,
+`on: bead.merge-gate`) is a check of handoff verify, named `ci`, run after the local rerun and only while every earlier check
+is green (a bead already failing is not pushed). Verify pushes the bead's own branch (Beadweaver's plain fast-forward push,
+the one `bw validate` makes; the session still cannot push), then **the bead stays Verifying** with a `ci` step on its card for
+as long as the run takes, reading GitHub once per poll (`CI_POLL_MS`). The outcome:
+
+- *green*: the check passes and the bead reaches Ready to merge as any verified bead does; the result is kept for the tip's
+  tree (`where: github-ci`, `requestedBy: verify`) so the merge queue's Re-check reuses it (bw-tfwx.12).
+- *red with new failures*: the check fails with the failing tests and the failed job's log path in its detail, and
+  `VerifyResult.logPath` is that log, so the ordinary send-back (`verifyRetries`, bw-xncg.3) resumes the bead's own session with
+  both. A failure already red on the target's latest run is not the bead's (bw-tfwx.6), so a run whose failures are all inherited
+  passes.
+- *a pass already kept for this tip*, whoever asked (typically the agent through `bw validate`): reused, nothing pushed, GitHub
+  not read; the row says `reused, already passed on this code: ci (…, asked by agent)`. A failed or local result for the tree is
+  no pass, so the run starts.
+- *GitHub cannot answer* (gh missing or signed out, no run within two minutes, the run cancelled, no origin): the check fails
+  with `ciUnavailable`, which verify does **not** send back, since a session cannot fix it; the bead waits on the user
+  (`checks-failed`).
+
+**Leaving.** The wait asks `leaving()` before the push and at every poll: true when the bead is closed, held (set aside) or
+no longer `dispatch-verifying` (the user rejected it). The runs going on the commit are then cancelled (`gh run cancel`,
+`CiHost.cancel`) and verify returns `leftWhileWaiting` and **writes nothing**: whoever moved the bead owns its labels, and no
+`verify` event is recorded. **Idle.** Nothing polls GitHub for this: the wait is the only reader, it reads while it waits and
+stops when the run ends or the bead leaves, and a verify with no required GitHub CI validation never reads at all (the
+Checks view's `CiWatcher` is unchanged and still reads only when asked or while a run is unfinished).
+
+Code: `src/dispatch/verifyCi.ts` (`requiredCi`, `checkRequiredCi`; it reads GitHub and the disk, so `verify.ts`, which webviews
+bundle, knows only the `RequiredCi` interface), `runOnGithubCi`'s `leaving` port and `left` outcome in
+`src/dispatch/validateGithubCi.ts`, `checkBead` and `verifyBead` in `src/dispatch/verify.ts`, `SessionEndChainDeps.requiredCi`
+wired in `src/extension.ts`. The merge queue's own re-check does not set `requiredCi`: it never runs CI. Tests: `verify: required ci`,
+`verify: ci send-back`, `verify: ci reuse` (real git, `src/test/integration/verifyCi.test.ts`), `verify: ci cancel on leaving`,
+`github ci idle` (`src/test/suite/dispatch/verifyCi.test.ts`).
+
+**Editing the loop.** *Edit this gate…* shows the five settings with their effective values and posts **only the ones
+changed**, to the layer chosen as for entries. `writeLoopLayer` (user and local files) validates each field with the
+resolver's own rule (`loopFieldProblem`), merges into the layer's existing `loop` keeping every other field and key, and
+reads it back. A field the project locks is refused below the project layer with the reason and the project layer
+offered, as a gate lock is. The project layer goes through `teamGateEdit` (`loop`), one bead changing only
+`.beadweaver/settings.json`. Saving a gate's entries keeps the layer's existing `loop` (`withGate`). Test: `gates: write loop`.
+Capture: `npm run demo:capture -- gates-loop` writes the screenshots to `.beads/bw-media/bw-tfwx.16/` (not committed).
+
 ### Why
 
 - Loosening is judged against the *accepted* value beneath (after locks and records), not the raw
@@ -472,6 +562,29 @@ computer, and the CI workflow's jobs (`extension-tests`, `script-tests`, `kit-te
 `.github/workflows/ci.yml`) run side by side, so the wait is the slowest job, not the sum. A project with no free CI keeps
 today's behaviour: the setting is absent by default, and with it absent `mergeCiGate` is never consulted and Merge is
 offered as before.
+
+#### A required GitHub CI job: the Linux unit run (bw-fqhc)
+
+*(Built by bw-fqhc.)* The user's computer is Windows, so `npm test` is otherwise only proven on Windows before a bead reaches
+GitHub; path and line-ending assumptions then fail on Linux after the merge. `.github/workflows/ci.yml` has one job,
+`unit-linux`, that runs exactly `npm test` on `ubuntu-latest` and nothing else (no VS Code download, no `bd`; not a matrix, so the
+job keeps that exact name). It is the fastest job in the workflow.
+
+A project makes any single GitHub CI job a Merge requirement with one `validations` entry (the table of
+[conventions.md](conventions.md) "Validations", `runsOn: githubCi` from bw-tfwx.1):
+
+```json
+{ "name": "unit-linux", "runsOn": "githubCi", "workflow": "ci.yml", "job": "unit-linux", "trigger": "event", "on": "bead.merge-gate" }
+```
+
+`mergeCiGate` reads the requirement from the table (`requiredCiJobs`, `requiredCiJobsVerdict` in `src/dispatch/ciGate.ts`), so it
+holds **whether or not `githubCi` is on**: with the switch off and nothing else required, only this job is waited for, and with
+it on the whole-workflow check also applies. The job must have passed in the newest run of that workflow on the bead branch's
+exact local tip. Red (or stopped), still running or queued, missing (no run on that commit, or the run has no job by that
+name) and unreadable GitHub each refuse Merge, and the message names the job; green offers Merge. `workflow` is the file
+(`ci.yml`, with or without the folder) or the workflow's name. The queue's Re-check still skips this validation when it passed on
+the branch tip (bw-tfwx.12, "Re-check reuses a validation's kept result" above), as before. A required validation naming a whole workflow rather than a job is not read
+here. Merge with override is not gated, as for the whole-workflow check.
 
 **Merge, not Verify.** The gate sits on the Merge verb (`DispatchActions.merge`), because CI on a branch only starts after the
 branch is pushed, which is after verify has passed; holding verify for a 12-minute run would keep every bead out of Ready to

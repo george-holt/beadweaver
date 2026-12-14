@@ -172,7 +172,7 @@ suite('Sling 300 beads and keep working (bw-szyr.6)', function () {
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT && IDS.length > 0, 'run through scripts/demo/run-enqueue-large-demo.js');
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     const originalWarn = vscode.window.showWarningMessage.bind(vscode.window);

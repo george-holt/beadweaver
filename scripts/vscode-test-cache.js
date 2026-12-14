@@ -60,4 +60,27 @@ function withDeadline(promise, ms, label) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
-module.exports = { resolveVscodeTestCache, downloadDeadlineMs, withDeadline, DEFAULT_DOWNLOAD_DEADLINE_MS };
+/**
+ * The VS Code executable test-electron returned, or on macOS the real one when VS Code renamed its binary (bw-fuyk:
+ * on 1.150.0 `Visual Studio Code.app/Contents/MacOS/Electron` was not there, so every macOS host test died with ENOENT).
+ * It looks in the app bundle beside the path (the one `*.app` of the install folder) and takes `Electron`, `Code` or
+ * the bundle's only file; when nothing matches the error lists what is there, so the next rename is a one-line read.
+ */
+function resolveExecutable(executablePath, { platform = process.platform, fsImpl = require('node:fs'), pathImpl = require('node:path') } = {}) {
+  if (fsImpl.existsSync(executablePath) || platform !== 'darwin') return executablePath;
+  const marker = '.app';
+  const cut = executablePath.indexOf(marker);
+  const installDir = pathImpl.dirname(cut >= 0 ? executablePath.slice(0, cut + marker.length) : executablePath);
+  const apps = fsImpl.existsSync(installDir) ? fsImpl.readdirSync(installDir).filter((n) => n.endsWith(marker)) : [];
+  for (const app of apps) {
+    const macos = pathImpl.join(installDir, app, 'Contents', 'MacOS');
+    if (!fsImpl.existsSync(macos)) continue;
+    const files = fsImpl.readdirSync(macos);
+    const pick = ['Electron', 'Code', 'Visual Studio Code'].find((n) => files.includes(n)) ?? (files.length === 1 ? files[0] : undefined);
+    if (pick) return pathImpl.join(macos, pick);
+  }
+  const listing = fsImpl.existsSync(installDir) ? fsImpl.readdirSync(installDir).join(', ') : '(folder missing)';
+  throw new Error(`VS Code executable not found at ${executablePath}; ${installDir} holds: ${listing}`);
+}
+
+module.exports = { resolveExecutable, resolveVscodeTestCache, downloadDeadlineMs, withDeadline, DEFAULT_DOWNLOAD_DEADLINE_MS };

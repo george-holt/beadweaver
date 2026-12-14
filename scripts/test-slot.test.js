@@ -476,8 +476,11 @@ test('npm test runner takes a slot before launching VS Code', () => {
   const src = fs.readFileSync(path.join(REPO_ROOT, 'src', 'test', 'runTest.ts'), 'utf8');
   const acquireAt = src.indexOf('testSlot.acquire(');
   assert.ok(acquireAt > 0, 'runTest.ts calls testSlot.acquire');
-  assert.ok(acquireAt < src.indexOf('await runTests('), 'the slot is taken before runTests');
-  assert.ok(src.indexOf('slot.release()') > src.indexOf('await runTests('), 'and released after');
+  // `runTests({` is awaited through untilDone(...) (bw-fuyk), so match the call, not the `await runTests(` spelling.
+  const launchAt = src.indexOf('runTests({');
+  assert.ok(launchAt > 0, 'runTest.ts calls runTests');
+  assert.ok(acquireAt < launchAt, 'the slot is taken before runTests');
+  assert.ok(src.indexOf('slot.release()') > launchAt, 'and released after');
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
   // bw-qhkb.2: `npm test` (scripts/run-unit.js) is plain node and launches no VS Code; the host half is
   // `npm run test:integration-host`, which launches out/test/runTest.js (the slot-taking runner).

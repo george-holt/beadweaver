@@ -167,7 +167,7 @@ suite('bw-tucp: from a red check to its cause without leaving VS Code', function
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && SCRATCH && BEAD && OTHER, 'run through scripts/demo/run-checks-demo.js');
     fs.mkdirSync(path.join(OUT, 'screenshots'), { recursive: true });
-    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const ext = vscode.extensions.getExtension('Beadweaver.beadweaver');
     assert.ok(ext);
     await ext.activate();
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');

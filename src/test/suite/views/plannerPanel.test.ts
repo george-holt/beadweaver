@@ -74,7 +74,7 @@ suite('PlannerPanel', () => {
     const html = PlannerPanel.show(harness().deps).panel.webview.html;
     assert.match(html, /script-src 'nonce-[0-9a-f]{32}'/);
     assert.ok(/<script nonce="[0-9a-f]{32}" src="[^"]*planner\.js"/.test(html));
-    assert.ok(!/<script(?![^>]* src=)/.test(html), 'no inline script');
+    assert.ok(!/<script(?![^>]* src=)/.test(html), `no inline script: ${JSON.stringify(/<script(?![^>]* src=)[^]{0,100}/.exec(html)?.[0])}`);
   });
 
   test('after the page says it is ready, the Dispatch view model, planner included, is posted', async () => {
