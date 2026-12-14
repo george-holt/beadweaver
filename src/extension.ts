@@ -106,7 +106,7 @@ import { META_MERGED_COMMIT, META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
 import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, readCommitRuns, writeJobLog } from './dispatch/githubCi';
-import { ciOfCommit, mergeCiVerdict } from './dispatch/ciGate';
+import { ciOfCommit, mergeCiVerdict, requiredCiJobs, requiredCiJobsVerdict } from './dispatch/ciGate';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { runLogPicks } from './views/backgroundRunsModel';
 import { COPY_FAILURE_COMMAND, FailedTestResults, GO_TO_TEST_COMMAND, SHOW_FAILED_TEST_COMMAND, type FailedTestArg } from './views/failedTestResults';
@@ -2025,7 +2025,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     closeSession: (id) => terminals.stop(id),
     // bw-skty: with `githubCi` on, Merge is queued only when GitHub CI on the bead branch's tip is green; off (the default), never asked.
     mergeCiGate: async (bead) => {
-      if (currentProjectSettings().githubCi !== true) {
+      // bw-fqhc: a GitHub CI job the project requires at Merge (a `bead.merge-gate` validation naming a job) is checked on its own,
+      // whether or not the whole-workflow switch is on.
+      const settings = currentProjectSettings();
+      const requiredJobs = requiredCiJobs(validationsOf(settings));
+      if (settings.githubCi !== true && requiredJobs.length === 0) {
         return { offered: true };
       }
       const branch = bead.metadata?.git_branch;
@@ -2039,7 +2043,12 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       if (!tip) {
         return { offered: false, message: `the branch ${branch} was not found, so its GitHub CI result cannot be read` };
       }
-      return mergeCiVerdict(true, ciOfCommit(await readCommitRuns(ciHost, tip), tip)); // by commit, not a window of the repo's newest runs (bw-gnmj)
+      const reading = await readCommitRuns(ciHost, tip); // by commit, not a window of the repo's newest runs (bw-gnmj)
+      const jobs = requiredCiJobsVerdict(validationsOf(settings), reading, tip);
+      if (!jobs.offered) {
+        return jobs;
+      }
+      return settings.githubCi === true ? mergeCiVerdict(true, ciOfCommit(reading, tip)) : { offered: true };
     },
   });
   // The Why section's reads and verbs (bw-uzkw.4), shared by the bead panel and the decision screen.

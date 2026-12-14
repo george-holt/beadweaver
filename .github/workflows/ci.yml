@@ -8,6 +8,21 @@ on: [push, pull_request]
 # only show on the OS that has them. `fail-fast: false` so one OS's failure does not hide the others'. Steps use bash on every
 # OS (Git Bash on Windows) so one script serves all three. Artifact uploads stay Linux-only to avoid duplicate artifacts.
 jobs:
+  # The unit run, `npm test`, on Linux and nothing else (bw-fqhc): the user's computer is Windows, so this is the one place the
+  # unit run is proven on Linux before a bead merges. It is the project's own required Merge check (a `validations` entry,
+  # `runsOn: githubCi`, `job: unit-linux`, `on: bead.merge-gate`; docs/design/gates.md "A required GitHub CI job"), so it is
+  # not a matrix and keeps this exact name. No VS Code download and no bd (the unit run starts no bd), so it is the fastest job.
+  unit-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm test
+
   extension-tests:
     # The macOS leg reports but does not fail the run (bw-fuyk): VS Code starts and the suite runs 35 to 45 minutes with
     # 96 failures, named in the log: about 40 are the Dispatch webview never reporting ready (bw-mzqx), the rest are bw-bygh. Linux and Windows gate (Windows passed three

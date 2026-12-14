@@ -1443,7 +1443,7 @@ what runs where, and why, is in
 - **A bead:** Merge is queued only when the CI run on the bead branch's tip is green (`src/dispatch/ciGate.ts`
   `mergeCiVerdict`; tested in `src/test/suite/dispatch/ciGate.test.ts` with green, red, running, none and unreadable results).
 - **After a merge:** unchanged, all local. Reading `main`'s CI run in place of the after-merge full run is epic bw-hwyy's.
-- **The workflow** (`.github/workflows/ci.yml`) runs four jobs in parallel, each on three operating systems: `extension-tests` (`test:coverage`),
+- **The workflow** (`.github/workflows/ci.yml`) runs `unit-linux` (below) and four jobs in parallel, each on three operating systems: `extension-tests` (`test:coverage`),
   `script-tests`, `kit-tests` and `latency-bench`, each set up by `.github/actions/setup`. Before the split (bw-skty) it was
   one serial job; three green runs on `main` on 2026-12-09 took 11 min 41 s, 14 min 47 s and 11 min 42 s
   (`gh run list --branch main --workflow CI`, ids 48383126656, 48388325513, 48402297787). After it lands, the same command
@@ -1459,6 +1459,14 @@ what runs where, and why, is in
   Windows' failures came from temp-folder cleanup (read-only git object files; Defender, git fsmonitor and the 8.3 temp
   name were tried and are not the cause), fixed in `scripts/win-rm.js` and in the orphan reaper (`scripts/demo-watchdog.js`).
   A stray `Microsoft/` PowerShell cache still appears in the Windows `script-tests` checkout; the runner removes it. Follow-up beads are named in the workflow comments. Baseline before the matrix: the slowest job was `kit-tests`, 7 min 50 s (run 48500868874, 2026-12-10).
+- **The Linux unit run, required on its own (bw-fqhc):** a fifth job, `unit-linux`, runs `npm test` on `ubuntu-latest` and nothing
+  else (no matrix, no VS Code, no `bd`), so the unit run is proven on Linux, not only on the user's Windows computer, before a
+  bead merges. Two of the 25 test escapes to `main` between 8 and 12 Dec were unit tests that assumed Windows paths (bw-qwwn).
+  This project requires it at Merge with a `validations` entry in its settings file (`{ "name": "unit-linux", "runsOn": "githubCi",
+  "workflow": "ci.yml", "job": "unit-linux", "trigger": "event", "on": "bead.merge-gate" }`); Merge is refused when that job is
+  red, running or missing on the branch tip, with `githubCi` on or off (`requiredCiJobsVerdict`, tested in `ciGate.test.ts` with
+  a stand-in `CiReading`; no real `gh`). The same entry works for any other single job. Spec: [design/gates.md](design/gates.md)
+  "A required GitHub CI job: the Linux unit run". Reproduce its Linux run locally with `npm run test:linux` (Docker lane below).
 - **Free-runner limits** are GitHub's, not checked in code; read GitHub's current terms for public repositories before
   relying on concurrency (the four jobs need four concurrent runners).
 

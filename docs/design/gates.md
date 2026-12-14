@@ -530,6 +530,29 @@ computer, and the CI workflow's jobs (`extension-tests`, `script-tests`, `kit-te
 today's behaviour: the setting is absent by default, and with it absent `mergeCiGate` is never consulted and Merge is
 offered as before.
 
+#### A required GitHub CI job: the Linux unit run (bw-fqhc)
+
+*(Built by bw-fqhc.)* The user's computer is Windows, so `npm test` is otherwise only proven on Windows before a bead reaches
+GitHub; path and line-ending assumptions then fail on Linux after the merge. `.github/workflows/ci.yml` has one job,
+`unit-linux`, that runs exactly `npm test` on `ubuntu-latest` and nothing else (no VS Code download, no `bd`; not a matrix, so the
+job keeps that exact name). It is the fastest job in the workflow.
+
+A project makes any single GitHub CI job a Merge requirement with one `validations` entry (the table of
+[conventions.md](conventions.md) "Validations", `runsOn: githubCi` from bw-tfwx.1):
+
+```json
+{ "name": "unit-linux", "runsOn": "githubCi", "workflow": "ci.yml", "job": "unit-linux", "trigger": "event", "on": "bead.merge-gate" }
+```
+
+`mergeCiGate` reads the requirement from the table (`requiredCiJobs`, `requiredCiJobsVerdict` in `src/dispatch/ciGate.ts`), so it
+holds **whether or not `githubCi` is on**: with the switch off and nothing else required, only this job is waited for, and with
+it on the whole-workflow check also applies. The job must have passed in the newest run of that workflow on the bead branch's
+exact local tip. Red (or stopped), still running or queued, missing (no run on that commit, or the run has no job by that
+name) and unreadable GitHub each refuse Merge, and the message names the job; green offers Merge. `workflow` is the file
+(`ci.yml`, with or without the folder) or the workflow's name. The queue's Re-check still skips this validation when it passed on
+the branch tip (bw-tfwx.12, "Re-check reuses a validation's kept result" above), as before. A required validation naming a whole workflow rather than a job is not read
+here. Merge with override is not gated, as for the whole-workflow check.
+
 **Merge, not Verify.** The gate sits on the Merge verb (`DispatchActions.merge`), because CI on a branch only starts after the
 branch is pushed, which is after verify has passed; holding verify for a 12-minute run would keep every bead out of Ready to
 merge for that long. The bead shows Ready to merge as before; Merge refuses with the reason until CI is green. **Merge with
