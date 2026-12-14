@@ -42,9 +42,6 @@ const doneWatch = require('../../scripts/vscode-done-watch.js') as {
   untilDone<T>(run: Promise<T>, doneFile: string, opts?: { state?: { orphaned?: boolean } }): Promise<T | undefined>;
 };
 const watchState: { orphaned?: boolean } = {};
-// bw-bygh: on macOS the directly started VS Code is never the active app; this activates it every few seconds (scripts/mac-activate.js).
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const macActivate = require('../../scripts/mac-activate.js') as { keepFrontmost(executablePath: string): () => void };
 
 /**
  * macOS-only VS Code launch switches (bw-bygh); empty elsewhere.
@@ -97,7 +94,6 @@ async function main(): Promise<void> {
   testEnv.sealProcessEnv(sealed.env);
   process.env.BW_TEST_TIER = tier;
   let failure: unknown;
-  let stopActivating = (): void => undefined;
   try {
     console.log(`VS Code test cache: ${cachePath}`);
     // @vscode/test-electron's own default (15s) is an idle timeout on the VS Code archive download, not a
@@ -123,7 +119,6 @@ async function main(): Promise<void> {
     const extensionsDir = path.join(sealed.runDir, 'vscode-extensions');
     fs.mkdirSync(extensionsDir, { recursive: true });
     const doneFile = path.join(sealed.runDir, 'tests-done.json');
-    stopActivating = macActivate.keepFrontmost(vscodeExecutablePath);
     await doneWatch.untilDone(
       runTests({
         vscodeExecutablePath,
@@ -141,7 +136,6 @@ async function main(): Promise<void> {
   } catch (e) {
     failure = e;
   } finally {
-    stopActivating();
     slot.release();
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
   }

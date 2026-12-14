@@ -28,9 +28,6 @@ const doneWatch = require('../../../scripts/vscode-done-watch.js') as {
   untilDone<T>(run: Promise<T>, doneFile: string, opts?: { state?: { orphaned?: boolean } }): Promise<T | undefined>;
 };
 const watchState: { orphaned?: boolean } = {};
-// bw-bygh: on macOS the directly started VS Code is never the active app; this activates it every few seconds (scripts/mac-activate.js).
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const macActivate = require('../../../scripts/mac-activate.js') as { keepFrontmost(executablePath: string): () => void };
 
 async function main(): Promise<void> {
   const raw = process.env.BW_BENCH_RAW;
@@ -48,7 +45,6 @@ async function main(): Promise<void> {
   const sealed = testEnv.createTestEnv();
   testEnv.sealProcessEnv(sealed.env);
   const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
-  let stopActivating = (): void => undefined;
   try {
     const vscodeExecutablePath = vscodeTestCache.resolveExecutable(
       await vscodeTestCache.withDeadline(downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }), deadlineMs, 'VS Code download'),
@@ -57,7 +53,6 @@ async function main(): Promise<void> {
     fs.mkdirSync(userDataDir, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
     const doneFile = path.join(sealed.runDir, 'tests-done.json');
-    stopActivating = macActivate.keepFrontmost(vscodeExecutablePath);
     await doneWatch.untilDone(
       runTests({
         vscodeExecutablePath,
@@ -70,7 +65,6 @@ async function main(): Promise<void> {
       { state: watchState },
     );
   } finally {
-    stopActivating();
     // bw-mzqx: the sealed folder (and VS Code's own logs in it) is deleted below, so a CI run that wants them (the macOS step
     // that reads why the Dispatch page never reports ready) names a folder in BW_BENCH_KEEP_LOGS and they are copied there first.
     if (keepLogs) {
