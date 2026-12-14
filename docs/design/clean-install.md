@@ -668,8 +668,8 @@ extension shows). It left no line in `Beadweaver.log` in the first attempt.
 2. The user's local `master` is **1 ahead and 1 behind** `origin/master` afterwards: it does not hold the merged change, and it
    cannot fast-forward (the cockpit has *Update main*, `beadweaver.updateMain`, which this run did not try).
 
-Neither is a failure of this run's own criteria, so the stage is `ok`; both are recorded for the user to judge as bugs, and are
-deferred in the handoff of bw-xyye, which may not create beads. The observation text is produced by the probe from git, not
+Neither is a failure of this run's own criteria, so the stage is `ok`. Both are filed as beads: the first as bw-kfph (P1), the
+second as bw-dehq (P2). The observation text is produced by the probe from git, not
 written by hand, so a later run says whether either changed.
 
 A note on `bd init` itself: it writes 19 files into a repo that was clean (agent instructions for several tools and hooks under
