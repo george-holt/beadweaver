@@ -1167,7 +1167,13 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         void vscode.window.showWarningMessage('Setup: open a folder first.');
         return false;
       }
-      SetupPage.show({ ...deps, gitDetails: () => readSetupGitDetails(deps.repoRoot) });
+      SetupPage.show({
+        ...deps,
+        gitDetails: () => readSetupGitDetails(deps.repoRoot),
+        // bw-huzd: Change... saves the new store (the same command as Select Bead Repository...), then the page is shown again with fresh deps.
+        changeStore: () => selectRepository(vscode.window, vscode.workspace, { home: beadweaverHome(), onSaved: rebind }),
+        reopen: () => void vscode.commands.executeCommand('beadweaver.chooseSetup'),
+      });
       return true;
     },
   });

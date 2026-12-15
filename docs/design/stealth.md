@@ -55,6 +55,12 @@ One source: `MODE_OPTIONS` and `STORE_OPTIONS` in `src/backend/stealth.ts`. The 
 `media/walkthrough/mode.md` is its `modeMarkdown()` rendering, and a test fails if the file drifts from it.
 Regenerate the file by writing `modeMarkdown()`'s output over it.
 
+The page opens with a header row, *Bead store: `<folder>` [Change...]* (bw-huzd). Change... runs
+`selectRepository`, so the choice is saved where it always was: `.vscode/settings.json` in Shared, the
+`~/.beadweaver/projects/<name>.json` file (`repositoryPath`) in Stealth, never the repo. The page keeps one `repoRoot`,
+so after a saved change it closes and `reopen` (the `beadweaver.chooseSetup` command) shows it again with fresh deps; a
+cancelled pick changes nothing. *Select Bead Repository...* stays in the Command Palette.
+
 ## Setup flow
 
 1. **Walkthrough.** `beadweaver.firstRun` has the step *Choose how Beadweaver lives in this repo* second, after

@@ -49,6 +49,10 @@ export interface SetupDeps {
   originUrl?: () => string | undefined;
   /** The environment git runs in (a test's isolated identity and global config); the process's by default. */
   env?: NodeJS.ProcessEnv;
+  /** Change... on the page (bw-huzd): picks and saves another bead store (`selectRepository`, which keeps a Stealth choice in the home folder); resolves to what was saved, undefined when cancelled. */
+  changeStore?: () => Promise<string | undefined>;
+  /** Called after the page closed itself for a changed store, to show the page again for the new folder with fresh deps (bw-huzd). */
+  reopen?: () => void;
 }
 
 interface ValidChoice {

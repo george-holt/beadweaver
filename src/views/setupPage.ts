@@ -46,6 +46,7 @@ export function setupModel(deps: SetupDeps, details: SetupGitDetails | undefined
   const facts = details?.folder ?? { hasGit: true, userName: 'set', userEmail: 'set' };
   return {
     repoName: projectName(deps.repoRoot),
+    storeFolder: deps.repoRoot,
     beadsTracked: tracked,
     ...(details ? {} : { gitPending: true }),
     // bw-dmyj (human decision 2026-11-12): when setup will create the repo, no mode is preselected and none is suggested.
@@ -127,6 +128,26 @@ export class SetupPage {
     }
   }
 
+  /** Change... (bw-huzd): the page keeps one repoRoot, so a changed store closes it and shows it again for the new folder. */
+  private async changeStore(): Promise<void> {
+    const { changeStore, reopen } = this.deps;
+    if (!changeStore) {
+      return;
+    }
+    let saved: string | undefined;
+    try {
+      saved = await changeStore();
+    } catch (err) {
+      void this.paint.post({ type: 'status', message: `Could not change the bead store: ${err instanceof Error ? err.message : String(err)}` });
+      return;
+    }
+    if (!saved) {
+      return;
+    }
+    this.panel.dispose();
+    reopen?.();
+  }
+
   /** Public for tests: a webview cannot be driven from the extension host. */
   async handleMessage(message: unknown): Promise<void> {
     const m = message as { type?: unknown; mode?: unknown } | undefined;
@@ -134,6 +155,10 @@ export class SetupPage {
       if (m.mode === 'stealthOff' || m.mode === 'stealthOn') {
         this.picked = m.mode;
       }
+      return;
+    }
+    if (m?.type === 'changeStore') {
+      await this.changeStore();
       return;
     }
     if (m?.type !== 'choose') {

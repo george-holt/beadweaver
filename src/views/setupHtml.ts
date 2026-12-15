@@ -5,6 +5,8 @@ import type { SetupNeeds } from './setupNeeds';
 /** What the setup page (bw-dfsv.1) shows. Nothing here is applied until the user presses Save. */
 export interface SetupModel {
   repoName: string;
+  /** The bead store folder the page sets up, shown in the header row beside Change... (bw-huzd). */
+  storeFolder?: string;
   /** Whether the repo tracks `.beads/`: pre-selects the recommendation and decides the Stealth warning. */
   beadsTracked: boolean;
   /** The mode pre-selected (the recommendation for an unset repo, the recorded mode otherwise); absent when setup will create the repo (bw-dmyj). */
@@ -125,6 +127,7 @@ export function renderSetup(m: SetupModel, nonce: string): string {
   #target-list { min-width: 20em; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-panel-border); }
 </style></head>
 <body>
+<p id="store-row"><strong>Bead store:</strong> <span id="store-folder">${esc(m.storeFolder ?? m.repoName)}</span> <button type="button" class="btn" id="change-store">Change...</button></p>
 <h1>How should Beadweaver live in ${esc(m.repoName)}?</h1>
 <p class="muted"><span id="why">${esc(why)}</span> The suggestion only pre-selects a choice: nothing changes until the user presses Save. The choice is stored in the user's home folder, never in the repository, and the user can come back here to change it.</p>
 ${cards}
@@ -215,6 +218,7 @@ const build = () => {
   if (metricsBase !== undefined && metricsBox.checked !== metricsBase) { msg.usageMetricsOff = metricsBox.checked; }
   return msg;
 };
+document.getElementById('change-store').addEventListener('click', () => vscode.postMessage({ type: 'changeStore' }));
 document.getElementById('save').addEventListener('click', () => { hidePlan(); vscode.postMessage(build()); });
 // Approve sends the same choice again with the ids of the changes the user was shown; Beadweaver applies only those.
 document.getElementById('approve').addEventListener('click', () => {

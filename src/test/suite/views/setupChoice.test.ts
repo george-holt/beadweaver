@@ -2,6 +2,8 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type * as vscode from 'vscode';
+import { selectRepository } from '../../../views/selectRepository';
 import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
 import { projectName, projectSettingsPath, readProjectSettings, writeProjectTargetBranch } from '../../../settings/projectSettings';
 import { SetupPage, applyChoice, setupModel, type SetupDeps } from '../../../views/setupPage';
@@ -216,6 +218,62 @@ suite('setup page closes on a saved choice (bw-hzqw)', () => {
     assert.strictEqual(SetupPage.current, page, 'still open');
     assert.deepStrictEqual(shown, []);
     assert.ok(posted.some((m) => (m as { type?: string; message?: string }).type === 'status' && (m as { message: string }).message === 'Choose Stealth on or Stealth off first.'), JSON.stringify(posted));
+  });
+
+  test('the page header names the bead store folder and has a Change... button (bw-huzd AC1)', () => {
+    const f = fixture(false);
+    const html = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
+    assert.match(html, /<strong>Bead store:<\/strong> <span id="store-folder">[^<]*team-repo[^<]*<\/span> <button type="button" class="btn" id="change-store">Change\.\.\.<\/button>/);
+    assert.ok(html.indexOf('id="store-row"') < html.indexOf('<h1>'), 'the row is at the top of the page');
+    assert.match(html, /type: 'changeStore'/);
+  });
+
+  test('Change... picks another folder and the page is shown again for it (bw-huzd AC2)', async () => {
+    const f = fixture(false);
+    const other = fixture(false);
+    const shownFor: string[] = [];
+    let picks = 0;
+    const { page } = open(f, {
+      changeStore: async () => (picks++, path.join(other.repo, '.beads')),
+      reopen: () => {
+        const again = open(other);
+        shownFor.push(setupModel({ home: other.home, repoRoot: other.repo }).repoName);
+        assert.strictEqual(SetupPage.current, again.page);
+      },
+    });
+    await page.handleMessage({ type: 'changeStore' });
+    assert.strictEqual(picks, 1);
+    assert.notStrictEqual(SetupPage.current, page, 'the first page is gone');
+    assert.deepStrictEqual(shownFor, [projectName(other.repo)]);
+    assert.notStrictEqual(projectName(other.repo), projectName(f.repo), 'the new page is about the other folder');
+    assert.strictEqual(setupModel({ home: other.home, repoRoot: other.repo }).storeFolder, other.repo);
+  });
+
+  test('a cancelled Change... leaves the page open and does not reopen it (bw-huzd AC2)', async () => {
+    const f = fixture(false);
+    let reopened = 0;
+    const { page } = open(f, { changeStore: async () => undefined, reopen: () => void reopened++ });
+    await page.handleMessage({ type: 'changeStore' });
+    assert.strictEqual(SetupPage.current, page);
+    assert.strictEqual(reopened, 0);
+  });
+
+  test('in Stealth, Change... saves the folder under the home folder and leaves the repo and .vscode/settings.json alone (bw-huzd AC3)', async () => {
+    const f = fixture(false);
+    const other = fixture(false);
+    fs.mkdirSync(path.join(other.repo, '.beads'), { recursive: true });
+    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' }).ok, true);
+    const before = snapshot(f.repo);
+    const workspace = {
+      workspaceFolders: [{ uri: { fsPath: f.repo, scheme: 'file', path: f.repo } }],
+      getConfiguration: () => ({ update: async () => assert.fail('a workspace setting was written in Stealth') }),
+    } as unknown as typeof vscode.workspace;
+    const window = { showOpenDialog: async () => [{ fsPath: other.repo }], showWarningMessage: async () => undefined } as unknown as typeof vscode.window;
+    const { page } = open(f, { changeStore: () => selectRepository(window, workspace, { home: f.home, onSaved: () => undefined }), reopen: () => undefined });
+    await page.handleMessage({ type: 'changeStore' });
+    assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).repositoryPath, path.join(other.repo, '.beads'));
+    assert.deepStrictEqual(snapshot(f.repo), before, 'the repository is unchanged');
+    assert.ok(!fs.existsSync(path.join(f.repo, '.vscode', 'settings.json')));
   });
 
   test('Choose Setup opens a fresh page after the first closed itself', async () => {
