@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const s = require('./sections457');
 const run = require('./run');
+const { misplacedMedia } = require('../../media-rule');
 
 test('the take records no activity bar beside the closed sidebar (bw-vjme)', () => {
   for (const record of [true, false]) assert.strictEqual(s.takeSettings({ record })['workbench.activityBar.location'], 'hidden');
@@ -48,9 +49,9 @@ test('the take is Sling epic over the eight-piece epic: pieces 1, 2 and 3 start,
   assert.ok(!/executeCommand\('beadweaver\.startEpic'/.test(demo), 'the command is not run: its menu item is picked');
   assert.ok(/rightClickPick\(clicks, epicMore, START_EPIC_ITEM, \{ rightClick: 'Open the epic menu'/.test(demo), 'Sling epic starts from the menu the epic\'s ⋯ opens');
   assert.ok(!/Start Next Eligible Bead/.test(demo.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '')), 'no slinging twice');
-  assert.match(demo, /3 ready, 5 blocked/, 'three Ready (the roots; nothing outside the epic is open, bw-rzbq) and five Blocked before; the same five Blocked after');
-  assert.match(demo, /\/\\b3 working\\b\/i/, 'the bar reads 3 Working once the pieces have started');
-  assert.match(demo, /count\(b, 'working'\) === 3 && count\(b, 'queued'\) === 5 && count\(b, 'blocked'\) === 0/, 'three Working and the five that wait Queued, none Blocked, after Sling epic (bw-gzbt)');
+  // The bar is read by group, through the product's own words (stateBarCount.ts), never by a word typed in here (bw-djga).
+  assert.match(demo, /stateBarCount\(now, 'ready'\) === 3 && stateBarCount\(now, 'blocked'\) === 5/, 'three Ready (the roots; nothing outside the epic is open, bw-rzbq) and five Blocked before');
+  assert.match(demo, /stateBarCount\(b, 'system'\) === 3 && stateBarCount\(b, 'queue'\) === 5 && stateBarCount\(b, 'blocked'\) === 0/, 'three Working and the five that wait Queued, none Blocked, after Sling epic (bw-gzbt)');
   assert.match(demo, /hasLabel\(DEMO, waiting, 'dispatch-queued'\)/, 'the waiting pieces carry dispatch-queued with their blockers open (bw-gzbt)');
   assert.ok(!/Sling twice/.test(demo), 'no title says Sling twice (bw-gzbt)');
 });
@@ -93,7 +94,7 @@ test('the launch beat: right-click the epic, the menu on screen, Start Epic… p
   // The board is brought forward only once the bar reads 3 working with the five that wait.
   assert.ok(at("the epic's bar with three Working and five Queued after the launch") < at("b.cue('updates')"), 'the wait for 3 working comes before the board');
   assert.ok(at("b.cue('updates')") < at("palette('Beadweaver: Open Dispatch'); // typed into the palette"), 'the board comes forward on its cue, through the palette (bw-baqd)');
-  assert.match(demo, /evidence\.barOnBoard[^\n]*\n[^\n]*\/\\b3 working\\b\/i/, 'asserted when the board appears');
+  assert.match(demo, /evidence\.barOnBoard[^\n]*\n[^\n]*'system'\), 3/,'asserted when the board appears');
   assert.match(demo, /regions\.list = await regionOf\(confirmPage/, 'the list of pieces is measured for the film\'s framing');
   assert.match(demo, /regions\.buttons = await regionOf\(confirmPage/, 'the buttons are measured for the film\'s framing');
   assert.match(demo, /regions\.menu = \{ left: Math\.min\(menu\.left, header\.left\)/, 'the menu with its header is measured for the film\'s framing');
@@ -120,8 +121,9 @@ test('the merged bead hands off with evidence the decision screen embeds: a scre
       assert.ok(c.evidence && c.media.length === 1, JSON.stringify(c));
       const file = given.files.find((f) => f.rel === c.media[0]);
       assert.ok(file && fs.existsSync(file.from), `${c.media[0]} committed from a file in the repo`);
-      assert.match(c.media[0], new RegExp(`^docs/demos/${s.MERGE_BEAD.replace('.', '\\.')}/[\\w-]+\\.png$`), 'a .png under the bead\'s own demo folder');
+      assert.match(c.media[0], /\.png$/);
     }
+    assert.deepStrictEqual(misplacedMedia(given.files.map((f) => f.rel)), [], 'verify\'s media check accepts every file it commits');
     assert.match(given.criteria[2].evidence, /\d+ passed/, 'the test run\'s summary');
   }
 });
@@ -139,7 +141,7 @@ test('the asking bead raises its question after Sling epic and stays Working to 
   assert.ok(lingers(dry)[s.BLOCKED_BEAD] >= 3600, 'piece 4, started when piece 1 merges, stays Working too');
   assert.ok(lingers(dry)[s.MERGE_BEAD] > Number(dry.BW_FAKE_TERMINAL_ASK_AFTER), 'the merged bead is still Working when the question goes up');
   const rec = s.sessionEnv({ record: true, holds });
-  const askAfter = Math.max(holds.sling + holds.parallel + holds.trust + holds.aware - s.ASK_EARLY, 60);
+  const askAfter = Math.max(holds.sling + s.COLD_OPEN_HOLD_S + holds.parallel + holds.trust + holds.aware - s.ASK_EARLY, 60); // the cold open's still of the running pieces sits between sling and parallel
   assert.strictEqual(s.ASK_EARLY, 4 + s.RECONCILE_POLL_SECONDS, 'the question goes up 4s before the ask beat (bw-zdzd.9) plus the reconciler\'s 60s poll, which is what moves the bead to Waiting on you (bw-mjzh.5, bw-yhez)');
   assert.strictEqual(s.RECONCILE_POLL_SECONDS, 60);
   assert.strictEqual(Number(rec.BW_FAKE_TERMINAL_ASK_AFTER), askAfter, 'but never before 60s: a recorded take is slower than the holds (bw-dnkp)');

@@ -10,7 +10,14 @@ const P = require('./plan');
 
 const words = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'cold-open', 'words.json'), 'utf8'));
 const c = P.cues(words);
-const plan = P.clips(c);
+/** What a recording logs, as take.ts and the scenes write it: the marks the cold open is cut at and the Merge click. */
+const logged = ({ hold = 6.5, merge = 217.656, tick = 15.8 } = {}) => ({
+  beats457: { beats: [{ name: 'sling', t: 2 }, { name: 'running-hold', t: 40 }, { name: 'parallel', t: 40 + hold }, { name: 'walk-setup', t: 192 }, { name: 'walk-top', t: 194.212 }] },
+  clicks457: { clicks: [{ t: 180, label: 'Merge… demo-hello.1' }, ...(merge === null ? [] : [{ t: merge, label: 'Merge' }])] },
+  ...(tick === null ? {} : { beatsQuestions: { beats: [{ name: 'first-tick', t: tick }] } }),
+});
+const times = P.footageTimes(logged());
+const plan = P.clips(c, times);
 const byId = Object.fromEntries(plan.clips.map((k) => [k.id, k]));
 const near = (a, b, eps = 1e-6, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg ?? ''} ${a} vs ${b}`);
 /** The film second a word of the clip is said at (the lead-in added). */
@@ -48,7 +55,7 @@ test('five shots in the script\'s order, each on screen while its phrase is spok
   assert.ok(on('running', c.board + 0.4), 'and on "some finished work"');
   assert.ok(on('running', c.review + 0.05), 'and while "review" is said');
   assert.ok(byId.running.to - byId.running.from >= 5, 'the beads working get over five seconds, one shot');
-  assert.ok(P.RUNNING_AT + (byId.running.srcSeconds ?? byId.running.to - byId.running.from) <= P.RUNNING_UNLIT_UNTIL,'the clip ends before the take lights the graph\'s cards: the graph is shown as the beads work, unlit');
+  assert.ok(byId.running.recFrom + byId.running.srcSeconds <= times.runningUntil, 'the clip ends before the take lights the graph\'s cards: the graph is shown as the beads work, unlit');
   assert.ok(on('merge', c.review + 0.6), 'the decision screen once "review" is said');
   assert.ok(on('merge', c.merge), 'the decision screen at Merge');
   assert.ok(on('walk', c.tagline + 0.3), 'the walk down the decision page on "Every change comes with a purpose and proof that it works"');
@@ -133,7 +140,37 @@ test('the picture is at rest when Merge is pressed, in the pause after "and merg
   assert.ok(x <= 0, `the crop's left edge is at ${x}`);
   assert.ok(x + P.CROP.width > 45 + 160);
   // The recording's own Merge click is the film's.
-  near(k.recFrom + (c.merge - k.from), P.MERGE_AT_RECORDING, 1e-2);
+  near(k.recFrom + (c.merge - k.from), times.merge, 1e-2);
+});
+
+test('footageTimes: every cut is read from the recording\'s own marks and clicks, so another recording is cut at its own (bw-djga)', () => {
+  assert.deepStrictEqual(times, { running: 40 + P.RUNNING_LEAD, runningUntil: 46.5, walkTop: 194.212, merge: 217.656, questions: 14.5 });
+  const later = logged({ merge: 230, tick: 20 });
+  for (const b of later.beats457.beats) b.t += 5;
+  const moved = P.clips(c, P.footageTimes(later));
+  const at = (id) => moved.clips.find((k) => k.id === id).recFrom - byId[id].recFrom;
+  near(at('running'), 5, 1e-3);
+  near(at('walk'), 5, 1e-3);
+  near(at('merge'), 230 - 217.656, 2e-3);
+  near(at('questions'), 4.2, 1e-3);
+  assert.deepStrictEqual(moved.clips.map((k) => [k.id, k.from, k.to]), plan.clips.map((k) => [k.id, k.from, k.to]), 'the film\'s own times are the narration\'s, whatever the footage');
+  assert.strictEqual(P.footageTimes(logged({ tick: null })).questions, P.QUESTIONS_AT, 'a questions recording with no mark opens where it always did');
+});
+
+test('footageTimes: a recording it cannot cut is refused, naming what it lacks and how to film one (bw-djga)', () => {
+  for (const name of ['running-hold', 'parallel', 'walk-top']) {
+    const l = logged();
+    l.beats457.beats = l.beats457.beats.filter((b) => b.name !== name);
+    assert.throws(() => P.footageTimes(l), (e) => e.message.includes(`"${name}"`) && e.message.includes('demo:cold-open-take'));
+  }
+  assert.throws(() => P.footageTimes(logged({ merge: null })), /no "Merge" click/);
+  assert.throws(() => P.footageTimes(logged({ hold: 5 })), /short of the 5\.6s/);
+  assert.throws(() => P.footageTimes(logged({ hold: -1 })), /after its "parallel" mark.*film it again/, 'the order the 2026-12-01 recording logged');
+});
+
+test('the take holds the running graph for as long as the cold open uses it (bw-djga)', () => {
+  const { COLD_OPEN_HOLD_S } = require('../explainer/sections457');
+  assert.ok(COLD_OPEN_HOLD_S >= P.RUNNING_LEAD + P.RUNNING_SRC_SECONDS, `${COLD_OPEN_HOLD_S}s`);
 });
 
 test('the walk: the camera stays where Merge left it and the page scrolls slowly and steadily, top to bottom, under the closing lines', () => {
@@ -142,11 +179,11 @@ test('the walk: the camera stays where Merge left it and the page scrolls slowly
   const x0 = P.cropAt(k, 0, plan.moves).x;
   near(x0, P.cropAt(byId.merge, Math.round((c.merge - byId.merge.from) * P.FPS), plan.moves).x, 1e-6, 'the same camera position as at Merge');
   for (let i = 0; i <= n; i++) near(P.cropAt(k, i, plan.moves).x, x0, 1e-6, `the camera does not move in the walk (frame ${i})`);
-  // The take's stops, in film time: film second = k.from + (take second - k.recFrom), with the take's walk starting at WALK_TOP_AT.
+  // The take's stops, in film time: film second = k.from + (take second - k.recFrom), with the take's walk starting at its walk-top mark.
   const W = P.WALK;
   const film = (takeSecond) => k.from + (takeSecond - k.recFrom);
-  const scroll = [film(P.WALK_TOP_AT + W.topHoldS), film(P.WALK_TOP_AT + W.topHoldS + W.scrollS)];
-  assert.ok(film(P.WALK_TOP_AT) <= k.from + P.DISSOLVE, 'the walk is at its top by the time the dip has finished');
+  const scroll = [film(times.walkTop + W.topHoldS), film(times.walkTop + W.topHoldS + W.scrollS)];
+  assert.ok(film(times.walkTop) <= k.from + P.DISSOLVE, 'the walk is at its top by the time the dip has finished');
   assert.ok(scroll[0] >= k.from + P.DISSOLVE, `the scroll starts after the dip into the walk (${scroll[0]})`);
   assert.ok(scroll[0] <= c.tagline + 0.6, `and with the first closing line (${scroll[0]})`);
   assert.ok(scroll[1] >= c.lastLine && scroll[1] <= c.lastLine + 1.5, `it reaches the criteria as the last line begins (${scroll[1]})`);
@@ -154,7 +191,7 @@ test('the walk: the camera stays where Merge left it and the page scrolls slowly
   assert.ok(W.rampS * 2 < W.scrollS, 'one steady scroll with a ramp at each end');
   assert.ok(W.scrollS >= 6, 'slow: at least six seconds');
   assert.ok(k.to - scroll[1] >= 2, 'the criteria are on screen at rest for at least two seconds');
-  assert.ok(P.WALK_TOP_AT + W.topHoldS + W.scrollS + W.endHoldS - k.recFrom >= k.to - k.from, 'the take holds the end long enough for the clip');
+  assert.ok(times.walkTop + W.topHoldS + W.scrollS + W.endHoldS - k.recFrom >= k.to - k.from, 'the take holds the end long enough for the clip');
 });
 
 test('every clip is cut from inside its recording, and pans stay inside the picture', () => {

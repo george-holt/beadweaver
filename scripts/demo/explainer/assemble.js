@@ -688,6 +688,23 @@ function endCaps(paints, wanted = END_PAINTS) {
 }
 
 /**
+ * The marks a take logs only for the cold open (bw-djga), which is cut from this film's own sections 4, 5, 7 recording: the
+ * graph held still between two beats, and the slow walk down the decision page. No beat of the explainer starts at one.
+ */
+const COLD_OPEN_MARK = /^(running-hold|walk-)/;
+/** The beats the cold open's footage follows, and the mark it starts at: the explainer's footage of that beat ends there. */
+const COLD_OPEN_ENDS = { sling: 'running-hold', verify: 'walk-setup' };
+
+/** A take's marks (readMarks) as the explainer uses them: `{ marks, ends }`, the cold open's taken out, and where they end a beat. */
+function ownMarks(marks) {
+  if (!marks) return { marks, ends: {} };
+  return {
+    marks: Object.fromEntries(Object.entries(marks).filter(([name]) => !COLD_OPEN_MARK.test(name))),
+    ends: Object.fromEntries(Object.entries(COLD_OPEN_ENDS).filter(([beat, at]) => marks[beat] !== undefined && marks[at] !== undefined).map(([beat, at]) => [beat, marks[at]])),
+  };
+}
+
+/**
  * The marks whose take counts its cues from the paint of the page the beat opens on, not from the mark (beatCues.ts
  * `rebase`, bw-tuhx): the film skips the footage up to that paint (paintCuts), so the beat's words start there and every
  * later cue is that much later in the recording. Per take. None now: Sling epic's beat opened on its preview's paint until it
@@ -1307,6 +1324,13 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
  * at another rate is brought to the cold open's.
  */
 const COLD_OPEN = { file: path.join(ROOT, 'docs', 'demos', 'cold-open', 'film.mp4'), srt: path.join(ROOT, 'docs', 'demos', 'cold-open', 'film.srt') };
+/** The cold open a take's film opens with: the one built from the take's own footage (bw-djga), else the standalone film, for a take filmed before that. */
+function coldOpenOf(takeDir, standalone = COLD_OPEN) {
+  const own = { file: path.join(takeDir, 'cold-open', 'film.mp4'), srt: path.join(takeDir, 'cold-open', 'film.srt') };
+  const found = [own, standalone].find((c) => fs.existsSync(c.file) && fs.existsSync(c.srt));
+  if (!found) throw new Error(`no cold open at ${own.file} or ${standalone.file} (npm run demo:cold-open-take films and builds one)`);
+  return found;
+}
 /** Seconds of fade at each side of the seam in the sound: the cold open's end and the explainer's start, so neither pops. */
 const SEAM_FADE = 0.1;
 
@@ -1448,7 +1472,8 @@ async function assemble(takeDir, { log = console.log } = {}) {
     require('./menu-strip').assertNoMenuStrip(file, { ffmpeg, ffprobe }); // bw-eudp: the page cannot see the native menu bar, the recording can
     const { video, duration } = probeMedia(ffprobe, file);
     const clicksFile = path.join(dir, 'clicks.json');
-    takes[take] = { duration: duration || video.duration, cursor: fs.existsSync(clicksFile), marks: readMarks(dir), width: video.width, height: video.height };
+    const { marks, ends } = ownMarks(readMarks(dir));
+    takes[take] = { duration: duration || video.duration, cursor: fs.existsSync(clicksFile), marks, ends, width: video.width, height: video.height };
     inputs[take] = { file, width: video.width, height: video.height };
     // The waits the app made the narration sit through, cut from the footage (waitCuts): the take's lateCues against
     // each cue's spoken time in its mark.
@@ -1479,7 +1504,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
           if (takes[take].cueAt[mark]) takes[take].cueAt[mark] = Object.fromEntries(Object.entries(takes[take].cueAt[mark]).map(([cue, at]) => [cue, at + by]));
         }
       }
-      takes[take].ends = endCaps(paints);
+      takes[take].ends = { ...ends, ...endCaps(paints) };
       takes[take].paints = paints; // a hand frame can be reached at one (`afterPaint`, handFraming)
       for (const [mark, [[, to]]] of Object.entries(paintCuts(paints, takes[take].marks ?? {}))) log(`film: ${take} ${mark}: opens ${to.toFixed(1)}s in, once its page has painted`);
     }
@@ -1509,11 +1534,12 @@ async function assemble(takeDir, { log = console.log } = {}) {
   // (bw-fjvz), so every take gets it without a step of its own.
   const out = path.join(work, 'film-body.mp4');
   const final = path.join(takeDir, 'film.mp4');
-  if (!fs.existsSync(COLD_OPEN.file) || !fs.existsSync(COLD_OPEN.srt)) throw new Error(`no cold open at ${COLD_OPEN.file} (npm run demo:cold-open)`);
-  const cold = probeMedia(ffprobe, COLD_OPEN.file);
-  const coldOpen = { file: COLD_OPEN.file, srt: COLD_OPEN.srt, duration: cold.duration || cold.video.duration, fps: Math.round(cold.video.frameRate) };
+  const opening = coldOpenOf(takeDir);
+  log(`film: opens with ${opening.file}`);
+  const cold = probeMedia(ffprobe, opening.file);
+  const coldOpen = { file: opening.file, srt: opening.srt, duration: cold.duration || cold.video.duration, fps: Math.round(cold.video.frameRate) };
   const joined = withColdOpen(plan, coldOpen);
-  fs.writeFileSync(srt, joinedCaptions(fs.readFileSync(COLD_OPEN.srt, 'utf8'), captionCues(plan.clips), coldOpen.duration));
+  fs.writeFileSync(srt, joinedCaptions(fs.readFileSync(coldOpen.srt, 'utf8'), captionCues(plan.clips), coldOpen.duration));
   fs.writeFileSync(path.join(takeDir, 'film-plan.json'), `${JSON.stringify({ ...joined, inputs }, null, 2)}\n`);
   // The pacing report (bw-jtrb): per beat the app's, the narration's and the viewer's time, a short beat flagged.
   const pacing = pacingReport(plan);
@@ -1653,4 +1679,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { COLD_OPEN, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };

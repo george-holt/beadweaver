@@ -39,36 +39,57 @@ const FADE_OUT = 1;
 const PAD_COLOR = '0x101114';
 const PAD_LEFT = 360;
 
-/** The film's own recordings' places: docs/demos/cold-open/footage/<name>. sections457 is the explainer's take 4, 5, 7, filmed for this film. */
+/** The take of the explainer's sections 4, 5 and 7, which both films are cut from (footage.js says where the recordings are). */
 const SECTIONS457 = 'sections457';
 
 /**
- * The Dependencies graph with the pieces running, in sections457's take (explainerSections457.demo.ts; the take is run with
- * BW_COLD_OPEN_RUNNING_HOLD=<seconds>, which holds the graph that long before the take lights its cards): `RUNNING_AT` is the
- * second of the recording the clip opens at, after the tab has settled to fit. The Ready graph is not shown: the graph is only
- * on screen while the beads are working.
+ * The Dependencies graph with the pieces running, in sections457's take: the take holds it, its cards unlit, from its
+ * `running-hold` mark to its `parallel` mark (sections457.js COLD_OPEN_HOLD_S). The clip opens RUNNING_LEAD into the hold, uses
+ * RUNNING_SRC_SECONDS of it and holds its last frame for the rest. The Ready graph is not shown: the graph is only on screen
+ * while the beads are working.
  */
-const RUNNING_AT = 58.401;
-/** Of that recording the clip uses this many seconds and holds its last frame for the rest: the take lights the cards just after. */
+const RUNNING_LEAD = 0.1;
 const RUNNING_SRC_SECONDS = 5.6;
-/** The second of that recording the take starts lighting the graph's cards (after BW_COLD_OPEN_RUNNING_HOLD): the clip ends before it. */
-const RUNNING_UNLIT_UNTIL = 64.321;
 
 /**
- * The decision-page walk of sections457's take (explainerSections457.demo.ts, BW_COLD_OPEN_WALK=1): the page at its top for
+ * The decision-page walk of sections457's take (explainerSections457.demo.ts): the page at its top for
  * `topHoldS`, then one slow scroll of `scrollS` seconds (a `rampS` ramp at each end, steady between) down through the Customer
- * value and the Checks to the Acceptance criteria, where it stops and holds for `endHoldS` with nothing lit (a lit heading scrolled itself to the middle of the screen: the page jumped back up, bw-fjvz). `WALK_TOP_AT` is the second of the
- * recording the walk starts at (beats.json "walk-top").
+ * value and the Checks to the Acceptance criteria, where it stops and holds for `endHoldS` with nothing lit (a lit heading scrolled itself to the middle of the screen: the page jumped back up, bw-fjvz). It starts at the take's `walk-top` mark.
  */
 const WALK = { topHoldS: 1, scrollS: 6.2, rampS: 1, endHoldS: 3.5 };
-const WALK_TOP_AT = 194.212;
 /** The clip opens this far into the top hold, so the scroll starts just after the dip into the walk has cleared. */
 const WALK_LEAD = 0.45;
 
-/** Merge was pressed at this second of sections457's recording (clicks.json, "Merge"). */
-const MERGE_AT_RECORDING = 217.656;
+/** The questions clip opens this long before the first box is ticked: the features question is up, so it does not pop in beside the dissolve. */
+const TICK_LEAD = 1.3;
+/** Where that clip opens in a recording with no `first-tick` mark (filmed before bw-djga). */
+const QUESTIONS_AT = 14.5;
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
+
+/**
+ * Where the film cuts its recordings, read from what they logged (bw-djga; these were seconds typed in from one recording, so
+ * a new one needed them measured again). `beats457` and `clicks457` are the sections 4, 5, 7 take's beats.json and clicks.json,
+ * `beatsQuestions` the questions scene's beats.json if it has one. Each result is a second of its recording.
+ */
+function footageTimes({ beats457, clicks457, beatsQuestions }) {
+  const mark = (doc, name) => doc?.beats.find((b) => b.name === name)?.t;
+  const older = (what) => new Error(`the sections 4,5,7 recording ${what}: it was filmed before the cold open shared it; film it again (npm run demo:cold-open-take, or npm run demo:explainer-take)`);
+  const need = (name) => {
+    const t = mark(beats457, name);
+    if (t === undefined) throw older(`has no "${name}" mark`);
+    return t;
+  };
+  const merge = clicks457.clicks.find((k) => k.label === 'Merge');
+  if (!merge) throw new Error('the sections 4,5,7 recording logged no "Merge" click');
+  const running = round3(need('running-hold') + RUNNING_LEAD);
+  const runningUntil = need('parallel');
+  if (runningUntil < running) throw older('holds the running graph after its "parallel" mark, not before');
+  if (running + RUNNING_SRC_SECONDS > runningUntil) throw new Error(`the running graph is held to ${runningUntil}s, short of the ${RUNNING_SRC_SECONDS}s the cold open uses from ${running}s`);
+  const tick = mark(beatsQuestions, 'first-tick');
+  return { running, runningUntil, walkTop: need('walk-top'), merge: merge.t, questions: tick === undefined ? QUESTIONS_AT : round3(tick - TICK_LEAD) };
+}
+
 const onFrame = (t) => Math.round(t * FPS) / FPS;
 
 /** The first word of `words` (a words.json: [{w, s, e}]) that matches `re`, at or after word index `from`. */
@@ -171,9 +192,10 @@ function panExpr(from, moves) {
 /**
  * The film's clips. Each `{ id, shot, take, recFrom, from, to, x0, y, pad?, pointer?, hold?, whole? }`: `from`/`to` film
  * seconds (a dissolve's two clips overlap by DISSOLVE), `recFrom` the second of its recording the clip opens at, `x0` the
- * crop's left edge in the recording at the clip's first frame (before the camera has moved), `y` its top.
+ * crop's left edge in the recording at the clip's first frame (before the camera has moved), `y` its top. `times` is
+ * footageTimes' result.
  */
-function clips(c, { rest = restAt(c) } = {}) {
+function clips(c, times, { rest = restAt(c) } = {}) {
   const b = boundaries(c);
   const h = DISSOLVE / 2;
   const f = onFrame;
@@ -181,32 +203,32 @@ function clips(c, { rest = restAt(c) } = {}) {
   // (`moves` is a list so that a stop can be made; there is none now.)
   const moves = [[0, rest]];
   // The recording's second for a clip showing the decision screen = film second + this, so Merge lands at `c.merge` in the film.
-  const delta = MERGE_AT_RECORDING - c.merge;
+  const delta = times.merge - c.merge;
   // The camera arrives at Merge at rest, its left edge 85 px outside the button (x 45): left of the recording, on the padding.
   const xRest = -40;
   const x5 = (from) => round3(xRest - (panD(rest, moves) - panD(from, moves)));
-  // `own` clips are the film's own recordings (docs/demos/cold-open/footage/<take>, record.js); the rest are the explainer's.
+  // `take` names each clip's recording (footage.js finds it).
   // Left-aligned pages open on `pad`ding left of the window, so the camera moving right never crops the text's left edge.
-  const spec = { id: 'spec', shot: 1, own: true, take: 'spec', recFrom: 0.8, from: 0, to: f(b.spec2q + h), x0: -300, y: 100, pad: true };
-  // The questions: the platform answered and the features question already up (it appears at 13.95 s of the take; opening
-  // after that avoids a pop-in beside the dissolve), its three boxes ticked at 15.8, 16.55 and 17.3 s (film 4.2, 4.95 and 5.7 s,
-  // "then filled the gaps"). The take scrolls at about 18 s, so only its first 3.25 s are used and the last frame is held
-  // through the dip into the graph: nothing changes on screen around the transition.
-  const questions = { id: 'questions', shot: 2, own: true, take: 'questions', recFrom: 14.5, srcSeconds: 3.25, from: f(b.spec2q - h), to: f(b.q2graph + h), x0: -300, y: 100, pad: true };
+  const spec = { id: 'spec', shot: 1, take: 'spec', recFrom: 0.8, from: 0, to: f(b.spec2q + h), x0: -300, y: 100, pad: true };
+  // The questions: the platform answered and the features question already up, opening TICK_LEAD before its first box is ticked
+  // (it goes up 1.5 s before: opening after that avoids a pop-in beside the dissolve), its three boxes ticked 0.75 s apart (film
+  // 4.2, 4.95 and 5.7 s, "then filled the gaps"). The take scrolls about 0.7 s after the last, so only 3.25 s are used and the
+  // last frame is held through the dip into the graph: nothing changes on screen around the transition.
+  const questions = { id: 'questions', shot: 2, take: 'questions', recFrom: times.questions, srcSeconds: 3.25, from: f(b.spec2q - h), to: f(b.q2graph + h), x0: -300, y: 100, pad: true };
   // The Dependencies graph with the three pieces running, their bars moving, up from "broke it down into pieces" through "some
   // finished work to review" (about 5.8 s, to the dip into the decision screen): the only graph shot, since the graph is
-  // shown only while the beads are working. The take's Dependencies tab settles to fit before RUNNING_AT (Beadweaver's own
-  // zoom-to-fit) and the take lights its cards a long way after the clip's end. The camera pans right across it, from the
+  // shown only while the beads are working. The take's Dependencies tab settles to fit before the hold starts (Beadweaver's
+  // own zoom-to-fit) and the take lights its cards only after the hold. The camera pans right across it, from the
   // three running cards at the left to the ones waiting on them.
-  const running = { id: 'running', shot: 3, own: true, take: SECTIONS457, recFrom: RUNNING_AT, srcSeconds: RUNNING_SRC_SECONDS, from: f(b.q2graph - h), to: f(b.board2decision + h), x0: -250, y: 41, pad: true };
+  const running = { id: 'running', shot: 3, take: SECTIONS457, recFrom: times.running, srcSeconds: RUNNING_SRC_SECONDS, from: f(b.q2graph - h), to: f(b.board2decision + h), x0: -250, y: 41, pad: true };
   // The decision screen: its lower half (the evidence, then Merge), the pointer gliding on to Merge and pressing it.
-  const merge = { id: 'merge', shot: 4, own: true, take: SECTIONS457, recFrom: round3(f(b.board2decision - h) + delta), from: f(b.board2decision - h), to: f(b.decision2whole + h), x0: x5(f(b.board2decision - h)), y: 233, pad: true, pointer: 'merge' };
-  // The walk down the decision page (the take's BW_COLD_OPEN_WALK pass), the camera still where Merge left it and the page
+  const merge = { id: 'merge', shot: 4, take: SECTIONS457, recFrom: round3(f(b.board2decision - h) + delta), from: f(b.board2decision - h), to: f(b.decision2whole + h), x0: x5(f(b.board2decision - h)), y: 233, pad: true, pointer: 'merge' };
+  // The walk down the decision page (the take's walk marks), the camera still where Merge left it and the page
   // scrolling slowly and steadily under it, top to bottom, through the Customer value ("Every change comes with a purpose"),
-  // the Checks, 5 of 5, and their run ("proof that it works", "You've stopped reading the code") to the criteria and their
+  // the Checks, all passed, and their run ("proof that it works", "You've stopped reading the code") to the criteria and their
   // evidence ("You don't have to stop understanding the project"). The clip opens WALK_LEAD s into the top hold, so the scroll
   // (WALK) begins after the dip into it has cleared and ends with the end hold in front of the fade out.
-  const walk = { id: 'walk', shot: 5, own: true, take: SECTIONS457, recFrom: round3(WALK_TOP_AT + WALK_LEAD), from: f(b.decision2whole - h), to: TOTAL, x0: x5(TOTAL), y: 40, pad: true };
+  const walk = { id: 'walk', shot: 5, take: SECTIONS457, recFrom: round3(times.walkTop + WALK_LEAD), from: f(b.decision2whole - h), to: TOTAL, x0: x5(TOTAL), y: 40, pad: true };
   return { clips: [spec, questions, running, merge, walk], boundaries: b, rest, moves, delta };
 }
 
@@ -279,6 +301,6 @@ function captionsSrt(words, { leadIn = LEAD_IN, maxWords = 8 } = {}) {
 
 module.exports = {
   captionsSrt, FPS, SUPERSAMPLE, OUTPUT, SOURCE, CROP, ZOOM, SPEED, SPEED_PERCENT, EASE_IN, EASE_OUT, DISSOLVE, DISSOLVE_FRAMES, LEAD_IN, TOTAL, FADE_OUT,
-  PAD_COLOR, PAD_LEFT, SECTIONS457, RUNNING_AT, RUNNING_UNLIT_UNTIL, MERGE_AT_RECORDING, WALK, WALK_TOP_AT, WALK_LEAD,
-  cues, boundaries, restAt, asMoves, moveD, panD, panSpeed, panExpr, clips, dissolves, cropAt, clipFilter,
+  PAD_COLOR, PAD_LEFT, SECTIONS457, RUNNING_LEAD, RUNNING_SRC_SECONDS, WALK, WALK_LEAD, TICK_LEAD, QUESTIONS_AT,
+  footageTimes, cues, boundaries, restAt, asMoves, moveD, panD, panSpeed, panExpr, clips, dissolves, cropAt, clipFilter,
 };

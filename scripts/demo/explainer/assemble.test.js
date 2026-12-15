@@ -1281,6 +1281,29 @@ test('the cold open is joined in front of the explainer: the film is the cold op
   assert.ok(!('coldOpen' in body), 'the plan of the take alone is untouched');
 });
 
+test('a take opens with the cold open built from its own footage, and one without it with the standalone film (bw-djga)', () => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bw-cold-open-of-'));
+  const write = (d) => { fs.mkdirSync(d, { recursive: true }); for (const f of ['film.mp4', 'film.srt']) fs.writeFileSync(path.join(d, f), 'x'); return { file: path.join(d, 'film.mp4'), srt: path.join(d, 'film.srt') }; };
+  const take = path.join(dir, 'take-1');
+  const at = path.join(dir, 'alone');
+  const alone = { file: path.join(at, 'film.mp4'), srt: path.join(at, 'film.srt') };
+  try {
+    assert.throws(() => a.coldOpenOf(take, alone), /demo:cold-open-take/);
+    write(at);
+    assert.deepStrictEqual(a.coldOpenOf(take, alone), alone);
+    const own = write(path.join(take, 'cold-open'));
+    assert.deepStrictEqual(a.coldOpenOf(take, alone), own);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the marks a take logs for the cold open start no beat of the explainer, and end the beats they follow (bw-djga)', () => {
+  const { marks, ends } = a.ownMarks({ ...MARKS_457, 'running-hold': 8.5, 'walk-setup': 70, 'walk-top': 71, 'walk-end': 74 });
+  assert.deepStrictEqual(marks, MARKS_457);
+  assert.deepStrictEqual(ends, { sling: 8.5, verify: 70 }, 'the still of the graph and the walk are not in the explainer');
+  assert.deepStrictEqual(a.ownMarks(MARKS_457), { marks: MARKS_457, ends: {} }, 'a take filmed before them is as it was');
+  assert.deepStrictEqual(a.ownMarks(undefined), { marks: undefined, ends: {} });
+});
+
 test('the title card still sits silent for its viewer minimum after the cold open (bw-uxha, bw-fjvz)', () => {
   const { viewerMinimum, slideCounts } = require('./pacing');
   const joined = a.withColdOpen(plan(), COLD);

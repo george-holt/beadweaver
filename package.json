@@ -1946,6 +1946,7 @@
     "demo:flagship":"npm run compile && npm run compile:tests && node scripts/demo/run-flagship-demo.js",
     "demo:dale-seed": "node scripts/demo/dale/seed.js",
     "demo:cold-open": "node scripts/demo/cold-open/build.js",
+    "demo:cold-open-take": "npm run compile && npm run compile:tests && node scripts/demo/cold-open/build.js --record",
     "demo:emphasis": "npm run compile && npm run compile:tests && node scripts/demo/run-emphasis-demo.js",
     "demo:cold-open-spec": "npm run compile && npm run compile:tests && node scripts/demo/cold-open/record.js",
     "demo:explainer-seed":"node scripts/demo/explainer/seed.js",

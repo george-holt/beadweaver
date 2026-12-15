@@ -86,6 +86,8 @@ suite('Cold open, shot 2: the agent asks its questions and they are answered (bw
     await shown(features.question);
     await sleep(1500 * pace);
     stage(STAGE.answerGreet);
+    await until(`${features.answers[0]} ticked`, async () => (await terminalTexts()).some((t) => t.includes(`☑ ${features.answers[0]}`)), 30_000);
+    const firstTick = Date.now(); // where the film cuts this recording (beats.json, scripts/demo/cold-open/plan.js footageTimes)
     await sleep(700 * pace);
     stage(STAGE.answerLanguage);
     await sleep(700 * pace);
@@ -97,6 +99,9 @@ suite('Cold open, shot 2: the agent asks its questions and they are answered (bw
 
     await finish(OUT, capture, DEMO, scenarioStart, []);
     chat.dispose();
+    const meta = path.join(OUT, 'recording-meta.json'); // written by finish when recording
+    const startedAt = RECORD ? (JSON.parse(fs.readFileSync(meta, 'utf8')) as { startedAt: string }).startedAt : scenarioStart;
+    fs.writeFileSync(path.join(OUT, 'beats.json'), `${JSON.stringify({ version: 1, beats: [{ name: 'first-tick', t: (firstTick - Date.parse(startedAt)) / 1000 }] }, null, 2)}\n`);
     fs.writeFileSync(path.join(OUT, 'cold-open-questions.json'), `${JSON.stringify(evidence, null, 2)}\n`);
   });
 });

@@ -182,6 +182,9 @@ async function runSections23(argv) {
       demoScript: 'explainerSections23.demo.js',
       seed: seedSections23,
       env: {
+        // A home of its own, as sections457.js has: the machine's ~/.beadweaver says which Beadweaver is installed, and its
+        // notice that main has moved on stopped the take before it started (bw-djga).
+        BEADWEAVER_HOME: path.join(stageDir, 'home'),
         BW_EXPLAINER_EPIC: EPIC_ID,
         // The capacity meters' readings, set for the film rather than the recorder's own plan (demoCapacity.ts).
         BW_DEMO_CAPACITY: DEMO_CAPACITY,

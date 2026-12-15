@@ -5,9 +5,10 @@
  * `npm run demo:explainer`: the explainer film (docs/demos/explainer, bw-zdzd).
  *
  *   --record [--keep]        records every screen take into a new docs/demos/explainer/take-<n>/ -- terminals/,
- *                            sections23/ and sections457/ -- then assembles take-<n>/film.mp4 with the slides and the
- *                            narration (assemble.js, bw-zdzd.7). Takes are gitignored.
- *   --assemble <take-dir>    assembles film.mp4 again from a take already recorded, e.g. after re-voicing the narration
+ *                            sections23/, sections457/ and the cold open's two scenes in cold-open/ -- then builds
+ *                            take-<n>/cold-open/film.mp4 and assembles take-<n>/film.mp4 with it, the slides and the
+ *                            narration (assemble.js, bw-zdzd.7, bw-djga). Takes are gitignored.
+ *   --assemble <take-dir>    builds both films again from a take already recorded, e.g. after re-voicing the narration
  *   --review [<take-dir>]    with --record or --assemble, also writes take-<n>/film-review.mp4; alone, writes only that
  *                            from the take's film.mp4 (about 20s): the film widened to 2400x1080, the script's
  *                            UserStory/Step panel, timecode and beat beside the picture (descriptors.js, bw-aweq)
@@ -99,6 +100,8 @@ async function record(take, { keep }) {
   await TAKES[0](['--out', path.join(take, 'terminals'), ...flags]);
   await TAKES['2,3'](['--out', path.join(take, 'sections23'), ...flags]);
   await TAKES['4,5,7'](['--out', path.join(take, 'sections457'), ...flags]);
+  const { filmScenes, takeFootage } = require('../cold-open/footage');
+  await filmScenes(takeFootage(take), { keep });
 }
 
 /** The film's plan without any take: each take as long as the script's windows for its beats, no marks, no cursor. */
@@ -180,6 +183,8 @@ async function main(argv) {
     console.log(`explainer: recording into ${take}`);
     await record(take, args);
   }
+  // The take's cold open is built again with it, so a new voice reaches both; a take filmed before bw-djga has no footage for one.
+  if (require('../cold-open/footage').holdsColdOpen(take)) await require('../cold-open/build').buildForTake(take);
   const { out, plan } = await require('./assemble').assemble(take);
   console.log(`explainer: wrote ${out} (${clock(plan.duration)})`);
   if (args.review) writeReview(take);

@@ -72,6 +72,8 @@ async function main(argv) {
       demoScript: scene.demoScript,
       seed: args.scene === 'spec' ? seedSpec : seedQuestions,
       env: {
+        // Never the machine's own ~/.beadweaver: its notices would be in the picture (sections23.js, bw-djga).
+        BEADWEAVER_HOME: path.join(stageDir, 'home'),
         BW_COLD_OPEN_HOLD: String(args.hold ?? scene.hold),
         BW_EXPLAINER_NODE: process.execPath,
         BW_EXPLAINER_SPEC_CHAT: path.join(__dirname, '..', 'explainer', 'spec-chat.js'),
@@ -94,4 +96,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).catch((e) => { console.error(e.stack || e.message); process.exit(1); });
 }
 
-module.exports = { seedSpec, seedQuestions, parseArgs, PREVIEW_FONT_SIZE, TERMINAL_FONT_SIZE, SCENES };
+module.exports = { main, seedSpec, seedQuestions, parseArgs, PREVIEW_FONT_SIZE, TERMINAL_FONT_SIZE, SCENES };

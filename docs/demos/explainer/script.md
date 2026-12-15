@@ -336,7 +336,7 @@ Session in it; pick it; the question opens in the agent's own terminal; the answ
 **UserStory:** As an engineer, I want evidence that finished work really works, then the decision to merge it or send it back.
 
 **Step (on "nobody takes its word"):** See the first piece under Ready to merge
-**Step (on "Beadweaver rebuilds"):** Open the decision screen at its Checks: rebuilt and retested on the latest code, 5 of 5
+**Step (on "Beadweaver rebuilds"):** Open the decision screen at its Checks: rebuilt and retested on the latest code, all passed
 **Step (on "evidence for every criterion"):** See each criterion with its evidence: a screenshot and the test run's summary
 **Step (on "tick its own boxes"):** See the evidence was checked, not taken on the agent's word
 **Step (on "Only you know"):** Back to the decision screen's top: Customer value
@@ -348,7 +348,7 @@ Session in it; pick it; the question opens in the agent's own terminal; the answ
 merge. As the narration turns to the rebuild and retest, the verify run plays as a **timelapse**: the Now board's wait while the piece is Verifying,
 sped up to fit 6 to 8 seconds (not the raw verify log, which is not filmed); then the decision screen's **Checks**
 (rebuilt and retested in a fresh copy on top of the latest
-code, "5 of 5", the test run's summary), then the piece's criteria, each with its evidence embedded (a screenshot of
+code, every check passed, the test run's summary), then the piece's criteria, each with its evidence embedded (a screenshot of
 `python hello.py` greeting, the test-pass summary), and the test-integrity check passed. From this beat through the Merge
 click a small copy of the Boundaries diagram (the gates flow) sits in the top right corner with the current dot lit: **Verify**
 during the timelapse, the **Merge gate** on the decision screen, through "You're steering." **built**

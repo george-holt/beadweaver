@@ -8,9 +8,11 @@
  *   npm run demo:explainer-take -- --force         regenerate every narration clip, word timing and slide first
  *   npm run demo:explainer-take -- --keep          as either, keeping each screen take's scratch workspace (--keep of --record)
  *
- * In order: narration (run-narrate.js), word timings (cues.js clipWords), slides (slides.js), the three screen takes
- * (terminals, sections 2,3 and sections 4,5,7), assembly (assemble.js) and the review film (run.js writeReview), into a
- * new docs/demos/explainer/take-<n>/ holding film.mp4, film-review.mp4, film-pacing.json and film-plan.json. One line per
+ * In order: narration (run-narrate.js, the explainer's and the cold open's), word timings (cues.js clipWords), slides
+ * (slides.js), the three screen takes (terminals, sections 2,3 and sections 4,5,7), the cold open's two scenes of its own, the
+ * cold open (cold-open/build.js, cut from those and from sections 4,5,7; bw-djga), assembly (assemble.js) and the review film
+ * (run.js writeReview), into a new docs/demos/explainer/take-<n>/ holding film.mp4, film-review.mp4, film-pacing.json,
+ * film-plan.json and the cold open as its own video, cold-open/film.mp4. One line per
  * input says reused or regenerated and why. The screen takes are filmed fresh in both modes: nothing records which app
  * state a recording is current against. To reuse a recorded take, assemble it again with
  * `npm run demo:explainer -- --assemble <take-dir> [--review]`.
@@ -28,7 +30,11 @@ const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explai
 const USAGE = 'usage: npm run demo:explainer-take [-- --force] [--keep]  (to reuse a recorded take: npm run demo:explainer -- --assemble <take-dir> [--review])';
 
 /** The steps, in the order they run. */
-const STEP_ORDER = ['narration', 'word-timings', 'slides', 'terminals', 'sections23', 'sections457', 'assemble', 'review'];
+const STEP_ORDER = ['narration', 'word-timings', 'slides', 'terminals', 'sections23', 'sections457', 'cold-open-scenes', 'cold-open', 'assemble', 'review'];
+/** Whose narration a take needs: the explainer's own, and the cold open's, whose clips and timings are listed as `cold-open/<file>`. */
+const NARRATED = ['explainer', 'cold-open'];
+const clipId = (demo, file) => (demo === 'explainer' ? file : `${demo}/${file}`);
+const demoOf = (id) => (id.startsWith('cold-open/') ? 'cold-open' : 'explainer');
 
 /**
  * The run's plan, as data. `clips` and `words` hold one entry per narration beat -- `{ file, current, reason? }`, a clip
@@ -58,6 +64,8 @@ function planTake({ clips, words, slides, force }) {
     { id: 'terminals', action: 'record', reason: 'screen takes are always filmed fresh' },
     { id: 'sections23', action: 'record', reason: 'screen takes are always filmed fresh' },
     { id: 'sections457', action: 'record', reason: 'screen takes are always filmed fresh' },
+    { id: 'cold-open-scenes', action: 'record', reason: 'the spec and the questions, filmed for the cold open alone' },
+    { id: 'cold-open', action: 'run', reason: 'cold-open/film.mp4, from those scenes and sections457' },
     { id: 'assemble', action: 'run', reason: 'film.mp4, film-pacing.json and film-plan.json' },
     { id: 'review', action: 'run', reason: 'film-review.mp4' },
   ];
@@ -101,18 +109,24 @@ const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file
 function currentState({ demoDir = DEMO_DIR } = {}) {
   const { narrationState } = require('../run-narrate');
   const { planSlides, manifestOf, SCRIPT } = require('./slides');
-  const n = narrationState('explainer', { demosDir: path.dirname(demoDir) });
-  const stale = new Map(n.stale.map((b) => [b.file, b.reason]));
-  const clips = n.beats.map((b) => (stale.has(b.file) ? { file: b.file, current: false, reason: stale.get(b.file) } : { file: b.file, current: true }));
-  const cacheFile = path.join(n.narrationDir, 'words.json');
-  const cache = fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : {};
-  const words = n.beats.map((b) => {
-    const wav = path.join(n.narrationDir, b.file);
-    if (!fs.existsSync(wav)) return { file: b.file, current: false, reason: 'clip missing' };
-    if (!cache[b.file]) return { file: b.file, current: false, reason: 'not in words.json' };
-    return cache[b.file].sha256 === sha256(wav) ? { file: b.file, current: true } : { file: b.file, current: false, reason: "words.json holds another clip's sha256" };
-  });
-  return { clips, words, slides: slidesState({ planSlides, manifestOf, SCRIPT, slidesDir: path.join(demoDir, 'slides') }), narrationDir: n.narrationDir };
+  const clips = [];
+  const words = [];
+  const narrationDirs = {};
+  for (const demo of NARRATED) {
+    const n = narrationState(demo, { demosDir: path.dirname(demoDir) });
+    narrationDirs[demo] = n.narrationDir;
+    const stale = new Map(n.stale.map((b) => [b.file, b.reason]));
+    const cacheFile = path.join(n.narrationDir, 'words.json');
+    const cache = fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : {};
+    for (const b of n.beats) {
+      const file = clipId(demo, b.file);
+      clips.push(stale.has(b.file) ? { file, current: false, reason: stale.get(b.file) } : { file, current: true });
+      const wav = path.join(n.narrationDir, b.file);
+      const reason = !fs.existsSync(wav) ? 'clip missing' : !cache[b.file] ? 'not in words.json' : cache[b.file].sha256 !== sha256(wav) ? "words.json holds another clip's sha256" : undefined;
+      words.push(reason ? { file, current: false, reason } : { file, current: true });
+    }
+  }
+  return { clips, words, slides: slidesState({ planSlides, manifestOf, SCRIPT, slidesDir: path.join(demoDir, 'slides') }), narrationDirs };
 }
 
 /** The slides on disk against what script.md plans: slides.json equal to the plan and every png in place. */
@@ -128,7 +142,7 @@ function slidesState({ planSlides, manifestOf, SCRIPT, slidesDir }) {
 }
 
 /** What a finished take holds. */
-const OUTPUTS = ['film.mp4', 'film-review.mp4', 'film-pacing.json', 'film-plan.json'];
+const OUTPUTS = ['film.mp4', 'film-review.mp4', 'film-pacing.json', 'film-plan.json', 'cold-open/film.mp4'];
 
 /**
  * A failed take's folder, kept for diagnosis and a later `--assemble` (bw-crxk). It moves to `take-failed-<n>/` beside it:
@@ -178,16 +192,20 @@ async function main(argv) {
   const flags = ['--record', ...(args.keep ? ['--keep'] : [])];
   const film = (name) => ['--out', path.join(take, name), ...flags];
   const runners = {
-    narration: (s) => { if (s.action === 'regenerate') require('../run-narrate').main(['explainer', ...(args.force ? ['--force'] : [])]); },
+    narration: (s) => {
+      for (const demo of new Set(s.files.map(demoOf))) require('../run-narrate').main([demo, ...(args.force ? ['--force'] : [])]);
+    },
     'word-timings': (s) => {
-      if (args.force) fs.rmSync(path.join(state.narrationDir, 'words.json'), { force: true });
+      if (args.force) for (const dir of Object.values(state.narrationDirs)) fs.rmSync(path.join(dir, 'words.json'), { force: true });
       // clipWords reads the clip's bytes as they are now, so a clip voiced a moment ago is transcribed here, the rest read from the cache.
-      for (const file of s.files) require('./cues').clipWords(state.narrationDir, file);
+      for (const id of s.files) require('./cues').clipWords(state.narrationDirs[demoOf(id)], path.basename(id));
     },
     slides: (s) => { if (s.action === 'regenerate') require('./slides').main([]); },
     terminals: () => run.TAKES[0](film('terminals')),
     sections23: () => run.TAKES['2,3'](film('sections23')),
     sections457: () => run.TAKES['4,5,7'](film('sections457')),
+    'cold-open-scenes': () => { const F = require('../cold-open/footage'); return F.filmScenes(F.takeFootage(take), { keep: args.keep }); },
+    'cold-open': () => require('../cold-open/build').buildForTake(take),
     assemble: async () => { await require('./assemble').assemble(take); },
     review: () => run.writeReview(take),
   };

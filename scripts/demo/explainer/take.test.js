@@ -13,8 +13,8 @@ const current = {
 };
 const byId = (steps) => Object.fromEntries(steps.map((s) => [s.id, s]));
 
-test('every step runs in the order narration, word timings, slides, the three screen takes, assembly, review film', () => {
-  assert.deepStrictEqual(planTake(current).map((s) => s.id), ['narration', 'word-timings', 'slides', 'terminals', 'sections23', 'sections457', 'assemble', 'review']);
+test('every step runs in the order narration, word timings, slides, the screen takes, the cold open, assembly, review film', () => {
+  assert.deepStrictEqual(planTake(current).map((s) => s.id), ['narration', 'word-timings', 'slides', 'terminals', 'sections23', 'sections457', 'cold-open-scenes', 'cold-open', 'assemble', 'review']);
   assert.deepStrictEqual(STEP_ORDER, planTake(current).map((s) => s.id));
 });
 
@@ -23,7 +23,8 @@ test('all current: narration, word timings and slides are reused, the screen tak
   assert.strictEqual(s.narration.action, 'reuse');
   assert.strictEqual(s['word-timings'].action, 'reuse');
   assert.strictEqual(s.slides.action, 'reuse');
-  for (const id of ['terminals', 'sections23', 'sections457']) assert.strictEqual(s[id].action, 'record');
+  for (const id of ['terminals', 'sections23', 'sections457', 'cold-open-scenes']) assert.strictEqual(s[id].action, 'record');
+  assert.strictEqual(s['cold-open'].action, 'run');
   assert.strictEqual(s.assemble.action, 'run');
   assert.strictEqual(s.review.action, 'run');
 });
@@ -101,6 +102,21 @@ test('currentState reads the committed narration, word timings and slides withou
   assert.strictEqual(typeof s.slides.current, 'boolean');
   for (const c of [...s.clips, ...s.words]) assert.ok(c.current || c.reason, `${c.file} is stale with no reason`);
   if (!s.slides.current) assert.ok(s.slides.reason);
+  assert.deepStrictEqual(s.clips.map((c) => c.file).filter((f) => f.startsWith('cold-open/')), ['cold-open/01-cold-open.wav'], 'the cold open\'s clip is checked with the explainer\'s');
+});
+
+test('a take that finished without its cold open as a video of its own is a failure naming it (bw-djga)', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { OUTPUTS, runTake } = require('./take');
+  assert.ok(OUTPUTS.includes('cold-open/film.mp4'));
+  const dir = demoDirWith({ 'take-1/a.log': 'x' });
+  try {
+    const take = path.join(dir, 'take-1');
+    const runners = Object.fromEntries(STEP_ORDER.map((id) => [id, async () => {}]));
+    runners.assemble = async () => { for (const f of OUTPUTS.filter((o) => !o.startsWith('cold-open'))) fs.writeFileSync(path.join(take, f), 'x'); };
+    await assert.rejects(runTake({ steps: planTake(current), runners, take, log: () => {} }), /without cold-open\/film\.mp4/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('slidesState: no slides.json is missing slides, a manifest equal to the plan with every png is current, any drift is stale', () => {

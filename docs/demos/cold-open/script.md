@@ -14,7 +14,7 @@ width. 2 "your agent asked a few questions": the agent's two questions, answered
 the Dependencies graph, shown only while the beads are working (the pieces run, bars moving, through "three agents
 building" and "some finished work to review", the camera panning on across it). 4 "and merge": the decision screen, the pointer gliding on to Merge and pressing it in the pause after "merge".
 5 "Every change comes with a purpose and proof that it works" to the end: one slow, steady scroll down the decision page,
-the camera still, from its top through the Customer value and the Checks (5 of 5, the run) to the Acceptance criteria,
+the camera still, from its top through the Customer value and the Checks (all passed, the run) to the Acceptance criteria,
 nothing lit (lighting the heading scrolled the page back up, bw-fjvz), the criteria's evidence on screen at rest, and a one-second fade out.
 
 **Narration:**

@@ -16,7 +16,7 @@
  *               (Since bw-eptd.7 a Lite session asks in its own terminal: the script's Ask form and Answer group are
  *               Gas City only, the human's call to film today's path, 2026-10-27.)
  *   Steering    piece 1 (Parse arguments) goes to Verifying, then Ready to merge; Merge... opens its decision screen on
- *               "Beadweaver rebuilds": its Checks (5 of 5, the test run), then its criteria, each with its evidence and a
+ *               "Beadweaver rebuilds": its Checks (all passed, the test run), then its criteria, each with its evidence and a
  *               screenshot embedded (BW_FAKE_EVIDENCE); then from the top: Customer value, the Bill, the three buttons;
  *               Merge; "queued for merge". The close is a blank slide and the title card: the take ends there.
  *
@@ -119,7 +119,7 @@ const CUES = {
   },
   verify: {
     word: 'nobody takes its word', // the bead under Ready to merge
-    rebuild: 'Beadweaver rebuilds', // Merge...: the decision screen's Checks, 5 of 5
+    rebuild: 'Beadweaver rebuilds', // Merge...: the decision screen's Checks, all passed
     evidence: 'evidence for every criterion', // its criteria, each with its evidence embedded
     testing: 'tick its own boxes', // held on them
   },
@@ -184,6 +184,12 @@ function beatHolds({ estimate = false } = {}) {
 }
 
 /**
+ * Seconds a recorded take holds the graph with the three pieces running, between Sling epic and the next beat, for the cold
+ * open's shot of it (scripts/demo/cold-open/plan.js uses 5.7 s; bw-djga). The explainer never shows it.
+ */
+const COLD_OPEN_HOLD_S = 6.5;
+
+/**
  * The env the stand-in `claude` (fake-claude.js) reads: the farewell bead asks Dale's question in its own terminal
  * once the Slings are on screen (BW_FAKE_TERMINAL_ASK, as a Lite session asks since bw-eptd.7) and then stays Working;
  * the README bead hands off as the question goes up: its verify (about 25 s in the 2026-10-27 take) runs under the ask,
@@ -191,7 +197,7 @@ function beatHolds({ estimate = false } = {}) {
  */
 function sessionEnv({ record, holds }) {
   // ASK_EARLY: the 2026-10-28 take (bw-zdzd.9) put the question on screen about 4s after "A question arrives".
-  const beforeAsk = holds.sling + holds.parallel + holds.trust + holds.aware;
+  const beforeAsk = holds.sling + COLD_OPEN_HOLD_S + holds.parallel + holds.trust + holds.aware;
   // A dry run's 20s was shorter than the second bead's Start on 2026-11-12 (bw-bjgd): the ask moved the first bead to
   // Needs You before the scenario saw both Working. The merged bead still lingers past the ask, as a take's does.
   // A recorded take's two Starts and pane reads under capture took longer than the holds' 36s (2026-11-14, bw-dnkp):
@@ -229,9 +235,13 @@ const MERGE_HANDOFF = 'Built hello.py, which parses --name, --lang and --bye: th
 /** The verify gate: pytest in the bead's worktree (hello-app.js), instead of the Dale film's `node ... check` with its absolute path. */
 const gateCommands = () => [GATE_COMMAND];
 
-/** The merged piece's evidence (Parse arguments, spec.js piece 1): a screenshot per criterion and the test run's summary. */
+/**
+ * The merged piece's evidence (Parse arguments, spec.js piece 1): a screenshot per criterion and the test run's summary.
+ * Committed under docs/images/: verify's media check refuses images outside the allowed folders (scripts/media-rule.js),
+ * and the decision screen shows a criterion's image only from the bead's worktree, not from the shared .beads/bw-media/.
+ */
 const EVIDENCE_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'footage');
-const shot = (name) => ({ rel: `docs/demos/${MERGE_BEAD}/${name}.png`, from: path.join(EVIDENCE_DIR, `evidence-${name}.png`) });
+const shot = (name) => ({ rel: `docs/images/${name}.png`,from: path.join(EVIDENCE_DIR, `evidence-${name}.png`) });
 const MERGE_EVIDENCE = {
   files: [shot('hello-run'), shot('pytest-run')],
   criteria: {
@@ -343,6 +353,7 @@ async function runSections457(argv) {
       BW_EXPLAINER_GATES_PLAN: JSON.stringify(GATES_PLAN),
       BW_EXPLAINER_CUES: JSON.stringify(beatCues()),
       BW_EXPLAINER_CUE_PHRASES: JSON.stringify(CUES),
+      BW_EXPLAINER_COLD_OPEN_HOLD: String(COLD_OPEN_HOLD_S),
       ...sessionEnv({ record: args.record, holds }),
       };
     },
@@ -358,4 +369,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { API_ROUTE_VARIABLES, DEMO_CAPACITY, KEPT_RATE, planBillingEnv, keptRateFile, seedKeptRate, DISPATCH_BACK_PAINT, GATES_MIN, GATES_PLAN, checkGatesPage, runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };
+module.exports = { COLD_OPEN_HOLD_S, API_ROUTE_VARIABLES, DEMO_CAPACITY, KEPT_RATE, planBillingEnv, keptRateFile, seedKeptRate, DISPATCH_BACK_PAINT, GATES_MIN, GATES_PLAN, checkGatesPage, runSections457, takeSettings, gateCommands, beatHolds, beatCues, CUES, ASK_EARLY, RECONCILE_POLL_SECONDS, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, THIRD_ROOT, MERGE_BEAD, README_BEAD };

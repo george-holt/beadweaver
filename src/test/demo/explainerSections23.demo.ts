@@ -13,7 +13,7 @@
  *              carrying the line just added, is highlighted; `yes` is typed and the epic and its eight pieces exist
  *   state      the README piece's bead panel, filled in (description, four criteria, design, notes), nothing highlighted
  *   graph      the Dispatch panel's Dependencies tab, fully drawn and held whole, its 7-state bar three Ready and five
- *              Blocked (which `bd ready` and `bd blocked` agree with), no card lit
+ *              Waiting on other beads (which `bd ready` and `bd blocked` agree with), no card lit
  *
  * Driven by `npm run demo:explainer -- --section 2,3` (the take's name from draft 1.2's numbering) through the promo rig.
  * Modelled on daleSections02.demo.ts. Nothing is created until `yes`: the take asserts that before and after.
@@ -36,6 +36,7 @@ import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
 import { TITLE_BAR_HIDDEN, inDispatchPanel, inPage, inWebview, until } from './promoUi';
 import { Region, regionOf } from './explainerRegions';
+import { stateBarCount } from './stateBarCount';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'capture-and-export.js')) as {
@@ -408,8 +409,11 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await sleep(RECORD ? 400 : 100);
     await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
-    // Eight beads, three Ready (1, 2, 3: the roots) and five Blocked (spec.js), none left needing planning.
-    await until("the new epic's bar", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000).catch(async (err: Error) => {
+    // Eight beads, three Ready (1, 2, 3: the roots) and five Waiting on other beads (spec.js).
+    await until("the new epic's bar", async () => {
+      const now = await bar();
+      return stateBarCount(now, 'ready') === 3 && stateBarCount(now, 'blocked') === 5;
+    }, 60_000).catch(async (err: Error) => {
       const shownPanel = await inWebview<string>(DISPATCH, `document.querySelectorAll('.ledger').length + ' ledgers; bar ' + (document.querySelector('.ledger .state-bar')?.getAttribute('aria-label')) + '; ' + document.body.innerText.slice(0, 600)`).catch((e: Error) => `(${e.message})`);
       throw new Error(`${err.message}; the panel shows: ${shownPanel}`);
     });

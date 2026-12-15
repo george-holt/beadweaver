@@ -27,7 +27,7 @@
  *               human's call to film today's path, 2026-10-27).
  *   Steering    the README bead Ready to merge on "nobody takes its word"; its verify log on "Beadweaver rebuilds"; its
  *               bead panel's acceptance criteria evidence lit on "evidence for every criterion", its Verify record
- *               (integrity, 5 of 5) on "tick its own boxes". Merge... opens its decision screen: the Customer value lit
+ *               (integrity, all passed) on "tick its own boxes". Merge... opens its decision screen: the Customer value lit
  *               on "Only you know" (the Bill is on the screen but not lit: the cost was dropped from the film), the buttons on "judge for
  *               yourself", Reject with reason... on "send it back"; Merge on "You're steering"; "queued for merge".
  *   close       the Dispatch panel once the merge lands, closed with a merged_commit: the README bead under Active
@@ -55,6 +55,7 @@ import { cardText, DRAWN_BEADS, FIT_GRAPH } from './depGraphStage';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
 import { TITLE_BAR_HIDDEN, inDispatchPanel, inPage, inWebview, terminalPanelVisible, until } from './promoUi';
+import { stateBarCount } from './stateBarCount';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'capture-and-export.js')) as {
@@ -86,6 +87,8 @@ const MENU_HOLD_MS = 1500;
 const POINT_REST_MS = 1600;
 /** Seconds the Sling beat's footage ran past its hold in takes 3 to 5 (bw-kcmp): 1.3 s, 1.5 s, 1.4 s on top of the narration's tail. */
 const SLING_OVERSHOOT_S = 1.5;
+/** Seconds the graph is held for the cold open between two beats (sections457.js COLD_OPEN_HOLD_S, which also delays the question by it). */
+const COLD_OPEN_HOLD_S = Number(process.env.BW_EXPLAINER_COLD_OPEN_HOLD ?? '0');
 const README = process.env.BW_EXPLAINER_README_BEAD ?? '';
 const ANSWER = process.env.BW_EXPLAINER_ANSWER ?? '';
 const ANSWER_KEY = process.env.BW_EXPLAINER_ANSWER_KEY ?? '';
@@ -162,7 +165,7 @@ const parsed = (v: unknown): Record<string, unknown> => (typeof v === 'string' ?
 suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, the verify log, the decision screen, Merge, the close (bw-zdzd.5, bw-zdzd.9)', function () {
   this.timeout(15 * 60_000);
 
-  test('three beads Working, a question answered, a verify of 5 of 5, a plan Bill of two shares, the merge closed with its commit', async () => {
+  test('three beads Working, a question answered, a verify with every check passed, a plan Bill of two shares, the merge closed with its commit', async () => {
     assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && THIRD && README && ANSWER && ANSWER_KEY && HOLDS.sling && HOLDS.parallel && HOLDS.aware, 'run through scripts/demo/explainer/run.js --section 4,5,7');
     if (process.env.BW_EXPLAINER_FORCE_FAIL === '1') {
       // bw-ybjy: a take forced to fail at its first pane wait, to show its folder holds the failure and the pane it read.
@@ -203,9 +206,8 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     };
     const bar = (): Promise<string | null> =>
       inDispatchPanel<string | null>(`(() => { const r = ${epicRow}; const b = r && r.querySelector('.state-bar'); return b && b.getAttribute('aria-label'); })()`);
-    const count = (label: string | null, group: string): number => Number(new RegExp(`\\b(\\d+) ${group}\\b`).exec(label ?? '')?.[1] ?? 0);
 
-    // Where section 3's take left off: the Dispatch panel on its Graph tab, the epic's bar showing three Ready and five Blocked.
+    // Where section 3's take left off: the Dispatch panel on its Graph tab, the epic's bar showing three Ready and five Waiting on other beads.
     await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
     await vscode.commands.executeCommand('workbench.action.closePanel'); // setup: before the capture starts
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver'); // setup: before the capture starts
@@ -216,9 +218,13 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await until('the epic header on the Dependencies graph', async () => (await inDispatchPanel<boolean>(`!!${epicHeader}`)) === true, 60_000);
     await inDispatchPanel<number>(FIT_GRAPH);
     // Three Ready: the epic's three roots, and no bead outside the epic is open (seed.js, bw-rzbq).
-    await until("the ledger bar with three Ready", async () => /\b3 ready, 5 blocked\b/.test((await bar()) ?? ''), 60_000);
+    await until('the ledger bar with three Ready and five Waiting on other beads', async () => {
+      const now = await bar();
+      return stateBarCount(now, 'ready') === 3 && stateBarCount(now, 'blocked') === 5;
+    }, 60_000).catch(async (err: Error) => {
+      throw new Error(`${err.message}; the bar reads: ${await bar()}`);
+    });
     evidence.barBefore = await bar();
-    assert.match(evidence.barBefore as string, /\b3 ready, 5 blocked\b/, 'before launch the bar reads 3 Ready and 5 Blocked');
     // The sidebar closed for the whole take (bw-vjme): the camera never shows a fragment of it.
     await vscode.commands.executeCommand('workbench.action.closeSidebar'); // setup: before the capture starts
     await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar'); // setup: before the capture starts
@@ -287,7 +293,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await until('all three ready pieces running after the launch', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
     await until("the epic's bar with three Working and five Queued after the launch", async () => {
       const now = await bar();
-      return count(now, 'working') === 3 && count(now, 'queued') === 5 && count(now, 'blocked') === 0; // Sling epic records every waiting piece dispatch-queued (bw-gzbt)
+      return stateBarCount(now, 'system') === 3 && stateBarCount(now, 'queue') === 5 && stateBarCount(now, 'blocked') === 0; // Sling epic records every waiting piece dispatch-queued (bw-gzbt)
     }, 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });
@@ -309,10 +315,16 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // The three roots' cards as the board shows them: already running, the launch having settled before it came forward.
     evidence.launchCards = await Promise.all([ASK, MERGE, THIRD].map((id) => inDispatchPanel<string | null>(cardText(id))));
     evidence.barOnBoard = await bar();
-    assert.match(evidence.barOnBoard as string, /\b3 working\b/i, 'when the board appears after the launch its bar reads 3 Working');
+    assert.strictEqual(stateBarCount(evidence.barOnBoard as string | null, 'system'), 3,'when the board appears after the launch its bar reads 3 Working');
     // The beat's footage runs about a second past its hold (the next mark), and the film plays footage more than a second
     // over its narration faster (pacing.js): end the hold early so Sling epic plays at the speed it ran (bw-kcmp AC4).
     await b.held(HOLDS.sling - SLING_OVERSHOOT_S);
+
+    // The cold open's shot of the graph (bw-ysqd, bw-djga): both films are cut from this one take, and the cold open shows the
+    // graph with the three pieces working, unlit, for longer than any beat here does. Held between two beats, so no cue moves;
+    // the explainer ends Sling epic at this mark and never shows the hold (assemble.js COLD_OPEN_ENDS).
+    clicks.mark('running-hold');
+    await sleep(RECORD ? COLD_OPEN_HOLD_S * 1000 : 100);
 
     // --- Boundaries' first beat, the handover (script.md section 5): the three agents Sling epic started, already working,
     // each on its own branch -- the three beads under Active Beads › Working lit. The wait for all three to be running
@@ -322,12 +334,12 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await until('all three ready pieces running', async () => (await Promise.all([ASK, MERGE, THIRD].map((id) => hasLabel(DEMO, id, 'dispatch-running')))).every(Boolean), 3 * 60_000).catch(slingFailed);
     await until("the epic's bar with three Working and five Queued", async () => {
       const b = await bar();
-      return count(b, 'working') === 3 && count(b, 'queued') === 5 && count(b, 'blocked') === 0; // Sling epic queues the five that wait; the bar settles on Queued (bw-gzbt)
+      return stateBarCount(b, 'system') === 3 && stateBarCount(b, 'queue') === 5 && stateBarCount(b, 'blocked') === 0; // Sling epic queues the five that wait; the bar settles on Queued (bw-gzbt)
     }, 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; the bar reads: ${await bar()}`);
     });
     evidence.barSlung = await bar();
-    assert.match(evidence.barSlung as string, /\b3 working\b/i, 'on "Three pieces start" the bar reads 3 Working');
+    assert.strictEqual(stateBarCount(evidence.barSlung as string | null, 'system'), 3,'on "Three pieces start" the bar reads 3 Working');
     // Each session runs in a terminal of its own, created hidden (bw-eptd.2): none is shown and the panel stays closed.
     const shown = vscode.window.terminals.filter((t) => (t.creationOptions as vscode.TerminalOptions).hideFromUser !== true).map((t) => t.name);
     assert.deepStrictEqual(shown, [], 'no terminal opens: sessions run hidden');
@@ -340,13 +352,6 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
       assert.ok(!(await hasLabel(DEMO, waiting, 'dispatch-running')), `${waiting} is not running: it waits on the pieces it depends on`);
       assert.ok(await hasLabel(DEMO, waiting, 'dispatch-queued'), `${waiting} carries dispatch-queued, its blockers still open`);
       assert.notStrictEqual((await show(DEMO, waiting)).status, 'closed', `${waiting} is still open`);
-    }
-    // The cold open (bw-ysqd; BW_COLD_OPEN_RUNNING_HOLD=<seconds>, never set for the explainer's own take): the film shows the
-    // graph only while the three pieces are working, unlit, so it is held this long before their cards are lit.
-    const runningHoldS = Number(process.env.BW_COLD_OPEN_RUNNING_HOLD ?? '0');
-    if (runningHoldS > 0) {
-      clicks.mark('running-hold');
-      await sleep(runningHoldS * 1000);
     }
     await b.cue('branch');
     evidence.workingLit = await inDispatchPanel<boolean>(`[${[ASK, MERGE, THIRD].map(rootCard).join(', ')}].every((c) => c && ${HIGHLIGHT}(c, 'block'))`);
@@ -496,22 +501,21 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     b = beat('verify');
     await until(`${MERGE} ready to merge`, () => hasLabel(DEMO, MERGE, 'dispatch-needs-merge'), 4 * 60_000).catch(async (err: Error) => {
       const s = await show(DEMO, MERGE).catch(() => undefined);
-      throw new Error(`${err.message}; labels ${JSON.stringify(s?.labels)}; session log:\n${printed()}`);
+      const meta: Record<string, unknown> = await metadataOf(MERGE).catch(() => ({}));
+      throw new Error(`${err.message}; labels ${JSON.stringify(s?.labels)}; waiting_reason ${String(meta.waiting_reason)}; failure_reason ${String(meta.failure_reason)}; verify ${JSON.stringify(meta.verify)?.slice(0, 3000)}; session log:\n${printed()}`);
     });
-    const verify = parsed((await metadataOf(MERGE)).verify);
+    const verify =parsed((await metadataOf(MERGE)).verify);
     const checks = (verify.checks ?? []) as Array<{ name: string; ok: boolean }>;
     assert.strictEqual(verify.passed, true, `${MERGE}'s verify passed: ${JSON.stringify(verify)}`);
-    assert.deepStrictEqual(
-      [checks.filter((c) => c.ok).length, checks.length],
-      [5, 5],
-      `${MERGE}'s verify checks read 5 of 5: ${JSON.stringify(checks)}`,
-    );
+    assert.ok(checks.length >= 5 && checks.every((c) => c.ok), `every one of ${MERGE}'s verify checks is ok: ${JSON.stringify(checks)}`);
+    // What the page reads, e.g. "(6 of 6)": counted from verify's own record, so a new check does not stop the film.
+    const allChecks = `(${checks.length} of ${checks.length})`;
     evidence.verifyChecks = checks.map((c) => `${c.name} ${c.ok ? 'ok' : 'FAILED'}`);
     await b.cue('word');
     // The sidebar is closed (bw-vjme): the piece's card on the Now board's Needs the user column, where Merge…'s pointer lands.
     evidence.readyToMerge = await boardCard(`${MERGE} in Needs the user`, MERGE, 'Needs the user', 60_000);
     // Not the raw verify log (George, 2026-11-20): the decision screen, which shows what verify found as a person reads it --
-    // the Checks (rebuilt and retested on the latest code, 5 of 5), then each criterion with its evidence embedded.
+    // the Checks (rebuilt and retested on the latest code, all passed), then each criterion with its evidence embedded.
     await b.cue('rebuild');
     // Merge… is opened as the user opens it (bw-baqd): a right-click on the piece's card, Merge… picked from its menu, the menu
     // on screen first (menu-on-card-merge.png is the screenshot of it).
@@ -527,7 +531,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // a card inside it); the command run of the gate is in the Stats section's table.
     assert.ok(await scrollTo(`document.querySelector('.checks-section')`), 'the decision screen\'s Checks');
     evidence.checksSection = await inWebview<string>(decisionScreen, `document.querySelector('.checks-section')?.innerText ?? ''`);
-    assert.match(String(evidence.checksSection), /\(5 of 5\)/, `the Checks read 5 of 5:\n${evidence.checksSection}`);
+    assert.ok(String(evidence.checksSection).includes(allChecks), `the Checks read ${allChecks}:\n${evidence.checksSection}`);
     assert.match(String(evidence.checksSection), /\bintegrity\b/, `the Checks name the test-integrity check:\n${evidence.checksSection}`);
     // The Checks' run of the gate (bw-harn): the pytest command, relative, with a real count and duration (decisionHtml.ts runsTable).
     const checksRow = await inWebview<{ command: string; exit: string; passing: number; failing: number; duration: string } | null>(
@@ -551,12 +555,13 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     await b.cue('testing');
     await b.held(HOLDS.verify);
 
-    // The cold open's walk (bw-ysqd; BW_COLD_OPEN_WALK=1, never set for the explainer's own take): the decision screen from its
-    // top, scrolled slowly and steadily down through what a prospective customer reads: the Customer value (what the bead is
-    // for), the Checks (rebuilt and retested, 5 of 5), the criteria with their evidence. The scroll is driven by the clock (as
+    // The cold open's walk (bw-ysqd; filmed in every take since bw-djga, and never shown by the explainer, which ends the verify
+    // beat at the walk-setup mark, assemble.js COLD_OPEN_ENDS): the decision screen from its top, scrolled slowly and steadily down through what a prospective customer reads: the Customer value (what the bead is
+    // for), the Checks (rebuilt and retested, all passed), the criteria with their evidence. The scroll is driven by the clock (as
     // the Gates page's is), and its start and end are marks in beats.json for the film to cut on. It ends on the criteria,
     // where the take was already (the verify beat), so the decide beat below runs as it always does.
-    if (process.env.BW_COLD_OPEN_WALK === '1') {
+    clicks.mark('walk-setup');
+    {
       // One slow, steady scroll, nothing lit: the page at its top for `topHoldS`, then `scrollS` down to the criteria's evidence
       // (a ramp of `rampS` at each end, steady between), then `endHoldS` there.
       const walk = { topHoldS: 1, scrollS: 6.2, rampS: 1, endHoldS: 3.5 };
@@ -604,7 +609,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     const screen = await inWebview<string>(decisionScreen, `document.body.innerText`);
     // Its own heading, the epic description's "Customer value:" paragraph under it.
     assert.match(screen, /Customer value\s+someone at a terminal is greeted/, `the decision screen shows the epic's Customer value:\n${screen}`);
-    assert.match(screen, /\(5 of 5\)/, `the decision screen's Checks read 5 of 5:\n${screen}`);
+    assert.ok(screen.includes(allChecks), `the decision screen's Checks read ${allChecks}:\n${screen}`);
     // The film shows the plan-only Bill (bw-qwwa): the share of the week and of the 5-hour window, each a percentage, no dollars.
     // The take sets plan billing and a kept rate itself (sections457.js planBillingEnv, seedKeptRate), so these are the rows.
     const billText = await inWebview<string>(decisionScreen, `document.querySelector('.bill')?.innerText ?? ''`);
