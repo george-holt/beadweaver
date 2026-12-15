@@ -102,7 +102,11 @@ cancelled pick changes nothing. *Select Bead Repository...* stays in the Command
       "Stop tracking .beads/" on the current branch, **teammates see it**; refused when the user already has other
       changes staged, and the index is put back if the commit fails); `.git/info/exclude` lacks `.beads/` or
       `test-results/` (fix: add the lines); the store is still in the checkout though Stealth on chose the home folder
-      (fix: move it); no store exists (fix: `bd init` with the id prefix from the page, `initializeBeadStore`);
+      (fix: move it); no store exists (fix: `bd init --stealth --non-interactive --skip-hooks --skip-agents --prefix <the
+      id prefix from the page>`, `initializeBeadStore`, the one `bd init` for both modes: no Shared variant that commits
+      `.beads/` exists, and the probe that chose these flags is under [`bd init` in Stealth](#bd-init-in-stealth-verified-on-bd-131);
+      the save adds no commit, and the cockpit reads the new store at once, `source.invalidate()` in the setup `onChosen`
+      and in *Initialize Beads*, because the file watcher only watches the checkout's `.beads/`, bw-yqgh);
       the store has `sync.remote` set (fix: `bd config unset sync.remote`; skipped when the user chose *Keep syncing* for
       it, bw-uang, which then stays as a warning). A folder with no git repository lists one mismatch, `noGit` (bw-pwys,
       `src/backend/folderInit.ts`): `git init -b <branch>` with the branch from the page, `user.name` / `user.email` set
@@ -137,7 +141,12 @@ cancelled pick changes nothing. *Select Bead Repository...* stays in the Command
 ## `bd init` in Stealth (verified on bd 1.3.1)
 
 *Beadweaver: Initialize Beads Here* in Stealth runs `bd init --stealth --non-interactive --skip-hooks
---skip-agents` (`STEALTH_INIT_ARGS`) after adding `.beads/` to the common `.git/info/exclude`.
+--skip-agents` (`STEALTH_INIT_ARGS`, plus `--prefix <p>` when the page chose one) after adding `.beads/` to the common
+`.git/info/exclude`. **Shared no longer has its own `bd init` (bw-egej.7, bw-yqgh):** the first table row is the probe of
+what Shared's plain `bd init --prefix zz --non-interactive --skip-hooks --skip-agents` did, a commit of `.beads/`, which
+a store that belongs to one person must not make. Setup therefore runs the `--stealth` row in both modes
+(`initializeBeadStore`); its tests are the integration suite "folder init beads" (`src/test/integration/folderInitBeads.test.ts`):
+no new commit, nothing tracked, the chosen prefix, the new store read at once.
 
 What each variant of `bd init` did, run on 2026-11-01 in a throwaway git repo with a one-commit history, a temp
 `HOME`/`USERPROFILE` and a temp `GIT_CONFIG_GLOBAL` (`GIT_CONFIG_NOSYSTEM=1`):

@@ -1107,6 +1107,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     return repoRoot
       ? { home: beadweaverHome(), repoRoot, syncKept: (remote: string) => keptSync.has(keptKey(repoRoot, remote)), onChosen: () => {
             void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true);
+            // bw-yqgh: the save may just have created the store, outside the checkout where the file watcher looks: read it now, no reload.
+            void source.invalidate();
             warnStealthSyncRemote();
           },
         }
@@ -3608,6 +3610,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       }
       try {
         initializeBeadStore(deps.repoRoot, { storeDir: outsideStoreDir(deps.home, deps.repoRoot) });
+        void source.invalidate(); // bw-yqgh: the cockpit picks up the new store without a window reload
         void vscode.window.showInformationMessage('Beads initialized: the store is on this machine only, and nothing was added to the project.');
       } catch (err) {
         void vscode.window.showErrorMessage(`Initialize Beads: ${err instanceof Error ? err.message : String(err)}`);
