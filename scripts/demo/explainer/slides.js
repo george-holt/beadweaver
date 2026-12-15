@@ -265,11 +265,13 @@ function fiveSlide(words, lit = words.length) {
   const [size, pitch] = [80, 130];
   // The glyphs sit high in their line box, so the block is nudged down to look centred.
   const top = centredTop((words.length - 1) * pitch + 1.35 * size) + 20;
+  // The words not yet spoken stay on the stage, dimmed (bw-znuy): an empty stage was a blank screen for 9 s while the three
+  // failures' common thread was narrated. A dimmed word is `dim`: drawn, but no text the viewer has to read (slideText).
   return {
     kind: 'text',
     words,
     boxes: [panelBox()],
-    texts: words.slice(0, lit).map((w, i) => t(w, 'bold', size, COLORS.accent, center, top + i * pitch)),
+    texts: words.map((w, i) => ({ ...t(w, 'bold', size, i < lit ? COLORS.accent : COLORS.outline, center, top + i * pitch), ...(i < lit ? {} : { dim: true }) })),
   };
 }
 
@@ -497,7 +499,7 @@ function planSlides(script, { chaos = CHAOS_DIR } = {}) {
 }
 
 /** Every line of text a slide draws, one per line. */
-const slideText = (slide) => slide.texts.map((x) => x.text).join('\n');
+const slideText = (slide) => slide.texts.filter((x) => !x.dim).map((x) => x.text).join('\n');
 
 // --- Drawing ------------------------------------------------------------------------------------------------------
 

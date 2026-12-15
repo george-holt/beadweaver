@@ -357,3 +357,14 @@ test('text is drawn as Dale\'s slides draw it: drawtext from a text file per lin
   assert.ok(vf.includes("textfile='C\\:/tmp/0.txt'"), vf);
   assert.ok(args.includes(`color=c=0x15171b:s=${OUTPUT.width}x${OUTPUT.height}`));
 });
+
+test('the five things\' empty stage shows the five words dimmed until each is spoken, so the screen is never blank (bw-znuy)', () => {
+  const zero = byId('five-0');
+  assert.strictEqual(zero.texts.length, 5, 'all five words are drawn');
+  assert.ok(zero.texts.every((x) => x.dim), 'none is lit yet');
+  assert.strictEqual(slideText(zero), '', 'a dimmed word is no text the viewer has to read');
+  const two = byId('five-2');
+  assert.deepStrictEqual(two.texts.map((x) => !!x.dim), [false, false, true, true, true]);
+  assert.strictEqual(slideText(two), FIVE.slice(0, 2).join('\n'));
+  assert.ok(byId('five-things').texts.every((x) => !x.dim));
+});

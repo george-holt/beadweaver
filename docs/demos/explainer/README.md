@@ -619,6 +619,26 @@ How it is kept true:
 - State's footage no longer waits for the bead panel's paint (`PAINT_MARKS` is empty): it opens on the Dispatch panel, whole window,
   and the camera frames the fields once the take logs `State: bead panel`.
 
+## No blank or empty shots (bw-znuy, from the picture review's four `cut` rows and the title card)
+
+Narration is never cut; the picture is changed under it (`assemble.js` `BEAT_PARTS`, `planFilm`):
+
+- **Opening title card** (was 22.4 s static): the card keeps its silent lead-in and the first sentence ("It has been said that the era
+  of IDEs is over."), about 8 s, then the Now board (the Awareness footage, `reuse: true` so it sets no hold or cue of its own) plays
+  under the rest of the narration. The board's last frame holds for what the longer narration needs beyond its footage.
+- **Empty prompt** (0:48): the long conversation opens `CHAT_SKIP` (0.9 s) into the recording, on its first typed word; its framing's
+  `at` times and the sound's trim are moved by the same amount.
+- **Blank quotes slide and the close** (1:33, 5:54): `firstAtStart` shows the first caption at once, not on its words (up to 6.7 s
+  early); the others stay on their words.
+- **The five things' empty stage** (2:24): the five words are drawn dimmed (`dim` in `slides.js`, no text to read) until each is spoken.
+
+Checked on a re-assembly of take-1's Nov 30 inputs (`BW_NARRATION=voiceover`, 389.0 s as before); contact sheets of the four
+spans were viewed and not kept. To regenerate them after a re-record, grab one frame per span from the new film with
+`ffmpeg -ss <seconds> -i <film.mp4> -frames:v 1 -vf scale=960:-1 <out>.jpg` at about 0:33 (title card, then board), 0:49 (chat
+opening on typed text), 1:36 (first quote up), 2:20 (five words dimmed) and 5:52 (close opening on its first failure); each
+timestamp moves with the plan, so take it from `film-plan.json`. `freezedetect` still reports text slides and held footage as static, as it
+did in the review; the blank spans are gone.
+
 ## Framed window: decided against (bw-vabd, 2026-12-12)
 
 The film keeps the recorded window edge to edge on the near-black canvas (`frame.js`, `intoFrame` in `assemble.js`). It does

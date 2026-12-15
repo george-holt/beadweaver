@@ -286,13 +286,19 @@ const CHAT_WIDTH = 0.37;
  * from 12.3 s to 17.3 s out to twice the width, centred low on the punchline, held to the end.
  */
 const CHAT_IN = 1 / CHAT_WIDTH;
+/**
+ * The film's long conversation starts this far into the recording (bw-znuy): the recording opens on an empty prompt for
+ * about a second before the first word is typed (0:48 to 0:51 in take-1 was a near-empty screen). The framing's times
+ * below are as measured in the recording, so each is moved back by it.
+ */
+const CHAT_SKIP = 0.9;
 const CHAT_FRAMES = [
   { z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.3 },
   { at: 6, glide: 1, z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.36 },
   { at: 7.5, glide: 1, z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.38 },
   { at: 12.1, glide: 0.8, z: CHAT_IN, x: CHAT_WIDTH / 2, y: 0.52 },
   { at: 17.3, glide: 5, z: 1 / (2 * CHAT_WIDTH), x: CHAT_WIDTH, y: 0.6 },
-];
+].map((f) => (f.at === undefined ? f : { ...f, at: Math.round((f.at - CHAT_SKIP) * 1000) / 1000 }));
 
 /**
  * The clicks a take's drawn pointer visits. Intent's request and its questions show none (George, 2026-11-21: the clicks
@@ -354,17 +360,20 @@ const TIMELAPSE = { min: 6, max: 8 };
  * (Intent, State) and sections457 (Sling epic, Boundaries, Awareness, Steering, the close).
  */
 const BEAT_PARTS = [
-  [{ slide: 'opening-title' }],
+  // The title card holds its silent lead-in and the first sentence; the Now board then plays under the rest of the
+  // narration (bw-znuy: the card was a 22 s freeze). The footage is the one Awareness shows again later: `reuse` means this
+  // showing sets no hold or cue of its own (markedParts), the take is filmed to the later one.
+  [{ slide: 'opening-title', until: "We don't agree" }, { take: 'sections457', mark: 'aware', reuse: true, frames: [WHOLE_WIDTH] }],
   // The long conversation: the scripted chat plays whole from the first word at 0.13 of its own volume (its keyboard), so
   // its punchline is never trimmed. The narration outlasts the recording, so its last frame (the punchline) is held to the
   // narration's end (`toClipEnd`). The camera opens zoomed to the chat's width, following it down as it grows; from 12.3 s
   // (0:34 in the film) it zooms out over five seconds to twice that width, the chat in the left half, and holds there:
   // the study's figures fade in on the right half as the narration says them, and stay (George, 2026-11-21).
-  [{ take: LONG_CONVERSATION, whole: true, volume: 0.13, toClipEnd: true, captions: ['figure-slower', 'figure-faster'], frames: CHAT_FRAMES }],
+  [{ take: LONG_CONVERSATION, whole: true, skip: CHAT_SKIP, volume: 0.13, toClipEnd: true, captions: ['figure-slower', 'figure-faster'], frames: CHAT_FRAMES }],
   // Too many chat windows, shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four"
   // and "Eight" (zoomChain); then a blank slide, each quote fading in as it is spoken.
   [{ zoom: 'terminals-zoom' }],
-  [{ slide: 'failure-many-windows', captions: ['failure-many-windows-1', 'failure-many-windows-2'] }],
+  [{ slide: 'failure-many-windows', captions: ['failure-many-windows-1', 'failure-many-windows-2'], firstAtStart: true }],
   // The dice roll beside the not-quite Mona Lisa; a second after "roll again and hope" lands, the reroll (her face
   // sideways), held without narration (George, 2026-10-28).
   // From "What comes back" the camera pushes in slowly on her face, the quote fading out, until her face fills most of the
@@ -496,6 +505,7 @@ const BEAT_PARTS = [
       slide: 'title-blank',
       variant: true,
       until: "We'd like you",
+      firstAtStart: true,
       captions: ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers-focused', 'close-answers-control'],
     },
     { slide: TITLE_SLIDE_ID, again: true },
@@ -565,7 +575,7 @@ function beforeMark(parts, b) {
  * A beat's marks, one part each: a mark shown in several parts (the verify beat's board, timelapse and decision screen) is
  * one stretch of the take, held once.
  */
-const markedParts = (parts) => [...new Map(parts.filter((p) => p.mark).map((p) => [`${p.take}/${p.mark}`, p])).values()];
+const markedParts = (parts) => [...new Map(parts.filter((p) => p.mark && !p.reuse).map((p) => [`${p.take}/${p.mark}`, p])).values()];
 
 /**
  * How long each take holds each beat mark, in seconds, per take: the beat's clip plus TAIL, less the parts shown before
@@ -840,7 +850,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
         const source = takes[p.take];
         if (!source) throw new Error(`no take ${p.take} for beat ${b.index}`);
         let { from, to } = p;
-        if (p.whole) [from, to] = [0, source.duration];
+        if (p.whole) [from, to] = [p.skip ?? 0, source.duration];
         if (p.mark) {
           from = markOf(p.take, p.mark) + (p.after ?? 0);
           // The decision screen after the timelapse starts where the take opened it: the cue's time in the take (`cueAt`, the
@@ -920,10 +930,12 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       if (p.captions) {
         const { wordTimes, cueAt } = require('./cues');
         const times = wordTimes(b.text, b.duration);
-        seg.captions = p.captions.map((id) => {
+        seg.captions = p.captions.map((id, k) => {
           const c = slideOf[id];
           if (!c?.on) throw new Error(`no caption ${id} with the words it lands on in slides.json (npm run demo:explainer-slides)`);
-          return { slide: id, at: Math.max(0, cueAt(times, c.on) - elapsed) };
+          // A slide that opens blank shows its first caption at once (`firstAtStart`, bw-znuy), not on its words: up to
+          // 6.7 s of blank screen in take-1 before the first quote or failure name was spoken.
+          return { slide: id, at: k === 0 && p.firstAtStart ? 0 : Math.max(0, cueAt(times, c.on) - elapsed) };
         });
       }
       // A slide shown `again` is outside the shown-once order, like a variant.
@@ -1019,7 +1031,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       }
       segments.push({ ...seg, ...(silent ? { lead: silent } : {}), hold: retimed ? retimed.hold : p.take ? duration - footage - silent : 0, viewer, start, duration });
       start += duration;
-      elapsed += duration;
+      // Times in a beat (`until`, a caption's words, `need`) count from the clip's start, which the silent lead-in precedes.
+      elapsed += duration - silent;
     });
   });
   // Every cut a short crossfade (George, 2026-11-21), but into the reroll (a hard cut on "hope"), into a segment that
@@ -1638,4 +1651,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { COLD_OPEN, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { COLD_OPEN, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };

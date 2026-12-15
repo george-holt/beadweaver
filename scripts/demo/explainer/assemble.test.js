@@ -83,9 +83,12 @@ test("the opening title card is silent for its viewer minimum before section 0's
   assert.strictEqual(p.segments[0].slide, 'opening-title');
   assert.ok(first.start + 1e-9 >= minimum, `narration starts at ${first.start}s, before the title's viewer minimum ${minimum}s`);
   assert.ok(near(p.segments[0].lead, minimum), 'the hold is the plan\'s lead-in rule');
-  assert.ok(near(p.segments[0].duration, minimum + first.duration + tail(1)), 'the card lasts the hold, the clip and the tail');
+  // The card no longer lasts the whole clip (bw-znuy): the hold and the first sentence, then the Now board (below).
+  assert.ok(near(p.segments[0].duration, minimum + a.phraseAt(beatOf(1).text, first.duration, "We don't agree")), 'the card lasts the hold and the first sentence');
   // The rest of the film shifts by the hold: the next beat starts where this one's narration and tail end.
   assert.ok(near(p.clips[1].start, first.start + first.duration + tail(1)));
+  const last = p.segments.filter((s) => s.beat === 1).at(-1);
+  assert.ok(near(p.segments.find((s) => s.beat === 2).start, last.start + last.duration), 'the second beat follows the footage');
   assert.ok(pacingReport(p).every((r) => !r.short), 'no beat goes short');
 });
 
@@ -140,7 +143,9 @@ test('the quotes: a blank slide, each quote fading in on its words and staying',
   assert.deepStrictEqual(parts.map((s) => [s.slide, Boolean(s.variant)]), [['failure-many-windows', false]], 'one blank slide for the beat');
   const times = wordTimes(b.text, b.duration);
   assert.deepStrictEqual(parts[0].captions.map((c) => c.slide), ['failure-many-windows-1', 'failure-many-windows-2']);
-  assert.ok(near(parts[0].captions[0].at, cueAt(times, 'like a quarterback')) && near(parts[0].captions[1].at, cueAt(times, "couldn't even remember")), JSON.stringify(parts[0].captions));
+  // The first quote is up from the slide's start, not blank until its words (bw-znuy); the second fades in on its words.
+  assert.ok(parts[0].captions[0].at === 0 && near(parts[0].captions[1].at, cueAt(times, "couldn't even remember")), JSON.stringify(parts[0].captions));
+  assert.ok(cueAt(times, 'like a quarterback') > 1.5, 'it was blank for those seconds before');
   const filter = filterOf(ARGS(p));
   const i = p.segments.indexOf(parts[0]);
   for (const c of parts[0].captions) {
@@ -171,7 +176,8 @@ test('the close: the failures return on "fast to start", "slow to finish", "hard
   const times = wordTimes(b.text, b.duration);
   const want = [['close-failure-1', 'fast to start'], ['close-failure-2', 'slow to finish'], ['close-failure-3', 'hard to improve'], ['close-answers-focused', 'keeping your agents focused'], ['close-answers-control', 'keeping you in control']];
   assert.deepStrictEqual(blank.captions.map((c) => c.slide), want.map(([id]) => id));
-  want.forEach(([id, phrase], k) => assert.ok(near(blank.captions[k].at, cueAt(times, phrase)), `${id} on "${phrase}"`));
+  // The first failure's name is up from the close's start, not blank until its words (bw-znuy).
+  want.forEach(([id, phrase], k) => assert.ok(near(blank.captions[k].at, k === 0 ? 0 : cueAt(times, phrase)), `${id} on "${phrase}"`));
   assert.ok(blank.captions.every((c, k) => k === 0 || c.at > blank.captions[k - 1].at), 'in the narration\'s order');
   // They stay to the end of the part, which ends where the title card fades in on "We'd like you".
   assert.ok(blank.captions.at(-1).at < blank.duration, 'the last lands before the blank part ends');
@@ -271,13 +277,14 @@ test('the takes are filmed to the narration: each beat held for its clip and the
   assert.ok(near(holds.sections457.aware, 10.655 + tail(16)), `aware ${holds.sections457.aware}`);
   // Filmed to those holds, every beat's footage is as long as its narration needs: no beat holds a frozen frame.
   const filmed = plan({ ...TAKES, sections23: { duration: 1e9, cursor: true }, sections457: { duration: 1e9, cursor: true } });
-  for (const s of filmed.segments.filter((x) => x.take && x.take !== a.LONG_CONVERSATION)) assert.ok(s.hold < 1e-6, `beat ${s.beat} holds ${s.hold}s`);
+  // (The opening's Now board reuses the Awareness footage and holds its last frame for what its longer narration needs more.)
+  for (const s of filmed.segments.filter((x) => x.take && x.take !== a.LONG_CONVERSATION && x.beat > 1)) assert.ok(s.hold < 1e-6, `beat ${s.beat} holds ${s.hold}s`);
 });
 
 test('the cold open is the title card; the terminals zoom out on "Four" and "Eight" right before the quotes slide', () => {
   const p = plan();
   const cold = p.segments.filter((s) => s.section === 0);
-  assert.deepStrictEqual(cold.map((s) => [s.beat, s.slide, s.take]), [[1, 'opening-title', undefined]]);
+  assert.deepStrictEqual(cold.map((s) => [s.beat, s.slide, s.take]), [[1, 'opening-title', undefined], [1, undefined, 'sections457']], 'the title card, then the Now board under the rest of the narration (bw-znuy)');
   const [zoom] = p.segments.filter((s) => s.beat === 3);
   assert.deepStrictEqual([zoom.slide, zoom.section], ['terminals-zoom', 1]);
   assert.strictEqual(p.segments.find((s) => s.beat === 4).slide, 'failure-many-windows', 'the quotes follow the zoom-out');
@@ -313,10 +320,10 @@ test('the long conversation: the recording plays whole from the first word, its 
   const parts = p.segments.filter((s) => s.beat === 2);
   assert.strictEqual(parts.length, 1, 'the recording alone: the figures are on it, so no slide repeats them');
   const [video] = parts;
-  assert.deepStrictEqual([video.take, video.from, video.to, video.volume], [a.LONG_CONVERSATION, 0, 23.167, 0.13], 'whole, at 0.13 volume (George: 0.25 was still too loud)');
+  assert.deepStrictEqual([video.take, video.from, video.to, video.volume], [a.LONG_CONVERSATION, a.CHAT_SKIP, 23.167, 0.13], 'whole but for the empty prompt it opens on (bw-znuy), at 0.13 volume (George: 0.25 was still too loud)');
   assert.ok(near(video.start, p.clips.find((c) => c.beat === 2).start), 'from the first word');
   // The narration outlasts the recording, so its last frame (the punchline) is held until the narration and its tail end.
-  assert.ok(near(video.duration, DURATIONS[1] + tail(2)) && near(video.hold, DURATIONS[1] + tail(2) - 23.167), `${video.duration}s, held ${video.hold}s`);
+  assert.ok(near(video.duration, DURATIONS[1] + tail(2)) && near(video.hold, DURATIONS[1] + tail(2) - (23.167 - a.CHAT_SKIP)), `${video.duration}s, held ${video.hold}s`);
   const { wordTimes, cueAt } = require('./cues');
   const times = wordTimes(beatOf(2).text, DURATIONS[1]);
   assert.deepStrictEqual(video.captions.map((c) => c.slide), ['figure-slower', 'figure-faster']);
@@ -338,12 +345,14 @@ test('the long conversation opens zoomed to the chat\'s width, following it down
   // On the picture's own canvas (no strip: 2:1, the take centred on it), its left edge on the screen's.
   const canvas = a.canvasOf(3840, 2100, 1920 / 960);
   const leftOf = (k) => k.cx - canvas.width / k.z / 2;
-  for (const t of [0, 8, 12.3, 17.3, video.duration]) assert.ok(Math.abs(leftOf(key(t)) - canvas.left) < 1, `its left edge on the screen's, no black strip from the padding, at ${t}s: ${leftOf(key(t))} vs ${canvas.left}`);
+  // The framing's times are the recording's, moved back by the empty prompt the film skips (bw-znuy).
+  const [zoomIn, zoomOut] = [12.3 - a.CHAT_SKIP, 17.3 - a.CHAT_SKIP];
+  for (const t of [0, 8, zoomIn, zoomOut, video.duration]) assert.ok(Math.abs(leftOf(key(t)) - canvas.left) < 1, `its left edge on the screen's, no black strip from the padding, at ${t}s: ${leftOf(key(t))} vs ${canvas.left}`);
   assert.ok(key(8).cy > key(0).cy, 'following the conversation down as it grows');
-  assert.strictEqual(key(12.3).z, key(11).z, 'still in at 12.3 s (0:34)');
-  assert.ok(Math.abs(width(key(17.3)) - 2 * a.CHAT_WIDTH) < 1e-9, `twice the chat's width by 17.3 s (0:39): ${key(17.3).z}`);
-  assert.ok(Math.abs(key(12.3).t - 12.3) < 1e-9 && Math.abs(key(17.3).t - 17.3) < 1e-9, 'a slow zoom out across those five seconds (the camera eases between the two)');
-  assert.strictEqual(key(video.duration).z, key(17.3).z, 'held to the end, the figures in the right half');
+  assert.strictEqual(key(zoomIn).z, key(zoomIn - 1.3).z, 'still in at 12.3 s into the recording (0:34)');
+  assert.ok(Math.abs(width(key(zoomOut)) - 2 * a.CHAT_WIDTH) < 1e-9, `twice the chat's width by 17.3 s into the recording (0:39): ${key(zoomOut).z}`);
+  assert.ok(Math.abs(key(zoomIn).t - zoomIn) < 1e-9 && Math.abs(key(zoomOut).t - zoomOut) < 1e-9, 'a slow zoom out across those five seconds (the camera eases between the two)');
+  assert.strictEqual(key(video.duration).z, key(zoomOut).z, 'held to the end, the figures in the right half');
   const filter = filterOf(ARGS(p));
   assert.ok(filter.indexOf('crop=') < filter.indexOf(`fade=t=in:st=${video.captions[0].at.toFixed(3)}`), 'the figures over the framed picture');
 });
@@ -438,7 +447,7 @@ test('the tail after a beat depends on the cut: short inside a section, a breath
 test('a long recording still plays whole', () => {
   const longer = plan({ ...TAKES, [a.LONG_CONVERSATION]: { duration: 60, cursor: false } });
   const [video] = longer.segments.filter((s) => s.beat === 2);
-  assert.ok(near(video.duration, 60));
+  assert.ok(near(video.duration, 60 - a.CHAT_SKIP), 'all of it but the empty prompt it opens on (bw-znuy)');
 });
 
 test("the recording's own sound is mixed at 0.13 volume over its stretch of the film, under the narration", () => {
@@ -447,7 +456,7 @@ test("the recording's own sound is mixed at 0.13 volume over its stretch of the 
   const args = ARGS(p);
   const at = args.flatMap((x, i) => (x === '-i' ? [args[i + 1]] : [])).indexOf('long-conversation.mp4');
   const filter = filterOf(args);
-  assert.ok(filter.includes(`[${at}:a]atrim=start=0:end=23.167,asetpts=PTS-STARTPTS,volume=0.13`), filter.slice(0, 400));
+  assert.ok(filter.includes(`[${at}:a]atrim=start=${a.CHAT_SKIP - a.CHAT_SKIP}:end=${23.167 - a.CHAT_SKIP},asetpts=PTS-STARTPTS,volume=0.13`), filter.slice(0, 400));
   assert.ok(filter.includes(`adelay=${Math.round(video.start * 1000)}:all=1[fx`), 'placed where its picture is');
   assert.ok(filter.includes(`amix=inputs=${p.clips.length + 1}:`), 'mixed with the narration');
   assert.throws(() => a.phraseAt('One. (beat) Two.', 3, 'Three'), /never starts a phrase with "Three"/);
@@ -501,7 +510,8 @@ test("the takes' beats are cut where the take logged each beat, else at the hold
   const scripted = plan({ ...TAKES, sections23: { duration: 1e9, cursor: true } }).segments.filter((s) => s.take === 'sections23');
   let t = 0;
   assert.deepStrictEqual(scripted.map((s) => [s.from, s.to]), Object.values(holds).map((h) => [t, (t += h)]), 'laid end to end');
-  const cut = plan().segments.filter((s) => s.take === 'sections457').map((s) => [s.beat, s.from, s.to]);
+  // (Beat 1 shows the Now board under the opening's narration: it reuses the Awareness footage and cuts nothing of its own.)
+  const cut = plan().segments.filter((s) => s.take === 'sections457' && s.beat > 1).map((s) => [s.beat, s.from, s.to]);
   // The parallel beat's footage stops where the gates diagram comes up, on "and its own copy".
   const branch = a.phraseAt(beatOf(14).text, 10.105, 'and its own copy');
   const decide = a.footageHolds(beats()).sections457.decide;
@@ -816,7 +826,7 @@ test('no screen-take shot cuts off the left edge of the window: every hand view 
     const sources = a.BEAT_SOURCES[seg.beat - 1].filter((s) => s.take === seg.take && s.frames);
     if (!sources.length) continue;
     const lit = seg.strip !== undefined;
-    const take = { width: 3840, height: lit ? 1776 : 2100 };
+    const take = { width: 3840, height: TAKES[seg.take]?.height ?? (lit ? 1776 : 2100) };
     const view = a.viewOf(lit);
     const canvas = a.canvasOf(take.width, take.height, view.width / view.height);
     for (const t of [0, seg.duration / 4, seg.duration / 2, seg.duration]) {
@@ -1378,4 +1388,44 @@ test("the text rests for the viewer's minimum after its entrance, and no beat is
     assert.ok(s.duration + 1e-9 >= s.viewer, `${s.slide} is shown ${s.duration}s`);
   }
   assert.deepStrictEqual(pacingReport(p).filter((r) => r.short), [], 'no beat shorter than its viewer minimum');
+});
+
+// No blank or empty shot, and the opening title card no longer a 21 s freeze (bw-znuy, from bw-gczn's picture review).
+test('the opening title card holds its lead-in and first sentence, then the Now board plays under the rest of the narration', () => {
+  const p = plan();
+  const open = p.segments.filter((s) => s.beat === 1);
+  assert.strictEqual(open.length, 2);
+  assert.strictEqual(open[0].slide, 'opening-title');
+  assert.ok(open[0].duration < 12, `the title card lasts ${open[0].duration}s`);
+  assert.strictEqual(open[1].take, 'sections457');
+  assert.ok(near(open[1].start, open[0].start + open[0].duration));
+  // The narration is not cut: the clip is whole and the beat still ends after it and its tail.
+  const clip = p.clips[0];
+  assert.ok(near(clip.duration, beatOf(1).duration));
+  assert.ok(clip.start + clip.duration + tail(1) <= open[1].start + open[1].duration + 1e-9);
+});
+
+test('the long conversation opens on its first typed word, not the empty prompt (bw-znuy)', () => {
+  const s = plan().segments.find((x) => x.take === a.LONG_CONVERSATION);
+  assert.ok(s.from >= 0.8 && s.from <= 1.2, `opens ${s.from}s into the recording`);
+  assert.ok(near(s.to, 23.167));
+});
+
+test('a slide that opens blank shows its first caption at once, not on its words (bw-znuy)', () => {
+  const p = plan();
+  for (const slide of ['failure-many-windows', 'title-blank']) {
+    const s = p.segments.find((x) => x.slide === slide);
+    assert.ok(s.captions.length >= 2, slide);
+    assert.strictEqual(s.captions[0].at, 0, `${slide}'s first caption`);
+    s.captions.slice(1).forEach((c, i) => assert.ok(c.at > s.captions[i].at, `${slide}: the rest stay on their words, in order`));
+  }
+});
+
+test('no segment is a blank slide for more than a second without a caption on it (bw-znuy)', () => {
+  // A slide with only dimmed words (the five things' stage) is not blank; a slide with nothing drawn is.
+  const blank = new Set(require('./slides').planSlides(SCRIPT).filter((s) => s.kind === 'text' && !s.texts.length && !s.image).map((s) => s.id));
+  assert.deepStrictEqual([...blank].sort(), ['failure-many-windows', 'title-blank'], 'the slides that open on nothing');
+  for (const s of plan().segments.filter((x) => blank.has(x.slide))) {
+    assert.ok(s.captions?.length && s.captions[0].at <= 1, `beat ${s.beat} shows ${s.slide} blank for its first ${s.captions?.[0]?.at ?? s.duration}s`);
+  }
 });
