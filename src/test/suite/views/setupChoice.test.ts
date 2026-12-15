@@ -143,8 +143,9 @@ suite('setup page closes on a saved choice (bw-hzqw)', () => {
     gh: async () => 'ok',
     commandsInstalled: () => true,
   };
-  // This tier starts no process, so the repo reconcile step is off (`hasGit: false`: no repository to read; its own tests are
-  // src/test/integration/setupSave.test.ts) and every tool the dependency check probes is a stub.
+  // This tier starts no process, so the repo reconcile step is off (`reconcileRepo: () => []`; a folder with no git now lists
+  // the noGit change instead of nothing, bw-pwys; its own tests are src/test/integration/setupSave.test.ts) and every tool
+  // the dependency check probes is a stub.
   const open = (f: { home: string; repo: string; tracked: () => boolean }, over: Partial<SetupDeps> = {}) => {
     const shown: Array<{ message: string; level: string }> = [];
     const page = SetupPage.show({
@@ -152,7 +153,8 @@ suite('setup page closes on a saved choice (bw-hzqw)', () => {
       repoRoot: f.repo,
       tracked: f.tracked,
       metricsRunner: noMetrics,
-      folder: () => ({ hasGit: false }),
+      folder: () => ({ hasGit: true, userName: 'set', userEmail: 'set' }),
+      reconcileRepo: () => [],
       checks: present,
       originUrl: () => undefined,
       notify: (message, level) => shown.push({ message, level }),
@@ -440,30 +442,24 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     assert.strictEqual(m.targetBranch, '');
     assert.strictEqual(m.defaultBranch, 'main');
     const html = renderSetup(m, 'n');
-    assert.match(html, /id="target" value="" placeholder="main"/);
+    assert.match(html, /id="target" list="target-list" value="" placeholder="main"/);
     assert.match(html, /the default branch \(main\)/);
     assert.match(html, /targetBranch: document\.getElementById\('target'\)\.value/, 'Save sends the field');
   });
 
-  test('the page lists the local branches to pick from, the default first, with the recorded target selected', () => {
+  test('the page suggests the local branches in the one target field (bw-bafa), with the recorded target as its value', () => {
     const f = gitFixture();
     const html = renderSetup(setupModel(deps(f)), 'n');
-    assert.match(html, /<select id="target-list"[^>]*aria-label="Local branches">/);
-    assert.match(html, /<option value="" selected>Default branch \(main\)<\/option>/);
-    assert.match(html, /<option value="feature\/report">feature\/report<\/option>/);
-    assert.match(html, /<option value="main">main<\/option>/);
-    assert.match(html, /list\.addEventListener\('change', \(\) => \{ field\.value = list\.value; \}\)/, 'picking a branch fills the field Save sends');
+    assert.match(html, /<datalist id="target-list"><option value="main"><option value="feature\/report"><\/datalist>/);
     applyChoice(deps(f), { mode: 'stealthOff', targetBranch: 'feature/report' });
-    const again = renderSetup(setupModel(deps(f)), 'n');
-    assert.match(again, /<option value="feature\/report" selected>/);
-    assert.doesNotMatch(again, /<option value="" selected>Default branch/);
+    assert.match(renderSetup(setupModel(deps(f)), 'n'), /id="target" list="target-list" value="feature\/report"/);
   });
 
-  test('with no branches to list (no git, a new repo) the page still offers the field and no empty list', () => {
+  test('with no branches to suggest (no git, a new repo) the page still offers the field and an empty datalist', () => {
     const f = gitFixture();
     const html = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
-    assert.doesNotMatch(html, /target-list" /);
-    assert.match(html, /id="target" value=""/);
+    assert.match(html, /<datalist id="target-list"><\/datalist>/);
+    assert.match(html, /id="target" list="target-list" value=""/);
   });
 
   test('saving the choice with a target records both, and the page shows the target the next time it opens', () => {
@@ -474,7 +470,7 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     assert.deepStrictEqual(settingsOf(f), { mode: 'stealthOff', targetBranch: 'feature/report' });
     const m = setupModel(deps(f));
     assert.strictEqual(m.targetBranch, 'feature/report');
-    assert.match(renderSetup(m, 'n'), /id="target" value="feature\/report"/);
+    assert.match(renderSetup(m, 'n'), /id="target" list="target-list" value="feature\/report"/);
   });
 
   test('reopening the page and clearing the field returns beads to the default branch, keeping the other settings', () => {

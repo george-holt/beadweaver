@@ -157,6 +157,16 @@ export class SetupPage {
       }
       return;
     }
+    if (m?.type === 'backupStore') {
+      // The page stays open: the backup is its own command with its own prompts.
+      const run = this.deps.runCommand ?? ((c: string) => vscode.commands.executeCommand(c));
+      void run('beadweaver.backupStore');
+      return;
+    }
+    if (m?.type === 'cancel') {
+      this.panel.dispose();
+      return;
+    }
     if (m?.type === 'changeStore') {
       await this.changeStore();
       return;

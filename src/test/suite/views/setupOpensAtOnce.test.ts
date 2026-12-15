@@ -110,7 +110,8 @@ suite('setup page opens at once, git fills in after (bw-whwv)', () => {
     const f = folder();
     const shown: string[] = [];
     const { page } = open(f, {
-      gitDetails: async () => details({ folder: { hasGit: false } }),
+      gitDetails: async () => details({ folder: { hasGit: true, userName: 'Ada', userEmail: 'ada@example.com' } }),
+      reconcileRepo: () => [],
       notify: (m) => shown.push(m),
       checks: { git: async () => 'git version 2.51.0', bd: async () => 'bd version 1.3.1', claude: async () => '/usr/bin/claude', gh: async () => 'ok', commandsInstalled: () => true },
       originUrl: () => undefined,

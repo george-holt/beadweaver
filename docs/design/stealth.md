@@ -48,6 +48,16 @@ overridden. Save waits for the read, then uses the same facts. Choose Setup… i
 (`openSetupCommand`, view `setup`, `FormLatency`): from the command to the page being drawn. Still blocking, and
 converted by bw-ntkg: the Save path (`beadsTracked` in `setupSave.ts` when the read failed, `setTargetBranch`).
 
+**The page reads in one pass (bw-bafa):** the two mode cards sit in a CSS grid (`repeat(auto-fit, minmax(280px, 1fr))`)
+that stacks them when the tab is narrow, and each card's two lists are closed `<details>`. Each section shows one line of
+help (`class="help"`); the rest is under a closed *More*. The target branch is one input with a `<datalist>` of the
+local branches (the late `details` message refills its options). *What this folder needs* is a hidden section unless git
+or an identity is missing, and is the last section before the footer so revealing it moves nothing visible; the bead id
+prefix has its own *Bead id prefix* row. Backup is one line with *Back up the bead store...*, which posts `backupStore`
+and the host runs `beadweaver.backupStore` (the page stays open). Save choice and Cancel (`cancel` closes the tab and
+records nothing) sit in a sticky footer with the approval plan just above them and the one `#status` line.
+`#why` and `#status` reserve a line of height so late git details do not shift the page.
+
 ## Where the text lives
 
 One source: `MODE_OPTIONS` and `STORE_OPTIONS` in `src/backend/stealth.ts`. The setup page

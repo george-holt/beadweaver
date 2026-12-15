@@ -22,7 +22,7 @@ export interface SetupModel {
   defaultBranch?: string;
   /** Stealth only (bw-perw): the recorded landing choice; '' decides from origin (GitHub: pull request; otherwise local). */
   landing: StealthLanding | '';
-  /** The repo's local branches, offered as a list to pick the target from; empty hides the list (the field still works). */
+  /** The repo's local branches, suggested by the target field's datalist; empty suggests none (the field still works). */
   branches: string[];
   /** Shown after a save. */
   saved?: string;
@@ -36,9 +36,12 @@ export const USAGE_METRICS_STATEMENT =
 
 const list = (items: readonly string[]): string => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
 
+/** A closed "More" holding what a section's one line of help leaves out (bw-bafa). */
+const more = (html: string): string => `<details class="more"><summary>More</summary>${html}</details>`;
+
 const BADGE = ' <span class="badge" title="Suggested because of what this repository tracks">suggested</span>';
 const field = (id: string, label: string, value: string, hint: string): string =>
-  `<p><label class="store"><strong>${label}</strong> <input type="text" id="${id}" value="${esc(value)}" spellcheck="false"> <span class="muted">${hint}</span></label></p>`;
+  `<p class="row"><label><strong>${label}</strong> <input type="text" id="${id}" value="${esc(value)}" spellcheck="false"></label> <span class="hint">${hint}</span></p>`;
 
 /** The mode the page suggests: only once git has been read, and never for a folder setup will create (no `preselected` then). */
 const suggestedMode = (m: SetupModel): RepoMode | undefined => (m.gitPending || m.preselected === undefined ? undefined : m.beadsTracked ? 'stealthOff' : 'stealthOn');
@@ -46,9 +49,9 @@ const suggestedMode = (m: SetupModel): RepoMode | undefined => (m.gitPending || 
 /** The fields that depend on git (a branch name for a folder with no git, a missing identity); the bead id prefix does not. */
 const gitNeedsHtml = (need: SetupNeeds): string =>
   [
-    need.branch ? field('init-branch', 'Branch name', need.branch.value, 'This folder has no git yet; the first branch is created with this name.') : '',
-    need.identity?.name ? field('git-name', 'Git user name', '', 'Git has no user.name for this folder; commits need one.') : '',
-    need.identity?.email ? field('git-email', 'Git user email', '', 'Git has no user.email for this folder; commits need one.') : '',
+    need.branch ? field('init-branch', 'Branch name', need.branch.value, 'No git here yet; the first branch gets this name.') : '',
+    need.identity?.name ? field('git-name', 'Git user name', '', 'Commits need one.') : '',
+    need.identity?.email ? field('git-email', 'Git user email', '', 'Commits need one.') : '',
   ].join('\n');
 
 const whyText = (m: SetupModel): string =>
@@ -62,18 +65,12 @@ const whyText = (m: SetupModel): string =>
 
 const branchHint = (m: SetupModel): string => (m.defaultBranch ? `the default branch (${esc(m.defaultBranch)})` : 'the default branch');
 
-const branchListHtml = (m: SetupModel): string =>
-  m.branches.length > 0
-    ? `<select id="target-list" size="${Math.min(Math.max(m.branches.length + 1, 3), 8)}" aria-label="Local branches">
-<option value=""${m.targetBranch === '' ? ' selected' : ''}>Default branch${m.defaultBranch ? ` (${esc(m.defaultBranch)})` : ''}</option>
-${m.branches.map((b) => `<option value="${esc(b)}"${m.targetBranch === b ? ' selected' : ''}>${esc(b)}</option>`).join('\n')}
-</select>
-<p class="muted">Pick one of this repository's local branches, or type another below, such as one that exists only on origin.</p>`
-    : '';
+/** The datalist's options: the repository's local branches. */
+const branchOptionsHtml = (m: SetupModel): string => m.branches.map((b) => `<option value="${esc(b)}">`).join('');
 
 /**
- * What git adds to a page that opened without it (bw-whwv): the `details` message body. HTML fragments are built here from
- * the same helpers the first paint uses, so a page filled in late reads exactly as one rendered with git. `checked` is the
+ * What git adds to a page that opened without it (bw-whwv): the `details` message body. HTML fragments are built here
+ * from the same helpers the first paint uses, so a page filled in late reads exactly as one rendered with git. `checked` is the
  * mode to check when the user has not picked one; the page never overrides a pick (it applies it only while no card is checked).
  */
 export function renderSetupDetails(m: SetupModel, picked?: RepoMode): Record<string, unknown> {
@@ -86,85 +83,117 @@ export function renderSetupDetails(m: SetupModel, picked?: RepoMode): Record<str
     needsHtml: gitNeedsHtml(m.needs),
     warning: m.beadsTracked ? TRACKED_BEADS_WARNING : '',
     branchHint: branchHint(m),
-    branchesHtml: branchListHtml(m),
+    branchesHtml: branchOptionsHtml(m),
     placeholder: m.defaultBranch ?? 'default branch',
     targetBranch: m.targetBranch,
   };
 }
 
-/** The setup page: one card per mode with its implications, the store choice for Stealth, and a Save button. */
+/** The setup page: a card per mode, side by side, the store choice for Stealth, and Save and Cancel pinned to the bottom (bw-bafa). */
 export function renderSetup(m: SetupModel, nonce: string): string {
   const suggested = suggestedMode(m);
   const cards = MODE_OPTIONS.map((o) => {
-    return `<label class="card" for="mode-${o.mode}">
-  <input type="radio" name="mode" id="mode-${o.mode}" value="${o.mode}"${m.preselected === o.mode ? ' checked' : ''}>
-  <span class="card-body">
-    <strong>${esc(o.title)}</strong><span class="badge-slot" data-mode="${o.mode}">${suggested === o.mode ? BADGE : ''}</span>
-    <span class="muted">${esc(o.summary)}</span>
-    <em>What changes for the user</em>${list(o.forYou)}
-    <em>What a teammate would see</em>${list(o.teammateSees)}
-  </span>
-</label>`;
+    return `<div class="card">
+  <label for="mode-${o.mode}" class="card-head">
+    <input type="radio" name="mode" id="mode-${o.mode}" value="${o.mode}"${m.preselected === o.mode ? ' checked' : ''}>
+    <span class="card-body"><strong>${esc(o.title)}</strong><span class="badge-slot" data-mode="${o.mode}">${suggested === o.mode ? BADGE : ''}</span><span class="muted">${esc(o.summary)}</span></span>
+  </label>
+  <details><summary>What changes for the user</summary>${list(o.forYou)}</details>
+  <details><summary>What a teammate would see</summary>${list(o.teammateSees)}</details>
+</div>`;
   }).join('\n');
   const stores = STORE_OPTIONS.map(
     (s) => `<label class="store"><input type="radio" name="store" value="${s.location}"${m.storeLocation === s.location ? ' checked' : ''}${s.available ? '' : ' disabled'}> <strong>${esc(s.title)}</strong> <span class="muted">${esc(s.detail)}</span></label>`,
   ).join('\n');
   const need = m.needs;
-  const prefixField = field('id-prefix', 'Bead id prefix', need.idPrefix.value, 'Beads are named with this prefix, for example ' + esc(need.idPrefix.value) + '-abc. Start with a letter or underscore; use letters, digits, underscores and hyphens.');
+  const needsHtml = gitNeedsHtml(need);
+  const prefixField = field('id-prefix', 'Prefix', need.idPrefix.value, '');
   const why = whyText(m);
+  const status = m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded === 'stealthOn' ? 'Stealth on' : 'Stealth off')}.` : 'No choice recorded yet; Beadweaver behaves as Stealth off until the user chooses.';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <title>Set up Beadweaver</title>
 <style nonce="${nonce}">${PANEL_STYLE}
-  .card { display: flex; gap: 10px; border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); padding: 10px 12px; margin: 10px 0; cursor: pointer; }
+  section { margin: 0 0 4px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 8px 0; }
+  .card { border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); padding: 10px 12px; margin: 6px 0; }
+  .cards .card { margin: 0; }
   .card:has(input:checked) { border-color: var(--vscode-focusBorder); }
-  .card-body { display: block; } .card-body > span:not(.badge):not(.badge-slot), .card-body > em { display: block; margin-top: 4px; }
+  .card-head { display: flex; gap: 10px; cursor: pointer; }
+  .card-body { display: block; } .card-body > span:not(.badge):not(.badge-slot) { display: block; margin-top: 4px; }
   .card ul { margin: 2px 0 0; padding-left: 18px; }
+  .card details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--vscode-descriptionForeground); }
+  .help { margin: 2px 0 4px; color: var(--vscode-descriptionForeground); }
+  .hint { color: var(--vscode-descriptionForeground); }
+  .more { margin: 2px 0 6px; } .more > :not(summary) { margin-top: 4px; }
+  .row { margin: 6px 0; }
   .store { display: block; margin: 4px 0; }
   .warning { border: 1px solid var(--vscode-editorWarning-foreground); border-radius: var(--r-chip); padding: 8px 12px; margin: 10px 0; }
-  .saved { margin-top: 10px; }
-  #target-list { min-width: 20em; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-panel-border); }
+  #why { min-height: 1.5em; }
+  #plan { max-height: 40vh; overflow: auto; margin: 0 0 8px; }
+  #status { min-height: 1.5em; margin: 6px 0 0; }
+  .footer { position: sticky; bottom: 0; margin-top: 16px; padding: 8px 0 4px; background: var(--vscode-editor-background); border-top: 1px solid var(--vscode-panel-border); }
 </style></head>
 <body>
 <p id="store-row"><strong>Bead store:</strong> <span id="store-folder">${esc(m.storeFolder ?? m.repoName)}</span> <button type="button" class="btn" id="change-store">Change...</button></p>
 <h1>How should Beadweaver live in ${esc(m.repoName)}?</h1>
-<p class="muted"><span id="why">${esc(why)}</span> The suggestion only pre-selects a choice: nothing changes until the user presses Save. The choice is stored in the user's home folder, never in the repository, and the user can come back here to change it.</p>
+<section id="mode">
+<p class="help" id="why">${esc(why)}</p>
+${more('<p>The suggestion only pre-selects a choice: nothing changes until the user presses Save. The choice is stored in the user\'s home folder, never in the repository, and the user can come back here to change it.</p>')}
+<div class="cards">
 ${cards}
-<h2>What this folder needs</h2>
-<div id="needs-git">${gitNeedsHtml(need)}</div>
+</div>
+</section>
+<section id="branch">
+<h2>Which branch should finished beads land on?</h2>
+<p class="row"><label><strong>Target branch</strong> <input type="text" id="target" list="target-list" value="${esc(m.targetBranch)}" placeholder="${esc(m.defaultBranch ?? 'default branch')}" spellcheck="false"></label>
+<datalist id="target-list">${branchOptionsHtml(m)}</datalist></p>
+<p class="help">Leave it empty to land on <span id="branch-hint">${branchHint(m)}</span>.</p>
+${more('<p>Name a branch, such as a long-lived feature branch, and new beads start from it, merge into it and open pull requests against it; the default branch is never touched. Pick one of this repository\'s local branches, or type another, such as one that exists only on origin. The branch must already exist here or on origin. The user can change this later with <em>Beadweaver: Set Target Branch</em>.</p>')}
+</section>
+<section id="prefix">
+<h2>Bead id prefix</h2>
 ${prefixField}
-<div id="store" ${m.preselected === 'stealthOn' ? '' : 'hidden'}>
+<p class="help">Beads are named with this prefix, for example ${esc(need.idPrefix.value)}-abc.</p>
+${more('<p>Start with a letter or underscore; use letters, digits, underscores and hyphens.</p>')}
+</section>
+<section id="store"${m.preselected === 'stealthOn' ? '' : ' hidden'}>
 <h2>Where should the bead store live?</h2>
 ${stores}
-<h2>How should finished beads land?</h2>
-<p class="muted">A pull request pushes one neutrally named branch and opens a GitHub pull request, so it needs gh and a GitHub origin. Local squashes the bead onto the local target branch and pushes nothing: the user opens any work item or pull request by hand. When the main checkout has uncommitted changes, or the target branch is checked out in another worktree, Merge refuses and changes nothing.</p>
-<p><label class="store"><strong>Landing</strong> <select id="landing">
+<p class="row"><label><strong>Finished beads land as</strong> <select id="landing">
   <option value=""${m.landing === '' ? ' selected' : ''}>Decide from origin (GitHub: pull request; otherwise local)</option>
   <option value="pullRequest"${m.landing === 'pullRequest' ? ' selected' : ''}>Pull request</option>
   <option value="local"${m.landing === 'local' ? ' selected' : ''}>Local: squash onto the local target branch, push nothing</option>
 </select></label></p>
-</div>
-<h2>Which branch should finished beads land on?</h2>
-<p class="muted">Leave this empty to land on <span id="branch-hint">${branchHint(m)}</span>. Name a branch, such as a long-lived feature branch, and new beads start from it, merge into it and open pull requests against it; the default branch is never touched. The branch must already exist here or on origin. The user can change this later with <em>Beadweaver: Set Target Branch</em>.</p>
-<div id="branch-list">${branchListHtml(m)}</div>
-<p><label class="store"><strong>Target branch</strong> <input type="text" id="target" value="${esc(m.targetBranch)}" placeholder="${esc(m.defaultBranch ?? 'default branch')}" spellcheck="false"></label></p>
-<h2>The bead store and its backup</h2>
-<p class="muted">The bead store helps one user turn ideas into working code. In a single-user project it can also hold larger work items; work shared with other people belongs in a shared tracker such as GitHub Issues.</p>
-<p class="muted">Give the store one backup destination of its own, never shared with another person or another store: a private repository of the user's own or a synced folder, not the code remote. Set it with <em>Beadweaver: Back up the bead store…</em>.</p>
-<p class="muted">To move to a second computer, back up on the first and restore on the second with <em>Beadweaver: Restore store from backup…</em>. Only one computer holds the live store at a time. Use of one store by more than one person has never been tested; that it overwrites or conflicts is reasoned, not observed.</p>
-<h2>Usage figures</h2>
-<p class="muted">${esc(USAGE_METRICS_STATEMENT)} Nothing changes unless the user ticks the box and presses Save, and the user can come back here to change it.</p>
-<p><label class="store"><input type="checkbox" id="metrics-off" disabled> <strong>Turn off usage figures for both bd and Dolt</strong> <span class="muted" id="metrics-note">Checking the current setting.</span></label></p>
+${more('<p>A pull request pushes one neutrally named branch and opens a GitHub pull request, so it needs gh and a GitHub origin. Local squashes the bead onto the local target branch and pushes nothing: the user opens any work item or pull request by hand. When the main checkout has uncommitted changes, or the target branch is checked out in another worktree, Merge refuses and changes nothing.</p>')}
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
+</section>
+<section id="backup">
+<h2>Backup</h2>
+<p class="help">Back up the bead store to a destination of its own, never the code remote. <button type="button" class="btn" id="backup">Back up the bead store...</button></p>
+${more('<p>The bead store helps one user turn ideas into working code. In a single-user project it can also hold larger work items; work shared with other people belongs in a shared tracker such as GitHub Issues.</p><p>Give the store one backup destination of its own, never shared with another person or another store: a private repository of the user\'s own or a synced folder, not the code remote.</p><p>To move to a second computer, back up on the first and restore on the second with <em>Beadweaver: Restore store from backup…</em>. Only one computer holds the live store at a time. Use of one store by more than one person has never been tested; that it overwrites or conflicts is reasoned, not observed.</p>')}
+</section>
+<section id="usage">
+<h2>Usage figures</h2>
+<p class="row"><label><input type="checkbox" id="metrics-off" disabled> <strong>Turn off usage figures for both bd and Dolt</strong></label> <span class="hint" id="metrics-note">Checking the current setting.</span></p>
+${more(`<p>${esc(USAGE_METRICS_STATEMENT)} Nothing changes unless the user ticks the box and presses Save, and the user can come back here to change it.</p>`)}
+</section>
+<section id="needs"${needsHtml.trim() === '' ? ' hidden' : ''}>
+<h2>What this folder needs</h2>
+<div id="needs-git">${needsHtml}</div>
+</section>
+<footer class="footer">
 <div id="plan" class="warning" role="region" aria-label="Changes to approve" hidden>
 <strong id="plan-message"></strong>
 <div id="plan-missing"></div>
 <div id="plan-changes"></div>
 <p id="plan-buttons"><button type="button" class="btn btn-primary" id="approve">Approve and apply these changes</button> <button type="button" class="btn" id="decline">Decline</button></p>
 </div>
-<p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
-<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded === 'stealthOn' ? 'Stealth on' : 'Stealth off')}.` : 'No choice recorded yet; Beadweaver behaves as Stealth off until the user chooses.'}</p>
+<div><button type="button" class="btn btn-primary" id="save">Save choice</button> <button type="button" class="btn" id="cancel">Cancel</button></div>
+<p id="status" role="status">${status}</p>
+</footer>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 let tracked = ${m.beadsTracked ? 'true' : 'false'};
@@ -177,24 +206,17 @@ const sync = () => {
 document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => { sync(); vscode.postMessage({ type: 'picked', mode: mode() }); }));
 sync();
 const field = document.getElementById('target');
-let list;
-const bindList = () => {
-  list = document.getElementById('target-list');
-  if (list) { list.addEventListener('change', () => { field.value = list.value; }); }
-};
-bindList();
-field.addEventListener('input', () => { if (list) { list.selectedIndex = [...list.options].findIndex((o) => o.value === field.value.trim()); } });
 // What git adds once it has been read (bw-whwv). A card the user already picked stays checked.
 const applyDetails = (d) => {
   tracked = d.beadsTracked;
   document.getElementById('why').textContent = d.why;
   document.getElementById('warning').textContent = d.warning;
   document.getElementById('needs-git').innerHTML = d.needsHtml;
+  document.getElementById('needs').hidden = d.needsHtml.trim() === '';
   document.getElementById('branch-hint').innerHTML = d.branchHint;
-  document.getElementById('branch-list').innerHTML = d.branchesHtml;
+  document.getElementById('target-list').innerHTML = d.branchesHtml;
   field.placeholder = d.placeholder;
   if (field.value === '' && d.targetBranch) { field.value = d.targetBranch; }
-  bindList();
   document.querySelectorAll('.badge-slot').forEach((s) => {
     s.textContent = '';
     if (s.dataset.mode === d.suggested) {
@@ -223,6 +245,8 @@ const build = () => {
   return msg;
 };
 document.getElementById('change-store').addEventListener('click', () => vscode.postMessage({ type: 'changeStore' }));
+document.getElementById('backup').addEventListener('click', () => vscode.postMessage({ type: 'backupStore' }));
+document.getElementById('cancel').addEventListener('click', () => vscode.postMessage({ type: 'cancel' }));
 document.getElementById('save').addEventListener('click', () => { hidePlan(); vscode.postMessage(build()); });
 // Approve sends the same choice again with the ids of the changes the user was shown; Beadweaver applies only those.
 document.getElementById('approve').addEventListener('click', () => {

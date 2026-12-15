@@ -51,6 +51,10 @@ export interface SetupDeps {
   env?: NodeJS.ProcessEnv;
   /** Change... on the page (bw-huzd): picks and saves another bead store (`selectRepository`, which keeps a Stealth choice in the home folder); resolves to what was saved, undefined when cancelled. */
   changeStore?: () => Promise<string | undefined>;
+  /** Reads what the repo needs for the chosen mode ({@link reconcile} by default: it reads git and the file system); a unit test that starts no process passes `() => []` to switch the repo step off. */
+  reconcileRepo?: (target: ReconcileTarget) => Mismatch[];
+  /** Runs a VS Code command for the page's Back up button (bw-bafa): `beadweaver.backupStore`; a fake in a test. */
+  runCommand?: (command: string) => unknown;
   /** Called after the page closed itself for a changed store, to show the page again for the new folder with fresh deps (bw-huzd). */
   reopen?: () => void;
 }
@@ -165,7 +169,8 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
     ...(deps.syncKept ? { syncKept: deps.syncKept } : {}),
     ...(deps.env ? { env: deps.env } : {}),
   };
-  let changes = reconcile(target);
+  const readRepo = deps.reconcileRepo ?? reconcile;
+  let changes = readRepo(target);
   const missing = await checkDependencies(
     { home: deps.home, repoRoot: deps.repoRoot, mode: valid.mode, landing: valid.landing === undefined ? settings.landing : valid.landing, originUrl: valid.mode === 'stealthOn' ? (deps.originUrl ?? (() => originUrlOf(deps.repoRoot)))() : undefined },
     deps.checks ?? realDependencyPorts(deps.repoRoot),
@@ -186,7 +191,7 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
         // bw-pwys: the folder is a repository now; what else the chosen mode needs could not be read before, so it is
         // listed and approved like the rest, and nothing more is changed until it is.
         target = { ...target, hasGit: true };
-        changes = reconcile(target);
+        changes = readRepo(target);
         if (!changes.every((c) => ids.includes(c.id))) {
           return { kind: 'plan', message: 'The git repository was created. Approve the remaining changes below to finish saving this choice.', changes, missing: [] };
         }
@@ -202,7 +207,7 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
   }
   // Read it back: the mode is recorded and the repo matches it.
   const after = repoMode(deps.home, deps.repoRoot);
-  const left = reconcile({ ...target, storeLocation: after.storeLocation ?? target.storeLocation, tracked: undefined });
+  const left = readRepo({ ...target, storeLocation: after.storeLocation ?? target.storeLocation, tracked: undefined });
   if (!after.recorded || after.mode !== valid.mode || left.length > 0) {
     return { kind: 'refused', message: `Saved, but reading it back found a mismatch: ${left.length > 0 ? left.map((m) => m.title).join('; ') : 'the recorded mode is not the chosen one'}.` };
   }
