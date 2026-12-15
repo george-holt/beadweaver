@@ -12,8 +12,8 @@ import { bdSpawn } from '../fakes/realBd';
  * change with the checked-out branch and would be published with the repo. Bead worktrees reach the store through the
  * ignored `.beads/redirect` (pinWorktreeStore), so nothing is read from a checked-out tracked file.
  *
- * The first test reads this repo's own index. The second uses this repo's `.beads/.gitignore` in a scratch repo with
- * real bd, sealed HOME: the store's files stay untracked after `git add -A`, and `bd show` works from a new worktree.
+ * The first test reads this repo's own index: nothing under `.beads` is tracked (bw-egej.7, bw-gfyx). The second uses a
+ * scratch repo with real bd, sealed HOME: the store's files stay untracked after `git add -A`, and `bd show` works from a new worktree.
  * Skipped (second test only) when bd or dolt is absent.
  */
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false', BD_NO_METRICS: '1' };
@@ -26,9 +26,9 @@ const available = (cmd: string): boolean =>
 suite('the bead store is not tracked with the code (bw-vbsy.6)', function () {
   this.timeout(180000);
 
-  test('git ls-files .beads prints only the ignore file and the README', () => {
-    const tracked = git(REPO, 'ls-files', '.beads').split('\n').filter(Boolean).sort();
-    assert.deepStrictEqual(tracked, ['.beads/.gitignore', '.beads/README.md']);
+  test('git ls-files .beads prints nothing (bw-egej.7, bw-gfyx)', () => {
+    const tracked = git(REPO, 'ls-files', '.beads').split('\n').filter(Boolean);
+    assert.deepStrictEqual(tracked, []);
   });
 
   test('bd show works from a new worktree while the store files stay untracked', async function () {
@@ -47,20 +47,20 @@ suite('the bead store is not tracked with the code (bw-vbsy.6)', function () {
       git(main, 'config', 'user.email', 't@example.com');
       git(main, 'config', 'user.name', 't');
       assert.strictEqual(bd(['init', '--server', '--prefix', 'vb6', '--quiet', '--skip-hooks'], main).status, 0, 'bd init');
-      // This repo's own ignore rules, in place of the ones bd init wrote.
-      fs.copyFileSync(path.join(REPO, '.beads', '.gitignore'), path.join(main, '.beads', '.gitignore'));
+      // The store is hidden by .git/info/exclude, as Setup does it (bw-egej.7), not by a tracked ignore file.
+      fs.appendFileSync(path.join(main, '.git', 'info', 'exclude'), '\n.beads/\n');
       const made = bd(['create', 'hello', '--silent'], main);
       assert.strictEqual(made.status, 0, `bd create: ${made.stderr}`);
       const id = made.stdout.trim();
       // bd init commits those files itself; untrack them as this bead did, then prove `add -A` does not bring them back.
-      git(main, 'rm', '-r', '-q', '--cached', '--ignore-unmatch', '.beads/metadata.json', '.beads/config.yaml', '.beads/interactions.jsonl', '.beads/hooks');
+      git(main, 'rm', '-r', '-q', '--cached', '--ignore-unmatch', '.beads');
       git(main, 'add', '-A');
       git(main, 'commit', '-qm', 'untrack the store', '--allow-empty');
       for (const f of ['metadata.json', 'config.yaml']) {
         assert.ok(fs.existsSync(path.join(main, '.beads', f)), `${f} exists on disk`);
       }
       const tracked = git(main, 'ls-files', '.beads').split('\n').filter(Boolean);
-      assert.deepStrictEqual(tracked.filter((f) => f !== '.beads/.gitignore' && f !== '.beads/README.md'), [], 'only the ignore file and README');
+      assert.deepStrictEqual(tracked, [], 'nothing under .beads is tracked');
 
       const w = await gitBeadWorkspaces(main).ensure('vb6-a');
       assert.ok(!fs.existsSync(path.join(w.path, '.beads', 'metadata.json')), 'the worktree has no store settings of its own');

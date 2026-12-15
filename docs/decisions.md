@@ -684,6 +684,16 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** Every place Beadweaver reads a rule, list or setting it depends on.
 **Revisit if.** A tracked file is shown to be the only place a needed value can live.
 
+## A bead store is never tracked in the repo, not even its ignore file or README (2026-12-15, bw-gfyx, epic bw-egej)
+
+**Rule.** Nothing under `.beads/` is tracked by the code repo: `git ls-files .beads` prints nothing. The store is hidden by `.git/info/exclude` and Setup never commits it, in Shared and Stealth alike.
+**Why.** bw-egej.7 made one local store for both modes, so the committed `.beads/.gitignore` and `README.md` that bw-vbsy.6 kept no longer have a purpose. bw-egej.7 wrote no entry, so bw-vbsy.6's test kept asserting them and main went red when bw-pwys's squash deleted them.
+**Rejected.** Restoring the two files to satisfy the old test: they describe a committed store that no longer exists.
+**Kind.** contract
+**Applies to.** `src/test/integration/beadStoreUntracked.test.ts`, Setup's `initializeBeadStore`, `docs/design/stealth.md` "One store, either way".
+**Revisit if.** A store is again meant to be shared through the code repo.
+*Amends bw-vbsy.6, which kept `.beads/.gitignore` and `.beads/README.md` tracked.*
+
 ## Kit self-protection: guards run from the main checkout; edits need a human-typed confirmation (2026-10-08/11, bw-rcxh.3 + bw-tsvv, refined bw-rcxh.9)
 
 *Folds bw-rcxh.3 (the mechanism and its first residual), bw-tsvv (closing the path-alias and indirect-shell gaps), and bw-rcxh.9 (narrowing scope to the governing kit, after the confirmation-channel fix forced by bw-gcch).*
