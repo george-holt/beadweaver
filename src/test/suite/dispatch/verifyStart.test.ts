@@ -6,6 +6,7 @@ import { Issue, IssueChanges } from '../../../backend/types';
 import { isDispatchLabel } from '../../../dispatch/conventions';
 import { reconcileBead } from '../../../dispatch/reconcile';
 import { CLAIM_DIR_NAME, readVerifyClaim, verifyClaimFile, writeVerifyClaim } from '../../../dispatch/verifyClaimFile';
+import { STEALTH_EXCLUDES } from '../../../backend/stealth';
 import { VerifyWorkspace } from '../../../dispatch/verify';
 import { verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -185,10 +186,10 @@ suite('verify start (bw-xncg.2, bw-akqa): verify claim file', () => {
   });
 
   test('the claim directory is git-ignored, so it is never committed or synced', () => {
-    const repo = path.resolve(__dirname, '..', '..', '..', '..');
-    const gitignore = fs.readFileSync(path.join(repo, '.beads', '.gitignore'), 'utf8').split(/\r?\n/).map((l) => l.trim());
-    assert.ok(gitignore.includes(`${CLAIM_DIR_NAME}/`), `.beads/.gitignore must list ${CLAIM_DIR_NAME}/`);
-    // and no later pattern in the file un-ignores it
-    assert.ok(!gitignore.some((l) => l.startsWith('!')), 'a negation pattern could un-ignore the claim directory');
+    // The bead store is no longer tracked (59ec5035e), so there is no repo file to read: the claim file sits inside the
+    // beads dir, and `.beads/` is a line Beadweaver puts in every repo's .git/info/exclude (STEALTH_EXCLUDES).
+    const root = path.join(path.sep, 'repo');
+    assert.ok(verifyClaimFile(root, 'bw-x').startsWith(path.join(root, '.beads') + path.sep), 'the claim file must live under .beads/');
+    assert.ok(STEALTH_EXCLUDES.some((e) => e.line === '.beads/'), 'the exclude lines must hide .beads/');
   });
 });

@@ -12,11 +12,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { gitText } from './gitAsync';
+import { initGitRepo } from './folderInit';
 import { spawnBdProcess } from './bdProcess';
 import { outsideBeadsDir } from './repositoryPath';
 import { beadsTracked, CLEAR_SYNC_REMOTE_COMMAND, initializeBeadStore, missingExcludes, excludeBeads, readSyncRemote, type RepoMode, type StoreLocation } from './stealth';
 
-export type MismatchId = 'trackedBeads' | 'noExclude' | 'storeInCheckout' | 'noStore' | 'syncRemote';
+export type MismatchId = 'noGit' | 'trackedBeads' |'noExclude' | 'storeInCheckout' | 'noStore' | 'syncRemote';
 
 /** One difference between the chosen mode and the repo, with the change that would fix it. */
 export interface Mismatch {
@@ -42,6 +43,10 @@ export interface ReconcileTarget {
   idPrefix?: string;
   /** Whether the folder is a git repository; reconcile reads and fixes nothing without one (a later step creates it). */
   hasGit?: boolean;
+  /** For the `noGit` fix (bw-pwys): the first branch, and the repo-local identity when git has none. */
+  initBranch?: string;
+  gitName?: string;
+  gitEmail?: string;
   /** Overrides the git check for tracked `.beads/` (a unit test passes it). */
   tracked?: boolean;
   /** The user chose to keep syncing to this remote (bw-uang): not a mismatch. */
@@ -77,7 +82,19 @@ function existingStoreDir(t: ReconcileTarget): string | undefined {
 /** Every mismatch between the chosen mode and the repo, in the order the fixes must run. Empty without a git repository. */
 export function reconcile(t: ReconcileTarget): Mismatch[] {
   if (t.hasGit === false) {
-    return [];
+    // Nothing else can be read without a repository: once this fix has run the caller reconciles again for the rest.
+    const branch = t.initBranch?.trim() || 'main';
+    const who = [t.gitName?.trim() ? `user.name "${t.gitName.trim()}"` : '', t.gitEmail?.trim() ? `user.email "${t.gitEmail.trim()}"` : ''].filter(Boolean);
+    return [
+      {
+        id: 'noGit',
+        title: 'This folder is not a git repository',
+        change: `Run git init -b ${branch}${who.length > 0 ? `, set ${who.join(' and ')} for this repository only (never your global git config)` : ''}, then make one empty commit "Initial commit".`,
+        touches: 'A new .git folder in this folder, and one commit with no files.',
+        teammatesSee: false,
+        teammates: 'The repository is new and local; nothing is pushed anywhere.',
+      },
+    ];
   }
   const out: Mismatch[] = [];
   if (t.tracked ?? beadsTracked(t.repoRoot, t.env)) {
@@ -168,6 +185,9 @@ async function applyOne(t: ReconcileTarget, id: MismatchId, ports: FixPorts): Pr
   const git = (args: string[]): Promise<string> => gitText(t.repoRoot, args, { env: t.env });
   const dir = chosenStoreDir(t);
   switch (id) {
+    case 'noGit':
+      await initGitRepo(t.repoRoot, { branch: t.initBranch?.trim() || 'main', ...(t.gitName ? { name: t.gitName } : {}), ...(t.gitEmail ? { email: t.gitEmail } : {}), ...(t.env ? { env: t.env } : {}) });
+      return;
     case 'trackedBeads':
       // The commit takes everything staged, so anything the user staged already would ride along: refuse instead.
       if ((await git(['diff', '--cached', '--name-only'])) !== '') {
@@ -215,7 +235,7 @@ export async function applyMismatches(t: ReconcileTarget, approved: readonly Mis
       throw new Error(`Could not apply "${m.change}" ${err instanceof Error ? err.message : String(err)}`.trim());
     }
   }
-  const left = reconcile({ ...t, tracked: undefined }).filter((m) => approved.includes(m.id));
+  const left = reconcile({ ...t, tracked: undefined, hasGit: t.hasGit === false && fs.existsSync(path.join(t.repoRoot, '.git')) ? true : t.hasGit }).filter((m) => approved.includes(m.id));
   if (left.length > 0) {
     throw new Error(`After the changes the repo still does not match: ${left.map((m) => m.title).join('; ')}.`);
   }

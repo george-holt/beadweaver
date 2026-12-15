@@ -95,7 +95,12 @@ cancelled pick changes nothing. *Select Bead Repository...* stays in the Command
       `test-results/` (fix: add the lines); the store is still in the checkout though Stealth on chose the home folder
       (fix: move it); no store exists (fix: `bd init` with the id prefix from the page, `initializeBeadStore`);
       the store has `sync.remote` set (fix: `bd config unset sync.remote`; skipped when the user chose *Keep syncing* for
-      it, bw-uang, which then stays as a warning). A folder with no git repository reconciles to nothing: creating it comes first.
+      it, bw-uang, which then stays as a warning). A folder with no git repository lists one mismatch, `noGit` (bw-pwys,
+      `src/backend/folderInit.ts`): `git init -b <branch>` with the branch from the page, `user.name` / `user.email` set
+      **repo-local only** when the page asked for them (the global git config is never touched; the "folder init git"
+      integration test compares a temp `GIT_CONFIG_GLOBAL` byte for byte), then `git commit --allow-empty -m "Initial
+      commit"`, so the merge queue and worktrees have a main branch with a commit. Nothing else can be read without a
+      repository: once it exists, Save lists the rest (exclude, store) for approval in a second round.
    2. **Approval.** When anything is listed, the page shows each change and asks. *Approve* sends the same choice with the
       ids shown (`approve`); only a message that lists every current id applies anything. *Decline* leaves the repo and
       `~/.beadweaver/projects/<name>.json` byte-identical and the page open. A missing dependency (3) is shown in

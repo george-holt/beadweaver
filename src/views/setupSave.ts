@@ -147,18 +147,25 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
   }
   const recorded = repoMode(deps.home, deps.repoRoot);
   const settings = readProjectSettings(deps.home, projectName(deps.repoRoot));
-  const target: ReconcileTarget = {
+  const text = (key: string): string | undefined => {
+    const v = (message as Record<string, unknown>)[key];
+    return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+  };
+  let target: ReconcileTarget = {
     home: deps.home,
     repoRoot: deps.repoRoot,
     mode: valid.mode,
     storeLocation: valid.location ?? recorded.storeLocation ?? 'checkout',
     ...(valid.idPrefix ? { idPrefix: valid.idPrefix } : {}),
     hasGit: (deps.folder?.() ?? { hasGit: true }).hasGit,
+    ...(text('initBranch') ? { initBranch: text('initBranch') } : {}),
+    ...(text('gitName') ? { gitName: text('gitName') } : {}),
+    ...(text('gitEmail') ? { gitEmail: text('gitEmail') } : {}),
     ...(deps.tracked ? { tracked: deps.tracked(deps.repoRoot) } : {}),
     ...(deps.syncKept ? { syncKept: deps.syncKept } : {}),
     ...(deps.env ? { env: deps.env } : {}),
   };
-  const changes = reconcile(target);
+  let changes = reconcile(target);
   const missing = await checkDependencies(
     { home: deps.home, repoRoot: deps.repoRoot, mode: valid.mode, landing: valid.landing === undefined ? settings.landing : valid.landing, originUrl: valid.mode === 'stealthOn' ? (deps.originUrl ?? (() => originUrlOf(deps.repoRoot)))() : undefined },
     deps.checks ?? realDependencyPorts(deps.repoRoot),
@@ -172,8 +179,19 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
     if (!changes.every((c) => ids.includes(c.id))) {
       return { kind: 'plan', message: 'Nothing has been changed. Approve the changes below to save this choice, or decline to leave everything as it is.', changes, missing: [] };
     }
+    const ports = { ...(deps.runBd ? { runBd: deps.runBd } : {}), ...(deps.initStore ? { initStore: deps.initStore } : {}) };
     try {
-      await applyMismatches(target, changes.map((c) => c.id), { ...(deps.runBd ? { runBd: deps.runBd } : {}), ...(deps.initStore ? { initStore: deps.initStore } : {}) });
+      await applyMismatches(target, changes.map((c) => c.id), ports);
+      if (target.hasGit === false) {
+        // bw-pwys: the folder is a repository now; what else the chosen mode needs could not be read before, so it is
+        // listed and approved like the rest, and nothing more is changed until it is.
+        target = { ...target, hasGit: true };
+        changes = reconcile(target);
+        if (!changes.every((c) => ids.includes(c.id))) {
+          return { kind: 'plan', message: 'The git repository was created. Approve the remaining changes below to finish saving this choice.', changes, missing: [] };
+        }
+        await applyMismatches(target, changes.map((c) => c.id), ports);
+      }
     } catch (err) {
       return { kind: 'refused', message: `Not saved, no mode recorded: ${err instanceof Error ? err.message : String(err)}` };
     }

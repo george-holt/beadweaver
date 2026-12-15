@@ -152,9 +152,9 @@ suite('Save choice reconciles the repo with the chosen mode (bw-mmxu AC1)', func
     assert.deepStrictEqual(ids(f, { mode: 'stealthOff', storeLocation: 'home' }), [], 'Stealth off keeps the store in the checkout whatever the page says');
   });
 
-  test('a folder with no git repository reconciles to nothing: the step that creates it comes first', () => {
+  test('a folder with no git repository reconciles to the one step that creates it (bw-pwys)', () => {
     const f = makeRepo();
-    assert.deepStrictEqual(ids(f, { hasGit: false }), []);
+    assert.deepStrictEqual(ids(f, { hasGit: false }), ['noGit']);
   });
 });
 

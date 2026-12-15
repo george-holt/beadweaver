@@ -215,6 +215,10 @@ const hidePlan = () => { plan.hidden = true; pending = undefined; };
 const add = (parent, tag, text) => { const el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; };
 const build = () => {
   const msg = { type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value, idPrefix: document.getElementById('id-prefix').value.trim() };
+  for (const [key, id] of [['initBranch', 'init-branch'], ['gitName', 'git-name'], ['gitEmail', 'git-email']]) {
+    const el = document.getElementById(id);
+    if (el) { msg[key] = el.value.trim(); }
+  }
   if (metricsBase !== undefined && metricsBox.checked !== metricsBase) { msg.usageMetricsOff = metricsBox.checked; }
   return msg;
 };
