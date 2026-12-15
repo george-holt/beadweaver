@@ -108,9 +108,9 @@ async function png(): Promise<Buffer> {
   const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
   return Buffer.from(data, 'base64');
 }
-async function step(title: string, name: string, body: string): Promise<void> {
+async function step(title: string, name: string, body: string, settleMs = 1500): Promise<void> {
   await vscode.commands.executeCommand('notifications.clearAll');
-  await sleep(1500);
+  await sleep(settleMs);
   const shot = `screenshots/${name}.png`;
   fs.writeFileSync(path.join(OUT, shot), await png());
   steps.push({ title, shot, body });
@@ -196,21 +196,47 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
     await vscode.commands.executeCommand('workbench.action.openWalkthrough', { ...ids, step: `${ids.category}.setup` });
     await sleep(2500);
     await step(
-      'Beadweaver is installed; the walkthrough starts',
-      '01-walkthrough-setup',
-      'A fresh VS Code profile and an empty `~/.beadweaver`, opened on `team-app`: a repository that has never heard of Beads (no `.beads/`, no `.claude/`, a clean `git status`). Step 1, Set up this repository, defines a bead and opens the one setup page; it asks nothing itself.',
+      'Get started has three steps, and the first is the one setup page',
+      '01-walkthrough-three-steps',
+      'A fresh VS Code profile and an empty `~/.beadweaver`, opened on `team-app`: a repository that has never heard of Beads (no `.beads/`, no `.claude/`, a clean `git status`). Get started lists three steps: Set up this repository, Open the Dispatch cockpit, Start a bead. Step 1 opens one setup page with **Open Setup**; it asks nothing itself, so the mode and the target branch are asked once, on that page.',
     );
   });
 
-  test('2. Choose Setup: Stealth, store in the home folder', async () => {
+  test('2. Open Setup: the one page appears at once, then Stealth, store in the home folder', async () => {
+    // What the Open Setup link runs. The page is timed from the command to its Save button being in the document.
+    const opened = Date.now();
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('beadweaver.chooseSetup');
-    await until('the setup page', async () => (await inSetupPage<boolean>('true')) === true, 60_000);
+    const command = vscode.commands.executeCommand('beadweaver.chooseSetup');
+    // Poll tightly so the first paint is caught before git's details arrive.
+    let firstWhy = '';
+    const seenBy = Date.now() + 60_000;
+    while (Date.now() < seenBy) {
+      try {
+        firstWhy = await inSetupPage<string>(`document.getElementById('why').textContent`);
+        break;
+      } catch {
+        await sleep(25);
+      }
+    }
+    assert.ok(firstWhy, 'the setup page appeared');
+    const appearedMs = Date.now() - opened;
+    const beforeGit = /^Reading /.test(firstWhy);
+    await step(
+      beforeGit ? 'Open Setup: the page is drawn before git has been read' : 'Open Setup: the page is on screen',
+      '02-setup-page-first-paint',
+      `The page was in the document ${appearedMs} ms after Open Setup was pressed, with its choices, the target branch and Save in view. ` +
+        (beforeGit
+          ? `The sentence under the question reads "${firstWhy}": the page is drawn first and git's details follow.`
+          : `By the time of this capture git's details had already arrived (the sentence under the question reads "${firstWhy}"), so no blank wait was visible.`),
+      0,
+    );
+    await command;
+    await until('the git details', async () => !/^Reading /.test(await inSetupPage<string>(`document.getElementById('why').textContent`)), 60_000);
     await sleep(1000);
-    await step('The setup page: Shared or Stealth', '03-setup-page', 'The same comparison on the setup page. Stealth is suggested because this repository does not track `.beads/`.');
+    await step('The page fills in its git details', '03-setup-page', 'The git details have arrived on the same page: Stealth is suggested because this repository does not track `.beads/`, and the target branch is filled in. No second window opened and nothing was asked twice.');
     await inSetupPage(`(() => { document.getElementById('mode-stealthOn').click(); document.querySelector('input[name=store][value=home]').click(); return true; })()`);
     await sleep(800);
-    await step('Stealth, with the store in the home folder', '04-setup-stealth-home', 'Stealth chosen, and the bead store set to live in `~/.beadweaver/stores/team-app`: outside the checkout, so `git clean -fdx` cannot delete it and nothing is added to the tree.');
+    await step('Stealth, with the store in the home folder', '04-setup-stealth-home', 'Stealth chosen, and the bead store set to live in `~/.beadweaver/stores/team-app`: outside the checkout, so `git clean -fdx` cannot delete it and nothing is added to the tree. The target branch is the one field on this page that names where beads land.');
     await inSetupPage(`(() => { document.getElementById('save').click(); return true; })()`);
     // Save shows the changes to approve first (bw-mmxu); nothing is recorded until the user approves them.
     await until('the plan to approve', async () => (await inSetupPage<boolean>(`!document.getElementById('plan').hidden && !document.getElementById('plan-buttons').hidden`)) === true, 60_000);
@@ -219,6 +245,11 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
     await sleep(1000);
     await step('Saved in the home folder, not in the repo', '05-setup-saved', `The page confirms the choice. It is recorded in \`${path.basename(HOME)}/projects/\` (a folder named for the repo) under the home folder; the repository is untouched.`);
     assert.strictEqual(git(DEMO, 'status', '--porcelain'), '', 'choosing Stealth changed nothing in the repo');
+    // Back to Get started: saving the choice ticks step 1.
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await vscode.commands.executeCommand('workbench.action.openWalkthrough', { category: 'Beadweaver.beadweaver#beadweaver.firstRun', step: 'Beadweaver.beadweaver#beadweaver.firstRun.dispatch' });
+    await sleep(2500);
+    await step('Back in Get started, the first step is ticked', '05b-walkthrough-step-ticked', 'Saving the choice completed step 1, Set up this repository. Steps 2 and 3, Open the Dispatch cockpit and Start a bead, are next.');
     // In Stealth the project's checks live in the same home-folder project file (read fresh on each use), not in the repo or workspace
     // settings. A trivially passing check stands in for the team's test command: this demo is about what the team sees.
     const project = JSON.parse(fs.readFileSync(projectFile(), 'utf8'));
