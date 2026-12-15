@@ -228,7 +228,7 @@ export async function remoteToBackupFolder(url: string, dir: string, bdIn: BdRun
   const backup = path.join(dir, 'backup');
   fs.mkdirSync(store);
   await new Promise<void>((resolve, reject) =>
-    execFile('git', ['init', '-q', '.'], { cwd: store, env: { ...process.env, ...LONG_PATHS_ENV } }, (e) => (e ? reject(e) : resolve())),
+    execFile('git', ['init', '-q', '.'], { cwd: store, env: { ...process.env, ...LONG_PATHS_ENV }, windowsHide: true }, (e) => (e ? reject(e) : resolve())),
   );
   const env = { ...LONG_PATHS_ENV, BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
   await bdIn(['init', '--remote', pathArg(url), '--non-interactive', '--skip-hooks', '--skip-agents'], store, env);

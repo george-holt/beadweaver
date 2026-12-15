@@ -1099,7 +1099,7 @@ suite('bw-kxnt: the committed gate runs the five quick source checks, each selec
     { name: 'assertion-free tests', command: 'node --test scripts/check-test-assertions.test.js', breaks: 'src/test/suite/x.test.ts' },
     { name: 'bare mkdtemp', command: 'node --test scripts/temp-workspace.test.js', breaks: 'scripts/run-something.js' },
     { name: 'demo labels', command: 'node --test scripts/check-demo-labels.test.js', breaks: 'src/test/demo/a.demo.ts' },
-    { name: 'windowsHide', command: 'node node_modules/mocha/bin/mocha.js --ui tdd out/test/integration/windowsHide.test.js', breaks: 'src/dispatch/spawnThing.ts' },
+    { name: 'windowsHide', command: 'node node_modules/mocha/bin/mocha.js --ui tdd out/test/suite/windowsHide.test.js', breaks: 'src/dispatch/spawnThing.ts' },
   ];
 
   for (const c of CASES) {
