@@ -8,7 +8,9 @@
  * Extension-host code like compaction: only the user's command starts it, and no `vscode` import, every effect is a port.
  */
 
+import { execFile } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { beadsDirOf } from '../backend/localEvents';
 
@@ -58,6 +60,8 @@ export interface RestorePorts {
   confirm(plan: { kind: 'restore' | 'undo'; backup: BackupInfo; now: number }): Promise<boolean>;
   /** Replaces the whole store with the backup. Never a merge. */
   replaceWith(backup: string): Promise<void>;
+  /** Removes what `inspect` made for a backup that is a Dolt remote (bw-wwvx). Called once a restore ends, however it ends. */
+  cleanup?(): Promise<void>;
   journal(entry: RestoreEntry): void;
   readJournal(): RestoreEntry[];
   now(): number;
@@ -72,6 +76,14 @@ export function lastUndoable(journal: readonly RestoreEntry[]): RestoreEntry | u
 }
 
 async function replaceStore(ports: RestorePorts, kind: 'restore' | 'undo', backupPath: string, reverts?: string): Promise<RestoreResult> {
+  try {
+    return await replaceStoreFrom(ports, kind, backupPath, reverts);
+  } finally {
+    await ports.cleanup?.().catch(() => undefined);
+  }
+}
+
+async function replaceStoreFrom(ports: RestorePorts, kind: 'restore' | 'undo', backupPath: string, reverts?: string): Promise<RestoreResult> {
   const busy = ports.busyReason();
   if (busy !== undefined) {
     return { kind: 'refused', reason: busy };
@@ -103,7 +115,8 @@ async function replaceStore(ports: RestorePorts, kind: 'restore' | 'undo', backu
     return { kind: 'failed', message: `Nothing was replaced: saving the current store first failed: ${message(e)}` };
   }
   try {
-    await ports.replaceWith(backupPath);
+    // A Dolt remote was turned into a backup folder by inspect: replace from that folder, journal the remote.
+    await ports.replaceWith(backup.path);
   } catch (e) {
     ports.journal(entry({ ok: false, saved, beadsBefore, error: message(e) }));
     return { kind: 'failed', message: `The restore failed: ${message(e)}`, saved };
@@ -188,6 +201,42 @@ export function pathArg(p: string, platform: string = process.platform): string 
   return platform === 'win32' ? `"${p}"` : p;
 }
 
+export type BdRunIn = (args: string[], cwd: string, env: Record<string, string>) => Promise<string>;
+
+/**
+ * True when `where` is a Dolt remote URL (what Back up store pushes to) and not a folder: a scheme (`https://`,
+ * `git+https://`, `file://`, `ssh://`) or scp style `git@host:path`. A Windows path (`C:\x`) has neither.
+ */
+export function isRemoteBackup(where: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(where.trim()) || /^[\w.-]+@[\w.-]+:/.test(where.trim());
+}
+
+/**
+ * Git's own switch for long paths, as environment. A fetch from a git-hosted Dolt remote writes under
+ * `.beads/embeddeddolt/<db>/.dolt/git-remote-cache/<64 hex>/repo.git/objects/pack/`, which on Windows passes MAX_PATH
+ * ("cannot write keep file ... Filename too long") unless git is told long paths are fine (bw-wwvx).
+ */
+export const LONG_PATHS_ENV: Readonly<Record<string, string>> = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.longpaths', GIT_CONFIG_VALUE_0: 'true' };
+
+/**
+ * Turns a Dolt remote into a `bd backup` folder, in `dir`, without touching the real store: a scratch git repo,
+ * `bd init --remote <url>` clones the remote into its own scratch store, and `bd backup sync` writes that store out as
+ * the one form `bd backup restore` reads. The real store is replaced from the folder afterwards.
+ */
+export async function remoteToBackupFolder(url: string, dir: string, bdIn: BdRunIn): Promise<string> {
+  const store = path.join(dir, 's');
+  const backup = path.join(dir, 'backup');
+  fs.mkdirSync(store);
+  await new Promise<void>((resolve, reject) =>
+    execFile('git', ['init', '-q', '.'], { cwd: store, env: { ...process.env, ...LONG_PATHS_ENV } }, (e) => (e ? reject(e) : resolve())),
+  );
+  const env = { ...LONG_PATHS_ENV, BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
+  await bdIn(['init', '--remote', pathArg(url), '--non-interactive', '--skip-hooks', '--skip-agents'], store, env);
+  await bdIn(['backup', 'init', pathArg(backup)], store, env);
+  await bdIn(['backup', 'sync'], store, env);
+  return backup;
+}
+
 /** Newest modification time under `dir`, or undefined when it holds no file. Throws when `dir` is not a directory. */
 export function newestMtime(dir: string): number | undefined {
   let newest: number | undefined;
@@ -247,13 +296,37 @@ export function readRestoreJournal(root: string): RestoreEntry[] {
  * included, so a point inside it goes with it. `init` repoints the store's configured backup, so the previous one is put
  * back afterwards (or removed, when there was none).
  */
-export function bdRestorePorts(root: string, bd: BdRun, host: Pick<RestorePorts, 'busyReason' | 'confirm'> & { now?: () => number }): RestorePorts {
+export function bdRestorePorts(
+  root: string,
+  bd: BdRun,
+  host: Pick<RestorePorts, 'busyReason' | 'confirm'> & {
+    now?: () => number;
+    /** Runs `bd` in another directory with extra environment: needed only to restore from a Dolt remote. */
+    bdIn?: BdRunIn;
+    /** Where the scratch store for a remote restore is made; the OS temp dir when absent. */
+    scratchRoot?: () => string;
+  },
+): RestorePorts {
   const now = host.now ?? ((): number => Date.now());
+  const scratch: string[] = [];
   return {
     busyReason: host.busyReason,
     confirm: host.confirm,
     now,
+    async cleanup() {
+      for (const d of scratch.splice(0)) {
+        fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
+    },
     async inspect(backup) {
+      if (isRemoteBackup(backup)) {
+        if (host.bdIn === undefined) {
+          throw new Error('restoring from a remote is not available here');
+        }
+        const dir = fs.mkdtempSync(path.join(host.scratchRoot?.() ?? os.tmpdir(), 'bw-rr-'));
+        scratch.push(dir);
+        return { path: await remoteToBackupFolder(backup, dir, host.bdIn), at: undefined };
+      }
       const at = newestMtime(backup);
       if (at === undefined) {
         throw new Error('the folder is empty');

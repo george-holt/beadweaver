@@ -73,6 +73,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'dispatch/sessionTranscript.ts', paths: ['projects'], kind: 'shipped', why: `${CLAUDE_HOME} (the transcript of a dispatched session)` },
   { file: 'dispatch/stableScripts.ts', paths: ['scripts/dispatch', 'kit/hooks/lib', 'kit/scripts', 'scripts/dispatch/handoff.js'], kind: 'shipped', why: `the scripts the VSIX carries, ${EXT_ROOT}; mirrored into the extension's storage` },
   { file: 'dispatch/storeRestore.ts', paths: ['dolt-backup.json'], kind: 'shipped', why: `${BEADS}; a file bd's backup writes` },
+  { file: 'dispatch/storeRestore.ts', paths: ['s', 'backup'], kind: 'shipped', why: 'the two folders inside the scratch directory a restore from a remote makes in the OS temp dir (`bw-rr-*`), removed when the restore ends' },
   { file: 'dispatch/toolVersion.ts', paths: ['tool.json'], kind: 'opt-in', why: `${HOME}; read to compare the installed tool's commit, and a missing file means it was never promoted` },
   { file: 'dispatch/verifyWorkspace.ts', paths: ['vscode-test-cache'], kind: 'shipped', why: HOME },
   { file: 'dispatch/verifyWorkspace.ts', paths: ['node_modules', '.package-lock.json', '.bin', 'package-lock.json'], kind: 'opt-in', why: 'looked at in a clean checkout to decide whether to install dependencies before the gate commands; a repo without them skips the install' },

@@ -63,7 +63,7 @@ import { preflightFinding, preflightMessage } from './dispatch/preflight';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { bdBackupPorts, codeRemoteBackupNotice, describeAttempt, describeBackupNotice, describeBackupStatus, StoreBackup } from './dispatch/storeBackup';
 import { bdCompactionPorts,compactStore, DEFAULT_KEEP_DAYS, describeConfirm, describeResult } from './dispatch/storeCompaction';
-import { bdRestorePorts, describeConfirm as describeRestoreConfirm, describeResult as describeRestoreResult, RestorePorts, RestoreResult, restoreStore, undoRestore } from './dispatch/storeRestore';
+import { bdRestorePorts, isRemoteBackup, describeConfirm as describeRestoreConfirm, describeResult as describeRestoreResult, RestorePorts, RestoreResult, restoreStore, undoRestore } from './dispatch/storeRestore';
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, noticeAfterLand, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -2442,6 +2442,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const runStoreRestore = async (root: string, run: (ports: RestorePorts) => Promise<RestoreResult>): Promise<void> => {
     const env = workspaceEnv(root, context.secrets);
     const ports = bdRestorePorts(root, async (args) => (await execBd(args, root, undefined, await env())).stdout, {
+      bdIn: async (args, cwd, extra) => (await execBd(args, cwd, undefined, { ...(await env()), ...extra })).stdout,
       busyReason: () =>
         terminals.terminalSessions().length > 0 ? 'a session is running. Restore when no session is running.' : mergeQueue.busy() ? 'a merge is in progress. Restore when it finishes.' : undefined,
       confirm: async (plan) => (await vscode.window.showWarningMessage(describeRestoreConfirm(plan), { modal: true }, plan.kind === 'undo' ? 'Undo restore' : 'Replace the store')) !== undefined,
@@ -2499,11 +2500,28 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
         return;
       }
-      const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Restore from this backup', title: 'Choose the bead store backup folder' });
-      if (!picked?.[0]) {
+      // bw-wwvx: Back up store pushes to a Dolt remote, so that is the first thing offered; a `bd backup` folder still works.
+      const destination = vscode.workspace.getConfiguration('beadweaver').get<string>('backup.destination', '').trim();
+      const fromDestination = destination !== '' && isRemoteBackup(destination) ? `Restore from the backup destination (${destination})` : undefined;
+      const fromRemote = 'Restore from a backup address…';
+      const fromFolder = 'Restore from a backup folder…';
+      const way = await vscode.window.showQuickPick([...(fromDestination ? [fromDestination] : []), fromRemote, fromFolder], { title: 'Restore the bead store from…' });
+      if (way === undefined) {
         return;
       }
-      await runStoreRestore(root, (ports) => restoreStore(ports, picked[0].fsPath));
+      let from: string | undefined;
+      if (way === fromDestination) {
+        from = destination;
+      } else if (way === fromRemote) {
+        from = (await vscode.window.showInputBox({ title: 'Backup address', prompt: 'The address Back up store pushes to (a Dolt or git remote).', value: destination, ignoreFocusOut: true }))?.trim();
+      } else {
+        from = (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Restore from this backup', title: 'Choose the bead store backup folder' }))?.[0]?.fsPath;
+      }
+      if (!from) {
+        return;
+      }
+      const picked = from;
+      await runStoreRestore(root, (ports) => restoreStore(ports, picked));
     }),
     registerTimed('beadweaver.undoRestoreStore', async () => {
       const root = beadsFolder()?.uri.fsPath;

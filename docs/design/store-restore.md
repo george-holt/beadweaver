@@ -9,12 +9,17 @@
 
 `bd backup restore --force <backup>` replaces the database with the backup's contents. It never merges: a bead made
 after the backup is gone, and a bead the backup has that the store lacks is back. The backup is any folder `bd backup
-sync` wrote (the one the user's backup setting points at, or a copy of it).
+sync` wrote (a copy of a store the extension itself saved, or one the user made by hand) **or a Dolt remote**: the
+address Back up store pushes to ([store-backup.md](store-backup.md), bw-wwvx). A remote is turned into a backup folder
+first, in a scratch directory, so the same replace, save-first and undo steps serve both.
 
 ## The command
 
-`beadweaver.restoreStore` (command palette only) asks for the backup folder, then runs, in order, and stops at the first
-refusal before anything is written:
+`beadweaver.restoreStore` (command palette only) asks where to restore from: the backup destination setting when it is
+a remote address, a typed address, or a backup folder. A remote is read into a scratch git repo with
+`bd init --remote <url>`, written out with `bd backup sync` into a folder, and that folder is what the steps below use;
+the scratch directory is removed when the restore ends however it ends. Its age shows as unknown (a remote has no
+file times). The steps run in order and stop at the first refusal before anything is written:
 
 1. **Refuse while busy.** A session is running (`terminals.terminalSessions()`) or the merge queue is running
    (`mergeQueue.busy()`): a message says which and nothing else happens. Checked again after the dialog.
@@ -49,6 +54,11 @@ bead and reads it through `deriveDispatch`.
   the one form `bd backup restore` reads back, so the same code restores a backup and undoes a restore.
   `bd backup init` repoints the store's configured backup at the snapshot, so the previous one is put back afterwards
   (or removed, when there was none).
+- **A remote is read in a scratch store, never into the real one.** `bd` has no replace-from-remote verb (`bd dolt pull`
+  merges), so the remote is cloned beside the store and the existing `bd backup restore --force` does the replacing.
+  The clone runs with git's `core.longpaths` set in its environment ([`LONG_PATHS_ENV`](../../src/dispatch/storeRestore.ts)):
+  git's remote cache sits about 200 characters below the store, and on Windows its pack files otherwise fail with
+  "Filename too long" (bw-wwvx). It does not help a store whose own git dir passes about 220 characters: git refuses that.
 - **Refusing while a session runs is correctness; proceeding is policy.** A running session writes to the store, and
   records restored under it could not be left true. Everything else (the age, the multi-person warning, the journal) warns,
   records and proceeds: no reconcile engineering for use by more than one person.

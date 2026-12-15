@@ -6,8 +6,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { execBd } from '../../backend/bdBackend';
 import { Issue } from '../../backend/types';
+import { bdBackupPorts } from '../../dispatch/storeBackup';
 import { deriveDispatch } from '../../dispatch/model/dispatch';
-import { bdRestorePorts, pathArg, readRestoreJournal, restoreStore, undoRestore } from '../../dispatch/storeRestore';
+import { bdRestorePorts, LONG_PATHS_ENV, pathArg, readRestoreJournal, restoreStore, undoRestore } from '../../dispatch/storeRestore';
 import { initPreparedStore } from '../preparedStore';
 
 /**
@@ -100,6 +101,84 @@ suite('Store restore against real bd (bw-egej.9)', function () {
     const r = await restoreStore(ports(undefined, false), backupDir);
     assert.strictEqual(r.kind, 'declined');
     assert.deepStrictEqual(await titles(), before);
+  });
+
+  // bw-wwvx: Back up store pushes to a Dolt remote; Restore reads that same place.
+  suite('from the Dolt remote Back up store pushes to (bw-wwvx)', () => {
+    const work: string[] = [];
+    const fileUrl = (p: string): string => `file:///${p.replace(/\\/g, '/').replace(/^\//, '')}`;
+
+    /** Backs the store at `dir` up to `url` exactly as the extension does (bdBackupPorts), then adds a bead the backup lacks. */
+    async function backUpTo(url: string): Promise<string[]> {
+      // The push is Back up's, not Restore's: on Windows it needs long paths too when the store sits deep (deferred, see the handoff).
+      const backupPorts = bdBackupPorts(async (args) => execBd(args, dir, undefined, { ...ENV, ...LONG_PATHS_ENV }), {
+        destination: () => url, codeRemote: async () => undefined, busyReason: () => undefined, idle: () => true, warnCodeRemote: () => undefined, now: () => Date.now(),
+      });
+      await backupPorts.setRemote(url, false);
+      const pushed = await backupPorts.push();
+      assert.ok(pushed.kind === 'pushed' || pushed.kind === 'up-to-date', JSON.stringify(pushed));
+      const atBackup = await titles();
+      await create('made-after-remote-backup');
+      return atBackup;
+    }
+    const remotePorts = (scratchRoot?: string) =>
+      bdRestorePorts(dir, bd, { busyReason: () => undefined, confirm: async () => true, scratchRoot: scratchRoot === undefined ? undefined : () => scratchRoot, bdIn: async (args, cwd, extra) => (await execBd(args, cwd, undefined, { ...ENV, ...extra })).stdout });
+
+    suiteTeardown(() => {
+      for (const d of work) {
+        try {
+          fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        } catch {
+          // A leftover temp directory is not a failure.
+        }
+      }
+    });
+
+    test('AC1: restore replaces the store from the scratch file:// remote the backup was pushed to, and leaves no scratch behind', async () => {
+      const remote = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-restore-remote-'));
+      work.push(remote);
+      const atBackup = await backUpTo(fileUrl(remote));
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-restore-scratch-'));
+      work.push(scratch);
+
+      const r = await restoreStore(remotePorts(scratch), fileUrl(remote));
+      assert.strictEqual(r.kind, 'restored', JSON.stringify(r));
+      assert.deepStrictEqual(await titles(), atBackup, 'the store is what was pushed, not merged with the bead made after');
+      assert.deepStrictEqual(fs.readdirSync(scratch), [], 'the scratch store is removed');
+      assert.strictEqual(readRestoreJournal(dir).at(-1)?.from, fileUrl(remote));
+    });
+
+    test('AC2: restoring from a git-hosted remote works when the store path is deeper than MAX_PATH', async function () {
+      if (process.platform !== 'win32') {
+        this.skip(); // MAX_PATH is a Windows limit
+      }
+      const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-restore-bare-'));
+      work.push(bare);
+      execFileSync('git', ['init', '--bare', '-q', '-b', 'main', '.'], { cwd: bare, stdio: 'ignore' });
+      // Dolt will not push to a git remote that has no branch: give it the one empty commit a hosted repo starts with.
+      const seed = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-restore-seed-'));
+      work.push(seed);
+      const g = (...args: string[]): void => void execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: seed, stdio: 'ignore' });
+      g('init', '-q', '-b', 'main', '.');
+      g('commit', '-q', '--allow-empty', '-m', 'init');
+      g('push', '-q', bare, 'main');
+      const url = `git+${fileUrl(bare)}`;
+      const atBackup = await backUpTo(url);
+      // git's remote cache under the scratch store is about 135 characters below the scratch root and its pack files about 65
+      // more. git itself refuses a git dir past about 220, so the root is padded to 72: the folders fit, only the pack files
+      // pass MAX_PATH (the bw-wwvx failure).
+      const tmp = os.tmpdir();
+      if (tmp.length > 80) {
+        this.skip(); // the temp dir is already too deep to build a root of the right length under it
+      }
+      const deep = path.join(tmp, 'd'.repeat(72 - tmp.length - 1));
+      fs.mkdirSync(deep, { recursive: true });
+      work.push(deep);
+
+      const r = await restoreStore(remotePorts(deep), url);
+      assert.strictEqual(r.kind, 'restored', JSON.stringify(r));
+      assert.deepStrictEqual(await titles(), atBackup);
+    });
   });
 
   test('a restored in-progress bead with no session shows as Session lost through the existing handling', async () => {

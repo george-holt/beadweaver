@@ -3,6 +3,7 @@ import {
   describeAge,
   describeConfirm,
   describeResult,
+  isRemoteBackup,
   lastUndoable,
   pathArg,
   RestoreEntry,
@@ -51,7 +52,27 @@ function fakePorts(over: Partial<{ busy: string[]; confirm: boolean; saveError: 
   return { ports, calls, journal };
 }
 
+suite('isRemoteBackup (bw-wwvx)', () => {
+  test('a URL is a remote; a folder is not', () => {
+    for (const r of ['https://github.com/u/r.git', 'git+https://github.com/u/r', 'file:///tmp/x', 'ssh://git@h/r', 'git@github.com:u/r.git']) {
+      assert.strictEqual(isRemoteBackup(r), true, r);
+    }
+    for (const f of ['C:\\Users\\x\\backup', '/home/x/backup', 'relative/backup', 'D:/backup']) {
+      assert.strictEqual(isRemoteBackup(f), false, f);
+    }
+  });
+});
+
 suite('restoreStore (bw-egej.9)', () => {
+  test('cleans up what inspect made, however the restore ends (bw-wwvx)', async () => {
+    for (const confirm of [true, false]) {
+      const { ports } = fakePorts({ confirm });
+      let cleaned = 0;
+      await restoreStore({ ...ports, cleanup: async () => void cleaned++ }, '/backup');
+      assert.strictEqual(cleaned, 1, `confirm=${confirm}`);
+    }
+  });
+
   test('saves the current store before it replaces anything, then journals where it is saved', async () => {
     const { ports, calls, journal } = fakePorts();
     const r = await restoreStore(ports, '/backup');
