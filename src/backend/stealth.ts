@@ -5,8 +5,7 @@
  * (src/settings/projectSettings.ts), never in the repo. {@link repoMode} is the one accessor every code path that
  * writes into a repo, its remote or its history consults. Unset reads as Shared, today's behaviour.
  *
- * This module owns the one source of the implications text ({@link MODE_OPTIONS}): the setup page and the
- * walkthrough's media panel (media/walkthrough/mode.md) are both rendered from it.
+ * This module owns the one source of the implications text ({@link MODE_OPTIONS}), which the setup page renders.
  *
  * Imports `child_process` for the git and bd helpers at the bottom; the pure part above runs anywhere.
  */
@@ -32,7 +31,7 @@ export interface ModeOption {
   teammateSees: string[];
 }
 
-/** The implications of each mode: the single source for the setup page and the walkthrough media (AC4). */
+/** The implications of each mode: the single source for the setup page. */
 export const MODE_OPTIONS: readonly ModeOption[] = [
   {
     mode: 'stealthOff',
@@ -87,23 +86,6 @@ export function recommendedMode(beadsTracked: boolean): RepoMode {
 /** The warning to show for `mode` in a repo that does (or does not) track `.beads/`, or undefined. */
 export function modeWarning(mode: RepoMode, beadsTracked: boolean): string | undefined {
   return mode === 'stealthOn' && beadsTracked ? TRACKED_BEADS_WARNING : undefined;
-}
-
-/** The walkthrough step's media panel (media/walkthrough/mode.md), rendered from {@link MODE_OPTIONS}. */
-export function modeMarkdown(): string {
-  const bullets = (items: readonly string[]): string => items.map((i) => `- ${i}`).join('\n');
-  const sections = MODE_OPTIONS.map(
-    (o) => `## ${o.title}\n\n${o.summary}\n\n${bullets(o.forYou)}\n\n**A teammate would see:**\n\n${bullets(o.teammateSees)}\n`,
-  );
-  return [
-    '# Choose how Beadweaver lives in this repo',
-    '',
-    'Pick once per repository. The choice is saved in the user’s home folder, never in the repo, and the user can change it later from the same page.',
-    '',
-    ...sections,
-    'Select **Choose Setup…** to read the comparison and make a choice. Nothing changes until the user does.',
-    '',
-  ].join('\n');
 }
 
 export interface RepoModeRead {

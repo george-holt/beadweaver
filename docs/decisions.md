@@ -1309,6 +1309,15 @@ users enough that list price should lead.
 **Applies to.** scripts/os-lock.js and every caller of take() or holder().
 **Revisit if.** Holders move off the main event loop, or os-lock reads the record from the OS instead of asking the process.
 
+## Every repository setting is asked on the setup page; Get started only links to it (2026-12-14, bw-tppe)
+
+**Rule.** The Get started walkthrough never asks a setting itself. A step that needs one opens the setup page (`beadweaver.chooseSetup`).
+**Why.** The user found settings spread over walkthrough steps and separate windows confusing (2026-12-14): the mode and the target branch were asked in the walkthrough and again on the setup page, and each extra window was an extra click and a lost place.
+**Rejected.** A step per setting (the old five-step walkthrough). Dropping the walkthrough, since VS Code's Get started is where new users look.
+**Kind.** outside constraint
+**Applies to.** `package.json` walkthroughs, `media/walkthrough/`, the setup page.
+**Revisit if.** The setup page grows past one screen of choices.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

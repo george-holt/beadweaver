@@ -1012,37 +1012,14 @@
         "description": "Point Beadweaver at a Beads repository and start the first bead.",
         "steps": [
           {
-            "id": "beadweaver.firstRun.repository",
-            "title": "Choose the Beads repository",
-            "description": "Pick the project directory (or its .beads folder) Beadweaver should read. Shared mode saves it as beadweaver.repository.path in this workspace folder's settings; Stealth mode saves it in ~/.beadweaver/projects/<name>.json, so nothing is written into the project.\n[Select Bead Repository…](command:beadweaver.selectRepository)",
+            "id": "beadweaver.firstRun.setup",
+            "title": "Set up this repository",
+            "description": "One page asks where the beads are kept, how Beadweaver lives in this repo and which branch beads land on.\n[Open Setup](command:beadweaver.chooseSetup)",
             "media": {
-              "markdown": "media/walkthrough/repository.md"
-            },
-            "completionEvents": [
-              "onCommand:beadweaver.selectRepository",
-              "onSettingChanged:beadweaver.repository.path"
-            ]
-          },
-          {
-            "id": "beadweaver.firstRun.mode",
-            "title": "Choose how Beadweaver lives in this repo",
-            "description": "Shared puts Beads in the project for the whole team. Stealth keeps Beadweaver invisible to them. Read what each means, then choose.\n[Choose Setup…](command:beadweaver.chooseSetup)",
-            "media": {
-              "markdown": "media/walkthrough/mode.md"
+              "markdown": "media/walkthrough/setup.md"
             },
             "completionEvents": [
               "onContext:beadweaver.modeChosen"
-            ]
-          },
-          {
-            "id": "beadweaver.firstRun.target",
-            "title": "Choose the branch beads land on",
-            "description": "Beads land on the default branch unless the repo works on a feature branch. Name it here, or skip this step.\n[Set Target Branch…](command:beadweaver.setTargetBranch)",
-            "media": {
-              "markdown": "media/walkthrough/target.md"
-            },
-            "completionEvents": [
-              "onCommand:beadweaver.setTargetBranch"
             ]
           },
           {

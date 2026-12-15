@@ -193,19 +193,12 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
     assert.ok(!fs.existsSync(path.join(DEMO, '.beads')), 'the team repo starts without a .beads folder');
     assert.strictEqual(git(DEMO, 'status', '--porcelain'), '');
     const ids = { category: 'Beadweaver.beadweaver#beadweaver.firstRun' };
-    await vscode.commands.executeCommand('workbench.action.openWalkthrough', { ...ids, step: `${ids.category}.repository` });
+    await vscode.commands.executeCommand('workbench.action.openWalkthrough', { ...ids, step: `${ids.category}.setup` });
     await sleep(2500);
     await step(
       'Beadweaver is installed; the walkthrough starts',
-      '01-walkthrough-repository',
-      'A fresh VS Code profile and an empty `~/.beadweaver`, opened on `team-app`: a repository that has never heard of Beads (no `.beads/`, no `.claude/`, a clean `git status`). Step 1 is the repository; here it is the folder that is open.',
-    );
-    await vscode.commands.executeCommand('workbench.action.openWalkthrough', { ...ids, step: `${ids.category}.mode` });
-    await sleep(2500);
-    await step(
-      'Step 2 explains the choice before asking for it',
-      '02-walkthrough-mode',
-      'Shared and Stealth are laid out side by side with what each changes for you and what a teammate would see. Nothing changes until the choice is made.',
+      '01-walkthrough-setup',
+      'A fresh VS Code profile and an empty `~/.beadweaver`, opened on `team-app`: a repository that has never heard of Beads (no `.beads/`, no `.claude/`, a clean `git status`). Step 1, Set up this repository, defines a bead and opens the one setup page; it asks nothing itself.',
     );
   });
 
@@ -219,6 +212,9 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
     await sleep(800);
     await step('Stealth, with the store in the home folder', '04-setup-stealth-home', 'Stealth chosen, and the bead store set to live in `~/.beadweaver/stores/team-app`: outside the checkout, so `git clean -fdx` cannot delete it and nothing is added to the tree.');
     await inSetupPage(`(() => { document.getElementById('save').click(); return true; })()`);
+    // Save shows the changes to approve first (bw-mmxu); nothing is recorded until the user approves them.
+    await until('the plan to approve', async () => (await inSetupPage<boolean>(`!document.getElementById('plan').hidden && !document.getElementById('plan-buttons').hidden`)) === true, 60_000);
+    await inSetupPage(`(() => { document.getElementById('approve').click(); return true; })()`);
     await until('the choice recorded under the home folder', () => fs.existsSync(projectFile()) && /"stealthOn"/.test(fs.readFileSync(projectFile(), 'utf8')), 60_000);
     await sleep(1000);
     await step('Saved in the home folder, not in the repo', '05-setup-saved', `The page confirms the choice. It is recorded in \`${path.basename(HOME)}/projects/\` (a folder named for the repo) under the home folder; the repository is untouched.`);
@@ -249,8 +245,16 @@ suite('Stealth demo: a team that has not adopted Beads sees an ordinary pull req
   });
 
   test('4. sling the bead: the session works on a branch that stays local', async () => {
+    const shown: string[] = [];
+    const win = vscode.window as unknown as { showWarningMessage: (...a: unknown[]) => Thenable<unknown>; showErrorMessage: (...a: unknown[]) => Thenable<unknown> };
+    const [warn, error] = [win.showWarningMessage, win.showErrorMessage];
+    win.showWarningMessage = (m: unknown, ...rest: unknown[]) => (shown.push(String(m)), warn.call(vscode.window, m, ...rest));
+    win.showErrorMessage = (m: unknown, ...rest: unknown[]) => (shown.push(String(m)), error.call(vscode.window, m, ...rest));
     await vscode.commands.executeCommand('beadweaver.startBatch', [BEAD]);
-    await until(`${BEAD} ready to merge`, async () => hasLabel(BEAD, 'dispatch-needs-merge'));
+    await until(`${BEAD} ready to merge`, async () => hasLabel(BEAD, 'dispatch-needs-merge')).catch(async (e: Error) => {
+      const raw = await bd('show', BEAD, '--json').catch((err: Error) => `bd show failed: ${err.message}`);
+      throw new Error(`${e.message}; Beadweaver said ${JSON.stringify(shown)}; bd show says ${raw.replace(/\s+/g, ' ').slice(0, 600)}`);
+    });
     assert.ok(!(await hasLabel(BEAD, 'dispatch-failed')), 'the scripted session should hand off done and pass verify, leak check included');
     await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
     await step('The session is done; verify passed, leak check included', '07-ready-to-merge', 'The session committed its work on a local bead branch and handed off. Verify re-ran the checks and the Stealth leak check: nothing under `.beads/`, no Beadweaver file, no bead id in a commit message. The bead branch has not left this machine.');

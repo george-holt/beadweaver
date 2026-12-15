@@ -61,9 +61,8 @@ records nothing) sit in a sticky footer with the approval plan just above them a
 ## Where the text lives
 
 One source: `MODE_OPTIONS` and `STORE_OPTIONS` in `src/backend/stealth.ts`. The setup page
-(`src/views/setupHtml.ts`) renders cards from it; the walkthrough step's media panel
-`media/walkthrough/mode.md` is its `modeMarkdown()` rendering, and a test fails if the file drifts from it.
-Regenerate the file by writing `modeMarkdown()`'s output over it.
+(`src/views/setupHtml.ts`) renders cards from it. The Get started walkthrough does not repeat the comparison: its
+first step (`media/walkthrough/setup.md`) defines a bead and opens the page (bw-zdaz).
 
 The page opens with a header row, *Bead store: `<folder>` [Change...]* (bw-huzd). Change... runs
 `selectRepository`, so the choice is saved where it always was: `.vscode/settings.json` in Shared, the

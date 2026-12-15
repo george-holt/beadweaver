@@ -164,8 +164,8 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await input.confirm();
     await sleep(LONG_SETTLE);
     try {
-      // The step is second; selecting it shows its media panel (media/walkthrough/mode.md) beside the list.
-      const step = await VSBrowser.instance.driver.findElement(By.xpath("//*[contains(@class,'getting-started-step')][.//*[contains(.,'Choose how Beadweaver lives')]]"));
+      // The step is first; selecting it shows its media panel (media/walkthrough/setup.md) beside the list.
+      const step = await VSBrowser.instance.driver.findElement(By.xpath("//*[contains(@class,'getting-started-step')][.//*[contains(.,'Set up this repository')]]"));
       await step.click();
       await sleep(SETTLE);
     } catch (e) {

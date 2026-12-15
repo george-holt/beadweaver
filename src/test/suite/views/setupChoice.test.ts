@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type * as vscode from 'vscode';
 import { selectRepository } from '../../../views/selectRepository';
-import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
+import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
 import { projectName, projectSettingsPath, readProjectSettings, writeProjectTargetBranch } from '../../../settings/projectSettings';
 import { SetupPage, applyChoice, setupModel, type SetupDeps } from '../../../views/setupPage';
 import type { DependencyPorts } from '../../../views/setupChecks';
@@ -349,31 +349,47 @@ suite('stealth over tracked beads (bw-dfsv.1)', () => {
   });
 });
 
-suite('walkthrough mode step (bw-dfsv.1)', () => {
+suite('Get started walkthrough: three steps, one setup page (bw-zdaz, bw-dfsv.1)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const steps = pkg.contributes.walkthroughs.find((w: { id: string }) => w.id === 'beadweaver.firstRun').steps as Array<{ id: string; description: string; media: { markdown: string }; completionEvents: string[] }>;
+  const steps = pkg.contributes.walkthroughs.find((w: { id: string }) => w.id === 'beadweaver.firstRun').steps as Array<{ id: string; title: string; description: string; media: { markdown: string }; completionEvents: string[] }>;
 
-  test('the mode step is second, after choosing the repository', () => {
-    assert.deepStrictEqual(steps.slice(0, 2).map((s) => s.id), ['beadweaver.firstRun.repository', 'beadweaver.firstRun.mode']);
+  test('AC1: three steps, in order: set up this repository, open Dispatch, start a bead', () => {
+    assert.deepStrictEqual(steps.map((s) => s.title), ['Set up this repository', 'Open the Dispatch cockpit', 'Start a bead']);
+    assert.deepStrictEqual(steps.map((s) => s.id), ['beadweaver.firstRun.setup', 'beadweaver.firstRun.dispatch', 'beadweaver.firstRun.sling']);
   });
 
-  test('its command opens the setup page and its completion event is the recorded-choice context key, not a setting', () => {
-    const step = steps[1];
-    assert.ok(step.description.includes('(command:beadweaver.chooseSetup)'));
+  test('AC2: the first step opens the setup page and ticks on the recorded-choice context key, not a setting', () => {
+    const step = steps[0];
+    assert.ok(step.description.includes('[Open Setup](command:beadweaver.chooseSetup)'));
     assert.deepStrictEqual(step.completionEvents, ['onContext:beadweaver.modeChosen']);
     assert.ok(pkg.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.chooseSetup'));
   });
 
-  test('its media text and the setup page comparison come from one source', () => {
-    const media = fs.readFileSync(path.join(ROOT, steps[1].media.markdown), 'utf8').replace(/\r\n/g, '\n');
-    assert.strictEqual(media, modeMarkdown(), 'media/walkthrough/mode.md is the rendering of MODE_OPTIONS; regenerate it');
+  test('AC2: the walkthrough never asks a setting itself: no step runs Select Bead Repository or Set Target Branch', () => {
+    for (const s of steps) {
+      assert.ok(!s.description.includes('command:beadweaver.selectRepository'), s.id);
+      assert.ok(!s.description.includes('command:beadweaver.setTargetBranch'), s.id);
+    }
+  });
+
+  test('AC3: the first step defines a bead in at most 60 words and leaves the mode comparison to the setup page', () => {
+    const md = fs.readFileSync(path.join(ROOT, steps[0].media.markdown), 'utf8');
+    assert.match(md, /\bbead\b/i);
+    assert.ok(md.split(/\s+/).filter(Boolean).length <= 60, 'at most 60 words');
+    assert.ok(!md.includes('A teammate would see'));
+    assert.ok(!/Stealth/.test(md), 'the Shared and Stealth comparison is the setup page’s');
+  });
+
+  test('every step’s media file exists, and the three retired step files are gone', () => {
+    for (const s of steps) assert.ok(fs.existsSync(path.join(ROOT, s.media.markdown)), s.media.markdown);
+    for (const gone of ['repository.md', 'mode.md', 'target.md']) assert.ok(!fs.existsSync(path.join(ROOT, 'media', 'walkthrough', gone)), gone);
+  });
+
+  test('the setup page still renders the comparison from MODE_OPTIONS', () => {
     const f = fixture(false);
     const page = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
     for (const o of MODE_OPTIONS) {
-      for (const line of [o.summary, ...o.forYou, ...o.teammateSees]) {
-        assert.ok(media.includes(line), `media has: ${line}`);
-        assert.ok(page.includes(line), `page has: ${line}`);
-      }
+      for (const line of [o.summary, ...o.forYou, ...o.teammateSees]) assert.ok(page.includes(line), `page has: ${line}`);
     }
   });
 });
@@ -497,13 +513,10 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     assert.strictEqual(settingsOf(f).targetBranch, 'feature/report');
   });
 
-  test('the Set Target Branch command and a walkthrough step after the mode step are contributed', () => {
+  test('the Set Target Branch command is still contributed (the setup page uses it); no walkthrough step is its own', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     assert.ok(pkg.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.setTargetBranch'));
     const ids: string[] = pkg.contributes.walkthroughs[0].steps.map((s: { id: string }) => s.id);
-    assert.ok(ids.indexOf('beadweaver.firstRun.target') === ids.indexOf('beadweaver.firstRun.mode') + 1, 'the target step follows the mode step');
-    const step = pkg.contributes.walkthroughs[0].steps[ids.indexOf('beadweaver.firstRun.target')];
-    assert.ok(step.description.includes('(command:beadweaver.setTargetBranch)'));
-    assert.ok(fs.existsSync(path.join(ROOT, step.media.markdown)), 'its media file exists');
+    assert.ok(!ids.includes('beadweaver.firstRun.target'));
   });
 });

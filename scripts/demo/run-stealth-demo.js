@@ -137,7 +137,13 @@ async function main() {
 
   const log = path.join(out, 'sessions.log'); // kept only when the run failed, to diagnose it
   const shims = shimDir(log);
-  Object.assign(process.env, sshEnv, { BEADWEAVER_HOME: home });
+  // Claude Code's trust of the workspace lives in <CLAUDE_CONFIG_DIR>/.claude.json (src/dispatch/folderTrust.ts). A scratch
+  // one that trusts only the demo workspace means Start never raises the modal "does not trust this folder" question, which
+  // a test host refuses; the real ~/.claude.json is neither read nor written.
+  const claudeConfig = path.join(root, 'claude-config');
+  fs.mkdirSync(claudeConfig, { recursive: true });
+  fs.writeFileSync(path.join(claudeConfig, '.claude.json'), JSON.stringify({ projects: { [fwd(work)]: { hasTrustDialogAccepted: true } } }, null, 2));
+  Object.assign(process.env, sshEnv, { BEADWEAVER_HOME: home, CLAUDE_CONFIG_DIR: claudeConfig });
   process.env.PATH = shims + path.delimiter + process.env.PATH; // inherited by the VS Code that runTests starts
   const port = await freePort();
 

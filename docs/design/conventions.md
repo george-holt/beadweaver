@@ -812,7 +812,7 @@ Do not "fix" the internal name to match the UI. If it causes real confusion late
 **The user-facing term for a work item is "bead".** View names (Active Beads, All Beads), command titles (Create
 Bead…, Close Bead…, Reopen Bead…, Undefer Bead, Refresh Beads, Filter Beads by …, Open Beads List), toasts, errors,
 empty states, webview headings and the walkthrough all say bead. The walkthrough's first step defines it once, in
-plain words (`media/walkthrough/repository.md`).
+plain words (`media/walkthrough/setup.md`).
 
 Why: users see "bead" anyway (the product name, `.beads/`, `bead/<id>` branches, `/bead`); "issue" collides with GitHub
 Issues and Jira in the same repo, which beads do not sync to; a bead is more than a ticket (acceptance criteria, a

@@ -619,7 +619,9 @@ nothing (bw-zqwg): a bead starts from its own context menu in the bead trees (`l
 Beadweaver view and the Command Palette, so the strip's own Open button was redundant.
 
 **Walkthrough.** `beadweaver.firstRun` (package.json `walkthroughs`, text in `media/walkthrough/`):
-choose the repository, open Dispatch, start a bead from its context menu. It opens once, on first activation
+three steps (bw-zdaz): set up this repository (opens the setup page, `beadweaver.chooseSetup`, ticks on
+`onContext:beadweaver.modeChosen`), open Dispatch, start a bead from its context menu. The walkthrough never asks a
+setting itself; the setup page asks the bead store, the mode and the target branch. It opens once, on first activation
 (`globalState` key `beadweaver.firstRunShown`, set before the open command runs;
 [firstRunWalkthrough.ts](../../src/views/firstRunWalkthrough.ts), bw-thax.5), never in the test host, and is always reachable from
 *Welcome: Open Walkthrough…*.

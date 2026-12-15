@@ -70,7 +70,7 @@ suite('Beadweaver extension', () => {
     const strip = pkg.contributes.views.beadweaver.find((v: { id: string }) => v.id === 'beadweaver.dispatchStrip');
     assert.strictEqual(strip.type, 'webview');
     const walkthrough = pkg.contributes.walkthroughs.find((w: { id: string }) => w.id === 'beadweaver.firstRun');
-    assert.ok(walkthrough.steps.some((st: { description: string }) => st.description.includes('command:beadweaver.selectRepository')));
+    assert.ok(walkthrough.steps.some((st: { description: string }) => st.description.includes('command:beadweaver.chooseSetup')));
     const setting = pkg.contributes.configuration.properties['beadweaver.repository.path'];
     assert.strictEqual(setting.scope, 'resource');
     assert.strictEqual(setting.type, 'string');
