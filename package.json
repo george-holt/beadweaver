@@ -1819,6 +1819,7 @@
     "demo:beads-ui": "npm run compile && npm run compile:tests && node scripts/demo/run-beads-ui-demo.js",
     "demo:bead-crud": "npm run compile && npm run compile:tests && node scripts/demo/run-bead-crud-demo.js",
     "demo:stealth": "npm run compile && npm run compile:tests && node scripts/demo/run-stealth-demo.js",
+    "demo:oobe": "npm run compile && npm run compile:tests && node scripts/demo/run-oobe-demo.js",
     "demo:after-merge": "npm run compile && npm run compile:tests && node scripts/demo/run-after-merge-demo.js",
     "demo:gates": "npm run compile && npm run compile:tests && node scripts/demo/run-gates-demo.js",
     "demo:review":"npm run compile && npm run compile:tests && node scripts/demo/run-review-demo.js",

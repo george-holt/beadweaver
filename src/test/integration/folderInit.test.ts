@@ -95,6 +95,18 @@ suite('folder init git (bw-pwys)', function () {
     assert.deepStrictEqual(listing(f.base), before);
   });
 
+  test('the page reads the folder once: after git init is approved, the next Save moves on to the bead store (bw-xggx)', async () => {
+    const f = makeFolder();
+    const stale: SetupDeps = { ...deps(f), folder: () => ({ hasGit: false }) }; // what the open page still holds
+    const first = await saveChoice(stale, { ...choose, approve: ['noGit'] });
+    assert.strictEqual(first.kind, 'plan', JSON.stringify(first));
+    assert.ok(fs.existsSync(path.join(f.folder, '.git')), 'git init ran');
+    const ids = first.kind === 'plan' ? first.changes.map((c) => c.id) : [];
+    assert.ok(!ids.includes('noGit'), `git init is not offered again: ${ids.join(',')}`);
+    const done = await saveChoice(stale, { ...choose, approve: ids });
+    assert.strictEqual(done.kind, 'saved', JSON.stringify(done));
+  });
+
   test('an invalid branch name is refused before anything is created', async () => {
     const f = makeFolder();
     const r = await saveChoice(deps(f), { ...choose, initBranch: 'bad name', approve: ['noGit'] });

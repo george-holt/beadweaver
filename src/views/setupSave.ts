@@ -4,6 +4,8 @@
  * node against temp repos.
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
 import { beadsTracked, modeWarning, originUrlOf, recordMode, repoMode, type RepoMode, type StealthLanding, type StoreLocation } from '../backend/stealth';
 import { applyMismatches, keptSyncRemote, reconcile, type Mismatch, type ReconcileTarget, type RunBd } from '../backend/setupReconcile';
 import { checkDependencies, realDependencyPorts, type DependencyPorts, type Missing } from './setupChecks';
@@ -161,7 +163,9 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
     mode: valid.mode,
     storeLocation: valid.location ?? recorded.storeLocation ?? 'checkout',
     ...(valid.idPrefix ? { idPrefix: valid.idPrefix } : {}),
-    hasGit: (deps.folder?.() ?? { hasGit: true }).hasGit,
+    // The page reads the folder once, when it opens: after the first approval created the repository that read is stale, so a
+    // `.git` on disk wins, or Save would offer `git init` again and never reach the bead store (bw-xggx).
+    hasGit: (deps.folder?.() ?? { hasGit: true }).hasGit || fs.existsSync(path.join(deps.repoRoot, '.git')),
     ...(text('initBranch') ? { initBranch: text('initBranch') } : {}),
     ...(text('gitName') ? { gitName: text('gitName') } : {}),
     ...(text('gitEmail') ? { gitEmail: text('gitEmail') } : {}),

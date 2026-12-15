@@ -153,6 +153,12 @@ if (require.main === module) {
       console.log(review);
       process.exit(0);
     }
+    // "Set up verification" (bw-xggx): an interactive session in the main checkout, not a bead launch.
+    const setup = require('./fake-setup-session').setupScript(args[args.length - 1]);
+    if (setup !== undefined) {
+      require('./fake-setup-session').run(setup);
+      process.exit(0);
+    }
     const p = plan(args, process.env, process.cwd());
     if (p.revision !== undefined) {
       process.env.BW_FAKE_REVISION = p.revision;
