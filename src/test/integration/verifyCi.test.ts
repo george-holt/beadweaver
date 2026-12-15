@@ -214,6 +214,8 @@ suite('verify: ci send-back (real git)', function () {
     assert.strictEqual(r.result.passed, true, JSON.stringify(r.result.checks));
     assert.deepStrictEqual(r.sentBack, []);
     assert.deepStrictEqual(dispatchLabels(r.bead), ['dispatch-needs-merge']);
+    // bw-tfwx.17: what the user reads at Ready to merge says so in words, not only that the check passed.
+    assert.match(r.result.checks.find((c) => c.name === 'ci')?.detail ?? '', /ci: no new failures \(already red on main: /);
   });
 });
 

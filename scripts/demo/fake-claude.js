@@ -44,7 +44,9 @@ const list = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
  *                                        as a Lite session does since bw-eptd.7, its Claude Code session file under
  *                                        CLAUDE_CONFIG_DIR saying waiting until a number is typed (terminal-ask.js, bw-zdzd.5)
  *   BW_FAKE_OUTPUT={"id":{file,content}} what the session commits (fake-session.js sessionOutput)
- *   BW_FAKE_STAYS=id,...               the launch stays alive after its handoff, as an interactive claude idles at its
+ *   BW_FAKE_VALIDATION_LOOP=id,...     the launch asks for the GitHub validation with the real `bw validate`, fixes what it shows
+ *                                        and asks again, or stops when the loop does (validation-loop-session.js, bw-tfwx.17)
+ *   BW_FAKE_STAYS=id,...             the launch stays alive after its handoff, as an interactive claude idles at its
  *                                        prompt, until the cockpit closes its terminal on landing the bead (bw-zdzd.5)
  */
 function plan(args, env, cwd) {
@@ -81,7 +83,8 @@ function plan(args, env, cwd) {
     terminalAsk = { input: JSON.parse(env.BW_FAKE_TERMINAL_ASK_INPUT), afterSeconds: Number(env.BW_FAKE_TERMINAL_ASK_AFTER) || 0, configDir: env.CLAUDE_CONFIG_DIR, sessionId: session };
   }
   const stays = !resume && list(env.BW_FAKE_STAYS).includes(id) ? true : undefined;
-  return { argv, ...(resume ? { revision: prompt } : {}), ...(liveAsk ? { liveAsk } : {}), ...(terminalAsk ? { terminalAsk } : {}), ...(stays ? { stays } : {}) };
+  const validationLoop = !resume && list(env.BW_FAKE_VALIDATION_LOOP).includes(id) ? true : undefined;
+  return { argv, ...(resume ? { revision: prompt } : {}), ...(liveAsk ? { liveAsk } : {}), ...(terminalAsk ? { terminalAsk } : {}), ...(stays ? { stays } : {}), ...(validationLoop ? { validationLoop } : {}) };
 }
 
 /** Raises `p.liveAsk` over the launch's own ask server first, when there is one, then runs the session. */
@@ -115,6 +118,10 @@ async function run(args, p) {
     say(`${p.argv[0]}: working; asking in its terminal in ${afterSeconds}s`);
     if (afterSeconds) await new Promise((resolve) => setTimeout(resolve, afterSeconds * 1000));
     await terminalAsk({ ...facts, input, say });
+  }
+  if (p.validationLoop) {
+    require('./validation-loop-session').run(p.argv);
+    return;
   }
   main(p.argv);
   if (p.stays) {

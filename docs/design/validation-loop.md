@@ -226,3 +226,15 @@ The dispatched and manual session instructions say how to list and ask, to give 
 validation that addresses the risk and to cancel a run no longer needed; a dispatched session runs `bw validate` without a
 permission question (`Bash(bw validate:*)`, `src/dispatch/permissions.ts`). Text and test: [testing.md](../testing.md)
 "Asking for a validation in a session".
+
+## Demo (bw-tfwx.17): `npm run demo:capture -- validation-loop`
+
+Three scripted beads against a stand-in for GitHub, the user pressing Start and nothing else: one breaks only on Windows
+and fixes itself (the agent asks, sees the red Windows job, fixes, asks again, and verify reuses the green run), one fails
+only on a test already red on `main` (verify reads "no new failures" and the session is never resumed), one fails with the
+same cause twice (the loop stops; Needs You shows "Validation loop stopped" with the reason). `gh` is
+`scripts/demo/fake-gh.js` (a run starts when a bead-branch commit reaches a scratch bare origin; jobs finish on the clock),
+sessions are `fake-claude.js` calling the real `bw validate`; scenario data in `validation-loop-scenario.js`, runner
+`run-validation-loop-demo.js`, driver `src/test/demo/validationLoop.demo.ts`, checks `validation-loop.test.js`. Output goes to
+`.beads/bw-media/bw-tfwx.17/` (never committed). The Ready to merge check detail now says `no new failures (already red on
+main: ...)` (`verifyCi.ts`).

@@ -50,6 +50,13 @@ const SCENARIOS = {
     runner: 'scripts/demo/run-gates-demo.js',
     prepare: ['compile', 'compile:tests'],
   },
+  // bw-tfwx.17: the epic bw-tfwx demo. Three scripted beads against a stand-in for GitHub (scripts/demo/fake-gh.js): one breaks only
+  // on Windows and fixes itself, one fails only on a test already red on main, one fails the same way twice and asks the user.
+  // Its own runner (extension host, like gates-demo); writes .beads/bw-media/bw-tfwx.17/ (recording.mp4, screenshots/, README.md).
+  'validation-loop': {
+    runner: 'scripts/demo/run-validation-loop-demo.js',
+    prepare: ['compile', 'compile:tests'],
+  },
 };
 
 /**

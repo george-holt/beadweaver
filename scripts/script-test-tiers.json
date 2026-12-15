@@ -111,6 +111,7 @@
     "scripts/demo/explainer/cues.test.js",
     "scripts/demo/explainer/sections23.test.js",
     "scripts/demo/run-narrate.test.js",
+    "scripts/demo/validation-loop.test.js",
     "scripts/mutation/derive-lists.test.js",
     "scripts/unit-node-split.test.js",
     "scripts/backup/backup.test.js",

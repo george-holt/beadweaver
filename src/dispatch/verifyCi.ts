@@ -106,7 +106,7 @@ export async function checkRequiredCi(deps: RequiredCiDeps, issue: Issue, leavin
         ...(out.logPath ? { logPath: out.logPath } : {}),
       });
     }
-    ran.push(out.inheritedFailures && out.inheritedFailures.length > 0 ? `${v.name} (only failures already red on ${out.comparison?.target ?? 'main'}: ${out.inheritedFailures.join(', ')})` : v.name);
+    ran.push(out.inheritedFailures && out.inheritedFailures.length > 0 ? `${v.name}: no new failures (already red on ${out.comparison?.target ?? 'main'}: ${out.inheritedFailures.join(', ')})` : v.name);
   }
   const parts = [
     ...(ran.length > 0 ? [`passed on GitHub CI for ${short(head.commit)}: ${ran.join(', ')}`] : []),
