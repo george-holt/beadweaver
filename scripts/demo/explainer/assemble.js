@@ -459,7 +459,9 @@ const BEAT_PARTS = [
     strip: STRIP_STATE,
     frames: [
       { region: 'menu', z: 1.6, x: 0.3, y: 0.3 },
-      { on: 'because we planned it that way', region: 'list', z: 1.6, x: 0.42, y: 0.4 },
+      // The camera is still while Start Epic… lands (the click is 0.66 s before these words): a default 0.8 s glide set off before the
+      // click, and with easeOutExpo's fast start the click was already out of frame (bw-pmmr). A shorter glide reaches the same frame on the same words.
+      { on: 'because we planned it that way', glide: 0.4, region: 'list', z: 1.6, x: 0.42, y: 0.4 },
       { on: 'a cap on how many run at once', region: 'buttons', z: 1.6, x: 0.42, y: 0.7 },
       { on: 'and running agents come out', glide: 0, lead: 1, z: 1.2, x: 0.58, y: 0.4 }, // the take types into the palette just before this cue (about 0.5 s), so the camera is on the board's framing from a second ahead, not still on the buttons // y high enough that the palette's input (top centre, typing Open Dispatch) is whole in frame (bw-gjwg)
     ],
