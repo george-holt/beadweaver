@@ -2,10 +2,12 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
-import { beadsTracked, recommendedMode, repoMode } from '../backend/stealth';
+import { recommendedMode, repoMode, type RepoMode } from '../backend/stealth';
+import { formDigest } from '../metrics/formLatency';
+import type { SetupGitDetails } from './setupGit';
 import { projectName, readProjectSettings } from '../settings/projectSettings';
 import { applyUsageMetricsChoice, readUsageMetrics, realMetricsRunner, type MetricsRunner } from '../backend/usageMetrics';
-import { renderSetup, type SetupModel } from './setupHtml';
+import { renderSetup, renderSetupDetails, type SetupModel } from './setupHtml';
 import { setupNeeds } from './setupNeeds';
 import { applyChoice, saveChoice, type SetupDeps } from './setupSave';
 
@@ -17,26 +19,45 @@ export const SETUP_VIEW_TYPE = 'beadweaver.setup';
 /** Context key the walkthrough step completes on (the choice is not a VS Code setting). */
 export const MODE_CHOSEN_CONTEXT = 'beadweaver.modeChosen';
 
-/** The model the page renders for `deps`: pure of the webview, so a test reads it directly. */
-export function setupModel(deps: SetupDeps): SetupModel {
-  const tracked = (deps.tracked ?? beadsTracked)(deps.repoRoot);
-  const read = repoMode(deps.home, deps.repoRoot);
+/** The details a test (or a caller that already has them) injects synchronously; none when the page must read git itself. */
+function injectedDetails(deps: SetupDeps): SetupGitDetails | undefined {
+  if (!deps.tracked && !deps.folder && !deps.defaultBranch && !deps.branches) {
+    return undefined;
+  }
   const defaultBranch = deps.defaultBranch?.();
-  // Absent `folder` means an existing repo with a complete identity: nothing extra is asked.
-  const facts = deps.folder?.() ?? { hasGit: true, userName: 'set', userEmail: 'set' };
+  return {
+    tracked: deps.tracked?.(deps.repoRoot) ?? false,
+    ...(defaultBranch ? { defaultBranch } : {}),
+    branches: deps.branches?.() ?? [],
+    // Absent `folder` means an existing repo with a complete identity: nothing extra is asked.
+    folder: deps.folder?.() ?? { hasGit: true, userName: 'set', userEmail: 'set' },
+  };
+}
+
+/**
+ * The model the page renders for `deps`: pure of the webview, so a test reads it directly. It runs no git (bw-whwv): the
+ * git-derived parts come from `details` (what {@link readSetupGitDetails} read) or from the sync fakes a test injects. Without
+ * either the model is the git-free first paint, `gitPending`: no mode suggested, no branches, no identity fields.
+ */
+export function setupModel(deps: SetupDeps, details: SetupGitDetails | undefined = injectedDetails(deps)): SetupModel {
+  const tracked = details?.tracked ?? false;
+  const read = repoMode(deps.home, deps.repoRoot);
+  const defaultBranch = details?.defaultBranch;
+  const facts = details?.folder ?? { hasGit: true, userName: 'set', userEmail: 'set' };
   return {
     repoName: projectName(deps.repoRoot),
     beadsTracked: tracked,
+    ...(details ? {} : { gitPending: true }),
     // bw-dmyj (human decision 2026-11-12): when setup will create the repo, no mode is preselected and none is suggested.
     // For an existing repo the rule is unchanged: the recorded mode, else recommendedMode (stealth.ts). Pinned in setupModel.test.ts.
-    ...(read.recorded ? { preselected: read.mode } : facts.hasGit ? { preselected: recommendedMode(tracked) } : {}),
+    ...(read.recorded ? { preselected: read.mode } : details && facts.hasGit ? { preselected: recommendedMode(tracked) } : {}),
     needs: setupNeeds(deps.repoRoot, facts),
     ...(read.recorded ? { recorded: read.mode } : {}),
     storeLocation: read.storeLocation ?? 'checkout',
     targetBranch: readProjectSettings(deps.home, projectName(deps.repoRoot)).targetBranch ?? '',
     landing: readProjectSettings(deps.home, projectName(deps.repoRoot)).landing ?? '',
     ...(defaultBranch ? { defaultBranch } : {}),
-    branches: deps.branches?.() ?? [],
+    branches: details?.branches ?? [],
   };
 }
 
@@ -64,12 +85,34 @@ export class SetupPage {
     return (SetupPage.current = new SetupPage(deps));
   }
 
-  private constructor(private readonly deps: SetupDeps) {
+  /** The mode the user picked on the page, once they have: what late git details must not override (bw-whwv). */
+  private picked: RepoMode | undefined;
+  /** Resolves once the git details have been read and posted (or at once when none are to be read); never rejects. */
+  readonly ready: Promise<void>;
+
+  private constructor(private deps: SetupDeps) {
     this.panel = vscode.window.createWebviewPanel(SETUP_VIEW_TYPE, 'Set up Beadweaver', vscode.ViewColumn.Active, { enableScripts: true });
     this.panel.onDidDispose(() => (SetupPage.current = undefined));
     this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('setup', m), void this.handleMessage(m)));
-    this.paint.setHtml(() => renderSetup(setupModel(deps), crypto.randomBytes(16).toString('hex')));
+    // The panel is drawn from what needs no git; the details follow (bw-whwv).
+    this.paint.setHtml(() => renderSetup(setupModel(deps), crypto.randomBytes(16).toString('hex')), formDigest('setup', 'setup'));
+    this.ready = this.loadDetails();
     void this.postMetricsStatus();
+  }
+
+  /** Reads git off the host thread and posts what it adds; the user's own pick, if any, stays. Keeps the facts for Save. */
+  private async loadDetails(): Promise<void> {
+    if (!this.deps.gitDetails || setupModel(this.deps).gitPending !== true) {
+      return;
+    }
+    try {
+      const details = await this.deps.gitDetails();
+      // Save reads the same facts the page now shows, and never runs git on the host thread.
+      this.deps = { ...this.deps, tracked: () => details.tracked, folder: () => details.folder };
+      void this.paint.post(renderSetupDetails(setupModel(this.deps, details), this.picked));
+    } catch (err) {
+      void this.paint.post({ type: 'status', message: `Could not read this folder's git details: ${err instanceof Error ? err.message : String(err)}` });
+    }
   }
 
   private get metricsRunner(): MetricsRunner {
@@ -86,9 +129,18 @@ export class SetupPage {
 
   /** Public for tests: a webview cannot be driven from the extension host. */
   async handleMessage(message: unknown): Promise<void> {
-    if ((message as { type?: unknown } | undefined)?.type !== 'choose') {
+    const m = message as { type?: unknown; mode?: unknown } | undefined;
+    if (m?.type === 'picked') {
+      if (m.mode === 'stealthOff' || m.mode === 'stealthOn') {
+        this.picked = m.mode;
+      }
       return;
     }
+    if (m?.type !== 'choose') {
+      return;
+    }
+    // Save needs the git facts (hasGit, tracked beads): wait for the read rather than run git on the host thread.
+    await this.ready;
     const r = await saveChoice(this.deps, message);
     if (r.kind === 'plan') {
       // bw-mmxu: nothing was changed. The page lists the changes for approval and any missing dependency.

@@ -13,12 +13,16 @@ export interface FolderFacts {
   userEmail?: string;
 }
 
+/** Runs `git <args>` for the folder and resolves its trimmed output; rejects on a non-zero exit. A test passes its own. */
+export type GitRun = (args: string[]) => Promise<string>;
+
 /** The real facts, from the folder and git's effective config. Local reads only, off the host thread; writes nothing. */
-export async function readFolderFacts(repoRoot: string): Promise<FolderFacts> {
+export async function readFolderFacts(repoRoot: string, run?: GitRun): Promise<FolderFacts> {
   const cwd = fs.existsSync(repoRoot) ? repoRoot : undefined;
+  const git: GitRun = run ?? ((args) => runText('git', args, { cwd, timeoutMs: 10_000 }));
   const config = async (key: string): Promise<string | undefined> => {
     try {
-      return (await runText('git', ['config', '--get', key], { cwd, timeoutMs: 10_000 })) || undefined;
+      return (await git(['config', '--get', key])) || undefined;
     } catch {
       return undefined; // git exits 1 when the key is unset: that is an answer, not an error
     }

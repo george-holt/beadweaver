@@ -20,10 +20,10 @@ const ALLOWED: Record<string, { calls: number; reason: string }> = {
   'src/backend/stealth.ts': {
     calls: 2,
     reason:
-      'gitSync: the setup page model (a pure, synchronous model fed by the user opening setup), the cold first read of origin when nothing primed it, and Stealth init\'s exclude path; ' +
+      'gitSync: the cold first read of origin when nothing primed it, Stealth init\'s exclude path, and the setup page\'s Save path (beadsTracked in setupSave.ts, to be converted by bw-ntkg); opening the setup page no longer uses it (bw-whwv); ' +
       'the bd init call: Stealth setup, run once by the user, which must finish before the repo is used',
   },
-  'src/dispatch/targetBranch.ts': { calls: 1, reason: 'Set Target Branch and the setup page: a user action that validates a branch name and records it, once' },
+  'src/dispatch/targetBranch.ts': { calls: 1, reason: 'Set Target Branch and the setup page\'s Save path: a user action that validates a branch name and records it, once (setTargetBranch, to be converted by bw-ntkg); opening the setup page no longer uses it (bw-whwv)' },
   'src/settings/settingsLayers.ts': { calls: 1, reason: 'the first read of a repo\'s settings layer, once per repo (makeRepoLayerCache, bw-btnm), then refreshed asynchronously' },
 };
 

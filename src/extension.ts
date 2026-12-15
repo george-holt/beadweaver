@@ -140,7 +140,7 @@ import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
 import { filesChanged } from './dispatch/filesChanged';
 import { registerGitContent } from './views/gitContent';
 import { defaultBranchOf, recordedTarget, resolveMainRef } from './dispatch/mainBranch';
-import { landingBranches, localBranches, setTargetBranch } from './dispatch/targetBranch';
+import { landingBranches, setTargetBranch } from './dispatch/targetBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
 import { CHECKS_POLL_SECONDS, DEFAULT_CHECKS_TIMEOUT_MINUTES, ghChecksHost, type ChecksGate } from './dispatch/landChecks';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
@@ -194,7 +194,7 @@ import { KEEP_SYNCING, keepSyncing, keptKey, moveToBackup, MOVE_TO_BACKUP, store
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { classifyFolder } from './backend/folderState';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
-import { readFolderFacts } from './backend/folderFacts';
+import { readSetupGitDetails } from './views/setupGit';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, cleanupHandlers, epicsTree, EPICS_VIEW_ID, JUMP_TO_NOW_COMMAND, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler, SHOW_QUEUE_COMMAND, WorkingReveal } from './views/dispatchTrees';
 import { registerDispatchStatus, STATUS_CLICK_COMMAND } from './views/dispatchStatus';
 import { registerStatusBarHub } from './views/statusBarHub';
@@ -211,7 +211,7 @@ import { diffIfAwaitingMerge } from './views/beadMenuActions';
 import { openBeadWorktree } from './dispatch/openWorktree';
 import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './views/beadVerbPicker';
 import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
-import { answerAskCommand, ASK_GONE, openBeadCommand } from './views/formCommands';
+import { answerAskCommand, ASK_GONE, openBeadCommand, openSetupCommand } from './views/formCommands';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { RowFocus } from './views/rowFocus';
 import { VerbSurface } from './views/verbSurface';
@@ -1105,7 +1105,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const setupDeps = () => {
     const repoRoot = beadsFolder()?.uri.fsPath;
     return repoRoot
-      ? { home: beadweaverHome(), repoRoot, defaultBranch: () => defaultBranchOf(repoRoot), branches: () => localBranches(repoRoot), syncKept: (remote: string) => keptSync.has(keptKey(repoRoot, remote)), onChosen: () => {
+      ? { home: beadweaverHome(), repoRoot, syncKept: (remote: string) => keptSync.has(keptKey(repoRoot, remote)), onChosen: () => {
             void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true);
             warnStealthSyncRemote();
           },
@@ -1156,15 +1156,21 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   if (context.extensionMode !== vscode.ExtensionMode.Test) {
     void primeOriginUrl().then(warnStealthSyncRemote);
   }
-  const openSetup = (): void => {
-    const deps = setupDeps();
-    if (!deps) {
-      void vscode.window.showWarningMessage('Setup: open a folder first.');
-      return;
-    }
-    // bw-dmyj: what the folder has (git, identity) is read off the host thread first, so the page asks only for what it lacks.
-    void readFolderFacts(deps.repoRoot).then((facts) => SetupPage.show({ ...deps, folder: () => facts }));
-  };
+  // bw-whwv: the tab is drawn at once from what needs no git; what git says (suggested mode, branches, identity) is read off the
+  // host thread and posted to it afterwards (bw-dmyj's facts included). Timed from the command to the page being drawn.
+  const openSetup = openSetupCommand({
+    latency: formLatency,
+    isOpen: () => SetupPage.current !== undefined,
+    open: () => {
+      const deps = setupDeps();
+      if (!deps) {
+        void vscode.window.showWarningMessage('Setup: open a folder first.');
+        return false;
+      }
+      SetupPage.show({ ...deps, gitDetails: () => readSetupGitDetails(deps.repoRoot) });
+      return true;
+    },
+  });
   // First open of a repo with no recorded choice: show the page. Not under the extension-host tests, and a setting turns it off.
   const firstOpenDeps = setupDeps();
   if (

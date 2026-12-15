@@ -30,6 +30,24 @@ export function openBeadCommand(deps: OpenBeadDeps): (arg?: Parameters<typeof id
   };
 }
 
+export interface OpenSetupDeps {
+  latency: FormLatency;
+  /** True when the setup tab is already open: it is only focused, so nothing is timed. */
+  isOpen(): boolean;
+  /** Shows the setup tab (without waiting for git); false when there is no folder to set up. */
+  open(): boolean;
+}
+
+/** `beadweaver.chooseSetup` (bw-whwv): timed from the command to the setup page being drawn, like the other forms. */
+export function openSetupCommand(deps: OpenSetupDeps): () => void {
+  return () => {
+    const sample = deps.isOpen() ? undefined : deps.latency.begin('beadweaver.chooseSetup', 'setup', 'setup', 'setup');
+    if (!deps.open()) {
+      sample?.fail('Setup: open a folder first.');
+    }
+  };
+}
+
 export interface AnswerAskDeps {
   latency: FormLatency;
   /** The ask a command argument names, if it is still pending. */

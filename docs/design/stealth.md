@@ -36,6 +36,18 @@ branch name (no git; default `init.defaultBranch`, else `main`), git `user.name`
 config lacks them) and the bead id prefix (always; derived from the folder name the way `bd init` does, refused when
 bd would refuse it). This bead only asks and validates; later beads (bw-pwys, bw-yqgh) act on the answers.
 
+**The page opens at once and git fills in after (bw-whwv):** Choose Setup… draws the tab from what needs no git (the
+mode cards, the help text, the bead id prefix) and runs no git before the first paint. `src/views/setupGit.ts` then reads
+git off the host thread: `ls-files` for tracked `.beads/` (`beadsTrackedAsync`), one `for-each-ref` over `refs/heads` and
+`refs/remotes/origin` for the branch list and the ref check, one `symbolic-ref` for `origin/HEAD`, the default branch from
+the pure `pickMainBranch` (kit/hooks/lib/main-branch.js) over those refs, and `readFolderFacts` for git, identity and
+`init.defaultBranch`. The host posts a `details` message that fills in the suggested badge and its explanation line, the
+tracked-beads warning, the missing identity and branch fields, the default branch and the branch list. The page tells the
+host each pick (`picked`) and applies the late details only while no card is checked, so a pick made first is never
+overridden. Save waits for the read, then uses the same facts. Choose Setup… is timed like the other forms
+(`openSetupCommand`, view `setup`, `FormLatency`): from the command to the page being drawn. Still blocking, and
+converted by bw-ntkg: the Save path (`beadsTracked` in `setupSave.ts` when the read failed, `setTargetBranch`).
+
 ## Where the text lives
 
 One source: `MODE_OPTIONS` and `STORE_OPTIONS` in `src/backend/stealth.ts`. The setup page

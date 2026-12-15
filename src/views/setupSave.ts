@@ -11,6 +11,7 @@ import { projectName, readProjectSettings, writeProjectLanding } from '../settin
 import { setTargetBranch, type TargetResult } from '../dispatch/targetBranch';
 import type { MetricsRunner } from '../backend/usageMetrics';
 import { validateIdPrefix, type FolderFacts } from './setupNeeds';
+import type { SetupGitDetails } from './setupGit';
 
 export interface SetupDeps {
   home: string;
@@ -29,6 +30,11 @@ export interface SetupDeps {
   metricsRunner?: MetricsRunner;
   /** What the folder has (git, identity, init.defaultBranch) so the page asks only for what it lacks (bw-dmyj); git-backed in the extension. */
   folder?: () => FolderFacts;
+  /**
+   * Reads what git says about the folder, off the host thread (bw-whwv). The page opens first and shows these when they resolve;
+   * absent (and with none of `tracked`, `folder`, `defaultBranch`, `branches` given) the page has no git details at all.
+   */
+  gitDetails?: () => Promise<SetupGitDetails>;
   /** Shows the outcome of a successful save once the page has closed (bw-hzqw); a VS Code notification by default, a fake in a test. */
   notify?: (message: string, level: 'info' | 'warning') => void;
   /** What the chosen mode needs installed (bw-mmxu): the real tools by default, a stub in a test that has a tool missing. */

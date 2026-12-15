@@ -13,7 +13,7 @@ function git(repo: string, args: string[]): string | undefined {
   return r.status === 0 && !r.error ? r.stdout.trim() : undefined;
 }
 
-/** The repo's local branches, for the setup page's list. Local git only. */
+/** The repo's local branches. Local git only, synchronous. (The setup page reads its list through setupGit.ts, bw-whwv.) */
 export function localBranches(repo: string): string[] {
   return (git(repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']) ?? '').split(/\r?\n/).filter((b) => b !== '');
 }

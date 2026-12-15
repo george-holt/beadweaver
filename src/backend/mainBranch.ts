@@ -14,7 +14,13 @@ const kit = require('../../kit/hooks/lib/main-branch.js') as {
   recordedTargetBranch(repoRoot: string): string | null;
   defaultBranch(repoRoot: string): string | null;
   targetBranchProblem(repoRoot: string): string | null;
+  pickMainBranch(originHead: string | null, hasRef: (ref: string) => boolean): string | null;
 };
+
+/** The pure choice of default branch (origin/HEAD's target, then `main`, then `master`) from refs already read: runs no git (bw-whwv). */
+export function pickMainBranch(originHead: string | null, hasRef: (ref: string) => boolean): string | undefined {
+  return kit.pickMainBranch(originHead, hasRef) ?? undefined;
+}
 
 /** The recorded target branch (bw-rjqy, `targetBranch` in the project's settings file), or undefined when beads land on the default branch. */
 export function recordedTarget(repo: string): string | undefined {
