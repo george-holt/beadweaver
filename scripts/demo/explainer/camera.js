@@ -179,4 +179,4 @@ function closerTo(frame, expected, other) {
   return diff(frame, expected) < diff(frame, other);
 }
 
-module.exports = { CAMERA, BLUR, easeOutExpo, zoomCap, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };
+module.exports = { CAMERA, BLUR, easeOutExpo, zoomCap, keepInside, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };

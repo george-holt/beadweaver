@@ -366,16 +366,14 @@ test('hand framing at a time: a region reached `at` seconds into the segment, gl
   assert.ok(after && after.z === 1, 'arrived at 10 s');
 });
 
-test('the request is pulled out so its line is not cut, framed as the questions are', () => {
+test('the request is cropped to its subject (bw-myte), tighter than the questions it was framed as before', () => {
   const p = plan();
-  // The request wraps at 100 columns (spec-chat.js), ending about 61% across the screen when the sidebar was open, so about
-  // (0.61 - the sidebar's share) / (1 - it) across now: framed as the questions are, its whole line is in view and nothing
-  // moves between the two.
+  // The request wraps at 100 columns (spec-chat.js). It was framed as the questions are (its whole line in view, nothing moving
+  // between the two); it now has its own crop, the box subject.js measured on the film, so its text fills the frame: tighter
+  // than the questions, with the crop's whole box inside the canvas. That its line is not cut is checked on the rendered film
+  // (subject.js `touches`), not here: the box is in shares of the film's view.
   const [request, questions] = p.segments.filter((s) => s.beat === 7);
-  const right = (k) => (k.cx + 3840 / k.z / 2) / 3840;
-  const ends = (0.61 - a.SIDEBAR_SHARE) / (1 - a.SIDEBAR_SHARE);
-  assert.ok(request.camera.every((k) => right(k) >= ends), `the request's wrapped line in view: ${JSON.stringify(request.camera)}`);
-  assert.deepStrictEqual(request.camera.map((k) => [k.z, k.cx, k.cy]), questions.camera.map((k) => [k.z, k.cx, k.cy]), 'the questions framed as the request');
+  assert.ok(request.camera.every((k, i) => k.z > questions.camera[i].z), `the request is tighter: ${JSON.stringify(request.camera)} vs ${JSON.stringify(questions.camera)}`);
 });
 
 test('a wait cut that leaves nothing before the next part drops that piece: no take segment without a frame of footage', () => {

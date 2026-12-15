@@ -31,6 +31,7 @@ const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
 const { OUTPUT, FRAME, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
+const { cropRect, cropPath, cropKey } = require('./crop');
 /** The paint mark the take logs once the README piece's bead panel has its content (explainerSections23.demo.ts); a hand frame is reached at it. */
 const STATE_PAINT = 'State: bead panel';
 const { viewerMinimum, countWords, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
@@ -407,7 +408,7 @@ const BEAT_PARTS = [
   // recordings (2026-11-21), so the viewer reads what the narration names. The follow camera only frames the decision
   // screen, whose page scrolls under the pointer.
   [
-    { take: 'sections23', mark: 'request', frames: [{ z: 1.6, x: 0.4, y: 0.3 }] }, // the request as it is typed (wrapped at 100 columns), framed as its questions
+    { take: 'sections23', mark: 'request', frames: [{ z: 1.6, x: 0.4, y: 0.3, crop: [0.04, 0.05, 0.68, 0.9] }] }, // the request as it is typed (wrapped at 100 columns), framed as its questions
     { take: 'sections23', mark: 'questions', frames: [{ z: 1.6, x: 0.4, y: 0.3 }] }, // the request above, the question dialog under it
   ],
   // The whole screen while "Spec-driven development" is up; then down the spec's preview as the narration names its
@@ -425,7 +426,7 @@ const BEAT_PARTS = [
     mark: 'plan',
     holdAfter: { on: PLAN_QUESTION_READ_FROM, screen: PLAN_QUESTION },
     frames: [
-      { z: 1.9, x: 0.25, y: 0.6 }, // the prompt line, typed at 0.65 down the window, and the line above it
+      { z: 1.9, x: 0.25, y: 0.6, crop: [0.02, 0.07, 0.59, 0.93] }, // the prompt line, typed at 0.65 down the window, and the line above it
       { on: 'an epic, broken into eight pieces', z: 1, x: 0.5, y: 0.5 }, // the whole width: every line from its first character (bw-gkpj)
       { on: 'the line you just added', z: 1.6, x: 0.45, y: 0.75 },
       { on: PLAN_QUESTION_ON, z: 1.9, x: 0.25, y: 0.75 }, // the question and the yes under it, at the window's bottom
@@ -488,7 +489,7 @@ const BEAT_PARTS = [
   // asking card right-clicked, Show Session picked from its menu, the question in its terminal, then the answer typed there.
   // The whole width holds from the Dispatch panel's return until the question is opened; the camera then goes to the terminal.
   [{ take: 'sections457', mark: 'aware', frames: [WHOLE_WIDTH] }],
-  [{ take: 'sections457', mark: 'ask', frames: [WHOLE_WIDTH, { on: 'You can answer', z: 1.4, x: 0.42, y: 0.68 }] }],
+  [{ take: 'sections457', mark: 'ask', frames: [WHOLE_WIDTH, { on: 'You can answer', z: 1.4, x: 0.42, y: 0.68, crop: [0.04, 0.01, 0.79, 0.85] }] }],
   // Steering: the piece under Ready to merge; on "Beadweaver rebuilds" the verify run, the board's wait while the piece is
   // Verifying, replayed as a timelapse of 6 to 8 seconds (`timelapse`, bw-uzuy); then its decision screen, from where the
   // take opened it (`afterCue`), its Checks, criteria and evidence. A small copy of the gates diagram sits in the corner
@@ -776,7 +777,11 @@ function handFraming(frames, { b, elapsed, canvas, height, speed }) {
   const { wordTimes, cueAt } = require('./cues');
   const times = wordTimes(b.text, b.duration);
   const k = speed > 1 ? speed : 1;
-  const region = (f) => ({ ...leftEdgeView(f, canvas), cy: canvas.top + f.y * height });
+  // A frame's `crop` (bw-myte): the subject's box in shares of the view as the frame frames it (subject.js), tightened to.
+  const region = (f) => {
+    const r = { ...leftEdgeView(f, canvas), cy: canvas.top + f.y * height };
+    return f.crop ? cropKey(r, cropRect(f.crop), canvas) : r;
+  };
   // `lead`: seconds before its words the frame is reached, for a step the take starts just ahead of its cue (bw-gjwg).
   const reached = (f) => (f.at !== undefined ? f.at : cueAt(times, f.on) - (f.lead ?? 0) - elapsed) * k;
   // A segment that starts after some frames' words (a later piece of a cut mark) opens on the last of them, not gliding through
@@ -1023,6 +1028,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
           return r ? { ...f, ...regionFrame(r, { canvas, take, ...(f.margin !== undefined ? { margin: f.margin } : {}), ...(f.max !== undefined ? { max: f.max } : {}), ...(f.anchor ? { anchor: f.anchor } : {}) }) } : f;
         });
         seg.camera = handFraming(afterPaints(frames, source.paints, seg), { b, elapsed, canvas, height: take.height, speed: seg.speed });
+        // A cropped shot (bw-myte): the subject's box, as measured on the film (subject.js), fills the view.
+        if (p.crop) seg.camera = cropPath(seg.camera, cropRect(p.crop), canvas);
       }
       const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : p.toClipEnd ? Math.max(footage, need - elapsed) : footage;
       // A piece left with less than a frame (a wait cut whose next part's phrase is already spoken) is no piece: opened
