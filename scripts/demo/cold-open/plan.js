@@ -13,6 +13,8 @@
  * stop the pan at every dissolve: assemble.js "lends its last frame".)
  */
 
+const { narrationSource } = require('../narration-source');
+
 const FPS = 60;
 /** The pan is cropped from the recording scaled up this much, so it moves by fractions of a source pixel. */
 const SUPERSAMPLE = 2;
@@ -32,8 +34,18 @@ const DISSOLVE_FRAMES = 20;
 const DISSOLVE = DISSOLVE_FRAMES / FPS;
 /** Seconds of silence before the narration begins: the spec is on screen for a moment first. */
 const LEAD_IN = 1;
-/** The film's length: 23 s for the Kokoro clip (21.8 s with the lead-in); 26 s for the author's recorded read, which runs 23.4 s (BW_NARRATION=voiceover). */
-const TOTAL = process.env.BW_NARRATION === 'voiceover' ? 26 : 23;
+/** The film's length for a voice: 26 s for the user's recorded read, which runs 23.4 s (the default); 23 s for the Kokoro clip (21.8 s with the lead-in). */
+const totalFor = (source) => (source === 'kokoro' ? 23 : 26);
+const TOTAL = totalFor(narrationSource());
+
+/** Where a voice's clip of the film is, and the command that makes it: `{ dir, file, fix }`. The user's read is cut into the explainer's voiceover/ (explainer/align.js --cold-open). */
+function narrationFor(source, repo = require('node:path').join(__dirname, '..', '..', '..')) {
+  const path = require('node:path');
+  const demos = path.join(repo, 'docs', 'demos');
+  return source === 'kokoro'
+    ? { dir: path.join(demos, 'cold-open', 'narration'), file: '01-cold-open.wav', fix: 'npm run demo:narrate -- cold-open' }
+    : { dir: path.join(demos, 'explainer', 'voiceover'), file: '00-cold-open.wav', fix: 'npm run demo:align-voiceover -- --cold-open --wav <the read>; or BW_NARRATION=kokoro for the generated voice' };
+}
 const FADE_OUT = 1;
 /** Dark the page shows left of the window's edge: the padding that lets the camera arrive at Merge at rest. */
 const PAD_COLOR = '0x101114';
@@ -195,7 +207,7 @@ function panExpr(from, moves) {
  * crop's left edge in the recording at the clip's first frame (before the camera has moved), `y` its top. `times` is
  * footageTimes' result.
  */
-function clips(c, times, { rest = restAt(c) } = {}) {
+function clips(c, times, { rest = restAt(c), total = TOTAL } = {}) {
   const b = boundaries(c);
   const h = DISSOLVE / 2;
   const f = onFrame;
@@ -228,7 +240,7 @@ function clips(c, times, { rest = restAt(c) } = {}) {
   // the Checks, all passed, and their run ("proof that it works", "You've stopped reading the code") to the criteria and their
   // evidence ("You don't have to stop understanding the project"). The clip opens WALK_LEAD s into the top hold, so the scroll
   // (WALK) begins after the dip into it has cleared and ends with the end hold in front of the fade out.
-  const walk = { id: 'walk', shot: 5, take: SECTIONS457, recFrom: round3(times.walkTop + WALK_LEAD), from: f(b.decision2whole - h), to: TOTAL, x0: x5(TOTAL), y: 40, pad: true };
+  const walk = { id: 'walk', shot: 5, take: SECTIONS457, recFrom: round3(times.walkTop + WALK_LEAD), from: f(b.decision2whole - h), to: total, x0: x5(total), y: 40, pad: true };
   return { clips: [spec, questions, running, merge, walk], boundaries: b, rest, moves, delta };
 }
 
@@ -300,7 +312,7 @@ function captionsSrt(words, { leadIn = LEAD_IN, maxWords = 8 } = {}) {
 }
 
 module.exports = {
-  captionsSrt, FPS, SUPERSAMPLE, OUTPUT, SOURCE, CROP, ZOOM, SPEED, SPEED_PERCENT, EASE_IN, EASE_OUT, DISSOLVE, DISSOLVE_FRAMES, LEAD_IN, TOTAL, FADE_OUT,
+  captionsSrt, FPS, SUPERSAMPLE, OUTPUT, SOURCE, CROP, ZOOM, SPEED, SPEED_PERCENT, EASE_IN, EASE_OUT, DISSOLVE, DISSOLVE_FRAMES, LEAD_IN, TOTAL, totalFor, narrationFor, FADE_OUT,
   PAD_COLOR, PAD_LEFT, SECTIONS457, RUNNING_LEAD, RUNNING_SRC_SECONDS, WALK, WALK_LEAD, TICK_LEAD, QUESTIONS_AT,
   footageTimes, cues, boundaries, restAt, asMoves, moveD, panD, panSpeed, panExpr, clips, dissolves, cropAt, clipFilter,
 };

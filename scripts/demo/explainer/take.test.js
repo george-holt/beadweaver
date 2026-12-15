@@ -94,9 +94,76 @@ test('a failing step stops the run, names the step and runs nothing after it', a
   assert.deepStrictEqual(ran, ['narration', 'word-timings', 'slides', 'terminals', 'sections23']);
 });
 
+/** A demo folder holding script.md and, when `recorded`, the user's recording cut into voiceover/ (clips, voiceover.json and the cold open's line). */
+function recordedDemoDir({ recorded = true, coldOpen = true, changedText = false } = {}) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { textKey } = require('./align');
+  const dir = demoDirWith({ 'script.md': '## 0. Open (0:00-0:04)\n\n**Screen:** a slide.\n\n**Narration:**\n\n> First line.\n\n## 1. Close (0:04-0:07)\n\n**Screen:** another slide.\n\n**Narration:**\n\n> Second line.\n' });
+  if (!recorded) return dir;
+  fs.mkdirSync(path.join(dir, 'voiceover'));
+  fs.writeFileSync(path.join(dir, 'voiceover', '01-a.wav'), 'x');
+  fs.writeFileSync(path.join(dir, 'voiceover', '02-b.wav'), 'x');
+  if (coldOpen) fs.writeFileSync(path.join(dir, 'voiceover', '00-cold-open.wav'), 'x');
+  fs.writeFileSync(path.join(dir, 'voiceover.json'), JSON.stringify({ beats: [
+    { file: '01-a.wav', textKey: textKey('First line.'), cutStart: 0, cutEnd: 1 },
+    { file: '02-b.wav', textKey: textKey(changedText ? 'Second line, as first written.' : 'Second line.'), cutStart: 1, cutEnd: 2 },
+  ] }));
+  return dir;
+}
+
+test('a film run with no recording stops before filming, says how to fix it and how to ask for the generated voice, and never falls back (bw-teyu)', () => {
+  const fs = require('node:fs');
+  const { currentState } = require('./take');
+  for (const [what, opts, fix] of [
+    ['missing', { recorded: false }, /no voiceover\.json; run: npm run demo:align-voiceover/],
+    ['stale against script.md', { changedText: true }, /beat 2's text changed since the voiceover was aligned; re-record it or re-align/],
+    ['without the cold open\'s line', { coldOpen: false }, /00-cold-open\.wav is missing.*npm run demo:align-voiceover -- --cold-open/],
+  ]) {
+    const dir = recordedDemoDir(opts);
+    try {
+      assert.throws(() => currentState({ demoDir: dir, source: 'voiceover' }), (e) => {
+        assert.match(e.message, /recorded voice is the default, and it cannot be used|recorded voice is the default, and the cold open/, what);
+        assert.match(e.message, fix, what);
+        assert.match(e.message, /BW_NARRATION=kokoro/, what);
+        return true;
+      });
+      assert.strictEqual(fs.existsSync(`${dir}/narration`), false, `${what}: nothing was generated`);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+test('a film run with the recorded voice generates no Kokoro clip, even with --force (bw-teyu)', () => {
+  const fs = require('node:fs');
+  const { currentState } = require('./take');
+  const dir = recordedDemoDir();
+  try {
+    const state = currentState({ demoDir: dir, source: 'voiceover' });
+    assert.strictEqual(state.source, 'voiceover');
+    assert.deepStrictEqual(state.clips, [], 'no Kokoro clip is a candidate');
+    assert.deepStrictEqual(state.words.map((w) => w.file), ['01-a.wav', '02-b.wav', 'cold-open/00-cold-open.wav']);
+    for (const force of [false, true]) {
+      const s = byId(planTake({ ...state, force }));
+      assert.strictEqual(s.narration.action, 'reuse', `force ${force}`);
+      assert.deepStrictEqual(s.narration.files, []);
+      assert.match(describeStep(s.narration), /reused.*recorded voice.*no clip is generated/);
+    }
+    // --force still re-reads the timings of the recording, which is transcription, not generation.
+    assert.deepStrictEqual(byId(planTake({ ...state, force: true }))['word-timings'].files, ['01-a.wav', '02-b.wav', 'cold-open/00-cold-open.wav']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('BW_NARRATION=kokoro keeps the generated voice for the take: its clips are planned and --force regenerates them (bw-teyu)', () => {
+  const { currentState } = require('./take');
+  const s = currentState({ source: 'kokoro' });
+  assert.strictEqual(s.source, 'kokoro');
+  assert.ok(s.clips.length > 0);
+  assert.strictEqual(byId(planTake({ ...current, force: true, source: 'kokoro' })).narration.action, 'regenerate');
+});
+
 test('currentState reads the committed narration, word timings and slides without writing anything', () => {
   const { currentState } = require('./take');
-  const s = currentState();
+  const s = currentState({ source: 'kokoro' });
   assert.ok(s.clips.length > 0);
   assert.strictEqual(s.clips.length, s.words.length);
   assert.strictEqual(typeof s.slides.current, 'boolean');

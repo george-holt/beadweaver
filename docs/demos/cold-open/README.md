@@ -1,7 +1,9 @@
 # Cold open prototype (bw-ysqd)
 
-A 23 s film of its own: product footage on one left-to-right camera move, voiced in the explainer's narrator
-(`bm_george`). It opens the explainer: `scripts/demo/explainer/assemble.js` joins it before the title card on every take
+A 26 s film of its own: product footage on one left-to-right camera move, voiced by the user's recorded voice, which is
+the default (bw-teyu; the read is the explainer's `voiceover/00-cold-open.wav`, cut by `npm run demo:align-voiceover --
+--cold-open --wav <the read>`). `BW_NARRATION=kokoro` asks for the generated narrator (`bm_george`) instead: a 23 s film.
+The film stops with the command that fixes it if the recording is missing, and never switches voice by itself. It opens the explainer: `scripts/demo/explainer/assemble.js` joins it before the title card on every take
 (bw-fjvz, [explainer README](../explainer/README.md)), and the explainer is drawn at its 60 fps. Script:
 [script.md](script.md). Stills (one per shot at its cue, the camera at rest at Merge, frames in and around every
 dissolve): [stills/](stills/), listed with their times in [film.json](film.json).
@@ -21,7 +23,7 @@ npm run demo:cold-open-take                        # film its three recordings f
 The pieces, when only one is wanted:
 
 ```
-npm run demo:narrate -- cold-open                      # the voice (cache in narration/), 20.8 s
+npm run demo:narrate -- cold-open                      # the generated voice (BW_NARRATION=kokoro only; cache in narration/), 20.8 s
 npm run demo:cold-open-spec -- --scene spec --record   # re-film shot 1 (see "The footage"); --scene questions for shot 2
 node --test scripts/demo/cold-open/*.test.js           # the tests
 ```

@@ -193,13 +193,17 @@ the first slide's viewer minimum, carried as `lead` on the beat's first segment,
 silence in the narration wav; the clip starts at `lead` and every later beat shifts by it. `assemble.test.js` fails if
 section 0's narration starts before that minimum.
 
-**The author's recorded voice in the film (bw-fjvz).** `BW_NARRATION=voiceover` swaps the Kokoro clips for the recording
-(`explainer v3.wav`, 2026-11-30): `node scripts/demo/explainer/align.js --cold-open --wav "<path>"` cuts the read into
-`voiceover/` (the cold open's own line as `00-cold-open.wav`, then the script's 20 beats; `voiceover.json` holds the
-timings), `BW_NARRATION=voiceover npm run demo:cold-open` builds the cold open from that line (26 s instead of 23: the read
-runs 23.4 s; its captions are written to `film.srt`), and `BW_NARRATION=voiceover npm run demo:explainer -- --assemble
-take-N --review` assembles the take with the beats' recorded lengths driving the pacing. Without the variable the film is
-voiced by Kokoro as before.
+**The user's recorded voice is the film's default (bw-fjvz, made the default in bw-teyu).** The films use the recording
+(`explainer v3.wav`, 2026-11-30) unless `BW_NARRATION=kokoro` asks for the generated voice. `node
+scripts/demo/explainer/align.js --cold-open --wav "<path>"` cuts the read into `voiceover/` (gitignored, so it exists only
+in the main checkout: the cold open's own line as `00-cold-open.wav`, then the script's 20 beats; `voiceover.json` holds
+the timings). `npm run demo:cold-open` builds the cold open from that line (26 s instead of the generated voice's 23: the
+read runs 23.4 s; its captions are written to `film.srt`), and `npm run demo:explainer -- --assemble take-N --review`
+assembles the take with the beats' recorded lengths driving the pacing. `npm run demo:explainer-take` checks the
+recording first and stops before filming, with the command that fixes it, if it is missing or no longer matches
+`script.md`; it never switches to Kokoro by itself, and it generates no Kokoro clip with the recorded voice, `--force`
+included. Why the default matters: the voice sets the timing of the screen recordings, so the wrong voice costs a whole
+refilm, not just a new soundtrack.
 
 **The cold open in front (bw-fjvz).** Every take's `film.mp4` opens with the [cold open](../cold-open/README.md), built
 from the take's own recordings into `take-<n>/cold-open/` (bw-djga); a take filmed before that has none and opens with the

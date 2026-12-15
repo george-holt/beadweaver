@@ -25,6 +25,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 const rec = require('../recorder');
+const { narrationSource } = require('../narration-source');
 const { parseBeats, loadManifest, timingReport, formatTimingReport, cacheKey, speechParts, DEFAULT_VOICE, ENGINE } = require('../run-narrate');
 
 const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer');
@@ -192,16 +193,12 @@ function trailsOf(dir, beats) {
 /**
  * The narration the assembly (bw-zdzd.7) mixes, in the shape Dale's assembler takes from its narratedBeats
  * (scripts/demo/dale/assemble.js): `{ narrationDir, beats }`, each beat parseBeats' own plus the `file` of its clip in
- * `narrationDir` and that clip's `duration`. `source: 'kokoro'` (the default, the author's call 2026-10-26) is the
- * narrator's voice in narration/, voiced from script.md with the take's pauses as marks (scripts/demo/guide-read.js);
- * `'voiceover'` is the author's recording itself, cut by this script into voiceover/. Either refuses clips that no
+ * `narrationDir` and that clip's `duration`. `source: 'voiceover'` (the default, the user's call 2026-12-15, bw-teyu; it
+ * reversed the Kokoro default of 2026-10-26) is the user's recording itself, cut by this script into voiceover/;
+ * `'kokoro'` (BW_NARRATION=kokoro) is the narrator's voice in narration/, voiced from script.md with the take's pauses as
+ * marks (scripts/demo/guide-read.js). Either refuses clips that no
  * longer match script.md: a Kokoro clip rendered from other text, a recorded beat whose words changed after alignment.
  */
-/** `kokoro` unless BW_NARRATION=voiceover puts the author's recording (voiceover/, npm run demo:align-voiceover) in the film. */
-function narrationSource() {
-  return process.env.BW_NARRATION || 'kokoro';
-}
-
 function voicedBeats(demoDir = DEMO_DIR, { source = narrationSource(), trimmed = false } = {}) {
   const parsed = parseBeats(fs.readFileSync(path.join(demoDir, 'script.md'), 'utf8'));
   const { beats } = parsed;

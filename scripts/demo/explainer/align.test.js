@@ -98,17 +98,28 @@ function demoDir(script = SCRIPT) {
   return dir;
 }
 
-test('voicedBeats is the narrator\'s voice by default: the script\'s beats with each Kokoro clip in narration/ and its length', () => {
+test('voicedBeats with source kokoro: the script\'s beats with each Kokoro clip in narration/ and its length', () => {
   const dir = demoDir();
-  const { narrationDir, beats } = align.voicedBeats(dir);
+  const { narrationDir, beats } = align.voicedBeats(dir, { source: 'kokoro' });
   assert.strictEqual(narrationDir, path.join(dir, 'narration'));
   assert.deepStrictEqual(beats.map((b) => [b.index, b.file, b.start, b.duration]), [[1, '01-open.wav', 0, 2], [2, '02-close.wav', 4, 1]]);
-  assert.deepStrictEqual(align.voicedBeats(dir, { source: 'kokoro' }), { narrationDir, beats });
+});
+
+test('voicedBeats by default is the user\'s recording: with none, it refuses and never reads narration/ (bw-teyu)', () => {
+  const was = process.env.BW_NARRATION;
+  try {
+    delete process.env.BW_NARRATION;
+    assert.throws(() => align.voicedBeats(demoDir()), /no voiceover\.json; run: npm run demo:align-voiceover/);
+    process.env.BW_NARRATION = 'kokoro';
+    assert.strictEqual(align.voicedBeats(demoDir()).beats.length, 2);
+  } finally {
+    if (was === undefined) delete process.env.BW_NARRATION; else process.env.BW_NARRATION = was;
+  }
 });
 
 test('voicedBeats refuses a Kokoro clip voiced from other text, such as before demo:guide-read moved its marks', () => {
   const dir = demoDir(SCRIPT.replace('First line. (beat 0.3)', 'First line. (beat 0.84)'));
-  assert.throws(() => align.voicedBeats(dir), /01-open\.wav is missing or stale against script\.md; re-voice it with npm run demo:narrate -- explainer/);
+  assert.throws(() => align.voicedBeats(dir, { source: 'kokoro' }), /01-open\.wav is missing or stale against script\.md; re-voice it with npm run demo:narrate -- explainer/);
 });
 
 test('textKey is over a beat\'s words, not its (beat) marks: re-timing the script keeps the recorded voiceover current', () => {
@@ -193,13 +204,17 @@ test('scriptBeats: the script\'s beats with a stand-in duration from their text 
   assert.ok(long.duration > short.duration, 'a longer beat is held longer');
 });
 
-test('narrationSource is kokoro unless BW_NARRATION says voiceover', () => {
+test('narrationSource is the user\'s recording unless BW_NARRATION=kokoro asks for the generated voice (bw-teyu)', () => {
   const was = process.env.BW_NARRATION;
   try {
     delete process.env.BW_NARRATION;
-    assert.strictEqual(align.narrationSource(), 'kokoro');
+    assert.strictEqual(align.narrationSource(), 'voiceover');
     process.env.BW_NARRATION = 'voiceover';
     assert.strictEqual(align.narrationSource(), 'voiceover');
+    process.env.BW_NARRATION = 'kokoro';
+    assert.strictEqual(align.narrationSource(), 'kokoro');
+    process.env.BW_NARRATION = 'tape';
+    assert.throws(() => align.narrationSource(), /BW_NARRATION="tape" is not a voice/);
   } finally {
     if (was === undefined) delete process.env.BW_NARRATION; else process.env.BW_NARRATION = was;
   }

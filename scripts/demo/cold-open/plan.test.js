@@ -17,7 +17,9 @@ const logged = ({ hold = 6.5, merge = 217.656, tick = 15.8 } = {}) => ({
   ...(tick === null ? {} : { beatsQuestions: { beats: [{ name: 'first-tick', t: tick }] } }),
 });
 const times = P.footageTimes(logged());
-const plan = P.clips(c, times);
+/** These words.json are the generated voice's, so the fixtures plan the film at its length whatever BW_NARRATION is (bw-teyu). */
+const TOTAL = P.totalFor('kokoro');
+const plan = P.clips(c, times, { total: TOTAL });
 const byId = Object.fromEntries(plan.clips.map((k) => [k.id, k]));
 const near = (a, b, eps = 1e-6, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg ?? ''} ${a} vs ${b}`);
 /** The film second a word of the clip is said at (the lead-in added). */
@@ -37,9 +39,24 @@ test('captionsSrt: one cue per phrase, from its first word to its last, after th
     '1\n00:00:01,000 --> 00:00:02,820\nYou started small spec.\n\n2\n00:00:03,300 --> 00:00:03,900\nYour agent\n');
 });
 
-test('the film runs 20 to 25 seconds', { skip: process.env.BW_NARRATION === 'voiceover' && 'the recorded read runs 26 s' }, () => {
-  assert.ok(P.TOTAL >= 20 && P.TOTAL <= 25);
-  assert.ok(c.narrationEnd < P.TOTAL - P.FADE_OUT, 'the narration is over before the fade-out');
+test('the generated voice\'s film runs 20 to 25 seconds, over its narration and a fade-out (these words.json are Kokoro\'s)', () => {
+  assert.strictEqual(P.totalFor('kokoro'), 23);
+  assert.ok(P.totalFor('kokoro') >= 20 && P.totalFor('kokoro') <= 25);
+  assert.ok(c.narrationEnd < P.totalFor('kokoro') - P.FADE_OUT, 'the narration is over before the fade-out');
+});
+
+test('the film is voiced by the user\'s recording by default: 26 s, its clip in the explainer\'s voiceover/ (bw-teyu)', () => {
+  const { narrationSource } = require('../narration-source');
+  const unset = narrationSource({});
+  assert.strictEqual(unset, 'voiceover');
+  assert.strictEqual(P.totalFor(unset), 26);
+  assert.strictEqual(P.totalFor('voiceover'), 26);
+  assert.deepStrictEqual(path.relative(path.join(__dirname, '..', '..', '..'), path.join(P.narrationFor('voiceover').dir, P.narrationFor('voiceover').file)).split(path.sep), ['docs', 'demos', 'explainer', 'voiceover', '00-cold-open.wav']);
+});
+
+test('BW_NARRATION=kokoro asks for the generated voice: 23 s, its clip in the cold open\'s narration/ (bw-teyu)', () => {
+  const n = require('../narration-source').narrationSource({ BW_NARRATION: 'kokoro' });
+  assert.strictEqual(`${n} ${P.totalFor(n)} ${P.narrationFor(n).file}`, 'kokoro 23 01-cold-open.wav');
 });
 
 test('five shots in the script\'s order, each on screen while its phrase is spoken', () => {
@@ -60,7 +77,7 @@ test('five shots in the script\'s order, each on screen while its phrase is spok
   assert.ok(on('merge', c.merge), 'the decision screen at Merge');
   assert.ok(on('walk', c.tagline + 0.3), 'the walk down the decision page on "Every change comes with a purpose and proof that it works"');
   assert.ok(on('walk', c.lastLine + 0.3), 'and on "You don\'t have to stop understanding the project": no cut back to another shot');
-  assert.strictEqual(byId.walk.to, P.TOTAL);
+  assert.strictEqual(byId.walk.to, TOTAL);
 });
 
 test('every dissolve is a third of a second (20 frames at 60 fps), and its two clips overlap for exactly that long', () => {
@@ -83,7 +100,7 @@ test('the camera moves at one steady speed through shots 1 to 4, easing in once 
   near(m[0][0], 0, 1e-9);
   near(m[0][1], plan.rest, 1e-9);
   const speeds = [];
-  for (let t = 0; t <= P.TOTAL; t += 1 / P.FPS) speeds.push(P.panSpeed(t, m));
+  for (let t = 0; t <= TOTAL; t += 1 / P.FPS) speeds.push(P.panSpeed(t, m));
   assert.strictEqual(speeds[0], 0);
   assert.strictEqual(speeds.at(-1), 0);
   near(Math.max(...speeds), P.SPEED);
@@ -147,7 +164,7 @@ test('footageTimes: every cut is read from the recording\'s own marks and clicks
   assert.deepStrictEqual(times, { running: 40 + P.RUNNING_LEAD, runningUntil: 46.5, walkTop: 194.212, merge: 217.656, questions: 14.5 });
   const later = logged({ merge: 230, tick: 20 });
   for (const b of later.beats457.beats) b.t += 5;
-  const moved = P.clips(c, P.footageTimes(later));
+  const moved = P.clips(c, P.footageTimes(later), { total: TOTAL });
   const at = (id) => moved.clips.find((k) => k.id === id).recFrom - byId[id].recFrom;
   near(at('running'), 5, 1e-3);
   near(at('walk'), 5, 1e-3);
@@ -187,7 +204,7 @@ test('the walk: the camera stays where Merge left it and the page scrolls slowly
   assert.ok(scroll[0] >= k.from + P.DISSOLVE, `the scroll starts after the dip into the walk (${scroll[0]})`);
   assert.ok(scroll[0] <= c.tagline + 0.6, `and with the first closing line (${scroll[0]})`);
   assert.ok(scroll[1] >= c.lastLine && scroll[1] <= c.lastLine + 1.5, `it reaches the criteria as the last line begins (${scroll[1]})`);
-  assert.ok(scroll[1] <= P.TOTAL - P.FADE_OUT + 1e-6, `and is done before the fade out (${scroll[1]})`);
+  assert.ok(scroll[1] <= TOTAL - P.FADE_OUT + 1e-6, `and is done before the fade out (${scroll[1]})`);
   assert.ok(W.rampS * 2 < W.scrollS, 'one steady scroll with a ramp at each end');
   assert.ok(W.scrollS >= 6, 'slow: at least six seconds');
   assert.ok(k.to - scroll[1] >= 2, 'the criteria are on screen at rest for at least two seconds');

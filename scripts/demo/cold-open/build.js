@@ -23,11 +23,8 @@ const { renderOverlay } = require('../shared/cursor/overlay');
 
 const REPO = path.join(__dirname, '..', '..', '..');
 const DEMO = path.join(REPO, 'docs', 'demos', 'cold-open');
-// BW_NARRATION=voiceover: the author's recorded read (explainer/align.js --cold-open cuts it into voiceover/00-cold-open.wav).
-const VOICEOVER = process.env.BW_NARRATION === 'voiceover';
-const NARRATION = VOICEOVER
-  ? { dir: path.join(REPO, 'docs', 'demos', 'explainer', 'voiceover'), file: '00-cold-open.wav', fix: 'npm run demo:align-voiceover -- --cold-open --wav <the read>' }
-  : { dir: path.join(DEMO, 'narration'), file: '01-cold-open.wav', fix: 'npm run demo:narrate -- cold-open' };
+// The user's recorded read by default (explainer/align.js --cold-open cuts it into voiceover/00-cold-open.wav); BW_NARRATION=kokoro for the generated voice (bw-teyu).
+const NARRATION = P.narrationFor(require('../narration-source').narrationSource(), REPO);
 
 const run = (cmd, args, what) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
