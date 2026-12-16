@@ -49,10 +49,18 @@ suite('the Set up verification session (bw-thax.3)', () => {
 });
 
 suite('dispatchPermissionFlags (bw-napf)', () => {
-  test('AC1: git push and git merge are denied outright', () => {
+  test('AC1: git push is denied outright', () => {
     const r = rules(dispatchPermissionFlags([]));
-    for (const rule of ['Bash(git push:*)', 'Bash(git merge:*)']) {
-      assert.ok(r.disallowed.includes(rule), `${rule} missing from disallowed: ${r.disallowed.join(' | ')}`);
+    assert.ok(r.disallowed.includes('Bash(git push:*)'), r.disallowed.join(' | '));
+  });
+
+  test('bw-cjbv AC1: git merge is allowed without an ask, with its PowerShell twin, and is not in the launch deny list; merge-gate.js refuses the one that moves the target branch', () => {
+    for (const flags of [dispatchPermissionFlags([]), liteSessionFlags({ verifyCommands: [], allowedCommands: [] })]) {
+      const r = rules(flags);
+      for (const rule of ['Bash(git merge:*)', 'PowerShell(git merge:*)']) {
+        assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
+        assert.ok(!r.disallowed.includes(rule), `${rule} must not be denied`);
+      }
     }
   });
 
@@ -129,7 +137,7 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
 
   test('bw-qjxw.1 AC1: every deny rule has a PowerShell twin (a Bash deny alone let a PowerShell git push through to an ask)', () => {
     const r = rules(dispatchPermissionFlags([]));
-    for (const cmd of ['git push:*', 'git merge:*']) {
+    for (const cmd of ['git push:*']) {
       assert.ok(r.disallowed.includes(`Bash(${cmd})`), `Bash(${cmd}) missing`);
       assert.ok(r.disallowed.includes(`PowerShell(${cmd})`), `PowerShell(${cmd}) missing: ${r.disallowed.join(' | ')}`);
     }
@@ -147,7 +155,7 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     for (const rule of ['Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(bd show:*)']) {
       assert.ok(r.allowed.includes(rule), `${rule} missing from allowed`);
     }
-    assert.ok(!r.allowed.some((a) => /git (push|merge|reset|checkout|rebase)/.test(a)));
+    assert.ok(!r.allowed.some((a) => /git (push|reset|checkout|rebase)/.test(a)));
     assert.ok(!r.allowed.some((a) => /bd (close|create|update)/.test(a)), 'no blanket bd write');
   });
 
@@ -192,11 +200,11 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     assert.ok(!flags.includes('node x.js'), 'a non-inert allowed command must be left out');
   });
 
-  test('bw-urfw AC3 (bw-dfys.4): the deny list is git push, git merge plus the plain shell-edit forms (each with its PowerShell twin), whatever is allowed', () => {
+  test('bw-urfw AC3 (bw-dfys.4, bw-cjbv): the deny list is git push plus the plain shell-edit forms (each with its PowerShell twin), whatever is allowed', () => {
     for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, ['git push', 'git merge', 'bd close'])]) {
       assert.deepStrictEqual(
         rules(flags).disallowed,
-        ['git push', 'git merge', 'sed -i', 'perl -i', 'node -', 'python -'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]),
+        ['git push', 'sed -i', 'perl -i', 'node -', 'python -'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]),
       );
     }
   });
@@ -323,13 +331,10 @@ suite('policyDisclosure (bw-cgns)', () => {
 });
 
 suite('a merge-queue conflict sent back to the session (bw-eptd.8)', () => {
-  test('exactly git -c core.editor=true merge --continue is allowed, with its PowerShell twin, and the prompt names that exact command', () => {
+  test('git -c core.editor=true merge --continue is allowed, with its PowerShell twin, and the prompt names that exact command; no rebase form is allowed', () => {
     const r = rules(dispatchPermissionFlags([]));
-    assert.deepStrictEqual(
-      r.allowed.filter((a) => a.includes('merge') || a.includes('rebase')),
-      [`Bash(${MERGE_CONTINUE})`, `PowerShell(${MERGE_CONTINUE})`],
-      'that exact command and its twin, no other git merge or rebase form and no wildcard',
-    );
+    assert.ok(r.allowed.includes(`Bash(${MERGE_CONTINUE})`) && r.allowed.includes(`PowerShell(${MERGE_CONTINUE})`));
+    assert.deepStrictEqual(r.allowed.filter((a) => a.includes('rebase')), []);
     assert.ok(inert(mergeFixPrompt({ kind: 'conflict', files: ['a.ts'] })).includes(MERGE_CONTINUE), 'the prompt survives inert() with the command intact');
   });
 });

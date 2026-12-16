@@ -243,6 +243,50 @@ test('queue-only allows bd close for a bead whose branch has zero commits beyond
   }
 });
 
+// bw-cjbv: git merge is allowed in a bead worktree (HEAD on the bead branch) and refused where HEAD is the target branch.
+test('bw-cjbv AC1: git merge of refs/beadweaver/main or another ref is allowed with HEAD on the bead branch', () => {
+  const { mergeIntoProtectedReason } = require('./merge-gate.js');
+  const repo = makeRepoWithWorktree('bead/bw-abcd');
+  try {
+    for (const c of ['git merge refs/beadweaver/main', 'git merge main', 'git merge --no-edit origin/other', 'git -c core.editor=true merge --continue', 'git merge --abort']) {
+      assert.strictEqual(mergeIntoProtectedReason(c, repo.worktreePath), null, c);
+    }
+  } finally {
+    removeRepoWithWorktree(repo);
+  }
+});
+
+test('bw-cjbv AC2: git merge is refused where HEAD is main, also through -C and in a chain; abort/continue still pass there', () => {
+  const { mergeIntoProtectedReason } = require('./merge-gate.js');
+  const repo = makeRepoWithWorktree('bead/bw-abcd');
+  try {
+    for (const [c, cwd] of [['git merge bead/bw-abcd', repo.repoRoot], ['git -C ' + repo.repoRoot + ' merge bead/bw-abcd', repo.worktreePath], ['git add . && git merge --no-ff x', repo.repoRoot]]) {
+      const r = mergeIntoProtectedReason(c, cwd);
+      assert.ok(r, c);
+      assert.strictEqual(r.decision, 'deny');
+      assert.match(r.reason, /merge queue/);
+    }
+    assert.strictEqual(mergeIntoProtectedReason('git merge --abort', repo.repoRoot), null);
+    assert.strictEqual(mergeIntoProtectedReason('git commit -m "git merge x"', repo.repoRoot), null);
+  } finally {
+    removeRepoWithWorktree(repo);
+  }
+});
+
+test('bw-cjbv AC2: the hook process denies git merge on main without BW_QUEUE_ONLY (a dispatched session in another repo has no such setting)', () => {
+  const { spawnSync } = require('node:child_process');
+  const repo = makeRepoWithWorktree('bead/bw-abcd');
+  try {
+    const run = (cwd) => spawnSync(process.execPath, [require.resolve('./merge-gate.js')], {
+      cwd, input: JSON.stringify({ tool_input: { command: 'git merge bead/bw-abcd' } }), env: { ...process.env, BW_QUEUE_ONLY: '' }, encoding: 'utf8',
+    }).stdout;
+    assert.strictEqual(JSON.parse(run(repo.repoRoot)).hookSpecificOutput.permissionDecision, 'deny');
+    assert.strictEqual(run(repo.worktreePath), '');
+  } finally {
+    removeRepoWithWorktree(repo);
+  }
+});
+
 test('the hook process denies git push only when BW_QUEUE_ONLY=1 (default off)', () => {
   const { spawnSync } = require('node:child_process');
   const run = (env) => spawnSync(process.execPath, [require.resolve('./merge-gate.js')], {

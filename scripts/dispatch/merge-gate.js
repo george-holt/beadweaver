@@ -206,6 +206,36 @@ function noBranchWork(bead) {
   return !((bead && bead.metadata) || {}).git_branch || branchHasNoWorkBeyondMain(bead);
 }
 
+/**
+ * bw-cjbv: `git merge` is no longer denied by the launch flags (src/dispatch/permissions.ts): a bead's own worktree may
+ * take `refs/beadweaver/main` or any other ref into the bead branch. What it must never do is move the target branch,
+ * so this judges the command by the branch HEAD is on where git would run it. Refused when that branch is main/master,
+ * the repo's recorded target branch, the integration branch, or anything under `refs/beadweaver/`. A detached or
+ * unreadable HEAD allows (a merge there moves no branch). `--abort`, `--continue` and `--quit` only end a merge.
+ * Not tied to BW_QUEUE_ONLY: a dispatched session in another repo does not carry that setting, and this replaces a
+ * deny that held unconditionally. Returns `{reason, rule}` or null.
+ */
+function mergeIntoProtectedReason(command, cwd = process.cwd()) {
+  for (const seg of (command || '').split(/[;&|\r\n]+/)) {
+    const m = /^\s*git\s+((?:(?:-C\s+\S+|-c\s+\S+|--no-pager)\s+)*)merge\b(.*)$/i.exec(seg);
+    if (!m) continue;
+    const rest = m[2].trim().split(/\s+/).filter(Boolean).map(strip);
+    if (rest.some((a) => ['--abort', '--continue', '--quit'].includes(a))) continue;
+    let dir = cwd;
+    const c = /-C\s+(\S+)/.exec(m[1]);
+    if (c) dir = path.resolve(cwd, strip(c[1]));
+    const head = (gitOrNull(dir, ['symbolic-ref', '-q', 'HEAD']) || '').trim();
+    if (!head) continue;
+    const name = head.replace(/^refs\/heads\//, '');
+    const integration = resolveIntegrationBranch(dir);
+    const protectedNames = ['main', 'master', recordedTargetBranch(dir), integration].filter(Boolean).map((n) => String(n).replace(/^refs\/heads\//, ''));
+    if (head.startsWith('refs/beadweaver/') || protectedNames.includes(name)) {
+      return { decision: 'deny', rule: 'merge-into-target', reason: `${QUEUE}git merge while ${name} is checked out would move it; merge into the bead branch (git merge refs/beadweaver/main) instead.` };
+    }
+  }
+  return null;
+}
+
 /** `{reason, rule}` for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
 function queueOnlyReason(command, bead, cwd = process.cwd()) {
   for (const seg of (command || '').split(/[;&|\r\n]+/)) {
@@ -295,6 +325,11 @@ function main() {
   } catch {
     return 0;
   }
+  const merge = mergeIntoProtectedReason(command);
+  if (merge) {
+    process.stdout.write(hookOutput(merge.reason, merge.rule, merge.decision));
+    return 0;
+  }
   if (queueOnlyEnabled(process.env)) {
     const r = queueOnlyReason(command, null);
     if (r) {
@@ -334,4 +369,4 @@ function main() {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { closeGateAutomatic, targetIds, decide, pushTouchesMain, hookOutput, closeReasonOf, closeRequestText, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain, noBranchWork };
+module.exports = { mergeIntoProtectedReason, closeGateAutomatic, targetIds, decide, pushTouchesMain, hookOutput, closeReasonOf, closeRequestText, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain, noBranchWork };

@@ -11,7 +11,15 @@ export interface ParsedFlags {
 }
 
 /** Denied whatever else is allowed (a deny always wins): the human-merge-mode prohibitions. */
-const DENIED = ['Bash(git push:*)', 'Bash(git merge:*)'];
+const DENIED = ['Bash(git push:*)'];
+
+/**
+ * `git merge` is not denied for a dispatched session (bw-cjbv, amending bw-kmdx): a prefix rule cannot tell a merge into the bead
+ * branch (the catch-up the append-only rule prescribes) from one that moves the target branch, so it is allowed here and
+ * `scripts/dispatch/merge-gate.js` refuses it when HEAD is the target branch or the integration ref. The set-up session
+ * has no bead branch to catch up, so it keeps the flat deny.
+ */
+const MERGE_RULE = 'Bash(git merge:*)';
 
 /**
  * `bd close` is not denied outright (bw-kcwr, bw-kmdx): a deny wins over a hook's ask, and the user must be able to tell
@@ -52,6 +60,7 @@ const ALLOWED = [
   'Bash(git rev-parse:*)',
   'Bash(git add:*)',
   'Bash(git commit:*)',
+  MERGE_RULE,
   `Bash(${MERGE_CONTINUE})`,
   'Bash(bd show:*)',
   'Bash(bd list:*)',
@@ -79,6 +88,7 @@ export function policyDisclosure(): string {
     "Beadweaver is about to dispatch its first AI session on a bead in this installation.",
     'The agent can read and edit files, and run everyday commands like git status, git commit, npm and build/test scripts, without asking the user.',
     `The agent will never ${denied} on its own -- those always need the user.`,
+    'The agent can git merge into its own bead branch (to take in main), but never into main itself: the merge queue is the only path onto main.',
     'The agent can suggest closing a bead at any time, but the close itself needs the user\'s approval: the agent asks the user to approve it, with the close reason and any work the close would leave behind.',
     'Anything else, the agent asks the user first.',
   ].join('\n\n');
@@ -218,7 +228,7 @@ export function verificationSetupFlags(setGateScript: string): string {
   const readOnly = ['Read', 'Glob', 'Grep', ...['status', 'diff', 'log', 'show', 'branch', 'rev-parse', 'ls-files'].map((g) => `Bash(git ${g}:*)`)];
   const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
   const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
-  const denied = twinned([...DENIED, CLOSE_RULE, ...SHELL_EDIT_DENIED, 'Edit', 'Write']);
+  const denied = twinned([...DENIED, MERGE_RULE, CLOSE_RULE, ...SHELL_EDIT_DENIED, 'Edit', 'Write']);
   return `--permission-mode default --allowedTools ${quote(twinned([...readOnly, ...script]))} --disallowedTools ${quote(denied)}`;
 }
 

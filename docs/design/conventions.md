@@ -2272,7 +2272,7 @@ the directory was likewise in `permission_denials`, and the in-directory write s
 Replaced by the Merge gate (bw-uvke.7): whether a verified bead waits at Ready to merge, is queued with no user, or is
 held 1 in N is now the `merge` gate's policy, not a merge-mode setting. See [The Merge gate](gates.md#the-merge-gate).
 What stays here: a dispatched session itself never merges or pushes, and on its own closes only a bead with no work to merge (an already-fixed or duplicate bead), whatever the gate says. The launch denies
-`git push` and `git merge` unconditionally ([permissions.ts](../../src/dispatch/permissions.ts) `DENIED`); `bd close`
+`git push` unconditionally ([permissions.ts](../../src/dispatch/permissions.ts) `DENIED`); `git merge` is allowed in the bead's own worktree and `merge-gate.js` refuses it when HEAD is the target branch or the integration ref (bw-cjbv); `bd close`
 asks the user or runs without an ask per the Close gate ([Gates](gates.md#the-close-gate-bw-kcwr)), and the hooks below
 ask the user, in either mode, before any close of a bead with unmerged work (bw-kmdx: they used to refuse it). And
 the dispatcher detects the merge on `main` and closes the bead only if it was `dispatch-needs-merge` (verify passed), see
@@ -2529,8 +2529,9 @@ comes back to the user as a changed diff to approve. `MergeQueue.integrate` ([me
    `git -c core.editor=true merge --continue` exactly as written, and not to rebase (the branch is append-only): that one
    command is in every dispatched session's allowed tools ([Permissions](#permissions-bw-napf), `MERGE_CONTINUE` in
    permissions.ts) so finishing the merge asks nobody, and `-c core.editor=true` keeps git from waiting on an editor no
-   one can see. No other `git merge` form is allowed to a dispatched session (`git merge:*` stays denied, as do `git push`
-   and `bd close`), and the guard refuses `git rebase` on a `bead/*` branch.
+   one can see. Since bw-cjbv a session may also run a plain `git merge` (for example `git merge refs/beadweaver/main`)
+   with its bead branch checked out; `merge-gate.js` refuses any `git merge` where HEAD is the target branch or the
+   integration ref, `git push` of main stays denied, and the guard refuses `git rebase` on a `bead/*` branch.
 4. **Back through Ready to merge, never straight to land.** The bead is `dispatch-running`, which the queue never
    takes; its fresh handoff is verified like any other ([Verify](#verify)) and reaches `dispatch-needs-merge`, where
    the user approves the changed diff with Merge before the queue sees it again.
