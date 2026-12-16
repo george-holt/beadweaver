@@ -336,6 +336,7 @@ So the kit reaches sessions Beadweaver launches as an extension-bundled plugin l
 **Kind.** contract
 **Applies to.** `src/backend/storageProfile.ts`, `src/backend/storageCollision.ts`, the `identity-mismatch` error kind.
 **Revisit if.** A remote server is used over a real network, a trusted-CA TLS setup contradicts the findings, or snapshot reconcile cost on remote proves too high.
+*Amended 2026-12-15 (bw-sjvf):* the first "Revisit if" trigger will not be pursued: Beadweaver does not set up or test a remote server over a real network (see [A bead store belongs to one person](#a-bead-store-belongs-to-one-person-2026-12-06-bw-vbsy12-epic-bw-vbsy)). Remote modes stay detected, not promoted.
 
 ## Dispatch tree slices 4–6: relaunch, epic bands, needs-you — built choices (2026-10-05/06, bw-bhmc.4/.5/.6, bw-aujf)
 
@@ -674,6 +675,8 @@ Each divergence is explained where the divergent thing is defined.
 - **Backup destination.** One destination per store, never shared with another person or another store. The destination itself is the namespace, so no shared-namespace feature is built; the existing pause on a rejected push is what catches two stores pointed at one place. Suggested: a private repo of the user's own, or a synced folder, not the code remote.
 - **Two computers.** One computer holds the live store at a time. To switch, back up on one and restore on the other. Nothing new is built for this; the docs and the setup page say so.
 - **Untested.** Multi-person sync has never been tried. That a second person's use overwrites or conflicts is reasoned, not observed, and every place that warns about it says so.
+*Amended 2026-12-15 (bw-sjvf, epic bw-pbpt), by the user:*
+- **Rejected.** A shared or remote Dolt server reached over a network, with trusted-CA TLS, as a way to use one store from several places or people. The spike bw-sjvf was closed without being run: Beadweaver is a tool for one person. A team can use it, but it is not a collaboration tool. Use from two computers follows "Two computers" above.
 
 ## Nothing Beadweaver relies on is read from a checked-out tracked file (2026-12-06, bw-vbsy.12, epic bw-vbsy)
 
