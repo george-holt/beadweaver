@@ -33,6 +33,11 @@ suite('dispatch isolation (bw-ymry)', () => {
     assert.throws(() => isolationFlags('C:/a"b.json'));
   });
 
+  test('permission flags launch with Claude in Chrome off, with or without isolation (bw-zmxc)', () => {
+    assert.match(dispatchPermissionFlags([]), /--permission-mode manual --no-chrome --allowedTools /);
+    assert.match(dispatchPermissionFlags([], undefined, [], 'C:/s/iso.json', 'auto'), /--permission-mode auto --no-chrome /);
+  });
+
   test('permission flags carry isolation after --disallowedTools, and a flag follows it before the prompt', () => {
     const flags = dispatchPermissionFlags([], undefined, [], 'C:/s/iso.json');
     assert.ok(flags.includes('--setting-sources "project,local" --settings "C:/s/iso.json"'), flags);

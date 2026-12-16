@@ -168,7 +168,10 @@ export function dispatchPermissionFlags(
   // by the extension itself), a plugin dir failing SCRIPT_PATH just means the install path has spaces -- the same
   // "left out, i.e. asked" treatment handoffScript already gets.
   const plugin = pluginDir !== undefined && SCRIPT_PATH.test(pluginDir) ? ` --plugin-dir "${pluginDir}"` : '';
-  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...(agentClose === 'allow' ? [CLOSE_RULE] : []), ...handoff, ...build]))} --disallowedTools ${quote(denied)}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}${model !== undefined && INERT.test(model) ? ` --model ${model}` : ''}`;
+  // `--no-chrome` (bw-zmxc): since Claude Code 2.1.348 a session on a machine with the Claude in Chrome extension stops at a
+  // "Claude in Chrome extension detected" choice before its first turn, and nobody is at a dispatched session's keyboard.
+  // The flag is `claude --help`'s own switch for it, and a dispatched session must never drive the user's real browser.
+  return `--permission-mode ${mode} --no-chrome --allowedTools ${quote(twinned([...ALLOWED, ...(agentClose === 'allow' ? [CLOSE_RULE] : []), ...handoff, ...build]))} --disallowedTools ${quote(denied)}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}${model !== undefined && INERT.test(model) ? ` --model ${model}` : ''}`;
 }
 
 /**
