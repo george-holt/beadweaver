@@ -68,6 +68,7 @@ function evaluate(thresholds, metrics) {
       threshold,
       verdict,
       gap: verdict === 'gap' ? m.gap || 'no data for this window' : null,
+      ...(m.cause ? { cause: m.cause } : {}),
     });
   }
   return out;
@@ -77,7 +78,7 @@ const boundText = (t) => (typeof t.min === 'number' ? `>= ${t.min}` : `<= ${t.ma
 
 function verdictLine(v) {
   if (v.verdict === 'gap') return `${v.label} (${v.window}): gap -- ${v.gap} (threshold ${boundText(v.threshold)})`;
-  if (v.verdict === 'breach') return `${v.label} (${v.window}): BREACH ${v.value} (threshold ${boundText(v.threshold)})`;
+  if (v.verdict === 'breach') return `${v.label} (${v.window}): BREACH ${v.value} (threshold ${boundText(v.threshold)})${v.cause ? `, caused by ${v.cause}` : ''}`;
   return `${v.label} (${v.window}): ok ${v.value} (threshold ${boundText(v.threshold)})`;
 }
 
@@ -94,7 +95,7 @@ function alertsReport(thresholds, metrics, { weeksCollected = 0 } = {}) {
   }
   const verdicts = evaluate(thresholds, metrics).sort((a, b) => VERDICT_ORDER[a.verdict] - VERDICT_ORDER[b.verdict]);
   const text = (verdicts.length ? verdicts.map(verdictLine).join('\n') : 'no thresholds matched this run\'s metrics') + '\n';
-  const breaches = verdicts.filter((v) => v.verdict === 'breach').map((v) => ({ metric: v.key, value: v.value, threshold: v.threshold }));
+  const breaches = verdicts.filter((v) => v.verdict === 'breach').map((v) => ({ metric: v.key, value: v.value, threshold: v.threshold, ...(v.cause ? { cause: v.cause } : {}) }));
   return { text, breaches };
 }
 

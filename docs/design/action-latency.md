@@ -208,6 +208,11 @@ Budget classes are the sample's `class`, lower-cased with spaces read as hyphens
 measured) and `long-running` (Verify now: the handler returns when the verification does; no budget, bw-egej.10).
 A sample with no class prints as `unclassed` and has no budget.
 
+The report counts the user's real cockpit only (bw-ywjd): samples whose `beadId` starts `demo-` (demo windows) are
+dropped, and `verifyNowBead` is always `long-running` even where an older build recorded it as `bd write`. Each breach
+line ends `caused by <action> (<ms> ms)`, the action holding the slowest sample of that metric, and `breaches.json`
+carries it as `cause`.
+
 Fixed budgets, `scripts/metrics/thresholds.json` `latency.*`, evaluated through `alerts.js` and merged into
 `breaches.json` by `report.js`'s `mergeAndWriteBreaches` (so the status bar shows them): `local-form`
 perceived p95 and actual p95 at most 100 ms; `bd-write` perceived p95 and actual p95 at most 1000 ms;

@@ -52,6 +52,32 @@ test('reasonCode: failures are grouped by reasonCode, most frequent first; a fai
   assert.ok(!/failures by reason/.test(latency.latencyReport([sample('a', 'bd write', { perceived: 1, actual: 2 })], THRESHOLDS).text));
 });
 
+// --- bw-ywjd: real cockpit only, Verify now is not a write, a breach names its action ---
+
+test('bw-ywjd AC1: demo-window samples do not count; only the real ones do', () => {
+  const real = { ...sample('beadweaver.mergeBead', 'bd write', { perceived: 100, actual: 185 }), beadId: 'bw-abcd' };
+  const demo = { ...sample('beadweaver.mergeBead', 'bd write', { perceived: 5000, actual: 5900 }), beadId: 'demo-merge' };
+  const { text, metrics } = latency.latencyReport([real, demo, demo, demo], THRESHOLDS);
+  assert.match(text, /1 sample\(s\)/);
+  assert.equal(metrics.find((m) => m.key === latency.KEYS.bdWriteActual).value, 185);
+});
+
+test('bw-ywjd AC2: a two-minute Verify now, even one an older build logged as bd write, leaves the write p95 unchanged', () => {
+  const writes = [10, 20, 30].map((n) => ({ ...sample('beadweaver.mergeBead', 'bd write', { perceived: n, actual: n }), beadId: 'bw-aaaa' }));
+  const verify = { ...sample('beadweaver.verifyNowBead', 'bd write', { perceived: 120000, actual: 120000 }), beadId: 'bw-aaaa' };
+  const p95 = (ss) => latency.alertMetrics(ss).find((m) => m.key === latency.KEYS.bdWriteActual).value;
+  assert.equal(p95([...writes, verify]), p95(writes));
+  assert.equal(latency.classOf(verify), 'long-running');
+});
+
+test('bw-ywjd AC3: a breach line names the action whose sample caused it', () => {
+  const slow = { ...sample('beadweaver.stopBead', 'bd write', { perceived: 5000, actual: 5000 }), beadId: 'bw-aaaa' };
+  const fast = { ...sample('beadweaver.mergeBead', 'bd write', { perceived: 10, actual: 10 }), beadId: 'bw-aaaa' };
+  const { text, breaches } = latency.latencyReport([fast, slow], THRESHOLDS);
+  assert.match(text, /bd write actual p95 \(ms\) .*BREACH 5000 .*caused by beadweaver\.stopBead \(5000 ms\)/);
+  assert.equal(breaches.find((b) => b.metric === latency.KEYS.bdWriteActual).cause, 'beadweaver.stopBead (5000 ms)');
+});
+
 // --- AC1: statistics from fixture JSONL -------------------------------------------------------------
 
 test('percentile is nearest rank', () => {

@@ -42,9 +42,18 @@ const KEYS = {
 };
 const LATENCY_KEYS = new Set(Object.values(KEYS));
 
+/** Actions whose elapsed time is the work itself (Verify now runs the test suite), whatever class an older build recorded (bw-ywjd). */
+const LONG_RUNNING_ACTIONS = /(^|\.)verifyNowBead$/;
+
+/** A sample from a demo window (bead ids `demo-*`) is not the user's cockpit: it never counts (bw-ywjd). */
+function isReal(sample) {
+  return !(typeof sample.beadId === 'string' && /^demo-/.test(sample.beadId));
+}
+
 /** 'local form', 'Local_Form' and 'local-form' are one class. */
 function classOf(sample) {
-  const c = typeof sample.class === 'string' ? sample.class.trim().toLowerCase().replace(/[\s_]+/g, '-') : '';
+  if (LONG_RUNNING_ACTIONS.test(sample.action || '')) return 'long-running';
+  const c =typeof sample.class === 'string' ? sample.class.trim().toLowerCase().replace(/[\s_]+/g, '-') : '';
   return c || UNCLASSED;
 }
 
@@ -185,17 +194,30 @@ function analyse(samples) {
 function alertMetrics(samples, window = 'latency samples') {
   const budgeted = samples.filter((s) => !UNBUDGETED.has(classOf(s)));
   const of = (cls) => summarise(samples.filter((s) => classOf(s) === cls));
-  const row = (key, label, value, gap) => ({ key, label, window, value, gap: value === null ? gap : null });
+  const row = (key, label, value, gap, cause) => ({ key, label, window, value, gap: value === null ? gap : null, ...(cause ? { cause } : {}) });
   const form = of('local-form');
   const write = of('bd-write');
   const after = summarise(budgeted).afterShown;
+  const causeOf = (pool, mark) => culprit(pool, mark);
+  const formPool = samples.filter((s) => classOf(s) === 'local-form');
+  const writePool = samples.filter((s) => classOf(s) === 'bd-write');
   return [
-    row(KEYS.localFormPerceived, 'local form perceived p95 (ms)', form.perceived.p95, 'no local-form samples recorded yet'),
-    row(KEYS.localFormActual, 'local form actual p95 (ms)', form.actual.p95, 'no local-form samples recorded yet'),
-    row(KEYS.bdWritePerceived, 'bd write perceived p95 (ms)', write.perceived.p95, 'no bd-write samples recorded yet'),
-    row(KEYS.bdWriteActual, 'bd write actual p95 (ms)', write.actual.p95, 'no bd-write samples recorded yet'),
-    row(KEYS.responsiveAfterShown, 'responsive after shown p95 (ms)', after.p95, 'no sample has both a shown and a responsive mark'),
+    row(KEYS.localFormPerceived, 'local form perceived p95 (ms)', form.perceived.p95, 'no local-form samples recorded yet', causeOf(formPool, 'perceived')),
+    row(KEYS.localFormActual, 'local form actual p95 (ms)', form.actual.p95, 'no local-form samples recorded yet', causeOf(formPool, 'actual')),
+    row(KEYS.bdWritePerceived, 'bd write perceived p95 (ms)', write.perceived.p95, 'no bd-write samples recorded yet', causeOf(writePool, 'perceived')),
+    row(KEYS.bdWriteActual, 'bd write actual p95 (ms)', write.actual.p95, 'no bd-write samples recorded yet', causeOf(writePool, 'actual')),
+    row(KEYS.responsiveAfterShown, 'responsive after shown p95 (ms)', after.p95, 'no sample has both a shown and a responsive mark', causeOf(budgeted, 'afterShown')),
   ];
+}
+
+/** The action holding the slowest `mark` in `pool` (the sample that sets the p95 tail), as `action (N ms)`; undefined for none. */
+function culprit(pool, mark) {
+  let best = null;
+  for (const s of pool) {
+    const v = marksOf(s)[mark];
+    if (v !== null && (best === null || v > best.v)) best = { v, action: s.action };
+  }
+  return best ? `${best.action} (${Math.round(best.v)} ms)` : undefined;
 }
 
 const ms = (n) => (n === null ? '-' : String(Math.round(n)));
@@ -209,7 +231,8 @@ const outcomesText = (g) => OUTCOMES.map((o) => `${g.outcomes[o]} ${o}`).join(',
  * what is trimmed when they do not fit ("+N more actions").
  * @returns {{text: string, breaches: object[]|null, metrics: object[], lines: number}}
  */
-function latencyReport(samples, thresholds, { weeksCollected = 0, window } = {}) {
+function latencyReport(allSamples, thresholds, { weeksCollected = 0, window } = {}) {
+  const samples = allSamples.filter(isReal);
   const a = analyse(samples);
   const metrics = alertMetrics(samples, window);
   const { text: alertText, breaches } = alerts.alertsReport(thresholds, metrics, { weeksCollected });
@@ -255,6 +278,7 @@ module.exports = {
   KEYS,
   LATENCY_KEYS,
   classOf,
+  isReal,
   readSamples,
   percentile,
   marksOf,
