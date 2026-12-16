@@ -548,13 +548,32 @@ extension's session end or Verify now consults the gate; the `bw` CLI's verify p
 *(Built by bw-skty.)* The project settings file's `githubCi: true` (local layer only, like `requireChecks`; absent, the
 default, changes nothing) makes the **full suite's** verdict come from GitHub Actions on the bead branch instead of from
 the user's computer, and keeps the quick gate local. Using `main`'s CI run in place of the after-merge full run, and CI on
-the landed branch, are epic bw-hwyy's, not built here.
+the landed branch, are epic bw-hwyy's, not built here. Watching `main`'s CI for a red run is built, and independent of
+`githubCi` (next section).
+
+#### Main's CI is watched (bw-pwhm)
+
+*(Built by bw-pwhm; `src/dispatch/mainCiWatch.ts`.)* Whether or not `githubCi` is on, Beadweaver reads the GitHub CI run(s) of
+`main`'s tip through the same `gh` host as the Checks view (by commit, bw-gnmj): after the merge queue lands a bead, and then
+once a minute while the tip has runs not yet finished (no `gh` call at all once the tip is settled, until `main` moves).
+- **Red.** A finished failed run files one Red main bead **per failing job**, titled `Red main: GitHub CI: <workflow> / <job>`,
+  through the same `fileRedMain` the local checks use: `red_main_test` is that title, `red_main_tier` is `github-ci`,
+  `red_main_run` / `red_main_log` name the run and the job's failed log (kept under the extension's `main-ci-logs`), and
+  `red_main_since` is the last green CI tip. A job already tracked by an open bead moves that bead to the new commit; it is
+  never filed twice. A workflow that failed with no failing job to name files one bead for the workflow.
+- **Response.** The project's `onPostMergeFailure` applies as for a local red main. There is no local command to bisect with,
+  so the culprit is named only when the range since the last green tip holds exactly one merge (`recordSoleCulprit`); with
+  `fixForward` the bead then becomes the fix bead of that merge, ready to dispatch. With several merges it is simply a ready bead.
+- **Green.** A finished green run closes the open `github-ci` red-main beads whose job passed in it (`closeFixedRedMain`).
+- **Never red:** a cancelled run (a superseded run, bw-gevp) and a run still going file and close nothing.
+- **gh missing or signed out.** Nothing is filed, merges are unaffected, and the Checks view shows one notice, "Main's CI is not
+  being watched (...)", asking `gh` again no more than every five minutes.
 
 | check | `githubCi` off (default) | `githubCi` on |
 |---|---|---|
 | The quick gate (`gateCommands`: compile and the unit tests; C5 Verify, and the queue's re-check at C7) | the user's computer | the user's computer (unchanged: it is what decides whether a bead may reach Ready to merge, and it must answer in seconds) |
 | The full suite on a bead (extension host, scripts, kit tiers) | not run before merge | GitHub CI on the bead branch's tip; **Merge is queued only when that run is green** (`mergeCiGate`, `src/dispatch/ciGate.ts`). Red, still running, not started (no run on that exact commit) and unreadable GitHub (no `gh`, signed out) each refuse with a message naming which |
-| The after-merge checks (interval, `cron`, `condition`, `manual`, shadow runs, the full pass; C8) | the user's computer | the user's computer, unchanged (moving the after-merge full run to `main`'s CI run is bw-hwyy) |
+| The after-merge checks (interval, `cron`, `condition`, `manual`, shadow runs, the full pass; C8) | the user's computer | the user's computer, unchanged (moving the after-merge full run to `main`'s CI run is bw-hwyy); `main`'s CI is watched either way, see below |
 
 **Why.** The repo is public and GitHub runs CI at no charge, while the user's computer is the bottleneck: a full suite
 run there competes with every agent session for the same CPU and test slots. Moving the full suite to a runner frees the

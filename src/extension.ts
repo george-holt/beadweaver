@@ -106,6 +106,7 @@ import { META_MERGED_COMMIT, META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
 import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, readCommitRuns, writeJobLog } from './dispatch/githubCi';
+import { MAIN_CI_TIER, MainCiWatch, recordSoleCulprit } from './dispatch/mainCiWatch';
 import { ciOfCommit, mergeCiVerdict, requiredCiJobs, requiredCiJobsVerdict } from './dispatch/ciGate';
 import { RUN_LOG_SCHEME, RunLogProvider, openRunLog } from './views/runLogDocument';
 import { runLogPicks } from './views/backgroundRunsModel';
@@ -2838,6 +2839,61 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     now: () => Date.now(),
     report: (m) => output.appendLine(m),
   });
+  // Main's GitHub CI (bw-pwhm): read the CI run of main's tip after a merge lands and on a timer; a red job files a red-main
+  // bead (fixForward / revert as for a local failure), a green run closes the ones it shows fixed. Independent of `githubCi`.
+  const mainCiHost = ghCiHost(() => beadsFolder()?.uri.fsPath ?? process.cwd());
+  const mainCiWatch = new MainCiWatch({
+    host: mainCiHost,
+    mainTip: async () => {
+      const repo = validationRepo();
+      return repo ? queueGitFor(repo).mainSha().catch(() => undefined) : undefined;
+    },
+    mainBranch: () => {
+      const folder = beadsFolder()?.uri.fsPath;
+      return folder ? resolveMainRef(folder) : 'main';
+    },
+    file: async (titles, sha, since, run) => {
+      const backend = requireRealBackend();
+      await fileRedMain(backend, titles, sha, since, MAIN_CI_TIER, run);
+      const repo = validationRepo();
+      if (repo && since) {
+        // No local command to bisect with: the one merge in the range is the culprit, several leave it unnamed.
+        await recordSoleCulprit(backend, gitCommits(repo), titles);
+        await respondToRedMain(
+          currentProjectSettings().onPostMergeFailure,
+          { backend, git: gitRevertGit(repo), worktreeDir: (id) => path.join(repo, '.beads', 'worktrees', id).split(path.sep).join('/'), now: () => new Date() },
+          titles,
+        );
+      }
+    },
+    settle: async (run, sha) => {
+      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: MAIN_CI_TIER, source: 'github-ci', sha }, undefined);
+      if (closed.length > 0) {
+        output.appendLine(`main CI: closed fixed red-main beads ${closed.join(', ')}`);
+      }
+    },
+    logDir: () => path.join(context.globalStorageUri.fsPath, 'main-ci-logs'),
+    onMain: (commit, tip) =>
+      new Promise<boolean>((resolve) => {
+        cp.execFile('git', ['merge-base', '--is-ancestor', commit, tip], { cwd: validationRepo() ?? '.' }, (err) => resolve(!err || typeof err.code !== 'number'));
+      }),
+    state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.main-ci.json`)),
+    now: () => Date.now(),
+  });
+  const watchMainCi = () =>
+    void mainCiWatch.tick().then(
+      (r) => {
+        if (r.kind === 'red') {
+          output.appendLine(`main CI: ${r.sha} red, filed: ${r.titles.join('; ')}`);
+          source.requestRefresh();
+        } else if (r.kind === 'green') {
+          source.requestRefresh();
+        }
+      },
+      (err) => output.appendLine(`main CI: ${err instanceof Error ? err.message : String(err)}`),
+    );
+  const mainCiTimer = setInterval(watchMainCi, 60 * 1000);
+  context.subscriptions.push({ dispose: () => clearInterval(mainCiTimer) });
   const logValidation = (r: { name: string; kind: string; sha?: string; titles?: string[] }, origin: string) => {
     if (r.kind === 'green' || r.kind === 'red') {
       output.appendLine(`validation ${r.name} (${origin}): main ${r.sha} ${r.kind === 'green' ? 'green' : `red, filed: ${(r.titles ?? []).join('; ')}`}`);
@@ -2894,6 +2950,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       await mergeWatch.check(issues);
       if ((await mergeQueue.process(issues)).length > 0) {
         source.requestRefresh();
+        watchMainCi(); // bw-pwhm: a merge was pushed; its CI run is the one to read
       }
       if ((await waitQueue.process(issues)).some((o) => o.kind === 'started')) {
         source.requestRefresh();
@@ -2970,6 +3027,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const backgroundRuns: BackgroundRunsProvider = new BackgroundRunsProvider({
     ci: {
       snapshot: () => ciWatcher.snapshot(),
+      mainWatch: () => {
+        const s = mainCiWatch.status();
+        return s.watching ? undefined : s.message;
+      },
       mainBranch: () => {
         const folder = beadsFolder()?.uri.fsPath;
         return folder ? resolveMainRef(folder) : 'main';

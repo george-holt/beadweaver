@@ -61,7 +61,12 @@ export interface BackgroundRunsSources {
   notify(message: string): void;
   now?(): number;
   /** GitHub CI (bw-uwjy): what the watcher last read, and the branch that is main. Absent where there is no GitHub CI to show. */
-  ci?: { snapshot(): CiReading | undefined; mainBranch(): string };
+  ci?: {
+    snapshot(): CiReading | undefined;
+    mainBranch(): string;
+    /** bw-pwhm: why main's CI is not being watched (gh missing or signed out), or undefined while it is. Shown as the notice. */
+    mainWatch?(): string | undefined;
+  };
 }
 
 export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable {
@@ -105,7 +110,9 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     const runsFolder = await this.sources.runsDir?.().catch(() => undefined);
     const records: RunRecord[] = runsFolder ? await listRuns(runsFolder) : [];
     const ci = githubCiRows(this.sources.ci?.snapshot(), this.sources.ci?.mainBranch() ?? 'main', now);
-    this.notice = ci.notice ? { notice: ci.notice } : undefined;
+    const unwatched = this.sources.ci?.mainWatch?.();
+    const notice = unwatched ?? ci.notice;
+    this.notice = notice ? { notice } : undefined;
     const finished = logFile ? readFinishedRuns(logFile, now, FINISHED_RETENTION_MS) : [];
     // What the agent's session saw of a failed test (bw-dnek): read only the logs of beads that have a failure listed.
     const sessionLogs = await readAgentLogs(records, new Set(finished.filter((f) => f.failed > 0).flatMap((f) => f.beads)));

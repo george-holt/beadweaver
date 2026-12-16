@@ -89,6 +89,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'extension.ts', paths: ['plugin'], kind: 'shipped', why: `the shipped plugin folder, ${EXT_ROOT}` },
   { file: 'extension.ts', paths: ['ClaudeCode'], kind: 'opt-in', why: 'the managed-settings folder under Program Files, read to warn about enterprise policy; absent means no warning' },
   { file: 'extension.ts', paths: ['.beads', '.beads/worktrees'], kind: 'shipped', why: BEADS },
+  { file: 'extension.ts', paths: ['main-ci-logs'], kind: 'shipped', why: `the failed-job logs of main's GitHub CI runs (bw-pwhm), ${STORAGE}` },
   { file: 'extension.ts', paths: ['beadweaver-ci-logs'], kind: 'shipped', why: 'a folder under os.tmpdir() the extension creates for downloaded CI logs' },
   { file: 'extension.ts', paths: ['.claude/commands'], kind: 'shipped', why: `the commands folder inside the extension, ${EXT_ROOT}` },
   { file: 'gates/gitPort.ts', paths: ['index'], kind: 'shipped', why: 'a scratch git index inside an mkdtemp folder under os.tmpdir()' },
