@@ -537,6 +537,50 @@ suite('decision screen evidence cards (bw-msxj.14): one card per criterion, bull
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  test('bw-sava: a screenshot in the shared .beads/bw-media/<id>/ folder shows beside its criterion, unmerged and merged; a file outside the worktree and that folder is still text', async () => {
+    const id = 'bw-sv1';
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-sava-'));
+    try {
+      const worktree = path.join(tmp, '.beads', 'worktrees', id);
+      fs.mkdirSync(worktree, { recursive: true });
+      const shared = path.join(tmp, '.beads', 'bw-media', id);
+      fs.mkdirSync(shared, { recursive: true });
+      fs.writeFileSync(path.join(shared, 'kept.png'), 'img');
+      fs.mkdirSync(path.join(tmp, '.beads', 'bw-media', 'bw-other'), { recursive: true });
+      fs.writeFileSync(path.join(tmp, '.beads', 'bw-media', 'bw-other', 'theirs.png'), 'img');
+      fs.writeFileSync(path.join(tmp, '..', 'outside-sava.png'), 'img');
+      const mine = `.beads/bw-media/${id}/kept.png`;
+      const evidence = [
+        { criterion: 1, met: true, evidence: 'shot', media: [mine, '.beads/bw-media/bw-other/theirs.png', '../outside-sava.png', `.beads/bw-media/${id}/../bw-other/theirs.png`] },
+        { criterion: 2, met: true, evidence: 'ok' },
+        { criterion: 3, met: true, evidence: 'x', review: `judge ${mine}` },
+        { criterion: 4, met: true, evidence: 'docs' },
+      ];
+      for (const merged of [false, true]) {
+        const metadata: Record<string, string> = { git_worktree_path: worktree, ac_evidence: JSON.stringify(evidence) };
+        if (merged) {
+          metadata.merged_commit = 'abc123';
+        }
+        const i = issue(id, { labels: ['dispatch-needs-merge'], acceptanceCriteria: AC, metadata });
+        const ev = new vscode.EventEmitter<void>();
+        const panel = DecisionPanel.show(id, { backend: { show: async () => i }, actions: fakeActions(), report: () => undefined, repoRoot: () => tmp }, ev.event);
+        panels.push(panel);
+        const html = await renderedHtml(panel);
+        const byN = (n: number) => cardsOf(html).find((c) => c.includes(`>#${n}`)) ?? '';
+        const state = merged ? 'merged' : 'unmerged';
+        assert.ok(/<img src="[^"]*kept\.png"/.test(byN(1)), `${state}: the shared screenshot renders under its criterion: ${byN(1)}`);
+        assert.ok(/<img src="[^"]*kept\.png"/.test(byN(3)), `${state}: a [review] pointer to it renders too`);
+        // Merged, the evidence root is the main checkout (no main ref here), which holds another bead's folder legitimately.
+        assert.ok(!/src="[^"]*(theirs|outside)\.png"/.test(html.replace(merged ? /theirs\.png/g : /$^/, '')), `${state}: another bead's folder and a file outside both roots are text, not loaded: ${(html.match(/src="[^"]*"/g) ?? []).join(' ')}`);
+        assert.ok(!demoOf(html).includes('kept.png'), `${state}: a claimed shared image is not repeated in Demo`);
+        panel.panel.dispose();
+      }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(path.join(tmp, '..', 'outside-sava.png'), { force: true });
+    }
+  });
 });
 
 suite('decisionPanel: explain cost (bw-uzkw.4)', () => {

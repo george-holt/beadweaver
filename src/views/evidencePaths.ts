@@ -112,6 +112,25 @@ export function mainSource(main: MainFiles): EvidenceSource {
   };
 }
 
+/**
+ * One folder as a source for the paths under `prefix` only (bw-sava): a bead's shared demo folder is outside its
+ * worktree, so a criterion naming `.beads/bw-media/<id>/shot.png` resolves here, against that folder. Any other path
+ * (another bead's folder, the rest of the main checkout, a `..` escape) is not answered.
+ */
+export function folderSource(folder: string, prefix: string): EvidenceSource {
+  const inner = checkoutSource(folder);
+  const head = prefix.replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+  const within = (rel: string): string | undefined => {
+    const slashed = rel.replace(/\\/g, '/');
+    return slashed.startsWith(head) ? slashed.slice(head.length) : undefined;
+  };
+  const resolve = (rel: string): EvidencePath | undefined => {
+    const sub = within(rel);
+    return sub === undefined ? undefined : inner.resolve(sub);
+  };
+  return { ready: async () => {}, kind: (rel) => resolve(rel)?.kind, resolve, fetch: async (rel) => resolve(rel), takeMisses: () => [] };
+}
+
 /** `sources` tried in order; the first that has `rel` answers. */
 export function firstSource(...sources: EvidenceSource[]): EvidenceSource {
   return {

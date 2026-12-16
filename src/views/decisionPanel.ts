@@ -31,7 +31,7 @@ import { openRunLog } from './runLogDocument';
 import { DecisionDemoItem, DecisionPanelState, DecisionRead, ReadState, renderDecisionPanel } from './decisionHtml';
 import { CapacityCost } from '../dispatch/capacityCost';
 import { RunRecord } from '../dispatch/runRecord';
-import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
+import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, folderSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
 import { hasInput, PageState, parsePageState } from './pageState';
 import { WhyDeps, WhyHost } from './whyHost';
 
@@ -98,11 +98,15 @@ const isMerged = (issue: Issue): boolean => typeof issue.metadata?.[META_MERGED_
  * worktree before.
  */
 function evidenceSource(issue: Issue, repoRoot: string | undefined, main: MainFiles | undefined): EvidenceSource | undefined {
-  if (isMerged(issue)) {
-    return main ? mainSource(main) : repoRoot === undefined ? undefined : checkoutSource(repoRoot);
-  }
   const worktree = issue.metadata?.git_worktree_path;
-  return typeof worktree === 'string' && worktree.trim() !== '' ? checkoutSource(worktree) : undefined;
+  const recorded = typeof worktree === 'string' && worktree.trim() !== '' ? worktree : undefined;
+  const primary: EvidenceSource | undefined = isMerged(issue)
+    ? main ? mainSource(main) : repoRoot === undefined ? undefined : checkoutSource(repoRoot)
+    : recorded === undefined ? undefined : checkoutSource(recorded);
+  // bw-sava: the bead's own shared demo folder (.beads/bw-media/<id>/, ignored, in neither the worktree nor main's tree).
+  const base = repoRoot ?? recorded;
+  const shared = base === undefined ? undefined : folderSource(demoDirOf(base, issue.id), demoRelDir(issue.id));
+  return primary && shared ? firstSource(primary, shared) : primary ?? shared;
 }
 
 /** The refusal prefix each action reports, reused for a thrown error (bw-stnt). */
