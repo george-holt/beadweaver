@@ -335,6 +335,23 @@ export function gitQueueGit(
     return landedRefName(mainRef);
   };
 
+  /**
+   * Commits the squash of `branch` onto `base` would carry that are on local `<mainRef>` but not in `base`: the user's
+   * own unpushed commits under the branch (bw-kfph). Empty when local main has none, or the branch does not hold them.
+   */
+  const unpushedUnderBranch = async (base: string, branch: string): Promise<string[]> => {
+    const local = await run(repo, ['rev-list', `refs/heads/${mainRef}`, `^${base}`]);
+    if (local.code !== 0 || local.stdout === '') {
+      return [];
+    }
+    const own = await run(repo, ['rev-list', branch, `^${base}`]);
+    if (own.code !== 0) {
+      return [];
+    }
+    const held = new Set(own.stdout.split('\n').filter(Boolean));
+    return local.stdout.split('\n').filter((c) => c !== '' && held.has(c));
+  };
+
   /** `QueueGit.originBranch` (bw-rkyk): origin's tip read with ls-remote, fetched only when this clone lacks it. */
   const originBranch = async (branch: string): Promise<OriginBranchState> => {
     if (!(await hasOrigin())) {
@@ -433,6 +450,14 @@ export function gitQueueGit(
           base = (await readLandedRef(runner, repo, mainRef)) ?? '';
           if (base === '') {
             return { ok: false, reason: `the integration ref ${landedRefName(mainRef)} disappeared during the land` };
+          }
+          // bw-kfph: a branch cut from a local main that holds commits never pushed would publish them inside its squash.
+          const unpushed = !localLanding() && (await hasOrigin()) ? await unpushedUnderBranch(base, branch) : [];
+          if (unpushed.length > 0) {
+            return {
+              ok: false,
+              reason: `${branch} is built on ${unpushed.length} commit(s) on local ${mainRef} that were never pushed (${unpushed.slice(0, 3).map((c) => c.slice(0, 9)).join(', ')}), so the merge would publish them; push ${mainRef} yourself if they should go out, or recut ${branch} from origin's ${mainRef}. Nothing was pushed`,
+            };
           }
           if (attempt === 0) {
             await must(repo, ['worktree', 'add', '--detach', dir, base]);

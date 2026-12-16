@@ -355,6 +355,20 @@ suite('gitQueueGit.land: push succeeds but local main cannot follow (bw-upxw)', 
     assert.ok(String((result as { warning?: string }).warning).includes(locked[0]), 'the warning names the folder left behind');
   });
 
+  test('bw-kfph AC1: a branch cut from a local main holding an unpushed commit is not landed: ok:false, origin untouched', async () => {
+    const unpushed = commit('setup.txt'); // local main ahead of origin, never pushed
+    git('checkout', '-q', '-b', 'bead/bw-a');
+    commit('a.txt');
+    git('checkout', '-q', 'main');
+    const originBefore = git('ls-remote', 'origin', 'refs/heads/main');
+
+    const result = await gitQueueGit(dir).land('bead/bw-a', 'squash it');
+
+    assert.strictEqual(result.ok, false, 'the squash would have carried setup.txt to origin');
+    assert.ok((result as { reason: string }).reason.includes(unpushed.slice(0, 9)), `names the commit: ${JSON.stringify(result)}`);
+    assert.strictEqual(git('ls-remote', 'origin', 'refs/heads/main'), originBefore, 'nothing was pushed');
+  });
+
   // bw-upxw AC2 (a rejected push still fails the land, main untouched everywhere) is unchanged behaviour,
   // already covered for the real adapter by the "land when origin rejects the push" QueueGit contract
   // scenario run against real git in src/test/contracts/queueGit.real.test.ts.
