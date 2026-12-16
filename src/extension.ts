@@ -2366,6 +2366,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.
     closeSession: (id) => terminals.stop(id),
     afterMerge: (id, commit) => shadowRuns.enqueue(id, commit),
+    // bw-gevp: a merged bead's branch has no use for its queued or running GitHub CI runs; the queue cancels them.
+    ci: ghCiHost(() => beadsFolder()?.uri.fsPath ?? process.cwd()),
     // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
     landRetries: () => mergeLandRetries((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
     // bw-wdea: beads whose branches conflict with each other are fixed one at a time, the smallest conflict first.

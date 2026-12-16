@@ -1,4 +1,10 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import type { CiHost, CiRun } from '../../../dispatch/githubCi';
+// js-yaml ships no types in this repo; only `load` is used.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const yaml = require('js-yaml') as { load(text: string): unknown };
 import { Issue } from '../../../backend/types';
 import { META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON, META_PUSH_PENDING, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
 import { BeadEvent, boundReason } from '../../../dispatch/events';
@@ -2665,5 +2671,102 @@ suite('MergeQueue takes the test slot itself (bw-unfy.8)', () => {
     await queue.process([...backend.all.values()]);
 
     assert.deepStrictEqual(slot.state, { asked: 1, acquired: 1, released: 1 });
+  });
+});
+
+suite("MergeQueue stops the merged branch's unfinished CI runs (bw-gevp)", () => {
+  setup(() => {
+    repo = new FakeRepo();
+  });
+
+  const run = (id: number, branch: string, state: CiRun['state']): CiRun => ({ id, name: 'CI', state, url: `https://github.test/runs/${id}`, branch, sha: `${id}`.padStart(7, 'a'), createdAt: '', jobs: [] });
+
+  function host(runs: CiRun[], over: Partial<CiHost> = {}): CiHost & { cancelled: number[] } {
+    const cancelled: number[] = [];
+    return {
+      cancelled,
+      runs: async () => ({ ok: true, runs }),
+      failedLog: async () => ({ ok: false, why: 'unreadable', message: 'unused' }),
+      cancel: async (id) => {
+        cancelled.push(id);
+        return true;
+      },
+      ...over,
+    };
+  }
+
+  function queueWith(backend: QueueBackend, ci: CiHost | undefined, commands: string[] = PASS) {
+    const events: Array<[string, BeadEvent]> = [];
+    const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands, ci, events: { record: async (id, e) => void events.push([id, e]) } });
+    return { queue, events };
+  }
+
+  test("after a land, the branch's queued and running runs are cancelled and each is journaled as a superseded cancel; others are left", async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const ci = host([run(1, 'bead/bw-a', 'waiting'), run(2, 'bead/bw-a', 'running'), run(3, 'bead/bw-a', 'passed'), run(4, 'bead/bw-other', 'waiting'), run(5, 'main', 'running')]);
+    const { queue, events } = queueWith(backend, ci);
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.deepStrictEqual(ci.cancelled, [1, 2]);
+    const cancels = events.flatMap(([id, e]) => (e.kind === 'validation' && e.edge === 'cancel' ? [[id, e.run, e.by, e.why]] : []));
+    assert.deepStrictEqual(cancels, [['bw-a', 1, 'beadweaver', 'superseded'], ['bw-a', 2, 'beadweaver', 'superseded']]);
+  });
+
+  test("the branch's runs are listed by branch when the host can", async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const asked: string[] = [];
+    const ci = host([], { runsOfBranch: async (b) => (asked.push(b), { ok: true, runs: [run(9, b, 'waiting')] }) });
+    await queueWith(backend, ci).queue.process([...backend.all.values()]);
+    assert.deepStrictEqual(asked, ['bead/bw-a']);
+    assert.deepStrictEqual(ci.cancelled, [9]);
+  });
+
+  test('the merge still succeeds when gh is missing, a cancel is refused or throws, or the list cannot be read', async () => {
+    const cases: Array<[string, CiHost]> = [
+      ['gh missing', host([], { runs: async () => ({ ok: false, why: 'gh-missing', message: 'no gh' }) })],
+      ['list throws', host([], { runs: async () => Promise.reject(new Error('boom')) })],
+      ['cancel refused', host([run(1, 'bead/bw-a', 'waiting')], { cancel: async () => false })],
+      ['cancel throws', host([run(1, 'bead/bw-a', 'waiting')], { cancel: async () => Promise.reject(new Error('boom')) })],
+    ];
+    for (const [what, ci] of cases) {
+      repo = new FakeRepo();
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const { queue, events } = queueWith(backend, ci);
+      const out = await queue.process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged', what);
+      assert.strictEqual((backend.all.get('bw-a') as Issue).status, 'closed', what);
+      assert.deepStrictEqual(events.filter(([, e]) => e.kind === 'validation'), [], `${what}: nothing journaled`);
+    }
+  });
+
+  test('a merge that fails cancels nothing', async () => {
+    const { dir: wt } = repo.makeBead('bw-f', 'f.txt');
+    const backend = memoryBackend([bead('bw-f', wt)]);
+    const ci = host([run(1, 'bead/bw-f', 'waiting')]);
+    const { queue } = queueWith(backend, ci, ['fail']);
+    const out = await queue.process([...backend.all.values()]);
+    assert.strictEqual(out[0].kind, 'stuck');
+    assert.deepStrictEqual(ci.cancelled, []);
+  });
+});
+
+suite('CI workflow concurrency (bw-gevp)', () => {
+  const workflow = yaml.load(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')) as { concurrency?: { group?: string; 'cancel-in-progress'?: unknown } };
+
+  test("a new push to a ref cancels that ref's older runs, keyed on github.ref", () => {
+    assert.match(String(workflow.concurrency?.group), /\$\{\{ github\.ref \}\}/);
+    assert.strictEqual(workflow.concurrency?.['cancel-in-progress'], "${{ github.ref != 'refs/heads/main' }}");
+  });
+
+  test('on main cancel-in-progress evaluates to false (a running run is kept, only the newest waiting one stays); elsewhere true', () => {
+    const expr = String(workflow.concurrency?.['cancel-in-progress']);
+    assert.strictEqual(expr, "${{ github.ref != 'refs/heads/main' }}");
+    const evaluate = (ref: string): boolean => ref !== 'refs/heads/main';
+    assert.strictEqual(evaluate('refs/heads/main'), false);
+    assert.strictEqual(evaluate('refs/heads/bead/bw-x'), true);
   });
 });

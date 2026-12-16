@@ -599,6 +599,23 @@ branch has moved since (a merge of `main` into it, a fix), Merge waits for CI on
 exactly what is merged; this bead does not shorten it (a rebase is refused on a bead branch, so there is no cheaper path).
 The branch must have been pushed for CI to run on it (the dispatcher's handoff push does this).
 
+#### Stopping superseded runs (bw-gevp)
+
+*(Built by bw-gevp.)* A run nothing will read is stopped, by GitHub or by Beadweaver, so it does not sit queued and hold runners
+(three OS legs per job make a backlog likely):
+
+| when | who stops it | how |
+|---|---|---|
+| A new push to a branch or pull request | GitHub | `ci.yml`'s `concurrency` group is keyed on `github.ref` with `cancel-in-progress` true, so the ref's older runs show as cancelled instead of queued |
+| A new push to `main` | GitHub, queued runs only | `cancel-in-progress` is false on `refs/heads/main`: the running run is kept (the after-merge check reads main's tip) and a newer push replaces the one waiting behind it, so only the newest waiting run is kept |
+| A bead lands (Merge) | Beadweaver, the merge queue | once the commit is on main and recorded, the bead branch's queued and running runs are cancelled (`cancelMergedBranchRuns`, `src/dispatch/githubCi.ts`, through `CiHost.cancel`). Each is journaled as a `cancel` event, `by: beadweaver`, `why: superseded` |
+| A validate request waits on a bead branch | Beadweaver | runs on an older commit of the branch are cancelled (`supersededRuns`, `validateGithubCi.ts`, bw-tfwx.5) |
+
+The merge-time cancel is best effort: no `gh`, signed out, an unreadable list or a refused cancel leaves the runs going and the
+merge unaffected, and a merge that does not land (a failed check, a refused push) cancels nothing. The GitHub-side block cannot
+cover a merged branch whose last run was already running or queued when it merged, and a branch that is never pushed again;
+the queue's cancel covers both. A batch land (`MergeBatch`, `mergeBatchSize` above 1, off by default) does not cancel yet.
+
 ## Editing gates
 
 *(Built by bw-uvke.6. Code: `src/gates/writePolicy.ts` (pure of `vscode`), `src/gates/gitPort.ts`, `src/views/gatesEditHost.ts`,

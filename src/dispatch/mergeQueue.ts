@@ -34,6 +34,7 @@ import {
   WaitingReason,
 } from './conventions';
 import { boundReason, type EventSink } from './events';
+import { cancelMergedBranchRuns, type CiHost } from './githubCi';
 import { markCleanupPending, markWaiting, transition } from './lifecycle';
 import { prBody, prTitle, type PrHost } from './prLanding';
 import { neverRerunFallback } from './intervalChecks';
@@ -300,6 +301,12 @@ export interface MergeQueueDeps {
    * shadowRuns.ts). Never awaited, and a throw is swallowed: whatever it starts must not block or delay a merge.
    */
   afterMerge?(id: string, commit: string): unknown;
+  /**
+   * GitHub CI (bw-gevp): once a bead has landed, the runs its branch still has queued or running are cancelled and each is
+   * journaled as a `cancel` event (why `superseded`). Best effort: no `gh`, signed out or a refused cancel never fails the
+   * merge, and a merge that does not land cancels nothing. Absent: nothing is cancelled.
+   */
+  ci?: CiHost;
   /**
    * Batching (bw-vvke, B3): how many ready beads one pass groups into a batch, read fresh each pass. Under 2, or with
    * no `batch`, every bead merges alone as before. A group of two or more goes to `batch` (a `MergeBatch`): the checks
@@ -1379,6 +1386,14 @@ export class MergeQueue {
     }
   }
 
+  /** bw-gevp: the landed bead's branch has nothing left to test, so its unfinished GitHub CI runs are stopped and journaled. Never throws. */
+  private async cancelBranchRuns(issue: Issue, commit: string): Promise<void> {
+    const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
+    await cancelMergedBranchRuns(this.deps.ci, branch, commit, (c) =>
+      this.deps.events?.record(issue.id, { kind: 'validation', edge: 'cancel', validation: c.name, commit: c.sha, run: c.run, by: 'beadweaver', why: 'superseded', detail: boundReason(c.detail) }),
+    );
+  }
+
   /**
    * The commit is on main and recorded: close, then clean up. Cleanup failure only labels the closed bead. A
    * `close` rejection (e.g. the bead is still blocked by an open dependency) leaves the land on main untouched
@@ -1391,6 +1406,7 @@ export class MergeQueue {
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit || (pushPending && text(issue.metadata?.[META_PUSH_PENDING]) !== commit)) {
       await this.stampLanded(issue, commit, pushPending);
     }
+    await this.cancelBranchRuns(issue, commit);
     if (afterMergeCriteriaOf(issue.acceptanceCriteria).length > 0 || isHumanAfter(issue)) {
       // bw-uvke.19: an [after-merge] criterion is a human step only possible now that the commit is on main, so the
       // bead stays open for it: dispatch-merging becomes dispatch-review in one write (never unlabelled, never two),

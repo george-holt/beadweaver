@@ -1,5 +1,12 @@
 name: CI
 on: [push, pull_request]
+# A new push to a ref stops that ref's older runs, so they show as cancelled instead of sitting queued (bw-gevp). Not on main:
+# there a running run is kept (the after-merge check reads main's tip) and a queued one is replaced by the newest, which is what
+# `cancel-in-progress: false` does with a group. The merge queue also cancels a bead branch's runs once it lands the bead
+# (docs/design/gates.md "Stopping superseded runs").
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 # Four independent jobs run side by side (bw-skty). They were one serial job of about 14 minutes, so a push waited for the sum of
 # its parts; now it waits for the slowest. With the project setting `githubCi` on, Beadweaver reads this workflow's result for a
 # bead branch's tip (Merge is offered only when it is green) and for main's tip (the after-merge full check), so the user's

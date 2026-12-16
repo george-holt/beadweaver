@@ -54,6 +54,8 @@ export interface CiHost {
    * depend on how many newer runs the repo has, so a tip whose green run is older than the newest 20 is still found.
    */
   runsOfCommit?(sha: string): Promise<CiReading>;
+  /** The workflow runs on one branch (`gh run list --branch <name>`), without their jobs (bw-gevp: the runs a merged bead branch left behind). */
+  runsOfBranch?(branch: string): Promise<CiReading>;
   /** The jobs of one run, for a run `runs()` listed without them (bw-tfwx.6: the target's latest finished run). */
   jobsOf?(runId: number): Promise<CiJob[]>;
   /** Reruns the failed jobs of one run (`gh run rerun <id> --failed`); false when GitHub refused (bw-tfwx.7: the one rerun of a known-flaky failure). */
@@ -220,6 +222,7 @@ export function ghCiHost(cwd: () => string, run: CommandRun = runCommand): CiHos
   return {
     runs: () => read(['--limit', String(CI_RUNS_LISTED)], CI_RUNS_WITH_JOBS),
     runsOfCommit: (sha) => read(['--commit', sha, '--limit', String(CI_RUNS_LISTED)], CI_RUNS_LISTED),
+    runsOfBranch: (branch) => read(['--branch', branch, '--limit', String(CI_RUNS_LISTED)], 0),
     async jobsOf(runId) {
       const view = await run('gh', ['run', 'view', String(runId), '--json', 'jobs'], cwd());
       return view.code === 0 ? parseJobs(view.stdout) : [];
@@ -267,6 +270,56 @@ export async function writeJobLog(host: CiHost, run: { id: number; name: string 
 }
 
 const isTerminal = (s: CiState): boolean => s === 'passed' || s === 'failed' || s === 'stopped';
+
+/** A run of a merged bead's branch that Beadweaver stopped (bw-gevp). */
+export interface MergedBranchCancel {
+  run: number;
+  name: string;
+  sha: string;
+  detail: string;
+}
+
+/**
+ * After a bead lands, stops the runs its branch still has queued or running: the branch is merged, so nothing reads them and
+ * they only hold runners (bw-gevp). Best effort and never throws: no `gh`, signed out, an unreadable list or a refused cancel
+ * each leave the runs as they are, and the merge is unaffected. Each run it stopped is handed to `onCancelled` (the journal),
+ * whose own failure is also swallowed. Returns the runs stopped.
+ */
+export async function cancelMergedBranchRuns(
+  host: CiHost | undefined,
+  branch: string,
+  commit: string,
+  onCancelled?: (c: MergedBranchCancel) => Promise<void> | void,
+): Promise<MergedBranchCancel[]> {
+  const stopped: MergedBranchCancel[] = [];
+  try {
+    if (!host?.cancel) {
+      return stopped;
+    }
+    const reading = await (host.runsOfBranch ? host.runsOfBranch(branch) : host.runs());
+    if (!reading.ok) {
+      return stopped;
+    }
+    for (const r of reading.runs) {
+      if (r.branch !== branch || isTerminal(r.state)) {
+        continue;
+      }
+      try {
+        if (!(await host.cancel(r.id))) {
+          continue;
+        }
+        const c = { run: r.id, name: r.name, sha: r.sha, detail: `run ${r.id} on ${r.sha.slice(0, 7)} is superseded: ${branch} merged in ${commit.slice(0, 7)}` };
+        stopped.push(c);
+        await Promise.resolve(onCancelled?.(c)).catch(() => undefined);
+      } catch {
+        // one run that cannot be stopped does not keep the others running
+      }
+    }
+  } catch {
+    // best effort: a merge never fails over CI housekeeping
+  }
+  return stopped;
+}
 
 /**
  * What GitHub says now, kept between reads. It reads only when asked (`refresh`: the user opened the view, pressed Refresh) or
