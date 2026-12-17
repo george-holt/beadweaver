@@ -219,3 +219,28 @@ test('narrationSource is the user\'s recording unless BW_NARRATION=kokoro asks f
     if (was === undefined) delete process.env.BW_NARRATION; else process.env.BW_NARRATION = was;
   }
 });
+
+test('"because we planned it that way" is gone from the script, the recorded clip and its word times, and the voiceover still loads (bw-xnsz AC2)', () => {
+  const demo = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer');
+  assert.ok(!/because we planned it that way/i.test(fs.readFileSync(path.join(demo, 'script.md'), 'utf8')), 'script.md');
+  const { beats } = align.voicedBeats(demo, { source: 'voiceover' });
+  const sling = beats.find((b) => b.index === 13);
+  assert.ok(!/planned/i.test(sling.text), 'the beat text');
+  const entry = JSON.parse(fs.readFileSync(path.join(demo, 'voiceover.json'), 'utf8')).beats.find((b) => b.index === 13);
+  assert.strictEqual(entry.edit.cut, 'because we planned it that way', 'the cut is recorded, so it is applied once');
+  const heard = JSON.parse(fs.readFileSync(path.join(demo, 'voiceover', 'words.json'), 'utf8'))[sling.file];
+  const sha = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(demo, 'voiceover', sling.file))).digest('hex');
+  assert.strictEqual(heard.sha256, sha, 'the word times are of the edited clip');
+  const said = heard.words.map((w) => w.w.replace(/\W/g, '').toLowerCase());
+  assert.ok(!said.includes('because') && !said.includes('planned'), 'no word of the cut line is heard');
+  assert.deepStrictEqual(said.slice(said.indexOf('wait'), said.indexOf('wait') + 5), ['wait', 'on', 'them', 'the', 'sessions'], 'the sentence ends on "them", then the next');
+});
+
+test('voiceover-edits: findCut locates the phrase in the transcript and wordsAfterCut drops its words and moves the later ones earlier by the cut plus the crossfade (bw-xnsz)', () => {
+  const edits = require('./voiceover-edits');
+  const words = [{ w: 'Wait', s: 0, e: 0.3 }, { w: 'on', s: 0.3, e: 0.5 }, { w: 'them,', s: 0.5, e: 0.8 }, { w: 'because', s: 0.8, e: 1.2 }, { w: 'way.', s: 1.2, e: 1.6 }, { w: 'The', s: 2.0, e: 2.2 }];
+  const cut = edits.findCut(words, 'Because way');
+  assert.deepStrictEqual([cut.first, cut.last, cut.from, cut.to], [3, 4, 0.8, 1.6]);
+  assert.deepStrictEqual(edits.wordsAfterCut(words, cut, 0.03).map((x) => [x.w, x.s]), [['Wait', 0], ['on', 0.3], ['them,', 0.5], ['The', 1.17]]);
+  assert.throws(() => edits.findCut(words, 'planned it'), /never says "planned it"/);
+});

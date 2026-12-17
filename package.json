@@ -1953,6 +1953,7 @@
     "demo:explainer-seed":"node scripts/demo/explainer/seed.js",
     "demo:explainer-slides": "node scripts/demo/explainer/slides.js",
     "demo:align-voiceover": "node scripts/demo/explainer/align.js",
+    "demo:voiceover-edits": "node scripts/demo/explainer/voiceover-edits.js",
     "demo:dale": "npm run compile && npm run compile:tests && node scripts/demo/dale/run.js",
     "demo:explainer": "npm run compile && npm run compile:tests && node scripts/demo/explainer/run.js",
     "demo:explainer-take": "npm run compile && npm run compile:tests && node scripts/demo/explainer/take.js",

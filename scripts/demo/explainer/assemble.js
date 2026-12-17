@@ -55,6 +55,8 @@ const TITLE_SLIDE_ID = 'title-card';
  * motion takes: the text is at rest only after it, so a slide's viewer minimum counts from there (planFilm).
  */
 const ENTRANCE = { seconds: 0.7, fade: 0.45, rise: 48, from: 0.9 };
+/** Seconds before a word's spoken onset its highlight lands (bw-xnsz): a late cue reads worse than an early one. */
+const HIGHLIGHT_LEAD = 0.1;
 /** The slides that are title cards: they pop in, other text slides rise. */
 const TITLE_CARDS = new Set(['opening-title', TITLE_SLIDE_ID]);
 /** outExpo and outBack (easings.net) of the progress `p` (an ffmpeg expression in 0..1), as expressions. */
@@ -425,11 +427,12 @@ const BEAT_PARTS = [
     // From "The Microsoft researchers" the three failures crossfade over five seconds into the five things' empty stage
     // (George, 2026-11-21: the five things came in late), which holds until the first word is named.
     { slide: 'failures-together', variant: true, until: 'The Microsoft researchers' },
-    { slide: 'five-0', variant: true, crossFrom: { slide: 'failures-together', seconds: 5 }, until: 'Intent,' },
-    { slide: 'five-1', variant: true, until: 'State,' },
-    { slide: 'five-2', variant: true, until: 'Boundaries,' },
-    { slide: 'five-3', variant: true, until: 'Awareness,' },
-    { slide: 'five-4', variant: true, until: 'and Steering.' },
+    // Each word lights HIGHLIGHT_LEAD before it is spoken, on the clip's heard word times (bw-xnsz): one rule for all five.
+    { slide: 'five-0', variant: true, crossFrom: { slide: 'failures-together', seconds: 5 }, cutOn: 'Intent', lead: HIGHLIGHT_LEAD },
+    { slide: 'five-1', variant: true, cutOn: 'State', lead: HIGHLIGHT_LEAD },
+    { slide: 'five-2', variant: true, cutOn: 'Boundaries', lead: HIGHLIGHT_LEAD },
+    { slide: 'five-3', variant: true, cutOn: 'Awareness', lead: HIGHLIGHT_LEAD },
+    { slide: 'five-4', variant: true, cutOn: 'Steering', lead: HIGHLIGHT_LEAD },
     { slide: 'five-things', seen: true }, // every word was shown, one by one, on the variants before it
   ],
   // Intent and State: straight into the IDE (no failure recalled), the request typed into the session, then its two
@@ -500,7 +503,7 @@ const BEAT_PARTS = [
       { region: 'menu', z: 1.6, x: 0.3, y: 0.3 },
       // The camera is still while Start Epic… lands (the click is 0.66 s before these words): a default 0.8 s glide set off before the
       // click, and with easeOutExpo's fast start the click was already out of frame (bw-pmmr). A shorter glide reaches the same frame on the same words.
-      { on: 'because we planned it that way', glide: 0.4, region: 'list', z: 1.6, x: 0.42, y: 0.4 },
+      { on: 'wait on them', glide: 0.4, region: 'list', z: 1.6, x: 0.42, y: 0.4 },
       { on: 'a cap on how many run at once', region: 'buttons', z: 1.6, x: 0.42, y: 0.7 },
       { on: 'and running agents come out', glide: 0, lead: 1, z: 1.2, x: 0.58, y: 0.4 }, // the take types into the palette just before this cue (about 0.5 s), so the camera is on the board's framing from a second ahead, not still on the buttons // y high enough that the palette's input (top centre, typing Open Dispatch) is whole in frame (bw-gjwg)
     ],
@@ -1068,7 +1071,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       // `cutOn`: a hard cut right on that word, as the clip's transcription times it (b.words) where there is one.
       if (p.cutOn) {
         const { wordTimes, cueAt } = require('./cues');
-        footage = cueAt(wordTimes(b.text, b.duration, b.words), p.cutOn) - elapsed;
+        footage = cueAt(wordTimes(b.text, b.duration, b.words), p.cutOn) - (p.lead ?? 0) - elapsed;
         // A take cut on a word stops there, as one cut by `until` does, so its camera path ends there too; a recording that ends
         // before the word holds its last frame to it.
         if (p.take) {
@@ -1775,4 +1778,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { THROUGH, throughPlate, PICTURE_SUPERSAMPLE, expoStep, glideIntoCuts, CUT_GLIDE, COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { HIGHLIGHT_LEAD, THROUGH, throughPlate, PICTURE_SUPERSAMPLE, expoStep, glideIntoCuts, CUT_GLIDE, COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };

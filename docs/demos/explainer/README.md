@@ -94,6 +94,14 @@ refused if any is stale against script.md. `voicedBeats(dir, { source: 'voiceove
 recording itself, cut per beat by `npm run demo:align-voiceover` into `voiceover/` (gitignored),
 for listening against the narrator or if the film ever uses the author's own voice.
 
+A line the user wants out is cut from the recorded clip rather than re-recorded (bw-xnsz):
+[voiceover-edits.json](voiceover-edits.json) names the beat and the words, and
+`npm run demo:voiceover-edits` removes them (a 30 ms crossfade at the join), writes the clip, its
+`voiceover.json` entry (with an `edit` record, so a second run does nothing) and its word times.
+`npm run demo:align-voiceover` re-cuts every clip from the take and drops the edits: run
+voiceover-edits again after it. The script must already lack the words. Beat 13's "because we
+planned it that way" is cut this way.
+
 ## The takes move with the words (bw-zdzd.9)
 
 The screen takes for sections 2–5 do each step on the phrase it illustrates, not at the start

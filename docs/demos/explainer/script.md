@@ -247,8 +247,8 @@ as each agent begins; the other five stay Queued.
 
 **Narration:**
 
-> Then we launch the whole epic. (beat 0.3) Three pieces start; (beat 0.3) the other five wait on them,
-> because we planned it that way. (beat 0.4) The sessions start out of sight, (beat 0.3) and the
+> Then we launch the whole epic. (beat 0.3) Three pieces start; (beat 0.3) the other five wait on them.
+> (beat 0.4) The sessions start out of sight, (beat 0.3) and the
 > page updates as each agent begins. (beat 0.4) The plan decides the order; (beat 0.3) a cap on how
 > many run at once decides the pace. (beat 0.4) That is the whole hand-off: (beat 0.3)
 > the plan goes in, (beat 0.3) and running agents come out.

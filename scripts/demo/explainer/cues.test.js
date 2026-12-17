@@ -89,6 +89,14 @@ test('clipWords reads a clip whose words.json entry matches its bytes without tr
   }
 });
 
+test('the five areas each light HIGHLIGHT_LEAD before their word is heard, one rule for all five (bw-xnsz AC1)', () => {
+  const { BEAT_SOURCES, HIGHLIGHT_LEAD } = require('./assemble');
+  assert.strictEqual(HIGHLIGHT_LEAD, 0.1);
+  const five = BEAT_SOURCES[5].filter((p) => /^five-[0-4]$/.test(p.slide));
+  assert.deepStrictEqual(five.map((p) => p.cutOn), ['Intent', 'State', 'Boundaries', 'Awareness', 'Steering']);
+  assert.ok(five.every((p) => p.lead === HIGHLIGHT_LEAD && p.until === undefined), 'the same lead on every one, timed on heard words');
+});
+
 test('takeCues: one take\'s cues from the script\'s own beats and their estimated word times, no clips needed (bw-vbsy.5)', () => {
   const { scriptBeats } = require('./align');
   assert.deepStrictEqual(c.takeCues('sections23', { estimate: true }), c.footageCues(scriptBeats().beats).sections23);

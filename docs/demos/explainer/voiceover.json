@@ -378,16 +378,23 @@
       "index": 13,
       "slug": "intent-and-state-spec-driven",
       "file": "13-intent-and-state-spec-driven.wav",
-      "textKey": "57813d13cd112f52db4c7114d3d8854887ef78941a29666921aa62cdb8e43ee3",
+      "textKey": "ffcd82bdf4cd78fd5dc76b26e83d426a46331de1c9b660800be984d1bcd38b32",
       "start": 236,
       "end": 265,
       "speechStart": 267.35,
       "speechEnd": 290.512,
       "duration": 23.162,
       "cutStart": 267.2,
-      "cutEnd": 290.662,
+      "cutEnd": 289.452,
       "pauseBefore": 1.305,
-      "kokoroDuration": 21.09
+      "kokoroDuration": 21.09,
+      "edit": {
+        "cut": "because we planned it that way",
+        "from": 5.52,
+        "to": 6.7,
+        "fade": 0.03,
+        "uncutSha256": "5310215477f1d98ad81390314b7e0412c8555d2f70eb6d306b7736fd8f7d63bd"
+      }
     },
     {
       "index": 14,

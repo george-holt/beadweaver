@@ -204,9 +204,19 @@ test('section 2: the three failures until the first word is named, then the five
   const filter = filterOf(ARGS(p));
   const i = p.segments.indexOf(parts[1]);
   assert.match(filter, new RegExp(`fade=t=in:st=0:d=5:alpha=1\\[xin${i}\\]`), 'the empty stage fading in over the failures');
-  const on = ['Intent,', 'State,', 'Boundaries,', 'Awareness,', 'and Steering.'];
-  on.forEach((phrase, k) => assert.ok(near(parts[k + 2].start - parts[0].start, a.phraseAt(b.text, b.duration, phrase)), `${parts[k + 2].slide} on "${phrase}"`));
+  const { wordTimes, cueAt } = require('./cues');
+  const times = wordTimes(b.text, b.duration);
+  ['Intent', 'State', 'Boundaries', 'Awareness', 'Steering'].forEach((word, k) => assert.ok(near(parts[k + 2].start - parts[0].start, cueAt(times, word) - a.HIGHLIGHT_LEAD), `${parts[k + 2].slide} ${a.HIGHLIGHT_LEAD} s before "${word}"`));
   assert.ok(near(parts.at(-1).start + parts.at(-1).duration - parts[0].start, b.duration + tail(b.index)), 'all five to the end of the beat');
+});
+
+test('the five highlights land HIGHLIGHT_LEAD before each word as heard, whatever the gaps between them (bw-xnsz AC1)', () => {
+  const heard = [['Intent,', 14.0], ['State,', 14.9], ['Boundaries,', 16.3], ['Awareness,', 17.2], ['Steering.', 19.05]];
+  const bs = beats().map((b) => (b.index === 6 ? { ...b, duration: 24, words: heard.map(([w, s]) => ({ w, s, e: s + 0.4 })) } : b));
+  const p = a.planFilm({ beats: bs, takes: TAKES, slides: SLIDES });
+  const parts = p.segments.filter((s) => s.beat === 6);
+  const lit = parts.slice(2, 7).map((s) => Math.round((s.start - parts[0].start) * 1000) / 1000);
+  assert.deepStrictEqual(lit.slice(0, 5), heard.map(([, s]) => Math.round((s - a.HIGHLIGHT_LEAD) * 1000) / 1000));
 });
 
 test('each of the five goes straight into the IDE: no failure recalled before it', () => {
@@ -1201,7 +1211,7 @@ test('Sling epic: the Start preview stays up until the narration has said "the o
   const { CUES } = require('./sections457');
   const { at } = slingBeat();
   assert.ok(at(CUES.sling.start) < at('Three pieces start'), 'the preview opens on "launch the whole epic"');
-  assert.ok(at(CUES.sling.confirm) >= at('because we planned it that way'), `Confirm waits until "the other five wait on them" is said: ${at(CUES.sling.confirm)}`);
+  assert.ok(at(CUES.sling.confirm) >= at('wait on them'), `Confirm waits until "the other five wait on them" is said: ${at(CUES.sling.confirm)}`);
   assert.ok(at(CUES.sling.updates) >= at(CUES.sling.confirm), 'the board comes forward after Confirm, never before it');
 });
 
@@ -1247,7 +1257,7 @@ test('Sling epic: the camera has the measured buttons in view at the Confirm cue
   };
   const holds = (v, r) => v.left <= r.left + 1e-6 && v.right >= r.right - 1e-6 && v.top <= r.top + 1e-6 && v.bottom >= r.bottom - 1e-6;
   assert.ok(holds(viewAt(0), regions.menu), `the epic and its menu in view when the beat opens: ${JSON.stringify(viewAt(0))} ${JSON.stringify(seg.camera)}`);
-  assert.ok(holds(viewAt(at('because we planned it that way') + a.GLIDE), regions.list), `the list in view once its frame is reached: ${JSON.stringify(viewAt(at('because we planned it that way') + a.GLIDE))}`);
+  assert.ok(holds(viewAt(at('wait on them') + a.GLIDE), regions.list), `the list in view once its frame is reached: ${JSON.stringify(viewAt(at('wait on them') + a.GLIDE))}`);
   assert.ok(holds(viewAt(at(CUES.sling.confirm)), regions.buttons), 'the buttons in view at the Confirm cue, so the click is in frame');
   assert.ok(b.duration > at(CUES.sling.confirm));
 });
