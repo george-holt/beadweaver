@@ -373,7 +373,38 @@ test('the request is cropped to its subject (bw-myte), tighter than the question
   // than the questions, with the crop's whole box inside the canvas. That its line is not cut is checked on the rendered film
   // (subject.js `touches`), not here: the box is in shares of the film's view.
   const [request, questions] = p.segments.filter((s) => s.beat === 7);
-  assert.ok(request.camera.every((k, i) => k.z > questions.camera[i].z), `the request is tighter: ${JSON.stringify(request.camera)} vs ${JSON.stringify(questions.camera)}`);
+  // The questions open on the request's framing and glide to their own (glideIntoCuts, bw-pekz), so it is the held ends that compare.
+  assert.ok(request.camera.at(-1).z > questions.camera.at(-1).z, `the request is tighter: ${JSON.stringify(request.camera)} vs ${JSON.stringify(questions.camera)}`);
+});
+
+test('a hard cut inside a beat into footage that carries straight on opens on the framing the shot before ended on, then glides (bw-pekz)', () => {
+  const { glideIntoCuts, CUT_GLIDE } = require('./assemble');
+  const { stateAt } = require('./camera');
+  const view = (z, cx) => [{ t: -1, z, cx, cy: 500 }, { t: 1e6, z, cx, cy: 500 }];
+  const segs = () => [
+    { beat: 7, take: 'a', from: 0, to: 9, camera: view(1.76, 1092) },
+    { beat: 7, take: 'a', from: 9, to: 20, camera: [{ t: -1, z: 1.6, cx: 1200, cy: 530 }, { t: 5, z: 1.6, cx: 1200, cy: 530 }, { t: 5.8, z: 1, cx: 1900, cy: 1000 }, { t: 1e6, z: 1, cx: 1900, cy: 1000 }] },
+  ];
+  const s = segs();
+  glideIntoCuts(s);
+  const k = (t) => stateAt(s[1].camera, t);
+  assert.strictEqual(k(0).z, 1.76, 'the first frame is the previous shot\'s last: no snap');
+  assert.ok(Math.abs(k(CUT_GLIDE).z - 1.6) < 1e-9 && k(CUT_GLIDE).cx === 1200, 'its own framing is reached in CUT_GLIDE seconds');
+  assert.strictEqual(k(5.8).z, 1, 'a later framing of the shot is kept');
+  // A shot that was already on the same view, a cut into other footage, one that dissolves, and one at a beat's start are left alone.
+  const same = [{ beat: 7, take: 'a', from: 0, to: 9, camera: view(1.6, 1200) }, { beat: 7, take: 'a', from: 9, to: 20, camera: view(1.6, 1200) }];
+  const jump = [{ beat: 7, take: 'a', from: 0, to: 9, camera: view(1.76, 1092) }, { beat: 7, take: 'a', from: 30, to: 40, camera: view(1.6, 1200) }];
+  const fade = segs(); fade[1].crossfade = 0.7;
+  const next = segs(); next[1].beat = 8;
+  for (const [name, set] of [['same view', same], ['other footage', jump], ['dissolve', fade], ['next beat', next]]) {
+    const before = JSON.stringify(set[1].camera);
+    glideIntoCuts(set);
+    assert.strictEqual(JSON.stringify(set[1].camera), before, `${name}: unchanged`);
+  }
+  // A wait played faster reaches its framing that much sooner in the film: the glide is CUT_GLIDE film seconds.
+  const fast = segs(); fast[1].speed = 2;
+  glideIntoCuts(fast);
+  assert.ok(Math.abs(stateAt(fast[1].camera, CUT_GLIDE * 2).z - 1.6) < 1e-9, 'footage time: twice as far for a wait at 2x');
 });
 
 test('a wait cut that leaves nothing before the next part drops that piece: no take segment without a frame of footage', () => {
@@ -413,15 +444,21 @@ test('every cut is a 0.7 s crossfade from the last frame before it, except into 
   const reroll = segs.find((s) => s.slide === 'failure-dice-roll-reroll');
   assert.ok(!reroll.crossfade, 'the Mona Lisa cut stays hard');
   const filter = filterOf(ARGS(p));
-  const fades = filter.match(/fade=t=out:st=0:d=0\.7:alpha=1\[xf\d+\]/g) ?? [];
+  const fades = filter.match(/fade=t=out:st=0:d=[\d.]+:alpha=1\[xf\d+\]/g) ?? [];
   assert.strictEqual(fades.length, want.filter(Boolean).length, 'one dissolve per crossfaded cut');
+  // A slide into a slide dissolves in 0.3 s, so the two slides' text is not laid over each other for 0.7 s (bw-pekz).
+  segs.forEach((s, i) => {
+    if (s.crossfade) assert.strictEqual(s.crossfade, segs[i - 1].slide && s.slide ? 0.3 : 0.7, `segment ${i} (${s.slide ?? s.take})`);
+  });
+  assert.ok(segs.some((s, i) => s.crossfade === 0.3 && segs[i - 1].slide && s.slide), 'some slide-to-slide cut is the short one');
   assert.strictEqual(a.duration ?? p.duration, p.duration, 'the film keeps its length: the narration stays in step');
   // The held frame outlasts its fade, so its last frame -- which overlay repeats for the rest of the shot -- is fully
   // transparent. Trimmed to the fade's length, that frame was still ~5% opaque: a ghost of the previous shot (YAVG 26
   // over black, not 16; George, 2026-11-21).
   for (const chain of filter.split(';').filter((c) => /\[xf\d+\]$/.test(c))) {
     const held = Number(/trim=duration=([\d.]+)/.exec(chain)[1]);
-    assert.ok(held >= 0.7 + 2 / require('./frame').OUTPUT.fps - 1e-3 /* the duration is written to the millisecond */, `the held frame lasts past its fade: ${chain}`);
+    const fade = Number(/fade=t=out:st=0:d=([\d.]+)/.exec(chain)[1]);
+    assert.ok(held >= fade + 2 / require('./frame').OUTPUT.fps - 1e-3 /* the duration is written to the millisecond */, `the held frame lasts past its fade: ${chain}`);
     assert.ok(chain.indexOf('trim=duration') < chain.indexOf('fade=t=out'), 'trimmed, then faded, so it ends transparent');
   }
 });
@@ -1364,7 +1401,7 @@ test('an element has at most one entrance and one exit (bw-mcqv)', () => {
     assert.ok(entrances.length <= 1, `segment ${i} (${s.slide ?? s.take}) has ${entrances.join(' and ')}`);
     if (s.entrance) assert.strictEqual((filter.match(new RegExp(`\\[ent${i}\\]`, 'g')) ?? []).length, 2, 'drawn once, used once');
   }
-  const outs = (filter.match(/fade=t=out:st=0:d=0\.7:alpha=1/g) ?? []).length;
+  const outs = (filter.match(/fade=t=out:st=0:d=[\d.]+:alpha=1/g) ?? []).length;
   assert.strictEqual(outs, p.segments.filter((s) => s.crossfade).length, 'one exit (the held frame dissolving out) per cut');
 });
 

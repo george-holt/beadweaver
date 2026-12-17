@@ -646,6 +646,30 @@ opening on typed text), 1:36 (first quote up), 2:20 (five words dimmed) and 5:52
 timestamp moves with the plan, so take it from `film-plan.json`. `freezedetect` still reports text slides and held footage as static, as it
 did in the review; the blank spans are gone.
 
+## Transitions polished (bw-pekz, 2026-12-16)
+
+Every cut of the film (take-after's recordings, the cold open refilmed, the user's recorded voice) was checked frame by frame
+at each segment boundary (`film-plan.json`). Two jarred and are fixed in `assemble.js`; the rest dissolve or cut cleanly.
+
+- **A zoom that snapped inside a beat.** The request and its questions (beat 7) are two parts of one run of footage; the
+  request has its own crop (bw-myte) and the questions do not, so the view jumped from 1.76x to 1.6x in one frame at 173.8 s.
+  `glideIntoCuts` opens a shot that carries straight on from the shot before it, in the same beat, on the framing that shot
+  ended on and glides to its own in `CUT_GLIDE` (0.5 s). A beat's first shot is left alone: it opens already framed on what
+  the user does there (bw-zpxm), and the cut between beats is the topic's change (bw-acee).
+- **Slide text laid over slide text.** A slide dissolving into a slide showed both texts together for 0.7 s (the close, 379 s:
+  the failures, the five words and the title at once). A slide into a slide now dissolves in `SLIDE_CROSSFADE` (0.3 s).
+- **Left as designed:** the hard cuts between beats of one section where the camera goes from a close framing to the whole
+  window (183.8, 193.9 and 215.3 s). The scene changes there (the questions are answered, the spec opens, the bead panel opens).
+
+Wording that reads awkwardly aloud is not edited here, since any edit makes the user's recording stale for that beat:
+[polish-punch-list.md](polish-punch-list.md) lists each line, a suggestion and why, for the user to rerecord.
+
+**A take needs the cold open's own recordings.** The standalone `docs/demos/cold-open/film.mp4` carried over from an earlier
+checkout had 14.5 s of picture under 26 s of narration, so the joined film ran 11.5 s short of the plan (video 377.5 s, audio
+381.6 s). `npm run demo:cold-open-take` refilms it (about 4 minutes, takes over the screen); the footage under
+`docs/demos/cold-open/footage/*/recording.mp4` and `docs/demos/explainer/footage/long-conversation.mp4` are gitignored, so a
+fresh worktree needs them copied or refilmed before `--assemble` runs.
+
 ## Framed window: decided against (bw-vabd, 2026-12-12)
 
 The film keeps the recorded window edge to edge on the near-black canvas (`frame.js`, `intoFrame` in `assemble.js`). It does

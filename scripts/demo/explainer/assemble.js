@@ -80,6 +80,8 @@ function entranceFilter(preset) {
 }
 /** Seconds a cut's crossfade takes: the last frame before it dissolving over the start of what follows. */
 const CROSSFADE = 0.7;
+/** The crossfade between two slides: their text is on screen together for this long, so it is shorter (bw-pekz). */
+const SLIDE_CROSSFADE = 0.3;
 /** Seconds the Mona Lisa reroll is held after its clip ends: the film's one deliberate silence (bw-acee). */
 const REROLL_HOLD = 3;
 /** Seconds the strip's lit word takes to move: the new strip fading in over the old one (bw-fymg). */
@@ -768,6 +770,38 @@ function afterPaints(frames, paints, seg) {
 const GLIDE = 0.8;
 
 /**
+ * Seconds a shot takes to glide from where the shot before it left the camera to its own first framing, when its footage
+ * carries straight on from that shot (bw-pekz). Short, so the beat's first words are framed almost at once.
+ */
+const CUT_GLIDE = 0.5;
+
+/**
+ * A hard cut (no crossfade) into footage that carries straight on from the shot before in the same beat, with a different
+ * framing, showed the same scene snapping to another zoom in one frame (bw-pekz: the request and its questions, 173.8 s). Those
+ * shots open instead on the framing the previous shot ended on and glide to their own in `CUT_GLIDE` seconds. Footage time, as every camera path is (a wait played faster
+ * reaches it that much sooner). A cut to other footage, or one that dissolves, is left as it was. Changes `segments` in place.
+ */
+function glideIntoCuts(segments) {
+  segments.forEach((s, i) => {
+    const prev = segments[i - 1];
+    // Only inside a beat: a beat opens already framed on what the user does there (bw-zpxm), and its cut is the topic's change.
+    if (!prev || s.beat !== prev.beat || !s.take || s.take !== prev.take || s.crossfade || !s.camera?.length || !prev.camera?.length) return;
+    if (Math.abs(s.from - prev.to) > 0.5) return;
+    const end = prev.camera.at(-1);
+    const own = s.camera[0];
+    const differs = Math.abs(end.z - own.z) / Math.max(end.z, own.z) > 0.03 || Math.hypot(end.cx - own.cx, end.cy - own.cy) > 40;
+    if (!differs) return;
+    const open = CUT_GLIDE * (s.speed > 1 ? s.speed : 1);
+    s.camera = [
+      { t: -1, z: end.z, cx: end.cx, cy: end.cy },
+      { t: 0, z: end.z, cx: end.cx, cy: end.cy },
+      { t: open, z: own.z, cx: own.cx, cy: own.cy },
+      ...s.camera.slice(1).filter((k) => k.t > open),
+    ];
+  });
+}
+
+/**
  * A camera path (camera.js keyframes, in the segment's footage time) from a part's hand framing: `frames` is
  * `[{ on?, z, x, y }]`, each a region of the screen -- `x`, `y` its centre as a share of the recorded screen, `z` how far
  * in -- the first from the segment's start, each later one reached `on` the words that start it (gliding GLIDE seconds
@@ -1076,8 +1110,11 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
     if (s.take && s.take === prev.take && Math.abs(s.from - prev.to) < 1e-3) return;
     // Between beats of one section the cut is hard (bw-acee); the dissolve is for a section boundary.
     if (s.beat !== prev.beat && s.section === prev.section) return;
-    s.crossfade = CROSSFADE;
+    // Two slides' text laid over each other for the whole 0.7 s read as a smear (the close, 379 s: the failures, the five words
+    // and the title at once), so a slide into a slide dissolves faster (bw-pekz).
+    s.crossfade = prev.slide && s.slide ? SLIDE_CROSSFADE : CROSSFADE;
   });
+  glideIntoCuts(segments);
   const title = { slide: placed(TITLE_SLIDE, segments.at(-1).section), start, duration: TITLE_SECONDS };
   // Recalls and variants show a slide again or another way: the order checked is each directed slide's first showing.
   const shown = [...segments.filter((s) => s.slide && !s.recall && !s.variant).map((s) => s.slide), title.slide];
@@ -1686,4 +1723,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { glideIntoCuts, CUT_GLIDE, COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
