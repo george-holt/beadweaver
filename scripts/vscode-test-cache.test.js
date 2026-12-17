@@ -6,7 +6,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { resolveVscodeTestCache, withDeadline, downloadDeadlineMs, DEFAULT_DOWNLOAD_DEADLINE_MS } = require('./vscode-test-cache.js');
+const {
+  resolveVscodeTestCache,
+  withDeadline,
+  downloadDeadlineMs,
+  DEFAULT_DOWNLOAD_DEADLINE_MS,
+  withRunDeadline,
+  runDeadlineMs,
+  lastExtensionHostLine,
+  DEFAULT_RUN_DEADLINE_MS,
+} = require('./vscode-test-cache.js');
 
 function sh(cwd, cmd, args) {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8' }).trim();
@@ -78,6 +87,41 @@ test('vscode test cache: a download that makes no progress fails with a clear er
 test('vscode test cache: a download that finishes in time settles with its own result', async () => {
   assert.strictEqual(await withDeadline(Promise.resolve('C:/vscode/Code.exe'), 60_000, 'VS Code download'), 'C:/vscode/Code.exe');
   await assert.rejects(withDeadline(Promise.reject(new Error('boom')), 60_000, 'VS Code download'), /boom/);
+});
+
+test('vscode test cache: a bench run that goes silent rejects at its deadline and names where the host stopped (bw-gtwj)', async () => {
+  const started = Date.now();
+  await assert.rejects(withRunDeadline(new Promise(() => {}), 200, () => 'Last extension host log line: scan done'), (err) => {
+    assert.match(err.message, /ran for 0\.2s without finishing/);
+    assert.match(err.message, /Last extension host log line: scan done/);
+    return true;
+  });
+  assert.ok(Date.now() - started < 5_000, 'rejected promptly');
+  assert.strictEqual(await withRunDeadline(Promise.resolve('ok'), 60_000, () => ''), 'ok');
+});
+
+test('vscode test cache: run deadline defaults, and BW_BENCH_RUN_DEADLINE_MS overrides it (bw-gtwj)', () => {
+  assert.strictEqual(runDeadlineMs({}), DEFAULT_RUN_DEADLINE_MS);
+  assert.strictEqual(runDeadlineMs({ BW_BENCH_RUN_DEADLINE_MS: '7000' }), 7000);
+  assert.strictEqual(runDeadlineMs({ BW_BENCH_RUN_DEADLINE_MS: '0' }), DEFAULT_RUN_DEADLINE_MS);
+  // two runs plus the compile fit inside the CI step's 15-minute timeout, so the retry can start
+  assert.ok(2 * DEFAULT_RUN_DEADLINE_MS < 13 * 60_000);
+});
+
+test('vscode test cache: lastExtensionHostLine reads the newest exthost.log, and is empty without one (bw-gtwj)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-logs-'));
+  try {
+    assert.strictEqual(lastExtensionHostLine(dir), '');
+    const host = path.join(dir, '20261213T213120', 'window1', 'exthost');
+    fs.mkdirSync(host, { recursive: true });
+    fs.writeFileSync(
+      path.join(host, 'exthost.log'),
+      '2026-12-13 22:43:11.071 [info] Eager extensions activated\n2026-12-13 22:43:12.378 [warning] [Deprecation Warning] x\n FROM: x\n\tat async ZE.refresh (dist/extension.js:940:2420)\n\n',
+    );
+    assert.strictEqual(lastExtensionHostLine(dir), 'Last extension host log line: 2026-12-13 22:43:12.378 [warning] [Deprecation Warning] x');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('vscode test cache: download deadline defaults, and BW_VSCODE_DOWNLOAD_DEADLINE_MS overrides it', () => {

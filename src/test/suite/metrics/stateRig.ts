@@ -25,6 +25,25 @@ export const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 export const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 5, gateLabels: [], staleAfterDays: 5 };
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Runs a workbench command the VS Code window must answer, failing after `timeoutMs` instead of waiting forever (bw-gtwj:
+ * on the hosted macOS runner the bench hung silently in these calls until the CI step was killed).
+ */
+export async function windowCommand(id: string, timeoutMs = 30000): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the VS Code window did not answer ${id} within ${timeoutMs / 1000}s (window focused: ${vscode.window.state.focused})`)),
+      timeoutMs,
+    );
+  });
+  try {
+    await Promise.race([vscode.commands.executeCommand(id), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let diagnose: () => unknown = () => undefined;
 export async function until(what: string, read: () => boolean, timeoutMs = 20000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -187,7 +206,7 @@ async function rigUnchecked(opts: RigOptions = {}) {
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: 'over the Dispatch tab' }), { viewColumn: vscode.ViewColumn.Active, preview: false });
     } else {
       group++;
-      await vscode.commands.executeCommand('workbench.action.newGroupRight');
+      await windowCommand('workbench.action.newGroupRight');
     }
   }
   if (opts.issues !== false && !opts.hideDispatch) {
@@ -374,6 +393,6 @@ async function rigUnchecked(opts: RigOptions = {}) {
 export const closeAll = async () => {
   DispatchPanel.current?.panel.dispose();
   IssuesListPanel.current?.panel.dispose();
-  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await windowCommand('workbench.action.closeAllEditors');
   await sleep(50);
 };

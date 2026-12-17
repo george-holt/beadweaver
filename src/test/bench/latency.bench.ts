@@ -10,7 +10,7 @@ import { CommandDeps, registerDispatchCommands } from '../../views/dispatchComma
 import { answerAskCommand, openBeadCommand } from '../../views/formCommands';
 import { FakeIssueBackend } from '../fakes/fakeBackend';
 import { pageOf, unwire, wire } from '../suite/metrics/formRig';
-import { closeAll, rig, sleep, until } from '../suite/metrics/stateRig';
+import { closeAll, rig, sleep, until, windowCommand } from '../suite/metrics/stateRig';
 
 /**
  * bw-pjwd.7: the latency bench. Each starter action runs BW_BENCH_RUNS times (default 7) on a fixture store in this
@@ -59,7 +59,7 @@ async function withForms(body: (forms: ReturnType<typeof wire>['forms'], got: La
   } finally {
     unwire();
     AskFormPanel.disposeAll();
-    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await windowCommand('workbench.action.closeAllEditors');
   }
 }
 

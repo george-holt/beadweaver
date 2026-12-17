@@ -60,6 +60,62 @@ function withDeadline(promise, ms, label) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
+/** A bench run that has not finished in this long is hung (it takes about a minute on Linux); see {@link withRunDeadline}. */
+const DEFAULT_RUN_DEADLINE_MS = 5 * 60_000;
+
+/** `BW_BENCH_RUN_DEADLINE_MS` when it is a positive number, else the default. */
+function runDeadlineMs(env = process.env) {
+  const n = Number(env.BW_BENCH_RUN_DEADLINE_MS);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_RUN_DEADLINE_MS;
+}
+
+/**
+ * Settles like `promise`, or rejects once `ms` pass with `describeHang()`'s text (bw-gtwj). The hosted macOS runner starts
+ * VS Code and then goes silent until the CI step's own timeout kills the whole process: the `finally` that keeps VS Code's
+ * logs never runs and the step's retry never starts. Rejecting here, well before that timeout, lets both happen.
+ */
+function withRunDeadline(promise, ms, describeHang) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`VS Code ran for ${ms / 1000}s without finishing the bench. ${describeHang()}`)), ms);
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The last timestamped line of the newest `exthost.log` under `logsDir`, to name where a hung host stopped. '' when none.
+ */
+function lastExtensionHostLine(logsDir, fsImpl = require('node:fs'), pathImpl = require('node:path')) {
+  const found = [];
+  const walk = (dir, depth) => {
+    let entries;
+    try {
+      entries = fsImpl.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = pathImpl.join(dir, e.name);
+      if (e.isDirectory() && depth < 6) walk(p, depth + 1);
+      else if (e.isFile() && e.name === 'exthost.log') found.push(p);
+    }
+  };
+  walk(logsDir, 0);
+  let best;
+  let bestTime = -1;
+  for (const f of found) {
+    const t = fsImpl.statSync(f).mtimeMs;
+    if (t > bestTime) {
+      best = f;
+      bestTime = t;
+    }
+  }
+  if (!best) return '';
+  // Only lines that start with a log timestamp: a warning's stack trace (run 49173411687) otherwise ends the file.
+  const lines = fsImpl.readFileSync(best, 'utf8').split(/\r?\n/).filter((l) => /^\d{4}-\d{2}-\d{2} /.test(l));
+  return lines.length ? `Last extension host log line: ${lines[lines.length - 1]}` : '';
+}
+
 /**
  * The VS Code executable test-electron returned, or on macOS the real one when VS Code renamed its binary (bw-fuyk:
  * on 1.150.0 `Visual Studio Code.app/Contents/MacOS/Electron` was not there, so every macOS host test died with ENOENT).
@@ -83,4 +139,14 @@ function resolveExecutable(executablePath, { platform = process.platform, fsImpl
   throw new Error(`VS Code executable not found at ${executablePath}; ${installDir} holds: ${listing}`);
 }
 
-module.exports = { resolveExecutable, resolveVscodeTestCache, downloadDeadlineMs, withDeadline, DEFAULT_DOWNLOAD_DEADLINE_MS };
+module.exports = {
+  resolveExecutable,
+  resolveVscodeTestCache,
+  downloadDeadlineMs,
+  withDeadline,
+  runDeadlineMs,
+  withRunDeadline,
+  lastExtensionHostLine,
+  DEFAULT_DOWNLOAD_DEADLINE_MS,
+  DEFAULT_RUN_DEADLINE_MS,
+};

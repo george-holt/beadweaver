@@ -10,7 +10,7 @@ import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
  */
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testEnv = require('../../../scripts/test-env.js') as {
-  createTestEnv(): { env: NodeJS.ProcessEnv; runDir: string; cleanup(): number };
+  createTestEnv(opts?: { tmpRoot?: string }): { env: NodeJS.ProcessEnv; runDir: string; cleanup(): number };
   sealProcessEnv(env: NodeJS.ProcessEnv): void;
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -18,6 +18,9 @@ const vscodeTestCache = require('../../../scripts/vscode-test-cache.js') as {
   resolveVscodeTestCache(opts: { repoRoot: string; env?: NodeJS.ProcessEnv }): string;
   downloadDeadlineMs(env?: NodeJS.ProcessEnv): number;
   withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T>;
+  runDeadlineMs(env?: NodeJS.ProcessEnv): number;
+  withRunDeadline<T>(promise: Promise<T>, ms: number, describeHang: () => string): Promise<T>;
+  lastExtensionHostLine(logsDir: string): string;
   resolveExecutable(executablePath: string): string;
 };
 
@@ -39,10 +42,17 @@ async function main(): Promise<void> {
   const cachePath = vscodeTestCache.resolveVscodeTestCache({ repoRoot: extensionDevelopmentPath, env: process.env });
   const deadlineMs = vscodeTestCache.downloadDeadlineMs(process.env);
   const keepLogs = process.env.BW_BENCH_KEEP_LOGS; // read before the seal, like the two above
+  const runDeadlineMs = vscodeTestCache.runDeadlineMs(process.env);
+  // bw-gtwj: a short root for the sealed folder. Under macOS's /var/folders/... temp dir the sealed paths pass the 104-character
+  // Unix socket limit (the agent host's listen EINVAL), which may also be why the Dispatch webview never starts there.
+  const tmpRoot = process.env.BW_BENCH_TMP_ROOT || undefined;
+  if (tmpRoot) {
+    fs.mkdirSync(tmpRoot, { recursive: true });
+  }
   // bw-mzqx: extra VS Code flags for a CI leg that needs them (macOS: --disable-gpu, Chromium's console on stderr).
   // bw-bygh: --use-mock-keychain on macOS, for the reason given at chromiumLogArgs in src/test/runTest.ts.
   const extraArgs = [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), ...(process.env.BW_BENCH_VSCODE_ARGS ?? '').split(/\s+/).filter(Boolean)];
-  const sealed = testEnv.createTestEnv();
+  const sealed = testEnv.createTestEnv(tmpRoot ? { tmpRoot } : {});
   testEnv.sealProcessEnv(sealed.env);
   const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
   try {
@@ -53,16 +63,22 @@ async function main(): Promise<void> {
     fs.mkdirSync(userDataDir, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
     const doneFile = path.join(sealed.runDir, 'tests-done.json');
-    await doneWatch.untilDone(
-      runTests({
-        vscodeExecutablePath,
-        extensionDevelopmentPath,
-        extensionTestsPath: path.resolve(__dirname, './index'),
-        launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`, ...extraArgs],
-        extensionTestsEnv: { BW_BENCH_RAW: raw, BW_BENCH_RUNS: runs, BW_DEMO_STORAGE: userDataDir, [doneWatch.DONE_ENV]: doneFile },
-      }),
-      doneFile,
-      { state: watchState },
+    // bw-gtwj: on the hosted macOS runner VS Code starts and goes silent. Without this deadline the CI step's timeout kills
+    // this process, so the log copy below never runs and the step's retry never starts.
+    await vscodeTestCache.withRunDeadline(
+      doneWatch.untilDone(
+        runTests({
+          vscodeExecutablePath,
+          extensionDevelopmentPath,
+          extensionTestsPath: path.resolve(__dirname, './index'),
+          launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`, ...extraArgs],
+          extensionTestsEnv: { BW_BENCH_RAW: raw, BW_BENCH_RUNS: runs, BW_DEMO_STORAGE: userDataDir, [doneWatch.DONE_ENV]: doneFile },
+        }),
+        doneFile,
+        { state: watchState },
+      ),
+      runDeadlineMs,
+      () => vscodeTestCache.lastExtensionHostLine(path.join(userDataDir, 'logs')),
     );
   } finally {
     // bw-mzqx: the sealed folder (and VS Code's own logs in it) is deleted below, so a CI run that wants them (the macOS step
