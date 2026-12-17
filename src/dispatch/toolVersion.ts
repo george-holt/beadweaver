@@ -54,12 +54,17 @@ export function toolGapEscalation(gap: ToolVersionGap | undefined): ToolGapEscal
   };
 }
 
-/** Yields an escalation once per distinct gap (same head and count => silent). */
+/**
+ * Yields an escalation once per distinct gap (same head and count => silent). `enabled` is false in a development or test
+ * build (bw-cajp): its code is the checkout's own, not the installed tool the gap is about, so the warning is not for it
+ * (a film's or a test's window read the machine's real tool.json and refused to record on it).
+ */
 export class ToolGapNotifier {
   private last: string | undefined;
+  constructor(private readonly enabled: boolean = true) {}
   next(gap: ToolVersionGap | undefined): ToolGapEscalation | undefined {
     const e = toolGapEscalation(gap);
-    if (!e || !gap) {
+    if (!this.enabled || !e || !gap) {
       return undefined;
     }
     const key = `${gap.head ?? ''}:${gap.dispatchCount}`;

@@ -20,6 +20,12 @@ After a rerecord: edit `script.md`, then `node scripts/demo/explainer/align.js -
 | 18 | "The AI keeps track but it doesn't get to tick its own boxes." | "The AI keeps track, but it doesn't get to tick its own boxes." | A missing comma that the read stumbles on. |
 | 20 | "...the best research we have today, and our own experiences." | "...the best research we have today, and with our own experience." | "aligns with ... and our own experiences" is ungrammatical (aligns with research and experiences). |
 
+## Words and pictures that disagree (to resolve)
+
+| Where | The words | The picture | Options |
+|---|---|---|---|
+| Awareness beat ([script.md](script.md) "Screen (5:01–5:14)", narration "Working, done, or waiting for you") | Three states: Working, Done, Needs the user. Steps and lighting (`sections457.js`, `assemble.js`) follow the same three, in that order. | The Now board the film shows has four columns: Needs the user, **Queued**, Working, Done (the five waiting pieces sit under Queued, the middle column, in every frame of the board). | Either (a) name the fourth state in the narration ("Working, queued, done, or waiting for you"), which needs a new recording of this beat and a `Queued` lighting step, or (b) keep three states in the words and decide the Queued column is background that the film does not call out, and say so here. Not decided; a user call. |
+
 ## Pictures that match the words (checked against the script's steps and the plan)
 
 `node --test scripts/demo/explainer/sections23.test.js scripts/demo/explainer/sections457.test.js` (the cue tests) pass: every phrase a take

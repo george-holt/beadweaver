@@ -35,6 +35,16 @@ const QUESTIONS = [
   },
 ];
 
+/** The line a real Claude Code question dialog prints under each option (bw-cajp: observed, claude-look.js). */
+const OPTION_DESCRIPTIONS = {
+  'Command line': 'A program run from the terminal.',
+  'Web page': 'A page opened in a browser.',
+  'Greet by name': 'Ask for the visitor\'s name and use it.',
+  'Choose a language': 'Greet in the language the visitor picks.',
+  'Say goodbye': 'See the visitor off when they leave.',
+  'Remember returning visitors': 'Recognise people who have been here before.',
+};
+
 /** docs/spec.md as the agent writes it. Its "What done looks like" list is where the user's line goes. */
 const SPEC = [
   '# Hello, visitor',
@@ -238,6 +248,6 @@ function specWithReadmeLine(spec = SPEC) {
 }
 
 module.exports = {
-  EPIC_ID, EPIC, CHILDREN, REQUEST, QUESTIONS, SPEC, README_LINE, LAST_DONE_LINE,
+  EPIC_ID, EPIC, CHILDREN, REQUEST, QUESTIONS, OPTION_DESCRIPTIONS, SPEC, README_LINE, LAST_DONE_LINE,
   acceptance, blocksLine, planText, clearBeads, epicRows, importEpic, specWithReadmeLine,
 };

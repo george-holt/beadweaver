@@ -1351,7 +1351,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // bead's session, so it is polled the same way capacity is, off the current workspace's repo root.
   const TOOL_VERSION_POLL_MS = 5 * 60 * 1000;
   let toolVersionGap: ToolVersionGap | undefined;
-  const toolGapNotifier = new ToolGapNotifier();
+  // The warning is about the installed tool, so only an installed (Production) build raises it (bw-cajp); the status bar's own gap text is unchanged.
+  const toolGapNotifier = new ToolGapNotifier(context.extensionMode === vscode.ExtensionMode.Production);
   let toolVersionReading = false;
   const refreshToolVersion = async (): Promise<void> => {
     if (toolVersionReading) {

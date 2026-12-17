@@ -6,9 +6,9 @@
  *   request    a scripted Claude Code-style session (spec-chat.js, in the style of scripts/demo/dale/plan-chat.js): the
  *              user's request typed and sent
  *   questions  its two clarifying questions, each answered with one click (the request and the questions share a beat)
- *   spec       the agent writes docs/spec.md; it opens in the editor with its preview beside it, "Spec-driven development"
- *              as a lower third
- *   review     the runner types the user's README line into the spec in the editor and saves; the preview updates
+ *   spec       the agent writes docs/spec.md; the user opens it from Quick Open into VS Code's Markdown Editor, a tab in the Claude
+ *              window's own group (one window at a time, bw-cajp), "Spec-driven development" as a lower third
+ *   review     the runner types the user's README line into the spec, in place in the Markdown Editor, and saves
  *   plan       `/plan-epic from docs/spec.md`: the plan prints, piece 8 (the line just added) highlighted; then `yes` typed
  *              and the epic and its eight pieces created
  *   state      the README piece's bead panel, filled in: description, four criteria, design, notes, what it waits on
@@ -44,12 +44,14 @@ const CHILDREN = spec.CHILDREN.map((c) => c.id);
 const README_BEAD = `${EPIC_ID}.8`;
 /**
  * The pointer entries explainerSections23.demo.ts logs, in order (bw-ccnp: every visible action has a target; the list is
- * pointer-targets.js's): the request typed; the four answers clicked; the spec's preview opened; the user's line typed and
- * saved; `/plan-epic` and `yes` typed; the README piece's bead panel opened as a user opens it (bw-baqd): Open Dispatch
- * (typed into the palette, then its row picked), its Dependencies tab, a right-click on the piece's card and Open Bead
- * picked from its menu; then Open Dispatch and its Dependencies tab again for the graph beat.
+ * pointer-targets.js's): the request typed (1); the four answers clicked (4); the spec opened from Quick Open into the Markdown
+ * Editor, typed and picked (2); the user's line typed and saved (2); back to the Claude window (1); `/plan-epic` and `yes` typed
+ * (2); the README piece's bead panel opened as a user opens it (bw-baqd): Open Dispatch (typed into the palette, then its row
+ * picked: 2; the panel reopens on the Dependencies graph it was left on, so no tab press), a right-click on the piece's card and
+ * Open Bead picked from its menu (2); the bead form closed (1) and a card pressed on each of three phrases (3), which takes the
+ * viewer to the graph with no panel re-opened (bw-cajp). 20 in all.
  */
-const SCRIPTED_CLICKS = 18;
+const SCRIPTED_CLICKS = 20;
 
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts: the take waits for each before its step, so the screen
@@ -90,6 +92,7 @@ const CUES = {
     page: 'The plan also defines', // the Dispatch panel's Dependencies tab, drawn
     ready: 'can start right away', // its three Ready pieces (no card lit: the graph is held whole)
     blocked: 'wait on a dependency', // its five Blocked pieces
+    track: 'Agents are great at tracking details', // the paperwork a human would do by hand: a card pressed, the dependencies redrawn around it
   },
 };
 
@@ -123,7 +126,9 @@ function beatCues(options) {
 function checkClicks(out, expected = SCRIPTED_CLICKS) {
   const doc = validateClicks(JSON.parse(fs.readFileSync(path.join(out, 'clicks.json'), 'utf8')));
   require('./pointer-targets').assertNoSidebarClicks(doc.clicks);
-  if (doc.clicks.length !== expected) {
+  // The Dispatch panel reopens on the tab it was left on, or on Now: then the take presses the Dependencies tab, one more logged click.
+  const tabPress = doc.clicks.length === expected + 1 && doc.clicks.some((c) => /Dependencies tab$/.test(String(c.label)));
+  if (doc.clicks.length !== expected && !tabPress) {
     throw new Error(`clicks.json has ${doc.clicks.length} clicks, the scenario scripts ${expected}: ${doc.clicks.map((c) => c.label).join(', ')}`);
   }
   return doc;
@@ -166,6 +171,9 @@ function takeSettings({ record }) {
     // text was the right size, the spec's too small). The terminal keeps its own size.
     'editor.fontSize': 22,
     'markdown.preview.fontSize': 22,
+    // The spec opens in VS Code's Markdown Editor (the rendered page, edited in place), not as text with a preview beside it
+    // (bw-cajp): "Set default for .md", which Quick Open then honours.
+    'workbench.editorAssociations': { '*.md': 'vscode.markdown.editor' },
     // No activity bar beside the closed sidebar (frame.js, bw-vjme).
     ...FRAME_SETTINGS,
     ...(record ? {} : DRY_RUN_ZOOM),

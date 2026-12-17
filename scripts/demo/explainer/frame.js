@@ -53,6 +53,9 @@ const FRAME_SETTINGS = {
   // never recorded in whatever theme the recording machine happens to use. A lighter theme was tried and rejected ("it just
   // doesn't look like VS Code when it's too light"); the slides are drawn from THEME below so they belong to the same product.
   'workbench.colorTheme': 'Default Dark Modern',
+  // The OS colour scheme is not followed either (bw-cajp), so a take on a light-mode machine films the same.
+  'window.autoDetectColorScheme': false,
+  'window.autoDetectHighContrast': false,
   'workbench.activityBar.location': 'hidden',
   'window.titleBarStyle': 'native',
   'window.menuBarVisibility': 'toggle',

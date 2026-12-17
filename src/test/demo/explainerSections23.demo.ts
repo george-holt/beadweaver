@@ -48,7 +48,7 @@ const { BD } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'seed-b
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const spec = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'spec.js')) as {
   REQUEST: string;
-  QUESTIONS: Array<{ question: string; options: string[]; answers: string[] }>;
+  QUESTIONS: Array<{ header: string; question: string; options: string[]; answers: string[] }>;
   SPEC: string;
   README_LINE: string;
   LAST_DONE_LINE: string;
@@ -87,10 +87,15 @@ const epicRow = `document.querySelector('.ledger')`;
 const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'dependencies')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a dependencies tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
 /**
- * The active editor group's "Open Preview to the Side" title button (markdown), the target the preview is opened from;
- * the group's tab if VS Code draws the button another way.
+ * VS Code's Markdown Editor (bw-cajp): the built-in editor that shows a .md file as the rendered page and edits it in place
+ * (markdown-language-features' `vscode.markdown.editor`, Experimental in VS Code 1.151). It replaces the editor and preview
+ * panes the spec step used to film side by side.
  */
-const PREVIEW_BUTTON = `(document.querySelector('.editor-group-container.active .editor-actions [aria-label^="Open Preview to the Side"]') || document.querySelector('.editor-group-container.active .tab.active'))`;
+const MARKDOWN_EDITOR = 'vscode.markdown.editor';
+/** The Claude window's tab in the editor group (the session is a terminal in the editor area, named `claude`). */
+/** Seconds of the State beat's footage taken by closing the bead form and the graph appearing (the pointer's glide and the reveal): taken off its hold so the beat runs as long as its narration. */
+const CLOSE_FORM_S = 2;
+const CLAUDE_TAB =`[...document.querySelectorAll('.editor-group-container.active .tab')].find((t) => /claude/.test(t.textContent))`;
 /** The Command Palette's input box, the field `>command` is typed into. */
 const QUICK_INPUT = `document.querySelector('.quick-input-widget .quick-input-box input')`;
 /** The session's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
@@ -186,14 +191,27 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
       await sleep(RECORD ? 900 : 100); // typed, on screen, before the pick
       await clicks.around({ page: row }, title, () => vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem'));
     };
+    /** Opens `rel` from Quick Open as a user does: its name typed, the matching row clicked. */
+    const quickOpenFile = async (rel: string): Promise<void> => {
+      await clicks.typed({ page: QUICK_INPUT }, rel, () => vscode.commands.executeCommand('workbench.action.quickOpen', rel));
+      const row = `document.querySelector('.quick-input-widget .monaco-list-row.focused')`;
+      const offered = `(() => { const r = ${row}; if (!r) return null; const b = r.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? r.textContent : null; })()`;
+      await until(`Quick Open offering ${rel}`, async () => (await inPage<string | null>(offered))?.includes(path.basename(rel)) === true, 30_000);
+      await sleep(RECORD ? 900 : 100); // typed, on screen, before the pick
+      await clicks.around({ page: row }, `Open ${rel}`, () => vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem'));
+    };
     const bar = (): Promise<string | null> => inDispatchPanel<string | null>(`(() => { const r = ${epicRow}; const b = r && r.querySelector('.state-bar'); return b && b.getAttribute('aria-label'); })()`);
     // The user opens a bead the way the product offers it (bw-baqd): the Dispatch panel's Dependencies tab, a right-click on the
     // piece's card, Open Bead in its menu. No command is run out of sight.
     const openBeadPanel = async (id: string): Promise<void> => {
       await palette('Beadweaver: Open Dispatch');
       await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
+      // The panel reopens on the tab it was left on if it keeps it (setup above); if it opens on Now, the Dependencies tab is pressed,
+      // a real control that responds, and logged. The graph beat later never presses it (it is back on the graph by closing the form).
       await sleep(RECORD ? 400 : 100);
-      await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
+      if (!(await inWebview<boolean>(DISPATCH, `${graphTab}.getAttribute('aria-selected') === 'true'`))) {
+        await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
+      }
       const card = `document.querySelector('.dep-canvas button[data-id=${JSON.stringify(id)}]')`;
       await until(`${id}'s card on the graph`, async () => (await inWebview<boolean>(DISPATCH, `!!${card}`)) === true, 60_000);
       // The graph lays itself out and fits the panel once all its beads and edges are drawn: right-click only then, on a still card.
@@ -224,7 +242,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     const stage = (n: number): void => fs.writeFileSync(STAGE_FILE, String(n));
     const xterm = `document.querySelector('.xterm-screen')`;
     /** The question's option row as drawn (its box glyph, then the label): a click lands on it. */
-    const optionRow = (label: string): string => termRow(new RegExp(`^\\s*[○◉☐☑]\\s+${label}\\s*$`));
+    const optionRow = (label: string): string => termRow(new RegExp(`^\\s*(❯\\s+)?\\d\\.\\s+(\\[.\\]\\s+)?${label}\\s*$`)); // a real dialog's row: "❯ 1. Command line", "2. [✔] Say goodbye" (claude-look.js)
 
     await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
     await vscode.commands.executeCommand('workbench.action.closePanel'); // setup: before the capture starts
@@ -242,6 +260,13 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     evidence.titleBar = await inPage<boolean>(TITLE_BAR_HIDDEN);
     assert.strictEqual(evidence.titleBar, true, 'the page draws no title bar: the window title is not in the picture');
 
+    // The Dispatch panel is left on its Dependencies tab (bw-cajp): it reopens on the tab it was left on, so the film opens it
+    // straight on the graph, never on Now, and no tab is pressed on the way. Setup: before the capture starts.
+    await vscode.commands.executeCommand('beadweaver.openDispatch'); // setup: before the capture starts
+    await until('the Dispatch panel (to leave it on Dependencies)', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
+    await inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`);
+    await until('the Dependencies tab selected', async () => (await inWebview<boolean>(DISPATCH, `${graphTab}.getAttribute('aria-selected') === 'true'`)) === true, 30_000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
     // The session sits in the editor area at an empty prompt, before the capture starts.
     const chat = vscode.window.createTerminal({ name: 'claude', shellPath: NODE, shellArgs: [SPEC_CHAT, DEMO, '--stages', STAGE_FILE], cwd: DEMO, location: { viewColumn: vscode.ViewColumn.One } });
     await chat.processId;
@@ -253,7 +278,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     let b = beat('request');
     await b.cue('type');
     await clicks.typed({ page: xterm }, spec.REQUEST, () => stage(STAGE.request));
-    let screen = await shown('two questions');
+    let screen = await shown('Pondering');
     // The terminal wraps by character, so compare without whitespace.
     assert.ok(screen.replace(/\s+/g, '').includes(spec.REQUEST.replace(/\s+/g, '')), `the whole request is on screen:\n${screen}`);
     evidence.request = spec.REQUEST;
@@ -268,7 +293,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await shown(platform.question);
     await b.cue('platform');
     await clicks.around({ page: optionRow(platform.answers[0]) }, `Pick ${platform.answers[0]}`, () => stage(STAGE.answerPlatform));
-    await until(`${platform.answers[0]} ticked`, async () => (await terminalTexts()).some((t) => t.includes(`◉ ${platform.answers[0]}`)), 30_000);
+    await until(`${platform.answers[0]} taken`, async () => (await terminalTexts()).some((t) => t.includes(`${platform.header} ✔`)), 30_000);
     await b.cue('askFeatures');
     stage(STAGE.askFeatures);
     await shown(features.question);
@@ -278,10 +303,11 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await clicks.around({ page: optionRow(features.answers[1]) }, `Tick ${features.answers[1]}`, () => stage(STAGE.answerLanguage));
     await b.cue('bye');
     await clicks.around({ page: optionRow(features.answers[2]) }, `Tick ${features.answers[2]}`, () => stage(STAGE.answerGoodbye));
-    screen = await shown('Got it:');
+    screen = await shown("Answered Claude's questions:");
     const left = features.options.find((o) => !features.answers.includes(o)) ?? '';
-    assert.ok(new RegExp(`☐\\s+${left}`).test(screen), `${left} is left unticked:\n${screen}`);
-    for (const a of features.answers) assert.ok(screen.includes(`☑ ${a}`), `${a} ticked:\n${screen}`);
+    const answered = screen.replace(/\s+/g, ' ');
+    assert.ok(answered.includes(`→ ${features.answers.join(', ')}`), `${features.answers.join(', ')} are the answer:\n${screen}`);
+    assert.ok(!answered.includes(left), `${left} is left unticked, so it is not in the answer:\n${screen}`);
     evidence.questions = screen;
     assert.deepStrictEqual(filmBeads(), [], 'asked nothing yet: nothing created');
     await b.held(HOLDS.questions);
@@ -294,11 +320,20 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     stage(STAGE.writeSpec);
     await until('docs/spec.md written', () => fs.existsSync(specFile), 30_000);
     assert.strictEqual(fs.readFileSync(specFile, 'utf8'), spec.SPEC, 'the spec the agent wrote is the script\'s');
-    const editor = await vscode.window.showTextDocument(vscode.Uri.file(specFile), { viewColumn: vscode.ViewColumn.Two, preserveFocus: false, preview: false });
-    // The editor's own "Open Preview to the Side" button, not the spec's tab, which already has the focus.
-    await until('the spec editor\'s preview button', async () => (await inPage<boolean>(`!!${PREVIEW_BUTTON}`)) === true, 30_000);
-    await clicks.around({ page: PREVIEW_BUTTON }, 'Preview docs/spec.md', () => vscode.commands.executeCommand('markdown.showPreviewToSide'));
-    await until("the spec's preview", async () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((t) => /Preview/.test(t.label) && /spec\.md/.test(t.label)), 30_000);
+    // The eye goes one place at a time (bw-cajp): the Claude window, which the viewer has been watching, then the spec in VS Code's
+    // Markdown Editor (the rendered page, editable in place; there is no separate preview to look at), opened the way a user opens
+    // a file, from Quick Open, in the Claude window's own group so it takes the screen as a tab, not a third window. The take's
+    // `*.md` editor association (sections23.js takeSettings) is what makes Quick Open open it in the Markdown Editor.
+    const specUri = vscode.Uri.file(specFile);
+    await quickOpenFile('docs/spec.md');
+    await until('the spec in the Markdown Editor', async () => {
+      const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+      return input instanceof vscode.TabInputCustom && input.viewType === MARKDOWN_EDITOR && input.uri.fsPath === specUri.fsPath;
+    }, 30_000).catch((err: Error) => {
+      const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs.map((t) => `${t.label} ${t.input instanceof vscode.TabInputCustom ? t.input.viewType : t.input instanceof vscode.TabInputText ? 'text' : typeof t.input}`));
+      throw new Error(`${err.message}; tabs: ${tabs.join(' | ')}`);
+    });
+    assert.strictEqual(vscode.window.tabGroups.all.length, 1, 'one editor group: the spec is a tab beside the Claude window, not a second window');
     await b.cue('lower');
     await lowerThird(LOWER_THIRD_TEXT, LOWER_THIRD_SECONDS);
     evidence.lowerThird = LOWER_THIRD_TEXT;
@@ -308,19 +343,20 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     clicks.mark('review');
     b = beat('review');
     await b.cue('type');
-    // Back to the spec itself: opening its preview moved the focus there.
-    await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false, preview: false });
-    const doc = editor.document;
+    // The user's line goes in where the spec is, in the Markdown Editor, which edits the page in place: each character is inserted into
+    // the document the editor shows, and the page takes it as it would a keystroke.
+    const doc = await vscode.workspace.openTextDocument(specUri);
     const lastDone = doc.getText().split('\n').findIndex((l) => l === spec.LAST_DONE_LINE);
     assert.ok(lastDone >= 0, 'the spec has the last "done" line to add to');
     const endOfLine = doc.lineAt(lastDone).range.end;
-    editor.selection = new vscode.Selection(endOfLine, endOfLine);
-    editor.revealRange(new vscode.Range(endOfLine, endOfLine), vscode.TextEditorRevealType.InCenter);
     const line = `\n${spec.README_LINE}`;
-    await clicks.typed({ page: `document.querySelector('.editor-group-container.active .monaco-editor')` }, spec.README_LINE, async () => {
+    const markdownPage = `document.querySelector('.editor-group-container.active .webview, .editor-group-container.active .monaco-editor') || document.querySelector('.editor-group-container.active')`;
+    await clicks.typed({ page: markdownPage }, spec.README_LINE, async () => {
       let at = endOfLine;
       for (const ch of line) {
-        await editor.edit((e) => e.insert(at, ch));
+        const edit = new vscode.WorkspaceEdit();
+        edit.insert(specUri, at, ch);
+        assert.ok(await vscode.workspace.applyEdit(edit), `typed ${JSON.stringify(ch)} into the spec`);
         at = ch === '\n' ? new vscode.Position(at.line + 1, 0) : at.translate(0, ch.length);
         await sleep(RECORD ? 30 : 1);
       }
@@ -328,7 +364,7 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     assert.strictEqual(doc.getText(), spec.specWithReadmeLine(), "the spec now has the user's line, and nothing else changed");
     await b.cue('save');
     // Saved from the keyboard, where the user is typing: no click on a tab that already has the focus.
-    await clicks.typed({ page: `document.querySelector('.editor-group-container.active .monaco-editor')` }, 'Ctrl+S', async () => {
+    await clicks.typed({ page: markdownPage }, 'Ctrl+S', async () => {
       await doc.save();
     });
     assert.strictEqual(fs.readFileSync(specFile, 'utf8'), spec.specWithReadmeLine(), 'saved to disk');
@@ -341,8 +377,8 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     clicks.mark('plan');
     b = beat('plan');
     await b.cue('plan');
-    for (const group of vscode.window.tabGroups.all.filter((g) => g.viewColumn !== vscode.ViewColumn.One)) await vscode.window.tabGroups.close(group);
-    chat.show();
+    // Back to the Claude window as the user goes back: its tab in the group, clicked; the spec stays open behind it.
+    await clicks.around({ page: CLAUDE_TAB }, 'Back to Claude', () => chat.show());
     // The command typed and held at the prompt (bw-zpxm): the viewer sees the user ask for the plan; the plan prints on
     // "an epic, broken into eight pieces", not the moment the command is typed.
     await clicks.typed({ page: xterm }, PLAN_COMMAND, () => stage(STAGE.command));
@@ -398,17 +434,16 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     await b.cue('dependsOn');
     evidence.dependsOn = await inWebview<string[]>(beadForm(README_BEAD), `[...document.querySelectorAll('#bf-dependencies [data-dep-id]')].map((i) => i.value)`);
     for (const dep of [CHILDREN[6]]) assert.ok((evidence.dependsOn as string[]).includes(dep), `${README_BEAD} shows it depends on ${dep}: ${JSON.stringify(evidence.dependsOn)}`);
-    await b.held(HOLDS.state);
+    await b.held(Math.max(0.5, HOLDS.state - CLOSE_FORM_S));
 
-    // --- The plan drawn: the Dispatch panel's Dependencies tab, the epic's eight beads and their edges, held whole. The
-    // panel is opened and the graph drawn first, under a mark the film never shows (graph-open: it ends the State beat's
-    // footage), so the beat opens on the whole epic rather than a panel still laying itself out.
+    // --- The plan drawn: the Dispatch panel's Dependencies tab, the epic's eight beads and their edges, held whole. The bead
+    // panel is closed as a user closes it (bw-cajp: its tab's close button), which takes the viewer back to the spot they came from:
+    // the Dispatch panel, on the Dependencies graph it was opened from, already drawn. The State beat's footage ends on that
+    // (graph-open mark); no panel is re-opened, no tab pressed, and the Now board is never on screen.
+    await clicks.around({ page: `(document.querySelector('.editor-group-container.active .tab.active .codicon-close') || document.querySelector('.editor-group-container.active .tab.active'))` }, 'Close the bead form', () => vscode.commands.executeCommand('workbench.action.closeActiveEditor'));
+    await until('the Dispatch panel back on the Dependencies graph', async () => (await inWebview<boolean>(DISPATCH, `${graphTab}.getAttribute('aria-selected') === 'true' && !!document.querySelector('.dep-canvas button[data-id]')`)) === true, 30_000);
+    await sleep(RECORD ? 800 : 100); // the reveal, held a moment before the graph beat opens
     clicks.mark('graph-open');
-    await palette('Beadweaver: Open Dispatch');
-    // The panel opens on its Now tab; the plan's graph is on the Dependencies tab.
-    await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
-    await sleep(RECORD ? 400 : 100);
-    await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
     // Eight beads, three Ready (1, 2, 3: the roots) and five Waiting on other beads (spec.js).
     await until("the new epic's bar", async () => {
       const now = await bar();
@@ -444,19 +479,39 @@ suite('Explainer film, Intent and State: a request, questions, a spec, the user\
     clicks.mark('graph');
     b = beat('graph');
     await b.cue('page');
-    // No cards lit (George, 2026-11-20): the graph is held whole, its Ready and Blocked shown by the cards' own states.
+    // The graph opens whole, no card lit (George, 2026-11-20): its Ready and Blocked show by the cards' own states. Then a card is
+    // pressed on each of the narration's next three phrases (bw-cajp), and each press redraws the dependencies around it: the
+    // pressed bead, its blockers and its dependents stay lit, every other card and line dims (depGraph.tsx, bw-trds.3). This is
+    // what an agent tracks that "would feel like annoying paperwork to a human".
+    const dimmedCards = (): Promise<string[]> => inDispatchPanel<string[]>(`[...document.querySelectorAll('.dep-canvas .card.dim[data-id], .dep-canvas button.dim[data-id]')].map((c) => c.getAttribute('data-id')).sort()`);
+    assert.deepStrictEqual(await dimmedCards(), [], 'no card dimmed before a card is pressed');
+    const pressed: Array<{ id: string; dimmed: string[] }> = [];
+    const pressCard = async (id: string): Promise<void> => {
+      await clicks.around({ webview: DISPATCH, element: planCard(id) }, `Select ${id}`, () => inDispatchPanel<boolean>(`(() => { ${planCard(id)}.click(); return true; })()`));
+      await until(`${id} selected: the other cards dimmed`, async () => (await dimmedCards()).length > 0, 10_000);
+      const dimmed = await dimmedCards();
+      assert.ok(!dimmed.includes(id), `${id} itself is not dimmed`);
+      assert.ok(pressed.every((p) => p.id === id || JSON.stringify(p.dimmed) !== JSON.stringify(dimmed)), `pressing ${id} changes how the dependencies are drawn: ${JSON.stringify(dimmed)}`);
+      pressed.push({ id, dimmed });
+    };
+    // A root (what it unblocks), the join (what it waits on and what waits on it), the end of the chain (its one blocker).
     await b.cue('ready');
+    await pressCard(CHILDREN[0]);
     await b.cue('blocked');
+    await pressCard(CHILDREN[5]);
+    await b.cue('track');
+    await pressCard(CHILDREN[7]);
+    evidence.pressed = pressed;
     const stillDrawn = await inDispatchPanel<[number, number]>(`[${DRAWN_BEADS}, ${DRAWN_EDGES}]`);
-    assert.deepStrictEqual(stillDrawn, evidence.graphDrawn, 'the graph unchanged while its cards are lit');
+    assert.deepStrictEqual(stillDrawn, evidence.graphDrawn, 'the graph is the same graph after the presses: its cards and edges all still drawn');
     await b.held(HOLDS.graph);
 
     await finish(OUT, capture, DEMO, scenarioStart, [EPIC, ...CHILDREN]);
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
-      `Type ${spec.REQUEST}`, `Pick ${platform.answers[0]}`, `Tick ${features.answers[0]}`, `Tick ${features.answers[1]}`, `Tick ${features.answers[2]}`, 'Preview docs/spec.md',
+      `Type ${spec.REQUEST}`, `Pick ${platform.answers[0]}`, `Tick ${features.answers[0]}`, `Tick ${features.answers[1]}`, `Tick ${features.answers[2]}`, 'Type docs/spec.md', 'Open docs/spec.md', 'Back to Claude',
       `Type ${spec.README_LINE}`, 'Type Ctrl+S', `Type ${PLAN_COMMAND}`, 'Type yes', `Right-click ${README_BEAD}`, `Open Bead ${README_BEAD}`,
-      'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', `${GRAPH_LABEL} tab`,
+      'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', 'Close the bead form', `Select ${CHILDREN[0]}`, `Select ${CHILDREN[5]}`, `Select ${CHILDREN[7]}`,
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     evidence.lateCues = late;

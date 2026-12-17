@@ -12,6 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
+const look = require('./claude-look');
 
 /** Writes this session's Claude Code session file (pid, sessionId, cwd, status); returns its path. */
 function writeSessionFile({ configDir, pid, sessionId, cwd, status }) {
@@ -39,18 +40,19 @@ function writeTranscript({ configDir, cwd, sessionId, input }) {
   return file;
 }
 
-/** The question as the terminal shows it: header, question, each option numbered with its description, the prompt. */
-function renderQuestion(input) {
+/**
+ * The question as a real Claude Code session shows it (claude-look.js, the one renderer every scripted Claude window in the
+ * film shares, bw-cajp): the dialog's tab strip with the header, the question, each option numbered under its description, and
+ * the dialog's own footer. The number typed and Enter pick the option, as pickAnswer reads it.
+ */
+function renderQuestion(input, width = 100) {
   const q = input.questions[0];
-  return [
-    '',
-    `● ${q.header}`,
-    `  ${q.question}`,
-    '',
-    ...q.options.flatMap((o, i) => [`  ${i + 1}. ${o.label}`, `     ${o.description}`]),
-    '',
-    `  Type a number (1-${q.options.length}) and press Enter:`,
-  ];
+  return look.questionLines({
+    width,
+    tabs: [{ label: q.header, done: false }],
+    active: 0,
+    question: { text: q.question, options: q.options, multi: q.multiSelect === true, cursor: 0, ticked: [] },
+  });
 }
 
 /** The option label a typed `line` picks (its number, or its label), or undefined. */
@@ -70,15 +72,30 @@ async function terminalAsk({ input, configDir, pid, sessionId, cwd, say, ask = a
   writeTranscript({ configDir, cwd, sessionId, input });
   writeSessionFile({ configDir, pid, sessionId, cwd, status: 'waiting' });
   // A clear screen first, as Claude Code's own question takes its terminal: the launch's long command line scrolls away.
-  process.stdout.write('\x1b[2J\x1b[3J\x1b[H');
-  for (const l of renderQuestion(input)) console.log(l);
+  const draw = () => {
+    process.stdout.write('\x1b[2J\x1b[3J\x1b[H');
+    for (const l of renderQuestion(input, process.stdout.columns || 100)) console.log(l);
+  };
+  draw();
+  // Redrawn when the terminal is resized, as Claude Code's own dialog is: it is drawn while the session's terminal is hidden and
+  // small, and shown, and made bigger, later; without this its top rows were left behind in the scrollback (bw-cajp).
+  // Node on Windows is never told a pseudo-terminal was resized (neither 'resize' nor a poll of columns and rows changed when the
+  // film's terminal was made bigger), so the dialog cannot redraw itself. A blank line, an Enter pressed on nothing, draws it again:
+  // the take sends one once the panel is shown and made bigger (bw-cajp).
+  const redraw = () => draw();
+  process.stdout.on('resize', redraw);
   say(`asking in its terminal: ${input.questions[0].question}`);
   let answer;
   while (answer === undefined) {
-    answer = pickAnswer(input, await ask());
+    const line = await ask();
+    if (String(line).trim() === '') {
+      redraw();
+    }
+    answer = pickAnswer(input, line);
   }
+  process.stdout.off('resize', redraw);
   writeSessionFile({ configDir, pid, sessionId, cwd, status: 'busy' });
-  console.log(`  ✓ ${answer}`);
+  for (const l of look.answeredLines([[input.questions[0].question, answer]])) console.log(l);
   say(`the human answered in the terminal: ${answer}`);
   return answer;
 }

@@ -80,9 +80,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     // The request, four answers, the preview, the user's line and its save, /plan-epic, yes, the bead panel, Open Dispatch
     // (typed, then picked) and its Dependencies tab (bw-ccnp).
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 18);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 20);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 18/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 20/);
     write([click(2), click(1)]);
     assert.throws(() => s.checkClicks(dir), /time order/);
   } finally {
@@ -143,8 +143,9 @@ test('State is the bead panel on "This is State"; then the plan drawn, its three
   const cues = s.beatCues({ estimate: true });
   assert.deepStrictEqual(Object.keys(s.CUES.state), ['bead', 'dependsOn']);
   assert.match(s.CUES.state.bead, /^This is State$/);
-  assert.deepStrictEqual(Object.keys(s.CUES.graph), ['page', 'ready', 'blocked']);
+  assert.deepStrictEqual(Object.keys(s.CUES.graph), ['page', 'ready', 'blocked', 'track']);
   assert.ok(cueAt(cues.graph, s.CUES.graph.ready) < cueAt(cues.graph, s.CUES.graph.blocked), 'Ready, then Blocked, as the narration names them');
+  assert.ok(cueAt(cues.graph, s.CUES.graph.blocked) < cueAt(cues.graph, s.CUES.graph.track), 'then the paperwork an agent tracks, a card pressed on each (bw-cajp)');
 });
 
 test('the request and the questions share the Intent beat: the questions open on "help find gaps", answered from "A little time spent here"', () => {

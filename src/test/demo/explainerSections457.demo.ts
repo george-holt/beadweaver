@@ -83,6 +83,8 @@ const THIRD = process.env.BW_EXPLAINER_THIRD_ROOT ?? '';
 const LANDED = process.env.BW_EXPLAINER_LANDED_BEAD ?? '';
 /** How long the epic's right-click menu is on screen before Start Epic… is picked, in milliseconds when recording: long enough to read it (bw-ddse). */
 const MENU_HOLD_MS = 1500;
+/** How long the pointer rests on the decision screen's Merge before it is pressed: its glide there (600 ms) and a beat to see where it is. */
+const MERGE_REST_MS = 1400;
 /** How long the film's pointer rests on the epic's ⋯ before it is clicked: its glide there (600 ms) and a beat. */
 const POINT_REST_MS = 1600;
 /** Seconds the Sling beat's footage ran past its hold in takes 3 to 5 (bw-kcmp): 1.3 s, 1.5 s, 1.4 s on top of the narration's tail. */
@@ -300,9 +302,14 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // The page changing as the agents start (George, 2026-11-20): the Dispatch panel brought forward on the Dependencies
     // graph -- the plan the viewer just saw drawn -- its cards lit. The Now board waits for Awareness.
     await b.cue('updates');
-    await palette('Beadweaver: Open Dispatch'); // typed into the palette and its row picked, as the user does it (bw-baqd)
-    await until('the Dispatch panel after the launch', async () => (await inWebview<boolean>(DISPATCH, `!!(${DEP_TAB})`)) === true, 60_000);
-    await clicks.around({ webview: DISPATCH, element: DEP_TAB }, `${DEP_LABEL} tab`, () => inDispatchPanel<boolean>(`(() => { ${DEP_TAB}.click(); return true; })()`));
+    // Nothing is re-opened (bw-cajp): Confirm closes the Start preview (slingPreview.ts disposes its panel), which takes the viewer
+    // straight back to the spot the launch began from, the Dispatch panel on its Dependencies graph. The take waits for that and
+    // for the Dependencies tab to be the selected one; no palette, no tab press.
+    await until('the Start preview closed, the Dispatch panel back on the Dependencies graph', async () => {
+      const previewOpen = vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((t) => /^Start preview/.test(t.label));
+      const onGraph = await inWebview<boolean>(DISPATCH, `(${DEP_TAB})?.getAttribute('aria-selected') === 'true'`).catch(() => false);
+      return !previewOpen && onGraph === true;
+    }, 60_000);
     // This epic's cards drawn (the workspace also holds the seed's other beads, so not a count).
     await until('the Dependencies graph drawn', async () => (await Promise.all([ASK, MERGE, THIRD, BLOCKED, README].map((id) => inDispatchPanel<string | null>(cardText(id))))).every((t) => t !== null), 60_000).catch(async (err: Error) => {
       throw new Error(`${err.message}; ${await inDispatchPanel<number>(DRAWN_BEADS)} cards drawn: ${await inDispatchPanel<string>(`[...document.querySelectorAll('.dep-canvas button[data-id]')].map((b) => b.getAttribute('data-id')).join(', ')`)}`);
@@ -468,10 +475,20 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // after the pick. The helper asserts the item is on screen first and logs both clicks.
     const menu = await rightClickPick(clicks, { webview: DISPATCH, element: nowCard(ASK, 'Needs the user') }, /Show Session$/, { rightClick: `Right-click ${ASK}`, pick: `Show Session ${ASK}` }, RECORD ? 1200 : 0, () => screenshot(path.join(OUT, 'menu-on-card.png')));
     evidence.askMenu = menu.items;
-    const question = /Type a number \(1-2\)/;
+    // The real dialog (claude-look.js) is taller than the panel the session opens in, so its top scrolls away: the user makes the
+    // panel big, with the panel's own maximize button, and the whole dialog is on screen (bw-cajp).
+    await until('the terminal panel on screen', () => terminalPanelVisible(), 60_000);
+    await clicks.around({ page: `(document.querySelector('.part.panel .codicon-panel-maximize') || document.querySelector('.part.panel'))` }, 'Maximize the panel', () => vscode.commands.executeCommand('workbench.action.toggleMaximizedPanel'));
+    await sleep(RECORD ? 600 : 100);
+    // The session was drawn while its terminal was small and hidden, and Node is not told when it is resized: an Enter on nothing
+    // makes it draw the dialog again at the size the panel is now (terminal-ask.js).
+    vscode.window.terminals.find((t) => t.name === `bead ${ASK}`)?.sendText(''); // setup: the dialog redrawn at the panel's size, nothing the user does
+    const question = /enter to select · esc to cancel/; // the real dialog's footer (claude-look.js, bw-cajp)
     let sessionScreen = '';
     await until(`${ASK}'s session and its question on screen`, async () => {
-      sessionScreen = (await terminalTexts()).find((t) => question.test(t)) ?? '';
+      // The whole dialog, its first option included: the session redraws it when the panel is shown and resized (terminal-ask.js),
+      // so the footer alone can be on screen while the top rows are still in the scrollback.
+      sessionScreen = (await terminalTexts()).find((t) => question.test(t) && new RegExp(`\\d\\. ${ANSWER}`).test(t)) ?? '';
       return sessionScreen !== '' && (await terminalPanelVisible());
     }, 60_000).catch(async (err: Error) => {
       // The wait needs both the panel on screen and a terminal showing the question; say which was missing (bw-crxk).
@@ -638,6 +655,10 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     assert.ok(await light(`document.getElementById('btn-reject')`), 'Reject with reason... to light');
     await b.cue('steer');
     await light(`document.getElementById('btn-merge')`);
+    // The pointer comes onto Merge and rests there before it is pressed (bw-cajp): the press is then seen on the button, not a
+    // pointer already gone or still on its way.
+    await clicks.hover({ webview: decisionScreen, element: `document.getElementById('btn-merge')` }, 'Point at Merge');
+    await sleep(RECORD ? MERGE_REST_MS : 100);
     const press =() => inWebview<boolean>(decisionScreen, `(() => { document.getElementById('btn-merge').click(); return true; })()`);
     // The last moment the beat shows the decision screen: past the Merge press the panel gives way to the Dispatch panel for
     // under a second, which the film must not play (bw-hqzk, assemble.js endCaps).
@@ -671,7 +692,7 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     evidence.lateCues = late;
     // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
     clicks.assertLogged([
-      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', 'Open the epic menu', 'Start Epic…', 'Confirm', `${DEP_LABEL} tab`, `Right-click ${ASK}`, `Show Session ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
+      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch', 'Open the epic menu', 'Start Epic…', 'Confirm', `Right-click ${ASK}`, `Show Session ${ASK}`, 'Maximize the panel', `Type ${ANSWER}`, 'Close the panel',
       `Right-click ${MERGE}`, `Merge… ${MERGE}`, 'Merge',
     ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);

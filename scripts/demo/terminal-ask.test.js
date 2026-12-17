@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const t = require('./terminal-ask');
+const { screenOf } = require('./screen');
 
 const INPUT = {
   questions: [
@@ -24,11 +25,12 @@ test('the typed number or label picks the option; anything else picks nothing', 
   assert.strictEqual(t.pickAnswer(INPUT, ''), undefined);
 });
 
-test('the question shows its header, each option numbered with its description, and the prompt', () => {
-  const lines = t.renderQuestion(INPUT);
-  assert.ok(lines.includes('● H') && lines.includes('  q?'));
-  assert.ok(lines.includes('  1. Just goodbye') && lines.includes('     always') && lines.includes('  2. Good evening'));
-  assert.match(lines[lines.length - 1], /Type a number \(1-2\)/);
+test("the question is drawn the way a real Claude Code session draws it: tab strip, numbered options with descriptions, the dialog's footer (bw-cajp)", () => {
+  const screen = screenOf(t.renderQuestion(INPUT).join('\r\n'));
+  assert.ok(screen.some((l) => /Ask\s+H\s+Submit/.test(l)), `the tab strip:\n${screen.join('\n')}`);
+  assert.ok(screen.includes('  q?'));
+  assert.ok(screen.includes('❯ 1. Just goodbye') && screen.includes('       always') && screen.includes('  2. Good evening') && screen.includes('  3. Type something else'));
+  assert.ok(screen.some((l) => /enter to select · esc to cancel/.test(l)));
 });
 
 test('the session file says waiting while the question is up and busy once it is answered', async () => {

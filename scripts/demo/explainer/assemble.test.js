@@ -993,7 +993,8 @@ test('while /plan-epic is typed the prompt line is in frame, large, from the bea
   for (let t = 0; t <= print; t += 0.1) {
     const v = viewAt(t);
     assert.ok(inView(v, prompt),`the prompt line is in frame ${t.toFixed(1)}s in: ${JSON.stringify(v)}`);
-    if (t <= print - glide) assert.ok(v.z >= 1.6, `and large enough to read (${v.z}x) at ${t.toFixed(1)}s`);
+    // 1.5x, not 1.6: the frame also holds the Claude tab the user clicks back to, at the window's top left (bw-cajp).
+    if (t <= print - glide) assert.ok(v.z >= 1.5, `and large enough to read (${v.z}x) at ${t.toFixed(1)}s`);
   }
   // The take holds the command at the prompt until then: the plan prints on its own cue, after the command is typed.
   const { CUES } = require('./sections23');

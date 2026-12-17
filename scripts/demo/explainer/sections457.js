@@ -74,14 +74,14 @@ const THIRD_ROOT = `${EPIC_ID}.2`;
 /**
  * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling epic as the
  * user does it (bw-ddse) -- the pointer moved onto the epic's ⋯ (a hover entry, no click ring), the ⋯ opening its menu and
- * Start Epic… picked from it (3) -- and the preview's Confirm, the Dispatch panel brought forward and its Dependencies tab
- * after the launch (Open Dispatch typed into the palette and its row picked: 2, then the tab), Show Gates for the trust beat
+ * Start Epic… picked from it (3) -- and the preview's Confirm, which closes the preview and so returns the viewer to the
+ * Dependencies graph with nothing re-opened (bw-cajp: no palette, no tab press), Show Gates for the trust beat
  * (typed into the palette, then its row picked: 2), Dispatch reopened after the Gates page (palette again: 2, bw-baqd), the
  * right-click on the asking bead's card and Show Session picked from its menu (2, bw-ekvv), the answer typed into its
  * terminal, the panel closed, the right-click on piece 1's card and Merge... picked from its menu (2, bw-baqd; its decision
- * screen is what Steering shows of the verify), and Merge. The close films nothing.
+ * screen is what Steering shows of the verify), the pointer resting on Merge and Merge pressed (2); the asking session's panel maximized so its whole dialog shows (1). The close films nothing.
  */
-const SCRIPTED_CLICKS = 18;
+const SCRIPTED_CLICKS = 17;
 /** The paint the take logs when the Dispatch panel is back after the Gates page: the film shows the window whole from there (assemble.js). */
 const DISPATCH_BACK_PAINT = 'Dispatch panel back from Gates';
 /**

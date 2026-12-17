@@ -20,7 +20,7 @@ const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const spec = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'spec.js')) as {
-  QUESTIONS: Array<{ question: string; options: string[]; answers: string[] }>;
+  QUESTIONS: Array<{ header: string; question: string; options: string[]; answers: string[] }>;
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { STAGE } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'spec-chat.js')) as {
@@ -73,27 +73,27 @@ suite('Cold open, shot 2: the agent asks its questions and they are answered (bw
     const capture = maybeStartCapture(OUT);
     await sleep(800 * pace);
     stage(STAGE.request);
-    await shown('two questions');
+    await shown('Pondering');
     const [platform, features] = spec.QUESTIONS;
     await sleep(1500 * pace);
     stage(STAGE.askPlatform);
     await shown(platform.question);
     await sleep(1500 * pace);
     stage(STAGE.answerPlatform);
-    await until(`${platform.answers[0]} ticked`, async () => (await terminalTexts()).some((t) => t.includes(`◉ ${platform.answers[0]}`)), 30_000);
+    await until(`${platform.answers[0]} taken`, async () => (await terminalTexts()).some((t) => t.includes(`${platform.header} ✔`)), 30_000);
     await sleep(1000 * pace);
     stage(STAGE.askFeatures);
     await shown(features.question);
     await sleep(1500 * pace);
     stage(STAGE.answerGreet);
-    await until(`${features.answers[0]} ticked`, async () => (await terminalTexts()).some((t) => t.includes(`☑ ${features.answers[0]}`)), 30_000);
+    await until(`${features.answers[0]} ticked`, async () => (await terminalTexts()).some((t) => t.includes(`[✔] ${features.answers[0]}`)), 30_000);
     const firstTick = Date.now(); // where the film cuts this recording (beats.json, scripts/demo/cold-open/plan.js footageTimes)
     await sleep(700 * pace);
     stage(STAGE.answerLanguage);
     await sleep(700 * pace);
     stage(STAGE.answerGoodbye);
-    const screen = await shown('Got it:');
-    for (const a of features.answers) assert.ok(screen.includes(`☑ ${a}`), `${a} ticked:\n${screen}`);
+    const screen = await shown("Answered Claude's questions:");
+    assert.ok(screen.replace(/\s+/g, ' ').includes(`→ ${features.answers.join(', ')}`), `${features.answers.join(', ')} answered:\n${screen}`);
     evidence.questions = screen;
     await sleep(HOLD * 1000 * pace);
 

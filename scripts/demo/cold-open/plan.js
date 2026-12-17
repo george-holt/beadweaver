@@ -19,7 +19,8 @@ const FPS = 60;
 /** The pan is cropped from the recording scaled up this much, so it moves by fractions of a source pixel. */
 const SUPERSAMPLE = 2;
 const OUTPUT = { width: 1920, height: 1080 };
-const SOURCE = { width: 3840, height: 1776 };
+// The takes record 3840x2016 (frame.js windowSize, bw-gtru: no caption band under the picture); 1776 was the height before.
+const SOURCE = { width: 3840, height: 2016 };
 /** The crop is 1/ZOOM of the recording's width, 16:9. The bead asks for 1.3 to 1.4x. */
 const ZOOM = 1.4;
 const CROP = { width: Math.round(SOURCE.width / ZOOM), height: Math.round((SOURCE.width / ZOOM) * 9 / 16) };

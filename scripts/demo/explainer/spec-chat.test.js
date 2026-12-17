@@ -12,8 +12,11 @@ const chat = require('./spec-chat');
 const spec = require('./spec');
 const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace');
 
+const { screenOf } = require('../screen');
+
 const { STAGE } = chat;
-const plain = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '');
+/** What a viewer sees: the bytes played through a screen, since the session redraws its box and dialog in place. */
+const plain = (s) => screenOf(s).join('\n');
 
 /** A session in a scratch folder: `{ dir, say(stage), seen(text), answer(line), created, screen(), stop() }`. */
 function session() {
@@ -48,7 +51,7 @@ function session() {
 test('it opens at an empty prompt and prints nothing else until a stage is named', async () => {
   const s = session();
   try {
-    await s.seen('❯ ');
+    await s.seen('❯');
     await new Promise((r) => setTimeout(r, 150));
     assert.ok(!s.screen().includes('I need to build'), 'the request is typed on stage 1, not before');
   } finally {
@@ -59,12 +62,14 @@ test('it opens at an empty prompt and prints nothing else until a stage is named
 test('the request is typed wrapped at a word, each line inside the film\'s frame, the rest indented under the prompt', async () => {
   const s = session();
   try {
-    await s.seen('❯ ');
+    await s.seen('❯');
     s.say(STAGE.request);
-    await s.seen('two questions');
-    const typed = s.screen().slice(s.screen().indexOf('❯ '), s.screen().indexOf('\n\n●'));
-    const lines = typed.split('\n');
-    assert.ok(lines.length >= 3, `wrapped onto several lines:\n${typed}`);
+    await s.seen('Pondering');
+    const screen = s.screen();
+    const from = screen.indexOf('❯ I need');
+    assert.ok(from >= 0, `the request echoed after the prompt:\n${screen}`);
+    const lines = screen.slice(from, screen.indexOf('\n\n', from)).split('\n');
+    assert.ok(lines.length >= 3, `wrapped onto several lines:\n${lines.join('\n')}`);
     for (const l of lines) assert.ok(l.length <= chat.REQUEST_WIDTH, `"${l}" is ${l.length} wide, past ${chat.REQUEST_WIDTH}`);
     for (const l of lines.slice(1)) assert.match(l, /^ {2}\S/, 'indented under the prompt');
     assert.strictEqual(lines.map((l) => l.replace(/^❯ /, '').trim()).join(' '), spec.REQUEST, 'the whole request, word for word');
@@ -82,30 +87,33 @@ test('stage 1 types the request in full; each question is asked, then its answer
   const s = session();
   try {
     s.say(STAGE.request);
-    await s.seen('two questions');
+    await s.seen('Pondering');
     assert.ok(s.screen().replace(/\s+/g, ' ').includes(spec.REQUEST), 'the whole request on screen (wrapped)');
 
     s.say(STAGE.askPlatform);
     await s.seen('Command line or web page?');
-    assert.match(s.screen(), /○ Command line/);
-    assert.doesNotMatch(s.screen(), /◉/, 'nothing answered yet');
+    assert.match(s.screen(), /❯ 1\. Command line/, 'the real dialog: a numbered option under the cursor');
+    assert.match(s.screen(), /2\. Web page/);
+    assert.match(s.screen(), /3\. Type something else/);
+    assert.match(s.screen(), /enter to select/, "the dialog's own footer");
+    assert.doesNotMatch(s.screen(), /Platform ✔/, 'nothing answered yet');
     s.say(STAGE.answerPlatform);
-    await s.seen('◉ Command line');
+    await s.seen('Platform ✔');
 
     s.say(STAGE.askFeatures);
     await s.seen('Which features beyond hello world?');
-    assert.doesNotMatch(s.screen(), /☑/, 'nothing ticked yet');
+    assert.doesNotMatch(s.screen(), /\[✔\]/, 'nothing ticked yet');
+    assert.match(s.screen(), /space to toggle/);
     s.say(STAGE.answerGreet);
-    await s.seen('☑ Greet by name');
-    assert.doesNotMatch(s.screen(), /☑ Choose a language/, 'one tick at a time');
+    await s.seen('[✔] Greet by name');
+    assert.doesNotMatch(s.screen(), /\[✔\] Choose a language/, 'one tick at a time');
     s.say(STAGE.answerLanguage);
-    await s.seen('☑ Choose a language');
-    assert.doesNotMatch(s.screen(), /☑ Say goodbye/, 'one tick at a time');
+    await s.seen('[✔] Choose a language');
+    assert.doesNotMatch(s.screen(), /\[✔\] Say goodbye/, 'one tick at a time');
     s.say(STAGE.answerGoodbye);
-    await s.seen('Got it:');
-    assert.match(s.screen(), /☑ Say goodbye/);
-    assert.match(s.screen(), /☐ Remember returning visitors/, 'left unticked');
-    assert.ok(!s.screen().includes('☑ Remember'), 'never ticked');
+    await s.seen("Answered Claude's questions:");
+    assert.match(s.screen(), /Which features beyond hello world\? → Greet by name, Choose a language, Say goodbye/);
+    assert.ok(!s.screen().includes('Remember returning visitors →') && !/\[✔\] Remember/.test(s.screen()), 'never ticked');
 
     assert.ok(!fs.existsSync(path.join(s.dir, 'docs', 'spec.md')), 'no spec yet');
     s.say(STAGE.writeSpec);
@@ -125,6 +133,7 @@ test('the command is typed at the prompt and the plan waits for the next stage, 
     await s.seen(chat.PLAN_COMMAND);
     await new Promise((r) => setTimeout(r, 100));
     assert.ok(!s.screen().includes('● Plan'), 'nothing printed until the plan stage');
+    assert.match(s.screen(), new RegExp(`❯ ${chat.PLAN_COMMAND}\\n`), 'the command sits in the input box');
   } finally {
     await s.stop();
   }

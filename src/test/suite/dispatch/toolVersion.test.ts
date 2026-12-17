@@ -41,6 +41,14 @@ suite('tool version escalation (bw-yxvt)', () => {
     assert.strictEqual(seen.next(escalating(1, ['A (bw-aaaa)'], 'h1')), undefined);
     assert.ok(seen.next(escalating(2, ['A (bw-aaaa)', 'B (bw-bbbb)'], 'h2')));
   });
+
+  test('a development or test build never raises it: it is a build in development, not the installed tool (bw-cajp)', () => {
+    const dev = new ToolGapNotifier(false);
+    assert.strictEqual(dev.next(escalating(10, ['A (bw-aaaa)'], 'h1')), undefined, 'a gap the installed tool really has, silent in a dev build');
+    assert.strictEqual(dev.next(escalating(11, ['A (bw-aaaa)'], 'h2')), undefined, 'and still silent when the gap changes');
+    assert.ok(new ToolGapNotifier(true).next(escalating(10, ['A (bw-aaaa)'], 'h1')), 'an installed (production) build still raises it');
+    assert.ok(new ToolGapNotifier().next(escalating(10, ['A (bw-aaaa)'], 'h1')), 'raising it is the default');
+  });
 });
 
 suite('tool version', () => {

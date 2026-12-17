@@ -446,13 +446,14 @@ const BEAT_PARTS = [
     { take: 'sections23', mark: 'request', frames: [{ z: 1, x: 0.5, y: 0.5 }] },
     { take: 'sections23', mark: 'questions', frames: [{ z: 1, x: 0.5, y: 0.5 }] },
   ],
-  // The whole screen while "Spec-driven development" is up; then down the spec's preview as the narration names its
-  // parts: what we're building and who it's for, then what "done" means.
+  // The whole screen while "Spec-driven development" is up (the spec just opened in the Markdown Editor, a tab in the Claude
+  // window's group, bw-cajp); then down the page as the narration names its parts: what we're building and who it's for, then
+  // what "done" means. The page is the whole width now (no preview beside it), so the camera centres on it (x 0.5).
   // The script has the camera reach "Standards the agent added" on "before anyone writes code" (bw-zdrm), a steady pan (`linear`):
-  // just below "What done looks like", which "and what" frames. Its y is placed from the preview's layout, to be judged in the film.
-  [{ take: 'sections23', mark: 'spec', frames: [{ z: 1, x: 0.5, y: 0.5 }, { on: 'The agent writes down', z: 1.6, x: 0.69, y: 0.31 }, { on: 'and what', z: 1.6, x: 0.69, y: 0.5 }, { on: 'before anyone writes code', linear: true, z: 1.6, x: 0.69, y: 0.72 }] }],
-  // The user's line typed into the spec, and the preview beside it picking it up on save.
-  [{ take: 'sections23', mark: 'review', frames: [{ z: 1.6, x: 0.62, y: 0.55 }] }],
+  // just below "What done looks like", which "and what" frames. Its y is placed from the page's layout, to be judged in the film.
+  [{ take: 'sections23', mark: 'spec', frames: [{ z: 1, x: 0.5, y: 0.5 }, { on: 'The agent writes down', z: 1.6, x: 0.5, y: 0.31 }, { on: 'and what', z: 1.6, x: 0.5, y: 0.5 }, { on: 'before anyone writes code', linear: true, z: 1.6, x: 0.5, y: 0.72 }] }],
+  // The user's line typed into the page, in place, and saved.
+  [{ take: 'sections23', mark: 'review', frames: [{ z: 1.6, x: 0.5, y: 0.55 }] }],
   // The user asking for the plan (/plan-epic typed at the prompt, and held there), the plan as it prints, the README piece
   // the user's line became, then the question and the yes (bw-zpxm). The prompt line (PLAN_PROMPT) is large and in frame
   // from the beat's start until the plan prints on "an epic, broken into eight pieces" (the take holds the command until
@@ -463,7 +464,7 @@ const BEAT_PARTS = [
     mark: 'plan',
     holdAfter: { on: PLAN_QUESTION_READ_FROM, screen: PLAN_QUESTION },
     frames: [
-      { z: 1.9, x: 0.25, y: 0.6 }, // the prompt line, typed at 0.65 down the window, and the line above it
+      { z: 1.5, x: 0.25, y: 0.35 }, // the Claude tab at the top left, where the user clicks back to it, and the prompt line typed at 0.65 down the window (bw-cajp)
       { on: 'an epic, broken into eight pieces', z: 1, x: 0.5, y: 0.5 }, // the whole width: every line from its first character (bw-gkpj)
       { on: 'the line you just added', z: 1.6, x: 0.45, y: 0.75 },
       { on: PLAN_QUESTION_ON, z: 1.9, x: 0.25, y: 0.75 }, // the question and the yes under it, at the window's bottom

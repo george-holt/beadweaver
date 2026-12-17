@@ -176,6 +176,9 @@ async function record(out, { keep = false } = {}) {
       launchArgs: [clone, '--user-data-dir', profile, `--remote-debugging-port=${port}`, '--disable-workspace-trust'],
       extensionTestsEnv: {
         BW_DEMO_SCRIPT: 'explainerTerminals.demo.js',
+        // A Beadweaver home of its own, as the other takes have (sections23.js, sections457.js, cold-open/record.js): the film never
+        // reads the machine's ~/.beadweaver, whose "the installed tool is behind main" notice refused to let the recording start (bw-cajp).
+        BEADWEAVER_HOME: path.join(scratch, 'home'),
         BW_DEMO_OUT: out,
         BW_DEMO_STORAGE: profile,
         BW_DEMO_DEBUG_PORT: String(port),
