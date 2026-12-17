@@ -28,9 +28,9 @@ const { captionCues, readMarks } = require('../dale/assemble');
 const { voicedBeats } = require('./align');
 const { speechParts } = require('../run-narrate');
 const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
-const { OUTPUT, FRAME, PICTURE_HEIGHT, TAKE_PICTURE } = require('./frame');
+const { OUTPUT, FRAME, PICTURE_HEIGHT, TAKE_PICTURE, THEME } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
-const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
+const { followPath, slicePath, cameraFilter, stateAt, closerTo, EASE_SCALE } = require('./camera');
 /** The paint mark the take logs once the README piece's bead panel has its content (explainerSections23.demo.ts); a hand frame is reached at it. */
 const STATE_PAINT = 'State: bead panel';
 const { viewerMinimum, countWords, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
@@ -81,6 +81,17 @@ function entranceFilter(preset) {
 const CROSSFADE = 0.7;
 /** The crossfade between two slides: their text is on screen together for this long, so it is shorter (bw-pekz). */
 const SLIDE_CROSSFADE = 0.3;
+/**
+ * A scene change (a cut that is not slide into slide) fades through an in-between frame drawn from VS Code Dark Modern (bw-zdrm), not
+ * a crossfade: the shot before fades out to a plate in the theme's panel grey with a short focus-blue rule across its middle, and
+ * the new shot fades in from it. `seconds` is the whole change, half out and half in; the film is not lengthened by it.
+ */
+const THROUGH = { seconds: 0.8, rule: { width: 360, height: 4 } };
+/** The plate's lavfi source: the theme's panel colour at the film's frame, the rule across its centre. */
+function throughPlate() {
+  const { width, height } = THROUGH.rule;
+  return `color=c=${THEME.panel}:s=${OUTPUT.width}x${OUTPUT.height}:r=${OUTPUT.fps},drawbox=x=${(OUTPUT.width - width) / 2}:y=${(OUTPUT.height - height) / 2}:w=${width}:h=${height}:color=${THEME.accent}:t=fill`;
+}
 /** Seconds the Mona Lisa reroll is held after its clip ends: the film's one deliberate silence (bw-acee). */
 const REROLL_HOLD = 3;
 /** Seconds the strip's lit word takes to move: the new strip fading in over the old one (bw-fymg). */
@@ -107,7 +118,7 @@ function captionTop() {
  * (terminals.js: eight real Claude Code sessions in a 3x3 editor grid, the ninth cell empty). `ease` is each step's
  * length in seconds; `skip` how far into the take the zoom starts.
  */
-const ZOOM = { ease: 0.7, skip: 1, busy: 6 };
+const ZOOM = { ease: 1.1, skip: 1, busy: 6 };
 
 /**
  * Where the zoom starts in the terminals take, in seconds: the first second at least ZOOM.busy sessions were working
@@ -118,6 +129,16 @@ function zoomStart(busyPerSecond) {
   const first = busyPerSecond.findIndex((n) => n >= ZOOM.busy);
   return first >= 0 ? first : busyPerSecond.indexOf(Math.max(...busyPerSecond));
 }
+
+/**
+ * One zoom step as an ffmpeg expression, 0 before `from` seconds and 1 `ease` seconds after, on camera.js's easeOutExpo (bw-zdrm:
+ * the push-ins and the terminals' zoom-out were smoothstep, the one camera move the exponential ease had not reached). `t` is the
+ * expression for the time in seconds.
+ */
+const expoStep = (t, from, ease) => `((1-pow(2,-10*clip((${t}-(${from.toFixed(3)}))/${ease},0,1)))*${EASE_SCALE})`;
+
+/** One steady (linear) zoom step as an ffmpeg expression: 0 before `from` seconds, 1 `ease` seconds after, a straight ramp between. */
+const linearStep = (t, from, ease) => `clip((${t}-(${from.toFixed(3)}))/${ease},0,1)`;
 
 /**
  * The zoom's three framings in the terminals take, from its panes.json (each grid cell's rectangle, in the grid's
@@ -190,18 +211,19 @@ function zoomSteps(text, duration) {
 
 /**
  * The zoom's ffmpeg filter chain from the terminals take's input label to `out`: the take on its 16:9 canvas, then
- * zoompan easing (smoothstep, in log zoom) from one to four at `steps.four` and to eight at `steps.eight`, fitted above
+ * zoompan moving steadily (linear, in log zoom; the user's choice, bw-zdrm) from one to four at `steps.four` and to eight at `steps.eight`, fitted above
  * the captions like the slides, `duration` seconds long. `views` is zoomViews'.
  */
 function zoomChain({ input, views, steps, duration, out }) {
   const { ease } = ZOOM;
   const { canvas, top, one, four, eight } = views;
   const t = `(in/${OUTPUT.fps})`;
-  const s = (at) => `(st(9,clip((${t}-(${at.toFixed(3)}))/${ease},0,1))*ld(9)*(3-2*ld(9)))`;
+  // The one place the user asked for a steady move (bw-zdrm): each step of the zoom-out is linear, not eased.
+  const s = (at) => linearStep(t, at, ease);
   const lerp = (k) => `${one[k]}+(${four[k] - one[k]})*${s(steps.four)}+(${eight[k] - four[k]})*${s(steps.eight)}`;
   const lz = `${Math.log(one.z).toFixed(6)}+(${Math.log(four.z / one.z).toFixed(6)})*${s(steps.four)}+(${Math.log(eight.z / four.z).toFixed(6)})*${s(steps.eight)}`;
   return [
-    `[${input}]fps=${OUTPUT.fps},setpts=PTS-STARTPTS,setsar=1,pad=${canvas.width}:${canvas.height}:0:${top}:color=0x15171b,` +
+    `[${input}]fps=${OUTPUT.fps},setpts=PTS-STARTPTS,setsar=1,pad=${canvas.width}:${canvas.height}:0:${top}:color=${THEME.background},` +
       `zoompan=z='exp(${lz})':x='(${lerp('cx')})-iw/zoom/2':y='(${lerp('cy')})-ih/zoom/2':d=1:s=${OUTPUT.width}x${OUTPUT.height}:fps=${OUTPUT.fps},` +
       `${aboveCaptions()},setsar=1,format=yuv420p,trim=duration=${duration.toFixed(3)},setpts=PTS-STARTPTS[${out}]`,
   ].join(';');
@@ -209,7 +231,7 @@ function zoomChain({ input, views, steps, duration, out }) {
 
 /**
  * A take segment's push-in (George, 2026-10-29: "zoom in on the beads when we first show beads executing" until they
- * are readable): eased (smoothstep, ZOOM.ease) into `z` times on the point `cx`,`cy` of the film's frame from `at`
+ * are readable): eased (easeOutExpo, ZOOM.ease) into `z` times on the point `cx`,`cy` of the film's frame from `at`
  * seconds into the segment, held, and eased back out over the segment's last ZOOM.ease seconds. `scale` is how many
  * times the film's frame the input is: the push-in is drawn from the take at its recorded resolution (2x for a 3840-wide
  * take on its 16:9 canvas), so the text it enlarges is the recording's own pixels, not the fitted frame's. An ffmpeg
@@ -220,7 +242,7 @@ function pushIn({ z, cx, cy, at, duration, scale = 1, size = OUTPUT }) {
   const { width: W, height: H } = size;
   const { fps } = OUTPUT;
   const t = `(in/${fps})`;
-  const step = (reg, from) => `(st(${reg},clip((${t}-(${from.toFixed(3)}))/${ease},0,1))*ld(${reg})*(3-2*ld(${reg})))`;
+  const step = (reg, from) => expoStep(t, from, ease);
   const k = `(${step(9, at)}-${step(8, duration - ease)})`;
   const toward = (centre, target) => `(${centre * scale}+(${(target - centre) * scale})*${k})`;
   return `zoompan=z='1+${z - 1}*${k}':x='max(0,min(iw-iw/zoom,${toward(W / 2, cx)}-iw/zoom/2))':y='max(0,min(ih-ih/zoom,${toward(H / 2, cy)}-ih/zoom/2))':d=1:s=${W}x${H}:fps=${fps},setsar=1`;
@@ -327,9 +349,14 @@ const pointerClicks = (take, clicks) => {
 const MONA_FRAME = { z: 3, x: 452 / 1920, y: 250 / 1080 };
 /** The canvas a picture slide is drawn on for a push-in: twice the film's frame, so the zoom stays sharp. */
 const PICTURE_CANVAS = { width: 3840, height: 2160, top: 0, left: 0 };
-/** The slides' background (slides.js BACKGROUND), the 4K canvas's fill. */
-const SLIDE_BACKGROUND = '0x15171b';
+/** The slides' background (slides.js BACKGROUND, VS Code Dark Modern's editor background, bw-zdrm), the 4K canvas's fill. */
+const SLIDE_BACKGROUND = THEME.background;
 const REPO = ROOT;
+/**
+ * How much the picture canvas is enlarged before its camera crops it (camera.js cameraFilter `supersample`, bw-zdrm): the dice
+ * roll's slow push-in on the Mona Lisa stepped a whole pixel at a time at the long end of its ease-out, which reads as stutter.
+ */
+const PICTURE_SUPERSAMPLE = 2;
 /** Seconds the quote takes to fade out as the push-in starts. */
 const PICTURE_TEXT_FADE = 2;
 
@@ -371,7 +398,12 @@ const BEAT_PARTS = [
   // narration's end (`toClipEnd`). The camera opens zoomed to the chat's width, following it down as it grows; from 12.3 s
   // (0:34 in the film) it zooms out over five seconds to twice that width, the chat in the left half, and holds there:
   // the study's figures fade in on the right half as the narration says them, and stay (George, 2026-11-21).
-  [{ take: LONG_CONVERSATION, whole: true, skip: CHAT_SKIP, volume: 0.13, toClipEnd: true, captions: ['figure-slower', 'figure-faster'], frames: CHAT_FRAMES }],
+  // bw-zdrm: the chat goes away where the first figure is spoken ("nineteen percent") and its slide takes over the whole screen, the figures
+  // fading in centred on it as they are spoken; the slide holds to the narration's end.
+  [
+    { take: LONG_CONVERSATION, whole: true, skip: CHAT_SKIP, volume: 0.13, cutOn: 'nineteen percent', frames: CHAT_FRAMES },
+    { slide: 'failure-long-conversation', captions: ['figure-slower', 'figure-faster'] },
+  ],
   // Too many chat windows, shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four"
   // and "Eight" (zoomChain); then a blank slide, each quote fading in as it is spoken.
   [{ zoom: 'terminals-zoom' }],
@@ -416,7 +448,9 @@ const BEAT_PARTS = [
   ],
   // The whole screen while "Spec-driven development" is up; then down the spec's preview as the narration names its
   // parts: what we're building and who it's for, then what "done" means.
-  [{ take: 'sections23', mark: 'spec', frames: [{ z: 1, x: 0.5, y: 0.5 }, { on: 'The agent writes down', z: 1.6, x: 0.69, y: 0.31 }, { on: 'and what', z: 1.6, x: 0.69, y: 0.5 }] }],
+  // The script has the camera reach "Standards the agent added" on "before anyone writes code" (bw-zdrm), a steady pan (`linear`):
+  // just below "What done looks like", which "and what" frames. Its y is placed from the preview's layout, to be judged in the film.
+  [{ take: 'sections23', mark: 'spec', frames: [{ z: 1, x: 0.5, y: 0.5 }, { on: 'The agent writes down', z: 1.6, x: 0.69, y: 0.31 }, { on: 'and what', z: 1.6, x: 0.69, y: 0.5 }, { on: 'before anyone writes code', linear: true, z: 1.6, x: 0.69, y: 0.72 }] }],
   // The user's line typed into the spec, and the preview beside it picking it up on save.
   [{ take: 'sections23', mark: 'review', frames: [{ z: 1.6, x: 0.62, y: 0.55 }] }],
   // The user asking for the plan (/plan-epic typed at the prompt, and held there), the plan as it prints, the README piece
@@ -512,7 +546,7 @@ const BEAT_PARTS = [
       variant: true,
       until: "We'd like you",
       firstAtStart: true,
-      captions: ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers-focused', 'close-answers-control'],
+      captions: ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers'],
     },
     { slide: TITLE_SLIDE_ID, again: true },
   ],
@@ -768,7 +802,7 @@ function afterPaints(frames, paints, seg) {
 }
 
 /** Seconds a hand framing takes to glide to its next region. */
-const GLIDE = 0.8;
+const GLIDE = 1.4;
 
 /**
  * Seconds a shot takes to glide from where the shot before it left the camera to its own first framing, when its footage
@@ -824,10 +858,11 @@ function handFraming(frames, { b, elapsed, canvas, height, speed }) {
     // Reached on its words (`on`), or `at` seconds into the segment; `glide` seconds getting there (GLIDE by default).
     const glide = f.glide ?? GLIDE;
     const at = Math.max(glide, reached(f));
-    path.push({ ...path.at(-1), t: at - glide }, { t: at, ...region(f) });
+    // A pan meant to be steady says so (`linear: true`, bw-zdrm); every other move eases out exponentially.
+    path.push({ ...path.at(-1), ease: undefined, t: at - glide }, { t: at, ...region(f), ...(f.linear ? { ease: 'linear' } : {}) });
   }
-  path.push({ ...path.at(-1), t: 1e6 });
-  return path.map(({ t, z, cx, cy }) => ({ t, z, cx, cy }));
+  path.push({ ...path.at(-1), ease: undefined, t: 1e6 });
+  return path.map(({ t, z, cx, cy, ease }) => ({ t, z, cx, cy, ...(ease ? { ease } : {}) }));
 }
 
 /**
@@ -900,6 +935,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       const last = k === parts.length - 1;
       const seg = { section, beat: b.index };
       let footage = 0;
+      let span; // how long a take cut on a word lasts in the film, though its recording may end before (cutOn)
       let viewer = 0;
       let retimed = null;
       if (p.take) {
@@ -1032,6 +1068,14 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       if (p.cutOn) {
         const { wordTimes, cueAt } = require('./cues');
         footage = cueAt(wordTimes(b.text, b.duration, b.words), p.cutOn) - elapsed;
+        // A take cut on a word stops there, as one cut by `until` does, so its camera path ends there too; a recording that ends
+        // before the word holds its last frame to it.
+        if (p.take) {
+          span = footage;
+          footage = Math.min(footage, seg.to - seg.from);
+          seg.to = seg.from + footage;
+          if (seg.camera) seg.camera = slicePath(takes[p.take].camera, seg.from, seg.to);
+        }
       }
       if (p.seconds !== undefined) footage = p.seconds;
       if (p.zoom) Object.assign(seg, { slide: placed(p.zoom, section), zoom: zoomSteps(b.text, b.duration) });
@@ -1061,7 +1105,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
         });
         seg.camera = handFraming(afterPaints(frames, source.paints, seg), { b, elapsed, canvas, height: take.height, speed: seg.speed });
       }
-      const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : p.toClipEnd ? Math.max(footage, need - elapsed) : footage;
+      const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : span !== undefined ? span : p.toClipEnd ? Math.max(footage, need - elapsed) : footage;
       // A piece left with less than a frame (a wait cut whose next part's phrase is already spoken) is no piece: opened
       // with `-t 0`, ffmpeg would play the rest of the take there (take-2, 2026-11-21).
       if (p.take && !last && own < 1 / OUTPUT.fps) return;
@@ -1108,7 +1152,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
     if (s.beat !== prev.beat && s.section === prev.section) return;
     // Two slides' text laid over each other for the whole 0.7 s read as a smear (the close, 379 s: the failures, the five words
     // and the title at once), so a slide into a slide dissolves faster (bw-pekz).
-    s.crossfade = prev.slide && s.slide ? SLIDE_CROSSFADE : CROSSFADE;
+    if (prev.slide && s.slide) s.crossfade = SLIDE_CROSSFADE;
+    else Object.assign(s, { crossfade: THROUGH.seconds, through: true });
   });
   glideIntoCuts(segments);
   const title = { slide: placed(TITLE_SLIDE, segments.at(-1).section), start, duration: TITLE_SECONDS };
@@ -1195,7 +1240,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', s.duration.toFixed(3), '-i', path.join(REPO, s.picture.file));
       const pic = n++;
       const cut = `[${pic}:v]scale=-2:${Math.round(box.h)},setsar=1[pic${i}];[${bg}:v][pic${i}]overlay=${Math.round(box.x)}:${Math.round(box.y)}:shortest=1,` +
-        `${cameraFilter(s.picture.camera, { canvas: PICTURE_CANVAS, duration: s.duration })},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS`;
+        `${cameraFilter(s.picture.camera, { canvas: PICTURE_CANVAS, duration: s.duration, supersample: PICTURE_SUPERSAMPLE })},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS`;
       if (!s.picture.text) {
         chains.push(`${cut}[${o}]`);
         return;
@@ -1298,7 +1343,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     if (s.take) chains.push(`[q${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`);
     else {
       chains.push(
-        `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b[r${i}]`,
+        `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=${SLIDE_BACKGROUND}[r${i}]`,
         `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
       );
     }
@@ -1316,12 +1361,22 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     const held = (frames / OUTPUT.fps).toFixed(3);
     chains.push(`[${label[i - 1]}]split=2[k${i - 1}][tail${i}]`);
     label[i - 1] = `k${i - 1}`;
+    // A scene change fades through a themed in-between frame (`through`, bw-zdrm), not a crossfade: the last frame fades out to the
+    // plate over the first half, and the plate gives way to the new shot over the second. Still no lengthening.
+    const half = s.through ? s.crossfade / 2 : s.crossfade;
     chains.push(
       `[tail${i}]trim=start=${Math.max(0, prev.duration - 2 / OUTPUT.fps).toFixed(3)},setpts=PTS-STARTPTS,trim=end_frame=1,format=rgba,` +
-        `loop=loop=${frames}:size=1:start=0,setpts=N/${OUTPUT.fps}/TB,trim=duration=${held},fade=t=out:st=0:d=${s.crossfade}:alpha=1[xf${i}]`,
+        `loop=loop=${frames}:size=1:start=0,setpts=N/${OUTPUT.fps}/TB,trim=duration=${held},fade=t=out:st=0:d=${half.toFixed(3)}:alpha=1[xf${i}]`,
     );
+    let under = `[${label[i]}]`;
+    if (s.through) {
+      args.push('-f', 'lavfi', '-t', held, '-i', throughPlate());
+      chains.push(`[${n++}:v]format=rgba,fade=t=out:st=${half.toFixed(3)}:d=${half.toFixed(3)}:alpha=1,setsar=1[plate${i}]`);
+      chains.push(`${under}[plate${i}]overlay=0:0,format=yuv420p[th${i}]`);
+      under = `[th${i}]`;
+    }
     // The dissolve ends fully transparent, so overlay's default (its last frame repeated) shows nothing after it.
-    chains.push(`[${label[i]}][xf${i}]overlay=0:0,format=yuv420p[c${i}]`);
+    chains.push(`${under}[xf${i}]overlay=0:0,format=yuv420p[c${i}]`);
     label[i] = `c${i}`;
   });
   chains.push(`${still(plan.title.slide, plan.title.duration)},format=yuv420p,trim=duration=${plan.title.duration.toFixed(3)},setpts=PTS-STARTPTS[title]`);
@@ -1719,4 +1774,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { glideIntoCuts, CUT_GLIDE, COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { THROUGH, throughPlate, PICTURE_SUPERSAMPLE, expoStep, glideIntoCuts, CUT_GLIDE, COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };

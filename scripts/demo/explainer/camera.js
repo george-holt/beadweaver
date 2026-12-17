@@ -20,13 +20,17 @@ const CAMERA = {
   /** Seconds the camera stays on a target after the pointer lands. */
   hold: 1.5,
   /** Seconds the camera rests on a target before gliding to a near next one. */
-  settle: 0.4,
+  settle: 0.6,
   /** Seconds the camera is settled before the pointer lands, so the viewer sees it arrive. */
   arrive: 0.3,
-  /** Seconds a glide from one target to the next takes, and a push-in from the whole screen, and an ease out. */
-  glide: 0.9,
-  push: 1.2,
-  out: 0.9,
+  /**
+   * Seconds a glide from one target to the next takes, and a push-in from the whole screen, and an ease out. Slow enough to
+   * read what the camera is moving over (bw-zdrm: the graph view's moves were "too fast"); the exponential ease puts most of
+   * the travel in the first part of each, so a longer move is what keeps its start from jarring.
+   */
+  glide: 1.5,
+  push: 1.8,
+  out: 1.4,
   /** Targets this many seconds apart or more are far apart: ease out between them. */
   far: 4,
   /** A framing tighter than this is worth a crop; looser, the camera shows the whole screen. */
@@ -105,6 +109,17 @@ const easeOutExpo = (x) => {
   const u = Math.max(0, Math.min(1, x));
   return (1 - 2 ** (-10 * u)) * EASE_SCALE;
 };
+const easeLinear = (x) => Math.max(0, Math.min(1, x));
+/**
+ * A move's ease, by the name its arriving keyframe carries (`ease`, bw-zdrm): `expo` is the default and the rule for any camera
+ * move that is not meant to be linear; `linear` is for a pan that is explicitly meant to run at a steady pace.
+ */
+const EASES = { expo: easeOutExpo, linear: easeLinear };
+const easeOf = (key = 'expo') => {
+  const ease = EASES[key];
+  if (!ease) throw new Error(`no camera ease "${key}"; the eases are ${Object.keys(EASES).join(', ')}`);
+  return ease;
+};
 
 /** The camera's framing at time `t` of `path`. */
 function stateAt(path, t) {
@@ -112,7 +127,7 @@ function stateAt(path, t) {
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]];
     if (t < b.t) {
-      const k = easeOutExpo((t - a.t) / (b.t - a.t));
+      const k = easeOf(b.ease)((t - a.t) / (b.t - a.t));
       return { z: Math.exp(Math.log(a.z) + (Math.log(b.z) - Math.log(a.z)) * k), cx: a.cx + (b.cx - a.cx) * k, cy: a.cy + (b.cy - a.cy) * k };
     }
   }
@@ -134,10 +149,11 @@ function slicePath(path, from, to) {
 
 const num = (v) => String(Math.round(v * 1000) / 1000);
 
-/** One eased move as an ffmpeg expression term: 0 before `t0`, `d` after `t1`, `easeOutExpo` between; `now` is the expression for the time in seconds. */
-function term(d, t0, t1, now) {
+/** One eased move as an ffmpeg expression term: 0 before `t0`, `d` after `t1`, `easeOutExpo` between (`linear`: steady); `now` is the expression for the time in seconds. */
+function term(d, t0, t1, now, ease = 'expo') {
+  easeOf(ease);
   const u = `clip((${now}-${num(t0)})/${num(t1 - t0)},0,1)`;
-  return `(${num(d)})*(1-pow(2,-10*${u}))*${EASE_SCALE}`;
+  return ease === 'linear' ? `(${num(d)})*${u}` : `(${num(d)})*(1-pow(2,-10*${u}))*${EASE_SCALE}`;
 }
 
 /** Whether the camera moves anywhere in `path` (its keyframes differ in framing between two times). */
@@ -149,8 +165,12 @@ function moves(path) {
  * The ffmpeg zoompan that plays `path` over `duration` seconds of the canvas-sized input, to the film's frame. Frames are
  * counted from the input's first, so the path's time 0 is the segment's first frame.
  */
-function cameraFilter(path, { canvas, duration, size = OUTPUT }) {
+function cameraFilter(path, { canvas, duration, size = OUTPUT, supersample = 1 }) {
   const { width: W, height: H } = size;
+  // zoompan places its crop on whole input pixels, so a slow stretch of a move (the long settle of an ease-out) advances in
+  // one-pixel steps that read as stutter: with `supersample` the input is enlarged first and the path's coordinates scale with it,
+  // so each step is a fraction of a recorded pixel (bw-zdrm: the Mona Lisa's push-in was "not smooth").
+  const k = supersample;
   const { fps } = OUTPUT;
   // A moving path is drawn BLUR.samples times per film frame (zoompan d=N, `on` the sub-frame), each at its own instant
   // within the shutter, then averaged down by tmix and one sub-frame in N kept; a held one is drawn once.
@@ -160,17 +180,18 @@ function cameraFilter(path, { canvas, duration, size = OUTPUT }) {
     const terms = [];
     for (let i = 1; i < path.length; i++) {
       const d = f(path[i][key]) - f(path[i - 1][key]);
-      if (Math.abs(d) > 1e-9 && path[i].t > path[i - 1].t) terms.push(term(d, path[i - 1].t, path[i].t, now));
+      if (Math.abs(d) > 1e-9 && path[i].t > path[i - 1].t) terms.push(term(d, path[i - 1].t, path[i].t, now, path[i].ease));
     }
     return `${num(f(path[0][key]))}${terms.map((x) => `+${x}`).join('')}`;
   };
   const lz = sum('z', Math.log);
-  const cx = sum('cx');
-  const cy = sum('cy');
+  const cx = sum('cx', (v) => v * k);
+  const cy = sum('cy', (v) => v * k);
   const x = `max(0,min(iw-iw/zoom,(${cx})-iw/zoom/2))`;
   const y = `max(0,min(ih-ih/zoom,(${cy})-ih/zoom/2))`;
   const blur = n > 1 ? `,tmix=frames=${n},select='eq(mod(n,${n}),${n - 1})',setpts='PTS-${num((n - 1) / (n * fps))}/TB',fps=${fps}` : ''; // the kept sub-frame ends its window: its time moves back so film frame k is at k / fps, not a frame late
-  return `zoompan=z='exp(${lz})':x='${x}':y='${y}':d=${n}:s=${W}x${H}:fps=${fps * n}${blur},setsar=1`;
+  const enlarge = k > 1 ? `scale=iw*${k}:ih*${k}:flags=bicubic,` : '';
+  return `${enlarge}zoompan=z='exp(${lz})':x='${x}':y='${y}':d=${n}:s=${W}x${H}:fps=${fps * n}${blur},setsar=1`;
 }
 
 /** Whether gray `frame` is closer (mean absolute difference) to `expected` than to `other`. */
@@ -179,4 +200,4 @@ function closerTo(frame, expected, other) {
   return diff(frame, expected) < diff(frame, other);
 }
 
-module.exports = { CAMERA, BLUR, easeOutExpo, zoomCap, keepInside, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };
+module.exports = { CAMERA, BLUR, EASE_SCALE, EASES, easeOf, easeOutExpo, easeLinear, zoomCap, keepInside, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };

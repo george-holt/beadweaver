@@ -9,9 +9,10 @@ const cam = require('./camera');
 // A 3840x2100 recording on its 3840x2160 canvas (30 rows above it). Targets: two near each other, then one far later.
 const CANVAS = { width: 3840, height: 2160, top: 30, left: 0 };
 const CLICKS = [
-  { t: 2, rect: { x: 400, y: 300, width: 200, height: 60 }, label: 'a' },
-  { t: 4, rect: { x: 900, y: 500, width: 200, height: 60 }, label: 'b' },
-  { t: 20, rect: { x: 3000, y: 1700, width: 300, height: 80 }, label: 'c' },
+  // The first target is late enough for the slower push-in (CAMERA.push, bw-zdrm) to start from the whole screen, as a take's does.
+  { t: 4, rect: { x: 400, y: 300, width: 200, height: 60 }, label: 'a' },
+  { t: 6, rect: { x: 900, y: 500, width: 200, height: 60 }, label: 'b' },
+  { t: 22, rect: { x: 3000, y: 1700, width: 300, height: 80 }, label: 'c' },
 ];
 const path = () => cam.followPath({ clicks: CLICKS, canvas: CANVAS });
 const near = (a, b, e = 1) => assert.ok(Math.abs(a - b) <= e, `${a} vs ${b}`);
@@ -24,7 +25,7 @@ test('before the first target the camera shows the whole screen', () => {
 });
 
 test('it settles on a target with a margin around it, centred on the target', () => {
-  const s = cam.stateAt(path(), 2 + 0.2);
+  const s = cam.stateAt(path(), 4 + 0.2);
   assert.ok(s.z > 1.5, `zoomed in: ${s.z}`);
   const vw = CANVAS.width / s.z;
   const vh = CANVAS.height / s.z;
@@ -43,18 +44,18 @@ test('the zoom never exceeds where the recording still has a pixel per film pixe
 
 test('consecutive near targets glide: the camera stays in, moving from one to the next', () => {
   const p = path();
-  const a = cam.stateAt(p, 2.2);
-  const mid = cam.stateAt(p, 3.3);
-  const b = cam.stateAt(p, 4.2);
+  const a = cam.stateAt(p, 4.2);
+  const mid = cam.stateAt(p, 5.3);
+  const b = cam.stateAt(p, 6.2);
   assert.ok(mid.z > 1.5, 'still zoomed between them');
   assert.ok(mid.cx > a.cx && mid.cx < b.cx, `x between: ${a.cx} < ${mid.cx} < ${b.cx}`);
 });
 
 test('far apart targets: it eases out to the whole screen between them, then pushes in again', () => {
   const p = path();
-  near(cam.stateAt(p, 12).z, 1, 1e-6);
-  assert.ok(cam.stateAt(p, 20 - 0.1).z > 1.5, 'zoomed in on the third as it lands');
-  assert.ok(cam.stateAt(p, 4 + cam.CAMERA.hold + 0.3).z < cam.stateAt(p, 4.5).z, 'easing out after the hold');
+  near(cam.stateAt(p, 14).z, 1, 1e-6);
+  assert.ok(cam.stateAt(p, 22 - 0.1).z > 1.5, 'zoomed in on the third as it lands');
+  assert.ok(cam.stateAt(p, 6 + cam.CAMERA.hold + 0.3).z < cam.stateAt(p, 6.5).z, 'easing out after the hold');
 });
 
 test('the camera never leaves the screen', () => {
@@ -146,13 +147,13 @@ test('the ffmpeg term is the same curve: evaluated at sample times it matches st
 test('no move begins with a visible jump: the first 100 ms of a push-in and a pull-out advance in small, shrinking steps', () => {
   const p = path();
   const frames = (from) => Array.from({ length: 7 }, (_, i) => cam.stateAt(p, from + i / 60)); // 0..100 ms at 60 fps
-  const pushStart = 2 - cam.CAMERA.arrive - cam.CAMERA.push;
-  const pullStart = 4 + cam.CAMERA.hold;
+  const pushStart = 4 - cam.CAMERA.arrive - cam.CAMERA.push;
+  const pullStart = 6 + cam.CAMERA.hold;
   for (const [name, from, span] of [['push-in', pushStart, cam.CAMERA.push], ['pull-out', pullStart, cam.CAMERA.out]]) {
     const f = frames(from);
-    near(f[0].z, name === 'push-in' ? 1 : cam.stateAt(p, 4.5).z, 1e-6, `${name} starts at rest`);
+    near(f[0].z, name === 'push-in' ? 1 : cam.stateAt(p, 6.5).z, 1e-6, `${name} starts at rest`);
     const lz = f.map((s) => Math.log(s.z));
-    const total = Math.abs(Math.log(name === 'push-in' ? cam.stateAt(p, 2 - cam.CAMERA.arrive).z : cam.stateAt(p, 4.5).z));
+    const total = Math.abs(Math.log(name === 'push-in' ? cam.stateAt(p, 4 - cam.CAMERA.arrive).z : cam.stateAt(p, 6.5).z));
     const steps = lz.slice(1).map((v, i) => Math.abs(v - lz[i]));
     assert.ok(steps[0] > 0, `${name} leaves at once`);
     // The exponential ease departs at full speed (about 7 move-lengths a second); over the shortest move, 0.9 s, that is
@@ -161,6 +162,40 @@ test('no move begins with a visible jump: the first 100 ms of a push-in and a pu
     for (let i = 1; i < steps.length; i++) assert.ok(steps[i] <= steps[i - 1] + 1e-12, `${name}: steps shrink, frame ${i}`);
     assert.ok(span > 0.1);
   }
+});
+
+// bw-zdrm: easeOutExpo for every move not meant to be linear; a pan meant to be steady says so; moves are slow enough to read.
+test('a move is easeOutExpo unless its arriving keyframe says linear (bw-zdrm)', () => {
+  const expo = [{ t: 0, z: 1, cx: 1000, cy: 500 }, { t: 2, z: 1, cx: 3000, cy: 500 }];
+  const steady = [expo[0], { ...expo[1], ease: 'linear' }];
+  near(cam.stateAt(expo, 0.5).cx, 1000 + 2000 * cam.easeOutExpo(0.25), 1e-6);
+  near(cam.stateAt(steady, 0.5).cx, 1500, 1e-6, 'a quarter of the time, a quarter of the way');
+  near(cam.stateAt(steady, 1).cx, 2000, 1e-6);
+  near(cam.stateAt(steady, 2).cx, 3000, 1e-6);
+  assert.throws(() => cam.stateAt([expo[0], { ...expo[1], ease: 'bounce' }], 1), /no camera ease "bounce"/);
+});
+
+test('the ffmpeg term of a linear pan is a steady ramp, an expo one is exponential (bw-zdrm)', () => {
+  const to = { t: 2, z: 1, cx: 3000, cy: 500 };
+  const from = { t: 0, z: 1, cx: 1000, cy: 500 };
+  const steady = cam.cameraFilter([from, { ...to, ease: 'linear' }], { canvas: CANVAS, duration: 2 });
+  const expo = cam.cameraFilter([from, to], { canvas: CANVAS, duration: 2 });
+  assert.ok(!steady.includes('pow(2,-10*'), `no exponential in a linear pan: ${steady}`);
+  assert.ok(expo.includes('pow(2,-10*'), expo);
+  assert.ok(/\(2000\)\*clip\(/.test(steady), `the distance times the clipped progress: ${steady}`);
+});
+
+test('every follow-camera move takes long enough to read: a glide, a push-in and a pull-out each at least a second (bw-zdrm)', () => {
+  for (const key of ['glide', 'push', 'out']) assert.ok(cam.CAMERA[key] >= 1, `${key} is ${cam.CAMERA[key]} s`);
+});
+
+test('supersampling enlarges the canvas before the crop and scales the path with it, so a slow stretch moves in sub-pixel steps (bw-zdrm)', () => {
+  const p = [{ t: 0, z: 1, cx: 1000, cy: 500 }, { t: 2, z: 2, cx: 3000, cy: 500 }];
+  const plain = cam.cameraFilter(p, { canvas: CANVAS, duration: 2 });
+  const fine = cam.cameraFilter(p, { canvas: CANVAS, duration: 2, supersample: 2 });
+  assert.ok(!plain.includes('scale=iw'), plain);
+  assert.ok(fine.startsWith('scale=iw*2:ih*2:flags=bicubic,zoompan='), fine);
+  assert.ok(fine.includes('2000+') && fine.includes('(4000)*'), `x scaled by 2: ${fine}`);
 });
 
 test('a take with no targets leaves the camera on the whole screen', () => {

@@ -10,13 +10,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { ENTRANCE, entranceFilter } = require('./assemble');
-const { OUTPUT } = require('./frame');
+const { OUTPUT, THEME } = require('./frame');
 const { findTool } = require('../recorder');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const SLIDES = path.join(ROOT, 'docs', 'demos', 'explainer', 'slides');
 const OUT = path.join(ROOT, 'docs', 'demos', 'explainer', 'entrances');
-const BACKGROUND = '0x15171b';
+const BACKGROUND = THEME.background;
 /** The two entrances shown: a title card (pop) and a text slide (rise); the film's own slides. */
 const SHOWN = [
   { name: 'title-pop', slide: '01-opening-title.png', preset: 'pop' },

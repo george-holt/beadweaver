@@ -670,6 +670,33 @@ checkout had 14.5 s of picture under 26 s of narration, so the joined film ran 1
 `docs/demos/cold-open/footage/*/recording.mp4` and `docs/demos/explainer/footage/long-conversation.mp4` are gitignored, so a
 fresh worktree needs them copied or refilmed before `--assemble` runs.
 
+## Slides from Dark Modern, a fade-through, easeOutExpo everywhere (bw-zdrm)
+
+From the user's review of the polished film. The code is `frame.js` (`THEME`, `FRAME_SETTINGS`), `slides.js`, `camera.js` and `assemble.js`.
+
+- **One theme, Dark Modern, from the first frame.** `FRAME_SETTINGS['workbench.colorTheme']` is `Default Dark Modern`, so a take is never
+  recorded in whatever theme the machine uses; a lighter theme was tried and rejected ("it just doesn't look like VS Code when it's
+  too light"). Re-recording the takes in it is bw-cajp's job. The slides, the 4K canvas fill, the strip and the in-between frame
+  take their colours from `THEME` (editor background `#1f1f1f`, panels `#181818`, focus blue `#0078d4`), and every full slide
+  has a blue rule along its top and a border hairline above the captions (`FRAME_BOXES`), instead of flat black.
+- **The chat goes away, the slide takes over.** On "nineteen percent" the long conversation cuts (`cutOn`) to its own slide, a
+  blank panel on the theme, and the two figures fade in centred on it as they are spoken. They used to share the screen with the console.
+- **The question is on screen.** The five things' stage opens with "What should the IDE do, so that you don't have to?" over the
+  dimmed words, from the failures' crossfade on; the close shows all five answers together on "keeping your agents focused".
+- **A scene change fades through a frame, not a crossfade.** `THROUGH` (0.8 s): the last frame fades out to a plate in the theme's
+  panel grey with a short focus-blue rule across it (`throughPlate`), and the new shot fades in from it. A slide into a slide still
+  dissolves in 0.3 s. The film is not lengthened.
+- **easeOutExpo for every camera move that is not meant to be linear.** The push-ins were smoothstep and are now `expoStep`, the
+  same curve as `camera.js`. A pan that must be steady says so: a keyframe's `ease: 'linear'` (a hand framing's `linear: true`),
+  default `expo`. The user chose three to stay linear: the terminals' zoom-out steps on "Four" and "Eight" (`zoomChain`,
+  `linearStep`), the camera reaching the spec's "Standards the agent added" on "before anyone writes code" (the beat's last frame,
+  `linear: true`; the script directed that move, the code had none, so it is placed from the preview's layout), and the cold open's
+  pan, which `cold-open/plan.js` already draws at a constant speed (`SPEED`) with a short ease at each end, so it needs no change.
+- **Slower, and smoother.** `CAMERA.glide/push/out` 1.5/1.8/1.4 s (were 0.9/1.2/0.9), `GLIDE` 1.4 s (was 0.8), `ZOOM.ease` 1.1 s (was
+  0.7). The Mona Lisa's push-in already ran through `cameraFilter`, so it was blurred; what read as rough was zoompan placing its
+  crop on whole pixels through the ease-out's long tail, so its canvas is enlarged first (`PICTURE_SUPERSAMPLE`, `cameraFilter`'s
+  `supersample`) and the path is scaled with it.
+
 ## Framed window: decided against (bw-vabd, 2026-12-12)
 
 The film keeps the recorded window edge to edge on the near-black canvas (`frame.js`, `intoFrame` in `assemble.js`). It does

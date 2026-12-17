@@ -49,6 +49,10 @@ const WINDOW_SHAPE = { heightPerWidth: TAKE_PICTURE.height / TAKE_PICTURE.width 
  * which no take does. menu-strip.js checks the recording for it.
  */
 const FRAME_SETTINGS = {
+  // The whole film is VS Code's Dark Modern, the default dark theme, from the first frame (bw-zdrm): set explicitly so a take is
+  // never recorded in whatever theme the recording machine happens to use. A lighter theme was tried and rejected ("it just
+  // doesn't look like VS Code when it's too light"); the slides are drawn from THEME below so they belong to the same product.
+  'workbench.colorTheme': 'Default Dark Modern',
   'workbench.activityBar.location': 'hidden',
   'window.titleBarStyle': 'native',
   'window.menuBarVisibility': 'toggle',
@@ -65,4 +69,27 @@ const FRAME_SETTINGS = {
   'editor.minimap.enabled': false,
 };
 
-module.exports = { OUTPUT, FRAME, STRIP_HEIGHT, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };
+/**
+ * VS Code Dark Modern's own palette (the theme's editor.background, sideBar/panel background, input and border colours and
+ * focus blue), as 0xrrggbb for ffmpeg: what the slides, the strip and the in-between frame of a scene change are drawn from
+ * (bw-zdrm), so they read as part of the same product as the takes, not flat black.
+ */
+const THEME = {
+  name: 'Default Dark Modern',
+  /** editor.background: the slides' background. */
+  background: '0x1f1f1f',
+  /** sideBar.background / panel.background: the lighter-or-darker surface the sparse slides sit on. */
+  panel: '0x181818',
+  /** The raised surface (input.background, the title bar's grey): the strip and a panel's border. */
+  raised: '0x2b2b2b',
+  border: '0x3c3c3c',
+  /** focusBorder / button.background blue, and its lighter text form. */
+  accent: '0x0078d4',
+  accentText: '0x4daafc',
+  text: '0xcccccc',
+  textBright: '0xffffff',
+  muted: '0x9d9d9d',
+  dim: '0x5a5a5a',
+};
+
+module.exports = { THEME, OUTPUT, FRAME, STRIP_HEIGHT, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };

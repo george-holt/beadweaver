@@ -12,6 +12,7 @@ const path = require('node:path');
 const a = require('./assemble');
 const { parseBeats } = require('../run-narrate');
 const { CAPTION_TOP, STRIP_HEIGHT, aboveCaptions } = require('./slides');
+const { THEME } = require('./frame');
 
 const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer');
 const SCRIPT = fs.readFileSync(path.join(DEMO_DIR, 'script.md'), 'utf8');
@@ -168,13 +169,13 @@ test('the close: a blank slide under the close, the title card fading in on its 
   assert.strictEqual(p.title.slide, 'title-card', 'and held after the narration');
 });
 
-test('the close: the failures return on "fast to start", "slow to finish", "hard to improve", the answers light on the two phrases, all five stay (bw-jptz)', () => {
+test('the close: the failures return on "fast to start", "slow to finish", "hard to improve", all five answers light together on the first phrase and stay (bw-jptz, bw-zdrm)', () => {
   const { wordTimes, cueAt } = require('./cues');
   const p = plan();
   const b = beatOf(20);
   const [blank, card] = p.segments.filter((s) => s.beat === 20);
   const times = wordTimes(b.text, b.duration);
-  const want = [['close-failure-1', 'fast to start'], ['close-failure-2', 'slow to finish'], ['close-failure-3', 'hard to improve'], ['close-answers-focused', 'keeping your agents focused'], ['close-answers-control', 'keeping you in control']];
+  const want = [['close-failure-1', 'fast to start'], ['close-failure-2', 'slow to finish'], ['close-failure-3', 'hard to improve'], ['close-answers', 'keeping your agents focused']];
   assert.deepStrictEqual(blank.captions.map((c) => c.slide), want.map(([id]) => id));
   // The first failure's name is up from the close's start, not blank until its words (bw-znuy).
   want.forEach(([id, phrase], k) => assert.ok(near(blank.captions[k].at, k === 0 ? 0 : cueAt(times, phrase)), `${id} on "${phrase}"`));
@@ -185,7 +186,8 @@ test('the close: the failures return on "fast to start", "slow to finish", "hard
   const filter = filterOf(ARGS(p));
   const i = p.segments.indexOf(blank);
   want.forEach((_, k) => assert.ok(filter.includes(`[capimg${i}_${k}]`), `caption ${k} is overlaid`));
-  assert.ok(filter.includes(`[cap${i}_3][capimg${i}_4]overlay=0:0,format=yuv420p[s${i}]`), 'each over the earlier: all five stay');
+  assert.ok(filter.includes(`[cap${i}_2][capimg${i}_3]overlay=0:0,format=yuv420p[s${i}]`), 'each over the earlier: all five stay');
+  assert.ok(blank.captions.length === 4 && !blank.captions.some((c) => c.slide === 'close-answers-control'), 'Steering does not wait for its own phrase');
 });
 
 test('section 2: the three failures until the first word is named, then the five words one at a time as each is named', () => {
@@ -315,24 +317,31 @@ test('the zoom starts where most of the sessions are working, not on their start
   assert.strictEqual(a.zoomStart([]), a.ZOOM.skip);
 });
 
-test('the long conversation: the recording plays whole from the first word, its figures fading in beside it as spoken, no slide after', () => {
+test('the long conversation: the recording plays from the first word until the first figure is spoken, then its slide takes over the whole screen (bw-zdrm)', () => {
   const p = plan();
   const parts = p.segments.filter((s) => s.beat === 2);
-  assert.strictEqual(parts.length, 1, 'the recording alone: the figures are on it, so no slide repeats them');
-  const [video] = parts;
-  assert.deepStrictEqual([video.take, video.from, video.to, video.volume], [a.LONG_CONVERSATION, a.CHAT_SKIP, 23.167, 0.13], 'whole but for the empty prompt it opens on (bw-znuy), at 0.13 volume (George: 0.25 was still too loud)');
-  assert.ok(near(video.start, p.clips.find((c) => c.beat === 2).start), 'from the first word');
-  // The narration outlasts the recording, so its last frame (the punchline) is held until the narration and its tail end.
-  assert.ok(near(video.duration, DURATIONS[1] + tail(2)) && near(video.hold, DURATIONS[1] + tail(2) - (23.167 - a.CHAT_SKIP)), `${video.duration}s, held ${video.hold}s`);
+  assert.strictEqual(parts.length, 2, 'the chat, then the slide: the chat goes away');
+  const [video, slide] = parts;
   const { wordTimes, cueAt } = require('./cues');
   const times = wordTimes(beatOf(2).text, DURATIONS[1]);
-  assert.deepStrictEqual(video.captions.map((c) => c.slide), ['figure-slower', 'figure-faster']);
-  assert.ok(near(video.captions[0].at, cueAt(times, 'nineteen percent')) && near(video.captions[1].at, cueAt(times, 'twenty percent')), JSON.stringify(video.captions));
-  assert.ok(video.captions[1].at < video.duration, 'both land while the recording plays');
+  const cut = cueAt(times, 'nineteen percent');
+  assert.deepStrictEqual([video.take, video.from, video.volume], [a.LONG_CONVERSATION, a.CHAT_SKIP, 0.13], 'from the first word (bw-znuy), at 0.13 volume (George: 0.25 was still too loud)');
+  assert.ok(near(video.start, p.clips.find((c) => c.beat === 2).start), 'from the first word');
+  // The chat stops where the figure is spoken: it is on screen no longer, whatever the recording's length.
+  assert.ok(near(video.duration, cut) && near(video.to - video.from + video.hold, cut), `${video.duration}s, cut at ${cut}s`);
+  assert.ok(video.to <= 23.167 + 1e-9, 'never past the recording');
+  assert.ok(!video.captions, 'the figures are not over the console any more: they have the screen to themselves');
+  // The slide holds to the narration's end and its tail, the figures fading in centred on it as spoken.
+  assert.strictEqual(slide.slide, 'failure-long-conversation');
+  assert.ok(near(slide.start, video.start + video.duration) && near(video.duration + slide.duration, DURATIONS[1] + tail(2)), 'the beat keeps its length');
+  assert.deepStrictEqual(slide.captions.map((c) => c.slide), ['figure-slower', 'figure-faster']);
+  assert.ok(near(slide.captions[0].at, 0) && near(slide.captions[1].at, cueAt(times, 'twenty percent') - video.duration), JSON.stringify(slide.captions));
   const filter = filterOf(ARGS(p));
-  const i = p.segments.indexOf(video);
-  for (const c of video.captions) assert.ok(filter.includes(`fade=t=in:st=${c.at.toFixed(3)}:d=${a.CAPTION_FADE}:alpha=1`), `${c.slide} fades in on its words`);
+  const i = p.segments.indexOf(slide);
+  for (const c of slide.captions) assert.ok(filter.includes(`fade=t=in:st=${c.at.toFixed(3)}:d=${a.CAPTION_FADE}:alpha=1`), `${c.slide} fades in on its words`);
   assert.ok(filter.includes(`[cap${i}_0][capimg${i}_1]overlay=0:0,format=yuv420p[s${i}]`), 'the second figure under the first: both stay to the end');
+  // The chat gives way to the slide through the themed in-between frame, not a crossfade.
+  assert.ok(slide.through && slide.crossfade === a.THROUGH.seconds, `${slide.crossfade}`);
 });
 
 test('the long conversation opens zoomed to the chat\'s width, following it down, then zooms out to twice that width from 12.3 s to 17.3 s', () => {
@@ -352,9 +361,7 @@ test('the long conversation opens zoomed to the chat\'s width, following it down
   assert.strictEqual(key(zoomIn).z, key(zoomIn - 1.3).z, 'still in at 12.3 s into the recording (0:34)');
   assert.ok(Math.abs(width(key(zoomOut)) - 2 * a.CHAT_WIDTH) < 1e-9, `twice the chat's width by 17.3 s into the recording (0:39): ${key(zoomOut).z}`);
   assert.ok(Math.abs(key(zoomIn).t - zoomIn) < 1e-9 && Math.abs(key(zoomOut).t - zoomOut) < 1e-9, 'a slow zoom out across those five seconds (the camera eases between the two)');
-  assert.strictEqual(key(video.duration).z, key(zoomOut).z, 'held to the end, the figures in the right half');
-  const filter = filterOf(ARGS(p));
-  assert.ok(filter.indexOf('crop=') < filter.indexOf(`fade=t=in:st=${video.captions[0].at.toFixed(3)}`), 'the figures over the framed picture');
+  assert.strictEqual(key(video.duration).z, key(zoomOut).z, 'held at that framing wherever the chat is cut');
 });
 
 test('hand framing at a time: a region reached `at` seconds into the segment, gliding `glide` seconds into it', () => {
@@ -431,7 +438,7 @@ test('no pointer over Intent\'s request and questions: the drawn pointer skips t
   assert.deepStrictEqual(a.pointerClicks('sections457', clicks), clicks, 'the other take draws every one');
 });
 
-test('every cut is a 0.7 s crossfade from the last frame before it, except into the reroll, into a fade and within continuous footage (George, 2026-11-21)', () => {
+test('every cut is a 0.8 s fade through a themed in-between frame (a slide into a slide, 0.3 s crossfade), except into the reroll, into a fade and within continuous footage (George, 2026-11-21, bw-zdrm)', () => {
   // bw-acee: also not between beats of one section, where the cut is hard.
   const p = plan();
   const segs = p.segments;
@@ -447,9 +454,17 @@ test('every cut is a 0.7 s crossfade from the last frame before it, except into 
   assert.strictEqual(fades.length, want.filter(Boolean).length, 'one dissolve per crossfaded cut');
   // A slide into a slide dissolves in 0.3 s, so the two slides' text is not laid over each other for 0.7 s (bw-pekz).
   segs.forEach((s, i) => {
-    if (s.crossfade) assert.strictEqual(s.crossfade, segs[i - 1].slide && s.slide ? 0.3 : 0.7, `segment ${i} (${s.slide ?? s.take})`);
+    if (s.crossfade) assert.strictEqual(s.crossfade, segs[i - 1].slide && s.slide ? 0.3 : a.THROUGH.seconds, `segment ${i} (${s.slide ?? s.take})`);
+    // A scene change is a fade through the theme's frame, not a crossfade (bw-zdrm); only a slide into a slide dissolves.
+    assert.strictEqual(Boolean(s.through), Boolean(s.crossfade && !(segs[i - 1].slide && s.slide)), `segment ${i} (${s.slide ?? s.take}) fades through`);
   });
   assert.ok(segs.some((s, i) => s.crossfade === 0.3 && segs[i - 1].slide && s.slide), 'some slide-to-slide cut is the short one');
+  const through = segs.filter((s) => s.through).length;
+  assert.ok(through >= 8, `most scene changes fade through the in-between frame: ${through}`);
+  assert.strictEqual(filter.match(/\[plate\d+\]/g).length, 2 * through, 'a plate for each of them (made, then overlaid)');
+  assert.strictEqual(filter.match(/\[th\d+\]/g).length, 2 * through, 'under the last frame fading out');
+  assert.ok(ARGS(p).filter((x) => x === a.throughPlate()).length === through, 'the plate is the theme\'s panel colour with its focus-blue rule');
+  assert.ok(a.throughPlate().includes(`color=c=${THEME.panel}:`) && a.throughPlate().includes(`color=${THEME.accent}:t=fill`), a.throughPlate());
   assert.strictEqual(a.duration ?? p.duration, p.duration, 'the film keeps its length: the narration stays in step');
   // The held frame outlasts its fade, so its last frame -- which overlay repeats for the rest of the shot -- is fully
   // transparent. Trimmed to the fade's length, that frame was still ~5% opaque: a ghost of the previous shot (YAVG 26
@@ -478,10 +493,15 @@ test('the tail after a beat depends on the cut: short inside a section, a breath
   });
 });
 
-test('a long recording still plays whole', () => {
+test('a long recording is cut where the first figure is spoken, not played whole (bw-zdrm)', () => {
+  const usual = plan();
   const longer = plan({ ...TAKES, [a.LONG_CONVERSATION]: { duration: 60, cursor: false } });
+  const shorter = plan({ ...TAKES, [a.LONG_CONVERSATION]: { duration: 10, cursor: false } });
   const [video] = longer.segments.filter((s) => s.beat === 2);
-  assert.ok(near(video.duration, 60 - a.CHAT_SKIP), 'all of it but the empty prompt it opens on (bw-znuy)');
+  const [short] = shorter.segments.filter((s) => s.beat === 2);
+  assert.ok(near(video.duration, usual.segments.find((s) => s.beat === 2).duration) && near(short.duration, video.duration), 'the chat goes away on the same word whatever the recording\'s length');
+  assert.ok(near(video.to - video.from, video.duration) && video.hold === 0, 'a longer recording plays right up to it, nothing held');
+  assert.ok(near(short.to, 10) && near(short.hold, short.duration - (10 - a.CHAT_SKIP)), `a shorter one holds its last frame to it: ${short.hold}s`);
 });
 
 test("the recording's own sound is mixed at 0.13 volume over its stretch of the film, under the narration", () => {
@@ -490,7 +510,7 @@ test("the recording's own sound is mixed at 0.13 volume over its stretch of the 
   const args = ARGS(p);
   const at = args.flatMap((x, i) => (x === '-i' ? [args[i + 1]] : [])).indexOf('long-conversation.mp4');
   const filter = filterOf(args);
-  assert.ok(filter.includes(`[${at}:a]atrim=start=${a.CHAT_SKIP - a.CHAT_SKIP}:end=${23.167 - a.CHAT_SKIP},asetpts=PTS-STARTPTS,volume=0.13`), filter.slice(0, 400));
+  assert.ok(filter.includes(`[${at}:a]atrim=start=${a.CHAT_SKIP - a.CHAT_SKIP}:end=${video.to - video.from},asetpts=PTS-STARTPTS,volume=0.13`), filter.slice(0, 400));
   assert.ok(filter.includes(`adelay=${Math.round(video.start * 1000)}:all=1[fx`), 'placed where its picture is');
   assert.ok(filter.includes(`amix=inputs=${p.clips.length + 1}:`), 'mixed with the narration');
   assert.throws(() => a.phraseAt('One. (beat) Two.', 3, 'Three'), /never starts a phrase with "Three"/);
@@ -754,8 +774,8 @@ test('the picture area: the whole frame, no caption band below the UI, so no tak
   assert.deepStrictEqual(a.fitPicture(3840, 2016), { width: 1920, height: 1008 });
   const filter = filterOf(ARGS(plan()));
   // Every screen take under the strip is drawn at the picture's own size and placed under the strip.
-  assert.ok(filter.includes(`s=1920x${under.height}`) && filter.includes(`pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b`), 'a take drawn at 1920x1008 under the strip');
-  assert.ok(filter.includes(`s=1920x${whole.height}`) && filter.includes('pad=1920:1080:(ow-iw)/2:0:color=0x15171b'), "the long conversation drawn at the picture's height");
+  assert.ok(filter.includes(`s=1920x${under.height}`) && filter.includes(`pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:color=${THEME.background}`), 'a take drawn at 1920x1008 under the strip');
+  assert.ok(filter.includes(`s=1920x${whole.height}`) && filter.includes(`pad=1920:1080:(ow-iw)/2:0:color=${THEME.background}`), "the long conversation drawn at the picture's height");
   assert.ok(!/s=1920x1080:fps/.test(filter.split(';').filter((c) => c.includes('zoompan=') && !c.includes('exp(')).join(';')), 'no take camera fills the whole frame');
 });
 
@@ -822,6 +842,65 @@ test('the plan refuses marks that leave a beat with no footage, a missing beat a
   assert.throws(() => a.planFilm({ beats: beats(), takes: TAKES, slides: moved }), /gates-flow.*section 6.*section 5/);
 });
 
+test('the terminals\' zoom-out steps are linear (the user\'s choice) and the push-ins ease on easeOutExpo, neither smoothstep (bw-zdrm)', () => {
+  const zoom = plan().segments.find((s) => s.beat === 3);
+  const chain = filterOf(ARGS(plan())).split(';').find((c) => c.includes(`clip(((in/60)-(${zoom.zoom.four.toFixed(3)}))`));
+  assert.ok(chain.includes(`clip(((in/60)-(${zoom.zoom.four.toFixed(3)}))/${a.ZOOM.ease},0,1)`), chain);
+  assert.ok(!chain.includes('pow(2,-10*'), `a steady ramp, no exponential, in the zoom-out: ${chain}`);
+  assert.ok(!chain.includes('3-2*'), `no smoothstep left in the zoom-out: ${chain}`);
+  const push = a.pushIn({ z: 2, cx: 960, cy: 540, at: 1, duration: 8 });
+  assert.ok(push.includes('pow(2,-10*') && !push.includes('3-2*'), push);
+  // One step is 0 before it and 1 `ease` seconds after it, the curve between.
+  const step = a.expoStep('t', 2, 1);
+  const at = (t) => eval(step.replace(/\bt\b/g, String(t)).replace(/clip\(/g, 'clip(').replace(/pow\(/g, 'Math.pow(')); // eslint-disable-line no-eval, no-unused-vars -- our own expression, numbers only
+  const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  assert.ok(Math.abs(at(1.5)) < 1e-9 && Math.abs(at(2)) < 1e-9 && Math.abs(at(3) - 1) < 1e-9 && Math.abs(at(9) - 1) < 1e-9);
+  assert.ok(Math.abs(at(2.25) - require('./camera').easeOutExpo(0.25)) < 1e-9, 'the same curve as the follow camera');
+});
+
+test('the spec\'s camera reaches "Standards the agent added" on "before anyone writes code" as a steady pan, and nothing else is linear but the zoom-out (bw-zdrm)', () => {
+  const frames = a.BEAT_SOURCES[7][0].frames;
+  const standards = frames.find((f) => f.on === 'before anyone writes code');
+  assert.ok(standards && standards.linear === true, JSON.stringify(frames));
+  assert.ok(standards.y > frames.find((f) => f.on === 'and what').y, 'below "What done looks like", where the standards are');
+  const linear = a.BEAT_SOURCES.flat().filter((p) => p.frames).flatMap((p) => p.frames.filter((f) => f.linear).map((f) => f.on));
+  assert.deepStrictEqual(linear, ['before anyone writes code'], 'the user named the terminals\' zoom-out, the cold open\'s pan and this one; the zoom-out has its own steps and the cold open\'s pan is already a constant speed');
+  const seg = plan().segments.find((s) => s.beat === 8 && s.take === 'sections23');
+  assert.ok(seg.camera.some((k) => k.ease === 'linear'), 'the pan is linear in the beat\'s camera path');
+});
+
+test('a hand framing eases out unless its frame says linear; the default glide is slow enough to read (bw-zdrm)', () => {
+  const b = beatOf(8);
+  const canvas = a.canvasOf(3840, 2016, 1920 / 1008);
+  const frames = (linear) => [{ z: 2, x: 0.25, y: 0.3 }, { at: 10, z: 1, x: 0.5, y: 0.5, ...(linear ? { linear: true } : {}) }];
+  const eased = a.handFraming(frames(false), { b, elapsed: 0, canvas, height: 2016 });
+  const steady = a.handFraming(frames(true), { b, elapsed: 0, canvas, height: 2016 });
+  assert.ok(eased.every((k) => !('ease' in k)), 'easeOutExpo is the default: nothing to say');
+  assert.deepStrictEqual(steady.filter((k) => k.ease).map((k) => [k.t, k.ease]), [[10, 'linear']], 'only the pan that said so');
+  assert.ok(a.GLIDE >= 1.2, `a glide of ${a.GLIDE} s`);
+  // The default glide gives the viewer the time to read: the move starts GLIDE seconds before its frame is reached.
+  assert.ok(eased.some((k) => Math.abs(k.t - (10 - a.GLIDE)) < 1e-9));
+});
+
+test('the dice roll\'s push-in is drawn from an enlarged picture canvas, so its slow stretch does not step a pixel at a time (bw-zdrm)', () => {
+  const filter = filterOf(ARGS(plan()));
+  assert.ok(a.PICTURE_SUPERSAMPLE >= 2);
+  assert.ok(filter.includes(`scale=iw*${a.PICTURE_SUPERSAMPLE}:ih*${a.PICTURE_SUPERSAMPLE}:flags=bicubic,zoompan=`), 'the picture canvas enlarged before its camera');
+  // ...and it runs through cameraFilter, so it is blurred while it moves like every other move.
+  const chain = filter.split(';').find((c) => c.includes(`scale=iw*${a.PICTURE_SUPERSAMPLE}`));
+  assert.ok(chain.includes('tmix='), 'with motion blur');
+});
+
+test('the film is VS Code Dark Modern from its first frame: the takes record in it, and the slides, the canvas and the in-between frame are drawn from its palette (bw-zdrm)', () => {
+  const { FRAME_SETTINGS, THEME } = require('./frame');
+  assert.strictEqual(FRAME_SETTINGS['workbench.colorTheme'], 'Default Dark Modern', 'set explicitly, never whatever the recording machine uses');
+  assert.strictEqual(THEME.name, 'Default Dark Modern');
+  assert.strictEqual(a.SLIDE_BACKGROUND ?? THEME.background, THEME.background);
+  const filter = filterOf(ARGS(plan()));
+  assert.ok(!filter.includes('0x15171b'), 'no leftover flat slate-black from before the theme');
+  assert.ok(filter.includes(`color=${THEME.background}`), 'the canvas fill is the theme\'s editor background');
+});
+
 test('no hand-set push-in: the first beads running are framed by the follow camera, from the take\'s own pointer', () => {
   const p = plan();
   assert.ok(!p.segments.some((s) => s.pushIn), 'a push-in aimed for one layout framed empty space in the next (take-1, 2026-11-21)');
@@ -843,7 +922,7 @@ test('a hand framing replaces the follow camera: a region of the screen held, th
   const { wordTimes, cueAt } = require('./cues');
   const on = cueAt(wordTimes(b.text, b.duration), 'before anyone writes code');
   assert.ok(on > 2, `a phrase well into the beat: ${on}`);
-  assert.ok(near(at(on - 0.8).z, 2) && near(at(on / 2).z, 2), 'held until it glides');
+  assert.ok(near(at(on - a.GLIDE).z, 2) && near(at(on / 2).z, 2), 'held until it glides');
   // Content to the right pulls the camera back rather than off the left edge (1.3 x the centre across): z 1.6 -> 1/0.91.
   assert.ok(near(at(on).z, 1 / 0.91) && near(at(on).cx, 0.455 * canvas.width), `there by the words, still from the left edge: ${JSON.stringify(at(on))}`);
   assert.ok(near(at(seg.duration).cx, 0.455 * canvas.width), 'and held there');
@@ -902,7 +981,7 @@ function planBeatView() {
     const [w, h] = [canvas.width / k.z, canvas.height / k.z];
     return { z: k.z, left: (k.cx - w / 2) / take.width, right: (k.cx + w / 2) / take.width, top: (k.cy - h / 2) / take.height, bottom: (k.cy + h / 2) / take.height };
   };
-  return { seg, viewAt, cue: (phrase) => cueAt(times, phrase), glide: 0.8 };
+  return { seg, viewAt, cue: (phrase) => cueAt(times, phrase), glide: a.GLIDE };
 }
 const inView = (v, r) => v.left <= r.left + 1e-6 && v.right >= r.right - 1e-6 && v.top <= r.top + 1e-6 && v.bottom >= r.bottom - 1e-6;
 
@@ -1463,7 +1542,7 @@ test('the opening title card holds its lead-in and first sentence, then the Now 
 test('the long conversation opens on its first typed word, not the empty prompt (bw-znuy)', () => {
   const s = plan().segments.find((x) => x.take === a.LONG_CONVERSATION);
   assert.ok(s.from >= 0.8 && s.from <= 1.2, `opens ${s.from}s into the recording`);
-  assert.ok(near(s.to, 23.167));
+  assert.ok(s.to <= 23.167 + 1e-9, 'and never plays past the recording');
 });
 
 test('a slide that opens blank shows its first caption at once, not on its words (bw-znuy)', () => {
@@ -1479,7 +1558,7 @@ test('a slide that opens blank shows its first caption at once, not on its words
 test('no segment is a blank slide for more than a second without a caption on it (bw-znuy)', () => {
   // A slide with only dimmed words (the five things' stage) is not blank; a slide with nothing drawn is.
   const blank = new Set(require('./slides').planSlides(SCRIPT).filter((s) => s.kind === 'text' && !s.texts.length && !s.image).map((s) => s.id));
-  assert.deepStrictEqual([...blank].sort(), ['failure-many-windows', 'title-blank'], 'the slides that open on nothing');
+  assert.deepStrictEqual([...blank].sort(), ['failure-long-conversation', 'failure-many-windows', 'title-blank'], 'the slides that open on nothing');
   for (const s of plan().segments.filter((x) => blank.has(x.slide))) {
     assert.ok(s.captions?.length && s.captions[0].at <= 1, `beat ${s.beat} shows ${s.slide} blank for its first ${s.captions?.[0]?.at ?? s.duration}s`);
   }

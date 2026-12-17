@@ -25,6 +25,7 @@
 
 const fs = require('node:fs');
 const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
+const { THEME } = require('./frame.js');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -49,9 +50,18 @@ const FREEZE_AT = 15;
  */
 const CAPTION_TOP = 840;
 
-const BACKGROUND = 0x15171b;
-const COLORS = { primary: '0xf2f3f5', secondary: '0xd0d3d8', muted: '0x9a9ea6', accent: '0x7fc4b4', panel: '0x22252b', outline: '0x5a5e66' };
+// Drawn from VS Code Dark Modern's own palette (frame.js THEME, bw-zdrm), not flat black, so the slides belong to the product the takes show.
+const BACKGROUND = Number(THEME.background);
+const COLORS = { primary: THEME.textBright, secondary: THEME.text, muted: THEME.muted, accent: THEME.accentText, panel: THEME.raised, outline: THEME.dim };
 const hex = (n) => `0x${n.toString(16).padStart(6, '0')}`;
+/**
+ * The designed frame every full slide gets under its text (textArgs): a Dark Modern focus-blue rule along the top and a
+ * border-grey hairline above the caption band, like the edges of VS Code's own panels. Boxes only, so no slide's layout moves.
+ */
+const FRAME_BOXES = [
+  { x: 0, y: 0, w: OUTPUT.width, h: 6, color: THEME.accent, t: 'fill' },
+  { x: 0, y: CAPTION_TOP + 4, w: OUTPUT.width, h: 2, color: THEME.border, t: 'fill' },
+];
 
 // --- Reading the script -------------------------------------------------------------------------------------------
 
@@ -136,7 +146,7 @@ const SOURCE_Y = CAPTION_TOP - 90;
  * every box.
  */
 const PANEL = { x: 40, y: 30, w: OUTPUT.width - 80, h: CAPTION_TOP - 60 };
-const panelBox = () => ({ ...PANEL, color: '0x2b2f37', t: 'fill' });
+const panelBox = () => ({ ...PANEL, color: THEME.panel, t: 'fill' });
 /** The y that centres a block `blockHeight` tall in the panel. */
 const centredTop = (blockHeight) => Math.round(PANEL.y + (PANEL.h - blockHeight) / 2);
 
@@ -191,21 +201,25 @@ function failureSlide(d, { image } = {}) {
  * console (its text runs down the left), the source under them. The whole panel is the slide; each figure is a variant
  * the assembly fades in on its words (`on`), the source with the first.
  */
-const FIGURES_X = '1420-text_w/2';
+const FIGURES_X = center;
 function figureTexts(d) {
   const [slower, faster] = need(captionsOf(d).length === 2 && captionsOf(d), `two "figure" on "words" captions in "${d.text}"`);
   return [
-    { ...t(slower.text, 'bold', 100, COLORS.primary, FIGURES_X, 270), on: slower.on },
-    { ...t(faster.text, 'bold', 84, COLORS.primary, FIGURES_X, 430), on: faster.on },
-    t(sourceOf(d), 'regular', 40, COLORS.muted, FIGURES_X, 590),
+    { ...t(slower.text, 'bold', 110, COLORS.primary, FIGURES_X, 250), on: slower.on },
+    { ...t(faster.text, 'bold', 92, COLORS.primary, FIGURES_X, 420), on: faster.on },
+    t(sourceOf(d), 'regular', 40, COLORS.muted, FIGURES_X, 580),
   ];
 }
 const plain = ({ on, ...x }) => x;
-const figuresPanel = (d) => ({ kind: 'caption', texts: figureTexts(d).map(plain) });
+/**
+ * The long conversation's slide (bw-zdrm): the chat goes away as the study is named and this takes over the whole screen, on the
+ * lighter surface; the figures then fade in over it, centred, as they are spoken (they used to share the screen with the console).
+ */
+const figuresPanel = () => ({ kind: 'text', boxes: [panelBox()], texts: [] });
 function figureCaption(d, at) {
   const [slower, faster, source] = figureTexts(d);
   const shown = at === 0 ? [slower, source] : [faster];
-  return { kind: 'caption', on: shown[0].on, texts: shown.map(plain) };
+  return { kind: 'caption', on: shown[0].on, boxes: [], texts: shown.map(plain) };
 }
 
 /** The quotes' size, and their pitch: the longest quote still fits the panel's width (bw-krqn). */
@@ -242,6 +256,12 @@ function togetherSlide(failures, names = failures) {
   };
 }
 
+/**
+ * The question section 2 asks ("what should the IDE do, so that you don't have to?"), on screen over the five things' stage from
+ * the moment the three failures give way to it (bw-zdrm): before, only the five areas were there, with no sign of what they answer.
+ */
+const FIVE_QUESTION = "What should the IDE do, so that you don't have to?";
+
 /** The five things, in the order the film visits them (and section 2's narration names them). */
 const FIVE = ['Intent', 'State', 'Boundaries', 'Awareness', 'Steering'];
 
@@ -262,16 +282,20 @@ function fiveWords(narration) {
  */
 function fiveSlide(words, lit = words.length) {
   // One word to a row, centred in the panel, so the words fill the frame's height instead of a thin row across its middle (bw-krqn).
-  const [size, pitch] = [80, 130];
-  // The glyphs sit high in their line box, so the block is nudged down to look centred.
-  const top = centredTop((words.length - 1) * pitch + 1.35 * size) + 20;
+  const [size, pitch] = [80, 120];
+  // The glyphs sit high in their line box, so the block is nudged down to look centred; the question is the panel's heading
+  // above the block (bw-zdrm), so the block sits a little lower than centred to leave it room.
+  const top = centredTop((words.length - 1) * pitch + 1.35 * size) + 50;
   // The words not yet spoken stay on the stage, dimmed (bw-znuy): an empty stage was a blank screen for 9 s while the three
   // failures' common thread was narrated. A dimmed word is `dim`: drawn, but no text the viewer has to read (slideText).
   return {
     kind: 'text',
     words,
     boxes: [panelBox()],
-    texts: words.map((w, i) => ({ ...t(w, 'bold', size, i < lit ? COLORS.accent : COLORS.outline, center, top + i * pitch), ...(i < lit ? {} : { dim: true }) })),
+    texts: [
+      t(FIVE_QUESTION, 'semibold', 48, COLORS.secondary, center, PANEL.y + 40),
+      ...words.map((w, i) => ({ ...t(w, 'bold', size, i < lit ? COLORS.accent : COLORS.outline, center, top + i * pitch), ...(i < lit ? {} : { dim: true }) })),
+    ],
   };
 }
 
@@ -377,9 +401,10 @@ const CLOSE_FAILURE_ON = ['fast to start', 'slow to finish', 'hard to improve'];
 // All five habits, one per row at an even pitch (bw-abkd); the failures take every other row (0, 2, 4), so each sits
 // beside the habit it answers and, for the three habits that answer the chat windows (State, Boundaries, Awareness),
 // beside the middle one: Intent / the long conversation, State + Boundaries + Awareness / the chat windows, Steering / the dice roll.
+// All five appear together on the first phrase (bw-zdrm): Steering used to wait for "keeping you in control", so the fifth row was
+// empty for the whole of the other phrase.
 const CLOSE_ANSWERS = [
-  { id: 'close-answers-focused', on: 'keeping your agents focused', habits: [[0, 'Intent'], [1, 'State'], [2, 'Boundaries'], [3, 'Awareness']] },
-  { id: 'close-answers-control', on: 'keeping you in control', habits: [[4, 'Steering']] },
+  { id: 'close-answers', on: 'keeping your agents focused', habits: [[0, 'Intent'], [1, 'State'], [2, 'Boundaries'], [3, 'Awareness'], [4, 'Steering']] },
 ];
 const CLOSE_NAME_X = '560-text_w/2';
 const CLOSE_ANSWER_X = '1440-text_w/2';
@@ -518,8 +543,9 @@ function drawFilters(slide, textFiles, fonts) {
  * ffmpeg's arguments for a 'text' slide: the film's background, its picture if it has one (scaled to its box's height,
  * placed at its corner), its boxes, then each line from its text file.
  */
-function textArgs({ slide, textFiles, fonts, output }) {
+function textArgs({ slide: planned, textFiles, fonts, output }) {
   const { width, height } = OUTPUT;
+  const slide = { ...planned, boxes: [...FRAME_BOXES, ...planned.boxes] };
   const bg = ['-f', 'lavfi', '-i', `color=c=${hex(BACKGROUND)}:s=${width}x${height}`];
   if (!slide.image) return ['-y', '-loglevel', 'error', ...bg, '-vf', `${drawFilters(slide, textFiles, fonts)},format=rgb24`, '-frames:v', '1', output];
   const { file, x, y, h } = slide.image;

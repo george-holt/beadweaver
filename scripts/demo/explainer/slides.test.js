@@ -6,7 +6,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { MERGE_GATE, MARKER_DOTS, MARKER, SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, captionArgs, svgPage, htmlArgs, GATES_SVG, OUTPUT, CAPTION_TOP, STRIP_HEIGHT, textBottom } = require('./slides');
+const { MERGE_GATE, MARKER_DOTS, MARKER, SCRIPT, slideDirections, planSlides, slideText, textArgs, stripArgs, frameArgs, captionArgs, svgPage, htmlArgs, GATES_SVG, OUTPUT, CAPTION_TOP, STRIP_HEIGHT, textBottom } = require('./slides');
+const { THEME } = require('./frame');
 
 const script = () => fs.readFileSync(SCRIPT, 'utf8');
 const bySection = (n) => planSlides(script()).filter((s) => s.section === n);
@@ -49,12 +50,15 @@ const transparent = (c) => {
   assert.doesNotMatch(vf, /drawbox/, 'no band: the text sits on the picture\'s own dark space');
 };
 
-test('the long conversation\'s figures: the whole panel is a caption, its figures and source on the console\'s empty right side', () => {
+test('the long conversation\'s slide takes over the whole screen: a blank panel on the theme, the figures centred on it as they are spoken (bw-zdrm)', () => {
   const panel = byId('failure-long-conversation');
-  transparent(panel);
-  assert.deepStrictEqual(panel.texts.map((x) => x.text), ['19% slower', 'believed 20% faster', 'METR randomized trial, 2025']);
-  // The console's text runs down the left, out to about 860px when pushed in on the punchline: every line clear of it.
-  for (const x of panel.texts) assert.match(x.x, /^1420-text_w\/2$/, `"${x.text}" centred in the right column`);
+  assert.strictEqual(panel.kind, 'text', 'a slide of its own, not a caption over the console');
+  assert.deepStrictEqual(panel.texts, [], 'blank until the first figure is spoken');
+  assert.strictEqual(panel.boxes.length, 1);
+  assert.strictEqual(panel.boxes[0].color, THEME.panel, 'the lighter surface of the other sparse slides, in the theme');
+  const captions = planSlides(script()).filter((s) => s.variantOf === 'failure-long-conversation');
+  assert.deepStrictEqual(captions.flatMap((s) => s.texts.map((x) => x.text)), ['19% slower', 'METR randomized trial, 2025', 'believed 20% faster']);
+  for (const x of captions.flatMap((s) => s.texts)) assert.strictEqual(x.x, '(w-text_w)/2', `"${x.text}" centred across the whole screen`);
 });
 
 test('the long conversation\'s figures fade in one at a time as spoken, the source with the first', () => {
@@ -63,8 +67,10 @@ test('the long conversation\'s figures fade in one at a time as spoken, the sour
   assert.deepStrictEqual(captions.map((s) => s.texts.map((x) => x.text)), [['19% slower', 'METR randomized trial, 2025'], ['believed 20% faster']]);
   assert.deepStrictEqual(captions.map((s) => s.on), ['nineteen percent', 'twenty percent'], 'each lands on its spoken figure');
   captions.forEach(transparent);
-  const panel = byId('failure-long-conversation');
-  for (const c of captions) for (const x of c.texts) assert.deepStrictEqual(x, panel.texts.find((p) => p.text === x.text), 'each where the panel has it');
+  // One below the other, inside the panel and above the captions' band, the source last.
+  const ys = captions.flatMap((s) => s.texts).map((x) => Number(x.y));
+  assert.ok(ys[0] < ys[2] && ys[2] < ys[1], `the figures, then the source: ${ys}`);
+  for (const x of captions.flatMap((s) => s.texts)) assert.ok(textBottom(x) <= CAPTION_TOP, `"${x.text}" reaches ${textBottom(x)}px`);
 });
 
 test('the second failure: a blank slide, each ParallelPilot quote fading in on its words, the source with the first', () => {
@@ -105,16 +111,15 @@ test('the close: a blank slide before the title card fades in', () => {
 
 test('the close answers the failures: their names on their phrases, the answering words beside them (bw-jptz)', () => {
   const caps = planSlides(script()).filter((s) => s.variantOf === 'title-card' && s.id !== 'title-blank');
-  assert.deepStrictEqual(caps.map((s) => s.id), ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers-focused', 'close-answers-control']);
-  assert.deepStrictEqual(caps.map((s) => s.on), ['fast to start', 'slow to finish', 'hard to improve', 'keeping your agents focused', 'keeping you in control']);
+  // bw-zdrm: all five words appear at once, on the first phrase; Steering does not wait for "keeping you in control".
+  assert.deepStrictEqual(caps.map((s) => s.id), ['close-failure-1', 'close-failure-2', 'close-failure-3', 'close-answers']);
+  assert.deepStrictEqual(caps.map((s) => s.on), ['fast to start', 'slow to finish', 'hard to improve', 'keeping your agents focused']);
   caps.forEach(transparent);
-  const [f1, f2, f3, focused, control] = caps.map((s) => s.texts);
+  const [f1, f2, f3, habits] = caps.map((s) => s.texts);
   assert.deepStrictEqual([f1, f2, f3].map((x) => x.map((y) => y.text)), [['The long conversation'], ['Too many chat windows'], ['The dice roll']]);
-  assert.deepStrictEqual(focused.map((x) => x.text), ['Intent', 'State', 'Boundaries', 'Awareness']);
-  assert.deepStrictEqual(control.map((x) => x.text), ['Steering']);
+  assert.deepStrictEqual(habits.map((x) => x.text), ['Intent', 'State', 'Boundaries', 'Awareness', 'Steering'], 'all five in one caption');
   // Beside: the five habits at one pitch, each failure beside the habit (or middle habit) it answers.
   const mid = (x) => Number(x.y) + 38;
-  const habits = [...focused, ...control];
   assert.deepStrictEqual(habits.map((x) => x.text), FIVE, 'all five habits, in order');
   const habitGaps = habits.slice(1).map((x, i) => mid(x) - mid(habits[i]));
   assert.ok(habitGaps.every((g) => g === habitGaps[0] && g > 0), `equal gaps between the habit rows: ${habitGaps}`);
@@ -173,12 +178,15 @@ test('the second failure\'s name is read from script.md (the zoom-out\'s opening
 
 test('the five things build a word at a time, in the order the narration names them; no acronym', () => {
   assert.deepStrictEqual(byId('five-things').words, FIVE);
-  assert.strictEqual(slideText(byId('five-things')), FIVE.join('\n'));
+  // The question the five answer is on screen over the stage, ahead of the words (bw-zdrm).
+  const QUESTION = "What should the IDE do, so that you don't have to?";
+  assert.strictEqual(slideText(byId('five-things')), [QUESTION, ...FIVE].join('\n'));
   for (const lit of [1, 2, 3, 4]) {
     const v = byId(`five-${lit}`);
     assert.strictEqual(v.variantOf, 'five-things');
-    assert.strictEqual(slideText(v), FIVE.slice(0, lit).join('\n'), `five-${lit}`);
+    assert.strictEqual(slideText(v), [QUESTION, ...FIVE.slice(0, lit)].join('\n'), `five-${lit}`);
   }
+  assert.strictEqual(slideText(byId('five-0')), QUESTION, 'on the empty stage too, from the moment the failures give way to it');
   const plan = planSlides(script());
   assert.ok(!plan.some((s) => /basis|loop/.test(s.id)), `no BASIS or loop slide: ${plan.map((s) => s.id).join(', ')}`);
   assert.ok(!plan.some((s) => s.texts.some((x) => x.text === 'BASIS' || x.text.length === 1)), 'no acronym and no lone letters');
@@ -201,7 +209,7 @@ test('the gates flow diagram: the committed svg fitted above the captions, and a
   assert.match(svg, /viewBox="0 0 900 340"/);
   const page = svgPage(svg);
   assert.match(page, /width="1920" height="1080"/, 'drawn at the film\'s size');
-  assert.match(page, /fill="#15171b"/, 'on the slides\' background');
+  assert.match(page, new RegExp(`fill="#${THEME.background.slice(2)}"`), 'on the slides\' background (Dark Modern\'s editor background)');
   const fitted = /<svg x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" viewBox="0 0 900 340"/.exec(page);
   assert.ok(fitted, page.slice(0, 400));
   assert.ok(Number(fitted[2]) + Number(fitted[4]) <= CAPTION_TOP, 'the diagram stays above the captions');
@@ -329,17 +337,17 @@ test('nothing on a slide reaches into the band where the film burns in its capti
 test('the sparse text slides are re-laid out larger on a lighter surface that fills the picture area (bw-krqn)', () => {
   // Take-1's sizes (bw-gczn picture review): the five words 54, the summary lines 56 and names 38, the quotes 50, the figures 72 and source 30.
   const sizes = (id) => byId(id).texts.map((x) => x.size);
-  assert.ok(sizes('five-things').every((s) => s >= 54 * 1.4), 'the five words at least 1.4 times take-1\'s size');
+  assert.ok(byId('five-things').texts.filter((x) => FIVE.includes(x.text)).every((x) => x.size >= 54 * 1.4), 'the five words at least 1.4 times take-1\'s size');
   const together = byId('failures-together').texts;
   assert.ok(together.filter((x) => x.font === 'bold').every((x) => x.size > 56) && together.filter((x) => x.font === 'semibold').every((x) => x.size > 38), 'the summary lines and names larger');
   assert.ok(byId('failure-many-windows-1').texts.every((x) => (x.font === 'italic' ? x.size > 50 : x.size > 30)), 'the quotes and their source larger');
-  assert.ok(byId('failure-long-conversation').texts.every((x, i) => x.size > [72, 72, 30][i]), 'the 19% figures and source larger');
+  assert.ok(byId('figure-slower').texts.concat(byId('figure-faster').texts).every((x) => x.size > 72 || x.text.startsWith('METR')), 'the 19% figures larger');
   const picture = OUTPUT.width * CAPTION_TOP;
   for (const id of ['five-things', 'five-0', 'failures-together', 'failure-many-windows']) {
     const [panel, ...more] = byId(id).boxes;
     assert.strictEqual(more.length, 0, `${id}: one surface`);
     assert.ok(panel.w * panel.h >= 0.75 * picture, `${id}: the surface covers at least three quarters of the picture area`);
-    assert.ok(panel.color !== '0x15171b', `${id}: a lighter surface than the film's background`);
+    assert.ok(panel.color !== THEME.background, `${id}: a surface set apart from the film's background`);
   }
   const five = byId('five-things').texts;
   const [first, last] = [five[0], five.at(-1)];
@@ -348,23 +356,38 @@ test('the sparse text slides are re-laid out larger on a lighter surface that fi
 });
 
 test('text is drawn as Dale\'s slides draw it: drawtext from a text file per line, with % left unexpanded', () => {
-  const slide = bySection(1)[0];
+  const slide = byId('failures-together'); // text with a "%" in it, and no picture
   const files = slide.texts.map((_, i) => path.join('C:/tmp', `${i}.txt`));
   const args = textArgs({ slide, textFiles: files, fonts: { regular: 'C:/f/r.ttf', bold: 'C:/f/b.ttf', italic: 'C:/f/i.ttf', semibold: 'C:/f/s.ttf' }, output: 'C:/out/x.png' });
   const vf = args[args.indexOf('-vf') + 1];
   assert.strictEqual((vf.match(/drawtext=/g) || []).length, slide.texts.length);
   assert.strictEqual((vf.match(/expansion=none/g) || []).length, slide.texts.length);
   assert.ok(vf.includes("textfile='C\\:/tmp/0.txt'"), vf);
-  assert.ok(args.includes(`color=c=0x15171b:s=${OUTPUT.width}x${OUTPUT.height}`));
+  assert.ok(args.includes(`color=c=${THEME.background}:s=${OUTPUT.width}x${OUTPUT.height}`), 'on VS Code Dark Modern\'s editor background, not flat black');
+});
+
+test('every full slide has a designed frame drawn from Dark Modern: a focus-blue rule along the top and a border hairline above the captions, not flat black (bw-zdrm)', () => {
+  assert.strictEqual(THEME.name, 'Default Dark Modern');
+  assert.ok(!/^0x0+$/.test(THEME.background), 'the background is not black');
+  for (const slide of planSlides(script()).filter((s) => s.kind === 'text')) {
+    const vf = textArgs({ slide, textFiles: slide.texts.map((_, i) => `C:/tmp/${i}.txt`), fonts: FONTS, output: 'x.png' }).join(' ');
+    assert.ok(vf.includes(`drawbox=x=0:y=0:w=${OUTPUT.width}:h=6:color=${THEME.accent}:t=fill`), `${slide.id}: the accent rule`);
+    assert.ok(vf.includes(`color=${THEME.border}:t=fill`), `${slide.id}: the hairline`);
+    assert.ok(vf.indexOf('drawbox') < (vf.indexOf('drawtext') < 0 ? Infinity : vf.indexOf('drawtext')), `${slide.id}: the frame is drawn under the text`);
+  }
+  const strip = planSlides(script()).find((s) => s.kind === 'strip');
+  assert.ok(stripArgs({ slide: strip, textFiles: strip.texts.map((_, i) => `C:/tmp/${i}.txt`), fonts: FONTS, output: 'x.png' }).join(' ').includes(`color=c=${THEME.raised}:`), 'the strip is the theme\'s raised surface');
 });
 
 test('the five things\' empty stage shows the five words dimmed until each is spoken, so the screen is never blank (bw-znuy)', () => {
   const zero = byId('five-0');
-  assert.strictEqual(zero.texts.length, 5, 'all five words are drawn');
-  assert.ok(zero.texts.every((x) => x.dim), 'none is lit yet');
-  assert.strictEqual(slideText(zero), '', 'a dimmed word is no text the viewer has to read');
+  // The question heads the stage (bw-zdrm), then the five words.
+  assert.strictEqual(zero.texts.length, 6, 'the question and all five words are drawn');
+  assert.ok(zero.texts.slice(1).every((x) => x.dim), 'none is lit yet');
+  assert.ok(!zero.texts[0].dim, 'the question is text to read');
+  assert.strictEqual(slideText(zero), "What should the IDE do, so that you don't have to?", 'a dimmed word is no text the viewer has to read');
   const two = byId('five-2');
-  assert.deepStrictEqual(two.texts.map((x) => !!x.dim), [false, false, true, true, true]);
-  assert.strictEqual(slideText(two), FIVE.slice(0, 2).join('\n'));
+  assert.deepStrictEqual(two.texts.map((x) => !!x.dim), [false, false, false, true, true, true]);
+  assert.strictEqual(slideText(two).split('\n').slice(1).join('\n'), FIVE.slice(0, 2).join('\n'));
   assert.ok(byId('five-things').texts.every((x) => !x.dim));
 });
