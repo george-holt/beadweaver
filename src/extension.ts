@@ -3022,7 +3022,20 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // GitHub CI (bw-uwjy): read when the user opens the Checks view or presses Refresh, and re-read only while a run is unfinished.
   const ciHost = ghCiHost(() => beadsFolder()?.uri.fsPath ?? process.cwd());
   const ciWatcher = new CiWatcher(ciHost, () => void backgroundRuns.refresh());
-  const ciPoll = setInterval(() => void ciWatcher.tick().catch(() => undefined), CHECKS_POLL_SECONDS * 1000);
+  // bw-txze: a visible view also re-reads when main's head moves and every five minutes; a hidden view reads nothing.
+  const ciPoll = setInterval(
+    () =>
+      void ciWatcher
+        .tick({
+          visible: checksView.visible,
+          mainHead: async () => {
+            const root = beadsFolder()?.uri.fsPath;
+            return root ? gitLocalMainGit(runGit, root, resolveMainRef(root)).landedTip() : undefined;
+          },
+        })
+        .catch(() => undefined),
+    CHECKS_POLL_SECONDS * 1000,
+  );
   context.subscriptions.push({ dispose: () => clearInterval(ciPoll) });
   // Background runs (bw-caxn): the test-slot runs no session owns, from the slot files and the shared run log.
   const backgroundRuns: BackgroundRunsProvider = new BackgroundRunsProvider({

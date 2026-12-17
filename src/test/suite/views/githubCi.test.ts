@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { CiWatcher, classifyGhFailure, ghCiHost, parseJobs, parseRunList, type CiHost, type CiReading } from '../../../dispatch/githubCi';
+import { CI_SLOW_REREAD_MS, CiWatcher, classifyGhFailure, ghCiHost, parseJobs, parseRunList, type CiHost, type CiReading } from '../../../dispatch/githubCi';
 import { backgroundRunRows, rowDescription, stepDescription } from '../../../views/backgroundRunsModel';
 import { ciChecksForMerge, ciRunsForBead, githubCiRows, isCiStep } from '../../../views/githubCiModel';
 
@@ -214,6 +214,61 @@ suite('github ci idle (bw-uwjy)', () => {
     assert.strictEqual(watcher.waiting(), false);
     assert.strictEqual(await watcher.tick(), false);
     assert.strictEqual(host.reads, 3);
+  });
+
+  test('a visible view reads when main moves, until the new head has a run (bw-txze)', async () => {
+    const run = (sha: string) => ({ id: 1, name: 'ci', sha, branch: 'main', state: 'passed' as const, url: '' }) as unknown as CiReading & object;
+    const first: CiReading = { ok: true, runs: [run('aaa1111') as never] };
+    const second: CiReading = { ok: true, runs: [run('aaa1111') as never, run('bbb2222') as never] };
+    const answers: CiReading[] = [first, first, second];
+    let n = 0;
+    const host: CiHost & { reads: number } = {
+      reads: 0,
+      async runs() {
+        host.reads++;
+        return answers[Math.min(n++, answers.length - 1)];
+      },
+      async failedLog() {
+        return { ok: true, text: '' };
+      },
+    };
+    const watcher = new CiWatcher(host, undefined, () => 0);
+    await watcher.refresh();
+    let head = 'aaa1111';
+    const view = { visible: true, mainHead: async () => head };
+    assert.strictEqual(await watcher.tick(view), false, 'main has not moved');
+    head = 'bbb2222';
+    assert.strictEqual(await watcher.tick(view), true, 'main moved: read at once');
+    assert.strictEqual(await watcher.tick(view), true, 'GitHub did not list the new run yet: read again');
+    assert.strictEqual(await watcher.tick(view), false, 'the new head has its run: stop');
+    assert.strictEqual(host.reads, 3);
+  });
+
+  test('a visible view with every run finished re-reads after five minutes (bw-txze)', async () => {
+    const host = countingHost({ ok: true, runs: [] });
+    let now = 0;
+    const watcher = new CiWatcher(host, undefined, () => now);
+    await watcher.refresh();
+    now = CI_SLOW_REREAD_MS - 1;
+    assert.strictEqual(await watcher.tick({ visible: true }), false);
+    now = CI_SLOW_REREAD_MS;
+    assert.strictEqual(await watcher.tick({ visible: true }), true);
+    assert.strictEqual(host.reads, 2);
+    assert.strictEqual(await watcher.tick({ visible: true }), false, 'the clock restarts at each read');
+  });
+
+  test('a hidden view makes no GitHub call, whatever is unfinished, moved or old (bw-txze)', async () => {
+    const host = countingHost({ ok: true, runs: [{ id: 1, name: 'ci', sha: 'a', branch: 'main', state: 'running', url: '' } as never] });
+    let now = 0;
+    const watcher = new CiWatcher(host, undefined, () => now);
+    await watcher.refresh();
+    now = 10 * CI_SLOW_REREAD_MS;
+    let head = 'a';
+    const view = { visible: false, mainHead: async () => head };
+    await watcher.tick(view);
+    head = 'b';
+    assert.strictEqual(await watcher.tick(view), false);
+    assert.strictEqual(host.reads, 1);
   });
 
   test('concurrent refreshes share one read', async () => {

@@ -211,10 +211,13 @@ through `gh` behind the `CiHost` seam.
   the tab says why.
 - **gh missing or signed out:** one row at the end of the view says so (`GitHub CI: gh is not installed`, `... gh is signed out
   (gh auth login)`, or what the failure was). It is a row, never a message that pops up.
-- **No network while nothing waits (`CiWatcher`):** GitHub is read when the user opens the Checks view (at most once in five
-  minutes) or presses Refresh GitHub CI, and then re-read every 20 s only while the last reading held a run that has not
-  finished. With every run finished, or gh unavailable, the timer makes no call, so a new run is not noticed until the user
-  asks: the cost of not polling GitHub to find out whether anything started.
+- **When CI is read (`CiWatcher`, bw-txze):** GitHub is read when the user opens the Checks view (at most once in five
+  minutes) or presses Refresh GitHub CI. While the view is **visible**, a 20 s timer then re-reads when (1) the last reading
+  held a run that has not finished, (2) the local main head moved (a queue merge pushed it: read at once, and again each
+  tick, up to nine, until a run for the new head is listed, as GitHub lists a push's run a few seconds late), or (3) five
+  minutes passed since the last read, which catches runs from pushes made elsewhere and scheduled workflows. A **hidden**
+  view reads nothing, and gh unavailable still costs one read per trigger. Why not poll constantly: GitHub is not asked
+  whether anything started more often than that; the main-head check is a local git call.
 
 ## Merge screen checks (bw-uerb, bw-xyyk)
 

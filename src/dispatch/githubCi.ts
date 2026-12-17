@@ -321,18 +321,36 @@ export async function cancelMergedBranchRuns(
   return stopped;
 }
 
+/** How long a visible Checks view goes without reading GitHub, at most (bw-txze). */
+export const CI_SLOW_REREAD_MS = 5 * 60_000;
+/** After main moves, ticks that keep reading until a run for the new head appears (GitHub lists a push's run a few seconds late). */
+const NEW_HEAD_READS = 9;
+
+/** What `CiWatcher.tick` is told about the Checks view each time. */
+export interface CiView {
+  /** False while the view is hidden: a hidden view reads nothing. */
+  visible: boolean;
+  /** The local main head; a different one than last time means main moved (a queue merge) and its run is due. */
+  mainHead?: () => Promise<string | undefined>;
+}
+
 /**
- * What GitHub says now, kept between reads. It reads only when asked (`refresh`: the user opened the view, pressed Refresh) or
- * while something is waiting on CI (`tick`: the last reading had a run not yet finished). With nothing waiting, `tick`
- * makes no network call: GitHub is not polled to find out whether anything started.
+ * What GitHub says now, kept between reads. It reads when asked (`refresh`: the user opened the view, pressed Refresh) and,
+ * on `tick`, only while the Checks view is visible: while a run is unfinished, when the main head moved (a queue merge
+ * pushed it), and at most {@link CI_SLOW_REREAD_MS} after the last read (runs started by pushes made elsewhere and scheduled
+ * workflows). A hidden view makes no call (bw-txze).
  */
 export class CiWatcher {
   private last: CiReading | undefined;
   private reading: Promise<CiReading> | undefined;
+  private lastReadAt: number | undefined;
+  private head: string | undefined;
+  private awaitedHead: { sha: string; reads: number } | undefined;
 
   constructor(
     private readonly host: CiHost,
     private readonly onChange: () => void = () => undefined,
+    private readonly clock: () => number = Date.now,
   ) {}
 
   snapshot(): CiReading | undefined {
@@ -346,6 +364,7 @@ export class CiWatcher {
 
   /** Reads now, whatever is waiting. Concurrent calls share one read. */
   refresh(): Promise<CiReading> {
+    this.lastReadAt = this.clock();
     this.reading ??= this.host.runs().then(
       (r) => {
         this.reading = undefined;
@@ -361,9 +380,39 @@ export class CiWatcher {
     return this.reading;
   }
 
-  /** The timer's step: reads only when something is waiting on CI; returns whether it read. */
-  async tick(): Promise<boolean> {
-    if (!this.waiting()) {
+  /** True once a reading lists a run for `sha` (either may be abbreviated). */
+  private listsRunFor(sha: string): boolean {
+    return this.last?.ok === true && this.last.runs.some((r) => r.sha !== '' && (r.sha.startsWith(sha) || sha.startsWith(r.sha)));
+  }
+
+  /** The timer's step: reads when the view is visible and a run is unfinished, main moved, or the slow re-read is due; returns whether it read. */
+  async tick(view: CiView = { visible: true }): Promise<boolean> {
+    if (!view.visible) {
+      return false;
+    }
+    let due = this.waiting() || (this.lastReadAt !== undefined && this.clock() - this.lastReadAt >= CI_SLOW_REREAD_MS);
+    let head: string | undefined;
+    try {
+      head = await view.mainHead?.();
+    } catch {
+      head = undefined;
+    }
+    if (head !== undefined) {
+      if (this.head !== undefined && head !== this.head) {
+        this.awaitedHead = { sha: head, reads: 0 };
+      }
+      this.head = head;
+    }
+    const awaited = this.awaitedHead;
+    if (awaited) {
+      if (this.listsRunFor(awaited.sha) || awaited.reads >= NEW_HEAD_READS) {
+        this.awaitedHead = undefined;
+      } else {
+        awaited.reads++;
+        due = true;
+      }
+    }
+    if (!due) {
       return false;
     }
     await this.refresh();
