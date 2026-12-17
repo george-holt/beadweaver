@@ -7,7 +7,9 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const Mocha = require('mocha');
+// mocha 12 is an ES module: require() returns its namespace, with the Mocha class under `default`.
+const mochaModule = require('mocha');
+const Mocha = mochaModule.default ?? mochaModule;
 const { classifyExtest, templateCodeVersion, pinCodeVersion } = require('./run-extest.js');
 
 const LAUNCH = { title: '"before all" hook in "{root}"', hook: true, root: true, error: 'WebDriverError: unable to connect to renderer' };

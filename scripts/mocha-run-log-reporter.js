@@ -8,7 +8,9 @@
  * work unchanged. Options come through BW_RUN_LOG_* env vars, since mocha's CLI gives a reporter no
  * constructor arguments beyond --reporter-options (string key=value pairs).
  */
-const Mocha = require('mocha');
+// mocha 12 is an ES module: require() returns its namespace, with the Mocha class under `default`.
+const mochaModule = require('mocha');
+const Mocha = mochaModule.default ?? mochaModule;
 const { appendRun, beginRun, trackMochaRun } = require('./test-log.js');
 
 class RunLogReporter extends Mocha.reporters.Spec {

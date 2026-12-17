@@ -10,7 +10,9 @@
  */
 
 const fs = require('node:fs');
-const Mocha = require('mocha');
+// mocha 12 is an ES module: require() returns its namespace, with the Mocha class under `default`.
+const mochaModule = require('mocha');
+const Mocha = mochaModule.default ?? mochaModule;
 
 const { EVENT_TEST_PASS, EVENT_TEST_FAIL, EVENT_TEST_PENDING, EVENT_RUN_END } = Mocha.Runner.constants;
 
