@@ -25,9 +25,9 @@ const MARKS_23 = { request: 0, questions: 10, spec: 24, review: 36, plan: 44, st
 const MARKS_457 = { sling: 0, parallel: 15, trust: 20, aware: 25, ask: 40, verify: 55, decide: 75 };
 const TAKES = {
   [a.LONG_CONVERSATION]: { duration: 23.167, cursor: false },
-  // The takes record a window shaped to the picture under the strip (frame.js windowSize, bw-vjme): 3840x1776 at 4K.
-  sections23: { duration: 80, width: 3840, height: 1776, cursor: true, marks: MARKS_23 },
-  sections457: { duration: 200, width: 3840, height: 1776, cursor: true, marks: MARKS_457 },
+  // The takes record a window shaped to the picture under the strip (frame.js windowSize, bw-vjme): 3840x2016 at 4K.
+  sections23: { duration: 80, width: 3840, height: 2016, cursor: true, marks: MARKS_23 },
+  sections457: { duration: 200, width: 3840, height: 2016, cursor: true, marks: MARKS_457 },
 };
 /** A 3x3 grid of 1280x696 cells in a 3840x2088 take, column by column, as panes.json logs it. */
 const CELLS = [0, 1, 2].flatMap((c) => [0, 1, 2].map((r) => ({ x: c * 1280, y: r * 696, w: 1280, h: 696 })));
@@ -40,7 +40,7 @@ test('trimTrailing cuts a clip back to its last word plus KEEP_TRAILING and leav
 });
 const filterOf = (args) => args[args.indexOf('-filter_complex') + 1];
 const LONG = { file: 'long-conversation.mp4', width: 3840, height: 2088 };
-const SCREEN = { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 1776 }, sections457: { file: 's457.mp4', width: 3840, height: 1776 } };
+const SCREEN = { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 2016 }, sections457: { file: 's457.mp4', width: 3840, height: 2016 } };
 const ARGS = (p, inputs = SCREEN) =>
   a.filmArgs({ plan: p, inputs: { [a.LONG_CONVERSATION]: LONG, ...inputs }, slidesDir: 'slides', slideFiles: Object.fromEntries(SLIDES.map((s) => [s.id, s.file])), narrationDir: 'narration', srt: 'take/film-work/captions.srt', out: 'take/film.mp4' });
 const near = (x, y) => Math.abs(x - y) < 1e-6;
@@ -342,8 +342,8 @@ test('the long conversation opens zoomed to the chat\'s width, following it down
   const width = (k) => 1 / k.z; // the share of the screen's width in view
   // The chat's widest line ends about 35% across (footage/long-conversation.mp4): in, it fills the frame.
   assert.ok(Math.abs(width(key(0)) - a.CHAT_WIDTH) < 1e-9, `zoomed to the chat's width: ${key(0).z}`);
-  // On the picture's own canvas (no strip: 2:1, the take centred on it), its left edge on the screen's.
-  const canvas = a.canvasOf(3840, 2100, 1920 / 960);
+  // On the picture's own canvas (no strip: the whole 16:9 frame, the take centred on it), its left edge on the screen's.
+  const canvas = a.canvasOf(3840, 2100, 1920 / 1080);
   const leftOf = (k) => k.cx - canvas.width / k.z / 2;
   // The framing's times are the recording's, moved back by the empty prompt the film skips (bw-znuy).
   const [zoomIn, zoomOut] = [12.3 - a.CHAT_SKIP, 17.3 - a.CHAT_SKIP];
@@ -366,15 +366,14 @@ test('hand framing at a time: a region reached `at` seconds into the segment, gl
   assert.ok(after && after.z === 1, 'arrived at 10 s');
 });
 
-test('the request is cropped to its subject (bw-myte), tighter than the questions it was framed as before', () => {
+test('the request is not cropped (bw-gtru): it holds the same whole-screen view as the questions, so nothing reframes between them', () => {
   const p = plan();
-  // The request wraps at 100 columns (spec-chat.js). It was framed as the questions are (its whole line in view, nothing moving
-  // between the two); it now has its own crop, the box subject.js measured on the film, so its text fills the frame: tighter
-  // than the questions, with the crop's whole box inside the canvas. That its line is not cut is checked on the rendered film
-  // (subject.js `touches`), not here: the box is in shares of the film's view.
+  // The request wraps at 100 columns (spec-chat.js). The whole screen shows the top of the Claude prompt and the bottom where the
+  // questions are; both parts hold the one view, so the shot never snaps (it did when one had a crop and the next none).
   const [request, questions] = p.segments.filter((s) => s.beat === 7);
-  // The questions open on the request's framing and glide to their own (glideIntoCuts, bw-pekz), so it is the held ends that compare.
-  assert.ok(request.camera.at(-1).z > questions.camera.at(-1).z, `the request is tighter: ${JSON.stringify(request.camera)} vs ${JSON.stringify(questions.camera)}`);
+  // Same view, so glideIntoCuts (bw-pekz) has nothing to glide between them.
+  assert.deepStrictEqual(request.camera, questions.camera);
+  assert.ok(request.camera.every((k) => k.z === 1), `the whole screen: ${JSON.stringify(request.camera)}`);
 });
 
 test('a hard cut inside a beat into footage that carries straight on opens on the framing the shot before ended on, then glides (bw-pekz)', () => {
@@ -740,32 +739,30 @@ test('captions are soft subtitles, not burned in (bw-fjvz): the body has none, t
   assert.ok(a.captionTop() >= CAPTION_TOP, `captions start at ${a.captionTop()}px; slides.js keeps its slides above ${CAPTION_TOP}px`);
 });
 
-test('the picture area and the caption band: a band of about 11 percent below the UI, which no take is drawn into (bw-vjme)', () => {
-  const { FRAME, CAPTION_BAND, PICTURE_HEIGHT, windowSize } = require('./frame');
-  assert.ok(Math.abs(CAPTION_BAND / FRAME.height - 0.11) < 0.005, `the band is ${CAPTION_BAND} of ${FRAME.height}px`);
-  assert.strictEqual(PICTURE_HEIGHT + CAPTION_BAND, FRAME.height);
-  // A caption (two lines at most) starts at or below the band's top edge, and a slide stays above that.
-  assert.ok(a.captionTop() >= PICTURE_HEIGHT, `captions start at ${a.captionTop()}px, the band at ${PICTURE_HEIGHT}px`);
-  assert.ok(CAPTION_TOP <= PICTURE_HEIGHT, 'slides.js keeps its slides above the band');
-  // The picture under the strip ends where the band begins.
+test('the picture area: the whole frame, no caption band below the UI, so no take is letterboxed (bw-gtru, was bw-vjme)', () => {
+  const frame = require('./frame');
+  const { FRAME, PICTURE_HEIGHT, windowSize } = frame;
+  assert.strictEqual(frame.CAPTION_BAND, undefined, 'no band is reserved');
+  assert.strictEqual(PICTURE_HEIGHT, FRAME.height);
+  // The picture under the strip ends at the frame's bottom.
   const under = a.viewOf(true);
   const whole = a.viewOf(false);
-  assert.deepStrictEqual([under.top, under.height, under.top + under.height], [STRIP_HEIGHT, 1080 - CAPTION_BAND - STRIP_HEIGHT, PICTURE_HEIGHT]);
-  assert.deepStrictEqual([whole.top, whole.top + whole.height], [0, PICTURE_HEIGHT]);
-  // The window the takes record is the picture's shape, so nothing is scaled afterwards: 3840x1776 at 4K, half size in the film.
+  assert.deepStrictEqual([under.top, under.height, under.top + under.height], [STRIP_HEIGHT, 1080 - STRIP_HEIGHT, FRAME.height]);
+  assert.deepStrictEqual([whole.top, whole.top + whole.height], [0, FRAME.height]);
+  // The window the takes record is the picture's shape, so nothing is scaled afterwards: 3840x2016 at 4K, half size in the film.
   assert.deepStrictEqual(windowSize(3840), { width: 3840, height: 2 * under.height });
-  assert.deepStrictEqual(a.fitPicture(3840, 1776), { width: 1920, height: 888 });
+  assert.deepStrictEqual(a.fitPicture(3840, 2016), { width: 1920, height: 1008 });
   const filter = filterOf(ARGS(plan()));
-  // Every screen take under the strip is drawn at the picture's own size and placed under the strip, the band left below it.
-  assert.ok(filter.includes(`s=1920x${under.height}`) && filter.includes(`pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b`), 'a take drawn at 1920x888 under the strip');
+  // Every screen take under the strip is drawn at the picture's own size and placed under the strip.
+  assert.ok(filter.includes(`s=1920x${under.height}`) && filter.includes(`pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b`), 'a take drawn at 1920x1008 under the strip');
   assert.ok(filter.includes(`s=1920x${whole.height}`) && filter.includes('pad=1920:1080:(ow-iw)/2:0:color=0x15171b'), "the long conversation drawn at the picture's height");
   assert.ok(!/s=1920x1080:fps/.test(filter.split(';').filter((c) => c.includes('zoompan=') && !c.includes('exp(')).join(';')), 'no take camera fills the whole frame');
 });
 
 test('on "This is State" the bead panel is framed on its Description and Acceptance criteria, Type to Size off frame (bw-vjme)', () => {
   const { stateAt } = require('./camera');
-  const take = { width: 3840, height: 1776 };
-  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  const take = { width: 3840, height: 2016 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 1008);
   // As the take measures them: the form's Type and Priority row and the judgment row (Value, Flywheel, Size) above, then
   // Description and Acceptance criteria, then Design and Notes below, shares of the window.
   const regions = { state: { left: 0.04, top: 0.32, right: 0.46, bottom: 0.62 } };
@@ -790,8 +787,8 @@ test('on "This is State" the bead panel is framed on its Description and Accepta
 test('the graph beat: the three root cards framed to be read on "which work can start right away", the whole plan on "wait on a dependency" (bw-vjme)', () => {
   const { stateAt } = require('./camera');
   const { wordTimes, cueAt } = require('./cues');
-  const take = { width: 3840, height: 1776 };
-  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  const take = { width: 3840, height: 2016 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 1008);
   const regions = {
     roots: { left: 0.05, top: 0.35, right: 0.3, bottom: 0.65 },
     plan: { left: 0.05, top: 0.15, right: 0.95, bottom: 0.85 },
@@ -838,11 +835,11 @@ test('a hand framing replaces the follow camera: a region of the screen held, th
   const beat = { sections23: [{ ...a.BEAT_SOURCES[7][0], frames: [{ z: 2, x: 0.25, y: 0.3 }, { on: 'before anyone writes code', z: 1.6, x: 0.7, y: 0.5 }] }] };
   const p = a.planFilm({ beats: beats(), takes: TAKES, slides: SLIDES, sources: a.BEAT_SOURCES.map((parts, i) => (i === 7 ? beat.sections23 : parts)) });
   const seg = p.segments.find((s) => s.beat === 8);
-  const canvas = a.canvasOf(3840, 1776, 1920 / 888);
+  const canvas = a.canvasOf(3840, 2016, 1920 / 1008);
   // The camera runs on footage time: a wait played faster (seg.speed) reaches a film moment that much later in its footage.
   const at = (t) => stateAt(seg.camera, t * (seg.speed > 1 ? seg.speed : 1));
   // x, y are the region's centre as a share of the screen; z how far in.
-  assert.ok(near(at(0).z, 2) && near(at(0).cx, 0.25 * canvas.width) && near(at(0).cy, canvas.top + 0.3 * 1776), JSON.stringify(at(0)));
+  assert.ok(near(at(0).z, 2) && near(at(0).cx, 0.25 * canvas.width) && near(at(0).cy, canvas.top + 0.3 * 2016), JSON.stringify(at(0)));
   const { wordTimes, cueAt } = require('./cues');
   const on = cueAt(wordTimes(b.text, b.duration), 'before anyone writes code');
   assert.ok(on > 2, `a phrase well into the beat: ${on}`);
@@ -861,7 +858,7 @@ test('no screen-take shot cuts off the left edge of the window: every hand view 
     const sources = a.BEAT_SOURCES[seg.beat - 1].filter((s) => s.take === seg.take && s.frames);
     if (!sources.length) continue;
     const lit = seg.strip !== undefined;
-    const take = { width: 3840, height: TAKES[seg.take]?.height ?? (lit ? 1776 : 2100) };
+    const take = { width: 3840, height: TAKES[seg.take]?.height ?? (lit ? 2016 : 2100) };
     const view = a.viewOf(lit);
     const canvas = a.canvasOf(take.width, take.height, view.width / view.height);
     for (const t of [0, seg.duration / 4, seg.duration / 2, seg.duration]) {
@@ -884,7 +881,7 @@ test('the plan on "an epic, broken into eight pieces" shows every line from its 
   const seg = p.segments.find((s) => s.take === 'sections23' && s.beat === 10);
   const b = beatOf(10);
   const elapsed = seg.start - p.segments.find((s) => s.beat === 10).start;
-  const canvas = a.canvasOf(3840, 1776, 1920 / 888);
+  const canvas = a.canvasOf(3840, 2016, 1920 / 1008);
   const k = stateAt(seg.camera, (cueAt(wordTimes(b.text, b.duration), 'an epic, broken into eight pieces') - elapsed) * (seg.speed > 1 ? seg.speed : 1));
   assert.ok(k.cx - canvas.width / k.z / 2 <= canvas.left + 1e-6, `the view spans from the take's left edge: ${JSON.stringify(k)}`);
   assert.ok(k.z <= 1.0001, `the whole width: ${k.z}x`);
@@ -898,8 +895,8 @@ function planBeatView() {
   const seg = p.segments.find((s) => s.take === 'sections23' && s.beat === 10);
   const b = beatOf(10);
   const times = wordTimes(b.text, b.duration);
-  const take = { width: 3840, height: 1776 };
-  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  const take = { width: 3840, height: 2016 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 1008);
   const viewAt = (t) => {
     const k = stateAt(seg.camera, t);
     const [w, h] = [canvas.width / k.z, canvas.height / k.z];
@@ -1043,7 +1040,7 @@ const CLICKED = [
   { t: 50, rect: { x: 1000, y: 800, width: 300, height: 80 } },
   { t: 68, rect: { x: 1800, y: 900, width: 300, height: 80 } },
 ];
-const CANVAS_4K = a.canvasOf(3840, 1776, 1920 / 888);
+const CANVAS_4K = a.canvasOf(3840, 2016, 1920 / 1008);
 const FOLLOWED = {
   ...TAKES,
   sections23: { ...TAKES.sections23, camera: cam.followPath({ clicks: CLICKED, canvas: CANVAS_4K }), targets: CLICKED },
@@ -1062,11 +1059,11 @@ test('a take that logged its pointer gets a follow camera on each of its segment
 test('the pointer is composited with the take before the camera crops it, so it zooms with the interface', () => {
   const p = plan(FOLLOWED);
   const i = p.segments.findIndex((s) => s.take === 'sections23');
-  const args = ARGS(p, { ...SCREEN, sections23: { file: 's23.mp4', overlay: 'cursor.webm', width: 3840, height: 1776 } });
+  const args = ARGS(p, { ...SCREEN, sections23: { file: 's23.mp4', overlay: 'cursor.webm', width: 3840, height: 2016 } });
   const chain = filterOf(args).split(';').find((c) => c.includes(`[raw${i}][cur${i}]overlay`));
   assert.ok(chain, 'the follow-camera segment composites the cursor at the recorded size');
   assert.ok(chain.indexOf('overlay=') < chain.indexOf('zoompan='), chain);
-  assert.ok(chain.indexOf('pad=3840:1776') < chain.indexOf('zoompan='), "on the picture's own canvas first");
+  assert.ok(chain.indexOf('pad=3840:2016') < chain.indexOf('zoompan='), "on the picture's own canvas first");
   assert.ok(!filterOf(args).includes(`[sections23_${i}]`), 'not cut from the fitted, cropless copy');
 });
 
@@ -1075,13 +1072,13 @@ test('assembling a recorded take: at three logged target times the film is cropp
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-follow-'));
   try {
     const rec = path.join(dir, 'rec.mp4');
-    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=3840x1776:rate=30:duration=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', rec]);
+    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=3840x2016:rate=30:duration=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', rec]);
     const clicks = [
       { t: 3, rect: { x: 300, y: 200, width: 240, height: 70 } },
       { t: 5, rect: { x: 2400, y: 1500, width: 300, height: 80 } },
       { t: 7, rect: { x: 1200, y: 900, width: 300, height: 80 } },
     ];
-    const canvas = a.canvasOf(3840, 1776, 1920 / 888);
+    const canvas = a.canvasOf(3840, 2016, 1920 / 1008);
     const camera = cam.followPath({ clicks, canvas });
     const segment = { take: 't', from: 0, to: 9, start: 0, duration: 9, strip: 'strip-0', camera: cam.slicePath(camera, 0, 9) };
     const film = path.join(dir, 'film.mp4');
@@ -1089,7 +1086,7 @@ test('assembling a recorded take: at three logged target times the film is cropp
     const view = a.viewOf(true);
     const chain = `[0:v]fps=${require('./frame').OUTPUT.fps},setsar=1,pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,trim=start=0:end=9,setpts=PTS-STARTPTS,${cam.cameraFilter(segment.camera, { canvas, duration: 9, size: view })},format=yuv420p,${a.intoFrame(view)}[v]`;
     execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', rec, '-filter_complex', chain, '-map', '[v]', '-t', '9', '-c:v', 'libx264', '-preset', 'ultrafast', film]);
-    const verify = (file) => a.verifyFollowCamera({ ffmpeg, plan: { segments: [segment] }, takes: { t: { targets: clicks } }, inputs: { t: { file: rec, width: 3840, height: 1776 } }, film: file });
+    const verify = (file) => a.verifyFollowCamera({ ffmpeg, plan: { segments: [segment] }, takes: { t: { targets: clicks } }, inputs: { t: { file: rec, width: 3840, height: 2016 } }, film: file });
     const checked = verify(film);
     assert.strictEqual(checked.length, 3);
     assert.ok(checked.every((c) => c.z > 1.3), JSON.stringify(checked));
@@ -1150,8 +1147,8 @@ test('Sling epic: the camera has the measured buttons in view at the Confirm cue
   const { stateAt } = require('./camera');
   const { CUES } = require('./sections457');
   const { b, at } = slingBeat();
-  const take = { width: 3840, height: 1776 };
-  const canvas = a.canvasOf(take.width, take.height, 1920 / 888);
+  const take = { width: 3840, height: 2016 };
+  const canvas = a.canvasOf(take.width, take.height, 1920 / 1008);
   // As the take measures them: the header with its menu up the page, the list in its upper half, the buttons below it.
   const regions = {
     menu: { left: 0.1, top: 0.12, right: 0.45, bottom: 0.4 },
@@ -1225,7 +1222,7 @@ test("the Now board is shown at the window's whole width from the Dispatch panel
   const back = 23; // the take logged the Dispatch panel back 3 s into the trust footage (marks: trust 20, aware 25)
   const p = plan({ ...TAKES, sections457: { ...TAKES.sections457, paints: [{ label: DISPATCH_BACK_PAINT, t: back }] } });
   const view = a.viewOf(true);
-  const canvas = a.canvasOf(3840, 1776, view.width / view.height);
+  const canvas = a.canvasOf(3840, 2016, view.width / view.height);
   const whole = canvas.width / (canvas.width - 2 * (canvas.left ?? 0));
   const seg = (beat) => p.segments.filter((s) => s.beat === beat && s.take === 'sections457' && s.camera).at(-1);
   const trust = seg(15);
@@ -1255,28 +1252,28 @@ test("the ask beat's frames: the whole width for the card, the menu and the pick
 
 test('a piece that starts after a frame\'s words opens on that frame, and a frame with a lead is reached ahead of its words (bw-gjwg)', () => {
   const b = { text: 'one two three four five six seven eight', duration: 8 };
-  const canvas = a.canvasOf(3840, 1776, 1920 / 888);
+  const canvas = a.canvasOf(3840, 2016, 1920 / 1008);
   const frames = [{ z: 1.6, x: 0.3, y: 0.3 }, { on: 'three', z: 1.6, x: 0.3, y: 0.7 }, { on: 'six', glide: 0, lead: 1, z: 1.2, x: 0.5, y: 0.4 }];
-  const at = (f) => a.handFraming([frames[0], f], { b, elapsed: 0, canvas, height: 1776, speed: 1 }).at(-2).t;
-  const whole = a.handFraming(frames, { b, elapsed: 0, canvas, height: 1776, speed: 1 });
-  const late = a.handFraming(frames, { b, elapsed: 3.5, canvas, height: 1776, speed: 1 });
+  const at = (f) => a.handFraming([frames[0], f], { b, elapsed: 0, canvas, height: 2016, speed: 1 }).at(-2).t;
+  const whole = a.handFraming(frames, { b, elapsed: 0, canvas, height: 2016, speed: 1 });
+  const late = a.handFraming(frames, { b, elapsed: 3.5, canvas, height: 2016, speed: 1 });
   // From the start, each later frame is a glide away; a piece starting after "three" opens on it, with nothing to glide through.
   assert.ok(whole.length > 4, 'from the start the camera moves through the frames');
-  assert.strictEqual(late[0].cy, 0.7 * 1776, 'the piece opens on the frame whose words are behind it');
-  assert.ok(late.every((p) => p.t < 0 || p.t > 0 || p.cy === 0.7 * 1776 || p.cy === 0.4 * 1776), 'and moves no further than the frame still to come');
+  assert.strictEqual(late[0].cy, 0.7 * 2016, 'the piece opens on the frame whose words are behind it');
+  assert.ok(late.every((p) => p.t < 0 || p.t > 0 || p.cy === 0.7 * 2016 || p.cy === 0.4 * 2016), 'and moves no further than the frame still to come');
   // The lead: "six" is the sixth word, so the frame lands before its start, not at it.
   assert.ok(at(frames[2]) < at({ ...frames[2], lead: 0 }), 'a frame with a lead is reached before its words');
 });
 
 test("every logged user action is in the camera's view at its film time; one out of view is reported by name (bw-baqd)", () => {
   const view = a.viewOf(true);
-  const canvas = a.canvasOf(3840, 1776, view.width / view.height);
-  const sizes = { t: { width: 3840, height: 1776 } };
+  const canvas = a.canvasOf(3840, 2016, view.width / view.height);
+  const sizes = { t: { width: 3840, height: 2016 } };
   const centred = { z: 2, cx: canvas.width / 2, cy: canvas.height / 2 };
   const seg = { take: 't', from: 0, to: 10, strip: true, camera: [{ t: 0, ...centred }, { t: 10, ...centred }] };
   const rectAt = (x, y) => ({ x, y, width: 100, height: 40 });
   // The view at 2x shows the middle half of the canvas: the recording's centre is in it, its top-left corner is not.
-  const inView = { t: 3, label: 'Merge… bw-x', rect: rectAt(3840 / 2 - 50, 1776 / 2 - 20) };
+  const inView = { t: 3, label: 'Merge… bw-x', rect: rectAt(3840 / 2 - 50, 2016 / 2 - 20) };
   const outOfView = { t: 5, label: 'Show Session bw-x', rect: rectAt(10, 10) };
   const cut = { t: 50, label: 'Open Dispatch (setup)', rect: rectAt(1900, 900) };
   const r = a.actionsOutOfView({ plan: { segments: [seg] }, takes: { t: { targets: [inView, outOfView, cut] } }, sizes });

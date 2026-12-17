@@ -1,10 +1,10 @@
 'use strict';
 
 /*
- * The explainer film's frame (bw-vjme): 1920x1080, the top STRIP_HEIGHT the strip, the bottom CAPTION_BAND (about 11 percent
- * of the height) reserved for the burned-in captions, and the picture between them. A screen take is recorded from a VS Code
- * window shaped to exactly that picture (the harness's `shape`, windowSize), so the film shows its pixels at half size and
- * nothing is scaled afterwards; a caption never lands on UI because the band holds none.
+ * The explainer film's frame (bw-vjme, bw-gtru): 1920x1080, the top STRIP_HEIGHT the strip (sections 3 to 7), and the picture
+ * below it down to the frame's bottom: no band is kept for captions, which are a soft track. A screen take is recorded from a
+ * VS Code window shaped to exactly that picture (the harness's `shape`, windowSize), so the film shows its pixels at half size
+ * and nothing is scaled afterwards, cropped or letterboxed.
  */
 
 const FRAME = { width: 1920, height: 1080 };
@@ -16,17 +16,13 @@ const FRAME = { width: 1920, height: 1080 };
 const OUTPUT = { ...FRAME, fps: 60 };
 /** The strip along the top of sections 3 to 7 (slides.js draws it). */
 const STRIP_HEIGHT = 72;
-/** The share of the frame's height reserved for captions below the picture (George, 2026-11-21: about 11 percent). */
-const CAPTION_BAND_SHARE = 0.11;
-/** The band in film pixels, even: 120 of 1080. */
-const CAPTION_BAND = 2 * Math.ceil((FRAME.height * CAPTION_BAND_SHARE) / 2);
-/** Everything above the band: 960. */
-const PICTURE_HEIGHT = FRAME.height - CAPTION_BAND;
-/** What a screen take under the strip fills, in film pixels: 1920x888. */
+/** The whole frame's height: captions are a soft track (bw-fjvz), so no band is kept below the picture (bw-gtru retired bw-vjme's 11 percent). */
+const PICTURE_HEIGHT = FRAME.height;
+/** What a screen take under the strip fills, in film pixels: 1920x1008. */
 const TAKE_PICTURE = { width: FRAME.width, height: PICTURE_HEIGHT - STRIP_HEIGHT };
 
 /**
- * The VS Code window the takes record, for a screen `width` pixels wide: the picture's shape (1776 high at 4K), so its
+ * The VS Code window the takes record, for a screen `width` pixels wide: the picture's shape (2016 high at 4K), so its
  * recording needs no letterboxing and ends above the caption band.
  */
 function windowSize(width) {
@@ -65,6 +61,8 @@ const FRAME_SETTINGS = {
   'window.commandCenter': false,
   'workbench.layoutControl.enabled': false,
   'workbench.statusBar.visible': false,
+  // The editor's minimap is a second, tiny copy of the file down the right edge that nothing in the film points at (bw-gtru).
+  'editor.minimap.enabled': false,
 };
 
-module.exports = { OUTPUT, FRAME, STRIP_HEIGHT, CAPTION_BAND_SHARE, CAPTION_BAND, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };
+module.exports = { OUTPUT, FRAME, STRIP_HEIGHT, PICTURE_HEIGHT, TAKE_PICTURE, windowSize, WINDOW_SHAPE, FRAME_SETTINGS };
