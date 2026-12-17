@@ -456,6 +456,89 @@
   color: var(--mut);
 }
 
+/* An epic's story under its header (bw-wwfh, epicStory.tsx): the Story row at GROUP_HEAD_H, the text box under it. The
+   box's height and line height are set inline from epicStory.ts, the same numbers the layout reserved above the beads. */
+.epic-story .story-toggle,
+.epic-story .story-more {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--vscode-descriptionForeground);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.epic-story .story-toggle {
+  left: 20px;
+}
+
+.epic-story .story-more {
+  left: 110px;
+  color: var(--vscode-textLink-foreground);
+}
+
+.epic-story .story-toggle:hover,
+.epic-story .story-more:hover {
+  color: var(--vscode-foreground);
+}
+
+.epic-story .story-toggle:focus-visible,
+.epic-story .story-more:focus-visible,
+.epic-story .story-body:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.epic-story .story-body {
+  position: absolute;
+  left: 20px;
+  width: 760px;
+  max-width: calc(100% - 40px);
+  box-sizing: border-box;
+  overflow: hidden;
+  font-size: var(--fs-body); /* 13px: epicStory.ts's STORY_CHARS_PER_LINE assumes it */
+  color: var(--vscode-foreground);
+}
+
+.epic-story .story-body.full {
+  overflow-y: auto;
+}
+
+.epic-story .story-body p,
+.epic-story .story-body ul,
+.epic-story .story-body ol {
+  margin: 0;
+}
+
+.epic-story .story-body ul,
+.epic-story .story-body ol {
+  padding-left: 20px;
+}
+
+.epic-story .story-body ul {
+  list-style: disc;
+}
+
+.epic-story .story-body ol {
+  list-style: decimal;
+}
+
+.epic-story .story-body .story-h {
+  font-weight: 600;
+}
+
+.epic-story .story-body code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  background: var(--vscode-textCodeBlock-background);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
 .dep-bead-group.collapsed,
 .lane.collapsed {
   border-color: transparent;

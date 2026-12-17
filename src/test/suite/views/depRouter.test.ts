@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { layoutBeads, routeEpicEdges } from '../../../views/dependencyLayout';
+import { GROUP_PAD_TOP, layoutBeads, routeEpicEdges } from '../../../views/dependencyLayout';
 import { DEFAULT_ROUTER_OPTIONS, RoutedPath, RouterGraph, routeDependencies } from '../../../views/depRouter';
 import { checkRoutes, drawnPaths } from '../../../views/depRouteChecks';
 
@@ -181,7 +181,8 @@ suite('depRouter: the Dependencies view router and its rule checks (bw-trds.1)',
       const { laid } = await drawnByTheView();
       for (const n of qazu.nodes) {
         const box = laid.nodes.find((b) => b.id === n.id)!;
-        assert.deepStrictEqual({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, { x: n.x, y: n.y }, n.id);
+        // The fixture's y was captured when a group's top padding was 48px; bw-wwfh made it GROUP_PAD_TOP (96px), which moves every card down by the difference.
+        assert.deepStrictEqual({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, { x: n.x, y: n.y + (GROUP_PAD_TOP - 48) }, n.id);
       }
     });
 

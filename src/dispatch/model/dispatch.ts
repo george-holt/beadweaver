@@ -1135,6 +1135,8 @@ export interface EpicSummary {
   title: string;
   /** The first line of the description (there is no outcome layer, §4.5). */
   capstone: string;
+  /** The whole description: the epic's story, read under its header in the Dependencies view (bw-wwfh). */
+  description?: string;
   priority: number;
   /** 1-based position in epic order: ranked epics by stack rank, then unranked by (epic bd priority, created_at, id). */
   order: number;
@@ -1936,6 +1938,7 @@ function epicSummaries(
         id: e.id,
         title: e.title,
         capstone: (e.description ?? '').split('\n')[0].trim(),
+        ...((e.description ?? '').trim() !== '' ? { description: e.description } : {}),
         priority: e.priority,
         order: n + 1,
         ...(stackRank !== undefined ? { stackRank } : {}),

@@ -20,6 +20,7 @@ import {
   Pt,
   layoutBeads,
   layoutEpicParts,
+  routeEpicEdges,
 } from '../../../views/dependencyLayout';
 import { CARD_H, CARD_W, GRAPH_SCALE } from '../../../views/dispatchGraphModel';
 
@@ -203,11 +204,12 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
 
   // bw-cdjv: the header is a flush one-row strip (rev4 lane header), so the first card sits at most half of the old
   // 122px (16 + 78 + 28) below the boundary's top, with >= 8px of padding around the header's 18px text line.
-  test('the header strip is flush, one row tall, and the first card is at most 61px below the boundary top (bw-cdjv)', () => {
+  // bw-wwfh: the user asked for a bigger gap between the header and the beads (double the 48px it was), which also holds the
+  // epic's Story row, so the first card is now 96px below the boundary top.
+  test('the header strip is flush and one row tall, and the first card is 96px below the boundary top (bw-cdjv, bw-wwfh)', () => {
     assert.strictEqual(GROUP_HEAD_Y, 0, 'flush with the boundary top');
     assert.strictEqual(GROUP_HEAD_H, 36);
-    assert.strictEqual(GROUP_PAD_TOP, 48, 'strip plus a 12px gap');
-    assert.ok(GROUP_PAD_TOP <= 122 / 2, `${GROUP_PAD_TOP}px is more than half of the 122px it was`);
+    assert.strictEqual(GROUP_PAD_TOP, 96, 'twice the 48px it was: the strip, the Story row and the gap');
     assert.ok((GROUP_HEAD_H - EPIC_TITLE_LINE_H) / 2 >= 8, 'at least 8px above and below the text line');
   });
 
@@ -344,7 +346,7 @@ suite('an epic with no beads takes no height on the Graph canvas (bw-qekw)', () 
   test('layoutEpicParts: an epic with one bead is header, one card row and padding, nothing more', async () => {
     const [box] = (await layoutEpicParts([full[0]], [beads[0]], [])).groups;
     assert.strictEqual(box.h, GROUP_PAD_TOP + BEAD_NODE_H + 10 * GRAPH_SCALE);
-    assert.strictEqual(box.h, 48 + 132 + 20);
+    assert.strictEqual(box.h, 96 + 132 + 20);
   });
 });
 
@@ -562,5 +564,45 @@ suite('elk bundle: elkjs stays out of the extension host (bw-uczr.2)', () => {
     const chunkPath = path.join(ROOT, 'dist', 'webview', 'dependencyLayout.js');
     assert.ok(fs.existsSync(chunkPath), 'dist/webview/dependencyLayout.js is missing');
     assert.ok(fs.readFileSync(chunkPath, 'utf8').includes(ELK_MARKER), 'the webview chunk does not actually contain elkjs');
+  });
+});
+
+// bw-wwfh: an epic's story, once opened, pushes its beads down by its own height and no other epic's.
+suite('an opened epic story pushes its beads down (bw-wwfh)', () => {
+  const edges: LayoutEdge[] = [{ from: 'a1', to: 'a2' }, { from: 'b1', to: 'b2' }];
+  const beads: LayoutBead[] = [
+    { id: 'a1', epic: 'ea' },
+    { id: 'a2', epic: 'ea' },
+    { id: 'b1', epic: 'eb' },
+    { id: 'b2', epic: 'eb' },
+  ];
+  const groups = (extraA: number): LayoutGroup[] => [{ id: 'ea', title: 'A', padExtra: extraA }, { id: 'eb', title: 'B' }];
+  const y = (l: BeadLayout<LayoutEdge>, id: string) => l.nodes.find((n) => n.id === id)!.y;
+  const box = (l: BeadLayout<LayoutEdge>, id: string) => l.groups.find((g) => g.id === id)!;
+
+  test('layoutBeads: a group with padExtra is that much taller, its cards that much lower in the box, the band below that much further down', async () => {
+    const closed = await layoutBeads(groups(0), beads, edges);
+    const open = await layoutBeads(groups(100), beads, edges);
+    assert.strictEqual(box(open, 'ea').h, box(closed, 'ea').h + 100);
+    assert.strictEqual(y(open, 'a1') - box(open, 'ea').y, y(closed, 'a1') - box(closed, 'ea').y + 100, 'the cards sit 100px lower inside the box');
+    assert.strictEqual(box(open, 'eb').h, box(closed, 'eb').h, 'the other epic is not taller');
+    assert.strictEqual(box(open, 'eb').y, box(closed, 'eb').y + 100, 'the band below moved down by the story');
+  });
+
+  test('layoutEpicParts (Graph lanes) takes padExtra the same way', async () => {
+    const closed = await layoutEpicParts(groups(0), beads, edges);
+    const open = await layoutEpicParts(groups(100), beads, edges);
+    assert.strictEqual(box(open, 'ea').h, box(closed, 'ea').h + 100);
+  });
+
+  test('routeEpicEdges: a line stays out of the header band, the story included', async () => {
+    const l = await layoutBeads(groups(100), beads, edges);
+    const epicOf = (id: string) => `${beads.find((b) => b.id === id)!.epic}@${l.band[id]}`;
+    const [route] = routeEpicEdges(l.nodes, l.edges, epicOf, l.groups, groups(100)).filter((r) => r.group.startsWith('ea'));
+    assert.ok(route, 'the epic\'s line is routed');
+    const a = box(l, 'ea');
+    for (const r of route.routes.routes) {
+      for (const p of r.points) assert.ok(p.y >= a.y + GROUP_PAD_TOP + 100 - 2, `${p.y} is inside the story band (box top ${a.y})`);
+    }
   });
 });

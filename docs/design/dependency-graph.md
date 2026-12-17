@@ -354,6 +354,28 @@ title and open / done counts; none of its beads render.
   it survives a panel reload. Expanding removes the id and the layout is the one a never-collapsed epic gets.
 - **Not shared:** the Graph's no-epic lane (`none`) and the Dependencies view's Other group (`other`) have different ids.
 
+## 8.4 An epic's description under its header (bw-wwfh) *(built)*
+
+Rule. An epic with a description has a **Description row** under its header strip in the Dependencies view (not the
+Graph view's lanes): a chevron and the word Description. (The code calls it the story: `epicStory.ts`, `.epic-story`.)
+Closed (the default) shows nothing else, so the header is the title and the
+row. The chevron opens a **preview** of the first four lines of the description; **Show more** (shown only when the text
+is longer) opens it in full, up to 20 lines, then it scrolls inside its box; Show less goes back. The text is rendered
+as markdown (headings, lists, `**bold**`, `*italic*`, `` `code` ``), by `parseStory` into preact nodes, never as HTML.
+It is the epic's `description` field; there is no separate story field.
+
+- **Gap.** The first card sits `GROUP_PAD_TOP` (96px) below the box top, twice the 48px it was, which holds the header
+  strip, the Description row and the gap. An opened description adds its box's height on top (`LayoutGroup.padExtra`), so it pushes
+  that epic's beads, and the epics below, down; nothing is drawn over a card.
+- **Height is computed, not measured.** `epicStory.ts` (pure) turns the text into lines (100 characters a line, a blank
+  line is half a line) and the lines into px (20px a line, 8px padding), so the layout knows the height before anything
+  is drawn and the box is drawn at exactly that height. The layout is redone when a story opens or closes (the
+  story heights are in the layout's key, like the collapsed list).
+- **State.** `storyModes` (epic id to `preview` or `full`; closed is absent) lives in the page state beside
+  `collapsedEpics` and survives a panel reload.
+- **Why a second chevron.** The twistie on the title row already collapses the epic's beads; the Description row's chevron is
+  its own so the two do not mean one thing.
+
 ## 9. What it would replace, and next steps
 
 Options A and B replace parts of [dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4):

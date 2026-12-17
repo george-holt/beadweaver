@@ -285,13 +285,15 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     // group is 54px taller and the rows below it sit 54px lower per group above.
     // Re-captured by bw-cdjv: the header is a 36px strip and the first card sits 48px below the box top (was 122), so
     // every group is 74px shorter and the rows below sit 74px higher per group above.
-    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 32, w: 1888, h: 348 });
+    // Re-captured by bw-wwfh: the first card sits 96px below the box top (the gap doubled, with the Story row in it), so
+    // every group is 48px taller and the rows below sit 48px lower per group above.
+    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 32, w: 1888, h: 396 });
     // Re-captured by bw-fjwc: a gap crossed by several lines grows to hold their stub labels (16px a line, 16px over).
-    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 32, y: 444, w: 1888, h: 200 });
-    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 32, y: 724, w: 1888, h: 348 });
-    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 32, y: 1136, w: 1888, h: 200 });
-    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 80, w: 416, h: 132 });
-    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1020, y: 1184, w: 416, h: 132 });
+    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 32, y: 492, w: 1888, h: 248 });
+    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 32, y: 820, w: 1888, h: 396 });
+    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 32, y: 1280, w: 1888, h: 248 });
+    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 128, w: 416, h: 132 });
+    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1020, y: 1376, w: 416, h: 132 });
   });
 });
 

@@ -30,7 +30,12 @@ export interface Box {
 export interface LayoutGroup {
   id: string;
   title: string;
+  /** Extra px above this group's beads: the height of its opened story (epicStory.ts, bw-wwfh). Unset or 0: none. */
+  padExtra?: number;
 }
+
+/** A group's top padding: the fixed {@link GROUP_PAD_TOP} plus its opened story. */
+const padTopOf = (grp: { padExtra?: number } | undefined): number => GROUP_PAD_TOP + (grp?.padExtra ?? 0);
 
 export interface LayoutEdge {
   from: string;
@@ -50,8 +55,9 @@ export const BEAD_NODE_H = CARD_H;
 // Kept in dispatchGraphModel.ts so the webview can place the header without importing this elkjs chunk. The epic
 // header control is the epics-level box (EPIC_NODE_W x EPIC_NODE_H), so GROUP_HEAD_H follows its height (bw-tzap.6).
 export { EPIC_NODE_H, EPIC_NODE_W, EPIC_TITLE_LINE_H, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y };
-/** Boundary top edge to the first card: the header strip plus a 6 * GRAPH_SCALE gap (48px; was 122px, bw-cdjv). */
-export const GROUP_PAD_TOP = GROUP_HEAD_Y + GROUP_HEAD_H + 6 * GRAPH_SCALE;
+/** Boundary top edge to the first card: the header strip, the Story row under it (epicStory.ts) and the gap below
+ * (96px at GRAPH_SCALE 2; 48px, was 122px, bw-cdjv; doubled at the user's request, bw-wwfh). An opened story adds its own height. */
+export const GROUP_PAD_TOP = 48 * GRAPH_SCALE;
 
 const LAYERED = {
   'elk.algorithm': 'layered',
@@ -117,11 +123,12 @@ export function gridColumns(paneWidth: number): number {
 }
 
 // The top padding reserves the group's header (the epic header control, bw-tzap.6) above its beads.
-const GROUP_OPTIONS = {
-  'elk.padding': `[top=${GROUP_PAD_TOP},left=${GROUP_HEAD_X},bottom=${s(10)},right=${GROUP_HEAD_X}]`,
-  'elk.spacing.nodeNode': s(8),
-  'elk.layered.spacing.nodeNodeBetweenLayers': String(COLUMN_GAP),
-} as const;
+const groupOptions = (grp?: LayoutGroup) =>
+  ({
+    'elk.padding': `[top=${padTopOf(grp)},left=${GROUP_HEAD_X},bottom=${s(10)},right=${GROUP_HEAD_X}]`,
+    'elk.spacing.nodeNode': s(8),
+    'elk.layered.spacing.nodeNodeBetweenLayers': String(COLUMN_GAP),
+  }) as const;
 
 /** The narrowest a group's box may be: the header strip spans the box, so one card and the insets set the floor. */
 const MIN_GROUP_W = BEAD_NODE_W + 2 * GROUP_HEAD_X;
@@ -258,8 +265,9 @@ export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly Lay
         list.filter((b) => linked.has(b.id)),
         inEpic.filter(({ edge }) => epicOf.get(edge.from) === grp.id),
         column,
+        grp,
       );
-      const part = placeRowGrid(axis, list.filter((b) => !linked.has(b.id)), paneWidth);
+      const part = placeRowGrid(axis, list.filter((b) => !linked.has(b.id)), paneWidth, grp);
       const w = Math.max(part.width, MIN_GROUP_W);
       return {
         width: w + 2 * p,
@@ -447,8 +455,9 @@ async function layoutRowAxis<E extends LayoutEdge>(
   axis: readonly LayoutBead[],
   edges: readonly { edge: E; index: number }[],
   column: ReadonlyMap<string, number>,
+  grp?: LayoutGroup,
 ): Promise<RowAxisLayout> {
-  let [width, height] = [2 * GROUP_HEAD_X, GROUP_PAD_TOP + 10 * GRAPH_SCALE];
+  let [width, height] = [2 * GROUP_HEAD_X, padTopOf(grp) + 10 * GRAPH_SCALE];
   const nodes: Box[] = [];
   const points = new Map<number, Pt[]>();
   const colX = new Map<number, number>();
@@ -457,7 +466,7 @@ async function layoutRowAxis<E extends LayoutEdge>(
       id: 'row',
       layoutOptions: {
         ...BEAD_SPACING,
-        ...GROUP_OPTIONS,
+        ...groupOptions(grp),
         'elk.layered.spacing.nodeNodeBetweenLayers': String(ROW_COLUMN_GAP),
         'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
         'elk.partitioning.activate': 'true',
@@ -486,13 +495,13 @@ async function layoutRowAxis<E extends LayoutEdge>(
  * a grid as wide as a long chain would put its cards off screen. With none, a line is as many cards wide as the axis
  * is wide (never fewer than ROW_GRID_COLS).
  */
-function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[], paneWidth?: number): ClusterLayout {
+function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[], paneWidth?: number, grp?: LayoutGroup): ClusterLayout {
   let { width, height } = row;
   const nodes = [...row.nodes];
   if (grid.length > 0) {
     const rowGap = 8 * GRAPH_SCALE;
     const bottomPad = 10 * GRAPH_SCALE;
-    const y0 = row.nodes.length > 0 ? height - bottomPad + rowGap : GROUP_PAD_TOP;
+    const y0 = row.nodes.length > 0 ? height - bottomPad + rowGap : padTopOf(grp);
     const axisCols = row.nodes.length > 0 ? Math.floor((width - 2 * GROUP_HEAD_X + ROW_COLUMN_GAP) / (BEAD_NODE_W + ROW_COLUMN_GAP)) : 0;
     const perLine = paneWidth !== undefined ? gridColumns(paneWidth) : Math.max(ROW_GRID_COLS, axisCols);
     grid.forEach((b, k) => {
@@ -523,7 +532,7 @@ async function layoutLoneGroup<E extends LayoutEdge>(grp: LayoutGroup, list: rea
     id: `g:${grp.id}`,
     layoutOptions: {
       ...BEAD_SPACING,
-      ...GROUP_OPTIONS,
+      ...groupOptions(grp),
     },
     children: beadNodes(list),
     edges: byEnds(edges).map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
@@ -587,9 +596,9 @@ function layoutStackedBand<E extends LayoutEdge>(
       const c = col(b.id);
       const k = stackAt.get(c) ?? 0;
       stackAt.set(c, k + 1);
-      nodes.push({ id: b.id, x: p + colLeft(c), y: y + GROUP_PAD_TOP + k * (BEAD_NODE_H + rowGap), w: BEAD_NODE_W, h: BEAD_NODE_H });
+      nodes.push({ id: b.id, x: p + colLeft(c), y: y + padTopOf(grp) + k * (BEAD_NODE_H + rowGap), w: BEAD_NODE_W, h: BEAD_NODE_H });
     }
-    const h = GROUP_PAD_TOP + Math.max(...stackAt.values()) * (BEAD_NODE_H + rowGap) - rowGap + 10 * GRAPH_SCALE;
+    const h = padTopOf(grp) + Math.max(...stackAt.values()) * (BEAD_NODE_H + rowGap) - rowGap + 10 * GRAPH_SCALE;
     groups.push({ id: grp.id, x: p, y, w: boxW, h });
     gapY = gapAfter(gi);
     y += h + gapY;
@@ -624,7 +633,10 @@ export function routeEpicEdges(
   edges: readonly LayoutEdge[],
   groupOf: (id: string) => string | undefined,
   groupBoxes: readonly Box[] = [],
+  /** The groups the boxes came from, for each one's opened story (`padExtra`); a box with none has the fixed header band. */
+  groups: readonly LayoutGroup[] = [],
 ): EpicRoutes[] {
+  const padOf = (boxId: string): number => padTopOf(groups.find((g) => g.id === boxId));
   const inGroup = new Map<string, number[]>();
   edges.forEach((e, i) => {
     const group = groupOf(e.from);
@@ -636,11 +648,11 @@ export function routeEpicEdges(
     const own = nodes.filter((n) => groupOf(n.id) === group);
     // The box holding this group's cards: its header band (the title) is no road for a line (bw-qvsa). A group's
     // box id is not always its group key (a band's boxes share an epic id), so the box is found by its cards.
-    const box = groupBoxes.find((b) => own.length > 0 && own.every((n) => n.x >= b.x && n.x + n.w <= b.x + b.w && n.y >= b.y + GROUP_PAD_TOP && n.y + n.h <= b.y + b.h));
+    const box = groupBoxes.find((b) => own.length > 0 && own.every((n) => n.x >= b.x && n.x + n.w <= b.x + b.w && n.y >= b.y + padOf(b.id) && n.y + n.h <= b.y + b.h));
     const graph: RouterGraph = {
       nodes: own.map((n) => ({ id: n.id, x: n.x + n.w / 2, y: n.y + n.h / 2 })),
       edges: index.map((i): [string, string] => [edges[i].from, edges[i].to]),
-      ...(box ? { keepOut: [{ left: box.x, right: box.x + box.w, top: box.y, bottom: box.y + GROUP_PAD_TOP }] } : {}),
+      ...(box ? { keepOut: [{ left: box.x, right: box.x + box.w, top: box.y, bottom: box.y + padOf(box.id) }] } : {}),
     };
     const routes = routeInPlace(graph);
     if (routes) out.push({ group, edges: index, routes });

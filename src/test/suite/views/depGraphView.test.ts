@@ -11,6 +11,7 @@ const render = require('preact-render-to-string') as (vnode: unknown) => string;
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const DEP_GRAPH_FILE = path.join(ROOT, 'webview', 'dispatch', 'depGraph.tsx');
+const EPIC_STORY_FILE = path.join(ROOT, 'webview', 'dispatch', 'epicStory.tsx');
 
 /**
  * `webview/dispatch/depGraph.tsx` bundled to CommonJS and loaded, as depBeadEdges.test.ts does for its sibling. Its
@@ -18,9 +19,9 @@ const DEP_GRAPH_FILE = path.join(ROOT, 'webview', 'dispatch', 'depGraph.tsx');
  * rendered here is the first paint, before any layout has run.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function loadDepGraph(): any {
+function loadDepGraph(file = DEP_GRAPH_FILE): any {
   const result = esbuildLib.buildSync({
-    entryPoints: [DEP_GRAPH_FILE],
+    entryPoints: [file],
     bundle: true,
     write: false,
     format: 'cjs',
@@ -50,6 +51,32 @@ function loadDepGraph(): any {
 }
 
 const EMPTY: DependencyView = { groups: [], groupLines: [], beads: [], lines: [] } as unknown as DependencyView;
+
+suite('DepGraph: an epic\'s story is readable under its header (bw-wwfh)', () => {
+  const STORY = '# Goal\nThe user can **read** the epic\'s story here.\n\n- one\n- two\n- three\n- four\n- five';
+  const draw = (mode: string) => {
+    const { EpicStory } = loadDepGraph(EPIC_STORY_FILE);
+    return render(h(EpicStory, { text: STORY, title: 'Epic', story: { mode, onToggle: () => undefined, onFull: () => undefined } }));
+  };
+
+  test('closed: the Description row and its chevron only, none of the text', () => {
+    const closed = draw('closed');
+    assert.ok(closed.includes('>Description<') && closed.includes('codicon-chevron-right') && closed.includes('aria-expanded="false"'), closed);
+    assert.ok(!closed.includes('story-body') && !closed.includes('read'), `the text is drawn closed: ${closed}`);
+  });
+
+  test('preview: the story is drawn as markdown at the reserved height, with Show more because it is longer than four lines', () => {
+    const preview = draw('preview');
+    assert.ok(preview.includes('<strong>read</strong>') && preview.includes('<li>one</li>') && preview.includes('codicon-chevron-down'), preview);
+    assert.ok(preview.includes('Show more') && !preview.includes('story-body full'), preview);
+    assert.ok(preview.includes('height:96px'), `4 lines of 20px and 2 x 8px of padding: ${preview}`);
+  });
+
+  test('full: the whole story with Show less', () => {
+    const full = draw('full');
+    assert.ok(full.includes('story-body full') && full.includes('<li>five</li>') && full.includes('Show less'), full);
+  });
+});
 
 suite('DepGraph: the beads level is the only level (bw-zcgp)', () => {
   test('first paint is the beads level: no level switch and no layout toggle', () => {

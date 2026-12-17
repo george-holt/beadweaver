@@ -7,6 +7,7 @@ import { Centre, DISPATCH_TAB_LIST, type DispatchTab, opensFocusOnEnter, tabAfte
 import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';
 import { BeadList, LedgerRow } from './components';
 import { restoreCollapsedEpics, revealNeeds, toggleCollapsed } from '../../src/views/epicCollapse';
+import { type StoryMode, restoreStoryModes } from '../../src/views/epicStory';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
@@ -107,6 +108,12 @@ function App() {
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), collapsedEpics: next }));
   };
   const toggleEpicCollapsed = (id: string) => setEpicsCollapsed(toggleCollapsed(collapsedEpics, id));
+  // Which epics' stories are opened in the Dependencies view (bw-wwfh): remembered per epic in the page state, all closed by default.
+  const [storyModes, setStoryModes] = useState<Record<string, StoryMode>>(() => restoreStoryModes((vscode.getState() as { storyModes?: unknown } | undefined)?.storyModes));
+  const setEpicStories = (next: Record<string, StoryMode>) => {
+    setStoryModes(next);
+    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), storyModes: next }));
+  };
   // The spotlight (rev-4 §2) is page state: a pinned chip, the chip under the pointer, a pinned epic row.
   const [pinned, setPinned] = useState<Group | undefined>();
   const [hover, setHover] = useState<Group | undefined>();
@@ -379,7 +386,7 @@ function App() {
             </>
           ) : centre === 'dependencies' ? (
             <>
-            <DepGraph epics={view.epics} dependencies={view.dependencies} selectedId={view.selected?.id} onSelectBead={select} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} onSetCollapsed={setEpicsCollapsed} />
+            <DepGraph epics={view.epics} dependencies={view.dependencies} selectedId={view.selected?.id} onSelectBead={select} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} onSetCollapsed={setEpicsCollapsed} storyModes={storyModes} onStoryModes={setEpicStories} />
             </>
           ) : centre === 'matrix' ? (
             <>

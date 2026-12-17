@@ -14,6 +14,8 @@ import type { DepAnchor } from './depAnchor';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { CollapseAllToggle, type EpicBox, EpicBoxView, FoldButton } from './epicBox';
 import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
+import { type StoryMode, setStoryFull, storyPadExtra, storyText, toggleStory } from '../../src/views/epicStory';
+import { EpicStory, type Story } from './epicStory';
 import { Card, ChainNodeView } from './graph';
 import './depGraph.css';
 
@@ -50,6 +52,7 @@ export { EpicBoxView };
 
 const noop = (): void => {};
 const NO_COLLAPSED: readonly string[] = [];
+const NO_STORIES: Readonly<Record<string, StoryMode>> = {};
 
 /** bw-mysd.3: beads layouts resolved, and placeholders drawn after the first layout. Read only by `probeView`. */
 export const depLayoutStats = { beadLayouts: 0, placeholders: 0 };
@@ -119,9 +122,14 @@ export function DepGraph({
   collapsed = NO_COLLAPSED,
   onToggleCollapse,
   onSetCollapsed,
+  storyModes = NO_STORIES,
+  onStoryModes,
   selectedId,
   onSelectBead,
 }: {
+  /** Each epic's story state (bw-wwfh): the epics whose story is opened, kept in the page state and remembered per epic. */
+  storyModes?: Readonly<Record<string, StoryMode>>;
+  onStoryModes?: (next: Record<string, StoryMode>) => void;
   /** The page's selected bead (bw-umqu): shared across the views, so a switch to this one keeps it selected, in view and focused. */
   selectedId?: string;
   /** A bead picked here becomes the page's selection. */
@@ -148,7 +156,9 @@ export function DepGraph({
   const [beadsLayout, setBeadsLayout] = useState<(BeadsViewLayout<DependencyLine> & { routes: EpicRoutes[]; chains: FoldedChain[] }) | 'loading' | 'error' | undefined>(undefined);
   // What each layout reads, as content: a model post deserializes a new `dependencies` every time, but a layout is only
   // redone when this changes (bw-mysd.3). Card state (the beads' own fields) does not move a card, so it is not in it.
-  const beadsKey = JSON.stringify([beadLayoutInputs(dependencies), collapsed]);
+  // An opened story takes room above its epic's beads, so the layout reads each epic's story height (bw-wwfh).
+  const padOf = (epicId: string): number => storyPadExtra(boxAt.get(epicId)?.epic?.description, storyModes[epicId]);
+  const beadsKey = JSON.stringify([beadLayoutInputs(dependencies), collapsed, dependencies.groups.map((g) => padOf(g.id))]);
   // The bead held still across the next layout, read from the old one just before it is replaced.
   const anchorRef = useRef<DepAnchor | null>(null);
   // Chain ids (chainFold.ts) the human has clicked open, back to their own member beads.
@@ -165,7 +175,8 @@ export function DepGraph({
   useEffect(() => {
     let cancelled = false;
     setBeadsLayout((prev) => prev ?? 'loading');
-    const { groups: g, beads: b, edges: allEdges } = beadLayoutInputs(dependencies);
+    const { groups: plain, beads: b, edges: allEdges } = beadLayoutInputs(dependencies);
+    const g = plain.map((grp) => ({ ...grp, padExtra: padOf(grp.id) }));
     // A collapsed epic is one box in place of its beads, its lines summed per box pair (bw-tujc); a bead next to
     // such a box stays a bead, so no folded chain swallows an end of a counted line.
     const shut = collapseEpics(b, allEdges, new Set(collapsed));
@@ -179,7 +190,7 @@ export function DepGraph({
         // The ungrouped beads wrap at the pane's width as it is now (bw-tzap.4); panning or zooming does not re-flow them.
         const l = await mod.layoutBeadsView(g, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
         // An epic whose beads fall in several dependency groups has a box in each band: route each box on its own.
-        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`, l.groups), chains: folded.chains };
+        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`, l.groups, g), chains: folded.chains };
       })
       .then((l) => {
         if (!cancelled) {
@@ -301,6 +312,15 @@ export function DepGraph({
   );
   const isShut = (epicId: string): boolean => collapsed.includes(epicId);
   const foldOf = (epicId: string) => (onToggleCollapse && boxAt.has(epicId) ? { collapsed: isShut(epicId), onToggle: () => onToggleCollapse(epicId) } : undefined);
+  // The Story row of an epic with a description: chevron, then the story's text (epicStory.tsx).
+  const storyOf = (epicId: string): Story | undefined =>
+    onStoryModes && storyText(boxAt.get(epicId)?.epic?.description) !== ''
+      ? {
+          mode: storyModes[epicId] ?? 'closed',
+          onToggle: () => onStoryModes(toggleStory(storyModes, epicId)),
+          onFull: (full) => onStoryModes(setStoryFull(storyModes, epicId, full)),
+        }
+      : undefined;
   const firstTag = new Set<string>();
   // The cards' age stamp reads this clock; it advances with every re-render (a model refresh), not on a timer.
   const now = Date.now();
@@ -354,10 +374,12 @@ export function DepGraph({
             const other = box.id === OTHER_GROUP_ID;
             const shut = isShut(box.id);
             const cls = ['dep-bead-group', other ? 'other' : '', shut ? 'collapsed' : ''].filter(Boolean).join(' ');
+            const story = head && !shut && !other ? storyOf(box.id) : undefined;
             return (
               <div key={`${box.id}@${box.y}`} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
                 {/* A collapsed epic's frame is empty: its one box is the node the layout placed (below). */}
                 {head && !shut && <EpicBoxView box={{ id: box.id, x: 0, y: GROUP_HEAD_Y, w: box.w, h: GROUP_HEAD_H }} data={head} fold={foldOf(box.id)} strip />}
+                {story && <EpicStory text={storyText(head!.epic?.description)} title={head!.title} story={story} />}
               </div>
             );
           })}

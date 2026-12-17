@@ -150,6 +150,8 @@ const STRIPES: readonly Stripe[] = ['orange', 'purple', 'neutral'];
 export interface EpicRow {
   id: string;
   title: string;
+  /** The epic's description, its story (bw-wwfh): unset when it has none. */
+  description?: string;
   rank: number;
   /** The epic's own bd priority (P1, P2), printed on its row instead of the rank number (bw-reme.1). */
   priority: number;
@@ -767,6 +769,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       return {
         id: e.id,
         title: e.title,
+        ...(e.description !== undefined ? { description: e.description } : {}),
         rank: e.order,
         priority: e.priority,
         stripe: STRIPES[(e.order - 1) % STRIPES.length],
