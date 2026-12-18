@@ -14,6 +14,7 @@
  */
 
 const { narrationSource } = require('../narration-source');
+const { shutter } = require('../explainer/camera');
 
 const FPS = 60;
 /** The pan is cropped from the recording scaled up this much, so it moves by fractions of a source pixel. */
@@ -191,10 +192,13 @@ function panSpeed(T, moves) {
   return v;
 }
 
-/** `panD` as an ffmpeg expression in the clip's frame number `n`, where the clip's first frame is film time `from`. */
-function panExpr(from, moves) {
+/**
+ * `panD` as an ffmpeg expression in the clip's frame number `n`, where the clip's first frame is film time `from`.
+ * `now` is the expression for the seconds since the clip's first frame (clipFilter passes a sub-frame's instant).
+ */
+function panExpr(from, moves, now = `n/${FPS}`) {
   const terms = asMoves(moves).map(([s, e]) => {
-    const g = `clip(${from}+n/${FPS}-${s},0,${e - s})`;
+    const g = `clip(${from}+${now}-${s},0,${e - s})`;
     const tIn = `clip(${EASE_IN}-${g},0,${EASE_IN})`;
     const tOut = `clip(${g}-${e - s - EASE_OUT},0,${EASE_OUT})`;
     return `((${g}-${EASE_IN / 2})+${tIn}*${tIn}/${2 * EASE_IN}-${tOut}*${tOut}/${2 * EASE_OUT})`;
@@ -284,12 +288,17 @@ function clipFilter(clip, moves, { inLabel, overlayLabel, outLabel }) {
   const pad = clip.pad ? `,pad=${SOURCE.width + PAD_LEFT}:${SOURCE.height}:${PAD_LEFT}:0:color=${PAD_COLOR}` : '';
   const offset = clip.pad ? PAD_LEFT : 0;
   const max = SOURCE.width + offset - CROP.width;
-  const x = `max(0,min(${max},${offset}+${round3(clip.x0)}+${panExpr(clip.from, moves)}-(${round3(panD(clip.from, moves))})))`;
+  // The pan is drawn through the film's one shutter (explainer/camera.js `shutter`, bw-tfpx), like every camera move in
+  // the explainer: each film frame is repeated `samples` times, each copy cropped where the camera is at its own instant
+  // within the shutter, and the copies averaged back to one frame after the crop is scaled to the film's size.
+  const sh = shutter(FPS);
+  const N = sh.samples;
+  const x = `max(0,min(${max},${offset}+${round3(clip.x0)}+${panExpr(clip.from, moves, sh.at(`floor(n/${N})`, 'n'))}-(${round3(panD(clip.from, moves))})))`;
   // The crop moves in whole pixels, so it is cut from the recording scaled up SUPERSAMPLE times: the pan then steps in
   // 1/SUPERSAMPLE source pixel and reads as smooth (a 3 s test pan, 2x at 60 fps, against 1x at 30 fps).
   const k = SUPERSAMPLE;
   const up = `,scale=${(SOURCE.width + offset) * k}:${SOURCE.height * k}:flags=lanczos`;
-  return `${head}${pad}${up},crop=w=${CROP.width * k}:h=${CROP.height * k}:x='${k}*(${x})':y=${clip.y * k}:exact=1,scale=${OUTPUT.width}:${OUTPUT.height}:flags=lanczos,setsar=1,trim=duration=${dur},format=yuv420p[${outLabel}]`;
+  return `${head}${pad}${up},fps=${FPS * N},crop=w=${CROP.width * k}:h=${CROP.height * k}:x='${k}*(${x})':y=${clip.y * k}:exact=1,scale=${OUTPUT.width}:${OUTPUT.height}:flags=lanczos${sh.average},setsar=1,trim=duration=${dur},format=yuv420p[${outLabel}]`;
 }
 
 /**

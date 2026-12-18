@@ -240,6 +240,15 @@ The technique is mcut's (`packages/compositor/src/motion-blur.ts`). It costs the
 on a moving segment only: on a synthetic 4K input, a 4 s moving segment took 4.2 s to render against 1.2 s without
 (about 3.5 x on that segment; held segments are unchanged), so a whole assembly takes longer by the share of its time
 spent in moving segments. `camera.test.js` fails a moving path rendered without it, and a held one rendered with it.
+**Every camera move uses it (bw-tfpx).** The user saw some pans smooth and some not: the terminals' zoom-out, the push-in
+and the cold open's pan each had their own filter, drawn once per frame. They now draw through the one `shutter(fps)` in
+`camera.js` (the sub-frame's instant, and the average back to the film's rate), as `cameraFilter` does; the cold open's
+crop sees each film frame `BLUR.samples` times (`cold-open/plan.js` `clipFilter`). A wait played faster is retimed to the
+film's frames before its camera is drawn, and the path's times are divided by the speed: retimed afterwards, only one
+blurred frame in `speed` was kept, each blurred for a move `speed` times slower than the one on screen. On take 25's
+recordings the cold open built in 70 s, and an 8 s zoom-out of the 4K terminals take rendered in 15 s. The recordings stay
+30 fps: a 60 fps capture of the film's 3840x2016 region held 39 real frames a second on the recording machine
+(54.5 with repeats, 2026-12-18), which would look worse than a clean 30.
 
 **The report.** Every assembly logs, and writes to `take-<n>/film-pacing.json`, one row per beat: the app's own time
 (seconds of take footage it shows; `-` for a beat of slides), the narration's, the viewer minimum, the time shown,

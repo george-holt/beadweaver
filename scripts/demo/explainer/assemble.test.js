@@ -308,7 +308,8 @@ test('the cold open is the title card; the terminals zoom out on "Four" and "Eig
   assert.strictEqual(args.filter((x, i) => x === '-i' && args[i + 1] === 'terminals.mp4').length, 1, 'the eight-session take, for the zoom only');
   const filter = filterOf(args);
   assert.match(filter, /zoompan=z='exp\(/);
-  assert.ok(filter.includes(`clip(((in/60)-(${zoom.zoom.four.toFixed(3)}))`) && filter.includes(`clip(((in/60)-(${zoom.zoom.eight.toFixed(3)}))`), 'the steps land on Four and Eight');
+  const now = require('./camera').shutter(60).at('in', 'on');
+  assert.ok(filter.includes(`clip((${now}-(${zoom.zoom.four.toFixed(3)}))`) && filter.includes(`clip((${now}-(${zoom.zoom.eight.toFixed(3)}))`), 'the steps land on Four and Eight');
   assert.ok(filter.includes(aboveCaptions()), 'fitted above the captions, like the slides');
 });
 
@@ -862,8 +863,9 @@ test('the plan refuses marks that leave a beat with no footage, a missing beat a
 
 test('the terminals\' zoom-out steps are linear (the user\'s choice) and the push-ins ease on easeOutExpo, neither smoothstep (bw-zdrm)', () => {
   const zoom = plan().segments.find((s) => s.beat === 3);
-  const chain = filterOf(ARGS(plan())).split(';').find((c) => c.includes(`clip(((in/60)-(${zoom.zoom.four.toFixed(3)}))`));
-  assert.ok(chain.includes(`clip(((in/60)-(${zoom.zoom.four.toFixed(3)}))/${a.ZOOM.ease},0,1)`), chain);
+  const now = require('./camera').shutter(60).at('in', 'on');
+  const chain = filterOf(ARGS(plan())).split(';').find((c) => c.includes(`clip((${now}-(${zoom.zoom.four.toFixed(3)}))`));
+  assert.ok(chain.includes(`clip((${now}-(${zoom.zoom.four.toFixed(3)}))/${a.ZOOM.ease},0,1)`), chain);
   assert.ok(!chain.includes('pow(2,-10*'), `a steady ramp, no exponential, in the zoom-out: ${chain}`);
   assert.ok(!chain.includes('3-2*'), `no smoothstep left in the zoom-out: ${chain}`);
   const push = a.pushIn({ z: 2, cx: 960, cy: 540, at: 1, duration: 8 });
@@ -1655,4 +1657,49 @@ test("Start Epic…, Open Bead and Close the bead form are in the camera's view 
   const unwaiting = withTargets(rename(targets23), rename(targets457));
   const stopped = a.actionsOutOfView({ plan: plan(unwaiting), takes: unwaiting, sizes }).out.map((o) => o.label);
   assert.deepStrictEqual(stopped, ['x Open Bead demo-hello.8', 'x Close the bead form', 'x Start Epic…']);
+});
+
+// --- One motion blur for every camera move (bw-tfpx) --------------------------------------------------------------
+
+const blurred = (chain) => chain.includes(`:d=${cam.BLUR.samples}:`) && chain.includes(`fps=${60 * cam.BLUR.samples},tmix=frames=${cam.BLUR.samples}`);
+
+test('the terminals\' zoom-out is drawn through the same shutter as the follow camera, and stays a steady move (bw-tfpx)', () => {
+  const zoom = plan().segments.find((s) => s.beat === 3);
+  const chain = filterOf(ARGS(plan())).split(';').find((c) => c.includes(`-(${zoom.zoom.four.toFixed(3)}))/${a.ZOOM.ease},0,1)`));
+  assert.ok(blurred(chain), chain);
+  assert.ok(chain.includes(cam.shutter(60).average), 'averaged and kept exactly as cameraFilter does');
+  assert.ok(!chain.includes('pow(2,-10*'), 'still linear');
+});
+
+test('the push-in is drawn through the same shutter (bw-tfpx)', () => {
+  assert.ok(blurred(a.pushIn({ z: 2, cx: 960, cy: 540, at: 1, duration: 8 })));
+});
+
+test('a camera move in a wait played faster is drawn over the retimed frames, so each film frame gets a whole shutter of it (bw-tfpx)', () => {
+  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, marks: { ...MARKS_23, spec: 40, review: 41, plan: 42, state: 43, graph: 44 } } });
+  const fast = p.segments.map((s, i) => [s, i]).filter(([s]) => s.speed > 1 && s.camera);
+  assert.ok(fast.length > 0, 'the plan has a followed segment played faster');
+  const chains = filterOf(ARGS(p)).split(';');
+  for (const [s] of fast) {
+    const chain = chains.find((c) => c.includes(`setpts=PTS/${s.speed},fps=60,pad=`));
+    assert.ok(chain, `speed ${s.speed}: retimed to the film's frames before the camera`);
+    assert.ok(chain.indexOf(`setpts=PTS/${s.speed}`) < chain.indexOf('zoompan='), chain);
+    assert.strictEqual(chain.split(`setpts=PTS/${s.speed}`).length, 2, 'retimed once, not again after the camera');
+    // The camera's path is footage time in the plan; drawn, every keyframe is at its film time.
+    const moving = s.camera.filter((k, j) => j > 0 && k.t > s.camera[j - 1].t && ['z', 'cx', 'cy'].some((key) => Math.abs(k[key] - s.camera[j - 1][key]) > 1e-9));
+    const drawn = chains.filter((c) => c.includes(`setpts=PTS/${s.speed},fps=60,pad=`)).join(';');
+    for (const k of moving) assert.ok(drawn.includes(`/${Math.round(((k.t - s.camera[s.camera.indexOf(k) - 1].t) / s.speed) * 1000) / 1000},0,1)`), `a move of ${k.t - s.camera[s.camera.indexOf(k) - 1].t}s of footage lasts that over ${s.speed} in the film`);
+  }
+});
+
+test('no camera move in the film is drawn without the blur: every zoompan whose framing depends on time has it (bw-tfpx)', () => {
+  const fast = plan({ ...TAKES, sections23: { ...TAKES.sections23, marks: { ...MARKS_23, spec: 40, review: 41, plan: 42, state: 43, graph: 44 } } });
+  for (const p of [plan(), fast]) {
+    const cameras = filterOf(ARGS(p)).split(';').filter((c) => c.includes('zoompan='));
+    assert.ok(cameras.length > 3);
+    const moving = cameras.filter((c) => /zoompan=[^[]*\bin\//.test(c));
+    assert.ok(moving.length > 0);
+    for (const c of moving) assert.ok(blurred(c), c);
+    for (const c of cameras.filter((x) => !moving.includes(x))) assert.ok(!c.includes('tmix='), `a held camera is drawn once: ${c}`);
+  }
 });

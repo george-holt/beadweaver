@@ -46,6 +46,22 @@ const CAMERA = {
  */
 const BLUR = { samples: 8, shutter: 0.5 };
 
+/**
+ * The shutter every camera move in the film is drawn through (bw-tfpx: the follow camera, the terminals' zoom-out, the
+ * push-in and the cold open's pan), at `fps` film frames a second. A filter draws `samples` sub-frames per film frame at
+ * `fps * samples`, places each at `at(frame, sub)` (an ffmpeg expression for its instant in seconds: `frame` the film
+ * frame's number, `sub` a count of sub-frames), and appends `average`, which averages each film frame's sub-frames and
+ * keeps one frame per film frame at `fps`.
+ */
+function shutter(fps, n = BLUR.samples) {
+  return {
+    samples: n,
+    at: (frame, sub) => `(${frame}/${fps}+(mod(${sub},${n})/${n}-0.5)*${Math.round(BLUR.shutter * 1000) / 1000}/${fps})`,
+    // The kept sub-frame ends its window: its time moves back so film frame k is at k / fps, not a frame late.
+    average: `,tmix=frames=${n},select='eq(mod(n,${n}),${n - 1})',setpts='PTS-${Math.round(((n - 1) / (n * fps)) * 1000) / 1000}/TB',fps=${fps}`,
+  };
+}
+
 /** The most the camera may zoom in a canvas: one recorded pixel per film pixel. */
 const zoomCap = (canvas) => Math.max(1, canvas.width / OUTPUT.width);
 
@@ -175,7 +191,8 @@ function cameraFilter(path, { canvas, duration, size = OUTPUT, supersample = 1 }
   // A moving path is drawn BLUR.samples times per film frame (zoompan d=N, `on` the sub-frame), each at its own instant
   // within the shutter, then averaged down by tmix and one sub-frame in N kept; a held one is drawn once.
   const n = moves(path) ? BLUR.samples : 1;
-  const now = n > 1 ? `(in/${fps}+(mod(on,${n})/${n}-0.5)*${num(BLUR.shutter)}/${fps})` : `in/${fps}`;
+  const sh = shutter(fps, n);
+  const now = n > 1 ? sh.at('in', 'on') : `in/${fps}`;
   const sum = (key, f = (v) => v) => {
     const terms = [];
     for (let i = 1; i < path.length; i++) {
@@ -189,7 +206,7 @@ function cameraFilter(path, { canvas, duration, size = OUTPUT, supersample = 1 }
   const cy = sum('cy', (v) => v * k);
   const x = `max(0,min(iw-iw/zoom,(${cx})-iw/zoom/2))`;
   const y = `max(0,min(ih-ih/zoom,(${cy})-ih/zoom/2))`;
-  const blur = n > 1 ? `,tmix=frames=${n},select='eq(mod(n,${n}),${n - 1})',setpts='PTS-${num((n - 1) / (n * fps))}/TB',fps=${fps}` : ''; // the kept sub-frame ends its window: its time moves back so film frame k is at k / fps, not a frame late
+  const blur = n > 1 ? sh.average : '';
   const enlarge = k > 1 ? `scale=iw*${k}:ih*${k}:flags=bicubic,` : '';
   return `${enlarge}zoompan=z='exp(${lz})':x='${x}':y='${y}':d=${n}:s=${W}x${H}:fps=${fps * n}${blur},setsar=1`;
 }
@@ -200,4 +217,4 @@ function closerTo(frame, expected, other) {
   return diff(frame, expected) < diff(frame, other);
 }
 
-module.exports = { CAMERA, BLUR, EASE_SCALE, EASES, easeOf, easeOutExpo, easeLinear, zoomCap, keepInside, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };
+module.exports = { CAMERA, BLUR, shutter,EASE_SCALE, EASES, easeOf, easeOutExpo, easeLinear, zoomCap, keepInside, framing, wholeScreen, followPath, stateAt, slicePath, cameraFilter, closerTo };

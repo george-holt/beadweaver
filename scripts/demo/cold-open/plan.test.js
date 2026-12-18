@@ -254,3 +254,24 @@ test('panExpr is panD: the ffmpeg expression and the plan agree', () => {
     }
   }
 });
+
+test('the pan is drawn through the film\'s one shutter: each film frame cropped at BLUR.samples instants and averaged (bw-tfpx)', () => {
+  const { BLUR, shutter } = require('../explainer/camera');
+  const N = BLUR.samples;
+  const clip = plan.clips.find((k) => !k.whole);
+  const filter = P.clipFilter(clip, plan.moves, { inLabel: '0:v', overlayLabel: null, outLabel: 'o' });
+  assert.ok(filter.includes(`fps=${P.FPS * N},crop=`), `the crop sees ${N} copies of each film frame: ${filter}`);
+  assert.ok(filter.includes(`flags=lanczos${shutter(P.FPS).average},setsar=1`), `averaged as the explainer's camera is: ${filter}`);
+  // Each copy is cropped where the camera is at its own instant: spread over BLUR.shutter of a frame, centred on the frame.
+  const fn = { clip: (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mod: (a, b) => a % b, floor: Math.floor };
+  const expr = P.panExpr(clip.from, plan.moves, shutter(P.FPS).at(`floor(n/${N})`, 'n'));
+  const at = (n) => new Function('n', 'clip', 'mod', 'floor', `return ${expr};`)(n, fn.clip, fn.mod, fn.floor);
+  for (const frame of [30, 90, 200]) {
+    for (const sub of [0, 3, N - 1]) {
+      const T = clip.from + frame / P.FPS + ((sub / N - 0.5) * BLUR.shutter) / P.FPS;
+      near(at(frame * N + sub), P.panD(T, plan.moves), 0.01, `frame ${frame} copy ${sub}`);
+    }
+  }
+  const still = plan.clips.find((k) => k.whole);
+  if (still) assert.ok(!P.clipFilter(still, plan.moves, { inLabel: '0:v', overlayLabel: null, outLabel: 'o' }).includes('tmix='), 'a clip held still is drawn once');
+});

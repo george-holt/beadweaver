@@ -31,7 +31,7 @@ const { aboveCaptions, STRIP_HEIGHT, stripId, PICTURE } = require('./slides');
 const { PAPER } = require('./slide-pages');
 const { OUTPUT, FRAME, PICTURE_HEIGHT, TAKE_PICTURE, THEME } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
-const { followPath, slicePath, cameraFilter, stateAt, closerTo, EASE_SCALE } = require('./camera');
+const { followPath, slicePath, cameraFilter, shutter, stateAt, closerTo, EASE_SCALE } = require('./camera');
 /** The paint mark the take logs once the README piece's bead panel has its content (explainerSections23.demo.ts); a hand frame is reached at it. */
 const STATE_PAINT = 'State: bead panel';
 const { viewerMinimum, countWords, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
@@ -228,14 +228,16 @@ function zoomSteps(text, duration) {
 function zoomChain({ input, views, steps, duration, out }) {
   const { ease } = ZOOM;
   const { canvas, top, one, four, eight } = views;
-  const t = `(in/${OUTPUT.fps})`;
+  // Drawn through the film's one shutter (bw-tfpx), so the zoom-out is blurred while it moves like the follow camera.
+  const sh = shutter(OUTPUT.fps);
+  const t = sh.at('in', 'on');
   // The one place the user asked for a steady move (bw-zdrm): each step of the zoom-out is linear, not eased.
   const s = (at) => linearStep(t, at, ease);
   const lerp = (k) => `${one[k]}+(${four[k] - one[k]})*${s(steps.four)}+(${eight[k] - four[k]})*${s(steps.eight)}`;
   const lz = `${Math.log(one.z).toFixed(6)}+(${Math.log(four.z / one.z).toFixed(6)})*${s(steps.four)}+(${Math.log(eight.z / four.z).toFixed(6)})*${s(steps.eight)}`;
   return [
     `[${input}]fps=${OUTPUT.fps},setpts=PTS-STARTPTS,setsar=1,pad=${canvas.width}:${canvas.height}:0:${top}:color=${THEME.background},` +
-      `zoompan=z='exp(${lz})':x='(${lerp('cx')})-iw/zoom/2':y='(${lerp('cy')})-ih/zoom/2':d=1:s=${OUTPUT.width}x${OUTPUT.height}:fps=${OUTPUT.fps},` +
+      `zoompan=z='exp(${lz})':x='(${lerp('cx')})-iw/zoom/2':y='(${lerp('cy')})-ih/zoom/2':d=${sh.samples}:s=${OUTPUT.width}x${OUTPUT.height}:fps=${OUTPUT.fps * sh.samples}${sh.average},` +
       `${aboveCaptions()},setsar=1,format=yuv420p,trim=duration=${duration.toFixed(3)},setpts=PTS-STARTPTS[${out}]`,
   ].join(';');
 }
@@ -252,11 +254,12 @@ function pushIn({ z, cx, cy, at, duration, scale = 1, size = OUTPUT }) {
   const { ease } = ZOOM;
   const { width: W, height: H } = size;
   const { fps } = OUTPUT;
-  const t = `(in/${fps})`;
+  const sh = shutter(fps); // the film's one shutter (bw-tfpx): blurred while it moves
+  const t = sh.at('in', 'on');
   const step = (reg, from) => expoStep(t, from, ease);
   const k = `(${step(9, at)}-${step(8, duration - ease)})`;
   const toward = (centre, target) => `(${centre * scale}+(${(target - centre) * scale})*${k})`;
-  return `zoompan=z='1+${z - 1}*${k}':x='max(0,min(iw-iw/zoom,${toward(W / 2, cx)}-iw/zoom/2))':y='max(0,min(ih-ih/zoom,${toward(H / 2, cy)}-ih/zoom/2))':d=1:s=${W}x${H}:fps=${fps},setsar=1`;
+  return `zoompan=z='1+${z - 1}*${k}':x='max(0,min(iw-iw/zoom,${toward(W / 2, cx)}-iw/zoom/2))':y='max(0,min(ih-ih/zoom,${toward(H / 2, cy)}-ih/zoom/2))':d=${sh.samples}:s=${W}x${H}:fps=${fps * sh.samples}${sh.average},setsar=1`;
 }
 
 /**
@@ -1344,7 +1347,6 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     const hold = s.hold > 0 ? `,tpad=stop_mode=clone:stop_duration=${s.hold.toFixed(3)}` : '';
     // A wait played faster (pacing.js retime): the frames' timestamps compressed after the cut.
     const faster = s.speed > 1 ? `,setpts=PTS/${s.speed}` : '';
-    const played = s.speed > 1 ? s.to - s.from : s.duration; // seconds of footage the camera is drawn over
     // The picture's place in the frame (bw-vjme): under the strip when there is one, above the caption band always.
     const view = viewOf(Boolean(s.strip));
     let cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}${faster}${s.strip ? `,scale=-2:${view.height},setsar=1` : ''},${intoFrame(view)}`;
@@ -1366,8 +1368,14 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
         raw = `[raw${i}][cur${i}]overlay=0:0:format=auto:eof_action=pass`;
       }
       const window = stretch.length ? '' : `,trim=start=${s.from}:end=${s.to}`;
-      cut = `${raw}${window},setpts=PTS-STARTPTS${hold},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
-        `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width, size: view }) : cameraFilter(s.camera, { canvas, duration: played, size: view })},format=yuv420p,${intoFrame(view)}${faster}`;
+      // A wait played faster is retimed to the film's frames before the camera is drawn (bw-tfpx), and the camera's path
+      // (footage time in the plan) is compressed with it: drawn over the footage's frames and retimed afterwards, only one
+      // blurred frame in `speed` survived, each holding the blur of a move `speed` times slower than the one on screen.
+      const k = s.speed > 1 ? s.speed : 1;
+      const retimed = k > 1 ? `${faster},fps=${OUTPUT.fps}` : '';
+      const camera = s.camera && k > 1 ? s.camera.map((key) => ({ ...key, t: key.t / k })) : s.camera;
+      cut = `${raw}${window},setpts=PTS-STARTPTS${hold}${retimed},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
+        `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width, size: view }) : cameraFilter(camera, { canvas, duration: s.duration, size: view })},format=yuv420p,${intoFrame(view)}`;
     }
     if (s.captions?.length) {
       captioned(cut);
