@@ -403,10 +403,10 @@ const TIMELAPSE = { min: 6, max: 8 };
  * (Intent, State) and sections457 (Sling epic, Boundaries, Awareness, Steering, the close).
  */
 const BEAT_PARTS = [
-  // The title card holds its silent lead-in and the first sentence; the Now board then plays under the rest of the
-  // narration (bw-znuy: the card was a 22 s freeze). The footage is the one Awareness shows again later: `reuse` means this
-  // showing sets no hold or cue of its own (markedParts), the take is filmed to the later one.
-  [{ slide: 'opening-title', until: "We don't agree" }, { take: 'sections457', mark: 'aware', reuse: true, frames: [WHOLE_WIDTH] }],
+  // The title card for its silent hold and the time its entrance took out of it (bw-znuy: held for the whole clip it was a
+  // 22 s freeze); the narration then plays over the quote slide, its first line there as the first sentence is spoken and
+  // its second on "We don't agree" (bw-bhnp: the Now board shown here before illustrated none of the paragraph's claims).
+  [{ slide: 'opening-title', seconds: ENTRANCE.seconds },{ slide: 'opening-quote', variant: true, captions: ['opening-quote-1', 'opening-quote-2'], firstAtStart: true }],
   // The long conversation: the scripted chat plays whole from the first word at 0.13 of its own volume (its keyboard), so
   // its punchline is never trimmed. The narration outlasts the recording, so its last frame (the punchline) is held to the
   // narration's end (`toClipEnd`). The camera opens zoomed to the chat's width, following it down as it grows; from 12.3 s

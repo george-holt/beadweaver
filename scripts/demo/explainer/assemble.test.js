@@ -84,8 +84,8 @@ test("the opening title card is silent for its viewer minimum before section 0's
   assert.strictEqual(p.segments[0].slide, 'opening-title');
   assert.ok(first.start + 1e-9 >= minimum, `narration starts at ${first.start}s, before the title's viewer minimum ${minimum}s`);
   assert.ok(near(p.segments[0].lead, minimum), 'the hold is the plan\'s lead-in rule');
-  // The card no longer lasts the whole clip (bw-znuy): the hold and the first sentence, then the Now board (below).
-  assert.ok(near(p.segments[0].duration, minimum + a.phraseAt(beatOf(1).text, first.duration, "We don't agree")), 'the card lasts the hold and the first sentence');
+  // The card no longer lasts the whole clip (bw-znuy), nor the first sentence (bw-bhnp): the hold and its entrance, then the quote slide (below).
+  assert.ok(near(p.segments[0].duration, minimum + a.ENTRANCE.seconds), 'the card lasts the hold and the time its entrance took');
   // The rest of the film shifts by the hold: the next beat starts where this one's narration and tail end.
   assert.ok(near(p.clips[1].start, first.start + first.duration + tail(1)));
   const last = p.segments.filter((s) => s.beat === 1).at(-1);
@@ -296,7 +296,7 @@ test('the takes are filmed to the narration: each beat held for its clip and the
 test('the cold open is the title card; the terminals zoom out on "Four" and "Eight" right before the quotes slide', () => {
   const p = plan();
   const cold = p.segments.filter((s) => s.section === 0);
-  assert.deepStrictEqual(cold.map((s) => [s.beat, s.slide, s.take]), [[1, 'opening-title', undefined], [1, undefined, 'sections457']], 'the title card, then the Now board under the rest of the narration (bw-znuy)');
+  assert.deepStrictEqual(cold.map((s) => [s.beat, s.slide, s.take]), [[1, 'opening-title', undefined], [1, 'opening-quote', undefined]], 'the title card, then the quote slide under the narration (bw-bhnp)');
   const [zoom] = p.segments.filter((s) => s.beat === 3);
   assert.deepStrictEqual([zoom.slide, zoom.section], ['terminals-zoom', 1]);
   assert.strictEqual(p.segments.find((s) => s.beat === 4).slide, 'failure-many-windows', 'the quotes follow the zoom-out');
@@ -1547,13 +1547,24 @@ test("the text rests for the viewer's minimum after its entrance, and no beat is
 });
 
 // No blank or empty shot, and the opening title card no longer a 21 s freeze (bw-znuy, from bw-gczn's picture review).
-test('the opening title card holds its lead-in and first sentence, then the Now board plays under the rest of the narration', () => {
+test('the opening title card holds its lead-in, then the narration plays over Karpathy\'s quote: his first line as it starts, his second on "We don\'t agree" (bw-bhnp)', () => {
   const p = plan();
   const open = p.segments.filter((s) => s.beat === 1);
   assert.strictEqual(open.length, 2);
   assert.strictEqual(open[0].slide, 'opening-title');
-  assert.ok(open[0].duration < 12, `the title card lasts ${open[0].duration}s`);
-  assert.strictEqual(open[1].take, 'sections457');
+  assert.ok(open[0].duration < 6, `the title card lasts ${open[0].duration}s`);
+  assert.ok(!p.segments.some((s) => s.beat === 1 && s.take), 'no footage under the opening: the Now board is gone from it');
+  assert.strictEqual(open[1].slide, 'opening-quote');
+  assert.deepStrictEqual(open[1].captions.map((c) => c.slide), ['opening-quote-1', 'opening-quote-2']);
+  assert.strictEqual(open[1].captions[0].at, 0, 'the first line is there as the quote slide comes up');
+  const { wordTimes, cueAt } = require('./cues');
+  const agree = cueAt(wordTimes(beatOf(1).text, beatOf(1).duration), "We don't agree");
+  assert.ok(near(open[1].captions[1].at, agree - a.ENTRANCE.seconds), `the second line lands on "We don't agree" (${agree}s into the clip): ${open[1].captions[1].at}s into the slide`);
+  // Each line and the source are the script's own words.
+  const said = (id) => SLIDES.find((s) => s.id === id).text;
+  assert.strictEqual(said('opening-quote-1'), '“Expectation: the age of the IDE is over”\nAndrej Karpathy, March 2026');
+  assert.strictEqual(said('opening-quote-2'), '“Reality: we’re going to need a bigger IDE”');
+  for (const line of ['Expectation: the age of the IDE is over', 'Reality: we’re going to need a bigger IDE', 'Source: Andrej Karpathy, March 2026.']) assert.ok(SCRIPT.replace(/\s+/g, ' ').includes(line), `script.md says "${line}"`);
   assert.ok(near(open[1].start, open[0].start + open[0].duration));
   // The narration is not cut: the clip is whole and the beat still ends after it and its tail.
   const clip = p.clips[0];
@@ -1569,7 +1580,7 @@ test('the long conversation opens on its first typed word, not the empty prompt 
 
 test('a slide that opens blank shows its first caption at once, not on its words (bw-znuy)', () => {
   const p = plan();
-  for (const slide of ['failure-many-windows', 'title-blank']) {
+  for (const slide of ['opening-quote', 'failure-many-windows', 'title-blank']) {
     const s = p.segments.find((x) => x.slide === slide);
     assert.ok(s.captions.length >= 2, slide);
     assert.strictEqual(s.captions[0].at, 0, `${slide}'s first caption`);
@@ -1580,7 +1591,7 @@ test('a slide that opens blank shows its first caption at once, not on its words
 test('no segment is a blank slide for more than a second without a caption on it (bw-znuy)', () => {
   // A slide with only dimmed words (the five things' stage) is not blank; a slide with nothing drawn is.
   const blank = new Set(require('./slides').planSlides(SCRIPT).filter((s) => s.kind === 'text' && !s.texts.length && !s.image).map((s) => s.id));
-  assert.deepStrictEqual([...blank].sort(), ['failure-long-conversation', 'failure-many-windows', 'title-blank'], 'the slides that open on nothing');
+  assert.deepStrictEqual([...blank].sort(), ['failure-long-conversation', 'failure-many-windows', 'opening-quote', 'title-blank'], 'the slides that open on nothing');
   for (const s of plan().segments.filter((x) => blank.has(x.slide))) {
     assert.ok(s.captions?.length && s.captions[0].at <= 1, `beat ${s.beat} shows ${s.slide} blank for its first ${s.captions?.[0]?.at ?? s.duration}s`);
   }

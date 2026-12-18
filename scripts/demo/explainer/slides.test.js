@@ -35,10 +35,17 @@ test('a script with a slide direction slides.js does not plan is refused, not si
   assert.throws(() => planSlides(extra), /slide directions/);
 });
 
-test('section 0 is the title card alone; the terminals\' poster is a still of the shared terminal-chaos take, which it only reads', () => {
+test('section 0 is the title card and the quote slide the narration plays over; the terminals\' poster is a still of the shared terminal-chaos take, which it only reads', () => {
   const [title, ...rest] = bySection(0);
   assert.strictEqual(title.id, 'opening-title');
-  assert.deepStrictEqual(rest, []);
+  // The quote (bw-bhnp): its mark alone, then each line a caption on its words, read from the title's direction in the script.
+  assert.deepStrictEqual(rest.map((s) => [s.id, s.kind, s.on, slideText(s)]), [
+    ['opening-quote', 'text', undefined, ''],
+    ['opening-quote-1', 'caption', 'It has been said', '“Expectation: the age of the IDE is over”\nAndrej Karpathy, March 2026'],
+    ['opening-quote-2', 'caption', "We don't agree", '“Reality: we’re going to need a bigger IDE”'],
+  ]);
+  assert.throws(() => planSlides(script().replace('Source: Andrej Karpathy', 'By Andrej Karpathy')), /opening quote's "Source/);
+  assert.throws(() => planSlides(script().replace('" on "It has been said"', '" as "It has been said"')), /opening quote's two lines/);
   assert.ok(slideText(title).includes('Delegate more to AI without losing control of quality.'));
   const freeze = byId('terminals-zoom');
   assert.strictEqual(freeze.kind, 'frame');
@@ -64,7 +71,7 @@ test('the paper behind each slide is the template\'s: cream, the alternate cream
   const plan = planSlides(script());
   for (const s of plan) {
     if (s.id === 'terminals-zoom') assert.strictEqual(s.background, THEME.background, 'the poster is the takes\' footage, still Dark Modern');
-    else if (s.id.startsWith('failure-many-windows')) assert.strictEqual(s.background, PAPER_ALT, `${s.id}: the quote slide is on the alternate paper`);
+    else if (s.id.startsWith('failure-many-windows') || s.id.startsWith('opening-quote')) assert.strictEqual(s.background, PAPER_ALT, `${s.id}: the quote slide is on the alternate paper`);
     else assert.strictEqual(s.background, PAPER, `${s.id}: cream paper`);
   }
   assert.ok(manifestOf(plan).every((m) => m.background), 'slides.json tells the film each one\'s paper');

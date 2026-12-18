@@ -20,7 +20,10 @@ dry and occasional. No George on screen; the cursor is the user.
 
 **Screen (0:00–0:28):** the title card, as at the close: Beadweaver and its one line. **slide**
 Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration
-starts after that hold (assemble.js `leadIn`, bw-uxha).
+starts after that hold (assemble.js `leadIn`, bw-uxha). The narration then plays over a quote slide (bw-bhnp), each line
+fading in as its words are spoken: "Expectation: the age of the IDE is over" on "It has been said", then
+"Reality: we’re going to need a bigger IDE" on "We don't agree". Source: Andrej Karpathy, March 2026.
+(His post on X, 11 March 2026: https://x.com/karpathy/status/2031767720933634100)
 
 *In front of all of this, the film opens on the cold open (bw-fjvz): the separate 23-second film in
 [../cold-open/](../cold-open/README.md), the product working under one line of narration in this voice, ending on a

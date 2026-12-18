@@ -295,6 +295,31 @@ function titleSlide(script) {
   return { kind: 'text', texts: [w(card[1]), w(card[2])], ...paper(pages.title({ tagline: card[2] }), { entrance: 'fade' }) };
 }
 
+/**
+ * The opening's quote (bw-bhnp), on the quote slide (type 7) after the title card: the claim the film answers, in the words of
+ * someone who answered it the same way. The title's direction gives each line as `"line" on "the words it lands on"` and
+ * `Source: name, date.`; the first line and the source arrive together, the second on its own words.
+ */
+function openingQuoteParts(d) {
+  const lines = captionsOf(d);
+  if (lines.length !== 2) throw new Error(`script.md: expected the opening quote's two lines, each "line" on "words", found ${lines.length} in "${d.text}"`);
+  const source = need(/Source: ([^.]+)\./.exec(d.text), `the opening quote's "Source: name, date." in "${d.text}"`)[1];
+  return { lines, text: lines.map((l) => `“${l.text}”`), source };
+}
+const openingQuoteBase = (d) => {
+  const { text, source } = openingQuoteParts(d);
+  return { kind: 'text', texts: [], ...paper(pages.quote({ q1: text[0], q2: text[1], source, show: ['mark'] }), { alt: true }) };
+};
+function openingQuoteCaption(d, i) {
+  const { lines, text, source } = openingQuoteParts(d);
+  return {
+    kind: 'caption',
+    on: lines[i].on,
+    texts: [w(text[i]), ...(i === 0 ? [w(source)] : [])],
+    ...paper(pages.quote({ q1: text[0], q2: text[1], source, show: i === 0 ? ['q1', 'source'] : ['q2'] }), { alt: true }),
+  };
+}
+
 /** Section 1's three failure directions, by their slides' ids: other section 1 slides sit among them. */
 const FAILURES = ['failure-long-conversation', 'failure-many-windows', 'failure-dice-roll'];
 const directionOf = (ctx, id) => ctx.directions[SLIDES.findIndex((s) => s.id === id)];
@@ -332,7 +357,16 @@ const closeAnswerCaption = (ctx, a) => ({
 const SLIDES = [
   // Section 0 opens on the title card (the close's). The terminals' zoom out opens the second failure, before its quotes
   // slide (George, 2026-11-18): the assembly builds it from the terminals take itself (assemble.js zoomChain); this still is its poster.
-  { id: 'opening-title', section: 0, build: (ctx) => titleSlide(ctx.script) },
+  // Its variants are the quote slide the opening narration plays over (bw-bhnp): the mark alone, then each line as it is spoken.
+  {
+    id: 'opening-title',
+    section: 0,
+    build: (ctx) => titleSlide(ctx.script),
+    variants: [
+      { id: 'opening-quote', build: (ctx, d) => openingQuoteBase(d) },
+      ...[0, 1].map((i) => ({ id: `opening-quote-${i + 1}`, build: (ctx, d) => openingQuoteCaption(d, i) })),
+    ],
+  },
   // The long conversation's footage plays, then the stat slide takes over: the terminal in the left column and the figures rising in on
   // the right as they are spoken (the slide itself, with the terminal alone, is the still of the whole).
   {

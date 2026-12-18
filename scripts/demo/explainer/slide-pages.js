@@ -44,6 +44,8 @@ const EXTRA = `
 .bw-stat-zoom .bw-source{top:266px;}
 .bw-figure .bw-pic{border-radius:0;height:740px;width:auto;}
 .bw-figure .bw-source{margin-top:40px !important;}
+/* a quote that takes two lines breaks evenly, so no single word is left on the second (bw-bhnp) */
+.bw-quote .bw-q1{text-wrap:balance;}
 /* the five words over footage: a paper strip with the blue rule under it */
 .strip{position:relative;width:1920px;height:72px;background:var(--bw-paper);border-bottom:4px solid var(--bw-blue);box-sizing:border-box;}
 .strip .w{position:absolute;top:0;height:68px;display:flex;align-items:center;gap:14px;transform:translateX(-50%);font-family:var(--bw-sans);font-weight:600;font-size:36px;letter-spacing:-.5px;color:var(--bw-dim);white-space:nowrap;}

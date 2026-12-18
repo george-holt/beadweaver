@@ -648,9 +648,14 @@ How it is kept true:
 
 Narration is never cut; the picture is changed under it (`assemble.js` `BEAT_PARTS`, `planFilm`):
 
-- **Opening title card** (was 22.4 s static): the card keeps its silent lead-in and the first sentence ("It has been said that the era
-  of IDEs is over."), about 8 s, then the Now board (the Awareness footage, `reuse: true` so it sets no hold or cue of its own) plays
-  under the rest of the narration. The board's last frame holds for what the longer narration needs beyond its footage.
+- **Opening title card** (was 22.4 s static): the card keeps its silent lead-in (and the 0.7 s its entrance took), about 5 s,
+  then the narration plays over a quote slide (bw-bhnp): Andrej Karpathy's "Expectation: the age of the IDE is over" as the first
+  sentence is spoken, and "Reality: we’re going to need a bigger IDE" on "We don't agree", with his name and the month as the
+  source (his post on X, 11 March 2026, linked in `script.md`). The slide is the quote template the second failure uses, its
+  variants `opening-quote`, `-1` and `-2` of `opening-title`, so the wording is read from the title's direction in the script.
+  Why not footage: bw-znuy put the Now board here (the Awareness footage, reused), and the user found it did not fit: the
+  paragraph argues a position and the board illustrates none of its claims, straight after a cold open that has already
+  shown the product.
 - **Empty prompt** (0:48): the long conversation opens `CHAT_SKIP` (0.9 s) into the recording, on its first typed word; its framing's
   `at` times and the sound's trim are moved by the same amount.
 - **Blank quotes slide and the close** (1:33, 5:54): `firstAtStart` shows the first caption at once, not on its words (up to 6.7 s

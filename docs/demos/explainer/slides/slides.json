@@ -9,10 +9,45 @@
       "section": 0,
       "file": "01-opening-title.png",
       "kind": "text",
-      "direction": "**Screen (0:00–0:28):** the title card, as at the close: Beadweaver and its one line. **slide** Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration starts after that hold (assemble.js `leadIn`, bw-uxha).",
+      "direction": "**Screen (0:00–0:28):** the title card, as at the close: Beadweaver and its one line. **slide** Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration starts after that hold (assemble.js `leadIn`, bw-uxha). The narration then plays over a quote slide (bw-bhnp), each line fading in as its words are spoken: \"Expectation: the age of the IDE is over\" on \"It has been said\", then \"Reality: we’re going to need a bigger IDE\" on \"We don't agree\". Source: Andrej Karpathy, March 2026. (His post on X, 11 March 2026: https://x.com/karpathy/status/2031767720933634100)",
       "text": "Beadweaver\nDelegate more to AI without losing control of quality.",
       "background": "0xf3ebdd",
       "entrance": "fade"
+    },
+    {
+      "id": "opening-quote",
+      "section": 0,
+      "file": "01-opening-quote.png",
+      "kind": "text",
+      "direction": "**Screen (0:00–0:28):** the title card, as at the close: Beadweaver and its one line. **slide** Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration starts after that hold (assemble.js `leadIn`, bw-uxha). The narration then plays over a quote slide (bw-bhnp), each line fading in as its words are spoken: \"Expectation: the age of the IDE is over\" on \"It has been said\", then \"Reality: we’re going to need a bigger IDE\" on \"We don't agree\". Source: Andrej Karpathy, March 2026. (His post on X, 11 March 2026: https://x.com/karpathy/status/2031767720933634100)",
+      "variantOf": "opening-title",
+      "text": "",
+      "background": "0xece2d0",
+      "entrance": "rise"
+    },
+    {
+      "id": "opening-quote-1",
+      "section": 0,
+      "file": "01-opening-quote-1.png",
+      "kind": "caption",
+      "direction": "**Screen (0:00–0:28):** the title card, as at the close: Beadweaver and its one line. **slide** Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration starts after that hold (assemble.js `leadIn`, bw-uxha). The narration then plays over a quote slide (bw-bhnp), each line fading in as its words are spoken: \"Expectation: the age of the IDE is over\" on \"It has been said\", then \"Reality: we’re going to need a bigger IDE\" on \"We don't agree\". Source: Andrej Karpathy, March 2026. (His post on X, 11 March 2026: https://x.com/karpathy/status/2031767720933634100)",
+      "variantOf": "opening-title",
+      "on": "It has been said",
+      "text": "“Expectation: the age of the IDE is over”\nAndrej Karpathy, March 2026",
+      "background": "0xece2d0",
+      "entrance": "rise"
+    },
+    {
+      "id": "opening-quote-2",
+      "section": 0,
+      "file": "01-opening-quote-2.png",
+      "kind": "caption",
+      "direction": "**Screen (0:00–0:28):** the title card, as at the close: Beadweaver and its one line. **slide** Silent for the first few seconds (the title's viewer minimum, 4.5 s) so the title and subtitle can be read; the narration starts after that hold (assemble.js `leadIn`, bw-uxha). The narration then plays over a quote slide (bw-bhnp), each line fading in as its words are spoken: \"Expectation: the age of the IDE is over\" on \"It has been said\", then \"Reality: we’re going to need a bigger IDE\" on \"We don't agree\". Source: Andrej Karpathy, March 2026. (His post on X, 11 March 2026: https://x.com/karpathy/status/2031767720933634100)",
+      "variantOf": "opening-title",
+      "on": "We don't agree",
+      "text": "“Reality: we’re going to need a bigger IDE”",
+      "background": "0xece2d0",
+      "entrance": "rise"
     },
     {
       "id": "failure-long-conversation",
