@@ -1585,3 +1585,63 @@ test('no segment is a blank slide for more than a second without a caption on it
     assert.ok(s.captions?.length && s.captions[0].at <= 1, `beat ${s.beat} shows ${s.slide} blank for its first ${s.captions?.[0]?.at ?? s.duration}s`);
   }
 });
+
+// bw-puvc: take 25 stopped at assemble with three actions out of the camera's view. A hand frame can now wait for an action.
+test('a hand frame timed `afterAction` does not start to move until the action has landed, however late the take does it (bw-puvc)', () => {
+  const b = beatOf(13);
+  const canvas = a.canvasOf(3840, 2016, 1920 / 1008);
+  const frames = [{ z: 1, x: 0.5, y: 0.5 }, { at: 4.75, afterAction: 'Start Epic', glide: 0.4, z: 1.6, x: 0.42, y: 0.4 }];
+  const seg = { from: 0, to: 20 };
+  const leaves = (targets, s = seg) => a.handFraming(a.onActions(frames, targets, s), { b, elapsed: 0, canvas, height: 2016 }).at(-3).t;
+  // Take 25: the pick landed 4.5 s in, 0.15 s after the glide to its words had started.
+  const late = leaves([{ t: 1.6, label: 'Point at the epic menu' }, { t: 4.5, label: 'Start Epic…' }]);
+  assert.ok(Math.abs(late - (4.5 + a.ACTION_SETTLE)) < 1e-9, `the camera holds until the pick has landed and been seen: leaves at ${late}`);
+  // An earlier pick leaves the frame on its words, as before.
+  assert.ok(Math.abs(leaves([{ t: 3, label: 'Start Epic…' }]) - 4.35) < 1e-9, 'a pick well before the words: the frame is reached on the words');
+  // A take that logged no such action (an older one) is framed as it was.
+  assert.deepStrictEqual(a.onActions(frames, [], seg), frames);
+  assert.deepStrictEqual(a.onActions(frames, undefined, seg), frames);
+  // A later piece of the same mark: the action landed before it starts, so nothing holds the frame back.
+  assert.ok(a.onActions(frames, [{ t: 4.5, label: 'Start Epic…' }], { from: 26, to: 30 })[1].notBefore < 0, 'already landed');
+  // An action after the segment ends does not hold a frame in it.
+  assert.deepStrictEqual(a.onActions(frames, [{ t: 25, label: 'Start Epic…' }], seg), frames);
+});
+
+test('a hand frame timed `beforeAction` is reached before the pointer sets off for it, and is left out of a take without the action (bw-puvc)', () => {
+  const frames = [{ z: 2, x: 0.3, y: 0.35 }, { beforeAction: 'Close the bead form', glide: 0.8, z: 1, x: 0.5, y: 0.5 }];
+  const [, back] = a.onActions(frames, [{ t: 67.4, label: 'Close the bead form' }], { from: 52.6, to: 68.2 });
+  assert.ok(Math.abs(back.at - (67.4 - 52.6 - a.ACTION_LEAD)) < 1e-9, `the whole window ${a.ACTION_LEAD}s before the close: ${back.at}`);
+  const [, fast] = a.onActions(frames, [{ t: 67.4, label: 'Close the bead form' }], { from: 52.6, to: 68.2, speed: 2 });
+  assert.ok(Math.abs(fast.at - back.at / 2) < 1e-9, 'a wait played faster reaches it that much sooner in the film');
+  assert.deepStrictEqual(a.onActions(frames, [{ t: 60, label: 'Open Bead demo-hello.8' }], { from: 52.6, to: 68.2 }), [frames[0]]);
+});
+
+test("Start Epic…, Open Bead and Close the bead form are in the camera's view when they land, timed as take 25 logged them (bw-puvc)", () => {
+  // Recorded pixels and seconds after each mark, from docs/demos/explainer/take-failed-25's clicks.json and regions.
+  const regions23 = { state: { left: 0.0118, top: 0.3218, right: 0.518, bottom: 0.7502 }, roots: { left: 0.0319, top: 0.3249, right: 0.3809, bottom: 0.6575 }, plan: { left: 0.0319, top: 0.3249, right: 0.9439, bottom: 0.6575 } };
+  const regions457 = { menu: { left: 0.0227, top: 0.2614, right: 0.9755, bottom: 0.6762 }, list: { left: 0.0118, top: 0.1698, right: 0.518, bottom: 0.3852 }, buttons: { left: 0.0118, top: 0.5304, right: 0.518, bottom: 0.5553 } };
+  const targets23 = [
+    { t: MARKS_23.state + 3.72, label: 'Right-click demo-hello.8', rect: { x: 2784, y: 1108, width: 899, height: 285 } },
+    { t: MARKS_23.state + 5.2, label: 'Open Bead demo-hello.8', rect: { x: 3244, y: 1495, width: 570, height: 52 } },
+    { t: MARKS_23.graph - 0.8, label: 'Close the bead form', rect: { x: 608, y: 11, width: 291, height: 67 } },
+  ];
+  const targets457 = [
+    { t: MARKS_457.sling + 2.65, label: 'Open the epic menu', rect: { x: 3600, y: 540, width: 60, height: 60 } },
+    { t: MARKS_457.sling + 4.5, label: 'Start Epic…', rect: { x: 3117, y: 564, width: 622, height: 52 } },
+  ];
+  const withTargets = (t23, t457) => ({
+    ...TAKES,
+    sections23: { ...TAKES.sections23, regions: regions23, targets: t23, paints: [{ label: a.STATE_PAINT, t: MARKS_23.state + 5.7 }] }, // a panel that paints sooner after the pick than take 25's (0.8 s)
+    sections457: { ...TAKES.sections457, regions: regions457, targets: t457 },
+  });
+  const sizes = { sections23: { width: 3840, height: 2016 }, sections457: { width: 3840, height: 2016 } };
+  const takes = withTargets(targets23, targets457);
+  const { out, unfilmed } = a.actionsOutOfView({ plan: plan(takes), takes, sizes });
+  assert.deepStrictEqual(out, [], 'every action lands in frame');
+  assert.deepStrictEqual(unfilmed, [], 'and each of them is in the film, so each was checked');
+  // The same actions under names the frames do not wait for are what stopped take 25: the check tells the two apart.
+  const rename = (list) => list.map((c) => ({ ...c, label: `x ${c.label}` }));
+  const unwaiting = withTargets(rename(targets23), rename(targets457));
+  const stopped = a.actionsOutOfView({ plan: plan(unwaiting), takes: unwaiting, sizes }).out.map((o) => o.label);
+  assert.deepStrictEqual(stopped, ['x Open Bead demo-hello.8', 'x Close the bead form', 'x Start Epic…']);
+});

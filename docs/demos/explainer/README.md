@@ -631,6 +631,13 @@ How it is kept true:
 - `assemble.js actionsOutOfView` (called by `assemble()` before the film is cut): at each logged action's time the follow
   camera's view must contain the action's target. An action out of view stops the assembly, named. An action in footage the film
   cuts is logged as "setup, not filmed" (the take's `// setup:` lines are not entries at all). `assemble.test.js` covers both.
+- A hand frame (`BEAT_SOURCES` `frames`) that would leave a control about when it is pressed is timed on the press, not only on
+  the narration (`assemble.js onActions`, bw-puvc): `afterAction: '<label start>'` holds the frame's glide until 0.3 s after
+  that action lands (later still if its words or paint are later); `beforeAction` reaches the frame 0.6 s before the action.
+  Why: the take's actions drift against the words from one take to the next (Start Epic… landed 4.12 s into one take and
+  4.50 s into take 25, against a glide starting at 4.35 s), and take 25 stopped on three of them: Start Epic…, Open Bead, and
+  Close the bead form (pressed at the window's top while the camera was on the Description). The three frames that wait are
+  the Sling beat's list, the State beat's bead panel, and a pull-back to the whole window before the form is closed.
 - Row 14 scrolls the Dependencies graph across to the README card first (the end of the chain sits off to the right), as a user would;
   `contextMenu.ts rightClickPick` right-clicks again, once, when the page was swapped out under the first right-click (no menu, or the
   webview's own Cut/Copy/Paste menu), and fails if the item is still not shown.

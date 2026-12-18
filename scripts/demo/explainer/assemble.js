@@ -488,7 +488,14 @@ const BEAT_PARTS = [
   // The bead panel framed on its Description and Acceptance criteria alone, as the take measured them (`region` 'state',
   // regionFrame): Type, Priority, Value, Flywheel and Size sit above them, off frame (bw-vjme). The z, x, y are for a take
   // that measured none.
-  [{ take: 'sections23', mark: 'state', strip: STRIP_STATE, frames: [{ z: 1, x: 0.5, y: 0.5 }, { afterPaint: STATE_PAINT, region: 'state', anchor: 'top', z: 2, x: 0.3, y: 0.35 }] }],
+  [{ take: 'sections23', mark: 'state', strip: STRIP_STATE, frames: [
+    { z: 1, x: 0.5, y: 0.5 },
+    // Not before Open Bead has been picked from the card's menu (bw-puvc): the 1.4 s glide that ends on the paint set off 0.6 s
+    // before the pick landed in take 25, the menu item already out of frame.
+    { afterPaint: STATE_PAINT, afterAction: 'Open Bead', glide: 0.8, region: 'state', anchor: 'top', z: 2, x: 0.3, y: 0.35 },
+    // The whole window again before the user closes the bead form by its tab's close button, at the window's top (bw-puvc).
+    { beforeAction: 'Close the bead form', glide: 0.8, z: 1, x: 0.5, y: 0.5 },
+  ] }],
   // The whole epic's graph while "The plan also defines" is said; the three root cards, framed to be read, from "which work
   // can start right away"; the camera pulling back to the whole plan on "wait on a dependency" (bw-vjme: held at one framing
   // before, the cards' text about 9 px). Regions as the take measured them ('roots', 'plan').
@@ -515,7 +522,9 @@ const BEAT_PARTS = [
       { region: 'menu', z: 1.6, x: 0.3, y: 0.3 },
       // The camera is still while Start Epic… lands (the click is 0.66 s before these words): a default 0.8 s glide set off before the
       // click, and with easeOutExpo's fast start the click was already out of frame (bw-pmmr). A shorter glide reaches the same frame on the same words.
-      { on: 'wait on them', glide: 0.4, region: 'list', z: 1.6, x: 0.42, y: 0.4 },
+      // Nor before Start Epic… has landed (`afterAction`, bw-puvc): with 'because we planned it that way' cut (bw-xnsz) these words come
+      // 0.6 s after the pick in one take and 0.2 s after it in the next (4.12 s and 4.50 s into the footage; 'wait' is at 4.72 s).
+      { on: 'wait on them', afterAction: 'Start Epic', glide: 0.4, region: 'list', z: 1.6, x: 0.42, y: 0.4 },
       { on: 'a cap on how many run at once', region: 'buttons', z: 1.6, x: 0.42, y: 0.7 },
       { on: 'and running agents come out', glide: 0, lead: 1, z: 1.2, x: 0.58, y: 0.4 }, // the take types into the palette just before this cue (about 0.5 s), so the camera is on the board's framing from a second ahead, not still on the buttons // y high enough that the palette's input (top centre, typing Open Dispatch) is whole in frame (bw-gjwg)
     ],
@@ -817,6 +826,38 @@ function afterPaints(frames, paints, seg) {
   });
 }
 
+/** Seconds after a logged action lands before a frame timed `afterAction` it starts to move: the press is seen where it lands. */
+const ACTION_SETTLE = 0.3;
+/** Seconds before a logged action a frame timed `beforeAction` it is reached: the film's pointer glides to its target (overlay.js). */
+const ACTION_LEAD = 0.6;
+
+/**
+ * A hand frame timed on what the user does in the take (bw-puvc), as `afterPaint` is on what the page does: the narration's
+ * words say when a frame is wanted, but the take's actions drift against them from one take to the next (Start Epic… landed
+ * 4.12 s in one take and 4.50 s in the next), and a camera that leaves a control before it is pressed stops the film
+ * (assertActionsInView). `targets` is the take's pointer log (`[{ t, label }]`); an action is named by how its label starts.
+ *  - `afterAction`: the frame's glide starts no sooner than ACTION_SETTLE after the action lands, so the frame is reached
+ *    `notBefore` then, or on its words or its paint if those are later. An action before the segment has already landed.
+ *  - `beforeAction`: the frame is reached ACTION_LEAD before the action, `at` that time.
+ * A frame whose action the take did not log (an older take), or logged after the segment ends, is left as it was
+ * (`afterAction`) or left out (`beforeAction`: nothing to pull back for).
+ */
+function onActions(frames, targets, seg) {
+  const k = seg.speed > 1 ? seg.speed : 1;
+  const landed = (label) => targets?.find((c) => c.label?.startsWith(label) && c.t <= seg.to);
+  return frames.flatMap((f) => {
+    if (f.afterAction !== undefined) {
+      const c = landed(f.afterAction);
+      return [c ? { ...f, notBefore: (c.t - seg.from + ACTION_SETTLE + (f.glide ?? GLIDE)) / k } : f];
+    }
+    if (f.beforeAction !== undefined) {
+      const c = landed(f.beforeAction);
+      return c ? [{ ...f, at: (c.t - seg.from - ACTION_LEAD) / k }] : [];
+    }
+    return [f];
+  });
+}
+
 /** Seconds a hand framing takes to glide to its next region. */
 const GLIDE = 1.4;
 
@@ -865,7 +906,8 @@ function handFraming(frames, { b, elapsed, canvas, height, speed }) {
   // No per-frame crop (bw-gtru retired bw-myte's): a frame is its own `z`, `x`, `y`, so the view never tightens to a box.
   const region = (f) => ({ ...leftEdgeView(f, canvas), cy: canvas.top + f.y * height });
   // `lead`: seconds before its words the frame is reached, for a step the take starts just ahead of its cue (bw-gjwg).
-  const reached = (f) => (f.at !== undefined ? f.at : cueAt(times, f.on) - (f.lead ?? 0) - elapsed) * k;
+  // `notBefore`: the soonest the frame may be reached, whatever its words or paint say (onActions' `afterAction`).
+  const reached = (f) => Math.max(f.at !== undefined ? f.at : cueAt(times, f.on) - (f.lead ?? 0) - elapsed, f.notBefore ?? -Infinity) * k;
   // A segment that starts after some frames' words (a later piece of a cut mark) opens on the last of them, not gliding through
   // each from the first: the take acts at the segment's start, so the camera must already be where it frames that.
   const passed = frames.reduce((last, f, i) => (i > 0 && reached(f) <= 0 ? i : last), 0);
@@ -1121,7 +1163,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
           const r = f.region ? source.regions?.[f.region] : undefined;
           return r ? { ...f, ...regionFrame(r, { canvas, take, ...(f.margin !== undefined ? { margin: f.margin } : {}), ...(f.max !== undefined ? { max: f.max } : {}), ...(f.anchor ? { anchor: f.anchor } : {}) }) } : f;
         });
-        seg.camera = handFraming(afterPaints(frames, source.paints, seg), { b, elapsed, canvas, height: take.height, speed: seg.speed });
+        seg.camera = handFraming(onActions(afterPaints(frames, source.paints, seg), source.targets, seg), { b, elapsed, canvas, height: take.height, speed: seg.speed });
       }
       const own = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : span !== undefined ? span : p.toClipEnd ? Math.max(footage, need - elapsed) : footage;
       // A piece left with less than a frame (a wait cut whose next part's phrase is already spoken) is no piece: opened
@@ -1798,4 +1840,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { HIGHLIGHT_LEAD, THROUGH, throughPlate, PICTURE_SUPERSAMPLE, expoStep, glideIntoCuts, CUT_GLIDE, COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { HIGHLIGHT_LEAD, THROUGH, throughPlate, PICTURE_SUPERSAMPLE, expoStep, glideIntoCuts, CUT_GLIDE, COLD_OPEN, coldOpenOf, ownMarks, SEAM_FADE, LOUDNESS, joinedCaptions, withColdOpen, joinArgs, measureArgs, parseLoudnorm, viewOf, fitPicture, regionFrame, intoFrame, SIDEBAR_SHARE, STRIP_FADE, CAPTION_FADE, ENTRANCE, entranceFilter, CHAT_WIDTH, CHAT_SKIP, handFraming, GLIDE, onActions, ACTION_SETTLE, ACTION_LEAD, pointerClicks, BEAT_SOURCES, fixedSeconds, beforeMark, markedParts, waitCuts, paintCuts, endCaps, mergeCuts, rebaseCuts, REBASED_ON_PAINT, PAINT_MARKS, STATE_PAINT, END_PAINTS, END_GRACE, SECTION_OF, STRIP_OF, STRIP_STATE, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, HARD_TAIL, BREATH_TAIL, REROLL_HOLD, tailAfter, CAPTION_STYLE, captionTop, footageHolds, holdAfterEnd, scriptedMarks, planFilm, filmArgs, readSlides, assemble, actionsOutOfView, assertActionsInView, targetInFilm, referenceFilter, verifyFollowCamera };
