@@ -11,13 +11,23 @@
  *   try { await runTests(...) } catch (err) { logs.fail(err); throw err } finally { logs.finish() }
  *
  * `finish` must run before the profile is deleted.
+ *
+ * The terminal gets less than the file (bw-zvbd): VS Code 1.151 prints "[AgentHost] No signed-in session resolved for
+ * resource: https://api.github.com" hundreds of times a take, which buried the runner's own lines and the failure message.
+ * Lines matching TERMINAL_NOISE are dropped from the terminal only; console.log keeps every byte. To drop whole lines the
+ * terminal side is line-buffered per stream: a line is printed when its newline arrives, and `finish` prints what is left.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { StringDecoder } = require('node:string_decoder');
 
 const CONSOLE_LOG = 'console.log';
 const VSCODE_LOGS = 'vscode-logs';
+
+/** Lines VS Code itself repeats in a window with no GitHub sign-in: kept in console.log, not printed to the terminal. */
+const TERMINAL_NOISE = [/^\[AgentHost\] No signed-in session resolved for resource: /, /^\[CloudSandboxApi\] No 'github' session with scopes /];
+const isTerminalNoise = (line) => TERMINAL_NOISE.some((re) => re.test(line));
 
 function startRunLogs(out, profile) {
   fs.mkdirSync(out, { recursive: true });
@@ -25,17 +35,37 @@ function startRunLogs(out, profile) {
   const fd = fs.openSync(consoleFile, 'w');
   const origOut = process.stdout.write;
   const origErr = process.stderr.write;
-  const tee = (orig) =>
-    function write(chunk, ...rest) {
+  const flushes = [];
+  const tee = (orig, stream) => {
+    const decoder = new StringDecoder('utf8'); // a chunk may end inside a multi-byte character
+    let pending = ''; // the terminal's unfinished last line
+    flushes.push(() => {
+      const rest = pending + decoder.end();
+      pending = '';
+      if (rest && !isTerminalNoise(rest)) orig.call(stream, rest);
+    });
+    return function write(chunk, ...rest) {
       try {
         fs.writeSync(fd, typeof chunk === 'string' ? chunk : Buffer.from(chunk));
       } catch {
         // a log that cannot be written must not stop the take
       }
-      return orig.call(this, chunk, ...rest);
+      const text = pending + (typeof chunk === 'string' ? chunk : decoder.write(Buffer.from(chunk)));
+      const end = text.lastIndexOf('\n') + 1;
+      pending = text.slice(end);
+      const kept = text
+        .slice(0, end)
+        .split(/(?<=\n)/)
+        .filter((line) => !isTerminalNoise(line))
+        .join('');
+      const cb = typeof rest[rest.length - 1] === 'function' ? rest[rest.length - 1] : undefined;
+      if (kept) return orig.call(this, kept, cb);
+      if (cb) process.nextTick(cb);
+      return true;
     };
-  process.stdout.write = tee(origOut);
-  process.stderr.write = tee(origErr);
+  };
+  process.stdout.write = tee(origOut, process.stdout);
+  process.stderr.write = tee(origErr, process.stderr);
   let done = false;
   return {
     consoleFile,
@@ -50,6 +80,7 @@ function startRunLogs(out, profile) {
     finish() {
       if (done) return;
       done = true;
+      for (const flush of flushes) flush();
       process.stdout.write = origOut;
       process.stderr.write = origErr;
       try {
@@ -71,4 +102,4 @@ function startRunLogs(out, profile) {
   };
 }
 
-module.exports = { startRunLogs, CONSOLE_LOG, VSCODE_LOGS };
+module.exports = { startRunLogs, isTerminalNoise, CONSOLE_LOG, VSCODE_LOGS };
