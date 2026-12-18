@@ -168,13 +168,16 @@ The app is no longer what sets a beat's length; the viewer's time to take the sc
 **Slide entrances (bw-mcqv).** A slide's lines are one picture (`slides.js`), so a slide enters as one piece, not line by
 line on the narration's words; entering line by line would need a render per line and is left out. On its first showing
 (`planFilm`'s `entered` set, by slide family: a variant, a slide carried on, shown again or recalled never moves again) a
-slide with text or a diagram gets one entrance, `assemble.js` `ENTRANCE`/`entranceFilter`: a text slide *rises* 48 px into
-place on outExpo, a title card (`opening-title`, `title-card`) *pops* in from 90% on outBack (a 10% overshoot), both fading
-in over 0.45 s and settling in 0.7 s (mcut's curves, `skills/mcut-editing/references/animation.md`). The cut's crossfade
+slide with text or a diagram gets one entrance, `assemble.js` `ENTRANCE`/`entranceFilter`, chosen by the slide itself
+(`slides.json` `entrance`, bw-xevr): a slide without the art band (the stat, quote and figure slides, the diagram) *rises* 48 px
+into place on outExpo over its own paper, and a slide with the band across its top (the title, the chapter cards, the closing card)
+*fades* in, since lifting a full-bleed band would leave a gap above it. Both fade in over 0.45 s and settle in 0.7 s (mcut's
+curves, `skills/mcut-editing/references/animation.md`). The cut's crossfade
 is the previous element's one exit. Picture slides (the Mona Lisa) and the terminals' zoom keep their own motion. The text
 is at rest only after the entrance, so such a slide's viewer minimum is the minimum plus 0.7 s; no beat's length changes
 (assemble.test.js: the clips and cuts keep their starts and lengths). Frames of two entrances (start, middle, end) are in
-`docs/demos/explainer/entrances/` (`node scripts/demo/explainer/entrance-frames.js`).
+`docs/demos/explainer/entrances/` (`node scripts/demo/explainer/entrance-frames.js`). A caption (a figure, a quote, a failure on
+the close) rises 24 px as it fades in (`CAPTION_RISE`).
 
 **The tail depends on the cut (bw-acee).** `TAIL` below is `tailAfter(beats, i)` in `assemble.js`: `HARD_TAIL` 0.3 s
 when the next beat is in the same section (a hard cut, no crossfade between the beats), `BREATH_TAIL` 1.5 s at a
@@ -678,21 +681,83 @@ checkout had 14.5 s of picture under 26 s of narration, so the joined film ran 1
 `docs/demos/cold-open/footage/*/recording.mp4` and `docs/demos/explainer/footage/long-conversation.mp4` are gitignored, so a
 fresh worktree needs them copied or refilmed before `--assemble` runs.
 
+## Slides in Cobalt Paper, replacing the Dark Modern slides (bw-xevr)
+
+From the user's own slide template, "Cobalt Paper" ([docs/design/beadweaver-slide-template](../../design/beadweaver-slide-template/README.md):
+warm cream paper, near-black ink, the logo's one blue, IBM Plex, a band of woven beads on the title, chapter and closing slides).
+**It reverses bw-zdrm's slide look, below.** bw-zdrm drew the slides from VS Code Dark Modern so they matched the takes; the user
+now wants the slides to carry the product's identity (the beads, the logo, the blue) and not the editor's, and the takes are not
+touched: they stay Dark Modern (bw-cajp records why a lighter theme was rejected for the product screens), so the film now alternates
+cream slides and dark footage on purpose. Only the slides' own palette is reversed; the fade-through, the strip's job, the question on
+the five things' stage and easeOutExpo below still hold.
+
+**How a slide is drawn now.** Each slide is an HTML page built from the template's own CSS and assets (`slide-pages.js`; `template.css`
+is the one source of every position, size and colour), shot by one headless Edge or Chrome at 1920x1080 (`shoot.js`, over its DevTools
+port, since headless `--dump-dom` prints nothing on Windows). A caption is the same page on a transparent background. The words are
+still read from this folder's `script.md` by `planSlides`, and a slide direction with no slide planned for it is still an error. The
+logo is the template's svg lockup, never typed. `npm run demo:explainer-slides` also measures every page after its fonts load and
+**refuses a render with any text under 32px or any line below y = 930** (`MIN_TEXT_PX`, `TEXT_BOTTOM`; the Mono terminal art is set at
+32px too, not the template's 24px, so no glyph on a slide is under 32px).
+
+**Which slide became which template type** (ids as in `slides.json`; the template's README names slides from a contact sheet, so this is
+by content):
+
+| Slide(s) | Template type | How |
+|---|---|---|
+| `opening-title`, `title-card` | 1 Title | Art band, lockup, the script's tagline. |
+| `failure-long-conversation` | 5 Stat (zoom end), the terminal alone | The mock terminal (art, from the template) in the left column; the stat's place is kept empty. The terminal's text is not narration. |
+| `figure-slower`, `figure-faster` | 5, the stat lines | "19% slower" and its source, then "believed 20% faster", rising in on their words. |
+| `terminals-zoom` | none: footage | The poster still of the terminals take, Dark Modern, unchanged. |
+| `failure-many-windows`, `-1`, `-2` | 7 Quote | The mark on the alternate paper; the first quote and the source; the second quote. |
+| `failure-dice-roll`, `-reroll`, `-text` | 6 Figure stat | The picture left (its own 2:3 shape, so the film's push-in lands on what is drawn), "66%" huge, the line, the source. The reroll is the same layout with the sideways picture (the README suggested a bare image; the film plays the reroll as the picture alone anyway). `-text` is the figure and source alone, to fade out over the push. The figure's colon is dropped as drawn. |
+| `failures-together` | 2 Chapter (failures), all three rows on | Label "Three failures". Each row keeps the line the slide said under its name, as a 32px sub-line, since those are the slide's words. |
+| `five-0` ... `five-4`, `five-things` | 3 Chapter (answers) | Rows on cumulatively (none, Intent, Intent and State, ...). The question sits where the label would, in place of "Five answers" (the template allows dropping the label). |
+| `gates-flow`, `gates-flow-merge` | not in the template | Tokens applied and the drawing re-laid out for video: `gates-flow.svg` is now 1792x540 at 1:1, Plex Mono labels at 32px, names only (the descriptions under each gate no longer fit; they are in the svg's `<desc>` and the narration), the bead's path and the user's gates in the blue, stage labels muted. |
+| `gates-marker-verify`, `-merge` | not in the template | A paper card top right under the strip: the line of gates on the bead branch, the lit one ringed and named at 32px. The product's own diagram cropped to a corner could not hold 32px names. |
+| `title-blank`, `close-failure-1` ... `3`, `close-answers` | 8 Closing | The band alone; one failure row per caption in the left column ("Three failures" with the first); then the arrow, "Five answers" and all five rows. The old layout put each failure beside the answers that answer it; the template's two columns and arrow replace that. |
+| `strip-*` | not in the template | A 72px paper strip with the template's blue rule, the five words in Plex Sans 36px, the lit ones with a filled blue dot (the chapter cards' language). |
+
+The only new words are the template's labels, "Three failures" and "Five answers" (`slides.json` `labels`, not counted in `text`, so no
+slide's reading time changed). "Failure N of 3" and "Answer N of 5", for the optional cards between demo segments, are not built.
+
+**The caption band.** The template keeps text above y = 930; the Dark Modern slides were held above 840 for a band burned in at the bottom.
+Captions have been a soft subtitle track since bw-fjvz (`CAPTION_STYLE`): their first line starts at `captionTop()` (about 967 at two
+lines). So slide text is held to 930 (`TEXT_BOTTOM`, tested against `captionTop()`), clear of any caption. `CAPTION_TOP` (840) stays for
+footage only: the terminals poster and the zoom-out are fitted above it.
+
+**Cream next to dark.** Slides sit on their own paper (`slides.json` `background`: `#F3EBDD`, the quote slide `#ECE2D0`), which is what
+an entrance rises over and what a slide is padded with under the strip. Footage is still padded with Dark Modern's `#1f1f1f`. A cut
+with a slide on either side fades through a **paper plate with the template's blue rule** (`throughPlate(true)`), so a slide leaves to and
+arrives from its own paper; a cut between two pieces of footage keeps bw-zdrm's dark plate, so footage never fades through a flash of cream.
+A slide into a slide still dissolves in 0.3 s.
+
+**Motion, as far as one still per slide allows.** Done: the stat lines, quotes and close rows rise in as they fade (`CAPTION_RISE`); the
+stat, quote and figure slides rise and the banded slides fade in (`ENTRANCE`); the chapter cards' highlight moves because consecutive
+cards crossfade in 0.3 s. Not done: the title's staged arrival (band, then lockup at 300 ms, then tagline at 550 ms) and the stat
+zoom's camera move from the full-frame terminal to the left column. Both need a slide in layers or a move between two stills, which a
+slide that is one PNG cannot do; the title fades in as one piece and the stat slide opens at its end state.
+
+**Where the old slides' code went.** `slides.js` no longer draws with ffmpeg `drawtext` in Segoe UI (no `C:/Windows/Fonts`, no `FRAME_BOXES`,
+no `COLORS` from `THEME`); `frame.js`'s `THEME` stays for the footage (the zoom-out's canvas, the takes' padding, the dark plate).
+
 ## Slides from Dark Modern, a fade-through, easeOutExpo everywhere (bw-zdrm)
 
 From the user's review of the polished film. The code is `frame.js` (`THEME`, `FRAME_SETTINGS`), `slides.js`, `camera.js` and `assemble.js`.
+**The slide palette below was replaced by Cobalt Paper (bw-xevr, above); the takes' theme and the rest stand.**
 
 - **One theme, Dark Modern, from the first frame.** `FRAME_SETTINGS['workbench.colorTheme']` is `Default Dark Modern`, so a take is never
   recorded in whatever theme the machine uses; a lighter theme was tried and rejected ("it just doesn't look like VS Code when it's
   too light"). Re-recording the takes in it is bw-cajp's job. The slides, the 4K canvas fill, the strip and the in-between frame
-  take their colours from `THEME` (editor background `#1f1f1f`, panels `#181818`, focus blue `#0078d4`), and every full slide
-  has a blue rule along its top and a border hairline above the captions (`FRAME_BOXES`), instead of flat black.
+  took their colours from `THEME` (editor background `#1f1f1f`, panels `#181818`, focus blue `#0078d4`), and every full slide
+  had a blue rule along its top and a border hairline above the captions (`FRAME_BOXES`), instead of flat black. (Now: the slides and the
+  strip are Cobalt Paper; `THEME` colours the footage's canvas, its padding and the dark plate between footage.)
 - **The chat goes away, the slide takes over.** On "nineteen percent" the long conversation cuts (`cutOn`) to its own slide, a
   blank panel on the theme, and the two figures fade in centred on it as they are spoken. They used to share the screen with the console.
+  (Now the stat slide: the terminal on the left and the figures on the right.)
 - **The question is on screen.** The five things' stage opens with "What should the IDE do, so that you don't have to?" over the
   dimmed words, from the failures' crossfade on; the close shows all five answers together on "keeping your agents focused".
 - **A scene change fades through a frame, not a crossfade.** `THROUGH` (0.8 s): the last frame fades out to a plate in the theme's
-  panel grey with a short focus-blue rule across it (`throughPlate`), and the new shot fades in from it. A slide into a slide still
+  panel grey with a short focus-blue rule across it (`throughPlate`), and the new shot fades in from it (a paper plate beside a slide, bw-xevr). A slide into a slide still
   dissolves in 0.3 s. The film is not lengthened.
 - **easeOutExpo for every camera move that is not meant to be linear.** The push-ins were smoothstep and are now `expoStep`, the
   same curve as `camera.js`. A pan that must be steady says so: a keyframe's `ease: 'linear'` (a hand framing's `linear: true`),

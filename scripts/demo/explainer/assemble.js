@@ -27,7 +27,8 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const { captionCues, readMarks } = require('../dale/assemble');
 const { voicedBeats } = require('./align');
 const { speechParts } = require('../run-narrate');
-const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
+const { aboveCaptions, STRIP_HEIGHT, stripId, PICTURE } = require('./slides');
+const { PAPER } = require('./slide-pages');
 const { OUTPUT, FRAME, PICTURE_HEIGHT, TAKE_PICTURE, THEME } = require('./frame');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 const { followPath, slicePath, cameraFilter, stateAt, closerTo, EASE_SCALE } = require('./camera');
@@ -49,16 +50,20 @@ const TITLE_SECONDS = 6;
 const TITLE_SLIDE_ID = 'title-card';
 /**
  * A slide's entrance (bw-mcqv): the slide arrives as one piece (its lines are one picture, slides.js), once, on its first
- * showing; a slide carried on, shown again or recalled does not move again. `rise` (text slides) lifts it RISE pixels into
- * place on outExpo; `pop` (the title cards) grows it from `from` of its size to full on outBack, a ten percent overshoot
- * (mcut's curves, skills/mcut-editing/references/animation.md). Both fade in over `fade` seconds. `seconds` is how long the
- * motion takes: the text is at rest only after it, so a slide's viewer minimum counts from there (planFilm).
+ * showing; a slide carried on, shown again or recalled does not move again. Which one is the slide's own (slides.json `entrance`,
+ * bw-xevr): `rise` (the stat, quote and figure slides) lifts it RISE pixels into place on outExpo over the slide's own paper; `fade`
+ * (the slides with the art band across the top: title, chapter cards, closing) only fades in, since a band lifted 48px would leave a
+ * gap above it. `pop` grows it from `from` of its size to full on outBack, a ten percent overshoot (mcut's curves,
+ * skills/mcut-editing/references/animation.md); no slide asks for it since the Cobalt Paper slides are full-bleed. All fade in over
+ * `fade` seconds. `seconds` is how long the motion takes: the text is at rest only after it, so a slide's viewer minimum counts from
+ * there (planFilm). The template's staged title (band, then lockup, then tagline) and the stat zoom's camera move need the slide in
+ * layers or a move between two stills, which a one-still slide cannot do; slides.js says so in the film's README.
  */
 const ENTRANCE = { seconds: 0.7, fade: 0.45, rise: 48, from: 0.9 };
+/** A caption's rise as it fades in (the template's "lines rise in", bw-xevr): pixels, and the seconds it takes on outExpo. */
+const CAPTION_RISE = { px: 24, seconds: 0.6 };
 /** Seconds before a word's spoken onset its highlight lands (bw-xnsz): a late cue reads worse than an early one. */
 const HIGHLIGHT_LEAD = 0.1;
-/** The slides that are title cards: they pop in, other text slides rise. */
-const TITLE_CARDS = new Set(['opening-title', TITLE_SLIDE_ID]);
 /** outExpo and outBack (easings.net) of the progress `p` (an ffmpeg expression in 0..1), as expressions. */
 const outExpo = (p) => `((1-pow(2,-10*(${p})))/(1-pow(2,-10)))`;
 const outBack = (p) => `(1+2.70158*pow((${p})-1,3)+1.70158*pow((${p})-1,2))`;
@@ -77,6 +82,7 @@ function entranceFilter(preset) {
     };
   }
   if (preset === 'rise') return { pre: fade, overlay: `x=0:y='${ENTRANCE.rise}*(1-${outExpo(progress)})'` };
+  if (preset === 'fade') return { pre: fade, overlay: 'x=0:y=0' };
   throw new Error(`no entrance ${preset}`);
 }
 /** Seconds a cut's crossfade takes: the last frame before it dissolving over the start of what follows. */
@@ -84,15 +90,18 @@ const CROSSFADE = 0.7;
 /** The crossfade between two slides: their text is on screen together for this long, so it is shorter (bw-pekz). */
 const SLIDE_CROSSFADE = 0.3;
 /**
- * A scene change (a cut that is not slide into slide) fades through an in-between frame drawn from VS Code Dark Modern (bw-zdrm), not
- * a crossfade: the shot before fades out to a plate in the theme's panel grey with a short focus-blue rule across its middle, and
- * the new shot fades in from it. `seconds` is the whole change, half out and half in; the film is not lengthened by it.
+ * A scene change (a cut that is not slide into slide) fades through an in-between frame (bw-zdrm), not a crossfade: the shot before fades
+ * out to a plate with a short blue rule across its middle, and the new shot fades in from it. `seconds` is the whole change, half
+ * out and half in; the film is not lengthened by it. The plate is the paper of the Cobalt Paper slides (bw-xevr) when a slide is on
+ * either side of the cut, so a slide leaves to and arrives from its own paper with the template's blue rule, and a cut between two
+ * pieces of footage keeps the plate in VS Code Dark Modern's panel grey (bw-zdrm) -- footage fades through dark, never through a flash of cream.
  */
 const THROUGH = { seconds: 0.8, rule: { width: 360, height: 4 } };
-/** The plate's lavfi source: the theme's panel colour at the film's frame, the rule across its centre. */
-function throughPlate() {
+/** The plate's lavfi source: the paper (`paper`) or the theme's panel colour at the film's frame, the rule across its centre. */
+function throughPlate(paper = false) {
   const { width, height } = THROUGH.rule;
-  return `color=c=${THEME.panel}:s=${OUTPUT.width}x${OUTPUT.height}:r=${OUTPUT.fps},drawbox=x=${(OUTPUT.width - width) / 2}:y=${(OUTPUT.height - height) / 2}:w=${width}:h=${height}:color=${THEME.accent}:t=fill`;
+  const [plate, rule] = paper ? [PAPER.paper, PAPER.blue] : [THEME.panel, THEME.accent];
+  return `color=c=${plate}:s=${OUTPUT.width}x${OUTPUT.height}:r=${OUTPUT.fps},drawbox=x=${(OUTPUT.width - width) / 2}:y=${(OUTPUT.height - height) / 2}:w=${width}:h=${height}:color=${rule}:t=fill`;
 }
 /** Seconds the Mona Lisa reroll is held after its clip ends: the film's one deliberate silence (bw-acee). */
 const REROLL_HOLD = 3;
@@ -279,7 +288,7 @@ function fitPicture(width, height) {
 }
 
 /** ffmpeg's `pad` of a view-sized picture into the full frame: the strip's rows above, the caption band below. */
-const intoFrame = (view) => `pad=${FRAME.width}:${FRAME.height}:(ow-iw)/2:${view.top}:color=${SLIDE_BACKGROUND}`;
+const intoFrame = (view) => `pad=${FRAME.width}:${FRAME.height}:(ow-iw)/2:${view.top}:color=${FOOTAGE_BACKGROUND}`;
 
 /**
  * A hand framing (handFraming) of a region of the screen measured by the take (explainerRegions.ts: shares of the window,
@@ -348,11 +357,14 @@ const pointerClicks = (take, clicks) => {
  * 1080, shoulders about 420) -- George, 2026-11-21: a little less than her head alone. The portrait picture leaves a thin
  * band of the slide's background either side. Shares of the slide.
  */
-const MONA_FRAME = { z: 3, x: 452 / 1920, y: 250 / 1080 };
+// Her face sits about 0.28 of the way down the picture and the picture is 2:3, so the centre follows wherever slides.js puts it (PICTURE, type 6).
+const MONA_FRAME = { z: 3, x: (PICTURE.x + (PICTURE.h * 2) / 3 / 2) / 1920, y: (PICTURE.y + 0.2763 * PICTURE.h) / 1080 };
 /** The canvas a picture slide is drawn on for a push-in: twice the film's frame, so the zoom stays sharp. */
 const PICTURE_CANVAS = { width: 3840, height: 2160, top: 0, left: 0 };
-/** The slides' background (slides.js BACKGROUND, VS Code Dark Modern's editor background, bw-zdrm), the 4K canvas's fill. */
-const SLIDE_BACKGROUND = THEME.background;
+/** The paper a slide sits on unless slides.json says otherwise (its `background`; the quote slide is on the alternate paper), behind its entrance and under its picture. */
+const SLIDE_BACKGROUND = PAPER.paper;
+/** The footage's background (VS Code Dark Modern's editor background, bw-zdrm): what a take is padded with, which stays dark beside cream slides (the takes are Dark Modern). */
+const FOOTAGE_BACKGROUND = THEME.background;
 const REPO = ROOT;
 /**
  * How much the picture canvas is enlarged before its camera crops it (camera.js cameraFilter `supersample`, bw-zdrm): the dice
@@ -1036,6 +1048,8 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
       }
       // A slide shown `again` is outside the shown-once order, like a variant.
       if (p.slide) Object.assign(seg, { slide: p.again ? p.slide : p.variant ? known(p.slide) : placed(p.slide, section) }, p.take ? { over: true } : {}, p.variant || p.again ? { variant: true } : {});
+      // The paper a slide shot sits on (slides.json `background`), for its entrance, under its picture and beside it under the strip.
+      if (p.slide && !p.take && slideOf[p.slide]?.background) seg.background = slideOf[p.slide].background;
       // The corner marker of the gates diagram (slides.js gates-marker-*), its lit dot where the piece is on its way to main.
       if (p.marker) seg.marker = known(`gates-marker-${p.marker}`);
       if (p.fadeIn) seg.fadeIn = p.fadeIn;
@@ -1052,7 +1066,7 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
         // card's blank variant sits under the close before the card itself arrives.
         const drawn = (slideOf[p.slide]?.text ?? '').trim() || slideOf[p.slide]?.kind === 'svg';
         if (drawn && !entered.has(family) && !p.zoom && !p.picture && !p.recall && !p.seen && !p.crossFrom) {
-          seg.entrance = TITLE_CARDS.has(p.slide) ? 'pop' : 'rise';
+          seg.entrance = slideOf[p.slide].entrance ?? 'rise';
           if (!p.read) viewer += ENTRANCE.seconds;
         }
         if (drawn) entered.add(family);
@@ -1157,7 +1171,11 @@ function planFilm({ beats, takes, slides, sources = BEAT_SOURCES }) {
     // Two slides' text laid over each other for the whole 0.7 s read as a smear (the close, 379 s: the failures, the five words
     // and the title at once), so a slide into a slide dissolves faster (bw-pekz).
     if (prev.slide && s.slide) s.crossfade = SLIDE_CROSSFADE;
-    else Object.assign(s, { crossfade: THROUGH.seconds, through: true });
+    else {
+      // A slide on either side leaves and arrives through the slides' own paper; footage into footage keeps the dark plate.
+      const slideShot = (x) => Boolean(x.slide) && !x.take;
+      Object.assign(s, { crossfade: THROUGH.seconds, through: true, ...(slideShot(prev) || slideShot(s) ? { plate: 'paper' } : {}) });
+    }
   });
   glideIntoCuts(segments);
   const title = { slide: placed(TITLE_SLIDE, segments.at(-1).section), start, duration: TITLE_SECONDS };
@@ -1206,7 +1224,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       chain = `[${take}_fit][${n++}:v]overlay=0:0:format=auto:eof_action=pass`;
     }
     // Fitted into the picture above the caption band; each use below is placed in the frame (strip above, band below).
-    chains.push(`${chain},pad=${OUTPUT.width}:${PICTURE_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=${SLIDE_BACKGROUND},format=yuv420p,split=${segs.length}${uses[take].map((l) => `[${l}]`).join('')}`);
+    chains.push(`${chain},pad=${OUTPUT.width}:${PICTURE_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=${FOOTAGE_BACKGROUND},format=yuv420p,split=${segs.length}${uses[take].map((l) => `[${l}]`).join('')}`);
   }
   const still = (id, duration) => {
     args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', duration.toFixed(3), '-i', fileOf(id));
@@ -1230,7 +1248,9 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       s.captions.forEach((c, k) => {
         const next = k + 1 < s.captions.length ? `cap${i}_${k}` : o;
         chains.push(`${still(c.slide, s.duration)},format=rgba,fade=t=in:st=${c.at.toFixed(3)}:d=${CAPTION_FADE}:alpha=1[capimg${i}_${k}]`);
-        chains.push(`[${under}][capimg${i}_${k}]overlay=0:0,format=yuv420p[${next}]`);
+        // The caption rises into place as it fades in (the template's "lines rise in"), on outExpo, from CAPTION_RISE.px below.
+        const rise = `${CAPTION_RISE.px}*(1-${outExpo(`clip((t-${c.at.toFixed(3)})/${CAPTION_RISE.seconds},0,1)`)})`;
+        chains.push(`[${under}][capimg${i}_${k}]overlay=x=0:y='${rise}',format=yuv420p[${next}]`);
         under = next;
       });
     };
@@ -1239,7 +1259,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       // text slide (transparent) over that, fading out as the push starts.
       const { width, height } = PICTURE_CANVAS;
       const { box } = s.picture;
-      args.push('-f', 'lavfi', '-t', s.duration.toFixed(3), '-i', `color=c=${SLIDE_BACKGROUND}:s=${width}x${height}:r=${OUTPUT.fps}`);
+      args.push('-f', 'lavfi', '-t', s.duration.toFixed(3), '-i', `color=c=${s.background ?? SLIDE_BACKGROUND}:s=${width}x${height}:r=${OUTPUT.fps}`);
       const bg = n++;
       args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', s.duration.toFixed(3), '-i', path.join(REPO, s.picture.file));
       const pic = n++;
@@ -1270,7 +1290,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       else {
         // The slide's entrance (ENTRANCE): its rgba still, faded in and moved by its preset, over the slides' background.
         const { pre, overlay } = entranceFilter(s.entrance);
-        args.push('-f', 'lavfi', '-t', s.duration.toFixed(3), '-i', `color=c=${SLIDE_BACKGROUND}:s=${OUTPUT.width}x${OUTPUT.height}:r=${OUTPUT.fps}`);
+        args.push('-f', 'lavfi', '-t', s.duration.toFixed(3), '-i', `color=c=${s.background ?? SLIDE_BACKGROUND}:s=${OUTPUT.width}x${OUTPUT.height}:r=${OUTPUT.fps}`);
         const bg = n++;
         chains.push(`${still(s.slide, s.duration)},format=rgba,${pre}[ent${i}]`);
         cut = `[${bg}:v]setsar=1[bg${i}];[bg${i}][ent${i}]overlay=${overlay}:shortest=1,format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS`;
@@ -1347,7 +1367,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     if (s.take) chains.push(`[q${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`);
     else {
       chains.push(
-        `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=${SLIDE_BACKGROUND}[r${i}]`,
+        `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=${s.background ?? SLIDE_BACKGROUND}[r${i}]`,
         `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
       );
     }
@@ -1374,7 +1394,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     );
     let under = `[${label[i]}]`;
     if (s.through) {
-      args.push('-f', 'lavfi', '-t', held, '-i', throughPlate());
+      args.push('-f', 'lavfi', '-t', held, '-i', throughPlate(s.plate === 'paper'));
       chains.push(`[${n++}:v]format=rgba,fade=t=out:st=${half.toFixed(3)}:d=${half.toFixed(3)}:alpha=1,setsar=1[plate${i}]`);
       chains.push(`${under}[plate${i}]overlay=0:0,format=yuv420p[th${i}]`);
       under = `[th${i}]`;

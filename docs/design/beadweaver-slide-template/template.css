@@ -1,0 +1,88 @@
+/* Beadweaver slide template ("Cobalt Paper").
+   Every slide is a fixed 1920x1080 stage. Positions are absolute px on that stage so nothing
+   jumps between cuts. Keep all text above y=930 (YouTube controls/captions). Requires tokens.css. */
+
+.bw-slide{position:relative;width:1920px;height:1080px;overflow:hidden;box-sizing:border-box;
+  background:var(--bw-paper);color:var(--bw-ink);font-family:var(--bw-sans);}
+.bw-slide.alt{background:var(--bw-paper-alt);}
+.bw-slide p{margin:0;}
+
+/* ---- art band + rule (title, chapter, closing) ---- */
+.bw-band{position:absolute;left:0;top:0;width:1920px;object-fit:cover;}
+.bw-rule{position:absolute;left:0;width:1920px;height:8px;background:var(--bw-blue);}
+.bw-title .bw-band{height:620px;}  .bw-title .bw-rule{top:620px;}
+.bw-chapter .bw-band,.bw-closing .bw-band{height:300px;} .bw-chapter .bw-rule,.bw-closing .bw-rule{top:300px;}
+
+/* ---- labels ---- */
+.bw-eyebrow{font-family:var(--bw-mono);font-size:36px;line-height:1.3;font-weight:500;letter-spacing:1px;color:var(--bw-blue-text);}
+.bw-source{font-family:var(--bw-mono);font-size:32px;line-height:1.3;color:var(--bw-muted);}
+
+/* ---- 1. title ---- */
+.bw-title .bw-lockup{position:absolute;left:104px;top:690px;width:1000px;height:193px;object-fit:contain;}
+.bw-title .bw-tagline{position:absolute;left:1220px;top:716px;width:572px;font-size:44px;line-height:1.3;color:var(--bw-ink-soft);}
+
+/* ---- 2. chapter card (failures or answers) ---- */
+.bw-chapter .bw-eyebrow{position:absolute;left:128px;top:372px;width:1200px;}
+.bw-list{position:absolute;left:128px;top:452px;width:1664px;display:flex;flex-direction:column;}
+.bw-list.fail{gap:36px;} .bw-list.ans{gap:18px;}
+.bw-row{display:flex;align-items:center;gap:36px;}
+.bw-dot{flex:none;width:32px;height:32px;border-radius:16px;box-sizing:border-box;border:4px solid var(--bw-rule-dim);background:var(--bw-paper);}
+.bw-row p{font-weight:600;line-height:1.12;color:var(--bw-dim);}
+.bw-list.fail .bw-row p{font-size:88px;letter-spacing:-1.5px;}
+.bw-list.ans .bw-row p{font-size:64px;letter-spacing:-1px;}
+.bw-row.on .bw-dot{border-color:var(--bw-blue);background:var(--bw-blue);}
+.bw-row.on p{color:var(--bw-ink);}
+
+/* ---- 3. stat with terminal (zoom start / zoom end) ---- */
+.bw-term{position:absolute;box-sizing:border-box;border-radius:20px;overflow:hidden;background:var(--bw-terminal-bg);box-shadow:0 30px 70px rgba(29,26,21,0.22);}
+.bw-term-bar{display:flex;gap:12px;padding:20px 24px;background:var(--bw-terminal-bar);}
+.bw-term-bar i{width:16px;height:16px;border-radius:8px;background:#FF5F57;} .bw-term-bar i:nth-child(2){background:#FEBC2E;} .bw-term-bar i:nth-child(3){background:#28C840;}
+.bw-term pre{margin:0;font-family:var(--bw-mono);line-height:1.5;color:var(--bw-terminal-ink);white-space:pre;}
+.bw-term .u{font-weight:600;} .bw-term .t{color:var(--bw-terminal-tool);} .bw-term .g{color:var(--bw-terminal-add);}
+.bw-term .r{color:var(--bw-terminal-del);} .bw-term .d{color:var(--bw-terminal-dim);}
+.bw-stat-full .bw-term{left:240px;top:110px;width:1440px;} .bw-stat-full .bw-term pre{font-size:32px;padding:40px 56px 48px;}
+.bw-stat-zoom .bw-term{left:128px;top:210px;width:800px;} .bw-stat-zoom .bw-term pre{font-size:24px;padding:32px 40px 40px;}
+.bw-stat-zoom .bw-stat{position:absolute;left:1032px;top:345px;width:760px;}
+.bw-big{font-size:128px;line-height:1;font-weight:600;letter-spacing:-4px;color:var(--bw-ink);}
+.bw-big2{margin-top:24px !important;font-size:64px;line-height:1.15;font-weight:600;letter-spacing:-1.5px;color:var(--bw-blue);}
+.bw-stat .bw-source{margin-top:40px !important;}
+
+/* ---- 4. figure stat with image (the dice roll) ---- */
+.bw-figure .bw-pic{position:absolute;left:128px;top:150px;width:600px;height:740px;object-fit:cover;border-radius:20px;background:#E2D7C4;}
+.bw-figure .bw-stat{position:absolute;left:840px;top:280px;width:952px;}
+.bw-huge{font-size:240px;line-height:1;font-weight:600;letter-spacing:-8px;color:var(--bw-blue);}
+.bw-figure .bw-big2{color:var(--bw-ink);font-size:72px;margin-top:16px !important;}
+
+/* ---- 5. quote ---- */
+.bw-quote .bw-qmark{position:absolute;left:112px;top:110px;font-size:300px;line-height:1;font-weight:700;color:var(--bw-blue);}
+.bw-quote .bw-q1{position:absolute;left:128px;top:330px;width:1540px;font-size:88px;line-height:1.12;font-weight:600;letter-spacing:-2px;}
+.bw-quote .bw-q2{position:absolute;left:128px;top:600px;width:1540px;font-size:48px;line-height:1.3;font-style:italic;color:var(--bw-ink-soft);}
+.bw-quote .bw-source{position:absolute;left:128px;top:700px;width:1540px;}
+
+/* ---- 6. closing: failures -> answers ---- */
+.bw-col{position:absolute;top:372px;display:flex;flex-direction:column;gap:18px;}
+.bw-col.f{left:128px;width:820px;} .bw-col.a{left:1160px;width:632px;}
+.bw-col .bw-eyebrow{margin-bottom:14px;}
+.bw-col .bw-row{gap:32px;} .bw-col .bw-row p{font-size:64px;letter-spacing:-1px;}
+.bw-col.f .bw-row p{color:var(--bw-faint);} .bw-col.f .bw-dot{border-color:#A89F90;}
+.bw-col.a .bw-row p{color:var(--bw-ink);} .bw-col.a .bw-dot{border-color:var(--bw-blue);background:var(--bw-blue);}
+.bw-arrow{position:absolute;left:996px;top:600px;width:112px;height:56px;}
+
+/* ---- motion (one-shot on arrival; finished look is the plain rule) ---- */
+@keyframes bw-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes bw-fade{from{opacity:0}to{opacity:1}}
+@keyframes bw-on-text{from{color:var(--bw-dim)}to{color:var(--bw-ink)}}
+@keyframes bw-on-dot{from{background-color:var(--bw-paper);border-color:var(--bw-rule-dim);transform:scale(.6)}to{background-color:var(--bw-blue);border-color:var(--bw-blue);transform:scale(1)}}
+.bw-animate .bw-title .bw-band{animation:bw-fade 900ms ease-out both;}
+.bw-animate .bw-title .bw-lockup{animation:bw-rise 900ms cubic-bezier(.2,.7,.2,1) 300ms both;}
+.bw-animate .bw-title .bw-tagline{animation:bw-rise 900ms cubic-bezier(.2,.7,.2,1) 550ms both;}
+.bw-animate .bw-chapter .bw-eyebrow{animation:bw-rise 500ms ease-out both;}
+.bw-animate .bw-row.on p{animation:bw-on-text 500ms ease-out 250ms both;}
+.bw-animate .bw-row.on .bw-dot{animation:bw-on-dot 500ms cubic-bezier(.2,.7,.2,1) 250ms both;}
+.bw-animate .bw-stat-zoom .bw-big{animation:bw-rise 600ms cubic-bezier(.2,.7,.2,1) 500ms both;}
+.bw-animate .bw-stat-zoom .bw-big2{animation:bw-rise 600ms cubic-bezier(.2,.7,.2,1) 900ms both;}
+.bw-animate .bw-stat-zoom .bw-source{animation:bw-rise 600ms ease-out 1100ms both;}
+.bw-animate .bw-figure .bw-huge{animation:bw-rise 600ms cubic-bezier(.2,.7,.2,1) 200ms both;}
+.bw-animate .bw-figure .bw-big2{animation:bw-rise 600ms cubic-bezier(.2,.7,.2,1) 500ms both;}
+.bw-animate .bw-quote .bw-q1{animation:bw-rise 600ms cubic-bezier(.2,.7,.2,1) 150ms both;}
+.bw-animate .bw-quote .bw-q2{animation:bw-rise 600ms cubic-bezier(.2,.7,.2,1) 450ms both;}

@@ -10,17 +10,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { ENTRANCE, entranceFilter } = require('./assemble');
-const { OUTPUT, THEME } = require('./frame');
+const { OUTPUT } = require('./frame');
+const { PAPER } = require('./slide-pages');
 const { findTool } = require('../recorder');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const SLIDES = path.join(ROOT, 'docs', 'demos', 'explainer', 'slides');
 const OUT = path.join(ROOT, 'docs', 'demos', 'explainer', 'entrances');
-const BACKGROUND = THEME.background;
-/** The two entrances shown: a title card (pop) and a text slide (rise); the film's own slides. */
+/** The paper the slides enter over (bw-xevr: the Cobalt Paper slides are cream; slides.json's `background` is what the film uses). */
+const BACKGROUND = PAPER.paper;
+/** The two entrances shown: a slide with the art band (fade) and one without (rise); the film's own slides. */
 const SHOWN = [
-  { name: 'title-pop', slide: '01-opening-title.png', preset: 'pop' },
-  { name: 'text-rise', slide: '06-failures-together.png', preset: 'rise' },
+  { name: 'title-fade', slide: '01-opening-title.png', preset: 'fade' },
+  { name: 'figure-rise', slide: '05-failure-dice-roll.png', preset: 'rise' },
 ];
 /** Seconds into the entrance of the start, the middle and the end (the text at rest). */
 const AT = { start: 0, middle: ENTRANCE.seconds / 2, end: ENTRANCE.seconds + 0.3 };

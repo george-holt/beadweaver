@@ -152,7 +152,7 @@ test('the quotes: a blank slide, each quote fading in on its words and staying',
   for (const c of parts[0].captions) {
     assert.ok(filter.includes(`fade=t=in:st=${c.at.toFixed(3)}:d=${a.CAPTION_FADE}:alpha=1`), `${c.slide} fades in`);
   }
-  assert.ok(filter.includes(`[cap${i}_0][capimg${i}_1]overlay=0:0,format=yuv420p[s${i}]`), 'the second over the first: both stay');
+  assert.match(filter, new RegExp(`\\[cap${i}_0\\]\\[capimg${i}_1\\]overlay=x=0:y='[^']*pow\\(2,-10[^']*',format=yuv420p\\[s${i}\\]`), 'the second over the first, rising into place: both stay');
 });
 
 test('the close: a blank slide under the close, the title card fading in on its last line', () => {
@@ -161,7 +161,7 @@ test('the close: a blank slide under the close, the title card fading in on its 
   const parts = p.segments.filter((s) => s.beat === 20);
   assert.deepStrictEqual(parts.map((s) => [s.slide, s.take, s.strip]), [['title-blank', undefined, undefined], ['title-card', undefined, undefined]], 'no UI, no strip');
   assert.ok(near(parts[1].start - parts[0].start, a.phraseAt(b.text, b.duration, "We'd like you")), 'on "We\'d like you to try it for yourself"');
-  assert.strictEqual(parts[1].entrance, 'pop', 'the title card arrives with the title entrance, not a plain fade (bw-mcqv)');
+  assert.strictEqual(parts[1].entrance, 'fade', 'the title card, with its art band, fades in over the paper (bw-mcqv, bw-xevr)');
   assert.ok(!parts[1].fadeIn, 'one entrance only');
   const filter = filterOf(ARGS(p));
   const i = p.segments.indexOf(parts[1]);
@@ -186,7 +186,7 @@ test('the close: the failures return on "fast to start", "slow to finish", "hard
   const filter = filterOf(ARGS(p));
   const i = p.segments.indexOf(blank);
   want.forEach((_, k) => assert.ok(filter.includes(`[capimg${i}_${k}]`), `caption ${k} is overlaid`));
-  assert.ok(filter.includes(`[cap${i}_2][capimg${i}_3]overlay=0:0,format=yuv420p[s${i}]`), 'each over the earlier: all five stay');
+  assert.match(filter, new RegExp(`\\[cap${i}_2\\]\\[capimg${i}_3\\]overlay=x=0:y='[^']*',format=yuv420p\\[s${i}\\]`), 'each over the earlier: all five stay');
   assert.ok(blank.captions.length === 4 && !blank.captions.some((c) => c.slide === 'close-answers-control'), 'Steering does not wait for its own phrase');
 });
 
@@ -349,7 +349,7 @@ test('the long conversation: the recording plays from the first word until the f
   const filter = filterOf(ARGS(p));
   const i = p.segments.indexOf(slide);
   for (const c of slide.captions) assert.ok(filter.includes(`fade=t=in:st=${c.at.toFixed(3)}:d=${a.CAPTION_FADE}:alpha=1`), `${c.slide} fades in on its words`);
-  assert.ok(filter.includes(`[cap${i}_0][capimg${i}_1]overlay=0:0,format=yuv420p[s${i}]`), 'the second figure under the first: both stay to the end');
+  assert.match(filter, new RegExp(`\\[cap${i}_0\\]\\[capimg${i}_1\\]overlay=x=0:y='[^']*',format=yuv420p\\[s${i}\\]`), 'the second figure under the first: both stay to the end');
   // The chat gives way to the slide through the themed in-between frame, not a crossfade.
   assert.ok(slide.through && slide.crossfade === a.THROUGH.seconds, `${slide.crossfade}`);
 });
@@ -473,8 +473,16 @@ test('every cut is a 0.8 s fade through a themed in-between frame (a slide into 
   assert.ok(through >= 8, `most scene changes fade through the in-between frame: ${through}`);
   assert.strictEqual(filter.match(/\[plate\d+\]/g).length, 2 * through, 'a plate for each of them (made, then overlaid)');
   assert.strictEqual(filter.match(/\[th\d+\]/g).length, 2 * through, 'under the last frame fading out');
-  assert.ok(ARGS(p).filter((x) => x === a.throughPlate()).length === through, 'the plate is the theme\'s panel colour with its focus-blue rule');
+  // bw-xevr: a slide (cream paper) on either side of the cut fades through the slides' paper with the template's blue rule; footage into
+  // footage still fades through Dark Modern's panel grey with its focus blue, so footage never fades through a flash of cream.
+  const slideShot = (x) => Boolean(x.slide) && !x.take;
+  const papers = segs.filter((s, i) => s.through && (slideShot(segs[i - 1]) || slideShot(s)));
+  assert.ok(papers.length >= 4 && papers.length < through, `some cuts through paper, some through the dark: ${papers.length} of ${through}`);
+  assert.ok(papers.every((s) => s.plate === 'paper') && segs.filter((s) => s.through && s.plate !== 'paper').length === through - papers.length, 'the plate follows what is on either side');
+  assert.strictEqual(ARGS(p).filter((x) => x === a.throughPlate(true)).length, papers.length, 'a paper plate for each cut with a slide beside it');
+  assert.strictEqual(ARGS(p).filter((x) => x === a.throughPlate()).length, through - papers.length, 'a dark plate for the rest');
   assert.ok(a.throughPlate().includes(`color=c=${THEME.panel}:`) && a.throughPlate().includes(`color=${THEME.accent}:t=fill`), a.throughPlate());
+  assert.ok(a.throughPlate(true).includes('color=c=0xf3ebdd:') && a.throughPlate(true).includes('color=0x2971c6:t=fill'), a.throughPlate(true));
   assert.strictEqual(a.duration ?? p.duration, p.duration, 'the film keeps its length: the narration stays in step');
   // The held frame outlasts its fade, so its last frame -- which overlay repeats for the rest of the shot -- is fully
   // transparent. Trimmed to the fade's length, that frame was still ~5% opaque: a ghost of the previous shot (YAVG 26
@@ -554,10 +562,10 @@ test('the dice roll pushes in slowly on the picture from "What comes back", the 
   assert.strictEqual(z(0).z, 1, 'the whole slide first');
   assert.strictEqual(z(at).z, 1, 'until "What comes back"');
   const end = z(first.duration);
-  // Head and shoulders (George, 2026-11-21: a little less than her head alone): hair top about row 65 of the slide's
-  // 1080, shoulders about 420, so a view about 360 rows tall; the canvas is twice the slide.
+  // Head and shoulders (George, 2026-11-21: a little less than her head alone): a view about 360 rows tall; the canvas is twice the
+  // slide. The picture is the template's figure slide's (bw-xevr: x 128, y 150, 740 tall, 2:3), so her face is about (375, 354) of 1920x1080.
   assert.ok(end.z >= 2.8 && end.z <= 3.2, `head and shoulders by the switch: ${end.z}`);
-  assert.ok(Math.abs(end.cx - 904) < 40 && Math.abs(end.cy - 500) < 40, `centred on her head and shoulders: ${end.cx}, ${end.cy}`);
+  assert.ok(Math.abs(end.cx - 749) < 40 && Math.abs(end.cy - 709) < 40, `centred on her head and shoulders: ${end.cx}, ${end.cy}`);
   assert.ok(z(at + (first.duration - at) / 2).z > 1.3, 'a slow push all the way to the switch');
   assert.strictEqual(first.picture.text, 'failure-dice-roll-text');
   assert.ok(near(first.picture.fadeAt, at), 'the quote starts fading as the push starts');
@@ -1473,7 +1481,10 @@ const familyOf = (id) => SLIDES.find((s) => s.id === id)?.variantOf ?? id;
 test('a text slide and the title cards arrive with a designed motion on their first showing, not a plain fade (bw-mcqv)', () => {
   const p = plan();
   const entering = p.segments.filter((s) => s.entrance);
-  assert.deepStrictEqual(entering.map((s) => [s.slide, s.entrance]), [['opening-title', 'pop'], ['failures-together', 'rise'], ['gates-flow', 'rise'], ['title-card', 'pop']]);
+  // The slides with the art band across the top fade in (a band lifted 48px would leave a gap above it); the others rise (bw-xevr).
+  assert.deepStrictEqual(entering.map((s) => [s.slide, s.entrance]), [['opening-title', 'fade'], ['failures-together', 'fade'], ['gates-flow', 'rise'], ['title-card', 'fade']]);
+  assert.strictEqual(a.entranceFilter('fade').overlay, 'x=0:y=0', 'a fade stays where it is');
+  assert.ok(entering.every((s) => s.background), 'each enters over its own paper');
   const filter = filterOf(ARGS(p));
   for (const s of entering) assert.match(filter, new RegExp(`\\[ent${p.segments.indexOf(s)}\\]`), `${s.slide} has its entrance chain`);
   assert.match(a.entranceFilter('pop').pre, /1\.70158/, 'the title pop-in is outBack, a ten percent overshoot');
