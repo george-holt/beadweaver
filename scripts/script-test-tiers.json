@@ -109,6 +109,7 @@
     "scripts/ui-review/preflight.test.js",
     "scripts/ui-review/tiles.test.js",
     "scripts/ui-review/window.test.js",
+    "scripts/unit-vscode-walk.test.js",
     "scripts/workspace-settings.test.js"
   ],
   "integration": [
