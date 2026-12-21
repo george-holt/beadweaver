@@ -45,22 +45,36 @@ function resolveRel(from, spec) {
   return null;
 }
 
+/**
+ * What `file` requires: `{ vscode, deps }`. Read and resolved once per `seen` (one `classify` call), because test
+ * selection runs this walk on the extension host: going back to disk for every test that reaches a file made 110,000
+ * reads and froze the host for 13 s (bw-jkug).
+ */
+function requiresOf(file, seen) {
+  let info = seen.get(file);
+  if (!info) {
+    info = { vscode: false, deps: [] };
+    const rels = [];
+    for (const m of fs.readFileSync(file, 'utf8').matchAll(REQUIRE_RE)) {
+      if (m[2] === 'vscode') { info.vscode = true; break; }
+      if (m[2].startsWith('.')) rels.push(m[2]);
+    }
+    if (!info.vscode) info.deps = rels.map((spec) => resolveRel(file, spec)).filter(Boolean);
+    seen.set(file, info);
+  }
+  return info;
+}
+
 /** The path (list of files) from `file` to the first file that requires 'vscode', or null. */
-function vscodeChain(file, stack = new Set()) {
+function vscodeChain(file, seen, stack = new Set()) {
   if (cache.has(file)) return cache.get(file);
   if (stack.has(file)) return null;
   stack.add(file);
-  let result = null;
-  const src = fs.readFileSync(file, 'utf8');
-  const rels = [];
-  for (const m of src.matchAll(REQUIRE_RE)) {
-    if (m[2] === 'vscode') { result = [file]; break; }
-    if (m[2].startsWith('.')) rels.push(m[2]);
-  }
+  const info = requiresOf(file, seen);
+  let result = info.vscode ? [file] : null;
   if (!result) {
-    for (const spec of rels) {
-      const dep = resolveRel(file, spec);
-      const sub = dep && vscodeChain(dep, stack);
+    for (const dep of info.deps) {
+      const sub = vscodeChain(dep, seen, stack);
       if (sub) { result = [file, ...sub]; break; }
     }
   }
@@ -80,9 +94,10 @@ const rel = (f) => path.relative(OUT, f).split(path.sep).join('/');
  */
 function classify(outDir = OUT) {
   if (!fs.existsSync(outDir)) throw new Error('out/ missing: run `npm run compile:tests` first');
+  const seen = new Map();
   const rows = listTests(outDir).map((f) => {
     cache.clear(); // a fresh walk per file keeps cycle handling simple and the chain per file exact
-    const chain = vscodeChain(f);
+    const chain = vscodeChain(f, seen);
     return { file: path.relative(outDir, f).split(path.sep).join('/'), abs: f, needsVscode: !!chain, via: chain ? chain.slice(1).map(rel) : [] };
   });
   return { rows, needs: rows.filter((r) => r.needsVscode), free: rows.filter((r) => !r.needsVscode) };
