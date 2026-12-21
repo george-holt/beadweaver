@@ -49,8 +49,10 @@ export interface RunRow {
   logPath?: string;
   kind: string;
   bead?: string;
-  /** The tier, else the command. */
+  /** The tiers it ran, else the command. */
   what: string;
+  /** Finished, with test results: the tiers in `what`, one each. */
+  tiers?: string[];
   /** Epoch ms the run started or began waiting (finished: when it ended). */
   at: number;
   /** Running or waiting: how long so far. */
@@ -243,33 +245,68 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
 
   const tierHistory = [...input.finished].sort((a, b) => a.endedAt - b.endedAt);
   const searches = records.filter((c) => c.source === 'culprit');
-  const done: RunRow[] = tierHistory
-    .filter((r) => isBackground(r.source) && input.now - r.endedAt <= FINISHED_RETENTION_MS)
-    .flatMap((r): RunRow[] => {
-      const previous = [...tierHistory].reverse().find((p) => p.tier === r.tier && p.endedAt < r.endedAt);
-      // The record of this run (same source, ended with it) gives the row its log.
-      const rec = records
-        .filter((c) => c.state !== 'running' && c.source === r.source && !usedRecords.has(c.id) && r.endedAt >= startOf(c) && r.endedAt <= endOf(c) + RESULT_SLACK_MS)
-        .sort((a, b) => Math.abs(endOf(a) - r.endedAt) - Math.abs(endOf(b) - r.endedAt))[0];
-      if (rec) {
-        usedRecords.add(rec.id);
-      } else if (searches.some((s) => r.endedAt >= startOf(s) && r.endedAt <= endOf(s) + RESULT_SLACK_MS)) {
-        // A commit the culprit search tested (bw-dtux): the search is one run with one step per commit, so its result lines are not rows.
-        return [];
+  // One run writes a result line per test command, so the lines are grouped by the record of the run that wrote them
+  // (bw-vdam): the same source and bead, the line written while it ran. A line no record covers is a group of its own.
+  const recordOf = (r: FinishedRun): RunRecord | undefined =>
+    records
+      .filter(
+        (c) =>
+          (c.state !== 'running' || input.now - startOf(c) < LIVE_RUN_MS) &&
+          c.source === r.source &&
+          (c.beads.length === 0 || r.beads.length === 0 || r.beads.some((b) => c.beads.includes(b))) &&
+          r.endedAt >= startOf(c) &&
+          r.endedAt <= endOf(c) + RESULT_SLACK_MS,
+      )
+      .sort((a, b) => Math.abs(endOf(a) - r.endedAt) - Math.abs(endOf(b) - r.endedAt))[0];
+  const groups = new Map<string, { rec?: RunRecord; lines: FinishedRun[] }>();
+  for (const r of tierHistory) {
+    if (!isBackground(r.source) || input.now - r.endedAt > FINISHED_RETENTION_MS) {
+      continue;
+    }
+    const rec = recordOf(r);
+    // A commit the culprit search tested (bw-dtux): the search is one run with one step per commit, so its result lines are not rows.
+    if (!rec && searches.some((s) => r.endedAt >= startOf(s) && r.endedAt <= endOf(s) + RESULT_SLACK_MS)) {
+      continue;
+    }
+    // A run still going has its own running row, so a test command it has finished is not a row yet.
+    if (rec?.state === 'running') {
+      continue;
+    }
+    const key = rec ? `record:${rec.id}` : `run:${r.id}`;
+    const group = groups.get(key) ?? { ...(rec ? { rec } : {}), lines: [] };
+    group.lines.push(r);
+    groups.set(key, group);
+  }
+  const done: RunRow[] = [...groups].map(([id, { rec, lines }]): RunRow => {
+    const first = lines[0];
+    if (rec) {
+      usedRecords.add(rec.id);
+    }
+    // With a record, the run's verdict and times are the record's, so they agree with its steps.
+    const state: RunRowState = rec && rec.state !== 'running' ? rec.state : first.failed > 0 ? 'failed' : 'passed';
+    const bead = first.beads[0] ?? rec?.beads[0];
+    const tiers = [...new Set(lines.map((l) => tierLabel(l.tier, l.command)))];
+    const failures = new Map<string, ClassifiedFailure>();
+    for (const l of lines.filter((l) => l.failed > 0)) {
+      const tier = tierLabel(l.tier, l.command);
+      const previous = [...tierHistory].reverse().find((p) => !lines.includes(p) && p.endedAt < l.endedAt && tierLabel(p.tier, p.command) === tier);
+      for (const f of classifyFailures(l, previous, input.redMainTests)) {
+        failures.set(f.test, f);
       }
-      return [{
-        id: `run:${r.id}`,
-        state: r.failed > 0 ? 'failed' : 'passed',
-        ...fromRecord(rec, input.now, ctx),
-        kind: kindLabel(r.source),
-        ...(r.beads[0] !== undefined ? { bead: r.beads[0] } : {}),
-        what: tierLabel(r.tier, r.command),
-        at: r.endedAt,
-        durationMs: r.durationMs,
-        ...(r.failed > 0 ? { failures: withSessionSaw(classifyFailures(r, previous, input.redMainTests), r.beads[0], input) } : {}),
-      }];
-    })
-    .reverse();
+    }
+    return {
+      id,
+      state,
+      ...fromRecord(rec, input.now, ctx),
+      kind: kindLabel(first.source),
+      ...(bead !== undefined ? { bead } : {}),
+      what: tiers.join(', '),
+      tiers,
+      at: rec ? endOf(rec) : first.endedAt,
+      durationMs: rec ? Math.max(0, endOf(rec) - startOf(rec)) : first.durationMs,
+      ...(state === 'failed' && failures.size > 0 ? { failures: withSessionSaw([...failures.values()], bead, input) } : {}),
+    };
+  });
 
   // A record no test result line matched: a run that failed before any test ran (a compile error), or one still going
   // that holds no slot. It is a row of its own, so such a run is never missing from the view.
@@ -297,16 +334,18 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
 /**
  * The Failed group (bw-dtux): a failed run stays in it while it is still wrong, and leaves when a later run of the same
  * check on the same target passes, or when its bead is merged or closed. The same check is the same kind and the same
- * tier or command; the target is the bead, or main for a run with none. Rows that leave stay in `rest` (Recent).
+ * tiers or command (a pass that ran more tiers counts); the target is the bead, or main for a run with none. Rows that
+ * leave stay in `rest` (Recent).
  */
 export function splitFailed(rows: readonly RunRow[], settledBeads: ReadonlySet<string> = new Set()): { failed: RunRow[]; rest: RunRow[] } {
   const failed: RunRow[] = [];
   const rest: RunRow[] = [];
+  const ranAgain = (later: RunRow, r: RunRow): boolean => later.what === r.what || (r.tiers?.every((t) => later.tiers?.includes(t)) ?? false);
   for (const r of rows) {
     const stillWrong =
       r.state === 'failed' &&
       !(r.bead !== undefined && settledBeads.has(r.bead)) &&
-      !rows.some((later) => later.state === 'passed' && later.at > r.at && later.kind === r.kind && later.what === r.what && later.bead === r.bead);
+      !rows.some((later) => later.state === 'passed' && later.at > r.at && later.kind === r.kind && ranAgain(later, r) && later.bead === r.bead);
     (stillWrong ? failed : rest).push(r);
   }
   return { failed, rest };

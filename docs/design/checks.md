@@ -61,9 +61,12 @@ The sidebar view is **Checks** (id `beadweaver.backgroundRuns`, unchanged); its 
 `shadow`/`post-merge` Post-merge check, `baseline` Main baseline, `culprit` Culprit search
 (`src/views/backgroundRunsModel.ts` `KINDS`).
 
-- **Rows come from the run records** (`listRuns`) as well as the slot files and `runs.jsonl`. A finished test result line
-  and the record of the same run (same source, the result written between the record's start and 15 s after its end) are
-  one row: the result's failing tests, the record's log. A record no result line matches (a run that failed before any test
+- **Rows come from the run records** (`listRuns`) as well as the slot files and `runs.jsonl`. **One run is one row**
+  (bw-vdam). A run writes one result line per test command, and every line with the record's source and bead, written
+  between its start and 15 s after its end, belongs to that run: the row's result, duration, steps and log are the
+  record's, its tiers (`unit, integration (host)`) and failing tests are the lines'. A line of a run still going is not a
+  row yet. Why: one row per line gave the first tier the whole run's steps (`passed in 14s · failed at step 8 of 8`).
+  A record no result line matches (a run that failed before any test
   ran, a compile error) is a row of its own, state from the record (`running`, `passed`, `failed`, `stopped`). A running
   slot takes the log of the live record of the same source and bead that started after it.
 - **Open Log** is the row's click and its context-menu item, on any row that has a log. The log opens in a read-only tab
@@ -133,7 +136,7 @@ it is as fresh as that: a hidden Checks view reads nothing ("GitHub CI" above).
   steps all share one run id, so a Red main bead's `culprit_runs` and `culprit_logs` name it once. The result lines the tested
   commits write to `runs.jsonl` are not rows (`backgroundRunRows`): the search is the row.
 - **The Failed group** (`splitFailed`) holds a failed run while it is still wrong. It leaves when a later run of the same
-  check (same kind and tier or command) on the same target (the bead, or main with none) passes, or when its bead is merged
+  check (same kind and tiers or command; a pass that ran more tiers counts) on the same target (the bead, or main with none) passes, or when its bead is merged
   or closed. Rows that leave stay in the list below it.
 - **Status bar:** `main red` is a segment of the one status bar item (`mainStatus.ts`, first in the order), present only while
   main is red. With no other segment offering an action, selecting the item opens the Checks view at once; with others it

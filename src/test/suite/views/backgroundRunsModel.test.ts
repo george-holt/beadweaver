@@ -9,7 +9,10 @@ import {
   notificationFor,
   runLogPicks,
   RunRow,
+  rowDescription,
+  splitFailed,
 } from '../../../views/backgroundRunsModel';
+import type { RunRecord } from '../../../dispatch/runRecord';
 
 const NOW = Date.parse('2026-11-15T12:00:00Z');
 const min = (n: number): number => n * 60_000;
@@ -222,6 +225,93 @@ suite('background runs model (bw-caxn)', () => {
     );
     assert.strictEqual(notifier.next(more).length, 1);
     assert.deepStrictEqual(notifier.next(more), []);
+  });
+});
+
+// bw-vdam: the Build and tests runs of bw-fyuk on 2026-12-21, their records and run-log lines (commands shortened).
+suite('one row per run (bw-vdam)', () => {
+  const at = (time: string): number => Date.parse(`2026-12-21T${time}Z`);
+  const iso = (time: string): string => `2026-12-21T${time}Z`;
+  const HOST = 'node scripts/run-selected.js host src/test/suite/extension.test.ts';
+  const CHECKS = ['node --test scripts/a.test.js', 'node --test scripts/b.test.js', 'node --test scripts/c.test.js', 'node --test scripts/d.test.js', 'node --test scripts/e.test.js'];
+
+  const cmd = (command: string, from: string, to: string, exitCode: number) => ({ command, startedAt: iso(from), endedAt: iso(to), exitCode });
+  const record = (id: string, from: string, to: string, state: 'passed' | 'failed' | 'running', commands: ReturnType<typeof cmd>[], planned: string[]): RunRecord => ({
+    id,
+    check: 'verify',
+    source: 'verify',
+    beads: ['bw-fyuk'],
+    state,
+    startedAt: iso(from),
+    ...(state === 'running' ? {} : { endedAt: iso(to) }),
+    commands,
+    planned,
+    log: `/runs/${id}.log`,
+  });
+  const line = (end: string, command: string, durationMs: number, failed = 0, o: Partial<FinishedRun> = {}): FinishedRun =>
+    finished({ id: `${end}|${command}`, endedAt: at(end), tier: 'unit', command, source: 'verify', beads: ['bw-fyuk'], durationMs, failed, failingTests: failed > 0 ? ['host test'] : [], ...o });
+
+  // npm test exited 1 although its log line counts no failed test.
+  const first = record('first', '20:19:43.253', '20:21:17.257', 'failed', [cmd('npm run compile', '20:19:43', '20:20:05', 0), cmd('npm test', '20:20:05', '20:21:13.820', 1), ...CHECKS.map((c) => cmd(c, '20:21:14', '20:21:16', 0))], ['npm run compile', 'npm test', ...CHECKS]);
+  const second = record('second', '20:22:46.666', '20:26:31.287', 'failed', [cmd('npm run compile', '20:22:46', '20:23:07', 0), cmd('npm test', '20:23:07', '20:24:17.798', 0), ...CHECKS.map((c) => cmd(c, '20:24:18', '20:24:20', 0)), cmd(HOST, '20:24:33', '20:26:30.848', 1)], ['npm run compile', 'npm test', ...CHECKS, HOST]);
+  const third = record('third', '20:46:07.014', '20:49:14.065', 'passed', [cmd('npm run compile', '20:46:07', '20:46:29', 0), cmd('npm test', '20:46:29', '20:47:39.291', 0), ...CHECKS.map((c) => cmd(c, '20:47:39', '20:47:42', 0)), cmd(HOST, '20:47:54', '20:49:13.696', 0)], ['npm run compile', 'npm test', ...CHECKS, HOST]);
+  const lines = [
+    line('20:21:13.236', 'npm test', 13_757),
+    line('20:24:17.195', 'npm test', 14_314),
+    line('20:26:28.875', 'npm run test:integration-host', 56_418, 1),
+    line('20:47:38.644', 'npm test', 14_264),
+    line('20:49:11.305', 'npm run test:integration-host', 57_979),
+  ];
+  const rowsOf = (records: RunRecord[], done: FinishedRun[]): RunRow[] => backgroundRunsModel(input({ now: at('21:00:00'), records, finished: done }));
+
+  test('AC1: each row has the result, duration and steps of one run', () => {
+    const rows = rowsOf([first, second, third], lines);
+    assert.deepStrictEqual(
+      rows.map((r) => [r.logPath, r.what, rowDescription(r).replace(`${r.what} · `, ''), r.steps?.length]),
+      [
+        ['/runs/third.log', 'unit, integration (host)', 'passed in 3m', 8],
+        ['/runs/second.log', 'unit, integration (host)', 'failed in 3m · failed at step 8 of 8: node scripts/run-selected.js host src/test/suite/extension.test.ts', 8],
+        ['/runs/first.log', 'unit', 'failed in 1m · failed at step 2 of 7: npm test', 7],
+      ],
+    );
+    assert.deepStrictEqual(rows[1].failures, [{ test: 'host test', status: 'new' }]);
+  });
+
+  test('AC2: no row reads both passed and failed at a step', () => {
+    for (const r of rowsOf([first, second, third], lines)) {
+      assert.ok(!(r.state === 'passed' && /failed at step/.test(rowDescription(r))), rowDescription(r));
+    }
+  });
+
+  test('AC3: two tiers of one bead finishing minutes apart, in runs of their own, each show their own steps', () => {
+    const unit = record('unit', '20:19:43', '20:21:17', 'passed', [cmd('npm test', '20:20:05', '20:21:13', 0)], ['npm test']);
+    const host = record('host', '20:24:00', '20:26:31', 'passed', [cmd('npm run compile', '20:24:01', '20:24:30', 0), cmd(HOST, '20:24:33', '20:26:30', 0)], ['npm run compile', HOST]);
+    const rows = rowsOf([unit, host], [line('20:21:13', 'npm test', 13_000), line('20:26:28', 'npm run test:integration-host', 56_000)]);
+    assert.deepStrictEqual(
+      rows.map((r) => [r.what, r.steps?.map((s) => s.command)]),
+      [
+        ['integration (host)', ['npm run compile', HOST]],
+        ['unit', ['npm test']],
+      ],
+    );
+  });
+
+  test('a run still going is one running row: the tier it has finished is not a passed row of its own', () => {
+    const going = record('going', '20:19:43', '', 'running', [cmd('npm test', '20:20:05', '20:21:13', 0)], ['npm test', HOST]);
+    const rows = backgroundRunsModel(input({ now: at('20:22:00'), records: [going], finished: [line('20:21:13', 'npm test', 13_000)] }));
+    assert.deepStrictEqual(rows.map((r) => [r.state, r.logPath]), [['running', '/runs/going.log']]);
+  });
+
+  test("a result line is not given to another bead's run that was going at the same time", () => {
+    const other: RunRecord = { ...record('other', '20:24:00', '20:24:18', 'passed', [], []), beads: ['bw-zzzz'] };
+    const rows = rowsOf([second, other], [line('20:24:17', 'npm test', 14_000)]);
+    assert.deepStrictEqual(rows.map((r) => [r.bead, r.logPath]), [['bw-fyuk', '/runs/second.log'], ['bw-zzzz', '/runs/other.log']]);
+    assert.strictEqual(rows[0].what, 'unit');
+  });
+
+  test('a failed run leaves the Failed group when a later run of the bead passes the same tiers and more', () => {
+    const { failed } = splitFailed(rowsOf([first, third], [lines[0], lines[3], lines[4]]));
+    assert.deepStrictEqual(failed.map((r) => r.logPath), []);
   });
 });
 
