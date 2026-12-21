@@ -95,6 +95,54 @@ suite('github ci run rows (bw-uwjy)', () => {
   });
 });
 
+suite('github ci row age (bw-drtw)', () => {
+  const day = (at: Date) => at.toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+  async function failedOnMain(now: Date): Promise<string> {
+    return rowDescription(githubCiRows(await read(), 'main', now.getTime()).rows.find((r) => r.id === 'ci:301')!);
+  }
+
+  /** The row's run ended at 2026-12-08T11:46:00Z; `days` later on the local calendar, at the given local time. */
+  const localDaysLater = (days: number, hours = 12, minutes = 0): Date => {
+    const ran = new Date('2026-12-08T11:46:00Z');
+    return new Date(ran.getFullYear(), ran.getMonth(), ran.getDate() + days, hours, minutes);
+  };
+
+  test('a row from before today says the date it ran', async () => {
+    const date = day(new Date('2026-12-08T11:46:00Z'));
+    assert.strictEqual(await failedOnMain(localDaysLater(3)), `CI · failed in 6m · ${date} · failed at step 2 of 3: test`);
+  });
+
+  test('a row from a minute past local midnight ago is already from before today', async () => {
+    assert.ok((await failedOnMain(localDaysLater(1, 0, 1))).includes(day(new Date('2026-12-08T11:46:00Z'))));
+  });
+
+  test('a row from an earlier year says the year too', async () => {
+    const date = new Date('2026-12-08T11:46:00Z').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    assert.ok((await failedOnMain(localDaysLater(400))).includes(date));
+  });
+
+  test('a row from today reads as before', async () => {
+    assert.strictEqual(await failedOnMain(localDaysLater(0, 23, 59)), 'CI · failed in 6m · failed at step 2 of 3: test');
+  });
+
+  test("the date is the one in the user's time zone, not UTC's", async () => {
+    const before = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      // 10:24 PM on Dec 17 in the user's zone, already Dec 18 in UTC.
+      const at = '2026-12-18T06:24:00Z';
+      const reading: CiReading = { ok: true, runs: [{ id: 1, name: 'CI', state: 'failed', url: '', branch: 'main', sha: 'a', createdAt: at, updatedAt: at, jobs: [] }] };
+      const words = rowDescription(githubCiRows(reading, 'main', Date.parse('2026-12-21T22:00:00Z')).rows[0]);
+      const pacific = new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' });
+      assert.strictEqual(words, `CI · failed in 0s · ${pacific}`);
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+});
+
 suite('github ci on a bead (bw-uwjy)', () => {
   test("a run on a bead's branch is in that bead's runs, newest first, and no other bead's", async () => {
     const reading = await read();

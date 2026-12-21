@@ -26,6 +26,16 @@ const ms = (iso: string | undefined): number | undefined => {
   return Number.isNaN(t) ? undefined : t;
 };
 
+/** `Dec 17` for a time before today in the user's time zone, with the year once it is another year's; nothing for today. */
+function dateBeforeToday(at: number, now: number): string | undefined {
+  const then = new Date(at);
+  const today = new Date(now);
+  if (at >= now || then.toDateString() === today.toDateString()) {
+    return undefined;
+  }
+  return then.toLocaleDateString([], { month: 'short', day: 'numeric', ...(then.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
 function jobSteps(run: CiRun, now: number): CiStep[] {
   return run.jobs.map((job, i): CiStep => {
     const start = ms(job.startedAt);
@@ -49,13 +59,16 @@ export function ciRunRow(run: CiRun, now: number): RunRow {
   const live = run.state === 'running' || run.state === 'waiting';
   const bead = beadOfBranch(run.branch);
   const words = stepSummary(steps, run.state === 'running' ? 'running' : run.state === 'failed' ? 'failed' : 'stopped');
+  const at = live ? created : updated;
+  const ranOn = dateBeforeToday(at, now);
   return {
     id: `ci:${run.id}`,
     state: run.state,
     kind: GITHUB_CI_KIND,
     ...(bead ? { bead } : {}),
     what: run.name,
-    at: live ? created : updated,
+    at,
+    ...(ranOn ? { ranOn } : {}),
     ...(live ? { elapsedMs: Math.max(0, now - created) } : { durationMs: Math.max(0, updated - created) }),
     ...(steps.length > 0 ? { steps } : {}),
     ...(words ? { stepWords: words } : {}),

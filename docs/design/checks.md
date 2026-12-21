@@ -203,7 +203,9 @@ through `gh` behind the `CiHost` seam.
   `bead/<id>` branch; a run on any other branch is not listed. A row is named by its workflow, a bead branch's run names its
   bead, and its jobs are its steps (`step 2 of 3: test`, `failed at step 2 of 3: test`). `ciRunsForBead` and `ciChecksForMerge`
   (only where `requireChecks` is on) are the bead's GitHub runs for the bead panel's Runs list and the Merge screen's checks
-  table. **Not wired yet:** the Runs list (bw-vezu) and the Merge screen table (bw-uerb) landed without it; each reads these
+  table. A row from before today, in the user's time zone, also says its date (`failed in 25m · Dec 17`, with the year once
+  it is another year's; bw-drtw): these rows stay however old the run is, unlike Beadweaver's own, which leave after 6 hours.
+  **Not wired yet:** the Runs list (bw-vezu) and the Merge screen table (bw-uerb) landed without it; each reads these
   functions when GitHub runs are added to it.
 - **Open on GitHub** (a row's click, and a job's when it passed) opens the run's or job's page in the browser, https only.
   **Open Log** on a failed job runs `gh run view <run> --job <job> --log-failed`, writes the text to a file under the

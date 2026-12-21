@@ -57,6 +57,8 @@ export interface RunRow {
   elapsedMs?: number;
   /** Finished: how long it ran. */
   durationMs?: number;
+  /** The date of a GitHub CI run from before today, "Dec 17" (bw-drtw): those rows stay for days. */
+  ranOn?: string;
   /** Waiting: what it waits behind, and the rule that orders the queue. */
   waitingOn?: string;
   /** Finished red: each failing test and whether it was already red. */
@@ -336,7 +338,7 @@ export function rowDescription(row: RunRow): string {
     : row.state === 'waiting' ? `waiting ${formatDuration(row.elapsedMs ?? 0)}`
     : row.couldNotRun !== undefined && row.state === 'failed' ? `could not run: ${row.couldNotRun}`
     : `${row.state} in ${formatDuration(row.durationMs ?? 0)}`;
-  return [row.what, state, row.couldNotRun !== undefined ? '' : (row.stepWords ?? '')].filter((p) => p !== '').join(' · ');
+  return [row.what, state, row.ranOn ?? '', row.couldNotRun !== undefined ? '' : (row.stepWords ?? '')].filter((p) => p !== '').join(' · ');
 }
 
 /** What a step row says after its command: its state in words, then how long it took. */
