@@ -109,7 +109,9 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
     const slots = await readSlotEntries(slotDirectory(), project);
     const runsFolder = await this.sources.runsDir?.().catch(() => undefined);
     const records: RunRecord[] = runsFolder ? await listRuns(runsFolder) : [];
-    const ci = githubCiRows(this.sources.ci?.snapshot(), this.sources.ci?.mainBranch() ?? 'main', now);
+    const reading = this.sources.ci?.snapshot();
+    const mainBranch = this.sources.ci?.mainBranch() ?? 'main';
+    const ci = githubCiRows(reading, mainBranch, now);
     const unwatched = this.sources.ci?.mainWatch?.();
     const notice = unwatched ?? ci.notice;
     this.notice = notice ? { notice } : undefined;
@@ -138,6 +140,7 @@ export class BackgroundRunsProvider implements vscode.TreeDataProvider<Node>, vs
       head: await this.sources.mainHead?.().catch(() => undefined),
       records,
       redMain: [...((await this.sources.redMainBeads?.().catch(() => undefined)) ?? [])],
+      ...(reading?.ok ? { ci: { runs: reading.runs, branch: mainBranch } } : {}),
     });
     if (mainDescription(this.condition) !== before) {
       this.mainChanged.fire(this.condition);

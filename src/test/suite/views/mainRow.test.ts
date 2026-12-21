@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import type { CiRun } from '../../../dispatch/githubCi';
 import type { RunRecord } from '../../../dispatch/runRecord';
 import { backgroundRunRows, splitFailed, type RunRow } from '../../../views/backgroundRunsModel';
 import { mainCondition, mainDescription, redMainBeadsOf, redTestDescription, type RedMainBead } from '../../../views/mainCondition';
@@ -121,7 +122,53 @@ suite('main row (bw-dtux)', () => {
     }
   });
 
-  const row = (o: Partial<RunRow> & { id: string }): RunRow => ({ state: 'failed', kind: 'Scheduled check', what: 'integration', at: NOW - 60_000, ...o });
+  const ciRun = (state: CiRun['state'], o: Partial<CiRun> = {}): CiRun => ({
+    id: 1,
+    name: 'CI',
+    state,
+    url: 'https://github.test/run/1',
+    branch: 'main',
+    sha: HEAD,
+    createdAt: iso(NOW - HOUR - 60_000),
+    updatedAt: iso(NOW - HOUR),
+    jobs: [],
+    ...o,
+  });
+  // The last local check is days old and covered an older commit: without CI the row reads `not checked since`.
+  const stale = record({ id: 'stale', commit: OLDER, startedAt: iso(NOW - 100 * HOUR), endedAt: iso(NOW - 99 * HOUR) });
+  const withCi = (runs: CiRun[], records: RunRecord[] = [stale]) => mainCondition({ now: NOW, head: HEAD, records, redMain: [], ci: { runs, branch: 'main' } });
+
+  test('main row and GitHub CI: checking while a CI run is going on main\'s latest commit', () => {
+    assert.strictEqual(mainDescription(withCi([ciRun('running')])), 'checking · GitHub CI');
+    assert.strictEqual(mainDescription(withCi([ciRun('waiting')], [])), 'checking · GitHub CI');
+    // a run on another branch or an older commit is not a check of main's latest commit
+    assert.strictEqual(mainDescription(withCi([ciRun('running', { branch: 'bead/bw-x' })])), 'not checked since bbbb222');
+    assert.strictEqual(mainDescription(withCi([ciRun('running', { sha: OLDER })])), 'not checked since bbbb222');
+  });
+
+  test('main row and GitHub CI: green since the commit once the CI run passes', () => {
+    assert.strictEqual(mainDescription(withCi([ciRun('passed')])), 'green since aaaa111 · 1h 00m');
+    // the streak runs back over earlier commits CI passed on, and stops at a failed one
+    const earlier = (state: CiRun['state'], sha: string, hours: number): CiRun => ciRun(state, { id: hours, sha, createdAt: iso(NOW - hours * HOUR - 60_000), updatedAt: iso(NOW - hours * HOUR) });
+    const c = 'cccc3333cccc3333cccc3333cccc3333cccc3333';
+    assert.strictEqual(mainDescription(withCi([ciRun('passed'), earlier('passed', OLDER, 5), earlier('failed', c, 8)])), 'green since bbbb222 · 5h 00m');
+    // nor does the streak reach back past a failed check on this machine
+    const failedHere = record({ id: 'f', state: 'failed', commit: c, endedAt: iso(NOW - 3 * HOUR) });
+    assert.strictEqual(mainDescription(withCi([ciRun('passed'), earlier('passed', OLDER, 5)], [failedHere])), 'green since aaaa111 · 1h 00m');
+    // a cancelled run says nothing either way
+    assert.strictEqual(mainDescription(withCi([ciRun('stopped')])), 'not checked since bbbb222');
+  });
+
+  test('main row and GitHub CI: red once the CI run fails, whatever else is still going', () => {
+    assert.strictEqual(mainDescription(withCi([ciRun('failed')])), 'red · GitHub CI failed · no bead is fixing it yet');
+    assert.strictEqual(mainDescription(withCi([ciRun('failed'), ciRun('running', { id: 2, name: 'Nightly' })])), 'red · GitHub CI failed · no bead is fixing it yet');
+    // one workflow passing does not make the commit green while another is still going
+    assert.strictEqual(mainDescription(withCi([ciRun('passed'), ciRun('running', { id: 2, name: 'Nightly' })])), 'checking · GitHub CI');
+    // a check on this machine that failed on the same commit stays red when CI passes
+    assert.strictEqual(mainDescription(withCi([ciRun('passed')], [record({ id: 'fail', state: 'failed' })])), 'red · Post-merge check failed · no bead is fixing it yet');
+  });
+
+  const row = (o: Partial<RunRow> & { id: string }): RunRow =>({ state: 'failed', kind: 'Scheduled check', what: 'integration', at: NOW - 60_000, ...o });
 
   test('failed group: a failed run leaves when a later run of the same check on the same target passes', () => {
     const failed = row({ id: 'f1' });

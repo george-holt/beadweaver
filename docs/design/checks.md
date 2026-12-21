@@ -119,6 +119,14 @@ The first row of the Checks view is `main`, and says in words whether main is gr
 `baseline` (`MAIN_SOURCES`). Main's head is the merge queue's last landed tip. Red expands to each failing test with
 `Red main bead <id> · culprit <bead>` (`culprit commit <sha>` when no bead landed it, `culprit not found yet` before the bisect).
 
+**GitHub CI on main counts too** (bw-mdbx), from the same reading the view's CI rows come from, so a machine that checks
+main only on GitHub does not read `not checked` forever. A commit's workflow runs are taken together: any failed reads
+`red · GitHub CI failed`, else any unfinished reads `checking · GitHub CI`, else any passed is green; cancelled runs alone
+say nothing. Only main's head decides red or checking. A failed or running check on this machine still wins. When a
+passing check on this machine covers the head, the row reads from the local runs; when only CI covers it, the `green
+since` streak is CI's own commits, stopping at a failed one or a failed local check. The row follows the CI reading, so
+it is as fresh as that: a hidden Checks view reads nothing ("GitHub CI" above).
+
 - **A culprit search is one run** (`src/dispatch/culpritSearch.ts`, `check: culprit`): one step per commit tested, named
   `test <sha7>`, one log holding every step's output. The run is made at the first commit tested, so a search with nothing to
   bisect leaves no record. A step whose tests fail is a bad commit, not a failed search: the run ends `passed`. The search's

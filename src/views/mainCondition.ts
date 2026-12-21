@@ -1,16 +1,18 @@
 /**
  * Whether `main` is green, and what is being done when it is not (bw-dtux, docs/design/checks.md "The main row").
- * One condition, read from the run records and the open Red main beads, shown as the first row of the Checks view and as
+ * One condition, read from the run records, GitHub CI's runs and the open Red main beads, shown as the first row of the Checks view and as
  * `main red` in the status bar. Pure, no `vscode` import.
  *
  * The four words: green since a commit and for how long; checking (a run of a check on main is going); red with the
  * number of failing tests and what is being done about it; not checked since a commit (main has moved on, or nothing has run).
  */
 
+import type { CiRun } from '../dispatch/githubCi';
 import type { RunRecord } from '../dispatch/runRecord';
 import { LIVE_RUN_MS } from '../dispatch/runRecord';
 import { runSteps } from '../dispatch/runSteps';
 import { formatDuration, kindLabel } from './backgroundRunsModel';
+import { GITHUB_CI_KIND } from './githubCiModel';
 
 /** The run sources that check main itself: scheduled checks, post-merge checks, full passes and the main baseline. */
 export const MAIN_SOURCES: ReadonlySet<string> = new Set(['shadow', 'post-merge', 'interval', 'cooldown', 'cron', 'condition', 'manual', 'pass', 'baseline']);
@@ -33,6 +35,45 @@ export interface MainConditionInput {
   records: readonly RunRecord[];
   /** The open Red main beads. */
   redMain: readonly RedMainBead[];
+  /** GitHub's workflow runs as last read (`CiWatcher`), and the branch that is main; absent where there are none. */
+  ci?: { runs: readonly CiRun[]; branch: string };
+}
+
+/** What GitHub CI says of one main commit, from all its workflow runs together. */
+interface CiCommit {
+  sha: string;
+  state: 'passed' | 'failed' | 'running';
+  createdMs: number;
+  endedMs: number;
+}
+
+/** Main's commits CI has a verdict on or is checking, newest first. A commit whose runs were all cancelled says nothing. */
+function ciCommits(ci: NonNullable<MainConditionInput['ci']>): CiCommit[] {
+  const bySha = new Map<string, CiRun[]>();
+  for (const r of ci.runs) {
+    if (r.branch === ci.branch && r.sha !== '') {
+      bySha.set(r.sha, [...(bySha.get(r.sha) ?? []), r]);
+    }
+  }
+  const out: CiCommit[] = [];
+  for (const [sha, runs] of bySha) {
+    const state = runs.some((r) => r.state === 'failed')
+      ? 'failed'
+      : runs.some((r) => r.state === 'running' || r.state === 'waiting')
+        ? 'running'
+        : runs.some((r) => r.state === 'passed')
+          ? 'passed'
+          : undefined;
+    if (state) {
+      out.push({
+        sha,
+        state,
+        createdMs: Math.max(...runs.map((r) => Date.parse(r.createdAt))),
+        endedMs: Math.max(...runs.map((r) => Date.parse(r.updatedAt ?? r.createdAt))),
+      });
+    }
+  }
+  return out.sort((a, b) => b.createdMs - a.createdMs);
 }
 
 export type MainCondition =
@@ -74,18 +115,40 @@ export function mainCondition(input: MainConditionInput): MainCondition {
   const live = mainRuns.filter((r) => isLive(r, now)).sort((a, b) => startOf(b) - startOf(a))[0];
 
   const lastFailedHere = last?.state === 'failed' && (!head || !last.commit || same(head, last.commit));
-  if (input.redMain.length > 0 || lastFailedHere) {
+  const commits = input.ci ? ciCommits(input.ci) : [];
+  const atHead = head ? commits.findIndex((c) => same(head, c.sha)) : -1;
+  const ciHead = atHead >= 0 ? commits[atHead] : undefined;
+  if (input.redMain.length > 0 || lastFailedHere || ciHead?.state === 'failed') {
     const fixing = input.redMain.find((b) => b.status === 'in_progress');
     const response = search
       ? `finding the culprit${stepOf(search, now) ? ` (${stepOf(search, now)})` : ''}`
       : fixing
         ? `${fixing.id} is fixing it`
         : 'no bead is fixing it yet';
-    return { state: 'red', tests: [...input.redMain], response, ...(input.redMain.length === 0 && last ? { failedCheck: kindLabel(last.source) } : {}) };
+    const failedCheck = lastFailedHere && last ? kindLabel(last.source) : ciHead?.state === 'failed' ? GITHUB_CI_KIND : last && kindLabel(last.source);
+    return { state: 'red', tests: [...input.redMain], response, ...(input.redMain.length === 0 && failedCheck ? { failedCheck } : {}) };
   }
   if (live) {
     const words = stepOf(live, now);
     return { state: 'checking', check: kindLabel(live.source), ...(words ? { stepWords: words } : {}) };
+  }
+  if (ciHead?.state === 'running') {
+    return { state: 'checking', check: GITHUB_CI_KIND };
+  }
+  // CI vouches for main's head and no check on this machine covered it: the streak is CI's own, back to the last failure.
+  const coveredHere = !!(head && last?.commit && same(head, last.commit));
+  if (ciHead?.state === 'passed' && !coveredHere) {
+    const failedHereAt = last?.state === 'failed' ? endOf(last) : -Infinity;
+    let first = ciHead;
+    for (const c of commits.slice(atHead + 1)) {
+      if (c.state === 'failed' || c.endedMs <= failedHereAt) {
+        break;
+      }
+      if (c.state === 'passed') {
+        first = c;
+      }
+    }
+    return { state: 'green', commit: first.sha, forMs: Math.max(0, now - first.endedMs) };
   }
   if (!last) {
     return { state: 'unchecked' };
