@@ -111,6 +111,26 @@ suite('event loop delay (bw-cztr)', () => {
     assert.strictEqual(line.version, '0.9.1');
   });
 
+  test('bw-fyuk AC3: each line names the workspace folder of the window that wrote it', async () => {
+    const histogram = new FakeHistogram();
+    const recorder = new EventLoopRecorder({
+      enabled: true,
+      home,
+      histogram,
+      wall: () => new Date('2026-11-09T10:00:00Z'),
+      setTimer: () => 1,
+      clearTimer: () => undefined,
+      build: { commit: 'abc1234', dirty: false },
+      instance: { session: 'session-a', version: '0.9.1', workspace: 'z:\\beadweaver' },
+    });
+    recorder.start();
+    histogram.fill(10, 1, 2, 3);
+    recorder.sample();
+    await recorder.flush();
+    const [line] = lines(eventLoopDir(home));
+    assert.strictEqual(line.workspace, 'z:\\beadweaver');
+  });
+
   test('AC1: stop takes a final sample and disables the monitor; an empty window writes nothing', async () => {
     const r = rig({ enabled: true });
     r.recorder.start();

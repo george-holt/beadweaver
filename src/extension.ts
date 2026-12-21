@@ -24,6 +24,7 @@ import { hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { createEventLoopRecorder, EventLoopRecorder } from './metrics/eventLoop';
+import { createFreezeProfiler, FreezeProfiler } from './metrics/freezeProfiler';
 import { Admission } from './dispatch/admission';
 import { recentBdLatencies } from './metrics/bdLatency';
 import { FormLatency } from './metrics/formLatency';
@@ -784,10 +785,15 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   let latencySink: LatencySink = context.extensionMode === vscode.ExtensionMode.Production ? jsonlSink(beadweaverHome(), (line) => output.warn(line)) : { append: () => undefined, flush: async () => undefined };
   // Every window's extension host appends to the same metrics files, so each line names its window and version (bw-eguh).
   const instance = { session: vscode.env.sessionId, version: String(context.extension.packageJSON.version) };
+  // Host freezes belong to a window, so their two records also name its workspace folder (bw-fyuk).
+  const hostInstance = { ...instance, workspace: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath };
   const actionLatency = new ActionLatency({ sink: { append: (s) => latencySink.append(s), flush: () => latencySink.flush() }, instance });
   // Extension-host event-loop delay (bw-cztr, docs/design/delivery-metrics.md "Event-loop delay"): production only, like the latency samples.
-  eventLoop = createEventLoopRecorder({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance, onError: (line) => output.warn(line) });
+  eventLoop = createEventLoopRecorder({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance: hostInstance, onError: (line) => output.warn(line) });
   eventLoop.start();
+  // A CPU profile of any freeze over 3 s, taken from a worker while it happens (bw-fyuk, src/metrics/freezeProfiler.ts).
+  freezeProfiler = createFreezeProfiler({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance: hostInstance, onError: (line) => output.warn(line) });
+  freezeProfiler.start();
   const formLatency = new FormLatency(actionLatency);
   // Sling, Hold and Release hold (bw-pjwd.5): timed to every view that shows the bead's new state. The views are listed
   // once the sidebar's trees and the strip exist (`stateViewRegs`, set below).
@@ -3724,9 +3730,13 @@ let flushEvents: (() => Promise<void>) | undefined;
 /** Set by activate: the event-loop delay recorder (bw-cztr); deactivate takes its final sample. */
 let eventLoop: EventLoopRecorder | undefined;
 
+/** Set by activate: the freeze profiler (bw-fyuk); deactivate stops its watcher. */
+let freezeProfiler: FreezeProfiler | undefined;
+
 export function deactivate(): Promise<void> | undefined {
   killAllBd(); // bw-myye: no bd child outlives the extension host
   const events = flushEvents?.();
+  void freezeProfiler?.stop();
   const loop = eventLoop?.stop();
   return events && loop ? Promise.all([events, loop]).then(() => undefined) : (events ?? loop);
 }

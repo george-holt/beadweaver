@@ -23,6 +23,8 @@ export interface BuildIdentity {
 export interface WriterIdentity {
   session: string;
   version: string;
+  /** The window's first workspace folder (bw-fyuk), so a freeze in the event-loop record can be tied to a window; absent with no folder open. */
+  workspace?: string;
 }
 
 /**

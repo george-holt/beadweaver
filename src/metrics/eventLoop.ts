@@ -44,6 +44,8 @@ export interface EventLoopSample {
   session?: string;
   /** The writing extension's package.json version (bw-eguh). */
   version?: string;
+  /** The writing window's workspace folder (bw-fyuk); absent when no folder is open. */
+  workspace?: string;
 }
 
 export interface EventLoopOptions {
@@ -134,6 +136,7 @@ export class EventLoopRecorder {
         dirty: this.build?.dirty,
         session: this.opts.instance?.session,
         version: this.opts.instance?.version,
+        workspace: this.opts.instance?.workspace,
       };
       this.append(sample);
     }
