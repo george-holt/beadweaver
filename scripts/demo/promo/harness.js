@@ -59,6 +59,9 @@ function profileSettings(extra = {}) {
     // profile is signed out of Copilot; promo footage is about the Beadweaver cockpit, not either one (bw-vzhd.19).
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'chat.titleBar.signIn.enabled': false,
+    // Without this, VS Code's built-in AI features keep asking for a GitHub sign-in the profile never has, and log
+    // hundreds of "[AgentHost] No signed-in session" lines into the take's terminal (bw-zvbd).
+    'chat.disableAIFeatures': true,
     ...extra,
   };
 }

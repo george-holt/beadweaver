@@ -40,6 +40,11 @@ test("the promo profile hides VS Code's own title-bar Chat \"Sign In\" entry (bw
   assert.strictEqual(profileSettings()['chat.titleBar.signIn.enabled'], false);
 });
 
+// With AI features on, VS Code 1.151 logs hundreds of "no signed-in session" notices into a take's terminal.
+test("the promo profile turns VS Code's built-in AI features off (bw-zvbd)", () => {
+  assert.strictEqual(profileSettings()['chat.disableAIFeatures'], true);
+});
+
 test("a shot's own settings override the promo profile's defaults (bw-vzhd.22)", () => {
   assert.strictEqual(profileSettings({ 'window.zoomLevel': 0 })['window.zoomLevel'], 0);
 });
