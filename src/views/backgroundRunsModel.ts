@@ -7,7 +7,9 @@
  * Pure, no `vscode` import, so it is unit-tested without a host.
  */
 
+import type { Issue } from '../backend/types';
 import type { FinishedRun, SlotEntry } from '../dispatch/backgroundRuns';
+import { META_MERGED_COMMIT } from '../dispatch/conventions';
 import { LIVE_RUN_MS, type RunRecord } from '../dispatch/runRecord';
 import { runSteps, stepSummary, type RunStep } from '../dispatch/runSteps';
 import { capFailedTests, logFailuresForStep, noResultsWords, type FailedTest } from '../dispatch/stepTests';
@@ -329,6 +331,14 @@ export function backgroundRunRows(input: BackgroundRunsInput): RunRow[] {
   const ci = input.ciRows ?? [];
   const finishedRows = [...done, ...fromRecords.filter((r) => r.state !== 'running'), ...ci.filter((r) => r.state !== 'running' && r.state !== 'waiting')].sort((a, b) => b.at - a.at);
   return [...live, ...fromRecords.filter((r) => r.state === 'running'), ...ci.filter((r) => r.state === 'running' || r.state === 'waiting'), ...finishedRows];
+}
+
+/**
+ * The beads that are merged or closed, for `splitFailed`. It takes `getAll` alone: `get()` leaves the closed beads out
+ * on the snapshot-file path, and the merge queue closes a bead as it merges it (bw-ycwh).
+ */
+export async function settledBeadsOf(source: { getAll(): Promise<Issue[]> }): Promise<Set<string>> {
+  return new Set((await source.getAll()).filter((i) => i.status === 'closed' || typeof i.metadata?.[META_MERGED_COMMIT] === 'string').map((i) => i.id));
 }
 
 /**

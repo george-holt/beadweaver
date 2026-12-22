@@ -103,8 +103,9 @@ import { readCostTimeline } from './dispatch/costTimeline';
 import { fromTail } from './dispatch/fileTail';
 import { appendSkippedRun, liveTestProgress, readFailingHistory, runLogFile, testRunsFor } from './dispatch/testRuns';
 import { liveAgentRuns } from './dispatch/liveAgentRuns';
-import { META_MERGED_COMMIT, META_RED_TEST } from './dispatch/conventions';
+import { META_RED_TEST } from './dispatch/conventions';
 import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider, OPEN_CI_JOB_LOG_COMMAND, OPEN_CI_RUN_COMMAND, OPEN_RUN_LOG_COMMAND, REFRESH_CI_COMMAND, SHOW_BEAD_RUNS_COMMAND } from './views/backgroundRunsTree';
+import { settledBeadsOf } from './views/backgroundRunsModel';
 import { readBeadRuns } from './views/beadRunsSource';
 import { CiWatcher, ghCiHost, readCommitRuns, writeJobLog } from './dispatch/githubCi';
 import { MAIN_CI_TIER, MainCiWatch, recordSoleCulprit } from './dispatch/mainCiWatch';
@@ -3081,7 +3082,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     },
     redMainBeads: async () => redMainBeadsOf(await source.get()),
     // Merged or closed: a failed run of such a bead is no longer wrong (the Failed group).
-    settledBeads: async () => new Set((await source.get()).filter((i) => i.status === 'closed' || typeof i.metadata?.[META_MERGED_COMMIT] === 'string').map((i) => i.id)),
+    settledBeads: () => settledBeadsOf(source),
     notify: (message) => void vscode.window.showWarningMessage(message),
   });
   // `main red` in the status bar while main is red; selecting it shows the Checks view (bw-dtux).

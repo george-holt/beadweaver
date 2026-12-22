@@ -137,7 +137,7 @@ it is as fresh as that: a hidden Checks view reads nothing ("GitHub CI" above).
   commits write to `runs.jsonl` are not rows (`backgroundRunRows`): the search is the row.
 - **The Failed group** (`splitFailed`) holds a failed run while it is still wrong. It leaves when a later run of the same
   check (same kind and tiers or command; a pass that ran more tiers counts) on the same target (the bead, or main with none) passes, or when its bead is merged
-  or closed. Rows that leave stay in the list below it.
+  or closed (`settledBeadsOf` reads closed beads too). Rows that leave stay in the list below it.
 - **Status bar:** `main red` is a segment of the one status bar item (`mainStatus.ts`, first in the order), present only while
   main is red. With no other segment offering an action, selecting the item opens the Checks view at once; with others it
   joins the quick pick as `Show Checks`. The item is still off by default (`beadweaver.statusBar.show`).
