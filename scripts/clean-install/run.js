@@ -307,7 +307,7 @@ async function main() {
     for (const scenario of tasks) {
       process.stderr.write(`${scenario.id} ... `);
       const started = Date.now();
-      const r = await scenario.task({ ROOT, tmp, mods, sh, fs, path });
+      const r = await scenario.task({ ROOT, tmp, mods, sh, fs, path, args });
       process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.note})\n`);
       results.push({ scenario, profile: 'n/a', sessionId: '-', refusals: 0, calls: 0, ms: Date.now() - started, mismatches: r.mismatches, parallel: false, events: [], note: r.note });
     }
