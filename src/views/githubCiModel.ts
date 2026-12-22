@@ -41,7 +41,9 @@ function jobSteps(run: CiRun, now: number): CiStep[] {
     const start = ms(job.startedAt);
     const end = ms(job.completedAt);
     const durationMs = start !== undefined ? Math.max(0, (end ?? (job.state === 'running' ? now : start)) - start) : undefined;
-    return { n: i + 1, command: job.name, state: STEP_OF[job.state], jobId: job.id, ...(job.url ? { url: job.url } : {}), ...(durationMs !== undefined && (end !== undefined || job.state === 'running') ? { durationMs } : {}) };
+    // bw-xqev: only a job that started was cancelled; one that never did is simply not run.
+    const state = job.state === 'stopped' && start !== undefined ? 'cancelled' : STEP_OF[job.state];
+    return { n: i + 1, command: job.name, state,jobId: job.id, ...(job.url ? { url: job.url } : {}), ...(durationMs !== undefined && (end !== undefined || job.state === 'running') ? { durationMs } : {}) };
   });
 }
 

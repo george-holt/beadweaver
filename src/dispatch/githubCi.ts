@@ -112,7 +112,10 @@ export function parseJob(raw: RawJob): CiJob | undefined {
     return undefined;
   }
   const real = (v: unknown): string | undefined => (str(v) && !str(v)!.startsWith('0001') ? str(v) : undefined);
-  const times = [real(raw.startedAt), ...(Array.isArray(raw.steps) ? (raw.steps as RawJob[]).flatMap((s) => [real(s?.startedAt), real(s?.completedAt)]) : [])]
+  // bw-xqev: a job cancelled while still queued carries the queue time as its startedAt; having no steps, it never started.
+  const queued = raw.conclusion === 'cancelled' && Array.isArray(raw.steps) && raw.steps.length === 0;
+  const startedAt = queued ? undefined : real(raw.startedAt);
+  const times = [startedAt,...(Array.isArray(raw.steps) ? (raw.steps as RawJob[]).flatMap((s) => [real(s?.startedAt), real(s?.completedAt)]) : [])]
     .filter((t): t is string => t !== undefined && !Number.isNaN(Date.parse(t)))
     .sort((a, b) => Date.parse(a) - Date.parse(b));
   return {
@@ -120,7 +123,7 @@ export function parseJob(raw: RawJob): CiJob | undefined {
     name: str(raw.name) ?? `job ${raw.databaseId}`,
     state: ciState(raw.status, raw.conclusion),
     ...(str(raw.url) ? { url: str(raw.url) } : {}),
-    ...(real(raw.startedAt) ? { startedAt: real(raw.startedAt) } : {}),
+    ...(startedAt ? { startedAt } : {}),
     ...(real(raw.completedAt) ? { completedAt: real(raw.completedAt) } : {}),
     ...(times.length > 0 ? { progressAt: times[times.length - 1] } : {}),
   };

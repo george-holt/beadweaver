@@ -13,7 +13,7 @@ export const RUNS_ANCHOR = 'runs';
 
 /** A glyph beside the words: a glance-level aid, the words carry the meaning. */
 const ICON: Record<BeadRunState, string> = { running: '◔', passed: '✓', failed: '✗', stopped: '■', 'could-not-run': '⚠', recorded: '·' };
-const STEP_ICON: Record<string, string> = { done: '✓', running: '◔', waiting: '…', failed: '✗', 'not-run': '–' };
+const STEP_ICON: Record<string, string> = { done: '✓', running: '◔', waiting: '…', failed: '✗', 'not-run': '–', cancelled: '–' };
 
 interface ItemOptions {
   level: number;

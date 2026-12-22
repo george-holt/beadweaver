@@ -2,11 +2,12 @@
  * The steps of a run (bw-gtzc, docs/design/checks.md): each command a run runs is a step, listed in order with its state
  * and duration. Pure, no `vscode` import. A step is `done` (exit 0), `failed`, `running` (its command has started and the
  * run is live), `waiting` (planned, not yet started, run live) or `not-run` (the run ended without reaching it).
+ * A GitHub CI job cancelled after it started is `cancelled` (bw-xqev).
  */
 
 import { LIVE_RUN_MS, type RunRecord } from './runRecord';
 
-export type StepState = 'done' | 'running' | 'waiting' | 'failed' | 'not-run';
+export type StepState = 'done' | 'running' | 'waiting' | 'failed' | 'not-run' | 'cancelled';
 
 export interface RunStep {
   /** 1-based position in the run. */

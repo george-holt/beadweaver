@@ -210,6 +210,8 @@ through `gh` behind the `CiHost` seam.
   (`gh run list --commit <sha>`, bw-gnmj), so a tip whose run is older than the newest 20 is still found.
   GitHub's `status` and `conclusion` become one state (`running`, `waiting`, `passed`, `failed`, `stopped`; `skipped` and
   `neutral` count as passed, as `landChecks` does).
+- **Cancelled jobs (bw-xqev):** a job cancelled after it started reads `cancelled · 25m`. One cancelled while still queued reads
+  `not run`, with no duration: `gh` gives it a `startedAt` (when it was queued) but no steps, which is how it is told apart.
 - **Rows** (`src/views/githubCiModel.ts`): the latest 3 runs on the main branch and the latest run of each workflow on each
   `bead/<id>` branch; a run on any other branch is not listed. A row is named by its workflow, a bead branch's run names its
   bead, and its jobs are its steps (`step 2 of 3: test`, `failed at step 2 of 3: test`). `ciRunsForBead` and `ciChecksForMerge`

@@ -95,6 +95,29 @@ suite('github ci run rows (bw-uwjy)', () => {
   });
 });
 
+suite('github ci cancelled jobs (bw-xqev)', () => {
+  // As gh reports a cancelled run: a job still queued for a runner has a startedAt (when it was queued) and no steps.
+  const CANCELLED = JSON.stringify({
+    jobs: [
+      { databaseId: 1, name: 'ran', status: 'completed', conclusion: 'cancelled', startedAt: '2026-12-08T11:20:00Z', completedAt: '2026-12-08T11:45:00Z', steps: [{ startedAt: '2026-12-08T11:20:01Z', completedAt: '2026-12-08T11:45:00Z' }] },
+      { databaseId: 2, name: 'queued', status: 'completed', conclusion: 'cancelled', startedAt: '2026-12-08T11:20:00Z', completedAt: '2026-12-08T11:35:00Z', steps: [] },
+    ],
+  });
+  const steps = () => {
+    const run = { id: 401, name: 'CI', state: 'stopped' as const, url: 'https://github.com/o/r/actions/runs/401', branch: 'main', sha: 'fff', createdAt: '2026-12-08T11:20:00Z', jobs: parseJobs(CANCELLED) };
+    return githubCiRows({ ok: true, runs: [run] }, 'main', NOW).rows[0].steps!;
+  };
+
+  test('a job that never started reads not run, with no duration', () => {
+    assert.strictEqual(steps()[1].durationMs, undefined);
+    assert.strictEqual(stepDescription(steps()[1]), 'not run');
+  });
+
+  test('a job cancelled partway reads cancelled and how long it ran', () => {
+    assert.strictEqual(stepDescription(steps()[0]), 'cancelled · 25m');
+  });
+});
+
 suite('github ci row age (bw-drtw)', () => {
   const day = (at: Date) => at.toLocaleDateString([], { month: 'short', day: 'numeric' });
 
