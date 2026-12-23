@@ -36,6 +36,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   dispatch_backend: bead('current state: which engine owns the bead'),
   dispatch_sling: bead('the sling record; the reconciler tells a never-started bead from a resumable one by it'),
   dispatch_session: bead('ownership: the session id resume needs'),
+  session_boundary: bead('what bounded the session\'s writes; the guards and the decision page read it'),
   claude_session_id: bead('ownership: the claim hooks\' tag, the Agent badge'),
   dispatch_started_at: bead('the reconciler compares it with handoff_at'),
   dispatch_retry_count: bead('the retry budget is decided from it'),

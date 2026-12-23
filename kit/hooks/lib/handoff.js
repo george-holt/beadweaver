@@ -265,19 +265,32 @@ function branchErrors(outcome, state) {
   return errs;
 }
 
+function isDevice(file) {
+  try {
+    return fs.lstatSync(file).isCharacterDevice();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Reads git state in `cwd`: `git status --porcelain` and commits ahead of `base`. `ignoreFile`, if
  * given, is the handoff JSON being submitted: a session may write it inside the worktree, and it
  * must not make its own `done` look dirty (bw-zsxb). Untracked files are listed one by one so a
  * lone file in a new directory can be told from its neighbours.
  */
-function inspectBranch(cwd, base, ignoreFile) {
+function inspectBranch(cwd, base, ignoreFile, device = isDevice) {
   const git = (...a) => {
     const r = spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`git ${a[0]} failed: ${r.stderr || r.error}`);
     return r.stdout;
   };
-  let porcelain = git('status', '--porcelain', '--untracked-files=all');
+  // The Linux sandbox lays device files over protected names (.bashrc, .mcp.json, ...), which status lists as untracked
+  // and git cannot add (bw-dhns.7).
+  let porcelain = git('status', '--porcelain', '--untracked-files=all')
+    .split('\n')
+    .filter((l) => !(l.startsWith('?? ') && device(path.join(cwd, l.slice(3).replace(/^"|"$/g, '')))))
+    .join('\n');
   if (ignoreFile) {
     const own = path.resolve(fs.realpathSync(ignoreFile));
     const top = fs.realpathSync(cwd);

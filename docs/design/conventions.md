@@ -2288,9 +2288,11 @@ session's write to either file. The defaults are placeholders until bw-dhns.12.
 | `onNoBoundary` | `detectOnly`: the session starts. `refuse`: no session starts, and the refusal says why and names the setting |
 
 A failed `outside-changes` check names the setting and up to 20 paths, and Merge can override it: a
-comparison cannot say who wrote, so the user has the last word. No OS boundary is built yet (bw-dhns.6,
-bw-dhns.7), so `refuse` currently starts no session anywhere. A new settings file Beadweaver creates
-holds neither key, so it does not outrank the user's own file.
+comparison cannot say who wrote, so the user has the last word. Only Linux and WSL2 have an OS boundary
+([clean-install.md 3.1](clean-install.md#31-the-os-boundary-on-linux-and-wsl2-bw-dhns7); Windows is bw-dhns.6), so
+elsewhere `refuse` starts no session. The bead's `session_boundary` metadata says what bounded its session:
+`linux` or `detection-only`. A new settings file Beadweaver creates holds neither key, nor `sandboxHiddenPaths`,
+so it does not outrank the user's own file.
 
 **When the baseline is taken.** A dispatched bead: at launch or queue start; a relaunch keeps the
 first one. A manual `/bead` claim in a repo with `submit: true`: by `bd-claim.js`; verify compares

@@ -99,6 +99,57 @@ Gotcha found: `--allowedTools` and `--disallowedTools` are variadic and swallow 
 prompt ("Input must be provided…"). The launcher is safe only because `--session-id`/`--resume` follow them
 (`launcher.ts:295`, `:340`); any new flag must keep a non-variadic flag between them and the prompt.
 
+### 3.1 The OS boundary on Linux and WSL2 (bw-dhns.7)
+
+A dispatched session's Bash commands, and every child of one (a script, a build, a test run), run in Claude Code's own
+sandbox (bubblewrap), switched on by the `sandbox` keys of the generated `--settings` file
+([boundary.ts](../../src/dispatch/boundary.ts)). The OS refuses a write outside the worktree and temp. **The Edit and
+Write tools run outside it**, as do hooks and MCP servers: what they write is found by
+[the comparison](conventions.md#changes-outside-the-worktree-bw-dhns1), not refused. Windows: *(not built, bw-dhns.6)*;
+macOS: *(not built, bw-xyky)*.
+
+| What a launch passes | Value |
+|---|---|
+| `sandbox` | `enabled`, `failIfUnavailable`, `allowUnsandboxedCommands: false` |
+| `sandbox.filesystem.allowWrite` | `<BEADWEAVER_HOME>/sandbox/npm-cache`, `.beads/bw-media`, and `.beads/embeddeddolt` for an embedded store |
+| `sandbox.filesystem.denyRead` | the user's `sandboxHiddenPaths` (default `/run`); local and user settings files only |
+| `sandbox.network.allowAllUnixSockets` | `true` |
+| `env` | `npm_config_cache`; `BEADS_DOLT_SERVER_SOCKET` for a store on a Dolt server |
+
+**When it is on.** `bwrap` and `socat` are installed and `bwrap` can make its namespaces, and for a server store the
+port is known. Otherwise the session starts, or not, as `onNoBoundary` says. The bead's `session_boundary` metadata
+records `linux` or `detection-only` at every launch, queue start and relaunch; a custom
+`beadweaver.lite.sessionCommand` without `{permissions}` is `detection-only`. A resume of a bead recorded `linux` is
+never started unbounded.
+
+**bd on a Dolt server.** The sandbox has its own network, so TCP to the server does not reach it. The extension host
+listens on `<BEADWEAVER_HOME>/sockets/<store>.sock` and forwards to the server's current port; only the sandboxed
+session is told to use it. It works while VS Code is open.
+
+**What a session meets inside.**
+- A host outside the machine is a new network destination: the permission mode decides.
+- `git add -A` fails on the device files the sandbox lays over names such as `.bashrc` and `.mcp.json`; `git add <file>`
+  works, and the handoff script leaves them out of its clean-worktree check.
+- A `git merge` that changes `.claude/settings.json`, `.claude/commands/`, `.mcp.json` or `.vscode/` fails.
+- Docker, systemd and Windows programs (WSL interop) do not answer while `/run` is hidden.
+- A download into the main checkout (`.vscode-test`) is refused.
+
+**Why.**
+- `allowUnsandboxedCommands: false`: without it a settings file committed to the repo adds write paths
+  ([spike](../spikes/claude-sandbox-linux/README.md)).
+- All Unix sockets, with folders hidden: Linux cannot allow one socket by path. A socket in a folder that is not hidden
+  still answers, and a daemon behind it can write anywhere.
+- A relay, not a server setting: bd 1.3.1 rewrites its managed server's config at every start, and none of
+  `BEADS_DOLT_SERVER_SOCKET`, `dolt.socket` or a `config.yaml` in the data folder made that server listen on a socket
+  (measured in the Linux lane, 2026-12-22).
+- The boundary is asked of `bwrap` before a launch: with user namespaces blocked, Claude Code starts anyway and every
+  command then fails.
+
+**Not covered.** `.git` refs and `packed-refs` of the main checkout stay writable, so a script can move `main`. Tested
+in the Docker lane on the WSL2 kernel, not in a WSL2 distribution or on a Linux host.
+
+Checked by `npm run test:linux -- --only boundary` ([testing.md](../testing.md#linux-lane-in-docker-npm-run-testlinux)).
+
 ## 4. Observations (claude 2.1.293, Windows, `--model haiku`, scratch repo, 2026-10-07)
 
 Method: `claude -p --output-format stream-json --verbose --include-hook-events`, counting `hook_started`

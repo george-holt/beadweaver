@@ -44,6 +44,7 @@ suite('project settings (bw-smgt.1)', () => {
       testPriority: 'merging', // bw-hmmn: merge > session > background by default
       onOutsideWrite: 'list',
       onNoBoundary: 'detectOnly',
+      sandboxHiddenPaths: ['/run'],
     });
   });
 
@@ -158,7 +159,7 @@ suite('project settings (bw-smgt.1)', () => {
     const home = fixtureHome();
     const repoPath = path.join('C:', 'repos', 'demo-project');
     const name = projectName(repoPath);
-    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, mediaFolders: [], shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', testSlotLimit: 1, testPriority: 'merging', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'], passGroupSize: 3, onOutsideWrite: 'hold', onNoBoundary: 'refuse' };
+    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, mediaFolders: [], shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', testSlotLimit: 1, testPriority: 'merging', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'], passGroupSize: 3, onOutsideWrite: 'hold', onNoBoundary: 'refuse', sandboxHiddenPaths: ['/run', '/srv/sockets'] };
     fs.mkdirSync(path.dirname(projectSettingsPath(home, name)), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -234,11 +235,12 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       testPriority: 'merging', // bw-hmmn: merge > session > background by default
       onOutsideWrite: 'list',
       onNoBoundary: 'detectOnly',
+      sandboxHiddenPaths: ['/run'],
     });
     assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before, 'the source file is byte-for-byte unchanged');
     // bw-dhns.11: neither reaction is written into the new file, so the user's own file still decides it.
     const written = JSON.parse(fs.readFileSync(projectSettingsPath(home, name), 'utf8')) as Record<string, unknown>;
-    assert.ok(!('onOutsideWrite' in written) && !('onNoBoundary' in written), JSON.stringify(written));
+    assert.ok(!('onOutsideWrite' in written) && !('onNoBoundary' in written) && !('sandboxHiddenPaths' in written), JSON.stringify(written));
 
     // Running it again (e.g. on a later activation) changes nothing: already migrated.
     const again = migrateProjectSettings(home, name, vscodeSettings);

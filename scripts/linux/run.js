@@ -45,7 +45,11 @@ function tee(cmd, args, log) {
   const line = `\n=== docker build: ${b === 0 ? 'ok' : `FAILED(${b})`} ${buildS}s\n`;
   process.stdout.write(line); fs.appendFileSync(log, line);
   if (b !== 0) process.exit(b);
-  const r = await tee('docker', ['run', '--rm', '--tmpfs', '/tmp:exec', IMAGE], log);
+  // bw-dhns.7: the sandbox of the boundary step needs user namespaces and its own /proc. `-- --only <step>` runs one step.
+  const only = process.argv.slice(2);
+  const command = only.length ? ['node', 'scripts/linux/run-steps.js', ...only] : [];
+  const security = ['--security-opt', 'seccomp=unconfined', '--security-opt', 'systempaths=unconfined'];
+  const r = await tee('docker', ['run', '--rm', '--tmpfs', '/tmp:exec', ...security, IMAGE, ...command], log);
   const total = `=== total wall time (build + run): ${((Date.now() - t0) / 1000).toFixed(1)}s\n`;
   process.stdout.write(total); fs.appendFileSync(log, total);
   process.exit(r);

@@ -10,6 +10,7 @@ import * as path from 'path';
  */
 const ALLOWED: Record<string, string> = {
   'dispatch/backgroundRuns.ts': 'one small marker file per background run',
+  'dispatch/boundary.ts': 'the store\'s metadata, config and port files, a few hundred bytes each',
   'dispatch/capacityHistory.ts': 'a bounded capacity-history file the dispatcher rewrites itself',
   'dispatch/claudeSessionFiles.ts': 'Claude Code\'s small per-process session files',
   'dispatch/commandShadow.ts': 'a command file, a few KB',

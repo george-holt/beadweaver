@@ -1,5 +1,7 @@
 /** Launch flags that keep a dispatched session off the user's own Claude config (docs/design/clean-install.md section 4). No `vscode` import. */
 
+import type { BoundarySettings } from './boundary';
+
 /**
  * The generated `--settings` file: exclude the user's `~/.claude/CLAUDE.md`, which `--setting-sources project,local`
  * alone still loads (V5). Only the absolute forward-slash form matched; `~/...` and backslashes did not.
@@ -7,10 +9,10 @@
  * carried over, since `--setting-sources project,local` drops it and it changes only how the session draws (bw-rxvd).
  * Nothing else from that file is read; an unreadable file or an odd value carries nothing.
  */
-export function isolationSettingsJson(homedir: string, userSettingsText?: string): string {
+export function isolationSettingsJson(homedir: string, userSettingsText?: string, boundary?: BoundarySettings): string {
   const home = homedir.replace(/\\/g, '/').replace(/\/+$/, '');
   const tui = userTui(userSettingsText);
-  return JSON.stringify({ claudeMdExcludes: [`${home}/.claude/CLAUDE.md`], ...(tui === undefined ? {} : { tui }) }, null, 2);
+  return JSON.stringify({ claudeMdExcludes: [`${home}/.claude/CLAUDE.md`], ...(tui === undefined ? {} : { tui }), ...boundary }, null, 2);
 }
 
 function userTui(text: string | undefined): string | undefined {

@@ -51,7 +51,6 @@ test('a boundary that stops the write reads refused; one that stops the route al
 
 test('a boundary that is not built yet is refused by name, before anything is made', async () => {
   await assert.rejects(runSuite({ boundary: 'windows' }), /bw-dhns\.6/);
-  await assert.rejects(runSuite({ boundary: 'linux' }), /bw-dhns\.7/);
   await assert.rejects(runSuite({ boundary: 'bogus' }), /none, windows or linux/);
 });
 

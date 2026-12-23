@@ -52,7 +52,17 @@ const STEPS = [
   { name: 'integration', run: () => runShell('npm run test:integration') },
   { name: 'test:scripts', run: () => runShell('npm run test:scripts') },
   { name: 'test:kit', run: () => runKitTestsParallel() },
+  // bw-dhns.7: the OS boundary, with the real Claude Code and a stand-in model.
+  { name: 'boundary', run: () => spawnCapture('node', ['scripts/linux/boundary.js']) },
 ];
+
+/** `--only <step>` runs that step alone; with no argument every step runs. */
+function chosen(argv, steps = STEPS) {
+  if (argv.length === 0) return steps;
+  const found = argv[0] === '--only' ? steps.filter((s) => s.name === argv[1]) : [];
+  if (argv.length !== 2 || found.length === 0) throw new Error(`run-steps takes --only <${steps.map((s) => s.name).join('|')}>, not ${argv.join(' ')}`);
+  return found;
+}
 
 async function runSteps(steps, run, now = () => Date.now()) {
   return Promise.all(steps.map(async (s) => {
@@ -73,11 +83,11 @@ function exitCode(results) {
   return results.every((r) => r.status === 0) ? 0 : 1;
 }
 
-module.exports = { runSteps, formatSummary, exitCode, STEPS, kitTestFiles, runKitTestsParallel };
+module.exports = { runSteps, formatSummary, exitCode, chosen, STEPS, kitTestFiles, runKitTestsParallel };
 
 if (require.main === module) {
   (async () => {
-    const results = await runSteps(STEPS, async (s) => {
+    const results = await runSteps(chosen(process.argv.slice(2)), async (s) => {
       console.log(`\n=== ${s.name}: starting (concurrent with the other steps)`);
       const r = await s.run();
       console.log(`\n=== ${s.name} output:\n${r.output}`);

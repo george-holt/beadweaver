@@ -96,6 +96,11 @@ export class SnapshotSource implements vscode.Disposable {
     return this.stateReadStartedAt;
   }
 
+  /** The beads of the snapshot already read, without reading: empty before the first read or after a failed one. */
+  current(): readonly Issue[] {
+    return this.state?.ok ? this.state.issues : [];
+  }
+
   /** The latest snapshot's beads; the first pull reads, later pulls are free. Rejects with the last read's error. */
   async get(): Promise<Issue[]> {
     if (!this.state) {

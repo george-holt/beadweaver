@@ -88,6 +88,9 @@ import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } fr
 import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
+import { createHash } from 'crypto';
+import { BoundarySettings, LINUX_BOUNDARY, LinuxBoundary } from './dispatch/boundary';
+import { META_SESSION_BOUNDARY } from './dispatch/conventions';
 import { liteSessionFlags } from './dispatch/permissions';
 import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
 import { HANDOFF_MISSING_MESSAGE, refreshStagedScripts, resolveHandoffScript, stagedScriptsDir } from './dispatch/stableScripts';
@@ -971,8 +974,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     onDidChange: (cb) => cityAskPoller.onDidChange(cb),
   };
   /** The generated `--settings` file (bw-ymry), rewritten per launch outside the worktree; forward slashes for the command line. */
-  const isolationSettingsFile = (): string => {
-    const file = path.join(context.globalStorageUri.fsPath, 'isolation.json');
+  const isolationSettingsFile = (boundary?: BoundarySettings): string => {
+    // One file per store for a sandboxed session: another window's project must not overwrite it before it is read.
+    const name = boundary ? `isolation-${createHash('sha1').update(JSON.stringify(boundary)).digest('hex').slice(0, 12)}.json` : 'isolation.json';
+    const file = path.join(context.globalStorageUri.fsPath, name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     // The user's own settings, read only for their `tui` renderer (bw-rxvd); a missing file carries nothing.
     let userSettings: string | undefined;
@@ -981,18 +986,32 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     } catch {
       userSettings = undefined;
     }
-    fs.writeFileSync(file, isolationSettingsJson(os.homedir(), userSettings));
+    fs.writeFileSync(file, isolationSettingsJson(os.homedir(), userSettings, boundary));
     return file.split(path.sep).join('/');
   };
   /** The extension's own plugin/, built from kit/ (bw-jhhv.1); undefined in a dev checkout that has not run the plugin build. */
   const pluginDir = (): string | undefined => shippedPluginDir(context.extensionUri.fsPath);
   /** The permission flags for a bead's interactive session (bw-tcpd: auto mode); it asks in its own terminal, so no ask config (bw-eptd.7). */
-  const sessionPermissionFlags = (_beadId: string): string =>
+  // bw-dhns.7: the OS boundary, on Linux and WSL2.
+  const boundary = new LinuxBoundary(() => {
+    const folder = beadsFolder()?.uri.fsPath;
+    return folder ? { beadsDir: outsideStoreDir(beadweaverHome(), folder) ?? path.join(folder, '.beads'), beadweaverHome: beadweaverHome(), hiddenPaths: currentProjectSettings().sandboxHiddenPaths } : undefined;
+  });
+  boundary.keepRelay();
+  const relayTimer = setInterval(() => boundary.keepRelay(), 10_000);
+  relayTimer.unref();
+  context.subscriptions.push({
+    dispose: () => {
+      clearInterval(relayTimer);
+      boundary.close();
+    },
+  });
+  const sessionPermissionFlags = (beadId: string): string =>
     liteSessionFlags({
       verifyCommands: verifyCommands(),
       handoffScript: shippedHandoffScript(),
       allowedCommands: allowedCommands(),
-      isolationSettings: isolationSettingsFile(),
+      isolationSettings: isolationSettingsFile(boundary.settings(source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY] === LINUX_BOUNDARY)),
       pluginDir: pluginDir(),
       // The Close gate (bw-kcwr): read fresh at each launch, so editing it on the Gates page applies to the next session.
       agentClose: (() => {
@@ -1289,9 +1308,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       // bw-jqva: a Stealth session's command lives only in the plugin; a removed install folder must not launch a broken session.
       : pluginMissingBlocker(isStealth(beadweaverHome(), beadsFolder()?.uri.fsPath ?? ''), pluginDir())), transcriptOnDisk(), () => verificationMissing(verifyCommands()),
       (bead, worktree, session, keep) => outsideKit.recordBaseline({ ...outsidePlaces(), bead, worktree, session, keep }), {
-        // bw-dhns.11: no OS boundary is built yet (bw-dhns.6, bw-dhns.7 replace this answer per platform).
+        // bw-dhns.7: Linux and WSL2 have a boundary; Windows gets its own with bw-dhns.6.
         onUnavailable: () => currentProjectSettings().onNoBoundary,
-        whyUnavailable: async () => 'Beadweaver has no OS boundary for sessions on this computer yet',
+        whyUnavailable: () => boundary.unavailable(),
+        name: LINUX_BOUNDARY,
       }) : undefined);
   };
   // bw-dhns.1: where the baseline of each session looks and is kept.

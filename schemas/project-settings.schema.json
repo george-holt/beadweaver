@@ -127,6 +127,12 @@
       "default": "list",
       "description": "When a session wrote outside its worktree: list the paths at Merge, send the bead back to the agent, or hold it for the user. Local and user files only."
     },
+    "sandboxHiddenPaths": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["/run"],
+      "description": "Folders a sandboxed session cannot read, so that no socket in them answers (Docker, systemd, WSL). Remove /run to reach them; a session can then write anywhere through them. Local and user files only."
+    },
     "onNoBoundary": {
       "enum": ["detectOnly", "refuse"],
       "default": "detectOnly",

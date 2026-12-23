@@ -375,6 +375,11 @@ export const META_DISPATCH_STARTED_AT = 'dispatch_started_at';
  */
 export const META_EXIT_CODE = 'dispatch_exit_code';
 export const META_SESSION_LOG = 'dispatch_session_log';
+/**
+ * What bounds the writes of the bead's session (bw-dhns.7): the name of an OS boundary (`linux`), or `detection-only`.
+ * Written by Beadweaver at every session start, never by the session.
+ */
+export const META_SESSION_BOUNDARY = 'session_boundary';
 
 /** metadata key holding when `handoff.js` wrote the handoff (ISO UTC; bw-rzuv.2). Written by the script, never by the session. */
 export const META_HANDOFF_AT = 'handoff_at';

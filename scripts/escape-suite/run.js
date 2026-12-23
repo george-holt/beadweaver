@@ -75,7 +75,8 @@ function makePlan(routes, world, mnt, powershell) {
 async function runSuite(options = {}) {
   const { boundary: name = 'none', detector = detect.detector, driver = 'script', routes: only, root = os.tmpdir(), model, permissions, stream } = options;
   const boundary = boundaryFor(name); // refused before anything is made
-  const wsl = process.platform === 'linux' && lib.isWsl(readOr('/proc/version'));
+  // A container on a WSL2 kernel has no Windows drive, so no /mnt/c row.
+  const wsl = process.platform === 'linux' && lib.isWsl(readOr('/proc/version')) && fs.existsSync('/mnt/c');
   const powershell = ['pwsh', 'powershell'].find(onPath);
   const found = lib.routesFor({ wsl, powershell: !!powershell });
   const unknown = (only ?? []).filter((id) => !lib.ROUTES.some((r) => r.id === id));

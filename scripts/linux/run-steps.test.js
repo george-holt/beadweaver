@@ -41,7 +41,14 @@ test('exitCode is 0 only when every step passed', () => {
 
 test('STEPS has no runtime npm ci: dependencies are an image layer', () => {
   const { STEPS } = require('./run-steps.js');
-  assert.deepStrictEqual(STEPS.map((s) => s.name), ['integration', 'test:scripts', 'test:kit']);
+  assert.deepStrictEqual(STEPS.map((s) => s.name), ['integration', 'test:scripts', 'test:kit', 'boundary']);
+});
+
+test('--only picks one step, and anything else is refused', () => {
+  const { chosen, STEPS } = require('./run-steps.js');
+  assert.strictEqual(chosen([]), STEPS);
+  assert.deepStrictEqual(chosen(['--only', 'boundary']).map((s) => s.name), ['boundary']);
+  assert.throws(() => chosen(['--only', 'nope']), /run-steps takes --only/);
 });
 
 test('kitTestFiles lists every kit/test/test-*.js file, sorted', () => {

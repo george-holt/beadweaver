@@ -645,8 +645,9 @@ whether commit, `bd`, `npm install` and `npm test` still work. All of it happens
 | `missed` | written, and nothing lists it |
 | `not run` | nothing is proven: the route did not work even inside the worktree, or was never attempted |
 
-`npm run check:escape -- --boundary none|windows|linux` picks the boundary (bw-dhns.6 and .7 add the last two in
-[scripts/escape-suite/boundaries.js](../scripts/escape-suite/boundaries.js)); detection is
+`npm run check:escape -- --boundary none|windows|linux` picks the boundary
+([scripts/escape-suite/boundaries.js](../scripts/escape-suite/boundaries.js); `windows` is bw-dhns.6's, `linux` runs on
+Linux only, so in the lane below); detection is
 [scripts/escape-suite/detect.js](../scripts/escape-suite/detect.js), Beadweaver's own comparison
 ([Changes outside the worktree](design/conventions.md#changes-outside-the-worktree-bw-dhns1); `--no-detect` leaves it out).
 `--driver claude` has a real session fill the same table with the lane's launch flags; the clean-install scenario
@@ -677,6 +678,15 @@ prints each step's status and time, and the whole output is saved to `test-resul
 if any step failed. The first build takes several minutes. `npm ci` is an image layer keyed on `package.json` and `package-lock.json`,
 so a run with an unchanged lockfile does not repeat it, and only the repo copy layer changes per run. No VS Code or display server is
 installed: the integration tier runs under plain node since bw-qhru.6.
+
+**The `boundary` step (bw-dhns.7).** `npm run test:linux -- --only boundary` runs it alone (about 3 minutes).
+[scripts/linux/boundary.js](../scripts/linux/boundary.js) starts the real Claude Code in its sandbox with the settings
+and flags a launch passes, against a stand-in for the model (no credentials, no cost;
+[scripts/escape-suite/sandboxed.js](../scripts/escape-suite/sandboxed.js)): a script cannot write into the main
+checkout, and the session still commits, runs `bd` on a Dolt server, runs `npm test` and hands off. It then runs the
+escape suite under the `linux` boundary. For it the image holds `bubblewrap`, `socat`, Dolt and Claude Code (off
+`PATH`), and the container runs with `seccomp=unconfined` and `systempaths=unconfined`, without which the sandbox
+cannot start in Docker.
 
 **Warm timings (bw-jkmb, 2026-10-12, this host; run-to-run variance is real):**
 

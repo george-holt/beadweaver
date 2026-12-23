@@ -90,6 +90,8 @@ export interface ProjectSettings {
   onOutsideWrite: OutsideReaction;
   /** Whether a session starts when the OS boundary cannot be set up (bw-dhns.11): `detectOnly` (the default) or `refuse`. */
   onNoBoundary: NoBoundaryLaunch;
+  /** Folders a sandboxed session cannot read, so that no socket in them answers (bw-dhns.7): Docker, systemd, WSL. */
+  sandboxHiddenPaths: string[];
   /** The user's recorded choice for this repo (bw-dfsv.1); absent until they choose, and absent means today's (Shared) behaviour. */
   mode?: RepoMode;
   /** Where a Stealth repo's store lives; absent until chosen. Read through src/backend/stealth.ts. */
@@ -142,7 +144,7 @@ export const DEFAULT_TEST_SLOT_LIMIT = 2;
 export const DEFAULT_PASS_GROUP_SIZE = 5;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE, onOutsideWrite: 'list', onNoBoundary: 'detectOnly' };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE, onOutsideWrite: 'list', onNoBoundary: 'detectOnly', sandboxHiddenPaths: ['/run'] };
 }
 
 // The one function that names a project's local-settings folder lives in the kit (node builtins, no git process), so the kit's
@@ -287,6 +289,8 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     passGroupSize: positiveInt(r.passGroupSize, DEFAULT_PASS_GROUP_SIZE),
     onOutsideWrite: r.onOutsideWrite === 'sendBack' || r.onOutsideWrite === 'hold' ? r.onOutsideWrite : 'list',
     onNoBoundary: r.onNoBoundary === 'refuse' ? 'refuse' : 'detectOnly',
+    // An empty list is a choice (hide nothing); only an absent or malformed one takes the default.
+    sandboxHiddenPaths: Array.isArray(r.sandboxHiddenPaths) ? stringArray(r.sandboxHiddenPaths) : ['/run'],
     // Present only when recorded, so an unset repo reads exactly as the defaults do.
     ...(r.onPostMergeFailure === 'revert' || r.onPostMergeFailure === 'fixForward' ? { onPostMergeFailureSet: true as const } : {}),
     ...(parseRepoMode(r.mode) ? { mode: parseRepoMode(r.mode) } : {}),
@@ -305,11 +309,12 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
 }
 
 /**
- * The defaults a new settings file is seeded with: without `onOutsideWrite` and `onNoBoundary` (bw-dhns.11). A key
+ * The defaults a new settings file is seeded with: without `onOutsideWrite`, `onNoBoundary` (bw-dhns.11) and
+ * `sandboxHiddenPaths`. A key
  * written here is a local-layer choice, which would outrank the user's own file and survive a change of default.
  */
 function seedSettings(): Record<string, unknown> {
-  const { onOutsideWrite: _write, onNoBoundary: _boundary, ...rest } = defaultProjectSettings();
+  const { onOutsideWrite: _write, onNoBoundary: _boundary, sandboxHiddenPaths: _hidden, ...rest } = defaultProjectSettings();
   return rest;
 }
 

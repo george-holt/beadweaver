@@ -267,6 +267,7 @@ suite('Launcher.launch', () => {
       const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
         onUnavailable: () => choice,
         whyUnavailable: async () => why,
+        name: 'linux',
       });
       return { backend, terminals, workspaces, launcher };
     };
@@ -304,6 +305,35 @@ suite('Launcher.launch', () => {
     test('do not start: a session starts when the boundary can be set up', async () => {
       const m = make([bead('bw-a')], 'refuse', undefined);
       assert.strictEqual((await m.launcher.launch('bw-a')).launched, true);
+    });
+
+    const recorded = async (why: string | undefined): Promise<unknown[]> => {
+      const fresh = make([bead('bw-a')], 'detectOnly', why);
+      await fresh.launcher.launch('bw-a');
+      const waiting = make([queued()], 'detectOnly', why);
+      await waiting.launcher.startQueued('bw-a');
+      const again = make([lost()], 'detectOnly', why);
+      await again.launcher.relaunch('bw-a');
+      return [fresh, waiting, again].map((m) => m.backend.beads[0].metadata?.session_boundary);
+    };
+
+    test('session_boundary records the boundary the session starts under, on every start path (bw-dhns.7)', async () => {
+      assert.deepStrictEqual(await recorded(undefined), ['linux', 'linux', 'linux']);
+    });
+
+    test('session_boundary records detection only when the boundary cannot be set up (bw-dhns.7)', async () => {
+      assert.deepStrictEqual(await recorded('no boundary here'), ['detection-only', 'detection-only', 'detection-only']);
+    });
+
+    test('session_boundary records detection only for a sessionCommand that drops the launch flags (bw-dhns.7)', async () => {
+      const backend = new FakeBackend([bead('bw-a')]);
+      const launcher = new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => 'my-agent {id}', new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+        onUnavailable: () => 'detectOnly',
+        whyUnavailable: async () => undefined,
+        name: 'linux',
+      });
+      await launcher.launch('bw-a');
+      assert.strictEqual(backend.beads[0].metadata?.session_boundary, 'detection-only');
     });
   });
 
@@ -804,7 +834,7 @@ suite('Launcher.launch', () => {
     const { backend, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(backend.updates.filter((u) => u.includes('addLabels')), [
-      `bw-a addLabels,metadata,status ${[META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, 'git_branch', 'git_worktree_path'].sort().join(',')}`,
+      `bw-a addLabels,metadata,status ${[META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, 'git_branch', 'git_worktree_path', 'session_boundary'].sort().join(',')}`,
     ]);
     const b = backend.beads[0];
     assert.deepStrictEqual([b.status, b.labels], ['in_progress', ['dispatch-running']]);
@@ -925,7 +955,7 @@ suite('Launcher.relaunch', () => {
     const sid = '00000000-0000-4000-8000-000000000001';
     assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --name "bead bw-a" --session-id ${sid} "/beadweaver-kit:bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(backend.metaWrites.sort(), ['bw-a dispatch_session', 'bw-a dispatch_started_at'], 'a relaunch is not a sling: the session id and start stamp are written, the original record stays');
+    assert.deepStrictEqual(backend.metaWrites.sort(), ['bw-a dispatch_session', 'bw-a dispatch_started_at', 'bw-a session_boundary'], 'a relaunch is not a sling: the session id, start stamp and boundary are written, the original record stays');
   });
 
   test('bw-efpv: a relaunch carries the same flags as a launch, asked for with the bead', async () => {

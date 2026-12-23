@@ -15,6 +15,7 @@ import { dispatchPermissionFlags, SCRIPT_PATH } from './permissions';
 import type { BillingMode } from './billingMode';
 import type { NoBoundaryLaunch } from '../settings/projectSettings';
 import { BranchCheckedOutError } from './branchCheckout';
+import { DETECTION_ONLY } from './boundary';
 import { BackendError, Issue, IssueBackend, MessageResult, StopResult } from '../backend/types';
 import {
   DISPATCH_COMMAND,
@@ -31,6 +32,7 @@ import {
   META_DISPATCH_WAIT_REASON,
   noSessionMessage,
   META_RETRY_COUNT,
+  META_SESSION_BOUNDARY,
   META_SLING,
   META_WAITING_REASON,
   waitingLabelOf,
@@ -102,6 +104,8 @@ export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-sha
 export interface BoundaryGate {
   onUnavailable(): NoBoundaryLaunch;
   whyUnavailable(): Promise<string | undefined>;
+  /** What `session_boundary` records for a session started under it (bw-dhns.7). */
+  name: string;
 }
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
@@ -215,8 +219,16 @@ export class Launcher {
      */
     private readonly recordBaseline: (id: string, worktree: string, session: string, keep: boolean) => Promise<void> = async () => undefined,
     /** The OS boundary (bw-dhns.11). The default starts every session with detection only. */
-    private readonly boundary: BoundaryGate = { onUnavailable: () => 'detectOnly', whyUnavailable: async () => undefined },
+    private readonly boundary: BoundaryGate = { onUnavailable: () => 'detectOnly', whyUnavailable: async () => undefined, name: DETECTION_ONLY },
   ) {}
+
+  /** The `session_boundary` entry (bw-dhns.7): what bounds the session started now. A `sessionCommand` without the launch flags has none. */
+  private async boundaryEntry(): Promise<Record<string, string>> {
+    const override = this.sessionCommand();
+    const carried = override === undefined || override.includes('{permissions}');
+    const name = carried && (await this.boundary.whyUnavailable()) === undefined ? this.boundary.name : DETECTION_ONLY;
+    return { [META_SESSION_BOUNDARY]: name };
+  }
 
   /** Why no session may start for want of an OS boundary: it cannot be set up and the user's `onNoBoundary` is `refuse`. */
   private async boundaryMissing(): Promise<string | undefined> {
@@ -645,6 +657,7 @@ export class Launcher {
       [META_RETRY_COUNT]: '0',
       ...this.billingEntry(),
       ...this.slingEntry(context),
+      ...(await this.boundaryEntry()),
     };
     try {
       await transitionInOneWrite(this.backend, id, { from: null, to: LABEL_RUNNING, status: 'in_progress', metadata });
@@ -762,6 +775,7 @@ export class Launcher {
       [META_DISPATCH_SESSION]: sessionId,
       [META_RETRY_COUNT]: '0',
       ...this.billingEntry(),
+      ...(await this.boundaryEntry()),
     };
     try {
       await transitionInOneWrite(this.backend, id, { from: LABEL_QUEUED, to: LABEL_RUNNING, metadata });
@@ -901,6 +915,7 @@ export class Launcher {
       throw new Error(`${META_DISPATCH_SESSION} not recorded for ${id}: did not read back`);
     }
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
+    await this.backend.setMetadata(id, META_SESSION_BOUNDARY, (await this.boundaryEntry())[META_SESSION_BOUNDARY]);
     const cwd = worktreeOf(issue);
     if (cwd !== undefined) {
       await this.repairDependencies(id, cwd);
