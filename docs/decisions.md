@@ -1332,6 +1332,15 @@ users enough that list price should lead.
 **Applies to.** `package.json` walkthroughs, `media/walkthrough/`, the setup page.
 **Revisit if.** The setup page grows past one screen of choices.
 
+## What follows a write outside the worktree, or a missing OS boundary, is the user's setting, never the project's (2026-12-22, bw-dhns.11, epic bw-dhns D1)
+
+**Rule.** What Beadweaver does when a session wrote outside its worktree, and when the boundary cannot be set up, is a setting of the user in the local and user layers, never the project layer; the defaults are the user's choice from the reliability report of bw-dhns.12, and until then are placeholders (list at Merge, start with detection only).
+**Why.** A state comparison cannot attribute a change, so no single reaction is right for every user, and a default must rest on measured reliability.
+**Rejected.** A fixed reaction: always sending back bounces beads for the user's own edits, never sending back leaves stray writes for the user to clean up. A project-layer setting: a session can reach it.
+**Kind.** outside constraint
+**Applies to.** `src/settings/settingsLayers.ts`, `src/dispatch/verify.ts`, `src/dispatch/launcher.ts`.
+**Revisit if.** Beadweaver can attribute a write to a process.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

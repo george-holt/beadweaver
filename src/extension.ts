@@ -842,6 +842,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         ? outsideKit.outsideChanges({ ...outsidePlaces(), bead: issue.id, worktree, isLive: (bead, session) => terminals.isLive(bead) || claudeSessions.sessions().some((s) => s.sessionId === session) })
         : undefined;
     },
+    onOutsideWrite: () => currentProjectSettings().onOutsideWrite,
     permissionFlags: (beadId) => sessionPermissionFlags(beadId),
     message: (id, text) => terminals.message(id, text),
     openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
@@ -1287,7 +1288,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       ? HANDOFF_MISSING_MESSAGE
       // bw-jqva: a Stealth session's command lives only in the plugin; a removed install folder must not launch a broken session.
       : pluginMissingBlocker(isStealth(beadweaverHome(), beadsFolder()?.uri.fsPath ?? ''), pluginDir())), transcriptOnDisk(), () => verificationMissing(verifyCommands()),
-      (bead, worktree, session, keep) => outsideKit.recordBaseline({ ...outsidePlaces(), bead, worktree, session, keep })) : undefined);
+      (bead, worktree, session, keep) => outsideKit.recordBaseline({ ...outsidePlaces(), bead, worktree, session, keep }), {
+        // bw-dhns.11: no OS boundary is built yet (bw-dhns.6, bw-dhns.7 replace this answer per platform).
+        onUnavailable: () => currentProjectSettings().onNoBoundary,
+        whyUnavailable: async () => 'Beadweaver has no OS boundary for sessions on this computer yet',
+      }) : undefined);
   };
   // bw-dhns.1: where the baseline of each session looks and is kept.
   const outsidePlaces = () => ({ home: os.homedir(), claudeDir: claudeConfigDir(), beadweaverHome: beadweaverHome() });

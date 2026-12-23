@@ -6,6 +6,7 @@ import { runnerCounts, checkBead, verifyBead, VerifyBackend, VerifyWorkspace, Ve
 import { Issue } from '../../../backend/types';
 import { BeadEvent } from '../../../dispatch/events';
 import { retryFailedVerify } from '../../../dispatch/retry';
+import { OVERRIDABLE_CHECKS } from '../../../dispatch/conventions';
 
 const GOOD_EVIDENCE = [
   { criterion: 1, met: true, evidence: 'verify.test.ts: fixture per check' },
@@ -123,6 +124,90 @@ suite('changes outside the worktree (bw-dhns.1): found and recorded, never faile
     const c = check(await checkBead(bead(), outside(async () => ({ since, paths, others: [] })), CMDS), 'outside-changes');
     assert.strictEqual(c.outside?.paths.length, 200);
     assert.strictEqual(c.outside?.total, 250);
+  });
+});
+
+suite('changes outside the worktree (bw-dhns.11): the user chooses what happens', () => {
+  const since = '2026-12-22T00:00:00.000Z';
+  const paths = ['C:\\repo\\app.js', '/home/u/.claude/settings.json'];
+  const ws = (reaction?: 'list' | 'sendBack' | 'hold'): VerifyWorkspace => ({
+    ...fakeWorkspace(),
+    outsideChanges: async () => ({ since, paths, others: [] }),
+    ...(reaction ? { outsideReaction: () => reaction } : {}),
+  });
+  const run = async (reaction?: 'list' | 'sendBack' | 'hold', found = ws(reaction)) => {
+    const issue = bead({}, { labels: ['dispatch-verifying'] });
+    const asked: VerifyResult[] = [];
+    const r = await verifyBead('bw-x', fakeBackend(issue), found, {
+      ...CMDS,
+      sendBack: async (result) => {
+        asked.push(result);
+        return true;
+      },
+    });
+    return { issue, asked, r };
+  };
+
+  test('list at Merge (and no setting): the check passes with a warning and the bead is ready to merge', async () => {
+    for (const reaction of [undefined, 'list'] as const) {
+      const { issue, asked, r } = await run(reaction);
+      assert.strictEqual(r.passed, true);
+      assert.strictEqual(check(r, 'outside-changes').warning, true);
+      assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
+      assert.strictEqual(asked.length, 0);
+    }
+  });
+
+  test('send back: the check fails, names the paths and the setting, and the bead goes to its session', async () => {
+    const { issue, asked, r } = await run('sendBack');
+    assert.strictEqual(r.passed, false);
+    assert.strictEqual(asked.length, 1);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+    const detail = check(r, 'outside-changes').detail;
+    assert.match(detail, /setting onOutsideWrite is sendBack/);
+    assert.ok(detail.includes('C:/repo/app.js') && detail.includes('/home/u/.claude/settings.json'), detail);
+    assert.match(String(issue.metadata?.failure_reason), /onOutsideWrite is sendBack.*C:\/repo\/app\.js/);
+    assert.deepStrictEqual(check(r, 'outside-changes').outside?.paths, paths);
+  });
+
+  test('hold: the check fails and the bead waits on the user, never sent to its session', async () => {
+    const { issue, asked, r } = await run('hold');
+    assert.strictEqual(r.passed, false);
+    assert.strictEqual(asked.length, 0);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.waiting_reason, 'checks-failed');
+    assert.match(String(issue.metadata?.failure_reason), /onOutsideWrite is hold.*C:\/repo\/app\.js/);
+  });
+
+  test('hold: a branch that also conflicts with main still waits on the user', async () => {
+    const issue = bead({}, { labels: ['dispatch-verifying'] });
+    let sent = 0;
+    await verifyBead('bw-x', fakeBackend(issue), { ...ws('hold'), prepare: async () => ({ ok: false, conflicts: ['src/a.ts'] }) }, {
+      ...CMDS,
+      sendBack: async () => (++sent, true),
+      onConflict: async () => (++sent, { sent: true, reason: 'conflict' }),
+    });
+    assert.strictEqual(sent, 0);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+  });
+
+  test('a long list is cut in the message, with the rest counted', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => `/repo/f${String(i).padStart(2, '0')}`);
+    const { r } = await run('hold', { ...ws('hold'), outsideChanges: async () => ({ since, paths: many, others: ['bw-y'] }) });
+    const detail = check(r, 'outside-changes').detail;
+    assert.match(detail, /30 paths .*active meanwhile: the user, bw-y.*\/repo\/f19 and 10 more/);
+    assert.ok(!detail.includes('/repo/f20'), detail);
+  });
+
+  test('nothing changed passes whatever the setting', async () => {
+    for (const reaction of ['sendBack', 'hold'] as const) {
+      const { r } = await run(reaction, { ...ws(reaction), outsideChanges: async () => ({ since, paths: [], others: [] }) });
+      assert.strictEqual(r.passed, true);
+    }
+  });
+
+  test('a failed outside check can be overridden at Merge, so the user is never stuck with it', () => {
+    assert.ok((OVERRIDABLE_CHECKS as readonly string[]).includes('outside-changes'));
   });
 });
 

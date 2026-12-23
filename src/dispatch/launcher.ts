@@ -13,6 +13,7 @@
 import { randomUUID } from 'crypto';
 import { dispatchPermissionFlags, SCRIPT_PATH } from './permissions';
 import type { BillingMode } from './billingMode';
+import type { NoBoundaryLaunch } from '../settings/projectSettings';
 import { BranchCheckedOutError } from './branchCheckout';
 import { BackendError, Issue, IssueBackend, MessageResult, StopResult } from '../backend/types';
 import {
@@ -94,8 +95,14 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string): Promise<string | void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted' | 'handoff-script-missing' | 'no-verification';
-export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed' | 'handoff-script-missing' | 'no-verification';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted' | 'handoff-script-missing' | 'no-verification' | 'no-boundary';
+export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed' | 'handoff-script-missing' | 'no-verification' | 'no-boundary';
+
+/** Asked before a session starts (bw-dhns.11): what the user's setting says, and why the OS boundary cannot be set up (undefined: it can). */
+export interface BoundaryGate {
+  onUnavailable(): NoBoundaryLaunch;
+  whyUnavailable(): Promise<string | undefined>;
+}
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
 export interface LaunchOptions {
@@ -109,7 +116,7 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
  * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
 /** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3; `pool` added bw-hjrn.4). */
-export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out' | 'handoff-script-missing' | 'no-verification'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out' | 'handoff-script-missing' | 'no-verification' | 'no-boundary'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
 /** Sling epic's enqueue (bw-pbhb): what was recorded `dispatch-queued` in the one write, and what was refused, by id. */
 export interface EnqueueManyResult {
   enqueued: string[];
@@ -207,7 +214,20 @@ export class Launcher {
      * compare. `keep`: a relaunch, which is measured from the bead's first baseline.
      */
     private readonly recordBaseline: (id: string, worktree: string, session: string, keep: boolean) => Promise<void> = async () => undefined,
+    /** The OS boundary (bw-dhns.11). The default starts every session with detection only. */
+    private readonly boundary: BoundaryGate = { onUnavailable: () => 'detectOnly', whyUnavailable: async () => undefined },
   ) {}
+
+  /** Why no session may start for want of an OS boundary: it cannot be set up and the user's `onNoBoundary` is `refuse`. */
+  private async boundaryMissing(): Promise<string | undefined> {
+    if (this.boundary.onUnavailable() !== 'refuse') {
+      return undefined;
+    }
+    const why = await this.boundary.whyUnavailable();
+    return why === undefined
+      ? undefined
+      : `No session was started: ${why}, and the setting onNoBoundary is "refuse". Set it to "detectOnly" in ~/.beadweaver/settings.json or the project's local settings file to start with detection only.`;
+  }
 
   /** A launch never fails over its baseline: verify then says the changes were not checked. */
   private async baseline(id: string, worktree: string, session: string, keep = false): Promise<void> {
@@ -426,6 +446,10 @@ export class Launcher {
     if (noVerification !== undefined) {
       return refuseAll('no-verification', noVerification);
     }
+    const noBoundary = await this.boundaryMissing();
+    if (noBoundary !== undefined) {
+      return refuseAll('no-boundary', noBoundary);
+    }
     const blocking = (await this.configCheck()).filter((f) => f.severity === 'blocks');
     if (blocking.length > 0) {
       return refuseAll('config-blocked', blocking.map((f) => f.message).join('; '));
@@ -532,6 +556,10 @@ export class Launcher {
     const noVerification = this.verificationMissing();
     if (noVerification !== undefined) {
       return refuse('no-verification', noVerification);
+    }
+    const noBoundary = await this.boundaryMissing();
+    if (noBoundary !== undefined) {
+      return refuse('no-boundary', noBoundary);
     }
     onProgress?.('Checking the store');
     try {
@@ -678,6 +706,10 @@ export class Launcher {
     const noVerification = this.verificationMissing();
     if (noVerification !== undefined) {
       return { started: false, reason: 'no-verification', message: noVerification };
+    }
+    const noBoundary = await this.boundaryMissing();
+    if (noBoundary !== undefined) {
+      return { started: false, reason: 'no-boundary', message: noBoundary };
     }
     const [before, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
     if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_QUEUED)) {
@@ -836,6 +868,10 @@ export class Launcher {
     const noVerification = this.verificationMissing();
     if (noVerification !== undefined) {
       return refuseRelaunch('no-verification', noVerification);
+    }
+    const noBoundary = await this.boundaryMissing();
+    if (noBoundary !== undefined) {
+      return refuseRelaunch('no-boundary', noBoundary);
     }
     const issue = await this.backend.show(id);
     // Session lost (dispatch-running, no terminal), or Waiting on the user with a recorded session that never wrote a

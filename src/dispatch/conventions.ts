@@ -542,7 +542,7 @@ export function unapprovedReviewCriteria(required: readonly number[], raw: unkno
 export const META_VERIFY_OVERRIDE = 'verify_override';
 
 /** The checks Merge may override: never `handoff` (nothing finished to merge) or `merge` (a conflict is its own reason). */
-export const OVERRIDABLE_CHECKS = ['acceptance', 'rerun', 'test-integrity'] as const;
+export const OVERRIDABLE_CHECKS = ['acceptance', 'rerun', 'test-integrity', 'outside-changes'] as const;
 
 export interface VerifyOverride {
   checks: string[];

@@ -64,6 +64,20 @@ suite('settingsLayers', () => {
     assert.ok(!r.warnings.some((w) => w.includes('gateCommands')));
   });
 
+  test('onOutsideWrite and onNoBoundary are set in the local and user layers, and the project layer is ignored (bw-dhns.11)', () => {
+    const repo = { onOutsideWrite: 'list', onNoBoundary: 'detectOnly' };
+    const user = resolveSettings({ repo, global: { onOutsideWrite: 'hold', onNoBoundary: 'refuse' } });
+    assert.deepStrictEqual([user.settings.onOutsideWrite, user.settings.onNoBoundary], ['hold', 'refuse']);
+    assert.deepStrictEqual([user.sources.onOutsideWrite, user.sources.onNoBoundary], ['user', 'user']);
+    const local = resolveSettings({ local: { onOutsideWrite: 'sendBack' }, global: { onOutsideWrite: 'hold' } });
+    assert.deepStrictEqual([local.settings.onOutsideWrite, local.sources.onOutsideWrite], ['sendBack', 'local']);
+    const only = resolveSettings({ repo: { onOutsideWrite: 'hold', onNoBoundary: 'refuse' } });
+    assert.deepStrictEqual([only.settings.onOutsideWrite, only.settings.onNoBoundary], ['list', 'detectOnly']);
+    for (const key of ['onOutsideWrite', 'onNoBoundary']) {
+      assert.ok(only.warnings.some((w) => w.includes(key) && /ignored/.test(w)), only.warnings.join(' | '));
+    }
+  });
+
   test('a local file still sets the session-constraining fields', () => {
     const r = resolveSettings({ local: { allowedCommands: ['make'], intervalCommands: ['npm test'] } });
     assert.deepStrictEqual(r.settings.allowedCommands, ['make']);

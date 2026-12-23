@@ -197,6 +197,31 @@ record('[ac2] a redirect into the temp BEADWEAVER_HOME is denied, into a sibling
   allowed(shell('Bash', `echo {} > ${fwd(path.join(SCRATCH, 'settings.json'))}`), 'sibling');
 });
 
+// --- bw-dhns.11: the two reaction settings are the user's alone ----------------
+const CHOICES = '{"onOutsideWrite":"list","onNoBoundary":"detectOnly"}';
+for (const file of [settingsFile, path.join(HOME, 'projects', 'repo-a1b2c3', 'settings.json')]) {
+  record(`[dhns.11] Write and Edit: deny setting onOutsideWrite/onNoBoundary in ${file}`, () => {
+    denial(run('Write', { file_path: file, content: CHOICES }));
+    denial(run('Edit', { file_path: file, old_string: 'hold', new_string: 'list' }));
+  });
+  record(`[dhns.11] shell: denies writing the two settings into ${file}`, () => {
+    denial(shell('Bash', `echo '${CHOICES}' > ${fwd(file)}`));
+    denial(shell('PowerShell', `Set-Content ${fwd(file)} '${CHOICES}'`));
+  });
+}
+record('[dhns.11] the project layer cannot set either: a session may edit the file, and it is ignored', () => {
+  // Bundled from source, so the kit suite needs no compiled output.
+  const bundle = path.join(SCRATCH, 'settingsLayers.js');
+  require('esbuild').buildSync({
+    entryPoints: [path.resolve(__dirname, '..', '..', 'src', 'settings', 'settingsLayers.ts')],
+    bundle: true, platform: 'node', outfile: bundle, logLevel: 'silent',
+  });
+  const { resolveSettings } = require(bundle);
+  const r = resolveSettings({ repo: { onOutsideWrite: 'hold', onNoBoundary: 'refuse' } });
+  assert.deepStrictEqual([r.settings.onOutsideWrite, r.settings.onNoBoundary], ['list', 'detectOnly']);
+  assert.strictEqual(r.warnings.filter((w) => /onOutsideWrite|onNoBoundary/.test(w) && /ignored/.test(w)).length, 2, r.warnings.join(' | '));
+});
+
 // --- criterion 3: POLICY.md names the guard and its rules ------------------------
 record('[ac3] kit/POLICY.md names the guard and both rules in its table', () => {
   const policy = fs.readFileSync(path.resolve(__dirname, '..', 'POLICY.md'), 'utf8');

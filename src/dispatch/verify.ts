@@ -39,6 +39,7 @@ import { failedSelection, planSelection, type TestSelection } from './testSelect
 import { checkMedia } from './mediaRule';
 import { checkStealthLeaks } from './stealthLeaks';
 import type { OutsideChanges } from './outsideChanges';
+import type { OutsideReaction } from '../settings/projectSettings';
 import type { RemovalJudge } from './removalJudge';
 import { decideReuse, describeReuse, type ReusedValidation, type ValidationReuse } from './validationReuse';
 
@@ -140,6 +141,8 @@ export interface VerifyWorkspace {
    * recorded. Absent: not compared, and the result has no `outside-changes` check.
    */
   outsideChanges?(): Promise<OutsideChanges | undefined>;
+  /** The user's `onOutsideWrite` setting (bw-dhns.11), read per verify. Absent: `list`. */
+  outsideReaction?(): OutsideReaction;
 }
 
 /**
@@ -222,6 +225,8 @@ export interface CheckResult {
   name: 'handoff' | 'acceptance' | 'outside-changes' | 'merge' | 'rerun' | 'ci' | 'test-integrity' | 'media' | 'stealth-leaks' | 'start';
   /** `outside-changes` only (bw-dhns.1), when something changed: the first `OUTSIDE_LISTED` paths, of `total`. */
   outside?: OutsideChanges & { total: number };
+  /** `outside-changes` only (bw-dhns.11): the setting says the bead waits on the user, so it is sent to no session. */
+  holdForUser?: true;
   ok: boolean;
   detail: string;
   /** `ci` only: the failed job's log, which a bead sent back to its session is told the path of. */
@@ -1017,7 +1022,13 @@ async function runCheck(events: EventSink | undefined, id: string, step: string,
 /** The bead record holds no more paths than this. */
 export const OUTSIDE_LISTED = 200;
 
-/** Finds and records what was written outside the worktree (bw-dhns.1); it always passes, the reaction is not verify's. */
+/** A failed `outside-changes` check names no more paths than this: the message a session is sent is bounded (retry.ts `inert`). */
+const OUTSIDE_NAMED = 20;
+
+/**
+ * Finds and records what was written outside the worktree (bw-dhns.1). The user's `onOutsideWrite` decides what follows
+ * (bw-dhns.11): under `list` it passes with a warning; under `sendBack` and `hold` it fails, naming the setting and paths.
+ */
 async function checkOutside(ws: VerifyWorkspace): Promise<CheckResult> {
   const name = 'outside-changes';
   let found: OutsideChanges | undefined;
@@ -1034,13 +1045,26 @@ async function checkOutside(ws: VerifyWorkspace): Promise<CheckResult> {
     return { name, ok: true, detail: 'nothing changed outside the worktree' };
   }
   const active = ['the user', ...found.others].join(', ');
-  const more = total > 5 ? ` and ${total - 5} more` : '';
+  const reaction = ws.outsideReaction?.() ?? 'list';
+  const named = reaction === 'list' ? 5 : OUTSIDE_NAMED;
+  const more = total > named ? ` and ${total - named} more` : '';
+  const counted = `${total} path${total === 1 ? '' : 's'} changed outside the worktree`;
+  const outside = { ...found, paths: found.paths.slice(0, OUTSIDE_LISTED), total };
+  if (reaction === 'list') {
+    return { name, ok: true, warning: true, detail: `${counted} (active meanwhile: ${active}): ${found.paths.slice(0, named).join(', ')}${more}`, outside };
+  }
+  // Forward slashes: the message typed to a session drops backslashes. The paths come last, so a cut loses paths first.
+  const paths = `${found.paths.slice(0, named).join(', ').replace(/\\/g, '/')}${more}`;
+  const next =
+    reaction === 'hold'
+      ? 'the bead waits for the user'
+      : 'the bead goes back to its session: undo only what that session wrote, and ask the user at the prompt about the rest';
   return {
     name,
-    ok: true,
-    warning: true,
-    detail: `${total} path${total === 1 ? '' : 's'} changed outside the worktree (active meanwhile: ${active}): ${found.paths.slice(0, 5).join(', ')}${more}`,
-    outside: { ...found, paths: found.paths.slice(0, OUTSIDE_LISTED), total },
+    ok: false,
+    detail: `${counted}, and the setting onOutsideWrite is ${reaction}, so ${next}. Paths (active meanwhile: ${active}): ${paths}`,
+    outside,
+    ...(reaction === 'hold' ? { holdForUser: true as const } : {}),
   };
 }
 
@@ -1260,7 +1284,8 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   let sentBack = false;
   let sendBackError: unknown;
   // GitHub that could not answer (bw-tfwx.11) is nothing the session can fix: it waits on the user instead.
-  if (failure && !conflict && opts.sendBack && !result.checks.some((c) => c.ciUnavailable)) {
+  // Nor is a bead the user's setting holds for them (bw-dhns.11).
+  if (failure && !conflict && opts.sendBack && !result.checks.some((c) => c.ciUnavailable || c.holdForUser)) {
     try {
       await flush();
       sentBack = await opts.sendBack(result);

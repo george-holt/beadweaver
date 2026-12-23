@@ -1354,8 +1354,8 @@ bead at all and are out of scope here.
 4. **Test integrity:** diff against the base for deleted tests, new skip/only markers, and
    `tests_touched` entries without a reason.
 
-A session's verify also records what changed outside the worktree. That check never fails
-([Changes outside the worktree](#changes-outside-the-worktree-bw-dhns1)).
+A session's verify also records what changed outside the worktree. Whether that fails the check is the user's
+`onOutsideWrite` setting ([Changes outside the worktree](#changes-outside-the-worktree-bw-dhns1)).
 
 Any failure sets `dispatch-waiting` (`checks-failed`, or `conflict` for a branch that does not merge onto the ref) with the reason on the bead. Limit, stated plainly: a
 criterion no test captures rests on the session's evidence plus the user's review at merge;
@@ -1767,8 +1767,8 @@ still treat a bead carrying it like a running one, and the reconciler's R9 `migr
 
 **Merge with override** (bw-eptd.4). When the user judges that a failed check should not hold the bead back (a check
 that is red on `main` too, a flaky machine), *Merge* on a bead Waiting on you with `checks-failed` asks which of its
-failed checks to override — listed from its `verify` record, and only `acceptance`, `rerun` or `test-integrity`
-(`OVERRIDABLE_CHECKS`: never `handoff`, there is nothing finished to merge, nor `merge`, a conflict is its own reason) —
+failed checks to override — listed from its `verify` record, and only `acceptance`, `rerun`, `test-integrity` or
+`outside-changes` (`OVERRIDABLE_CHECKS`: never `handoff`, there is nothing finished to merge, nor `merge`, a conflict is its own reason) —
 and why. Both are required; a refusal writes nothing. `DispatchActions.mergeOverride` records metadata
 `verify_override` = `{"checks": [...], "reason": "...", "by": "...", "at": "<iso>"}`, reads it back, stamps a
 `verb` event (`merge-override`), then queues the bead exactly as Merge does: the [review] approval, then
@@ -2273,11 +2273,24 @@ the directory was likewise in `permission_denials`, and the in-directory write s
 ## Changes outside the worktree (bw-dhns.1)
 
 A script, a build or a test run in a session can write anywhere the user can. Beadweaver records a
-**baseline** before a session starts and verify compares against it. It finds and records: the
-`outside-changes` check always passes, with a warning that names the paths and who else was active.
-What happens next is not decided here *(not built: the reaction setting, bw-dhns.11; the list at
-Merge and its re-check, bw-dhns.2)*. One implementation, `kit/hooks/lib/outside-changes.js`, serves
-the launcher, `bd-claim.js`, verify and the escape suite.
+**baseline** before a session starts and verify compares against it, recording the paths and who else was
+active. One implementation, `kit/hooks/lib/outside-changes.js`, serves the launcher, `bd-claim.js`,
+verify and the escape suite *(not built: the list on the decision page and the re-check at Merge,
+bw-dhns.2)*.
+
+**What happens next is the user's choice (bw-dhns.11).** Two settings, read from the local and user
+settings files only; a project file that names them is ignored, and the gate-approval guard refuses a
+session's write to either file. The defaults are placeholders until bw-dhns.12.
+
+| Setting | Values (default first) |
+|---|---|
+| `onOutsideWrite` | `list`: the check passes with a warning that names the paths. `sendBack`: it fails and the bead goes back to its session with the paths, under `verifyRetries`. `hold`: it fails and the bead waits on the user; no session is sent anything |
+| `onNoBoundary` | `detectOnly`: the session starts. `refuse`: no session starts, and the refusal says why and names the setting |
+
+A failed `outside-changes` check names the setting and up to 20 paths, and Merge can override it: a
+comparison cannot say who wrote, so the user has the last word. No OS boundary is built yet (bw-dhns.6,
+bw-dhns.7), so `refuse` currently starts no session anywhere. A new settings file Beadweaver creates
+holds neither key, so it does not outrank the user's own file.
 
 **When the baseline is taken.** A dispatched bead: at launch or queue start; a relaunch keeps the
 first one. A manual `/bead` claim in a repo with `submit: true`: by `bd-claim.js`; verify compares

@@ -85,6 +85,11 @@ export interface ProjectSettings {
   /** How many beads one scheduled check (the full pass) covers before a bead that lands no longer stops it and restarts it
    * on the new tip (bw-jxjg.2); default 5. A bead that lands during a run of this size starts the next group. */
   passGroupSize: number;
+  /** What verify does when a session wrote outside its worktree (bw-dhns.11): `list` (the default) names the paths at
+   * Merge, `sendBack` fails the check and returns the bead to its session, `hold` fails it and waits on the user. */
+  onOutsideWrite: OutsideReaction;
+  /** Whether a session starts when the OS boundary cannot be set up (bw-dhns.11): `detectOnly` (the default) or `refuse`. */
+  onNoBoundary: NoBoundaryLaunch;
   /** The user's recorded choice for this repo (bw-dfsv.1); absent until they choose, and absent means today's (Shared) behaviour. */
   mode?: RepoMode;
   /** Where a Stealth repo's store lives; absent until chosen. Read through src/backend/stealth.ts. */
@@ -123,6 +128,10 @@ export type StealthLanding = 'pullRequest' | 'local';
 
 export type PostMergeFailure = 'revert' | 'fixForward';
 
+export type OutsideReaction = 'list' | 'sendBack' | 'hold';
+
+export type NoBoundaryLaunch = 'detectOnly' | 'refuse';
+
 /** `never` (bw-unfy.2) lands without the rerun, but only while `neverRerunFallback` (intervalChecks.ts) finds nothing against it. */
 export type QueueRerun = 'always' | 'whenChanged' | 'never';
 
@@ -133,7 +142,7 @@ export const DEFAULT_TEST_SLOT_LIMIT = 2;
 export const DEFAULT_PASS_GROUP_SIZE = 5;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE, onOutsideWrite: 'list', onNoBoundary: 'detectOnly' };
 }
 
 // The one function that names a project's local-settings folder lives in the kit (node builtins, no git process), so the kit's
@@ -276,6 +285,8 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
     passGroupSize: positiveInt(r.passGroupSize, DEFAULT_PASS_GROUP_SIZE),
+    onOutsideWrite: r.onOutsideWrite === 'sendBack' || r.onOutsideWrite === 'hold' ? r.onOutsideWrite : 'list',
+    onNoBoundary: r.onNoBoundary === 'refuse' ? 'refuse' : 'detectOnly',
     // Present only when recorded, so an unset repo reads exactly as the defaults do.
     ...(r.onPostMergeFailure === 'revert' || r.onPostMergeFailure === 'fixForward' ? { onPostMergeFailureSet: true as const } : {}),
     ...(parseRepoMode(r.mode) ? { mode: parseRepoMode(r.mode) } : {}),
@@ -293,6 +304,15 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
   };
 }
 
+/**
+ * The defaults a new settings file is seeded with: without `onOutsideWrite` and `onNoBoundary` (bw-dhns.11). A key
+ * written here is a local-layer choice, which would outrank the user's own file and survive a change of default.
+ */
+function seedSettings(): Record<string, unknown> {
+  const { onOutsideWrite: _write, onNoBoundary: _boundary, ...rest } = defaultProjectSettings();
+  return rest;
+}
+
 /** Reads `name`'s settings file as a loose object for a keep-unknown-keys update; an unreadable one becomes the defaults. */
 function readLoose(dest: string): Record<string, unknown> {
   try {
@@ -303,7 +323,7 @@ function readLoose(dest: string): Record<string, unknown> {
   } catch {
     // fall through to the defaults
   }
-  return { ...defaultProjectSettings() };
+  return seedSettings();
 }
 
 let settingsGeneration = 0;
@@ -346,7 +366,7 @@ export function writeProjectMode(home: string, name: string, mode: RepoMode, sto
       existing = raw as Record<string, unknown>;
     }
   } catch {
-    existing = { ...defaultProjectSettings() };
+    existing = seedSettings();
   }
   const next: Record<string, unknown> = { ...existing, mode };
   if (mode === 'stealthOn' && storeLocation) {
@@ -446,7 +466,7 @@ export function migrateProjectSettings(home: string, name: string, vscodeSetting
   if (gateCommands.length === 0 && allowedCommands.length === 0) {
     return { migrated: false };
   }
-  const settings: ProjectSettings = { ...defaultProjectSettings(), gateCommands, allowedCommands };
+  const settings = { ...seedSettings(), gateCommands, allowedCommands };
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   writeSettingsFile(dest, JSON.stringify(settings, null, 2) + '\n');
   return { migrated: true };

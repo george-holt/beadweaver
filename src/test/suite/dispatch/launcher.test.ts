@@ -259,6 +259,54 @@ suite('Launcher.launch', () => {
     assert.strictEqual(terminals.opened.length, 1);
   });
 
+  suite('the OS boundary cannot be set up (bw-dhns.11): the user chooses whether a session starts', () => {
+    const make = (beads: Issue[], choice: 'detectOnly' | 'refuse', why: string | undefined) => {
+      const backend = new FakeBackend(beads);
+      const terminals = new FakeTerminals();
+      const workspaces = new FakeWorkspaces();
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+        onUnavailable: () => choice,
+        whyUnavailable: async () => why,
+      });
+      return { backend, terminals, workspaces, launcher };
+    };
+    const queued = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued'] });
+    const lost = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { [META_DISPATCH_SESSION]: 'old', git_worktree_path: 'C:/repo/.beads/worktrees/bw-a' } });
+
+    test('start with detection only: every start path opens a session', async () => {
+      const fresh = make([bead('bw-a')], 'detectOnly', 'no boundary here');
+      assert.strictEqual((await fresh.launcher.launch('bw-a')).launched, true);
+      const waiting = make([queued()], 'detectOnly', 'no boundary here');
+      assert.strictEqual((await waiting.launcher.startQueued('bw-a')).started, true);
+      const again = make([lost()], 'detectOnly', 'no boundary here');
+      assert.strictEqual((await again.launcher.relaunch('bw-a')).launched, true);
+      assert.deepStrictEqual([fresh, waiting, again].map((m) => m.terminals.opened.length), [1, 1, 1]);
+    });
+
+    test('do not start: every start path is refused, names the reason and the setting, and changes nothing', async () => {
+      const fresh = make([bead('bw-a')], 'refuse', 'no boundary here');
+      const launched = await fresh.launcher.launch('bw-a');
+      const waiting = make([queued()], 'refuse', 'no boundary here');
+      const started = await waiting.launcher.startQueued('bw-a');
+      const again = make([lost()], 'refuse', 'no boundary here');
+      const relaunched = await again.launcher.relaunch('bw-a');
+      const many = make([bead('bw-a')], 'refuse', 'no boundary here');
+      const enqueued = await many.launcher.enqueueMany(['bw-a'], many.backend.beads);
+      for (const r of [launched, started, relaunched, enqueued.refused[0]]) {
+        assert.strictEqual(reason(r), 'no-boundary');
+        assert.match(message(r), /no boundary here.*onNoBoundary is "refuse"/);
+      }
+      for (const m of [fresh, waiting, again, many]) {
+        assert.deepStrictEqual([m.terminals.opened.length, m.workspaces.ensured.length, m.backend.writes.length, m.backend.metaWrites.length], [0, 0, 0, 0]);
+      }
+    });
+
+    test('do not start: a session starts when the boundary can be set up', async () => {
+      const m = make([bead('bw-a')], 'refuse', undefined);
+      assert.strictEqual((await m.launcher.launch('bw-a')).launched, true);
+    });
+  });
+
   test('the session runs in the bead terminal as the interactive claude with the recorded --session-id', async () => {
     const { terminals, launcher } = setup([bead('bw-a')]);
     await launcher.launch('bw-a');
