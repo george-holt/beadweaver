@@ -1,9 +1,11 @@
 /**
  * Read-only view of a dispatched session's output (bw-eekp): the transcript Claude Code already writes to
- * `<config dir>/projects/<encoded worktree path>/<session>.jsonl`, rendered as one line per event. Pure; no `vscode` import.
+ * `<config dir>/projects/<encoded worktree path>/<session>.jsonl`, rendered as one line per event. No `vscode` import.
  */
 
+import * as fs from 'fs';
 import * as path from 'path';
+import { confinedBeside } from './claudeConfigDir';
 
 export { claudeConfigDir } from './claudeConfigDir';
 
@@ -12,8 +14,18 @@ export const QUIET_MINUTES = 5;
 const MAX_FIELD = 160;
 
 /** Claude Code names a project directory after the working directory with every non-alphanumeric character as `-`. */
+const projectDir = (configDir: string, worktree: string): string => path.join(configDir, 'projects', worktree.replace(/[^A-Za-z0-9]/g, '-'));
+
+/** Every folder that can hold the worktree's transcripts: the user's config folder, then the confined sessions' (bw-dhns.6). */
+export function projectDirs(configDir: string, worktree: string): string[] {
+  const other = confinedBeside(configDir);
+  return [projectDir(configDir, worktree), ...(other === undefined ? [] : [projectDir(other, worktree)])];
+}
+
+/** The session's transcript: in the config folder that holds it, else where the user's own would be. */
 export function transcriptPath(configDir: string, worktree: string, session: string): string {
-  return path.join(configDir, 'projects', worktree.replace(/[^A-Za-z0-9]/g, '-'), `${session}.jsonl`);
+  const [own, other] = projectDirs(configDir, worktree).map((dir) => path.join(dir, `${session}.jsonl`));
+  return other !== undefined && !fs.existsSync(own) && fs.existsSync(other) ? other : own;
 }
 
 interface Block {

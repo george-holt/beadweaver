@@ -105,7 +105,7 @@ A dispatched session's Bash commands, and every child of one (a script, a build,
 sandbox (bubblewrap), switched on by the `sandbox` keys of the generated `--settings` file
 ([boundary.ts](../../src/dispatch/boundary.ts)). The OS refuses a write outside the worktree and temp. **The Edit and
 Write tools run outside it**, as do hooks and MCP servers: what they write is found by
-[the comparison](conventions.md#changes-outside-the-worktree-bw-dhns1), not refused. Windows: *(not built, bw-dhns.6)*;
+[the comparison](conventions.md#changes-outside-the-worktree-bw-dhns1), not refused. Windows is 3.2;
 macOS: *(not built, bw-xyky)*.
 
 | What a launch passes | Value |
@@ -149,6 +149,60 @@ session is told to use it. It works while VS Code is open.
 in the Docker lane on the WSL2 kernel, not in a WSL2 distribution or on a Linux host.
 
 Checked by `npm run test:linux -- --only boundary` ([testing.md](../testing.md#linux-lane-in-docker-npm-run-testlinux)).
+
+### 3.2 The OS boundary on Windows (bw-dhns.6)
+
+The whole `claude` process of a bead's session, and everything it starts (commands, the Write and Edit tools, hooks,
+MCP servers), runs at Low integrity under [confine.cs](../../scripts/launcher/confine.cs), which the extension compiles
+on the user's computer with the compiler Windows includes. Windows refuses a write anywhere but in the folders opened
+for the session ([windowsBoundary.ts](../../src/dispatch/windowsBoundary.ts)). No admin rights. The line typed into the
+session's terminal is the launcher around `claude.exe`, with its options in `<BEADWEAVER_HOME>/bin/plans/<bead>.txt`,
+which no session can write.
+
+| A session may write | Why |
+|---|---|
+| its worktree | the work |
+| `<BEADWEAVER_HOME>/sandbox/tmp/<bead>` (`TEMP`, `TMP`, `CLAUDE_CODE_TMPDIR`) | the user's `TEMP` stays closed |
+| `<BEADWEAVER_HOME>/sandbox/npm-cache` (`npm_config_cache`) | `npm install`, without opening the user's cache |
+| `<BEADWEAVER_HOME>/sandbox/claude-config` (`CLAUDE_CONFIG_DIR`) | Claude Code's transcripts, session files and sign-in; `~/.claude` stays closed |
+| `.git/objects`, `.git/refs/heads/bead`, `.git/logs/refs/heads/bead`, `.git/worktrees/<name>` | a commit needs all four and no more ([spike](../spikes/windows-confinement/README.md)) |
+| `.git/beadweaver/state` and `runs` | the kit's hook state and run logs; the guards' own code beside them stays closed |
+| `.beads/bw-media`, and `.beads/embeddeddolt` for an embedded store | demo media; `bd` |
+
+The three files that tell git where the worktree's folder is (`<worktree>/.git`, `commondir`, `gitdir`) stay closed
+inside the opened folders: rewriting one would run a session's command in the next unconfined `git`.
+
+**What differs from an unbounded session.**
+- **One sign-in of its own.** The first confined session asks to sign in (a notification says so); the others share it.
+  Beadweaver reads transcripts and session files from both config folders.
+- **A private copy of Git** (`<BEADWEAVER_HOME>/sandbox/git`, about 280 MB, made at the first launch): Git Bash does not
+  start at Low from the installed one.
+- A folder the user trusts in Claude Code is trusted for confined sessions too.
+- A download or a log into the main checkout (`.vscode-test`, `test-results`) is refused.
+- A `sessionCommand` of the user's is confined only when it starts `claude ` and keeps `{permissions}`.
+
+**When it is on.** `git` and `claude.exe` are found, and the launcher compiles. Otherwise the session starts, or not, as
+`onNoBoundary` says. `session_boundary` records `windows` or `detection-only` at every launch, queue start and
+relaunch. A resume of a bead recorded `windows` is never started unbounded; a resume of any other bead stays unbounded.
+Beadweaver writes the key at launch, and the kit's gate-approval guard refuses a session's `bd` write of it.
+
+**Switching it off.** `sessionBoundary: "off"` in the local or user settings file, on Windows and Linux: every new
+session starts without the boundary and records `detection-only`. A resume keeps what its session started with, since a
+confined session's transcript is in the other config folder; starting the bead again drops the boundary.
+
+**Closing.** When a bead's session ends, its worktree is closed to Low processes again, and the shared folders too once
+no confined session is left. The config folder and the npm cache stay open.
+
+**Why Low integrity.** Restricted tokens were tried and Git Bash and node do not work under them
+([spike](../spikes/windows-confinement/README.md)).
+
+**Not covered.** Low is one level for every confined session: while two are open, each can write the other's worktree
+and move another bead's branch. A folder stays open if VS Code closes before its session ends. A program a session made
+in its worktree also runs at Low while the worktree is open. What goes through a server (the Dolt server, the network)
+is not bounded. `claude` runs outside a bead's session (AI review, closeout, Explain the cost) are not confined.
+
+Checked by `node scripts/clean-install/run.js --scenarios W1` and `npm run check:escape -- --boundary windows`
+([testing.md](../testing.md#escape-suite-npm-run-checkescape-bw-dhns10)).
 
 ## 4. Observations (claude 2.1.293, Windows, `--model haiku`, scratch repo, 2026-10-07)
 

@@ -138,6 +138,11 @@
       "default": "detectOnly",
       "description": "When the OS boundary cannot be set up at launch: detectOnly starts the session and only detects writes, refuse does not start it. Local and user files only."
     },
+    "sessionBoundary": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "The OS boundary of a bead's session on Windows and Linux. off starts new sessions without it: a session can then write outside its worktree, and that is only detected. Local and user files only."
+    },
     "mode": {
       "enum": ["shared", "stealth"],
       "description": "How Beadweaver lives in this repo: committed and shared with the team, or invisible. Set by Choose Setup."

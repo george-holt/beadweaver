@@ -9,7 +9,7 @@
 
 import * as path from 'path';
 import { Issue } from '../backend/types';
-import { transcriptPath } from './sessionTranscript';
+import { projectDirs, transcriptPath } from './sessionTranscript';
 import { META_FIRST_COMMIT_AT } from './conventions';
 import { CostTimelineResult } from './costTimeline';
 
@@ -146,11 +146,13 @@ export function whyReadsOf(issue: Pick<Issue, 'metadata'>, configDir: string, ro
   const investigationId = explanation.kind === 'present' ? explanation.explanation.sessionId : undefined;
   const worktree = worktreeOf(issue);
   if (worktree !== undefined) {
-    const dir = path.dirname(transcriptPath(configDir, worktree, 'x'));
-    const files = fs
-      .list(dir)
-      .filter((f) => f.endsWith('.jsonl') && path.basename(f, '.jsonl') !== investigationId)
-      .map((f) => path.join(dir, f))
+    const files = projectDirs(configDir, worktree)
+      .flatMap((dir) =>
+        fs
+          .list(dir)
+          .filter((f) => f.endsWith('.jsonl') && path.basename(f, '.jsonl') !== investigationId)
+          .map((f) => path.join(dir, f)),
+      )
       .sort((a, b) => fs.mtime(a) - fs.mtime(b));
     const timelines = files.flatMap((f) => {
       const text = fs.read(f);

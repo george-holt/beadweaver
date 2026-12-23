@@ -540,7 +540,8 @@ built at run time is not seen; it is a guard against a later change adding a cal
 `scripts/launcher/confine.cs` runs a command that Windows lets write only inside the folders it is given:
 
 ```
-confine.exe [--write <dir>]... [--protect <file>]... -- <program> [args...]
+confine.exe [--write <dir>]... [--protect <file>]... [--env <NAME=value>]... [--path <dir>]... -- <program> [args...]
+confine.exe --plan <file> -- <program> [args...]      # the options above, one per line
 confine.exe --close <dir>...
 ```
 
@@ -553,13 +554,12 @@ confine.exe --close <dir>...
   The launcher's own failures are exit 250 with `confine: <reason>` on stderr, and nothing is started.
 - A folder or file reached through a junction or symlink is refused: a command can replace a folder it may write with a
   junction, and the next launch would open its target.
-- A folder stays open to **every** Low process until `--close`. Nothing closes it automatically, because sessions share
-  folders (the main `.git`).
+- A folder stays open to **every** Low process until `--close`, which Beadweaver runs when a session ends
+  ([clean-install.md 3.2](clean-install.md#32-the-os-boundary-on-windows-bw-dhns6)).
 
 **Why** Low integrity, and what it does not stop (other Low folders, anything through a server):
-[the spike](../spikes/windows-confinement/README.md). **Not built** (bw-dhns.6): the folders of a session, the redirected
-`TEMP`, npm cache and Claude Code config folder, the private copy of Git, packaging `scripts/launcher/` in the extension,
-and the `windows` boundary of the escape suite.
+[the spike](../spikes/windows-confinement/README.md). Which folders a session gets:
+[clean-install.md 3.2](clean-install.md#32-the-os-boundary-on-windows-bw-dhns6).
 
 ## Open questions
 

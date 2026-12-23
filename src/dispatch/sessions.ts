@@ -85,6 +85,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     private readonly pids?: PidStore,
     /** Where each session end is logged with its cause (bw-vwjf); the extension adds the session id and writes the log. */
     private readonly endSink?: SessionEndSink,
+    /** The line actually typed for a bead's session command: the OS boundary's launcher around it (bw-dhns.6). */
+    private readonly line: (beadId: string, command: string, cwd: string | undefined) => string = (_beadId, command) => command,
   ) {
     this.subscriptions = [
       window.onDidClose((t, exit) => this.forget(t, exit)),
@@ -148,7 +150,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     this.ended.delete(beadId);
     previous?.dispose();
     void terminal.processId?.then((pid) => this.pids?.set(beadId, pid));
-    terminal.sendText(command);
+    terminal.sendText(this.line(beadId, command, cwd ?? this.cwd()));
     this.changed();
   }
 

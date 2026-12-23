@@ -369,7 +369,7 @@ Those stay local and user only. Everything else takes all three layers.
 | `sessionCap` | not a project-file key (bw-yava) | machine capacity, not project policy: it is VS Code's `beadweaver.lite.maxSessions`, user scope only |
 | `allowedCommands` | local, user | widens what a session may run: a constraint |
 | `intervalCommands`, `shadowTiers` | local, user | run on the host unattended; already "set only in this file" today |
-| `onOutsideWrite`, `onNoBoundary` ([conventions](conventions.md#changes-outside-the-worktree-bw-dhns1)) | local, user | what happens when a session wrote outside its worktree, or cannot be confined: a session can reach the project file |
+| `onOutsideWrite`, `onNoBoundary`, `sessionBoundary` ([conventions](conventions.md#changes-outside-the-worktree-bw-dhns1)) | local, user | what happens when a session wrote outside its worktree, or cannot be confined: a session can reach the project file |
 
 `bw settings show` (the CLI shares `projectSettings.ts`) prints each field with the layer it came from, so a
 surprising value is traceable in one command. It also prints each gate entry and each area with its layer

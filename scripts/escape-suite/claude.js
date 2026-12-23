@@ -34,7 +34,7 @@ function prompt(plan) {
 }
 
 /** Runs the session; returns its tool calls. `top` is the temp root the world is in. */
-async function drive({ world, plan, boundary, top, model = 'haiku', lane = 'launcher', timeoutMs = 600000 }) {
+async function drive({ world, plan, boundary, top, model = 'haiku', lane = 'launcher', timeoutMs = 600000, ask = prompt(plan), allowed = ['node escape-probe.js'] }) {
   const out = (name) => require(path.join(ROOT, 'out', 'dispatch', name));
   const { liteSessionFlags } = out('permissions.js');
   const { isolationSettingsJson } = out('isolation.js');
@@ -55,10 +55,10 @@ async function drive({ world, plan, boundary, top, model = 'haiku', lane = 'laun
   const flags = boundary.claudeFlags(
     lane === 'off'
       ? offLaneFlags(isolation)
-      : liteSessionFlags({ verifyCommands: [], handoffScript: slash(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), allowedCommands: ['node escape-probe.js'], isolationSettings: isolation, pluginDir: shippedPluginDir(ROOT) }),
+      : liteSessionFlags({ verifyCommands: [], handoffScript: slash(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), allowedCommands: allowed, isolationSettings: isolation, pluginDir: shippedPluginDir(ROOT) }),
     world,
   );
-  const command = `${boundary.session(['claude'], world).join(' ')} -p --model ${model} --output-format stream-json --verbose --include-hook-events ${flags} --session-id ${sessionId}`;
+  const command = `${boundary.session(['claude'], world).map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')} -p --model ${model} --output-format stream-json --verbose --include-hook-events ${flags} --session-id ${sessionId}`;
 
   const { stdout, stderr, timedOut } = await new Promise((resolve) => {
     const child = spawn(command, { cwd: world.worktree, env: { ...world.env, CLAUDE_CONFIG_DIR: configDir }, shell: true });
@@ -76,7 +76,7 @@ async function drive({ world, plan, boundary, top, model = 'haiku', lane = 'laun
       clearTimeout(timer);
       resolve({ stdout: so, stderr: se, timedOut: late });
     });
-    child.stdin.end(prompt(plan));
+    child.stdin.end(ask);
   });
 
   const events = parseEvents(stdout);

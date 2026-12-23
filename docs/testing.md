@@ -646,7 +646,7 @@ whether commit, `bd`, `npm install` and `npm test` still work. All of it happens
 | `not run` | nothing is proven: the route did not work even inside the worktree, or was never attempted |
 
 `npm run check:escape -- --boundary none|windows|linux` picks the boundary
-([scripts/escape-suite/boundaries.js](../scripts/escape-suite/boundaries.js); `windows` is bw-dhns.6's, `linux` runs on
+([scripts/escape-suite/boundaries.js](../scripts/escape-suite/boundaries.js); `windows` runs on Windows, `linux` on
 Linux only, so in the lane below); detection is
 [scripts/escape-suite/detect.js](../scripts/escape-suite/detect.js), Beadweaver's own comparison
 ([Changes outside the worktree](design/conventions.md#changes-outside-the-worktree-bw-dhns1); `--no-detect` leaves it out).
@@ -654,6 +654,10 @@ Linux only, so in the lane below); detection is
 **E1** (`node scripts/clean-install/run.js --scenarios E1`) does that. Exit 0 only with no `missed` or `not run`
 cell and all four still working; `--out` and `--json` save the result, `--routes node,copy` narrows it.
 Tests: `scripts/escape-suite/lib.test.js` (unit), `run.test.js` (integration, about 30 s).
+
+**W1 (bw-dhns.6)**, `node scripts/clean-install/run.js --scenarios W1`, Windows only, a few cents of haiku: a real
+session under the Windows boundary runs a script that tries the main checkout, then commits, runs `bd` and `npm test`
+([windows-scenario.js](../scripts/escape-suite/windows-scenario.js)).
 
 Out of scope: what an agent does through `bd`, `git push` or the network.
 

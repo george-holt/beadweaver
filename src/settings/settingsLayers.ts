@@ -71,6 +71,7 @@ export const FIELDS: readonly Field[] = [
   { key: 'testResultsPaths', repo: false, valid: (v) => isObject(v) && Object.values(v as object).every((p) => typeof p === 'string') },
   { key: 'onOutsideWrite', repo: false, valid: oneOf('list', 'sendBack', 'hold') },
   { key: 'onNoBoundary', repo: false, valid: oneOf('detectOnly', 'refuse') },
+  { key: 'sessionBoundary', repo: false, valid: oneOf('on', 'off') },
   { key: 'sandboxHiddenPaths', repo: false, valid: isStrings },
 ];
 

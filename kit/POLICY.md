@@ -234,7 +234,7 @@ guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's tab
 | forbidden-actions-guard | visibility | `gh repo edit --visibility` or `gh api` on `repos/<o>/<r>` sets anything but private |
 | forbidden-actions-guard | publish | `vsce publish`, `ovsx publish`, `gh release create`, `npm`/`pnpm`/`yarn publish` |
 | forbidden-actions-guard | rebase-on-bead | on a `bead/*` branch, `git rebase` (not `--continue`/`--abort`/`--skip`/`--quit`), or a `git pull` that rebases |
-| gate-approval-guard | gate-metadata | `bd update`/`bd create` names the metadata `gate_override`, `gate_approval` or `review_approval` |
+| gate-approval-guard | gate-metadata | `bd update`/`bd create` names the metadata `gate_override`, `gate_approval`, `review_approval` or `session_boundary` |
 | gate-approval-guard | gate-settings | a write tool or shell command writes `~/.beadweaver/settings.json` or `~/.beadweaver/projects/*.json` |
 
 #### Forbidden-actions guard (bw-vuuw)
@@ -287,6 +287,7 @@ denies, with a reason saying only the user loosens a gate:
 - **gate-metadata**: `bd update` or `bd create` that names the metadata `gate_override`, `gate_approval` or
   `review_approval` in any form `bd` accepts (`--set-metadata k=v`, `--metadata '{"k":..}'`, `--metadata @file.json` when
   the file is readable). `merge-gate.js` reads `review_approval`; nothing stopped a session writing it before this guard.
+  `session_boundary` is denied the same way: only Beadweaver says what bounded a session's writes (bw-dhns.6).
   `bd show`, `bd list` and any other metadata key are unaffected.
 - **gate-settings**: any write to `<BEADWEAVER_HOME, else ~/.beadweaver>/settings.json` or `.../projects/*.json`: the
   Edit/Write/MultiEdit/NotebookEdit tools, and a shell `>`/`>>` redirect, `tee`, `cp`/`mv`/`rm`, `sed -i`,

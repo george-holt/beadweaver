@@ -212,7 +212,10 @@ export function boundarySettings(o: BoundaryInputs): BoundarySettings {
   };
 }
 
-export type BoundaryProject = Pick<BoundaryInputs, 'beadsDir' | 'beadweaverHome' | 'hiddenPaths'>;
+export type BoundaryProject = Pick<BoundaryInputs, 'beadsDir' | 'beadweaverHome' | 'hiddenPaths'> & {
+  /** The user's `sessionBoundary` is `off`: no new session is bounded. */
+  off?: boolean;
+};
 
 /** The boundary of the open project on this computer: whether it can be set up, what a launch passes, and the bd relay. */
 export class LinuxBoundary {
@@ -263,10 +266,11 @@ export class LinuxBoundary {
   /**
    * The launch settings of a bounded session, or undefined for one that runs without. `recorded`: the bead already says
    * it is bounded (a resume), so it is never started unbounded; a missing program then stops it (`failIfUnavailable`).
+   * Switched off, only a `resume` of such a bead is still bounded: a resume keeps what its session started with.
    */
-  settings(recorded = false): BoundarySettings | undefined {
+  settings(recorded = false, resume = false): BoundarySettings | undefined {
     const p = this.project();
-    if (this.platform !== 'linux' || !p || (!recorded && (this.checked === undefined || this.checked.why !== undefined))) {
+    if (this.platform !== 'linux' || !p || (p.off && !(resume && recorded)) || (!recorded && (this.checked === undefined || this.checked.why !== undefined))) {
       return undefined;
     }
     const server = serverOf(p.beadsDir);

@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { boundarySettings, linuxBoundaryProblem, serverOf, SocketRelay } from '../../../dispatch/boundary';
+import { boundarySettings, LinuxBoundary, linuxBoundaryProblem, serverOf, SocketRelay } from '../../../dispatch/boundary';
 import { isolationSettingsJson } from '../../../dispatch/isolation';
 
 const temps: string[] = [];
@@ -53,6 +53,17 @@ suite('the Linux boundary (bw-dhns.7)', () => {
     const { sandbox, env } = boundarySettings({ beadsDir: dir, beadweaverHome: temp(), hiddenPaths: [], socket: '/s/x.sock' });
     assert.ok(!sandbox.filesystem.allowWrite.some((p: string) => p.endsWith('embeddeddolt') || p === dir.replace(/\\/g, '/')), sandbox.filesystem.allowWrite.join());
     assert.strictEqual(env.BEADS_DOLT_SERVER_SOCKET, '/s/x.sock');
+  });
+
+  test('switched off, only the resume of a bead recorded linux is still bounded (bw-dhns.6)', async () => {
+    const dir = store({ dolt_mode: 'embedded' });
+    const home = temp();
+    const boundary = new LinuxBoundary(() => ({ beadsDir: dir, beadweaverHome: home, hiddenPaths: [], off: true }), 'linux', async () => undefined);
+    await boundary.unavailable();
+    assert.strictEqual(boundary.settings(), undefined);
+    assert.strictEqual(boundary.settings(true), undefined, 'recorded by an earlier session, and this one is new');
+    assert.strictEqual(boundary.settings(false, true), undefined);
+    assert.ok(boundary.settings(true, true));
   });
 
   test('the server is read from the store: its port file first, then metadata', () => {

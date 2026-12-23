@@ -26,7 +26,7 @@ function load() {
   const outfile = path.join(dir, 'product.js');
   const from = (name) => JSON.stringify(path.join(ROOT, 'src', 'dispatch', name));
   require('esbuild').buildSync({
-    stdin: { contents: `export * from ${from('boundary')}; export * from ${from('isolation')}; export * from ${from('permissions')};`, resolveDir: ROOT, loader: 'ts' },
+    stdin: { contents: `export * from ${from('boundary')}; export * from ${from('isolation')}; export * from ${from('permissions')}; export * from ${from('windowsBoundary')}; export * from ${from('claudeExecutable')};`, resolveDir: ROOT, loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

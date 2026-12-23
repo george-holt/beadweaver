@@ -65,6 +65,7 @@ fs.writeFileSync(fakeMeta, '{"gate_approval":"x"}');
 // --- criterion 1: gate metadata on bd update / bd create -----------------------
 const META_DENIED = [
   'bd update bw-x --set-metadata gate_override=skip',
+  'bd update bw-x --set-metadata session_boundary=windows',
   'bd update bw-x --set-metadata gate_approval=human',
   'bd update bw-x --set-metadata review_approval=approved',
   'bd update bw-x --set-metadata=review_approval=approved',

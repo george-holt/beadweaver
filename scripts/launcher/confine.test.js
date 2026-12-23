@@ -148,6 +148,17 @@ test('it starts nothing when it cannot set the boundary up', { skip }, () => {
   }
 });
 
+test("a plan file gives the options, with the command's environment and PATH (bw-dhns.6)", { skip }, () => {
+  const inside = dir('pl', 'inside');
+  const first = dir('pl', 'first');
+  const plan = path.join(root, 'pl', 'plan.txt');
+  fs.writeFileSync(plan, `--write\n${inside}\n--env\nPROBE_WORD=a b=c\n--path\n${first}\n`);
+  const r = confine(['--plan', plan, '--', process.execPath, '-e', `console.log(process.env.PROBE_WORD); console.log(process.env.PATH.split(';')[0]); require('fs').writeFileSync(${JSON.stringify(path.join(inside, 'f'))}, 'x')`]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split('\n'), ['a b=c', first]);
+  assert.equal(confine(['--env', 'NOVALUE', '--', process.execPath, '-e', '0']).status, 250);
+});
+
 test('building twice reuses the program', { skip }, () => {
   const written = fs.statSync(exe).mtimeMs;
   assert.equal(buildLauncher(path.join(root, 'bin')), exe);

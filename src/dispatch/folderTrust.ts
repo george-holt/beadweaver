@@ -93,6 +93,20 @@ export function trustFolder(cwd: string, file: string): void {
   }
 }
 
+/**
+ * A folder the user already trusts is trusted for the confined sessions too (bw-dhns.6: they keep their own state file);
+ * an untrusted one stays so. A failure leaves Claude Code to ask in the session's terminal.
+ */
+export function carryTrust(cwd: string, from: string, to: string): void {
+  try {
+    if (isFolderTrusted(cwd, from) && !isFolderTrusted(cwd, to)) {
+      trustFolder(cwd, to);
+    }
+  } catch {
+    // Claude Code asks
+  }
+}
+
 export type TrustChoice = 'trust' | 'cancel';
 export type FolderTrustResult = { ok: true } | { ok: false; message: string };
 

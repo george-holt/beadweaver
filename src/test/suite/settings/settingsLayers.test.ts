@@ -78,6 +78,15 @@ suite('settingsLayers', () => {
     }
   });
 
+  test('sessionBoundary is on unless the local or user layer turns it off; the project layer cannot (bw-dhns.6)', () => {
+    assert.strictEqual(resolveSettings({}).settings.sessionBoundary, 'on');
+    assert.strictEqual(resolveSettings({ global: { sessionBoundary: 'off' } }).settings.sessionBoundary, 'off');
+    assert.strictEqual(resolveSettings({ local: { sessionBoundary: 'on' }, global: { sessionBoundary: 'off' } }).settings.sessionBoundary, 'on');
+    const only = resolveSettings({ repo: { sessionBoundary: 'off' } });
+    assert.strictEqual(only.settings.sessionBoundary, 'on');
+    assert.ok(only.warnings.some((w) => w.includes('sessionBoundary') && /ignored/.test(w)), only.warnings.join(' | '));
+  });
+
   test('a local file still sets the session-constraining fields', () => {
     const r = resolveSettings({ local: { allowedCommands: ['make'], intervalCommands: ['npm test'] } });
     assert.deepStrictEqual(r.settings.allowedCommands, ['make']);

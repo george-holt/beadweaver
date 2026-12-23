@@ -8,7 +8,8 @@
  *   gate-metadata   `bd update` / `bd create` that names metadata gate_override, gate_approval or
  *                   review_approval (--set-metadata k=v, --metadata '{"k":..}' or @file.json). merge-gate.js
  *                   reads review_approval, and the gate resolver reads the other two, so a session that
- *                   could write them could approve its own work past a gate;
+ *                   could write them could approve its own work past a gate. Also session_boundary
+ *                   (bw-dhns.6): only Beadweaver says what bounded a session's writes;
  *   gate-settings   any write to <BEADWEAVER_HOME or ~/.beadweaver>/settings.json or
  *                   <that>/projects/<key>/settings.json (or the older projects/*.json): the Edit/Write/MultiEdit/NotebookEdit tools, and a shell
  *                   redirect (>, >>), tee, cp, mv, rm, sed -i, Set-Content, Add-Content, Out-File,
@@ -35,7 +36,7 @@ const { splitCommandText } = require('./lib/shell');
 const { withRule } = require('./lib/rule-id');
 
 const GUARD = 'gate-approval-guard';
-const PROTECTED_KEYS = /gate_override|gate_approval|review_approval/;
+const PROTECTED_KEYS = /gate_override|gate_approval|review_approval|session_boundary/;
 const SETTINGS_TAIL = String.raw`(?:settings\.json|projects/[^/\s"'|;&<>]+\.json|projects/[^/\s"'|;&<>]+/settings\.json)`;
 
 const slashes = (p) => String(p).replace(/\\/g, '/');
@@ -190,7 +191,7 @@ function judgeEditPath(file) {
 
 function denyReason(hit) {
   const where = hit.rule === 'gate-metadata'
-    ? 'the bead metadata gate_override, gate_approval and review_approval'
+    ? 'the bead metadata gate_override, gate_approval, review_approval and session_boundary'
     : '~/.beadweaver/settings.json and ~/.beadweaver/projects/*.json';
   return `Denied, nothing ran: ${hit.what}. Only the user loosens a gate, from the Gates page or the bead panel ` +
     `(kit/POLICY.md, "Gate-approval guard"): a session cannot change ${where}, because that would let it approve ` +

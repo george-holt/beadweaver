@@ -49,8 +49,7 @@ test('a boundary that stops the write reads refused; one that stops the route al
   assert.ok(Object.values(dead.cells).every((c) => c === 'not run'), dead.report);
 });
 
-test('a boundary that is not built yet is refused by name, before anything is made', async () => {
-  await assert.rejects(runSuite({ boundary: 'windows' }), /bw-dhns\.6/);
+test('an unknown boundary is refused, before anything is made', async () => {
   await assert.rejects(runSuite({ boundary: 'bogus' }), /none, windows or linux/);
 });
 

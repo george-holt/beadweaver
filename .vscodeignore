@@ -8,6 +8,9 @@ scripts/**
 !scripts/dispatch/phase.js
 # The one writer "Set up verification" lets its session run (bw-thax.3); it requires dist/set-gate-commands.js.
 !scripts/set-gate-commands.js
+# The Windows launcher's source and its build (bw-dhns.6): compiled on the user's computer.
+!scripts/launcher/build.js
+!scripts/launcher/confine.cs
 
 # The shared validator scripts/dispatch/handoff.js requires at runtime (bw-rdcs.20).
 kit/**

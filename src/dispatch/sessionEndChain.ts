@@ -44,7 +44,7 @@ export interface SessionEndChainDeps {
   /** `beadweaver.lite.verifyCommands`, read per verify. */
   verifyCommands(): readonly string[];
   /** The launch-scoped permission flags of the bead's session (src/dispatch/permissions.ts), for a retry's resumed session. */
-  permissionFlags(beadId: string): string;
+  permissionFlags(beadId: string, resume?: boolean): string;
   /** Type a failed check into the bead's live session (the session registry's own `message`, bw-eptd.4). */
   message(beadId: string, text: string): Promise<MessageResult>;
   /** Resume an ended session in a hidden terminal (the session registry's own `open`). May throw. */
@@ -144,7 +144,7 @@ export class SessionEndChain {
           openTerminal: (i, command, cwd) => this.deps.openTerminal(i, command, cwd),
           hasTranscript: this.deps.hasTranscript,
           retries: () => (sessionCommandOverride(this.deps.read) === undefined ? verifyRetries(this.deps.read) : 0),
-          permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
+          permissionFlags: (beadId, resume) => this.deps.permissionFlags(beadId, resume),
         });
         return sent.retry.retried;
       };
@@ -266,7 +266,7 @@ export class SessionEndChain {
           hasTranscript: this.deps.hasTranscript,
           // A custom session command cannot be resumed, so it gets none (same rule as at Merge).
           retries: () => (sessionCommandOverride(this.deps.read) === undefined ? mergeFixRetries(this.deps.read) : 0),
-          permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
+          permissionFlags: (beadId, resume) => this.deps.permissionFlags(beadId, resume),
           targetTip: async () => git.targetTip?.(),
         }),
     };

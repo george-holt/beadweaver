@@ -102,10 +102,14 @@ export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-sha
 
 /** Asked before a session starts (bw-dhns.11): what the user's setting says, and why the OS boundary cannot be set up (undefined: it can). */
 export interface BoundaryGate {
+  /** The user's `sessionBoundary` is `off` (bw-dhns.6): sessions start unbounded and nothing is set up. */
+  off?(): boolean;
   onUnavailable(): NoBoundaryLaunch;
   whyUnavailable(): Promise<string | undefined>;
   /** What `session_boundary` records for a session started under it (bw-dhns.7). */
   name: string;
+  /** Whether a `sessionCommand` of the user's still runs inside it; default: it keeps the launch flags. */
+  carries?(override: string): boolean;
 }
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
@@ -180,7 +184,7 @@ export class Launcher {
      * build commands. An interactive session asks in its own terminal, so there is no ask config (bw-eptd.7). Called right
      * before each session starts.
      */
-    private readonly permissionFlags: (beadId: string) => string = () => dispatchPermissionFlags([]),
+    private readonly permissionFlags: (beadId: string, resume?: boolean) => string = () => dispatchPermissionFlags([]),
     /** Absolute path of the handoff script shipped with the extension (bw-rdcs.16); undefined when it is not known or not shell-inert. */
     private readonly handoffScript: () => string | undefined = () => undefined,
     /** Store preflight (bw-chny): rejects with a BackendError when bd's effective store differs from the declared one or cannot be opened. */
@@ -225,14 +229,14 @@ export class Launcher {
   /** The `session_boundary` entry (bw-dhns.7): what bounds the session started now. A `sessionCommand` without the launch flags has none. */
   private async boundaryEntry(): Promise<Record<string, string>> {
     const override = this.sessionCommand();
-    const carried = override === undefined || override.includes('{permissions}');
-    const name = carried && (await this.boundary.whyUnavailable()) === undefined ? this.boundary.name : DETECTION_ONLY;
+    const carried = override === undefined || (this.boundary.carries?.(override) ?? override.includes('{permissions}'));
+    const name = carried && !this.boundary.off?.() && (await this.boundary.whyUnavailable()) === undefined ? this.boundary.name : DETECTION_ONLY;
     return { [META_SESSION_BOUNDARY]: name };
   }
 
   /** Why no session may start for want of an OS boundary: it cannot be set up and the user's `onNoBoundary` is `refuse`. */
   private async boundaryMissing(): Promise<string | undefined> {
-    if (this.boundary.onUnavailable() !== 'refuse') {
+    if (this.boundary.off?.() || this.boundary.onUnavailable() !== 'refuse') {
       return undefined;
     }
     const why = await this.boundary.whyUnavailable();
@@ -423,7 +427,7 @@ export class Launcher {
       if (!this.hasTranscript(found.cwd, found.session)) {
         return refused({ shown: false, reason: 'never-started', message: neverStartedMessage(id) });
       }
-      this.terminals.open(id, `claude ${this.permissionFlags(id)} ${sessionNameFlag(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"${said === '' ? '' : ` "${said}"`}`, found.cwd);
+      this.terminals.open(id, `claude ${this.permissionFlags(id, true)} ${sessionNameFlag(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"${said === '' ? '' : ` "${said}"`}`, found.cwd);
       this.terminals.show(id);
       return { shown: true, resumed: true };
     });

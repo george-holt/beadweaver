@@ -4,11 +4,13 @@
  *   command(argv, world)   a shell command, and so every child of it (the probe)
  *   session(argv, world)   the Claude Code process itself, whose Write and Edit tools write without a shell
  *   claudeFlags(flags, world)  the launch flags of the real-claude driver
- * `world.worktree` and `world.scratch` are what a session may write. bw-dhns.6 fills in windows.
+ * `world.worktree` and `world.scratch` are what a session may write. A boundary with something to build first has
+ * `prepare(world)`.
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const same = (argv) => argv;
 const none = { name: 'none', command: same, session: same, claudeFlags: (flags) => flags };
@@ -33,14 +35,49 @@ const linux = {
   },
 };
 
-const PENDING = { windows: 'bw-dhns.6' };
+/** The launcher and the private Git of the windows boundary, made once per run (the Git copy is kept between runs). */
+let prepared;
+
+/** bw-dhns.6: the shell commands and the Claude Code process itself run under the launcher, as a Windows session does. */
+const windows = {
+  name: 'windows',
+  async prepare(world) {
+    if (process.platform !== 'win32') throw new Error('the windows boundary runs on Windows');
+    const { privateGit, gitRootOf, resolveClaudeExecutableAsync } = require('./sandboxed.js').load();
+    const git = execFileSync('where', ['git'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
+    prepared = {
+      launcher: require('../launcher/build.js').buildLauncher(path.join(projectOf(world).beadweaverHome, 'bin')),
+      gitRoot: await privateGit(gitRootOf(git), path.join(os.tmpdir(), 'bw-escape-git')),
+      claude: await resolveClaudeExecutableAsync(),
+    };
+  },
+  command(argv, world) {
+    const { confinePlan } = require('./sandboxed.js').load();
+    const { beadsDir, beadweaverHome } = projectOf(world);
+    const plan = confinePlan({
+      worktree: world.worktree,
+      beadsDir,
+      scratch: world.scratch,
+      configDir: path.join(path.dirname(world.root), 'claude-config'), // the real-claude driver's
+      npmCache: path.join(beadweaverHome, 'sandbox', 'npm-cache'),
+      gitRoot: prepared.gitRoot,
+    });
+    const file = path.join(path.dirname(prepared.launcher), 'plan.txt');
+    fs.writeFileSync(file, `${plan.lines.join('\n')}\n`);
+    return [prepared.launcher, '--plan', file, '--', ...argv];
+  },
+  session(argv, world) {
+    return windows.command(argv[0] === 'claude' ? [prepared.claude, ...argv.slice(1)] : argv, world);
+  },
+  claudeFlags: (flags) => flags,
+};
 
 /** By name; an object is taken as it is (the suite's own tests pass stand-ins). */
 function boundaryFor(boundary) {
   if (typeof boundary !== 'string') return { ...none, ...boundary };
   if (boundary === 'none') return none;
   if (boundary === 'linux') return linux;
-  if (boundary in PENDING) throw new Error(`the ${boundary} boundary is not built yet (${PENDING[boundary]} adds it to scripts/escape-suite/boundaries.js)`);
+  if (boundary === 'windows') return windows;
   throw new Error(`--boundary is none, windows or linux, not ${boundary}`);
 }
 

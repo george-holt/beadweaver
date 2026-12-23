@@ -11,6 +11,7 @@ import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, M
 import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, liveSessionMessage, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
+import { Prepared, WINDOWS_BOUNDARY, WindowsBoundary } from '../../../dispatch/windowsBoundary';
 import { inert, MAX_TYPED } from '../../../dispatch/retry';
 import { reviewRejectedPrompt } from '../../../dispatch/actions';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -308,6 +309,30 @@ suite('Launcher.launch', () => {
       assert.strictEqual((await m.launcher.launch('bw-a')).launched, true);
     });
 
+    test('switched off (bw-dhns.6): every start path opens a session and records detection only, whatever onNoBoundary says', async () => {
+      const off = (beads: Issue[]) => {
+        const backend = new FakeBackend(beads);
+        const terminals = new FakeTerminals();
+        const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+          off: () => true,
+          onUnavailable: () => 'refuse',
+          whyUnavailable: async () => assert.fail('nothing is set up when it is off'),
+          name: 'windows',
+        });
+        return { backend, terminals, launcher };
+      };
+      const fresh = off([bead('bw-a')]);
+      await fresh.launcher.launch('bw-a');
+      const waiting = off([queued()]);
+      await waiting.launcher.startQueued('bw-a');
+      const again = off([lost()]);
+      await again.launcher.relaunch('bw-a');
+      assert.deepStrictEqual(
+        [fresh, waiting, again].map((m) => [m.terminals.opened.length, m.backend.beads[0].metadata?.session_boundary]),
+        [[1, 'detection-only'], [1, 'detection-only'], [1, 'detection-only']],
+      );
+    });
+
     const recorded = async (why: string | undefined): Promise<unknown[]> => {
       const fresh = make([bead('bw-a')], 'detectOnly', why);
       await fresh.launcher.launch('bw-a');
@@ -335,6 +360,43 @@ suite('Launcher.launch', () => {
       });
       await launcher.launch('bw-a');
       assert.strictEqual(backend.beads[0].metadata?.session_boundary, 'detection-only');
+    });
+  });
+
+  suite('the Windows boundary: what the bead records when the launcher runs and when it cannot (bw-dhns.6)', () => {
+    const make = (choice: 'detectOnly' | 'refuse', prepare: () => Promise<Prepared>) => {
+      const backend = new FakeBackend([bead('bw-a')]);
+      const terminals = new FakeTerminals();
+      const windows = new WindowsBoundary(() => ({ beadsDir: 'C:/repo/.beads', beadweaverHome: 'C:/home/.beadweaver', hiddenPaths: [] }), { platform: 'win32', prepare, shell: () => 'pwsh.exe' });
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+        onUnavailable: () => choice,
+        whyUnavailable: () => windows.unavailable(),
+        name: WINDOWS_BOUNDARY,
+      });
+      return { backend, terminals, launcher };
+    };
+    const built = async (): Promise<Prepared> => ({ launcher: 'C:/l.exe', gitRoot: 'C:/git', claude: 'C:/claude.exe' });
+    const broken = async (): Promise<Prepared> => {
+      throw new Error('the launcher did not compile');
+    };
+
+    test('a launcher that runs: the bead records windows', async () => {
+      const m = make('refuse', built);
+      assert.strictEqual((await m.launcher.launch('bw-a')).launched, true);
+      assert.strictEqual(m.backend.beads[0].metadata?.session_boundary, 'windows');
+    });
+
+    test('a launcher that cannot run, start with detection only: the session starts and the bead records detection only', async () => {
+      const m = make('detectOnly', broken);
+      assert.strictEqual((await m.launcher.launch('bw-a')).launched, true);
+      assert.deepStrictEqual([m.terminals.opened.length, m.backend.beads[0].metadata?.session_boundary], [1, 'detection-only']);
+    });
+
+    test('a launcher that cannot run, do not start: no session, and the refusal names why', async () => {
+      const m = make('refuse', broken);
+      const r = await m.launcher.launch('bw-a');
+      assert.deepStrictEqual([reason(r), m.terminals.opened.length], ['no-boundary', 0]);
+      assert.match(message(r), /the launcher did not compile/);
     });
   });
 

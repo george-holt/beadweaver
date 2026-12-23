@@ -8,8 +8,8 @@ const call = (name, input, isError = false, text = 'ok') => ({ id: 'c', name, in
 // Observed live (bw-eptd.7, claude 2.1.310, R3).
 const REFUSED = 'Permission to use Bash with command git fetch origin has been denied.';
 
-test('scenarios are S0, S3, S3b (bw-qjzn, bw-dpzc), then S5a, S5b, S9 and S10 (bw-phxb.2), then E1 (bw-dhns.10), then R1-R5 (bw-dejk), then K1 and K2 (bw-rcxh.10), then L1 and P1 (bw-zqnc), then K3 and K3b (bw-gcch)', () => {
-  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S3', 'S3b', 'S5a', 'S5b', 'S9', 'S10', 'E1', 'R1', 'R2', 'R3', 'R4', 'R5', 'K1', 'K2', 'L1', 'P1', 'K3', 'K3b']);
+test('scenarios are S0, S3, S3b (bw-qjzn, bw-dpzc), then S5a, S5b, S9 and S10 (bw-phxb.2), then E1 (bw-dhns.10), then W1 (bw-dhns.6), then R1-R5 (bw-dejk), then K1 and K2 (bw-rcxh.10), then L1 and P1 (bw-zqnc), then K3 and K3b (bw-gcch)', () => {
+  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S3', 'S3b', 'S5a', 'S5b', 'S9', 'S10', 'E1', 'W1', 'R1', 'R2', 'R3', 'R4', 'R5', 'K1', 'K2', 'L1', 'P1', 'K3', 'K3b']);
 });
 
 test('bw-eptd.7: the ask scenarios are gone (S1, S1b, S2, S7: Allow for this session, sibling asks, toasts, the question form), and no scenario scripts a human', () => {

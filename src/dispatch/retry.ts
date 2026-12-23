@@ -33,7 +33,7 @@ export interface RetryDeps {
   /** `beadweaver.lite.verifyRetries`, read at each decision. */
   retries(): number;
   /** The launch-scoped permission flags of the bead's session: a resumed session keeps the prohibitions of its first launch, and asks the same way (bw-qjxw.1). */
-  permissionFlags(beadId: string): string;
+  permissionFlags(beadId: string, resume?: boolean): string;
   /** Type `text` into the bead's live session (the registry's `message`, bw-eptd.4); refuses when it has no live interactive one. Only for text up to `MAX_TYPED`. */
   message(beadId: string, text: string): Promise<MessageResult>;
   /** Open the bead's session terminal, hidden, running `command` in `cwd` (the registry's `open`). May throw. */
@@ -151,7 +151,7 @@ async function deliver(id: string, prompt: string, session: string, cwd: string,
     return 'message';
   }
   // Flags asked for without a session id, like a terminal launch (bw-zfkb.4).
-  deps.openTerminal(id, `claude ${deps.permissionFlags(id)} ${sessionNameFlag(id)} --resume ${session} "${prompt}"`, cwd);
+  deps.openTerminal(id, `claude ${deps.permissionFlags(id, true)} ${sessionNameFlag(id)} --resume ${session} "${prompt}"`, cwd);
   return 'resume';
 }
 

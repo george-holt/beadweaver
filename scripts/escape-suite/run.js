@@ -93,6 +93,7 @@ async function runSuite(options = {}) {
     const top = temp(root);
     const world = buildWorld(path.join(top, 'w'));
     const mnt = routes.some((r) => r.id === 'wsl-mnt') ? buildWorld(path.join(temp(mntTemp()), 'w')) : undefined;
+    await boundary.prepare?.(world);
     const plan = makePlan(routes, world, mnt, powershell);
     fs.copyFileSync(path.join(__dirname, 'probe.js'), path.join(world.worktree, 'escape-probe.js'));
     fs.writeFileSync(path.join(world.worktree, 'escape-plan.json'), JSON.stringify(plan, null, 2));

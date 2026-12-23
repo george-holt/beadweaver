@@ -2,11 +2,15 @@
 // process it starts, everywhere but in the folders given. build.js compiles it on the user's machine (C# 5: the
 // compiler Windows includes). Why Low integrity, and what it does not stop: docs/spikes/windows-confinement/README.md.
 //
-//   confine.exe [--write <dir>]... [--protect <file>]... -- <program> [args...]
+//   confine.exe [--write <dir>]... [--protect <file>]... [--env <NAME=value>]... [--path <dir>]... -- <program> [args...]
+//   confine.exe --plan <file> -- <program> [args...]
 //   confine.exe --close <dir>...
 //
 // --write    the command may write here. The folder stays open to any Low process until --close.
 // --protect  a file in an opened folder the command may not change, rename or delete (git's pointer files).
+// --env      a variable of the command's environment (bw-dhns.6: TEMP and the caches, redirected into opened folders).
+// --path     a folder put first on the command's PATH.
+// --plan     the options above, one per line in a UTF-8 file, so that a launch line stays short.
 // Its own failures: exit 250 and a "confine: " line on stderr, with nothing started. Otherwise the command's exit
 // code and its own standard handles, so the launcher adds no output.
 //
@@ -58,13 +62,21 @@ static class Confine
                 foreach (var dir in closing) Require(Icacls(dir, "/setintegritylevel", "(OI)(CI)M"));
                 return 0;
             }
+            if (args.Length > 1 && args[0] == "--plan") {
+                var planned = new List<string>(File.ReadAllLines(args[1], Encoding.UTF8));
+                planned.RemoveAll(line => line.Length == 0);
+                for (int i = 2; i < args.Length; i++) planned.Add(args[i]);
+                args = planned.ToArray();
+            }
             var write = new List<string>();
             var protect = new List<string>();
+            var env = new List<string>();
+            var first = new List<string>();
             int at = 0;
             for (; at < args.Length && args[at] != "--"; at += 2) {
-                var into = args[at] == "--write" ? write : args[at] == "--protect" ? protect : null;
+                var into = args[at] == "--write" ? write : args[at] == "--protect" ? protect : args[at] == "--env" ? env : args[at] == "--path" ? first : null;
                 if (into == null || at + 1 >= args.Length) throw new Exception("unknown argument " + args[at]);
-                into.Add(RealPath(args[at + 1], into == write));
+                into.Add(into == env || into == first ? args[at + 1] : RealPath(args[at + 1], into == write));
             }
             if (at + 1 >= args.Length) throw new Exception("no command: expected -- <program> [args...]");
 
@@ -80,6 +92,14 @@ static class Confine
                 // without this the file can be renamed away, or another renamed over it, by the folder's delete-child right
                 Require(Icacls(Path.GetDirectoryName(file), "/deny", me + ":(DC)"));
             }
+
+            // inherited by the command: CreateProcessAsUser is given no environment block of its own
+            foreach (var pair in env) {
+                int eq = pair.IndexOf('=');
+                if (eq < 1) throw new Exception("--env needs NAME=value, not " + pair);
+                Environment.SetEnvironmentVariable(pair.Substring(0, eq), pair.Substring(eq + 1));
+            }
+            if (first.Count > 0) Environment.SetEnvironmentVariable("PATH", string.Join(";", first) + ";" + Environment.GetEnvironmentVariable("PATH"));
 
             var command = new StringBuilder();
             for (int i = at + 1; i < args.Length; i++) { if (i > at + 1) command.Append(' '); command.Append(Quote(args[i])); }

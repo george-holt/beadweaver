@@ -2280,7 +2280,7 @@ A script, a build or a test run in a session can write anywhere the user can. Be
 active. One implementation, `kit/hooks/lib/outside-changes.js`, serves the launcher, `bd-claim.js`,
 verify, the merge queue and the escape suite.
 
-**What happens next is the user's choice (bw-dhns.11).** Two settings, read from the local and user
+**What happens next is the user's choice (bw-dhns.11).** These settings, read from the local and user
 settings files only; a project file that names them is ignored, and the gate-approval guard refuses a
 session's write to either file. The defaults are placeholders until bw-dhns.12.
 
@@ -2288,12 +2288,14 @@ session's write to either file. The defaults are placeholders until bw-dhns.12.
 |---|---|
 | `onOutsideWrite` | `list`: the check passes with a warning that names the paths. `sendBack`: it fails and the bead goes back to its session with the paths, under `verifyRetries`. `hold`: it fails and the bead waits on the user; no session is sent anything |
 | `onNoBoundary` | `detectOnly`: the session starts. `refuse`: no session starts, and the refusal says why and names the setting |
+| `sessionBoundary` | `on`: sessions run inside the OS boundary. `off` (bw-dhns.6): new sessions start without it, record `detection-only`, and `onNoBoundary` is not asked |
 
 A failed `outside-changes` check names the setting and up to 20 paths, and Merge can override it: a
-comparison cannot say who wrote, so the user has the last word. Only Linux and WSL2 have an OS boundary
-([clean-install.md 3.1](clean-install.md#31-the-os-boundary-on-linux-and-wsl2-bw-dhns7); Windows is bw-dhns.6), so
-elsewhere `refuse` starts no session. The bead's `session_boundary` metadata says what bounded its session:
-`linux` or `detection-only`. A new settings file Beadweaver creates holds neither key, nor `sandboxHiddenPaths`,
+comparison cannot say who wrote, so the user has the last word. Linux and WSL2
+([clean-install.md 3.1](clean-install.md#31-the-os-boundary-on-linux-and-wsl2-bw-dhns7)) and Windows
+([3.2](clean-install.md#32-the-os-boundary-on-windows-bw-dhns6)) have an OS boundary; on macOS `refuse` starts no
+session. The bead's `session_boundary` metadata says what bounded its session: `linux`, `windows` or
+`detection-only`. A new settings file Beadweaver creates holds none of these keys, nor `sandboxHiddenPaths`,
 so it does not outrank the user's own file.
 
 **Shown at Merge (bw-dhns.2).** The decision page has an **Outside the worktree** section: every

@@ -69,7 +69,7 @@ import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, noticeAfterLand, 
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { EnqueueManyResult, Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
-import { claudeJsonPath, ensureFolderTrusted } from './dispatch/folderTrust';
+import { carryTrust, claudeJsonPath, ensureFolderTrusted } from './dispatch/folderTrust';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { readVerifyClaim } from './dispatch/verifyClaimFile';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
@@ -90,6 +90,7 @@ import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/
 import { isolationSettingsJson } from './dispatch/isolation';
 import { createHash } from 'crypto';
 import { BoundarySettings, LINUX_BOUNDARY, LinuxBoundary } from './dispatch/boundary';
+import { confinedConfigDir, confinedSignedIn, prepareWindows, WINDOWS_BOUNDARY, WindowsBoundary, wrappable } from './dispatch/windowsBoundary';
 import { META_SESSION_BOUNDARY } from './dispatch/conventions';
 import { liteSessionFlags } from './dispatch/permissions';
 import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
@@ -124,7 +125,7 @@ import { DispatchStore } from './dispatch/store';
 import { SlingProgressBroadcaster } from './dispatch/slingProgress';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
-import { claudeSessionsDir } from './dispatch/claudeConfigDir';
+import { claudeSessionsDir, useConfinedConfigDir } from './dispatch/claudeConfigDir';
 import { transcriptOnDisk } from './dispatch/sessionTranscriptOnDisk';
 import { outsideKit } from './dispatch/outsideChanges';
 import { beadIdOfTerminalName, SessionRegistry, TerminalWindow } from './dispatch/sessions';
@@ -848,7 +849,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     verifyCommands,
     outsideChanges: compareOutside,
     onOutsideWrite: () => currentProjectSettings().onOutsideWrite,
-    permissionFlags: (beadId) => sessionPermissionFlags(beadId),
+    permissionFlags: (beadId, resume) => sessionPermissionFlags(beadId, resume),
     message: (id, text) => terminals.message(id, text),
     openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
     hasTranscript: transcriptOnDisk(),
@@ -995,10 +996,25 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const pluginDir = (): string | undefined => shippedPluginDir(context.extensionUri.fsPath);
   /** The permission flags for a bead's interactive session (bw-tcpd: auto mode); it asks in its own terminal, so no ask config (bw-eptd.7). */
   // bw-dhns.7: the OS boundary, on Linux and WSL2.
-  const boundary = new LinuxBoundary(() => {
+  const boundaryProject = () => {
     const folder = beadsFolder()?.uri.fsPath;
-    return folder ? { beadsDir: outsideStoreDir(beadweaverHome(), folder) ?? path.join(folder, '.beads'), beadweaverHome: beadweaverHome(), hiddenPaths: currentProjectSettings().sandboxHiddenPaths } : undefined;
+    return folder ? { beadsDir: outsideStoreDir(beadweaverHome(), folder) ?? path.join(folder, '.beads'), beadweaverHome: beadweaverHome(), hiddenPaths: currentProjectSettings().sandboxHiddenPaths, off: currentProjectSettings().sessionBoundary === 'off' } : undefined;
+  };
+  const boundary = new LinuxBoundary(boundaryProject);
+  // bw-dhns.6: and on Windows, with its own config folder for the confined sessions.
+  const windowsBoundary = new WindowsBoundary(boundaryProject, {
+    prepare: () => prepareWindows(beadweaverHome(), context.extensionUri.fsPath),
+    shell: () => vscode.env.shell,
+    carryTrust: (cwd, configDir) => carryTrust(cwd, claudeJsonPath(), path.join(configDir, '.claude.json')),
+    run: (launcher, args) => void cp.execFile(launcher, args, { windowsHide: true }, () => {}),
   });
+  if (process.platform === 'win32') {
+    useConfinedConfigDir(confinedConfigDir(beadweaverHome()));
+    // A session resumed after a window reload needs the launcher ready; built already on a computer that has had one.
+    if (fs.existsSync(path.join(beadweaverHome(), 'sandbox', 'git'))) {
+      void windowsBoundary.unavailable();
+    }
+  }
   boundary.keepRelay();
   const relayTimer = setInterval(() => boundary.keepRelay(), 10_000);
   relayTimer.unref();
@@ -1008,12 +1024,12 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       boundary.close();
     },
   });
-  const sessionPermissionFlags = (beadId: string): string =>
+  const sessionPermissionFlags = (beadId: string, resume = false): string =>
     liteSessionFlags({
       verifyCommands: verifyCommands(),
       handoffScript: shippedHandoffScript(),
       allowedCommands: allowedCommands(),
-      isolationSettings: isolationSettingsFile(boundary.settings(source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY] === LINUX_BOUNDARY)),
+      isolationSettings: isolationSettingsFile(boundary.settings(source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY] === LINUX_BOUNDARY, resume)),
       pluginDir: pluginDir(),
       // The Close gate (bw-kcwr): read fresh at each launch, so editing it on the Gates page applies to the next session.
       agentClose: (() => {
@@ -1240,7 +1256,18 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   };
   // bw-vwjf: every session end is logged with its cause under globalStorage; the log prunes itself.
   const sessionEndLog = new SessionEndLog(nodeSessionEndLogFile(path.join(context.globalStorageUri.fsPath, SESSION_END_LOG_FILE)), undefined, (m) => output.appendLine(m));
-  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellPids, (end) => {
+  // bw-dhns.6: the Windows boundary wraps the line every bead session is typed as.
+  const launchLine = (beadId: string, command: string, cwd: string | undefined): string => {
+    const recorded = source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY] === WINDOWS_BOUNDARY;
+    const line = windowsBoundary.command(beadId, command, cwd, recorded);
+    if (line.includes(' --plan ') && !confinedSignedIn(beadweaverHome())) {
+      void vscode.window
+        .showInformationMessage(`${beadId}: sign in to Claude Code in its terminal. Sessions on Windows can write only in their worktree, and share one sign-in of their own.`, 'Show session')
+        .then((pick) => (pick === undefined ? undefined : terminals.show(beadId)));
+    }
+    return line;
+  };
+  const terminals: SessionRegistry<vscode.Terminal> = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellPids, (end) => {
     void source
       .get()
       .then(
@@ -1248,7 +1275,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         () => undefined,
       )
       .then((session) => sessionEndLog.record({ ...end, session: typeof session === 'string' ? session : undefined }));
-  });
+  }, launchLine);
+  terminals.onSessionEnded((id) => windowsBoundary.closed(id));
   // A session ended (its terminal's command finished or closed): push its branch, then verify.
   terminals.onSessionEnded((id, exit, reason) => {
     // reason 'stopped' (bw-vbvr): the human's Stop verb already ended this session; endSession is a no-op for it.
@@ -1310,17 +1338,19 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       // bw-jqva: a Stealth session's command lives only in the plugin; a removed install folder must not launch a broken session.
       : pluginMissingBlocker(isStealth(beadweaverHome(), beadsFolder()?.uri.fsPath ?? ''), pluginDir())), transcriptOnDisk(), () => verificationMissing(verifyCommands()),
       (bead, worktree, session, keep) => outsideKit.recordBaseline({ ...outsidePlaces(), bead, worktree, session, keep }), {
-        // bw-dhns.7: Linux and WSL2 have a boundary; Windows gets its own with bw-dhns.6.
+        // bw-dhns.7, bw-dhns.6: macOS has no boundary yet.
+        off: () => currentProjectSettings().sessionBoundary === 'off',
         onUnavailable: () => currentProjectSettings().onNoBoundary,
-        whyUnavailable: () => boundary.unavailable(),
-        name: LINUX_BOUNDARY,
+        ...(process.platform === 'win32'
+          ? { whyUnavailable: () => windowsBoundary.unavailable(), name: WINDOWS_BOUNDARY, carries: (override: string) => override.includes('{permissions}') && wrappable(override) }
+          : { whyUnavailable: () => boundary.unavailable(), name: LINUX_BOUNDARY }),
       }) : undefined);
   };
   // bw-dhns.1: where the baseline of each session looks and is kept.
   const outsidePlaces = () => ({ home: os.homedir(), claudeDir: claudeConfigDir(), beadweaverHome: beadweaverHome() });
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
-  const claudeSessions = new ClaudeSessionReader(nodeSessionFiles(claudeSessionsDir()));
+  const claudeSessions = new ClaudeSessionReader(nodeSessionFiles(claudeSessionsDir(), ...(process.platform === 'win32' ? [claudeSessionsDir(confinedConfigDir(beadweaverHome()))] : [])));
   claudeSessions.refresh();
   const claudePoll = setInterval(() => claudeSessions.refresh(), 2000);
   context.subscriptions.push({ dispose: () => clearInterval(claudePoll) });
@@ -2440,7 +2470,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           const read = (key: string) => vscode.workspace.getConfiguration('beadweaver').get(key);
           return sessionCommandOverride(read) === undefined ? mergeFixRetries(read) : 0;
         },
-        permissionFlags: (beadId) => sessionPermissionFlags(beadId),
+        permissionFlags: (beadId, resume) => sessionPermissionFlags(beadId, resume),
         message: (id, text) => terminals.message(id, text),
         openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
         hasTranscript: transcriptOnDisk(),
