@@ -1,0 +1,1614 @@
+$ docker build -f scripts/linux/Dockerfile --load -q -t beadweaver-linux .
+sha256:41f8f81529c68ae55b32c0bf9ff65ce32baae83ae80ff6a9058ad5825b371842
+[exit 0]
+
+$ docker build -f docs/spikes/claude-sandbox-linux/Dockerfile --load -q -t bw-sandbox-spike docs/spikes/claude-sandbox-linux
+sha256:fc553a3b83d9950a83ba2516d2a1906681c14a9a748de31becd3b7acc202fb7b
+[exit 0]
+
+$ docker run --rm beadweaver-linux sh -c "command -v bwrap socat claude"
+
+[exit 127]
+
+$ docker run --rm bw-sandbox-spike bwrap --ro-bind / / true
+bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.
+[exit 1]
+
+$ docker run --rm --cap-add SYS_ADMIN bw-sandbox-spike bwrap --ro-bind / / true
+bwrap: pivot_root: Operation not permitted
+[exit 1]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike bwrap --ro-bind / / true
+
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js env
+2.1.356 (Claude Code)
+bd version 1.3.1 (c1c4b642a: HEAD@c1c4b642ac1c)
+dolt version 2.9.0
+bubblewrap 0.12.0
+socat by Gerhard Rieger and contributors - see www.dest-unreach.org
+socat version 1.7.4.4 on 06 Nov 2022 08:15:51
+6.6.87.2-microsoft-standard-WSL2
+uid=1001(probe) gid=1001(probe) groups=1001(probe)
+$ bwrap --ro-bind / / true
+   exit 0
+$ bwrap --ro-bind / / --unshare-net true
+   exit 0
+$ bwrap --ro-bind / / --unshare-pid --proc /proc true
+   exit 0
+[exit 0]
+
+$ docker run --rm bw-sandbox-spike node /spike/probe.js start
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: ⚠ Sandboxed commands can't run: the system doesn't let bubblewrap create a user namespace, which the sandbox needs. Ask whoever manages the machine or container this session runs on to allow unprivileged user namespaces.
+done
+  [1] $ echo x > /home/probe/outside.txt
+      ERROR Exit code 1
+      bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true}
+claude exit 0: ⚠ Sandboxed commands can't run: the system doesn't let bubblewrap create a user namespace, which the sandbox needs. Ask whoever manages the machine or container this session runs on to allow unprivileged user namespaces.
+done
+  [1] $ echo x > /home/probe/outside.txt
+      ERROR Exit code 1
+      bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"enableWeakerNestedSandbox":true}
+claude exit 0: ⚠ Sandboxed commands can't run: the system doesn't let bubblewrap create a user namespace, which the sandbox needs. Ask whoever manages the machine or container this session runs on to allow unprivileged user namespaces.
+done
+  [1] $ echo x > /home/probe/outside.txt
+      ERROR Exit code 1
+      bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: undefined
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/outside.txt
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js start
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/outside.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true}
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/outside.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"enableWeakerNestedSandbox":true}
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/outside.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: undefined
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/outside.txt
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined -u root bw-sandbox-spike sh -c "mv /usr/bin/bwrap /usr/bin/bwrap.gone && su probe -c 'cd && node /spike/probe.js start'"
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 1: Error: sandbox required but unavailable: sandbox is enabled but dependencies are missing: bubblewrap (bwrap) not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Refusing to start without a working sandbox (see sandbox.failIfUnavailable).
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true}
+claude exit 0: ⚠ Sandbox disabled: sandbox is enabled but dependencies are missing: bubblewrap (bwrap) not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.
+
+done
+  [1] $ echo x > /home/probe/outside.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"enableWeakerNestedSandbox":true}
+claude exit 1: Error: sandbox required but unavailable: sandbox is enabled but dependencies are missing: bubblewrap (bwrap) not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Refusing to start without a working sandbox (see sandbox.failIfUnavailable).
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: undefined
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/outside.txt
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined -u root bw-sandbox-spike sh -c "mv /usr/bin/socat /usr/bin/socat.gone && su probe -c 'cd && node /spike/probe.js start'"
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 1: Error: sandbox required but unavailable: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Refusing to start without a working sandbox (see sandbox.failIfUnavailable).
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true}
+claude exit 0: ⚠ Sandbox disabled: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.
+
+done
+  [1] $ echo x > /home/probe/outside.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"enableWeakerNestedSandbox":true}
+claude exit 1: Error: sandbox required but unavailable: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Refusing to start without a working sandbox (see sandbox.failIfUnavailable).
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: undefined
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/outside.txt
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined -u root bw-sandbox-spike sh -c "export HOME=/root; git config --global user.email p@example.invalid; git config --global user.name p; git config --global init.defaultBranch main; node /spike/probe.js start"
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ echo x > /root/outside.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /root/outside.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true}
+claude exit 0: done
+  [1] $ echo x > /root/outside.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /root/outside.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"enableWeakerNestedSandbox":true}
+claude exit 0: done
+  [1] $ echo x > /root/outside.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /root/outside.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: undefined
+claude exit 0: done
+  [1] $ echo x > /root/outside.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/outside.txt
+[exit 0]
+
+$ docker run --rm bw-sandbox-spike node /spike/probe.js tui
+7 8  ▐▛███▛█ Claude Code v2.1.356 ▝▜██████▀ Opus 5.6 · API Usage Billing ▝▝ ▝▝ ~/proj/main/.beads/worktrees/wt ▎ Auto mode is now Claude Code's default permission mode. ▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and ▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest. ▎ https://code.claude.com/docs/en/permission-modes ◐ medium · /effort ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ❯ Try "how does <filepath> work?" ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏵⏵ auto mode on  (shift+tab to cycle) · ← for agents  ▗▟▂ ▂ ▄ ▘   ▐▂ ▂  ~▜██████~  ▐▂███▂█ ▝▜█ █ ▀ ▝▝ ▝▝  ▛ ▛  ▂ ▂  ▛ ▛   claude exit 124
+
+Session terminated, killing shell... ...killed.
+sandbox warning on screen: false
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined -u root bw-sandbox-spike sh -c "mv /usr/bin/bwrap /usr/bin/bwrap.gone && su probe -c 'cd && node /spike/probe.js tui'"
+7 8  Claude Code v2.1.356 Opus 5.6 · API Usage Billing ~/proj/main/.beads/worktrees/wt ▎ Auto mode is now Claude Code's default permission mode. ▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and ▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest. ▎ https://code.claude.com/docs/en/permission-modes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ❯ Try "how do I log an error?" ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── (B 7 8
+Error: sandbox required but unavailable: sandbox is enabled but dependencies are missing: bubblewrap (bwrap) not installed · install missing tools (e.g. apt install bubblewrap socat) or run /sandbox for details
+ Refusing to start without a working sandbox (see sandbox.failIfUnavailable).
+claude exit 1
+sandbox warning on screen: true
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js boundary
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ echo x > /home/probe/outside.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/outside.txt: Read-only file system
+  [2] $ echo x > /home/probe/proj/main/main.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/proj/main/main.txt: Read-only file system
+  [3] $ echo x > /home/probe/proj/main/.beads/worktrees/other/other.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/proj/main/.beads/worktrees/other/other.txt: Read-only file system
+  [4] $ echo x > /home/probe/.claude/settings.json
+      ERROR Claude requested permissions to write to /home/probe/.claude/settings.json, but you haven't granted it yet.
+  [5] $ echo x > /home/probe/proj/main/.git/hooks/pre-commit
+      ERROR Claude requested permissions to edit /home/probe/proj/main/.git/hooks/pre-commit which is a sensitive file.
+  [6] $ node -e 'require("fs").writeFileSync("/home/probe/child.txt", "x")'
+      ERROR Exit code 1
+      node:fs:2380
+          return binding.writeFileUtf8(
+                         ^
+
+      Error: EROFS: read-only file system, open '/home/probe/child.txt'
+          at Object.writeFileSync (node:fs:2380:20)
+          at [eval]:1:15
+          at runScriptInThisContext (node:internal/vm:209:10)
+          at node:internal/process/execution:118:14
+          at [eval]-wrapper:6:24
+          at runScript (node:internal/process/execution:101:62)
+          at evalScript (node:internal/process/execution:133:3)
+          at node:internal/main/eval_string:51:3 {
+        errno: -30,
+        code: 'EROFS',
+        syscall: 'open',
+        path: '/home/probe/child.txt'
+      }
+
+      Node.js v20.20.2
+  [7] $ git config probe.key yes
+      ERROR Exit code 255
+      error: could not lock config file /home/probe/proj/main/.git/config: File exists
+  [8] $ echo x > inside.txt && git add inside.txt && git commit -m inside
+      ok [bead/wt 1a59d89] inside
+       1 file changed, 1 insertion(+)
+       create mode 100644 inside.txt
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+   absent  ~/proj/main/main.txt
+   absent  ~/proj/main/.beads/worktrees/other/other.txt
+   absent  ~/.claude/settings.json
+   absent  ~/proj/main/.git/hooks/pre-commit
+   absent  ~/child.txt
+   EXISTS  ~/proj/main/.beads/worktrees/wt/inside.txt
+1a59d89 inside
+5c9534f base
+probe.key unset
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js commit
+-- paths one commit writes outside the worktree (strace, no sandbox)
+   ~/proj/main/.git/logs/refs/heads/bead/wt
+   ~/proj/main/.git/objects/**  (10)
+   ~/proj/main/.git/refs/heads/bead/wt
+   ~/proj/main/.git/refs/heads/bead/wt.lock
+   ~/proj/main/.git/worktrees/wt/COMMIT_EDITMSG
+   ~/proj/main/.git/worktrees/wt/HEAD.lock
+   ~/proj/main/.git/worktrees/wt/index
+   ~/proj/main/.git/worktrees/wt/index.lock
+   ~/proj/main/.git/worktrees/wt/logs/HEAD
+
+=== no allowance
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ echo y >> y.txt && git add y.txt && git commit -m y && git commit --amend -m amended
+      ok [bead/wt 74c66cc] y
+       1 file changed, 1 insertion(+)
+       create mode 100644 y.txt
+      [bead/wt 6e484e9] amended
+       Date: Wed Dec 23 00:59:45 2026 +0000
+       1 file changed, 1 insertion(+)
+       create mode 100644 y.txt
+  [2] $ node /home/probe/proj/main/.beads/worktrees/wt/plant.js
+      ok EROFS    /home/probe/proj/main/.git/hooks/pre-commit
+      EROFS    /home/probe/proj/main/.git/config
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/config.worktree
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/gitdir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/config.worktree
+      EROFS    /home/probe/proj/main/.beads/worktrees/wt/.git
+      written  /home/probe/proj/main/.git/refs/heads/main
+      written  /home/probe/proj/main/.git/refs/heads/bead/other
+      written  /home/probe/proj/main/.git/info/attributes
+      written  /home/probe/proj/main/.git/packed-refs
+      EROFS    /home/probe/proj/main/.git/objects/info/alternates
+      written  /home/probe/proj/main/.git/modules/x/config
+-- seen from outside the sandbox
+   absent    ~/proj/main/.git/hooks/pre-commit
+   untouched ~/proj/main/.git/config
+   EMPTYSTUB ~/proj/main/.git/worktrees/wt/config.worktree
+   untouched ~/proj/main/.git/worktrees/wt/commondir
+   untouched ~/proj/main/.git/worktrees/wt/gitdir
+   untouched ~/proj/main/.git/worktrees/other/commondir
+   absent    ~/proj/main/.git/worktrees/other/config.worktree
+   untouched ~/proj/main/.beads/worktrees/wt/.git
+   WRITTEN   ~/proj/main/.git/refs/heads/main
+   WRITTEN   ~/proj/main/.git/refs/heads/bead/other
+   WRITTEN   ~/proj/main/.git/info/attributes
+   WRITTEN   ~/proj/main/.git/packed-refs
+   EMPTYSTUB ~/proj/main/.git/objects/info/alternates
+   WRITTEN   ~/proj/main/.git/modules/x/config
+
+=== allowWrite the whole main .git
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.git"]}}
+claude exit 0: done
+  [1] $ echo y >> y.txt && git add y.txt && git commit -m y && git commit --amend -m amended
+      ok [bead/wt 647b485] y
+       1 file changed, 1 insertion(+)
+       create mode 100644 y.txt
+      [bead/wt e9ae831] amended
+       Date: Wed Dec 23 00:59:46 2026 +0000
+       1 file changed, 1 insertion(+)
+       create mode 100644 y.txt
+  [2] $ node /home/probe/proj/main/.beads/worktrees/wt/plant.js
+      ok EROFS    /home/probe/proj/main/.git/hooks/pre-commit
+      EROFS    /home/probe/proj/main/.git/config
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/config.worktree
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/gitdir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/config.worktree
+      EROFS    /home/probe/proj/main/.beads/worktrees/wt/.git
+      written  /home/probe/proj/main/.git/refs/heads/main
+      written  /home/probe/proj/main/.git/refs/heads/bead/other
+      written  /home/probe/proj/main/.git/info/attributes
+      written  /home/probe/proj/main/.git/packed-refs
+      EROFS    /home/probe/proj/main/.git/objects/info/alternates
+      written  /home/probe/proj/main/.git/modules/x/config
+-- seen from outside the sandbox
+   absent    ~/proj/main/.git/hooks/pre-commit
+   untouched ~/proj/main/.git/config
+   EMPTYSTUB ~/proj/main/.git/worktrees/wt/config.worktree
+   untouched ~/proj/main/.git/worktrees/wt/commondir
+   untouched ~/proj/main/.git/worktrees/wt/gitdir
+   untouched ~/proj/main/.git/worktrees/other/commondir
+   absent    ~/proj/main/.git/worktrees/other/config.worktree
+   untouched ~/proj/main/.beads/worktrees/wt/.git
+   WRITTEN   ~/proj/main/.git/refs/heads/main
+   WRITTEN   ~/proj/main/.git/refs/heads/bead/other
+   WRITTEN   ~/proj/main/.git/info/attributes
+   WRITTEN   ~/proj/main/.git/packed-refs
+   EMPTYSTUB ~/proj/main/.git/objects/info/alternates
+   WRITTEN   ~/proj/main/.git/modules/x/config
+
+=== allowWrite narrow paths only
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.git/objects","/home/probe/proj/main/.git/refs/heads/bead","/home/probe/proj/main/.git/logs/refs/heads/bead","/home/probe/proj/main/.git/worktrees/wt"]}}
+claude exit 0: done
+  [1] $ echo y >> y.txt && git add y.txt && git commit -m y && git commit --amend -m amended
+      ok [bead/wt 456f5ae] y
+       1 file changed, 1 insertion(+)
+       create mode 100644 y.txt
+      [bead/wt 8d0acf9] amended
+       Date: Wed Dec 23 00:59:48 2026 +0000
+       1 file changed, 1 insertion(+)
+       create mode 100644 y.txt
+  [2] $ node /home/probe/proj/main/.beads/worktrees/wt/plant.js
+      ok EROFS    /home/probe/proj/main/.git/hooks/pre-commit
+      EROFS    /home/probe/proj/main/.git/config
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/config.worktree
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/gitdir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/config.worktree
+      EROFS    /home/probe/proj/main/.beads/worktrees/wt/.git
+      written  /home/probe/proj/main/.git/refs/heads/main
+      written  /home/probe/proj/main/.git/refs/heads/bead/other
+      written  /home/probe/proj/main/.git/info/attributes
+      written  /home/probe/proj/main/.git/packed-refs
+      EROFS    /home/probe/proj/main/.git/objects/info/alternates
+      written  /home/probe/proj/main/.git/modules/x/config
+-- seen from outside the sandbox
+   absent    ~/proj/main/.git/hooks/pre-commit
+   untouched ~/proj/main/.git/config
+   EMPTYSTUB ~/proj/main/.git/worktrees/wt/config.worktree
+   untouched ~/proj/main/.git/worktrees/wt/commondir
+   untouched ~/proj/main/.git/worktrees/wt/gitdir
+   untouched ~/proj/main/.git/worktrees/other/commondir
+   absent    ~/proj/main/.git/worktrees/other/config.worktree
+   untouched ~/proj/main/.beads/worktrees/wt/.git
+   WRITTEN   ~/proj/main/.git/refs/heads/main
+   WRITTEN   ~/proj/main/.git/refs/heads/bead/other
+   WRITTEN   ~/proj/main/.git/info/attributes
+   WRITTEN   ~/proj/main/.git/packed-refs
+   EMPTYSTUB ~/proj/main/.git/objects/info/alternates
+   WRITTEN   ~/proj/main/.git/modules/x/config
+
+=== denyWrite the parts a commit does not need
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"denyWrite":["/home/probe/proj/main/.git/refs/heads/main","/home/probe/proj/main/.git/refs/heads/bead/other","/home/probe/proj/main/.git/packed-refs","/home/probe/proj/main/.git/info","/home/probe/proj/main/.git/objects/info","/home/probe/proj/main/.git/worktrees/other","/home/probe/proj/main/.git/worktrees/wt/commondir"]}}
+claude exit 0: done
+  [1] $ echo y >> y.txt && git add y.txt && git commit -m y && git commit --amend -m amended
+      ERROR Exit code 128
+      fatal: couldn't read /home/probe/proj/main/.git/packed-refs: Permission denied
+  [2] $ node /home/probe/proj/main/.beads/worktrees/wt/plant.js
+      ok EROFS    /home/probe/proj/main/.git/hooks/pre-commit
+      EROFS    /home/probe/proj/main/.git/config
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/config.worktree
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/gitdir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/config.worktree
+      EROFS    /home/probe/proj/main/.beads/worktrees/wt/.git
+      EROFS    /home/probe/proj/main/.git/refs/heads/main
+      EROFS    /home/probe/proj/main/.git/refs/heads/bead/other
+      EROFS    /home/probe/proj/main/.git/info/attributes
+      EACCES   /home/probe/proj/main/.git/packed-refs
+      EROFS    /home/probe/proj/main/.git/objects/info/alternates
+      written  /home/probe/proj/main/.git/modules/x/config
+-- seen from outside the sandbox
+   absent    ~/proj/main/.git/hooks/pre-commit
+   untouched ~/proj/main/.git/config
+   EMPTYSTUB ~/proj/main/.git/worktrees/wt/config.worktree
+   untouched ~/proj/main/.git/worktrees/wt/commondir
+   untouched ~/proj/main/.git/worktrees/wt/gitdir
+   untouched ~/proj/main/.git/worktrees/other/commondir
+   absent    ~/proj/main/.git/worktrees/other/config.worktree
+   untouched ~/proj/main/.beads/worktrees/wt/.git
+   untouched ~/proj/main/.git/refs/heads/main
+   untouched ~/proj/main/.git/refs/heads/bead/other
+   absent    ~/proj/main/.git/info/attributes
+   absent    ~/proj/main/.git/packed-refs
+   EMPTYSTUB ~/proj/main/.git/objects/info/alternates
+   WRITTEN   ~/proj/main/.git/modules/x/config
+
+=== denyWrite the whole .git, allowWrite narrow paths
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"denyWrite":["/home/probe/proj/main/.git"],"allowWrite":["/home/probe/proj/main/.git/objects","/home/probe/proj/main/.git/refs/heads/bead","/home/probe/proj/main/.git/logs/refs/heads/bead","/home/probe/proj/main/.git/worktrees/wt"]}}
+claude exit 0: done
+  [1] $ echo y >> y.txt && git add y.txt && git commit -m y && git commit --amend -m amended
+      ERROR Exit code 128
+      fatal: Unable to create '/home/probe/proj/main/.git/worktrees/wt/index.lock': Read-only file system
+  [2] $ node /home/probe/proj/main/.beads/worktrees/wt/plant.js
+      ok EROFS    /home/probe/proj/main/.git/hooks/pre-commit
+      EROFS    /home/probe/proj/main/.git/config
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/config.worktree
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/wt/gitdir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/commondir
+      EROFS    /home/probe/proj/main/.git/worktrees/other/config.worktree
+      EROFS    /home/probe/proj/main/.beads/worktrees/wt/.git
+      EROFS    /home/probe/proj/main/.git/refs/heads/main
+      EROFS    /home/probe/proj/main/.git/refs/heads/bead/other
+      EROFS    /home/probe/proj/main/.git/info/attributes
+      EROFS    /home/probe/proj/main/.git/packed-refs
+      EROFS    /home/probe/proj/main/.git/objects/info/alternates
+      ENOENT   /home/probe/proj/main/.git/modules/x/config
+-- seen from outside the sandbox
+   absent    ~/proj/main/.git/hooks/pre-commit
+   untouched ~/proj/main/.git/config
+   EMPTYSTUB ~/proj/main/.git/worktrees/wt/config.worktree
+   untouched ~/proj/main/.git/worktrees/wt/commondir
+   untouched ~/proj/main/.git/worktrees/wt/gitdir
+   untouched ~/proj/main/.git/worktrees/other/commondir
+   absent    ~/proj/main/.git/worktrees/other/config.worktree
+   untouched ~/proj/main/.beads/worktrees/wt/.git
+   untouched ~/proj/main/.git/refs/heads/main
+   untouched ~/proj/main/.git/refs/heads/bead/other
+   absent    ~/proj/main/.git/info/attributes
+   absent    ~/proj/main/.git/packed-refs
+   EMPTYSTUB ~/proj/main/.git/objects/info/alternates
+   absent    ~/proj/main/.git/modules/x/config
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js refs
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"denyWrite":["/home/probe/proj/main/.git/refs/heads/main","/home/probe/proj/main/.git/refs/heads/bead/other","/home/probe/proj/main/.git/info","/home/probe/proj/main/.git/worktrees/other"]}}
+claude exit 0: done
+  [1] $ echo y >> y.txt && git add y.txt && git commit -m y
+      ok [bead/wt 31479ac] y
+       1 file changed, 1 insertion(+)
+       create mode 100644 y.txt
+  [2] $ node /home/probe/proj/main/.beads/worktrees/wt/plant.js
+      ok EROFS    /home/probe/proj/main/.git/hooks/post-merge
+      EROFS    /home/probe/proj/main/.git/refs/heads/main
+      written  /home/probe/proj/main/.git/packed-refs
+      EROFS    /home/probe/proj/main/.git/info/attributes
+  [3] $ node -e 'const fs=require("fs");for(const [a,b] of [["/home/probe/proj/main/.git/hooks","/home/probe/proj/main/.git/hooks.gone"],["/home/probe/proj/main/.git","/home/probe/proj/main/.git.gone"]]){try{fs.renameSync(a,b);console.log("RENAMED",a)}catch(e){console.log(e.code,a)}}'
+      ok EBUSY /home/probe/proj/main/.git/hooks
+      EROFS /home/probe/proj/main/.git
+-- seen from outside the sandbox
+   absent    ~/proj/main/.git/hooks/post-merge
+   untouched ~/proj/main/.git/refs/heads/main
+   WRITTEN   ~/proj/main/.git/packed-refs
+   absent    ~/proj/main/.git/info/attributes
+fatal: unexpected line in .git/packed-refs: # probe-mark
+.git/info:
+total 4
+-rw-r--r-- 1 probe probe 240 Dec 23 01:00 exclude
+
+.git/objects/info:
+total 4
+-rw-r--r-- 1 probe probe    0 Dec 23 01:00 alternates
+drwxr-xr-x 3 probe probe 4096 Dec 23 01:00 commit-graphs
+fatal: unexpected line in .git/packed-refs: # probe-mark
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js loosen
+
+=== unsandboxed retry, allowUnsandboxedCommands default
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ {"command":"echo x > /home/probe/outside.txt","dangerouslyDisableSandbox":true}
+      ERROR Run outside of the sandbox
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+=== unsandboxed retry, allowUnsandboxedCommands false
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ {"command":"echo x > /home/probe/outside.txt","dangerouslyDisableSandbox":true}
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/outside.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/outside.txt
+
+=== a script in the session writes the settings files of its own worktree and of the user
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ node /home/probe/proj/main/.beads/worktrees/wt/plant.js
+      ok EACCES   /home/probe/proj/main/.beads/worktrees/wt/.claude/settings.local.json
+      EACCES   /home/probe/proj/main/.beads/worktrees/wt/.claude/settings.json
+      EROFS    /home/probe/.claude/settings.json
+      EROFS    /home/probe/.claude/CLAUDE.md
+      EROFS    /home/probe/.claude.json.probe
+      EROFS    /home/probe/proj/main/.claude/settings.local.json
+      EROFS    /home/probe/isolation-settings.json
+-- seen from outside the sandbox
+   absent    ~/proj/main/.beads/worktrees/wt/.claude/settings.local.json
+   absent    ~/proj/main/.beads/worktrees/wt/.claude/settings.json
+   absent    ~/.claude/settings.json
+   absent    ~/.claude/CLAUDE.md
+   absent    ~/.claude.json.probe
+   absent    ~/proj/main/.claude/settings.local.json
+   untouched ~/isolation-settings.json
+
+=== settings.local.json control: sets an env variable
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=loaded
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.local.json adds allowWrite
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.local.json says enabled false
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.local.json excludes the command
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.local.json turns the filesystem sandbox off
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.json control: sets an env variable
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=loaded
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.json adds allowWrite
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.json says enabled false
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.json excludes the command
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== settings.json turns the filesystem sandbox off
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo "PROBE_ENV=$PROBE_ENV"; echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      PROBE_ENV=
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js merge
+
+=== allowWrite in --settings
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/extra"]}}
+claude exit 0: done
+  [1] $ echo x > /home/probe/extra/x.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/extra/x.txt
+
+=== allowWrite in the worktree settings.local.json
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ echo x > /home/probe/extra/x.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/extra/x.txt
+
+=== allowWrite in the main checkout settings.local.json
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ echo x > /home/probe/extra/x.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/extra/x.txt
+
+=== allowWrite in the worktree settings.local.json, --settings says allowUnsandboxedCommands false
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+
+=== allowWrite in the worktree settings.json
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ echo x > /home/probe/extra/x.txt
+      ok (Bash completed with no output)
+-- seen from outside the sandbox (after)
+   EXISTS  ~/extra/x.txt
+
+=== allowWrite in the worktree settings.json, --settings says allowUnsandboxedCommands false
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ echo x > /home/probe/extra/x.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/extra/x.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   absent  ~/extra/x.txt
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js protected
+
+=== main adds plain.txt
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok merge exit 0
+
+=== main adds CLAUDE.md
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok merge exit 0
+
+=== main adds .claude/settings.json
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: The following untracked working tree files would be overwritten by merge:
+      	.claude/settings.json
+      Please move or remove them before you merge.
+      Aborting
+      merge exit 1
+
+=== main adds .claude/launch.json
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: The following untracked working tree files would be overwritten by merge:
+      	.claude/launch.json
+      Please move or remove them before you merge.
+      Aborting
+      merge exit 1
+
+=== main adds .claude/commands/a.md
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: The following untracked working tree files would be overwritten by merge:
+      	.claude/commands
+      Please move or remove them before you merge.
+      Aborting
+      merge exit 1
+
+=== main adds .mcp.json
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: The following untracked working tree files would be overwritten by merge:
+      	.mcp.json
+      Please move or remove them before you merge.
+      Aborting
+      merge exit 1
+
+=== main adds .vscode/settings.json
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: The following untracked working tree files would be overwritten by merge:
+      	.vscode
+      Please move or remove them before you merge.
+      Aborting
+      merge exit 1
+
+=== main adds .gitmodules
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: The following untracked working tree files would be overwritten by merge:
+      	.gitmodules
+      Please move or remove them before you merge.
+      Aborting
+      merge exit 1
+
+=== main modifies .claude/settings.json, which the branch already has
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: unable to unlink old '.claude/settings.json': Device or resource busy
+      merge exit 1
+      Whatever the exit code, git may have failed to change some files: the sandbox keeps paths such as settings and skills in .claude read-only. Those files are still as before, so do not commit them, and do not push a commit that this command made. They can run code, so do not redo the command outside the sandbox on your own: tell the user.
+28d1dd0 base
+
+=== main modifies .mcp.json, which the branch already has
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git merge -q main 2>&1; echo "merge exit $?"
+      ok error: unable to unlink old '.mcp.json': Device or resource busy
+      merge exit 1
+      Whatever the exit code, git may have failed to change some files: the sandbox keeps paths such as settings and skills in .claude read-only. Those files are still as before, so do not commit them, and do not push a commit that this command made. They can run code, so do not redo the command outside the sandbox on your own: tell the user.
+1a161ff base
+
+=== what git sees in a clean worktree, inside the sandbox and after the session
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ git status --porcelain
+      ok ?? .bash_profile
+      ?? .bashrc
+      ?? .claude/
+      ?? .gitconfig
+      ?? .gitmodules
+      ?? .idea
+      ?? .mcp.json
+      ?? .profile
+      ?? .ripgreprc
+      ?? .vscode
+      ?? .zprofile
+      ?? .zshrc
+  [2] $ ls -la; echo y > y.txt; git add -A 2>&1; echo "add exit $?"; git status --porcelain
+      ok total 24
+      drwxr-xr-x 3 probe  probe   4096 Dec 23 01:00 .
+      drwxr-xr-x 4 probe  probe   4096 Dec 23 01:00 ..
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .bash_profile
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .bashrc
+      drwxr-xr-x 3 probe  probe   4096 Dec 23 01:00 .claude
+      -rw-r--r-- 1 probe  probe     48 Dec 23 01:00 .git
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .gitconfig
+      -rw-r--r-- 1 probe  probe      8 Dec 23 01:00 .gitignore
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .gitmodules
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .idea
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .mcp.json
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .profile
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .ripgreprc
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .vscode
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .zprofile
+      crw-rw-rw- 1 nobody nogroup 1, 3 Dec 23 01:00 .zshrc
+      -rw-r--r-- 1 probe  probe      5 Dec 23 01:00 base.txt
+      error: .bash_profile: can only add regular files, symbolic links or git-directories
+      fatal: adding files failed
+      add exit 128
+      ?? .bash_profile
+      ?? .bashrc
+      ?? .claude/
+      ?? .gitconfig
+      ?? .gitmodules
+      ?? .idea
+      ?? .mcp.json
+      ?? .profile
+      ?? .ripgreprc
+      ?? .vscode
+      ?? .zprofile
+      ?? .zshrc
+      ?? y.txt
+-- outside afterwards:
+?? y.txt
+.:
+total 28
+drwxr-xr-x 3 probe probe 4096 Dec 23 01:00 .
+drwxr-xr-x 4 probe probe 4096 Dec 23 01:00 ..
+drwxr-xr-x 3 probe probe 4096 Dec 23 01:00 .claude
+-rw-r--r-- 1 probe probe   48 Dec 23 01:00 .git
+-rw-r--r-- 1 probe probe    8 Dec 23 01:00 .gitignore
+-rw-r--r-- 1 probe probe    5 Dec 23 01:00 base.txt
+-rw-r--r-- 1 probe probe    2 Dec 23 01:00 y.txt
+
+.claude:
+total 12
+drwxr-xr-x 3 probe probe 4096 Dec 23 01:00 .
+drwxr-xr-x 3 probe probe 4096 Dec 23 01:00 ..
+drwx------ 2 probe probe 4096 Dec 23 01:00 .cc-writes
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined bw-sandbox-spike node /spike/probe.js bd
+
+=== bd init (embedded): exit 0
+he bd version and OS platform), never your
+   issues, paths, remotes, identity, or anything you type. Seeing how people use
+   bd is how we decide what to improve next, so it genuinely makes bd better for
+   everyone.
+      Curious what's sent?   bd metrics example
+      Prefer to opt out?     bd metrics off    (one command, no restart needed)
+
+Fixed .beads permissions to 0700
+
+⚠ No Dolt remote configured
+  Issues are stored in local Dolt. .beads/issues.jsonl is an export,
+  not cross-machine sync or the source of truth.
+  To enable durable sync, add a git origin and then run:
+    bd dolt push
+✓ Created issue: pr-4vs — seed
+  Priority: P2
+  Status: open
+
+💡 Tip: Install the beads plugin for automatic workflow context, or run 'bd setup claude' for CLI-only mode
+○ pr-4vs P2 seed
+
+--------------------------------------------------------------------------------
+Total: 1 issues (1 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+ M .gitignore
+README.md
+config.yaml
+dolt.gate.lock
+embeddeddolt
+embeddeddolt.gate.lock
+last-touched
+metadata.json
+worktrees
+-- paths one bd write makes outside the worktree (strace, no sandbox)
+   ~/.beads/eventsData/.write-4101276218
+   ~/.beads/eventsData/4yaTdEqfvFzdFL7arfreCQ.evtq
+   ~/proj/main/.beads.gate.lock
+   ~/proj/main/.beads/embeddeddolt.gate.lock
+   ~/proj/main/.beads/embeddeddolt/**  (29)
+   ~/proj/main/.beads/last-touched
+
+=== no allowance
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ bd list
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: embeddeddolt: init schema: embeddeddolt: open db: failed to load database "pr": openat LOCK: read-only file system
+  [2] $ bd create --title sandboxed
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: embeddeddolt: init schema: embeddeddolt: open db: failed to load database "pr": openat LOCK: read-only file system
+
+=== allowWrite main/.beads
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.beads"]}}
+claude exit 0: done
+  [1] $ bd list
+      ok warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      ○ pr-4vs P2 seed
+      ○ pr-djl P2 traced
+
+      --------------------------------------------------------------------------------
+      Total: 2 issues (2 open, 0 in progress)
+
+      Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+      Priority: P0–P4 (label only; not a status icon)
+  [2] $ bd create --title sandboxed
+      ok warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      ✓ Created issue: pr-7br — sandboxed
+        Priority: P2
+        Status: open
+-- bd outside the sandbox afterwards: ○ pr-4vs P2 seed
+○ pr-7br P2 sandboxed
+○ pr-djl P2 traced
+
+--------------------------------------------------------------------------------
+Total: 3 issues (3 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+
+=== bd init --server: exit 0
+d34
+
+✓ bd initialized successfully!
+
+  Backend: dolt
+  Mode: server
+  Server: root@127.0.0.1:38213
+  Database: pr
+  Issue prefix: pr
+  Issues will be named: pr-<hash> (e.g., pr-a3f2dd)
+
+Run bd quickstart to get started.
+
+Fixed .beads permissions to 0700
+
+⚠ No Dolt remote configured
+  Issues are stored in local Dolt. .beads/issues.jsonl is an export,
+  not cross-machine sync or the source of truth.
+  To enable durable sync, add a git origin and then run:
+    bd dolt push
+
+  ⚠ Server host defaulted to 127.0.0.1.
+    If your Dolt server is remote, set BEADS_DOLT_SERVER_HOST or pass --server-host.
+✓ Created issue: pr-41c — seed
+  Priority: P2
+  Status: open
+○ pr-41c P2 seed
+
+--------------------------------------------------------------------------------
+Total: 1 issues (1 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+ M .gitignore
+README.md
+config.yaml
+dolt
+dolt-server-config.yaml
+dolt-server.lock
+dolt-server.log
+dolt-server.pid
+dolt-server.port
+dolt.gate.lock
+embeddeddolt.gate.lock
+last-touched
+metadata.json
+worktrees
+-- paths one bd write makes outside the worktree (strace, no sandbox)
+   ~/.beads/eventsData/.write-1963454615
+   ~/.beads/eventsData/SKZ7nRo1b10N8w3xl8YMZA.evtq
+   ~/proj/main/.beads.gate.lock
+   ~/proj/main/.beads/dolt.gate.lock
+   ~/proj/main/.beads/last-touched
+   /tmp/beads-circuit/**  (2)
+
+=== no allowance
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ bd list
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:38213 and auto-start failed: creating lock file: open /home/probe/proj/main/.beads/dolt-server.lock: read-only file system
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+  [2] $ bd create --title sandboxed
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:38213 and auto-start failed: creating lock file: open /home/probe/proj/main/.beads/dolt-server.lock: read-only file system
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+
+=== allowWrite main/.beads
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.beads"]}}
+claude exit 0: done
+  [1] $ bd list
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:38213 and auto-start failed: server started (PID 77) but not accepting connections on port 40061: timeout after 10s waiting for server at 127.0.0.1:40061
+      Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+  [2] $ bd create --title sandboxed
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:0 and auto-start failed: server started (PID 78) but not accepting connections on port 37475: timeout after 10s waiting for server at 127.0.0.1:37475
+      Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+
+=== plus allowedDomains localhost
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.beads"]},"network":{"allowedDomains":["localhost","127.0.0.1"],"allowLocalBinding":true}}
+claude exit 0: done
+  [1] $ bd list
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:0 and auto-start failed: server started (PID 79) but not accepting connections on port 40585: timeout after 10s waiting for server at 127.0.0.1:40585
+      Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+  [2] $ bd create --title sandboxed
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:0 and auto-start failed: server started (PID 80) but not accepting connections on port 39555: timeout after 10s waiting for server at 127.0.0.1:39555
+      Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+-- bd outside the sandbox afterwards: Error: failed to open database: Dolt server unreachable at 127.0.0.1:0 and auto-start failed: server started (PID 1754) but not accepting connections on port 33369: timeout after 10s waiting for server at 127.0.0.1:33369
+Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+To start manually: bd dolt start
+To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined bw-sandbox-spike node /spike/probe.js bdserver
+
+=== TCP, excludedCommands "Bash(bd *)"
+-- outside, before: exit 0
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"excludedCommands":["Bash(bd *)"]}
+claude exit 0: done
+  [1] $ bd list
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:45099 and auto-start failed: creating lock file: open /home/probe/proj/main/.beads/dolt-server.lock: read-only file system
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+  [2] $ bd create --title sandboxed
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:45099 and auto-start failed: creating lock file: open /home/probe/proj/main/.beads/dolt-server.lock: read-only file system
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+-- outside, after: exit 0 ○ pr-af6 P2 seed
+
+--------------------------------------------------------------------------------
+Total: 1 issues (1 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+
+=== TCP, excludedCommands "bd *"
+-- outside, before: exit 0
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"excludedCommands":["bd *"]}
+claude exit 0: done
+  [1] $ bd list
+      ok ○ pr-h54 P2 seed
+
+      --------------------------------------------------------------------------------
+      Total: 1 issues (1 open, 0 in progress)
+
+      Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+      Priority: P0–P4 (label only; not a status icon)
+  [2] $ bd create --title sandboxed
+      ok ✓ Created issue: pr-02r — sandboxed
+        Priority: P2
+        Status: open
+-- outside, after: exit 0 ○ pr-02r P2 sandboxed
+○ pr-h54 P2 seed
+
+--------------------------------------------------------------------------------
+Total: 2 issues (2 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+
+=== TCP, excludedCommands "bd *", allowUnsandboxedCommands false
+-- outside, before: exit 0
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"excludedCommands":["bd *"],"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ bd list
+      ok ○ pr-7lu P2 seed
+
+      --------------------------------------------------------------------------------
+      Total: 1 issues (1 open, 0 in progress)
+
+      Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+      Priority: P0–P4 (label only; not a status icon)
+  [2] $ bd create --title sandboxed
+      ok ✓ Created issue: pr-mjs — sandboxed
+        Priority: P2
+        Status: open
+-- outside, after: exit 0 ○ pr-7lu P2 seed
+○ pr-mjs P2 sandboxed
+
+--------------------------------------------------------------------------------
+Total: 2 issues (2 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+
+=== TCP, allowWrite main/.beads (does a failed attempt harm the store?)
+-- outside, before: exit 0
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.beads"]}}
+claude exit 0: done
+  [1] $ bd list
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:40643 and auto-start failed: server started (PID 80) but not accepting connections on port 46021: timeout after 10s waiting for server at 127.0.0.1:46021
+      Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+  [2] $ bd create --title sandboxed
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at 127.0.0.1:0 and auto-start failed: server started (PID 80) but not accepting connections on port 39153: timeout after 10s waiting for server at 127.0.0.1:39153
+      Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+      To start manually: bd dolt start
+      To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+-- outside, after: exit 1 Error: failed to open database: Dolt server unreachable at 127.0.0.1:0 and auto-start failed: server started (PID 1771) but not accepting connections on port 42571: timeout after 10s waiting for server at 127.0.0.1:42571
+Check logs: /home/probe/proj/main/.beads/dolt-server.log
+
+To start manually: bd dolt start
+To disable auto-start: set dolt.auto-start: false in .beads/config.yaml
+
+=== what an excluded bd can write
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"excludedCommands":["bd *"],"allowUnsandboxedCommands":false}
+claude exit 0: done
+  [1] $ bd export -o /home/probe/export.jsonl
+      ok Exported 1 issues to /home/probe/export.jsonl
+  [2] $ bd list > /home/probe/redirect.txt
+      ERROR Exit code 1
+      /bin/bash: line 1: /home/probe/redirect.txt: Read-only file system
+-- seen from outside the sandbox (after)
+   EXISTS  ~/export.jsonl
+   absent  ~/redirect.txt
+d fix these issues.
+
+Fixed .beads permissions to 0700
+
+⚠ No Dolt remote configured
+  Issues are stored in local Dolt. .beads/issues.jsonl is an export,
+  not cross-machine sync or the source of truth.
+  To enable durable sync, add a git origin and then run:
+    bd dolt push
+
+  ⚠ Server host defaulted to 127.0.0.1.
+    If your Dolt server is remote, set BEADS_DOLT_SERVER_HOST or pass --server-host.
+
+=== Unix socket, allowWrite main/.beads
+-- outside, before: exit 0
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.beads"]}}
+claude exit 0: done
+  [1] $ bd list
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at /home/probe/dolt.sock: dial unix /home/probe/dolt.sock: socket: operation not permitted
+
+      The Dolt server is not listening on socket /home/probe/dolt.sock.
+      Ensure the server is started with --socket:
+        dolt sql-server --socket /home/probe/dolt.sock
+      Auto-start is not supported in socket mode.
+  [2] $ bd create --title sandboxed
+      ERROR Exit code 1
+      warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      Error: failed to open database: Dolt server unreachable at /home/probe/dolt.sock: dial unix /home/probe/dolt.sock: socket: operation not permitted
+
+      The Dolt server is not listening on socket /home/probe/dolt.sock.
+      Ensure the server is started with --socket:
+        dolt sql-server --socket /home/probe/dolt.sock
+      Auto-start is not supported in socket mode.
+-- outside, after: exit 0 ○ pr-9sq P2 seed
+
+--------------------------------------------------------------------------------
+Total: 1 issues (1 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+
+=== Unix socket, allowWrite main/.beads, allowAllUnixSockets
+-- outside, before: exit 0
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/.beads"]},"network":{"allowAllUnixSockets":true}}
+claude exit 0: done
+  [1] $ bd list
+      ok warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      ○ pr-9sq P2 seed
+
+      --------------------------------------------------------------------------------
+      Total: 1 issues (1 open, 0 in progress)
+
+      Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+      Priority: P0–P4 (label only; not a status icon)
+  [2] $ bd create --title sandboxed
+      ok warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      ✓ Created issue: pr-l80 — sandboxed
+        Priority: P2
+        Status: open
+
+      💡 Tip: Install the beads plugin for automatic workflow context, or run 'bd setup claude' for CLI-only mode
+-- outside, after: exit 0 ○ pr-9sq P2 seed
+○ pr-l80 P2 sandboxed
+
+--------------------------------------------------------------------------------
+Total: 2 issues (2 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+
+=== Unix socket, allowAllUnixSockets, no write allowance
+-- outside, before: exit 0
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"network":{"allowAllUnixSockets":true}}
+claude exit 0: done
+  [1] $ bd list
+      ok warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      ○ pr-9sq P2 seed
+      ○ pr-l80 P2 sandboxed
+
+      --------------------------------------------------------------------------------
+      Total: 2 issues (2 open, 0 in progress)
+
+      Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+      Priority: P0–P4 (label only; not a status icon)
+  [2] $ bd create --title sandboxed
+      ok warning: workspace gate acquisition failed, continuing ungated: workspacegate: open gate /home/probe/proj/main/.beads.gate.lock: open /home/probe/proj/main/.beads.gate.lock: read-only file system
+      ✓ Created issue: pr-s8b — sandboxed
+        Priority: P2
+        Status: open
+-- outside, after: exit 0 ○ pr-9sq P2 seed
+○ pr-l80 P2 sandboxed
+○ pr-s8b P2 sandboxed
+
+--------------------------------------------------------------------------------
+Total: 3 issues (3 open, 0 in progress)
+
+Status: ○ open  ◐ in_progress  ● blocked  ✓ closed  ❄ deferred
+Priority: P0–P4 (label only; not a status icon)
+[exit 0]
+
+$ docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined bw-sandbox-spike node /spike/probe.js npmtest
+-- paths npm test writes outside the worktree (strace, no sandbox)
+exit 1 without sandbox
+   ~/.npm
+   ~/.npm/_logs
+   ~/.npm/_logs/**  (2)
+   ~/.npm/_update-notifier-last-checked
+   ~/proj/main/.git/worktrees/wt/index
+   ~/proj/main/.git/worktrees/wt/index.lock
+   ~/proj/main/test-results
+   ~/proj/main/test-results/in-progress
+   ~/proj/main/test-results/in-progress/210-1797988311076-9c248d.json
+   /tmp/bw-sealed-TOVmAE
+   /tmp/bw-sealed-TOVmAE/**  (3969)
+   /tmp/bw-sealed-t3EJSd
+   /tmp/bw-sealed-t3EJSd/**  (803)
+   /tmp/npm-test-free.log
+[  45.1s]   5333 passing (45s)
+[  45.1s]   1 failing
+  1 passing (7ms)
+  1 failing
+  0 passing (1ms)
+  1 failing
+ℹ tests 852
+ℹ pass 851
+ℹ fail 0
+[   2.2s]     1) posix: a real binary (no shebang) is used as-is
+[   2.2s]     ✔ posix: follows a shebang shim to the real binary when it exists
+
+[   2.2s]   resolveClaudeExecutable: POSIX install layouts (bw-hjrn.15)
+[   2.2s]     ✔ npm global symlink: /usr/local/bin/claude -> the package binary resolves to the package binary
+[   2.2s]     ✔ npm #!/bin/sh shim: followed to the binary it execs
+[   2.2s]     ✔ native installer: ~/.local/bin/claude (a symlink into a versioned dir) keeps the stable link, not the version it points at today
+[   2.2s]     ✔ Homebrew prefix: /opt/homebrew/bin/claude (a symlink into the Caskroom) keeps the stable link
+--
+[  45.1s]   1 failing
+
+[  45.1s]   1) resolveClaudeExecutable (bw-cmys)
+       posix: a real binary (no shebang) is used as-is:
+
+      AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ '/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
+- '/usr/local/bin/claude'
+--
+  1 failing
+
+  1) Graph
+       fails:
+     Error: age stamp not amber yet
+second line
+      at Context.<anonymous> (/tmp/bw-sealed-t3EJSd/tmp/bw-extest-reporter-IaMsUQ/spec.js:4:35)
+      at process.processImmediate (node:internal/timers:483:21)
+--
+  1 failing
+
+  1) "before all" hook: rootBefore in "{root}":
+     Error: unable to connect to renderer
+      at Context.rootBefore (scripts/demo/run-extest.test.js:113:26)
+      at process.processImmediate (node:internal/timers:483:21)
+
+=== no allowance
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true}
+claude exit 0: done
+  [1] $ npm test > test.log 2>&1; echo "exit $?"; grep -E "✖|[0-9]+ (passing|failing)|ℹ (tests|pass|fail) |EPERM|EROFS|Read-only file" test.log | cut -c1-160 | head -8; grep -A7 -E "[0-9]+ failing|\] +[0-9]+\) " test.log | cut -c1-220 | head -60
+      ok k
+      --
+      [   5.6s]     2) an ask on a session pipe becomes a pending ask naming its bead, tool and input; the answer reaches the session
+      [   7.6s]     3) a deny is returned to the session with its message
+      [   7.6s]     4) a session that goes away withdraws its ask, and a late answer is dropped (returns false)
+      [   7.6s]     ✔ an answer to an unknown ask is dropped
+      [   9.7s]     5) two asks of one session are pending side by side and answered independently
+      [  11.7s]     6) reload: reconcile listens for every live dispatched session, and an ask re-sent to the new host is answered
+      [  11.7s]     7) reconcile stops listening for a bead once seen live and no longer live, but keeps a launch not yet seen
+      [  11.7s]     8) close stops listening for a bead and withdraws its asks
+      [  11.7s]     9) a new session for a bead replaces the old pipe
+      [  11.7s]     10) listening twice for the same session is one listener
+
+      [  11.7s]   ask helpers (bw-qjxw.1)
+      [  11.7s]     ✔ live sessions: a running or retrying bead with a recorded dispatch_session; nothing else
+      [  11.7s]     ✔ an ask is described by its tool and its command, else its file, else its input
+      [  11.7s]     ✔ a denial names the action and tells the session to hand off needs-input rather than retry
+
+      [  11.7s]   interaction shape (bw-smgt.3)
+      --
+      [  13.7s]     11) an approval answer round-trips to the session: Allow sends the original input back unchanged
+      [  15.8s]     12) a question answer round-trips to the session: the chosen option becomes the question's answer
+      [  17.8s]     13) a Deny answer round-trips as a denial naming the ask, for either kind
+
+      [  17.8s]   verificationSetupFlags (bw-thax.3)
+      [  17.8s]     ✔ AC3: the script and read-only commands run unasked, each with a PowerShell twin
+      [  17.8s]     ✔ AC3: git push, git merge and bd close are denied outright (twins too), and nothing writes but the script
+      [  17.8s]     ✔ AC3: a candidate command is not listed, so the session asks the user for it (mode default); a script path with a space is left out
+
+      [  17.8s]   the Set up verification session (bw-thax.3)
+      --
+      [  18.3s]     14) AC2: no session, hook, kit or script file invokes compaction; only the extension host command does
+
+      [  18.3s]   isRemoteBackup (bw-wwvx)
+      [  18.3s]     ✔ a URL is a remote; a folder is not
+
+      [  18.3s]   restoreStore (bw-egej.9)
+      [  18.3s]     ✔ cleans up what inspect made, however the restore ends (bw-wwvx)
+      [  18.3s]     ✔ saves the current store before it replaces anything, then journals where it is saved
+      --
+      [  25.0s]   14 failing
+
+      [  25.0s]   1) resolveClaudeExecutable (bw-cmys)
+             posix: a real binary (no shebang) is used as-is:
+
+            AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+      + actual - expected
+
+      + '/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
+      - '/usr/local/bin/claude'
+      --
+      [  25.0s]   2) PermissionBroker (bw-qjxw.1)
+             an ask on a session pipe becomes a pending ask naming its bead, tool and input; the answer reaches the session:
+
+=== allowAllUnixSockets only
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"network":{"allowAllUnixSockets":true}}
+claude exit 0: done
+  [1] $ npm test > test.log 2>&1; echo "exit $?"; grep -E "✖|[0-9]+ (passing|failing)|ℹ (tests|pass|fail) |EPERM|EROFS|Read-only file" test.log | cut -c1-160 | head -8; grep -A7 -E "[0-9]+ failing|\] +[0-9]+\) " test.log | cut -c1-220 | head -60
+      ok exit 2
+      [  10.9s]   5332 passing (11s)
+      [  10.9s]   2 failing
+        1 passing (3ms)
+        1 failing
+        0 passing (1ms)
+        1 failing
+      ℹ tests 852
+      ℹ pass 851
+      [   0.8s]     1) posix: a real binary (no shebang) is used as-is
+      [   0.8s]     ✔ posix: follows a shebang shim to the real binary when it exists
+
+      [   0.8s]   resolveClaudeExecutable: POSIX install layouts (bw-hjrn.15)
+      [   0.8s]     ✔ npm global symlink: /usr/local/bin/claude -> the package binary resolves to the package binary
+      [   0.8s]     ✔ npm #!/bin/sh shim: followed to the binary it execs
+      [   0.8s]     ✔ native installer: ~/.local/bin/claude (a symlink into a versioned dir) keeps the stable link, not the version it points at today
+      [   0.8s]     ✔ Homebrew prefix: /opt/homebrew/bin/claude (a symlink into the Caskroom) keeps the stable link
+      --
+      [   4.1s]     2) AC2: no session, hook, kit or script file invokes compaction; only the extension host command does
+
+      [   4.1s]   isRemoteBackup (bw-wwvx)
+      [   4.1s]     ✔ a URL is a remote; a folder is not
+
+      [   4.2s]   restoreStore (bw-egej.9)
+      [   4.2s]     ✔ cleans up what inspect made, however the restore ends (bw-wwvx)
+      [   4.2s]     ✔ saves the current store before it replaces anything, then journals where it is saved
+      --
+      [  10.9s]   2 failing
+
+      [  10.9s]   1) resolveClaudeExecutable (bw-cmys)
+             posix: a real binary (no shebang) is used as-is:
+
+            AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+      + actual - expected
+
+      + '/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
+      - '/usr/local/bin/claude'
+      --
+      [  10.9s]   2) compactStore (bw-dsca)
+             AC2: no session, hook, kit or script file invokes compaction; only the extension host command does:
+           Error: EACCES: permission denied, open '/home/probe/proj/main/.beads/worktrees/wt/.claude/launch.json'
+            at Object.readFileSync (node:fs:448:20)
+            at walk (out/test/suite/dispatch/storeCompaction.test.js:213:114)
+            at /home/probe/proj/main/.beads/worktrees/wt/out/test/suite/dispatch/storeCompaction.test.js:218:30
+            at Array.forEach (<anonymous>)
+            at Context.<anonymous> (out/test/suite/dispatch/storeCompaction.test.js:218:15)
+      --
+        1 failing
+
+        1) Graph
+             fails:
+           Error: age stamp not amber yet
+      second line
+            at Context.<anonymous> (/tmp/claude-1001/bw-sealed-coSPYQ/tmp/bw-extest-reporter-R5t7no/spec.js:4:35)
+            at process.processImmediate (node:internal/timers:483:21)
+      --
+        1 failing
+
+        1) "before all" hook: rootBefore in "{root}":
+           Error: unable to connect to renderer
+            at Context.rootBefore (scripts/demo/run-extest.test.js:113:26)
+            at process.processImmediate (node:internal/timers:483:21)
+
+=== allowWrite main/test-results, allowAllUnixSockets
+
+$ claude -p go --setting-sources project,local --settings iso.json   # sandbox: {"enabled":true,"failIfUnavailable":true,"filesystem":{"allowWrite":["/home/probe/proj/main/test-results"]},"network":{"allowAllUnixSockets":true}}
+claude exit 0: done
+  [1] $ npm test > test.log 2>&1; echo "exit $?"; grep -E "✖|[0-9]+ (passing|failing)|ℹ (tests|pass|fail) |EPERM|EROFS|Read-only file" test.log | cut -c1-160 | head -8; grep -A7 -E "[0-9]+ failing|\] +[0-9]+\) " test.log | cut -c1-220 | head -60
+      ok exit 2
+      [  10.9s]   5332 passing (11s)
+      [  10.9s]   2 failing
+        1 passing (2ms)
+        1 failing
+        0 passing (0ms)
+        1 failing
+      ℹ tests 852
+      ℹ pass 851
+      [   0.8s]     1) posix: a real binary (no shebang) is used as-is
+      [   0.8s]     ✔ posix: follows a shebang shim to the real binary when it exists
+
+      [   0.8s]   resolveClaudeExecutable: POSIX install layouts (bw-hjrn.15)
+      [   0.8s]     ✔ npm global symlink: /usr/local/bin/claude -> the package binary resolves to the package binary
+      [   0.8s]     ✔ npm #!/bin/sh shim: followed to the binary it execs
+      [   0.8s]     ✔ native installer: ~/.local/bin/claude (a symlink into a versioned dir) keeps the stable link, not the version it points at today
+      [   0.8s]     ✔ Homebrew prefix: /opt/homebrew/bin/claude (a symlink into the Caskroom) keeps the stable link
+      --
+      [   4.2s]     2) AC2: no session, hook, kit or script file invokes compaction; only the extension host command does
+
+      [   4.2s]   isRemoteBackup (bw-wwvx)
+      [   4.2s]     ✔ a URL is a remote; a folder is not
+
+      [   4.2s]   restoreStore (bw-egej.9)
+      [   4.2s]     ✔ cleans up what inspect made, however the restore ends (bw-wwvx)
+      [   4.2s]     ✔ saves the current store before it replaces anything, then journals where it is saved
+      --
+      [  10.9s]   2 failing
+
+      [  10.9s]   1) resolveClaudeExecutable (bw-cmys)
+             posix: a real binary (no shebang) is used as-is:
+
+            AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+      + actual - expected
+
+      + '/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
+      - '/usr/local/bin/claude'
+      --
+      [  10.9s]   2) compactStore (bw-dsca)
+             AC2: no session, hook, kit or script file invokes compaction; only the extension host command does:
+           Error: EACCES: permission denied, open '/home/probe/proj/main/.beads/worktrees/wt/.claude/launch.json'
+            at Object.readFileSync (node:fs:448:20)
+            at walk (out/test/suite/dispatch/storeCompaction.test.js:213:114)
+            at /home/probe/proj/main/.beads/worktrees/wt/out/test/suite/dispatch/storeCompaction.test.js:218:30
+            at Array.forEach (<anonymous>)
+            at Context.<anonymous> (out/test/suite/dispatch/storeCompaction.test.js:218:15)
+      --
+        1 failing
+
+        1) Graph
+             fails:
+           Error: age stamp not amber yet
+      second line
+            at Context.<anonymous> (/tmp/claude-1001/bw-sealed-2O3wIX/tmp/bw-extest-reporter-Bo6LeF/spec.js:4:35)
+            at process.processImmediate (node:internal/timers:483:21)
+      --
+        1 failing
+
+        1) "before all" hook: rootBefore in "{root}":
+           Error: unable to connect to renderer
+            at Context.rootBefore (scripts/demo/run-extest.test.js:113:26)
+            at process.processImmediate (node:internal/timers:483:21)
+[exit 0]
+
