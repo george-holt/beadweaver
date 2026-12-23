@@ -859,6 +859,16 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(backend.issue.labels, ['dispatch-needs-merge'], 'no label moves: its next handoff is verified as a fresh one');
   });
 
+  test('Reject sends the reason to the session as its next message, framed as a send-back (bw-ybwa)', async () => {
+    const { launcher, actions } = make(bead('bw-m', READY));
+    await actions.reject('bw-m', '  Suggest better warning text  ');
+    assert.strictEqual(launcher.prompts.length, 1);
+    const [prompt] = launcher.prompts;
+    assert.match(prompt, /sent it back for rework/);
+    assert.match(prompt, /bd show bw-m/, 'the exact wording stays readable when the line is cut or cleaned');
+    assert.ok(prompt.endsWith('Reason: Suggest better warning text'), prompt);
+  });
+
   test('Reject is recorded even when the session cannot be brought forward, and says why', async () => {
     const { launcher, backend, actions } = make(bead('bw-m', READY));
     launcher.showResult = { shown: false, reason: 'no-session', message: 'bw-m has no session' };

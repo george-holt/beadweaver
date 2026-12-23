@@ -12,6 +12,7 @@ import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, liveSessionMessage, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
 import { inert, MAX_TYPED } from '../../../dispatch/retry';
+import { reviewRejectedPrompt } from '../../../dispatch/actions';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 
@@ -1605,6 +1606,16 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     const { window, launcher } = real([held(['dispatch-waiting'])]);
     assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt: 'Verify now was requested (at 2026-10-25T06:36:59Z).' }), { shown: true, resumed: true });
     assert.deepStrictEqual(window.terminals[0].sent, [`claude --PERMS --name "bead bw-a" --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "Verify now was requested (at 2026-10-25T06:36:59Z)."`]);
+  });
+
+  test('a session resumed after Reject starts with the send-back prompt and the reason (bw-ybwa)', async () => {
+    const { window, launcher } = real([held(['dispatch-needs-merge'])]);
+    const prompt = reviewRejectedPrompt('bw-a', 'Suggest better warning text');
+    assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt }), { shown: true, resumed: true });
+    const [sent] = window.terminals[0].sent;
+    assert.ok(sent.includes(`--resume ${SESSION} `), sent);
+    assert.ok(sent.endsWith(` "${inert(prompt)}"`), sent);
+    assert.ok(sent.endsWith('Reason: Suggest better warning text"'), sent);
   });
 
   // bw-dvgg: text over MAX_TYPED typed into the live TUI sits unsent as a draft.

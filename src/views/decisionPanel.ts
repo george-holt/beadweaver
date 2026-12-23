@@ -486,10 +486,10 @@ export class DecisionPanel {
           break;
         }
         case 'reject': {
-          // bw-eptd.7: the rejection is recorded, then Reject behaves as Show Session -- the session comes forward.
+          // bw-eptd.7, bw-ybwa: the rejection is recorded, then the session comes forward with the reason as its next message.
           const r = await this.deps.actions.reject(this.id, reason);
           if (r.rejected) {
-            this.deps.report(r.shown ? `${this.id} rejected; its session is open for the user to say what to change.` : `${this.id} rejected, but its session was not shown: ${r.message}`);
+            this.deps.report(r.shown ? `${this.id} rejected; the reason was sent to its session.` : `${this.id} rejected, but the reason was not sent to its session: ${r.message}`);
             this.panel.dispose();
             return;
           }

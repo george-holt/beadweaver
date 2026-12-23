@@ -236,6 +236,14 @@ export function decisionPickPrompt(option: string): string {
 export const DECISION_DISCUSS_PROMPT =
   'The agent restates the decision it needs from the user in at most 5 lines: what it is asking, each option and what it leads to, and its recommendation. Then it waits for the user\'s reply before acting.';
 
+/**
+ * What Reject with reason sends the session (bw-ybwa). The reason goes last: the launcher makes the line shell-inert and
+ * cuts it at 1500 characters, so the frame and the pointer to the notes, which hold the exact wording, always arrive.
+ */
+export function reviewRejectedPrompt(id: string, reason: string): string {
+  return `The user rejected ${id} at Ready to merge and sent it back for rework. The agent acts on the reason below, commits, and writes the handoff again. The exact wording is in the bead notes (bd show ${id}). Reason: ${reason}`;
+}
+
 /** An option click or Discuss on the decision screen (bw-beyk): `sent` once the line reached the session. */
 export type DecisionSendResult = { sent: true } | { sent: false; message: string };
 
@@ -755,9 +763,10 @@ export class DispatchActions {
   /**
    * Reject with reason… (the decision screen, bw-jmqz.5): records `review_rejection` (the bead's
    * [review] criteria, the reason, who and when) and the reason in its notes, so a rejection is
-   * recorded (amends "One gate, two runners", bw-nqdy); then behaves as Show Session (bw-eptd.7): the
-   * session comes forward for the human to say what to change. An empty reason, or a bead that is
-   * not ready to merge, is refused before anything is written.
+   * recorded (amends "One gate, two runners", bw-nqdy); then Show Session (bw-eptd.7) with the reason
+   * as the session's next message (`reviewRejectedPrompt`, bw-ybwa): typed or resumed as
+   * `Launcher.showSession` decides, so a live session is replaced by a resume carrying it. An empty
+   * reason, or a bead that is not ready to merge, is refused before anything is written.
    */
   async reject(id: string, reason: string): Promise<RejectResult> {
     const { backend } = this.deps;
@@ -787,7 +796,7 @@ export class DispatchActions {
     await recordHumanNote(backend, id, SEND_BACK_HEADING, trimmed, 'reason');
     await this.stamp(id, 'reject', prompted);
     this.deps.refresh();
-    const shown = await this.deps.launcher.showSession(id);
+    const shown = await this.deps.launcher.showSession(id, { prompt: reviewRejectedPrompt(id, trimmed) });
     return shown.shown ? { rejected: true, shown: true } : { rejected: true, shown: false, message: shown.message };
   }
 

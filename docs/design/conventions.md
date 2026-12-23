@@ -1575,7 +1575,7 @@ read-only *View output* (each is offered in the states below, enforced by `VERB_
 (`sendBackBead`) and *Connect…* (`connectBead`). Each was a narrower Show Session: one answer, or new instructions, or a
 second terminal on the same transcript. The question, new instructions or anything else now goes into the bead's own
 session. *Merge…*'s review screen can still reject a Ready-to-merge bead: it records the reason as a note and a
-`review_rejection` event, then brings the session forward as Show Session does (`Actions.reject`). Detecting a session already
+`review_rejection` event, then brings the session forward with the reason as its next message (`Actions.reject`). Detecting a session already
 open elsewhere (bw-mzcx's `.shown` suffix and `beadweaver.sessionShown` key) existed only to disable Connect and went
 with it.
 
@@ -1607,7 +1607,7 @@ shows capacity only and carries no bead entities), offered in **Ready to merge**
 | Verb | What it does |
 |---|---|
 | *Merge* (`mergeBead`) | At once: `DispatchActions.merge` re-reads the bead, requires `dispatch-needs-merge`, adds `dispatch-merging`, then removes `dispatch-needs-merge` (never unlabelled), reads back. The [merge queue](#merge-queue-bw-rdcs6) does the rest. |
-| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens or focuses its bead panel (`beadweaver.openBead` -> `BeadPanel`, [src/views/beadPanel.ts](../../src/views/beadPanel.ts)) — no document is generated. The panel's Handoff section (`beadPanelHtml.ts`) is the review: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), and a Verify section with the parsed `verify` result ("Verify: passed"/"Verify: FAILED: <reason>", or the raw value if unparseable). A bead with `[review]` criteria ([bw-puwb](../decisions/archive/process.md)) gets an **Awaiting your review** table first: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Reject with reason...** (the decline; *Send back...* is gone, bw-eptd.7): it asks for a reason and calls `DispatchActions.reject`, which records a note and a `review_rejection` event and brings the session forward ([Gone](#resume-and-connect-bw-rdcs8)); dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
+| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens or focuses its bead panel (`beadweaver.openBead` -> `BeadPanel`, [src/views/beadPanel.ts](../../src/views/beadPanel.ts)) — no document is generated. The panel's Handoff section (`beadPanelHtml.ts`) is the review: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), and a Verify section with the parsed `verify` result ("Verify: passed"/"Verify: FAILED: <reason>", or the raw value if unparseable). A bead with `[review]` criteria ([bw-puwb](../decisions/archive/process.md)) gets an **Awaiting your review** table first: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Reject with reason...** (the decline; *Send back...* is gone, bw-eptd.7): it asks for a reason and calls `DispatchActions.reject`, which records a note and a `review_rejection` event and brings the session forward with the reason ([Gone](#resume-and-connect-bw-rdcs8)); dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
 
 **Merge approves the `[review]` criteria (bw-puwb.1).** Both verbs go through `DispatchActions.merge`. For a bead with `[review]` criteria
 it writes metadata `review_approval` (a JSON string `{"criteria":[N...],"by":"<user>","at":"<iso>"}`, the numbers of its `[review]`
@@ -1695,9 +1695,12 @@ and `merge note` suites in `decisionHtml.test.ts`.
   [src/test/suite/views/openFileDiff.test.ts](../../src/test/suite/views/openFileDiff.test.ts).
 - **Reject with reason…** (`DispatchActions.reject`) records metadata `review_rejection` — `{"criteria":[N...],"reason":"...",
   "by":"...","at":"<iso>"}`, the bead's own `[review]` criteria numbers at the time, and appends the reason to the notes
-  under `SEND_BACK_HEADING` — **before** bringing the bead's session forward as *Show Session* does (bw-eptd.7: no prompt is typed
-  for the user; they say what is wrong in the session), so a rejection is recorded, not only sent back. Refused before
-  anything is written: an empty reason, or a bead no longer `dispatch-needs-merge`.
+  under `SEND_BACK_HEADING` — **before** bringing the bead's session forward, so a rejection is recorded, not only sent back.
+  The session gets the reason as its next message (bw-ybwa, `reviewRejectedPrompt`): a line saying the user sent the bead
+  back for rework, naming the notes that hold the exact wording, then the reason. The line is made shell-inert and cut at
+  1500 characters like every prompt. It is longer than `MAX_TYPED`, so a live session is ended and resumed with it; a
+  session that cannot be resumed (a custom `sessionCommand`) has it typed into its live terminal instead, where it may sit
+  unsent. Refused before anything is written: an empty reason, or a bead no longer `dispatch-needs-merge`.
 - **Accept and defer** (`DispatchActions.acceptAndDefer`) is for when the user marks one or more `[review]` criteria
   unsatisfied rather than waiving them: one follow-up bead ([src/dispatch/followUp.ts](../../src/dispatch/followUp.ts)) is
   created under the bead's own epic, carrying the epic's customer value (falling back to the bead's own) and "Deferred from
