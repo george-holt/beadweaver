@@ -2278,8 +2278,7 @@ the directory was likewise in `permission_denials`, and the in-directory write s
 A script, a build or a test run in a session can write anywhere the user can. Beadweaver records a
 **baseline** before a session starts and verify compares against it, recording the paths and who else was
 active. One implementation, `kit/hooks/lib/outside-changes.js`, serves the launcher, `bd-claim.js`,
-verify and the escape suite *(not built: the list on the decision page and the re-check at Merge,
-bw-dhns.2)*.
+verify, the merge queue and the escape suite.
 
 **What happens next is the user's choice (bw-dhns.11).** Two settings, read from the local and user
 settings files only; a project file that names them is ignored, and the gate-approval guard refuses a
@@ -2296,6 +2295,20 @@ comparison cannot say who wrote, so the user has the last word. Only Linux and W
 elsewhere `refuse` starts no session. The bead's `session_boundary` metadata says what bounded its session:
 `linux` or `detection-only`. A new settings file Beadweaver creates holds neither key, nor `sandboxHiddenPaths`,
 so it does not outrank the user's own file.
+
+**Shown at Merge (bw-dhns.2).** The decision page has an **Outside the worktree** section: every
+recorded path, who else was active (the user always, plus the other sessions that were live), and the
+boundary the session ran under, from the bead key `session_boundary` (absent or `detection-only`
+reads as detection only). The section holds only warnings: a comparison that found nothing shows
+no section at all, and one that did not run says "Not checked" and why, so a page without the section
+always means checked and clean.
+
+**Compared again at Merge (bw-dhns.2).** The merge queue runs the comparison once more before it runs
+anything else. A path Verify did not list is added to the bead's verify record, the user gets a
+notification naming it, and the merge goes on: nothing here refuses a merge or sends a bead back,
+whatever `onOutsideWrite` says, so a write first seen at Merge lands. The two lists are added together,
+so a write cleaned up between Verify and Merge stays listed, and a check Verify failed stays failed (an
+override at Merge marks it). A comparison that fails is reported and Verify's list stands.
 
 **When the baseline is taken.** A dispatched bead: at launch or queue start; a relaunch keeps the
 first one. A manual `/bead` claim in a repo with `submit: true`: by `bd-claim.js`; verify compares

@@ -1022,30 +1022,33 @@ async function runCheck(events: EventSink | undefined, id: string, step: string,
 /** The bead record holds no more paths than this. */
 export const OUTSIDE_LISTED = 200;
 
+export const OUTSIDE_CHECK = 'outside-changes';
+
 /** A failed `outside-changes` check names no more paths than this: the message a session is sent is bounded (retry.ts `inert`). */
 const OUTSIDE_NAMED = 20;
 
 /**
  * Finds and records what was written outside the worktree (bw-dhns.1). The user's `onOutsideWrite` decides what follows
  * (bw-dhns.11): under `list` it passes with a warning; under `sendBack` and `hold` it fails, naming the setting and paths.
+ * The merge queue passes no reaction, so its comparison only lists (bw-dhns.2).
  */
-async function checkOutside(ws: VerifyWorkspace): Promise<CheckResult> {
-  const name = 'outside-changes';
+export async function checkOutside(compare: () => Promise<OutsideChanges | undefined>, reaction: OutsideReaction = 'list'): Promise<CheckResult> {
+  const name = OUTSIDE_CHECK;
   let found: OutsideChanges | undefined;
   try {
-    found = await ws.outsideChanges!();
+    found = await compare();
   } catch (e) {
     return { name, ok: true, warning: true, detail: `changes outside the worktree could not be checked: ${e instanceof Error ? e.message : String(e)}` };
   }
   if (!found) {
     return { name, ok: true, detail: 'not checked: no baseline was recorded for this bead' };
   }
-  const total = found.paths.length;
-  if (total === 0) {
-    return { name, ok: true, detail: 'nothing changed outside the worktree' };
-  }
+  return found.paths.length === 0 ? { name, ok: true, detail: 'nothing changed outside the worktree' } : outsideResult(found, found.paths.length, reaction);
+}
+
+function outsideResult(found: OutsideChanges, total: number, reaction: OutsideReaction): CheckResult {
+  const name = OUTSIDE_CHECK;
   const active = ['the user', ...found.others].join(', ');
-  const reaction = ws.outsideReaction?.() ?? 'list';
   const named = reaction === 'list' ? 5 : OUTSIDE_NAMED;
   const more = total > named ? ` and ${total - named} more` : '';
   const counted = `${total} path${total === 1 ? '' : 's'} changed outside the worktree`;
@@ -1066,6 +1069,25 @@ async function checkOutside(ws: VerifyWorkspace): Promise<CheckResult> {
     outside,
     ...(reaction === 'hold' ? { holdForUser: true as const } : {}),
   };
+}
+
+/**
+ * The recorded comparison and a later one as one (bw-dhns.2): every path either saw, since a write the user has cleaned up
+ * by Merge still happened. A recorded failure (bw-dhns.11) stays one, with the longer list. Undefined when the later one
+ * adds no path.
+ */
+export function addOutside(recorded: CheckResult | undefined, later: CheckResult): { check: CheckResult; added: string[] } | undefined {
+  const had = recorded?.outside;
+  const added = later.outside?.paths.filter((p) => !had?.paths.includes(p)) ?? [];
+  if (!later.outside || added.length === 0) {
+    return undefined;
+  }
+  const paths = [...(had?.paths ?? []), ...added].sort();
+  const others = [...new Set([...(had?.others ?? []), ...later.outside.others])].sort();
+  const total = Math.max(paths.length, had?.total ?? 0, later.outside.total);
+  const listed = outsideResult({ since: had?.since ?? later.outside.since, paths, others }, total, 'list');
+  const check = recorded && !recorded.ok ? { ...recorded, outside: listed.outside, detail: `${recorded.detail}; found at Merge: ${added.slice(0, 5).join(', ')}` } : listed;
+  return { check, added };
 }
 
 /** Result when the handoff is not a finished `done`: no point rerunning anything. */
@@ -1111,7 +1133,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     checks.push(await runCheck(events, id, 'acceptance', () => checkAcceptance(issue, h)));
     // Before anything runs here: what verify's own commands write is not the session's.
     if (ws.outsideChanges) {
-      checks.push(await runCheck(events, id, 'outside-changes', () => checkOutside(ws)));
+      checks.push(await runCheck(events, id, OUTSIDE_CHECK, () => checkOutside(() => ws.outsideChanges!(), ws.outsideReaction?.())));
     }
     let prepared: { ok: true } | { ok: false; conflicts: string[] } = { ok: true };
     let mergedTree: string | undefined;

@@ -14,6 +14,11 @@ const SCENARIOS = {
     out: 'docs/demos/bw-mjzh',
     prepare: ['compile:tests', 'compile:demo'],
   },
+  // bw-dhns.2: the decision page of a bead with changes outside its worktree and of a clean one; pass `--out`.
+  'outside-changes': {
+    script: 'out/demo/capture-bw-dhns-2.js',
+    prepare: ['compile:demo'],
+  },
   // bw-uvke.5: the Gates page's effective policy, from three seeded layers in a scratch BEADWEAVER_HOME.
   gates: {
     script: 'out/demo/capture-bw-uvke-5.js',

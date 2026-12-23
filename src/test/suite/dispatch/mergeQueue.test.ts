@@ -12,7 +12,7 @@ import { MainBaselineGate } from '../../../dispatch/mainBaseline';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit, withOverride } from '../../../dispatch/mergeQueue';
 import type { IntegrationFailure, MergeFixOutcome } from '../../../dispatch/retry';
 import { batchRunTag, MergeBatch } from '../../../dispatch/mergeBatch';
-import { CheckResult, VerifyResult, VerifyWorkspace } from '../../../dispatch/verify';
+import { addOutside, CheckResult, VerifyResult, VerifyWorkspace } from '../../../dispatch/verify';
 import type { TestSelection } from '../../../dispatch/testSelection';
 import type { ValidationResult } from '../../../dispatch/validationResults';
 import type { ValidationReuse } from '../../../dispatch/validationReuse';
@@ -71,6 +71,77 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.strictEqual(repo.localBranchExists('bead/bw-a'), false, 'local branch deleted');
     assert.strictEqual(repo.remoteBranchExists('bead/bw-a'), false, 'remote branch deleted');
     assert.ok(!repo.folderExists(wt), 'worktree removed');
+  });
+
+  suite('Merge compares what is outside the worktree again (bw-dhns.2)', () => {
+    const since = '2026-12-22T00:00:00.000Z';
+    const recorded = JSON.stringify({
+      passed: true,
+      checks: [{ name: 'outside-changes', ok: true, warning: true, detail: '1 path', outside: { since, paths: ['/main/a.txt'], others: ['bw-y'], total: 1 } }],
+    });
+    const outsideOf = (i: Issue) => (JSON.parse(i.metadata?.[META_VERIFY] as string) as VerifyResult).checks.filter((c) => c.name === 'outside-changes');
+
+    async function land(compare: MergeQueueDeps['outsideChanges'], verify: string | undefined, commands: string[] = PASS) {
+      const { dir: wt } = repo.makeBead('bw-out', 'out.txt');
+      const base = bead('bw-out', wt);
+      const backend = memoryBackend([{ ...base, metadata: { ...base.metadata, ...(verify ? { [META_VERIFY]: verify } : {}) } }]);
+      const reports: string[] = [];
+      const [out] = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands, outsideChanges: compare, report: (m) => void reports.push(m) }).process([...backend.all.values()]);
+      return { out, after: backend.all.get('bw-out') as Issue, reports };
+    }
+
+    test('a path written after Verify is added to the list, the earlier one stays, and the bead still merges', async () => {
+      const { out, after, reports } = await land(async () => ({ since, paths: ['/main/later.txt'], others: ['bw-z'] }), recorded);
+      assert.strictEqual(out.kind, 'merged');
+      const [check, ...rest] = outsideOf(after);
+      assert.strictEqual(rest.length, 0);
+      assert.deepStrictEqual(check.outside, { since, paths: ['/main/a.txt', '/main/later.txt'], others: ['bw-y', 'bw-z'], total: 2 });
+      assert.ok(reports.some((m) => m.includes('bw-out') && m.includes('/main/later.txt')), 'the user is told');
+    });
+
+    test('a first write after a clean Verify is listed', async () => {
+      const clean = JSON.stringify({ passed: true, checks: [{ name: 'outside-changes', ok: true, detail: 'nothing changed outside the worktree' }] });
+      const { after } = await land(async () => ({ since, paths: ['/main/later.txt'], others: [] }), clean);
+      assert.deepStrictEqual(outsideOf(after)[0].outside?.paths, ['/main/later.txt']);
+    });
+
+    test('a bead the re-check sends to the user keeps the whole list on its new record', async () => {
+      const { out, after } = await land(async () => ({ since, paths: ['/main/later.txt'], others: [] }), recorded, ['fail']);
+      assert.notStrictEqual(out.kind, 'merged');
+      assert.deepStrictEqual(outsideOf(after)[0].outside?.paths, ['/main/a.txt', '/main/later.txt']);
+    });
+
+    test('a comparison that fails is reported and does not stop the merge', async () => {
+      const { out, after, reports } = await land(async () => {
+        throw new Error('git is busy');
+      }, recorded);
+      assert.strictEqual(out.kind, 'merged');
+      assert.deepStrictEqual(outsideOf(after)[0].outside?.paths, ['/main/a.txt']);
+      assert.ok(reports.some((m) => m.includes('git is busy')));
+    });
+
+    test('a failed check the user overrode is marked so on the record the queue writes back (bw-dhns.11)', async () => {
+      const { dir: wt } = repo.makeBead('bw-ov', 'ov.txt');
+      const base = bead('bw-ov', wt);
+      const verify = JSON.stringify({ passed: false, checks: [{ name: 'outside-changes', ok: false, detail: 'held', outside: { since, paths: ['/main/a.txt'], others: [], total: 1 } }] });
+      const override = JSON.stringify({ checks: ['outside-changes'], reason: 'the user wrote it', by: 'g', at: '2026-12-22T12:00:00.000Z' });
+      const backend = memoryBackend([{ ...base, metadata: { ...base.metadata, [META_VERIFY]: verify, verify_override: override } }]);
+      // The second command fails, so the queue writes its record back.
+      await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: ['fail'] }).process([...backend.all.values()]);
+      const [check] = outsideOf(backend.all.get('bw-ov') as Issue);
+      assert.strictEqual(check.ok, true);
+      assert.strictEqual(check.detail, 'overridden at Merge: held');
+    });
+
+    test('a check Verify failed stays failed when Merge adds a path to it (bw-dhns.11)', () => {
+      const failed: CheckResult = { name: 'outside-changes', ok: false, holdForUser: true, detail: 'held', outside: { since, paths: ['/main/a.txt'], others: [], total: 1 } };
+      const later: CheckResult = { name: 'outside-changes', ok: true, warning: true, detail: 'x', outside: { since, paths: ['/main/later.txt'], others: [], total: 1 } };
+      const found = addOutside(failed, later);
+      assert.strictEqual(found?.check.ok, false);
+      assert.strictEqual(found?.check.holdForUser, true);
+      assert.deepStrictEqual(found?.check.outside?.paths, ['/main/a.txt', '/main/later.txt']);
+      assert.strictEqual(found?.check.detail, 'held; found at Merge: /main/later.txt');
+    });
   });
 
   test('bw-bbjt AC2 mergeQueue: an after-merge bead moves from dispatch-merging to dispatch-review in one relabel write, and stays open', async () => {

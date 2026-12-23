@@ -56,7 +56,7 @@ The internal names on the right stay in code, settings keys and the event log. D
 | ↳ **Build and tests** | Beadweaver runs the merge checks on the bead merged onto the target. | C4, C5 | verify (`src/dispatch/verify.ts`), the rerun step, `gateCommands` |
 | ↳ **AI review** | A different agent reviews the work. | C5 | `src/dispatch/aiReview.ts` |
 | ↳ **Approval** | The user decides. Optional. | C6 | Ready to merge, the human-before mode |
-| ↳ **Re-check** | Beadweaver checks again on the latest target, then merges. | C7 | the merge queue's re-verify (`src/dispatch/mergeQueue.ts`), `queueRerun` |
+| ↳ **Re-check** | Beadweaver checks again on the latest target, then merges. | C7 | the merge queue's re-verify (`src/dispatch/mergeQueue.ts`), `queueRerun`. It also [compares what is outside the worktree again](conventions.md#changes-outside-the-worktree-bw-dhns1), which lists and never refuses |
 | **Approval** (after merge) | The user reviews work that already landed. Optional. | C8 | the human-after mode (bw-uvke.9) |
 | **Close** | The bead closes. | C9 | close guards |
 | **Scheduled checks** | Checks on the target branch, on a timer or after several changes, so one run covers several beads. | C8 | on a timer: `cooldown`/`cron`/`condition` validations, `intervalCommands` (`src/dispatch/intervalChecks.ts`); after several changes: `pass` validations, the "full pass" (`src/dispatch/fullPass.ts`) |

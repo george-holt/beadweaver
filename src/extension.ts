@@ -833,18 +833,20 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // session first; vscode-free (src/dispatch/sessionEndChain.ts), wired here to config reads and notifications.
   // `terminals` and `sessionPermissionFlags` are declared further down; these thunks defer to them until actually
   // called, by which point activate() has finished wiring (the same pattern the rest of this function uses).
+  // bw-dhns.1: a worktree whose own session is running now (its terminal, or any live Claude session with its id) is left
+  // out. Verify runs it, and the merge queue again (bw-dhns.2).
+  const compareOutside = async (issue: Issue) => {
+    const worktree = issue.metadata?.git_worktree_path;
+    return typeof worktree === 'string' && worktree.trim() !== ''
+      ? outsideKit.outsideChanges({ ...outsidePlaces(), bead: issue.id, worktree, isLive: (bead, session) => terminals.isLive(bead) || claudeSessions.sessions().some((s) => s.sessionId === session) })
+      : undefined;
+  };
   const sessionEndChain = new SessionEndChain({
     backend: getRealBackend,
     root: () => beadsFolder()?.uri.fsPath,
     read: (key) => vscode.workspace.getConfiguration('beadweaver').get(key),
     verifyCommands,
-    // bw-dhns.1: a worktree whose own session is running now (its terminal, or any live Claude session with its id) is left out.
-    outsideChanges: async (issue) => {
-      const worktree = issue.metadata?.git_worktree_path;
-      return typeof worktree === 'string' && worktree.trim() !== ''
-        ? outsideKit.outsideChanges({ ...outsidePlaces(), bead: issue.id, worktree, isLive: (bead, session) => terminals.isLive(bead) || claudeSessions.sessions().some((s) => s.sessionId === session) })
-        : undefined;
-    },
+    outsideChanges: compareOutside,
     onOutsideWrite: () => currentProjectSettings().onOutsideWrite,
     permissionFlags: (beadId) => sessionPermissionFlags(beadId),
     message: (id, text) => terminals.message(id, text),
@@ -2358,6 +2360,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         return resolveMainRef(beadsFolder()?.uri.fsPath ?? '.');
       },
     },
+    outsideChanges: compareOutside,
     // bw-eptd.9: what main's own tests already fail, cached in the extension's global storage (keyed by main's
     // sha); computed on demand -- a clean checkout of that sha, the configured commands rerun in it -- only on
     // a cache miss.

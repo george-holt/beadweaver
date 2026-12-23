@@ -2,12 +2,12 @@ import { Issue } from '../backend/types';
 import { mergeConfirmText } from './mergeReview';
 import { META_AI_REVIEW, readAiReview } from '../dispatch/aiReview';
 import { billOf, whyOf } from '../dispatch/bill';
-import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
+import { META_SESSION_BOUNDARY, META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
 import type { CapacityReading } from '../dispatch/capacity';
 import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf, usesPlanCapacity } from '../dispatch/capacityCost';
 import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/extraUsage';
 import { CostTimelineResult } from '../dispatch/costTimeline';
-import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf, verifiedTreeOf } from '../dispatch/verify';
+import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, OUTSIDE_CHECK, reviewCriteriaOf, verifiedTreeOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import type { RunRecord } from '../dispatch/runRecord';
 import { collapseCommand, dateTime, MergeCheckRow, mergeChecksOf, verdictOf } from './mergeChecksModel';
@@ -182,6 +182,8 @@ const STYLE = `
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
   .met { color: var(--vscode-testing-iconPassed); }
   .unmet, .problem { color: var(--vscode-testing-iconFailed); }
+  .outside.flagged { border-left: 3px solid var(--vscode-testing-iconFailed); padding-left: 10px; }
+  .outside li code { overflow-wrap: anywhere; }
   /* The criterion the user is to judge (bw-hfze.7): the Needs the user colour as a bar and the .status.review word, not a solid fill, which read as a text selection. */
   .review-row { border-left: 4px solid var(--vscode-charts-orange); }
   a { color: var(--vscode-textLink-foreground); }
@@ -356,6 +358,36 @@ function runsTable(runs: CommandRun[]): string {
     )
     .join('');
   return `<table class="runs"><tr><th>Command</th><th>Exit</th><th>Passing</th><th>Failing</th><th>Duration</th></tr>${body}</table>`;
+}
+
+/**
+ * What the session changed outside its worktree (bw-dhns.2, docs/design/conventions.md "Changes outside the worktree"),
+ * from verify's `outside-changes` entry. Only warnings: a comparison that found nothing shows nothing, and one that did
+ * not run says so, so an empty page never stands for "not checked". It only shows; nothing here gates Merge.
+ */
+function outsideSection(issue: Issue): string {
+  const checks = verifyChecksOf(issue);
+  if (checks.length === 0) {
+    return '';
+  }
+  const check = checks.find((c) => c.name === OUTSIDE_CHECK);
+  if (check && !check.outside && !check.warning && check.detail === 'nothing changed outside the worktree') {
+    return '';
+  }
+  const boundary = String(issue.metadata?.[META_SESSION_BOUNDARY] ?? '').trim();
+  const bounded = `<p class="muted">OS boundary: ${boundary === '' || boundary === 'detection-only' ? 'none, detection only' : esc(boundary)}.</p>`;
+  const outside = check?.outside;
+  let body: string;
+  if (outside) {
+    const more = outside.total > outside.paths.length ? `<li>and ${esc(outside.total - outside.paths.length)} more, not recorded</li>` : '';
+    body = `<p class="problem" role="alert">${esc(outside.total)} path${outside.total === 1 ? '' : 's'} changed outside the worktree</p>
+<ul>${outside.paths.map((p) => `<li><code>${esc(p)}</code></li>`).join('')}${more}</ul>
+<p>Active while the session ran: ${esc(['the user', ...outside.others].join(', '))}. A comparison shows what changed, not who changed it.</p>`;
+  } else {
+    const why = !check ? 'Verify recorded no comparison' : check.detail.replace(/^not checked: /, '');
+    body = `<p class="problem" role="alert">Not checked: ${esc(why)}.</p>`;
+  }
+  return `<section class="outside${outside ? ' flagged' : ''}"><h2>Outside the worktree</h2>${body}${bounded}</section>`;
 }
 
 /** Card 0 of Acceptance criteria (bw-xjhp.3, decision D2): the checks line (`checkSummary`), every failing check's
@@ -967,6 +999,7 @@ ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undef
 ${state.actionFailure ? `<p class="problem" role="alert">${esc(state.actionFailure)}</p>` : ''}
 ${conflictLine(state.files, state.landsOn)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
+${outsideSection(state.issue)}
 ${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists }, customerValue, state.pending?.epic)}
 ${filesChangedSection(state.issue, state.files)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists }, state.mediaPruned, state.pending?.demo)}

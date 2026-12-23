@@ -47,7 +47,8 @@ import { decideReuse, type ValidationReuse } from './validationReuse';
 import { humanAfterDecisionOf } from '../gates/mergeDecision';
 import type { AdmissionPort } from './admission';
 import type { RemovalJudge } from './removalJudge';
-import { afterMergeCriteriaOf, checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace, waitingReasonOfFailedChecks } from './verify';
+import { addOutside, afterMergeCriteriaOf, checkBead, CheckResult, checkOutside, CommandPaths, OUTSIDE_CHECK, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace, waitingReasonOfFailedChecks } from './verify';
+import type { OutsideChanges } from './outsideChanges';
 import type { RunTag } from './verifyWorkspace';
 
 /** What a bead landed under `queueRerun: never` is recorded as (bw-unfy.2): no command ran on it, the interval checks cover it. */
@@ -258,6 +259,11 @@ export interface MergeQueueDeps {
    */
   workspaceFor(issue: Issue, tag?: RunTag): VerifyWorkspace | undefined;
   commands: readonly string[];
+  /**
+   * What was written outside the bead's worktree since its baseline (bw-dhns.1). The queue compares again at Merge, so a
+   * write after Verify is listed (bw-dhns.2); it records and never refuses. Absent: Verify's list stands.
+   */
+  outsideChanges?(issue: Issue): Promise<OutsideChanges | undefined>;
   /** Per-command path filters (bw-zgdn, `verify.ts` `CommandPaths`): the queue's rerun skips a command whose paths the bead did not touch. */
   commandPaths?: CommandPaths;
   /** The independent check for a removed test no tests_touched entry matches (bw-xrxu); the queue's own checks use it too (bw-ksjc). */
@@ -445,6 +451,17 @@ export function divergedReason(id: string, branch: string, state: { originTip: s
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** The bead's verify record as written; `{}` when there is none or it cannot be read. */
+function verifyRecordOf(issue: Issue): Partial<VerifyResult> {
+  const raw = issue.metadata?.[META_VERIFY];
+  try {
+    const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed && typeof parsed === 'object' && Array.isArray((parsed as VerifyResult).checks) ? (parsed as VerifyResult) : {};
+  } catch {
+    return {};
+  }
+}
 const isHumanAfter = (issue: Issue): boolean => humanAfterDecisionOf(issue) !== undefined;
 
 /** Shown as the Ready to merge reason when the re-check could not get a test slot (bw-cbqz.3). */
@@ -839,6 +856,9 @@ export class MergeQueue {
   /** A group of two or more ready beads through the batch: one check for the group. A throw marks each as an error and leaves it queued. */
   private async batched(group: readonly Issue[], slotEnv?: Readonly<Record<string, string>>): Promise<QueueOutcome[]> {
     let outcomes: QueueOutcome[];
+    for (const issue of group) {
+      await this.compareOutside(issue);
+    }
     try {
       outcomes = await (this.deps.batch as BatchRunner).process(group, slotEnv);
     } catch (e) {
@@ -893,6 +913,9 @@ export class MergeQueue {
     if (!ws) {
       return this.stuck(issue, `${id} records no git_worktree_path, so there is no checkout to verify`);
     }
+
+    // bw-dhns.2: before the queue runs anything, so that what its own commands write is not counted.
+    await this.compareOutside(issue);
 
     const branch = text(meta.git_branch) || `bead/${id}`;
     const summary = text(meta.summary);
@@ -1066,6 +1089,40 @@ export class MergeQueue {
   }
 
   /**
+   * The comparison of bw-dhns.1 again (bw-dhns.2): a path Verify did not list is added to the bead's verify record and
+   * the user is told, since the bead may close before they look at it. Nothing here refuses the merge or sends the bead back.
+   */
+  private async compareOutside(issue: Issue): Promise<void> {
+    const compare = this.deps.outsideChanges;
+    if (!compare) {
+      return;
+    }
+    const id = issue.id;
+    try {
+      const later = await checkOutside(() => compare(issue));
+      if (later.warning && !later.outside) {
+        this.deps.report?.(`${id}: ${later.detail} (at Merge; the list from Verify stands)`);
+        return;
+      }
+      const record = verifyRecordOf(issue);
+      const checks = record.checks ?? [];
+      const at = checks.findIndex((c) => c.name === OUTSIDE_CHECK);
+      const found = addOutside(checks[at], later);
+      if (!found) {
+        return;
+      }
+      const verify = JSON.stringify({ ...record, checks: at < 0 ? [...checks, found.check] : checks.map((c, i) => (i === at ? found.check : c)) });
+      await this.deps.backend.setMetadata(id, META_VERIFY, verify);
+      issue.metadata = { ...issue.metadata, [META_VERIFY]: verify };
+      await this.deps.events?.record(id, { kind: 'step', step: OUTSIDE_CHECK, edge: 'ended', outcome: 'passed', detail: boundReason(found.check.detail) });
+      const more = found.added.length > 5 ? ` and ${found.added.length - 5} more` : '';
+      this.deps.report?.(`${id}: changed outside its worktree since Verify: ${found.added.slice(0, 5).join(', ')}${more}`);
+    } catch (e) {
+      this.deps.report?.(`${id}: changes outside the worktree could not be recorded at Merge: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /**
    * `checkBead`, wrapped in a `re-verify` step started/ended pair (bw-ajwn.3, docs/design/progress.md): the one
    * place every refinery check in this file goes through, so the bead's timeline shows an observed entry for
    * each one -- the first check in `one()` and the re-check `integrate` runs after a merge.
@@ -1111,7 +1168,14 @@ export class MergeQueue {
       await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
       result = await check();
     }
-    const skipped = result.checks.find((c) => c.name === 'rerun' && c.skipped && c.skipReason);
+    // bw-dhns.2: a record the queue writes back keeps the list of what changed outside the worktree.
+    const outside = verifyRecordOf(issue).checks?.find((c) => c.name === OUTSIDE_CHECK);
+    if (outside && !result.checks.some((c) => c.name === OUTSIDE_CHECK)) {
+      // A failure the user overrode (bw-dhns.11's `sendBack` or `hold`) is marked as `withOverride` marks the others.
+      const carried = !outside.ok && overridden.includes(outside.name) ? { ...outside, ok: true, warning: true, detail: `overridden at Merge: ${outside.detail}` } : outside;
+      result = { ...result, checks: [...result.checks, carried] };
+    }
+    const skipped =result.checks.find((c) => c.name === 'rerun' && c.skipped && c.skipReason);
     if (skipped?.skipReason) {
       await this.deps.events?.record(id, { kind: 'state', to: 'verifying', source: 'observed', cause: 'rerun-skipped', reason: boundReason(skipped.skipReason) });
       try {

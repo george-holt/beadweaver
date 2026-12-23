@@ -45,6 +45,51 @@ function timeline(entries: CostTimelineEntry[], aggregates: Partial<SessionAggre
   };
 }
 
+suite('decisionHtml: what the session changed outside its worktree (bw-dhns.2)', () => {
+  const verify = (check: object) => JSON.stringify({ passed: true, checks: [{ name: 'outside-changes', ok: true, ...check }] });
+  const flagged = { warning: true, detail: '2 paths', outside: { since: '2026-12-22T00:00:00.000Z', paths: ['/main/a.txt', '/home/u/.claude/settings.json'], others: ['bw-y'], total: 2 } };
+  const outsidePart = (metadata: Record<string, string>): string => {
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-out', { metadata }), demoMedia: [] }, undefined);
+    return /<section class="outside[^"]*">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+  };
+
+  test('a flagged bead lists each path, who else was active and that no OS boundary was on', () => {
+    const part = outsidePart({ verify: verify(flagged) });
+    assert.match(part, /2 paths changed outside the worktree/);
+    assert.ok(part.includes('/main/a.txt') && part.includes('/home/u/.claude/settings.json'));
+    assert.match(part, /Active while the session ran: the user, bw-y/);
+    assert.match(part, /OS boundary: none, detection only/);
+  });
+
+  test('a clean bead shows nothing about outside changes, a flagged bead shows the warning', () => {
+    assert.strictEqual(outsidePart({ verify: verify({ detail: 'nothing changed outside the worktree' }), session_boundary: 'linux' }), '');
+    assert.ok(outsidePart({ verify: verify(flagged) }).startsWith('<section class="outside flagged">'));
+  });
+
+  test('the boundary comes from session_boundary', () => {
+    assert.match(outsidePart({ verify: verify(flagged), session_boundary: 'windows-integrity' }), /OS boundary: windows-integrity/);
+    assert.match(outsidePart({ verify: verify(flagged), session_boundary: 'detection-only' }), /OS boundary: none, detection only/);
+  });
+
+  test('a bead with no comparison says it was not checked, never that it is clean', () => {
+    const none = outsidePart({ verify: verify({ detail: 'not checked: no baseline was recorded for this bead' }) });
+    assert.match(none, /Not checked: no baseline was recorded/);
+    const failed = outsidePart({ verify: verify({ warning: true, detail: 'changes outside the worktree could not be checked: boom' }) });
+    assert.match(failed, /could not be checked: boom/);
+    const older = outsidePart({ verify: JSON.stringify({ checks: [{ name: 'handoff', ok: true, detail: 'done' }] }) });
+    assert.match(older, /Not checked/);
+    for (const part of [none, failed, older]) {
+      assert.match(part, /class="problem" role="alert">Not checked/, 'it is a warning, so an empty page only means clean');
+    }
+  });
+
+  test('paths past the recorded cap are counted', () => {
+    const part = outsidePart({ verify: verify({ ...flagged, outside: { ...flagged.outside, total: 250 } }) });
+    assert.match(part, /250 paths changed/);
+    assert.match(part, /and 248 more/);
+  });
+});
+
 suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
   const usage = JSON.stringify({ total_cost_usd: 3.27, input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
   const planIssue = (mode: string) => issue('bw-pl', { metadata: { billing_mode: mode, dispatch_usage: usage } });
