@@ -31,6 +31,8 @@ export type MainCiTick =
   | { kind: 'unchanged'; sha: string }
   /** Only cancelled runs: a cancelled run is never red, and shows nothing fixed. */
   | { kind: 'cancelled'; sha: string }
+  /** Nothing failed, but GitHub had no runner for some jobs: main is neither red nor green, and a rerun is looked for. */
+  | { kind: 'no-runner'; sha: string }
   | { kind: 'green'; sha: string }
   | { kind: 'red'; sha: string; titles: string[] };
 
@@ -62,6 +64,8 @@ export class MainCiWatch {
   /** The tip whose runs are all settled: read no more until main moves. */
   private settledSha: string | undefined;
   private lastUnwatchedAt: number | undefined;
+  /** The tip last read as `no-runner`: asked again after the same wait, so a rerun is seen. */
+  private noRunner: { sha: string; at: number } | undefined;
   private running = false;
   private readonly filed = new Set<string>();
 
@@ -86,6 +90,9 @@ export class MainCiWatch {
         return { kind: 'unchanged', sha };
       }
       const now = this.deps.now();
+      if (this.noRunner?.sha === sha && now - this.noRunner.at < UNWATCHED_RETRY_MS) {
+        return { kind: 'no-runner', sha };
+      }
       if (!this.current.watching && this.lastUnwatchedAt !== undefined && now - this.lastUnwatchedAt < UNWATCHED_RETRY_MS) {
         return { kind: 'unwatched', message: this.current.message };
       }
@@ -106,10 +113,11 @@ export class MainCiWatch {
   }
 
   private async settle(sha: string, runs: CiRun[]): Promise<MainCiTick> {
-    const failedRuns = runs.filter((r) => r.state === 'failed');
+    const failedRuns = runs.filter((r) => r.state === 'failed' && !r.noRunner);
+    const noRunnerRuns = runs.filter((r) => r.noRunner);
     const passedRuns = runs.filter((r) => r.state === 'passed');
     const unfinished = runs.some((r) => r.state === 'running' || r.state === 'waiting');
-    if (failedRuns.length === 0 && (unfinished || passedRuns.length === 0)) {
+    if (failedRuns.length === 0 && (unfinished || (passedRuns.length === 0 && noRunnerRuns.length === 0))) {
       if (!unfinished && runs.length > 0) {
         this.settledSha = sha; // every run was cancelled: nothing more will come of this tip
         return { kind: 'cancelled', sha };
@@ -120,9 +128,14 @@ export class MainCiWatch {
       const jobs = r.jobs.filter((j) => j.state === 'failed');
       return jobs.length > 0 ? jobs.map((job) => ({ run: r, job, title: mainCiTitle(r.name, job.name) })) : [{ run: r, job: undefined, title: mainCiTitle(r.name) }];
     });
-    const passing = [...passedRuns.flatMap((r) => [mainCiTitle(r.name), ...r.jobs.filter((j) => j.state === 'passed').map((j) => mainCiTitle(r.name, j.name))]), ...failedRuns.flatMap((r) => r.jobs.filter((j) => j.state === 'passed').map((j) => mainCiTitle(r.name, j.name)))];
+    const passing = [...passedRuns.flatMap((r) => [mainCiTitle(r.name), ...r.jobs.filter((j) => j.state === 'passed').map((j) => mainCiTitle(r.name, j.name))]), ...[...failedRuns, ...noRunnerRuns].flatMap((r) => r.jobs.filter((j) => j.state === 'passed').map((j) => mainCiTitle(r.name, j.name)))];
     await this.deps.settle({ failingTests: failing.map((f) => f.title), failedCommands: [], passingTests: passing }, sha);
     const state = await this.deps.state.get();
+    if (failing.length === 0 && noRunnerRuns.length > 0) {
+      await this.deps.state.set({ ...state, lastRunSha: sha, lastCheckAt: this.deps.now() });
+      this.noRunner = { sha, at: this.deps.now() };
+      return { kind: 'no-runner', sha };
+    }
     if (failing.length === 0) {
       await this.deps.state.set({ ...state, lastRunSha: sha, lastGreenSha: sha, lastCheckAt: this.deps.now() });
       this.settledSha = sha;

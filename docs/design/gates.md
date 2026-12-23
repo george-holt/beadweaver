@@ -566,6 +566,10 @@ once a minute while the tip has runs not yet finished (no `gh` call at all once 
   `fixForward` the bead then becomes the fix bead of that merge, ready to dispatch. With several merges it is simply a ready bead.
 - **Green.** A finished green run closes the open `github-ci` red-main beads whose job passed in it (`closeFixedRedMain`).
 - **Never red:** a cancelled run (a superseded run, bw-gevp) and a run still going file and close nothing.
+- **No runner is not red (bw-fkms).** A run that is red only because GitHub had no runner for some jobs
+  ([checks](checks.md#github-ci-bw-uwjy)) files no bead and does not count as green: the last green tip stays where it was.
+  Jobs that passed still close their red-main beads. The tip is read again every five minutes until `main` moves, so a rerun
+  is seen.
 - **gh missing or signed out.** Nothing is filed, merges are unaffected, and the Checks view shows one notice, "Main's CI is not
   being watched (...)", asking `gh` again no more than every five minutes.
 

@@ -117,6 +117,7 @@ The first row of the Checks view is `main`, and says in words whether main is gr
 | `red · 2 tests · finding the culprit (step 3 of 6)` | An open Red main bead exists, or the last run on main failed. The count is the open Red main beads' tests; with none filed yet the row names the failed check. |
 | `red · 2 tests · bw-xxxx is fixing it` | No culprit search is going and a Red main bead is `in_progress`; otherwise `no bead is fixing it yet`. |
 | `not checked since a1b2c3d` / `not checked yet` | The last check covered an older commit than main's head, or nothing has run. |
+| `no runner · GitHub CI did not check a1b2c3d` | GitHub had no runner for jobs on main's head ("No runner" under GitHub CI below), and no check on this machine covered it. |
 
 "A check on main" is a run whose source is `shadow`, `post-merge`, an interval/cron/condition/manual trigger, `pass` or
 `baseline` (`MAIN_SOURCES`). Main's head is the merge queue's last landed tip. Red expands to each failing test with
@@ -124,8 +125,8 @@ The first row of the Checks view is `main`, and says in words whether main is gr
 
 **GitHub CI on main counts too** (bw-mdbx), from the same reading the view's CI rows come from, so a machine that checks
 main only on GitHub does not read `not checked` forever. A commit's workflow runs are taken together: any failed reads
-`red · GitHub CI failed`, else any unfinished reads `checking · GitHub CI`, else any passed is green; cancelled runs alone
-say nothing. Only main's head decides red or checking. A failed or running check on this machine still wins. When a
+`red · GitHub CI failed`, else any unfinished reads `checking · GitHub CI`, else any with no runner reads `no runner`, else
+any passed is green; cancelled runs alone say nothing. A commit with no runner neither ends nor starts a `green since` streak. Only main's head decides red or checking. A failed or running check on this machine still wins. When a
 passing check on this machine covers the head, the row reads from the local runs; when only CI covers it, the `green
 since` streak is CI's own commits, stopping at a failed one or a failed local check. The row follows the CI reading, so
 it is as fresh as that: a hidden Checks view reads nothing ("GitHub CI" above).
@@ -212,6 +213,12 @@ through `gh` behind the `CiHost` seam.
   `neutral` count as passed, as `landChecks` does).
 - **Cancelled jobs (bw-xqev):** a job cancelled after it started reads `cancelled · 25m`. One cancelled while still queued reads
   `not run`, with no duration: `gh` gives it a `startedAt` (when it was queued) but no steps, which is how it is told apart.
+- **No runner (bw-fkms):** a run GitHub concluded `failure` in which every job passed or was cancelled with no steps reads
+  `CI · no runner`, not `failed` (`redForNoRunner`), and is not in the Failed group. The user's remedy is to rerun it on
+  GitHub. One job that ran and failed, or was cancelled after it started, keeps the run `failed`. A run a person or a newer
+  push cancelled concludes `cancelled` and reads `stopped`, though its queued jobs look the same. To know which it is, the
+  jobs of every failed run listed are read, also past the newest 8 (kept until the run's `updatedAt` moves). The Merge gate
+  and a requested validation still treat such a run as not passed.
 - **Rows** (`src/views/githubCiModel.ts`): the latest 3 runs on the main branch and the latest run of each workflow on each
   `bead/<id>` branch; a run on any other branch is not listed. A row is named by its workflow, a bead branch's run names its
   bead, and its jobs are its steps (`step 2 of 3: test`, `failed at step 2 of 3: test`). `ciRunsForBead` and `ciChecksForMerge`

@@ -60,12 +60,12 @@ export function ciRunRow(run: CiRun, now: number): RunRow {
   const updated = ms(run.updatedAt) ?? created;
   const live = run.state === 'running' || run.state === 'waiting';
   const bead = beadOfBranch(run.branch);
-  const words = stepSummary(steps, run.state === 'running' ? 'running' : run.state === 'failed' ? 'failed' : 'stopped');
+  const words = run.noRunner ? undefined : stepSummary(steps, run.state === 'running' ? 'running' : run.state === 'failed' ? 'failed' : 'stopped');
   const at = live ? created : updated;
   const ranOn = dateBeforeToday(at, now);
   return {
     id: `ci:${run.id}`,
-    state: run.state,
+    state: run.noRunner ? 'no-runner' : run.state,
     kind: GITHUB_CI_KIND,
     ...(bead ? { bead } : {}),
     what: run.name,

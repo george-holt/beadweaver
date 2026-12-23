@@ -1,6 +1,6 @@
 import * as assert from 'assert';
-import { CI_SLOW_REREAD_MS, CiWatcher, classifyGhFailure, ghCiHost, parseJobs, parseRunList, type CiHost, type CiReading } from '../../../dispatch/githubCi';
-import { backgroundRunRows, rowDescription, stepDescription } from '../../../views/backgroundRunsModel';
+import { CI_RUNS_WITH_JOBS, CI_SLOW_REREAD_MS, CiWatcher, classifyGhFailure, ghCiHost, parseJobs, parseRunList, type CiHost, type CiReading } from '../../../dispatch/githubCi';
+import { backgroundRunRows, rowDescription, splitFailed, stepDescription } from '../../../views/backgroundRunsModel';
 import { ciChecksForMerge, ciRunsForBead, githubCiRows, isCiStep } from '../../../views/githubCiModel';
 
 // bw-uwjy: GitHub CI runs appear beside Beadweaver's own, from recorded `gh` output.
@@ -115,6 +115,67 @@ suite('github ci cancelled jobs (bw-xqev)', () => {
 
   test('a job cancelled partway reads cancelled and how long it ran', () => {
     assert.strictEqual(stepDescription(steps()[0]), 'cancelled · 25m');
+  });
+});
+
+suite('github ci no runner (bw-fkms)', () => {
+  type Job = [name: string, conclusion: string, steps: number];
+  const RAN: Job = ['unit-linux', 'success', 7];
+  const UNSTARTED: Job = ['script-tests (macos-latest)', 'cancelled', 0];
+
+  const listed = (id: number, conclusion: string) => ({ databaseId: id, workflowName: 'CI', status: 'completed', conclusion, url: `https://github.com/o/r/actions/runs/${id}`, headBranch: 'main', headSha: `sha${id}`, createdAt: '2026-12-08T11:00:00Z', updatedAt: '2026-12-08T11:15:00Z' });
+  // As `gh run view --json jobs` reports run 51431260564: a job nobody ran has a startedAt, a conclusion of cancelled and no steps.
+  const jobsJson = (jobs: Job[]) =>
+    JSON.stringify({ jobs: jobs.map(([name, conclusion, n], i) => ({ databaseId: i + 1, name, status: 'completed', conclusion, startedAt: '2026-12-08T11:00:00Z', completedAt: '2026-12-08T11:15:00Z', steps: Array.from({ length: n }, () => ({})) })) });
+
+  function gh(runs: Array<{ id: number; conclusion: string; jobs: Job[] }>, calls: string[] = []) {
+    return ghCiHost(() => '/repo', async (_cmd, args) => {
+      calls.push(args.join(' '));
+      if (args[1] === 'list') return ok(JSON.stringify(runs.map((r) => listed(r.id, r.conclusion))));
+      return ok(jobsJson(runs.find((r) => String(r.id) === args[2])!.jobs));
+    });
+  }
+
+  async function row(conclusion: string, jobs: Job[]) {
+    return githubCiRows(await gh([{ id: 1, conclusion, jobs }]).runs(), 'main', NOW).rows[0];
+  }
+
+  test('a run red only because jobs got no runner reads no runner, not failed', async () => {
+    const r = await row('failure', [RAN, UNSTARTED]);
+    assert.strictEqual(r.state, 'no-runner');
+    assert.match(rowDescription(r), /^CI · no runner/);
+    assert.ok(!rowDescription(r).includes('failed'), rowDescription(r));
+    assert.deepStrictEqual(splitFailed([r]).failed, [], 'it is not in the Failed group');
+  });
+
+  // Each of the next three pairs the case with its control: the same run without the deciding fact reads no runner.
+  test('a run where a job ran and failed still reads failed, though others got no runner', async () => {
+    const r = await row('failure', [['unit-linux', 'failure', 7], UNSTARTED]);
+    assert.strictEqual(r.state, 'failed');
+    assert.match(rowDescription(r), /failed/);
+    assert.strictEqual((await row('failure', [RAN, UNSTARTED])).state, 'no-runner');
+  });
+
+  test('a job cancelled after it started does not count as no runner', async () => {
+    assert.strictEqual((await row('failure', [RAN, ['slow', 'cancelled', 3], UNSTARTED])).state, 'failed');
+    assert.strictEqual((await row('failure', [RAN, ['slow', 'cancelled', 0], UNSTARTED])).state, 'no-runner');
+  });
+
+  test('a run stopped by a person or a newer push still reads stopped', async () => {
+    const r = await row('cancelled', [RAN, UNSTARTED]);
+    assert.strictEqual(r.state, 'stopped');
+    assert.match(rowDescription(r), /stopped/);
+    assert.strictEqual((await row('failure', [RAN, UNSTARTED])).state, 'no-runner');
+  });
+
+  test('a failed run older than the newest ones also has its jobs read, once', async () => {
+    const calls: string[] = [];
+    const passed = Array.from({ length: CI_RUNS_WITH_JOBS }, (_, i) => ({ id: i + 10, conclusion: 'success', jobs: [RAN] }));
+    const host = gh([...passed, { id: 99, conclusion: 'failure', jobs: [RAN, UNSTARTED] }], calls);
+    const first = await host.runs();
+    await host.runs();
+    assert.strictEqual(first.ok && first.runs.find((r) => r.id === 99)?.noRunner, true);
+    assert.strictEqual(calls.filter((c) => c.startsWith('run view 99 ')).length, 1);
   });
 });
 

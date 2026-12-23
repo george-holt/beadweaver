@@ -42,7 +42,8 @@ export interface ClassifiedFailure {
   saw?: string;
 }
 
-export type RunRowState = 'running' | 'waiting' | 'passed' | 'failed' | 'stopped';
+/** `no-runner`: a GitHub CI run that is red only because GitHub had no runner for some of its jobs (bw-fkms). */
+export type RunRowState = 'running' | 'waiting' | 'passed' | 'failed' | 'stopped' | 'no-runner';
 
 export interface RunRow {
   id: string;
@@ -385,6 +386,7 @@ export function rowDescription(row: RunRow): string {
   const state =
     row.state === 'running' ? `running ${formatDuration(row.elapsedMs ?? 0)}`
     : row.state === 'waiting' ? `waiting ${formatDuration(row.elapsedMs ?? 0)}`
+    : row.state === 'no-runner' ? 'no runner'
     : row.couldNotRun !== undefined && row.state === 'failed' ? `could not run: ${row.couldNotRun}`
     : `${row.state} in ${formatDuration(row.durationMs ?? 0)}`;
   return [row.what, state, row.ranOn ?? '', row.couldNotRun !== undefined ? '' : (row.stepWords ?? '')].filter((p) => p !== '').join(' · ');

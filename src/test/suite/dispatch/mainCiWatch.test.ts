@@ -136,6 +136,32 @@ suite('MainCiWatch (bw-pwhm)', () => {
     assert.strictEqual(h.closed.length, 0);
   });
 
+  const noRunner = (id: number): CiRun => run(id, 'failed', [job(71, 'unit-linux', 'passed'), { ...job(72, 'kit-tests (macos)', 'stopped'), unstarted: true }], { noRunner: true });
+
+  test('a run red only for want of a runner files no bead and is not green (bw-fkms)', async () => {
+    const h = harness({ reading: () => ({ ok: true, runs: [noRunner(3), run(4, 'passed', [job(41, 'lint', 'passed')], { name: 'Lint' })] }), state: { lastGreenSha: 'tip0' } });
+    assert.deepStrictEqual(await h.watch.tick(), { kind: 'no-runner', sha: 'tip1' });
+    assert.strictEqual(h.created.length, 0);
+    assert.strictEqual(h.state().lastGreenSha, 'tip0', 'what did not run was not shown green');
+  });
+
+  test('a run with no runner is read again after a wait, so a rerun is seen (bw-fkms)', async () => {
+    let rerun = false;
+    const h = harness({ reading: () => ({ ok: true, runs: [rerun ? run(3, 'passed', [job(72, 'kit-tests (macos)', 'passed')]) : noRunner(3)] }) });
+    await h.watch.tick();
+    rerun = true;
+    assert.strictEqual((await h.watch.tick()).kind, 'no-runner');
+    assert.strictEqual(h.reads(), 1, 'not asked again at once');
+    h.advance(6 * 60_000);
+    assert.strictEqual((await h.watch.tick()).kind, 'green');
+  });
+
+  test('a failed job beside a run with no runner is still red (bw-fkms)', async () => {
+    const h = harness({ reading: () => ({ ok: true, runs: [noRunner(3), run(4, 'failed', [job(41, 'lint', 'failed')], { name: 'Lint' })] }) });
+    assert.deepStrictEqual(await h.watch.tick(), { kind: 'red', sha: 'tip1', titles: [mainCiTitle('Lint', 'lint')] });
+    assert.strictEqual(h.created.length, 1);
+  });
+
   test('a run still going files nothing and is read again on the next tick', async () => {
     let state: CiState = 'running';
     const h = harness({ reading: () => ({ ok: true, runs: [run(6, state, [job(61, 'kit-tests', state)])] }) });

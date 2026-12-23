@@ -21,6 +21,8 @@ export interface CiJob {
   completedAt?: string;
   /** The latest time the job did anything: its start, or a step's start or end (bw-tfwx.5: a job with none for the stall limit is stalled). */
   progressAt?: string;
+  /** Cancelled with no steps: no runner ever ran it (bw-xqev). */
+  unstarted?: boolean;
 }
 
 export interface CiRun {
@@ -35,6 +37,8 @@ export interface CiRun {
   createdAt: string;
   updatedAt?: string;
   jobs: CiJob[];
+  /** A `failed` run that is red only because GitHub had no runner for some of its jobs ({@link redForNoRunner}, bw-fkms). */
+  noRunner?: boolean;
 }
 
 /** Why GitHub's runs could not be read; the row says so in words and nothing pops up. */
@@ -126,7 +130,16 @@ export function parseJob(raw: RawJob): CiJob | undefined {
     ...(startedAt ? { startedAt } : {}),
     ...(real(raw.completedAt) ? { completedAt: real(raw.completedAt) } : {}),
     ...(times.length > 0 ? { progressAt: times[times.length - 1] } : {}),
+    ...(queued ? { unstarted: true } : {}),
   };
+}
+
+/**
+ * bw-fkms: GitHub concludes `failure` when it had no runner for a job, with nothing having failed: every job passed or never
+ * ran. The run's conclusion tells this apart from a run a person or a newer push stopped, which concludes `cancelled`.
+ */
+export function redForNoRunner(state: CiState, jobs: readonly CiJob[]): boolean {
+  return state === 'failed' && jobs.some((j) => j.unstarted) && jobs.every((j) => j.unstarted || j.state === 'passed');
 }
 
 /** `gh run list --json ...` output: the runs, without their jobs. A run with no id or page is dropped. */
@@ -202,7 +215,12 @@ export function readCommitRuns(host: CiHost, sha: string): Promise<CiReading> {
 const RUN_FIELDS = 'databaseId,name,workflowName,status,conclusion,url,headBranch,headSha,createdAt,updatedAt';
 
 export function ghCiHost(cwd: () => string, run: CommandRun = runCommand): CiHost {
-  /** Lists runs with `listArgs` (after `gh run list`) and reads the jobs of the first `withJobs`. */
+  /** Jobs of failed runs past the first `withJobs`, kept: a finished run's jobs change only when a rerun moves `updatedAt`. */
+  const olderFailed = new Map<string, CiJob[]>();
+  /**
+   * Lists runs with `listArgs` (after `gh run list`) and reads the jobs of the first `withJobs`, and, when that is not 0, of
+   * every older failed run too: only its jobs say whether it is red for want of a runner.
+   */
   const read = async (listArgs: string[], withJobs: number): Promise<CiReading> => {
     try {
       const list = await run('gh', ['run', 'list', ...listArgs, '--json', RUN_FIELDS], cwd());
@@ -210,12 +228,27 @@ export function ghCiHost(cwd: () => string, run: CommandRun = runCommand): CiHos
         return { ok: false, ...classifyGhFailure(list.code, list.stderr || list.stdout) };
       }
       const runs = parseRunList(list.stdout);
-      for (const r of runs.slice(0, withJobs)) {
-        const view = await run('gh', ['run', 'view', String(r.id), '--json', 'jobs'], cwd());
-        if (view.code !== 0) {
-          return { ok: false, ...classifyGhFailure(view.code, view.stderr || view.stdout) };
+      for (const [i, r] of runs.entries()) {
+        const older = i >= withJobs;
+        if (older && (withJobs === 0 || r.state !== 'failed')) {
+          continue;
         }
-        r.jobs = parseJobs(view.stdout);
+        const key = `${r.id}:${r.updatedAt ?? ''}`;
+        let jobs = older ? olderFailed.get(key) : undefined;
+        if (!jobs) {
+          const view = await run('gh', ['run', 'view', String(r.id), '--json', 'jobs'], cwd());
+          if (view.code !== 0) {
+            return { ok: false, ...classifyGhFailure(view.code, view.stderr || view.stdout) };
+          }
+          jobs = parseJobs(view.stdout);
+          if (older) {
+            olderFailed.set(key, jobs);
+          }
+        }
+        r.jobs = jobs;
+        if (redForNoRunner(r.state, jobs)) {
+          r.noRunner = true;
+        }
       }
       return { ok: true, runs };
     } catch (e) {

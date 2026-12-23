@@ -42,7 +42,7 @@ export interface MainConditionInput {
 /** What GitHub CI says of one main commit, from all its workflow runs together. */
 interface CiCommit {
   sha: string;
-  state: 'passed' | 'failed' | 'running';
+  state: 'passed' | 'failed' | 'running' | 'no-runner';
   createdMs: number;
   endedMs: number;
 }
@@ -57,13 +57,16 @@ function ciCommits(ci: NonNullable<MainConditionInput['ci']>): CiCommit[] {
   }
   const out: CiCommit[] = [];
   for (const [sha, runs] of bySha) {
-    const state = runs.some((r) => r.state === 'failed')
+    // bw-fkms: a run GitHub had no runner for is no failure, and keeps the commit from being passed.
+    const state = runs.some((r) => r.state === 'failed' && !r.noRunner)
       ? 'failed'
       : runs.some((r) => r.state === 'running' || r.state === 'waiting')
         ? 'running'
-        : runs.some((r) => r.state === 'passed')
-          ? 'passed'
-          : undefined;
+        : runs.some((r) => r.noRunner)
+          ? 'no-runner'
+          : runs.some((r) => r.state === 'passed')
+            ? 'passed'
+            : undefined;
     if (state) {
       out.push({
         sha,
@@ -80,7 +83,7 @@ export type MainCondition =
   | { state: 'green'; commit?: string; forMs: number }
   | { state: 'checking'; check: string; stepWords?: string }
   | { state: 'red'; tests: RedMainBead[]; response: string; failedCheck?: string }
-  | { state: 'unchecked'; lastCommit?: string };
+  | { state: 'unchecked'; lastCommit?: string; noRunnerOn?: string };
 
 const same = (a: string, b: string): boolean => a.startsWith(b) || b.startsWith(a);
 const short = (sha: string): string => sha.slice(0, 7);
@@ -150,6 +153,9 @@ export function mainCondition(input: MainConditionInput): MainCondition {
     }
     return { state: 'green', commit: first.sha, forMs: Math.max(0, now - first.endedMs) };
   }
+  if (ciHead?.state === 'no-runner' && !coveredHere) {
+    return { state: 'unchecked', noRunnerOn: ciHead.sha };
+  }
   if (!last) {
     return { state: 'unchecked' };
   }
@@ -181,6 +187,9 @@ export function mainDescription(c: MainCondition): string {
       return `red · ${what} · ${c.response}`;
     }
     case 'unchecked':
+      if (c.noRunnerOn) {
+        return `no runner · GitHub CI did not check ${short(c.noRunnerOn)}`;
+      }
       return c.lastCommit ? `not checked since ${short(c.lastCommit)}` : 'not checked yet';
   }
 }

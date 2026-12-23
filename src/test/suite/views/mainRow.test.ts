@@ -27,6 +27,27 @@ const record = (o: Partial<RunRecord> & { id: string }): RunRecord => ({
 const red = (id: string, test: string, extra: Partial<RedMainBead> = {}): RedMainBead => ({ id, test, status: 'open', ...extra });
 
 suite('main row (bw-dtux)', () => {
+  const headRun = (sha: string, state: CiRun['state'], noRunner = false): CiRun => ({ id: 1, name: 'CI', state, url: '', branch: 'main', sha, createdAt: iso(NOW - HOUR), updatedAt: iso(NOW - HOUR), jobs: [], ...(noRunner ? { noRunner } : {}) });
+
+  test('main row: a CI run red only for want of a runner says no runner, not red (bw-fkms)', () => {
+    const c = mainCondition({ now: NOW, head: HEAD, records: [], redMain: [], ci: { runs: [headRun(HEAD, 'failed', true), { ...headRun(HEAD, 'passed'), name: 'Lint' }], branch: 'main' } });
+    assert.strictEqual(mainDescription(c), 'no runner · GitHub CI did not check aaaa111');
+    assert.strictEqual(mainStatusSegment(c, () => undefined), undefined, 'main red is not in the status bar');
+  });
+
+  test('main row: a failed CI run beside one with no runner is still red (bw-fkms)', () => {
+    const say = (runs: CiRun[]) => mainDescription(mainCondition({ now: NOW, head: HEAD, records: [], redMain: [], ci: { runs, branch: 'main' } }));
+    assert.strictEqual(say([headRun(HEAD, 'failed', true), headRun(HEAD, 'failed')]), 'red · GitHub CI failed · no bead is fixing it yet');
+    assert.strictEqual(say([headRun(HEAD, 'failed', true)]), 'no runner · GitHub CI did not check aaaa111');
+  });
+
+  test('main row: an older commit with no runner does not end a green streak (bw-fkms)', () => {
+    const at = (r: CiRun, hours: number): CiRun => ({ ...r, createdAt: iso(NOW - hours * HOUR), updatedAt: iso(NOW - hours * HOUR) });
+    const oldest = at(headRun('cccc3333', 'passed'), 5);
+    const c = mainCondition({ now: NOW, head: HEAD, records: [], redMain: [], ci: { runs: [headRun(HEAD, 'passed'), at(headRun(OLDER, 'failed', true), 3), oldest], branch: 'main' } });
+    assert.strictEqual(mainDescription(c), 'green since cccc333 · 5h 00m');
+  });
+
   test('main row states: green since a commit and for how long, checking, red with a count, not checked since a commit', () => {
     const green = mainCondition({ now: NOW, head: HEAD, records: [record({ id: 'g1' })], redMain: [] });
     assert.strictEqual(mainDescription(green), 'green since aaaa111 · 3h 00m');
