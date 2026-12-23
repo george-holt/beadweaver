@@ -535,6 +535,32 @@ check: it does call the network (`fetch`, `https`, `WebSocket`; hosts such as `a
 to Anthropic as the user's own Claude Code, which is how the listing names it. **Limit:** the check reads text, so a host
 built at run time is not seen; it is a guard against a later change adding a call, not a proof.
 
+## The Windows launcher (bw-dhns.5, not wired into dispatch)
+
+`scripts/launcher/confine.cs` runs a command that Windows lets write only inside the folders it is given:
+
+```
+confine.exe [--write <dir>]... [--protect <file>]... -- <program> [args...]
+confine.exe --close <dir>...
+```
+
+- It ships as source. `buildLauncher(outDir)` (`scripts/launcher/build.js`) compiles it with the `csc.exe` Windows
+  includes; `outDir` must be a folder no confined command may write.
+- The command and its children run at Low integrity. Each `--write` folder is labelled Low, after granting the user full
+  control where the label is otherwise refused (a second drive). `--protect` keeps a file in such a folder from being
+  changed, renamed or deleted.
+- The command gets the launcher's standard handles, environment and current folder, and its exit code is handed back.
+  The launcher's own failures are exit 250 with `confine: <reason>` on stderr, and nothing is started.
+- A folder or file reached through a junction or symlink is refused: a command can replace a folder it may write with a
+  junction, and the next launch would open its target.
+- A folder stays open to **every** Low process until `--close`. Nothing closes it automatically, because sessions share
+  folders (the main `.git`).
+
+**Why** Low integrity, and what it does not stop (other Low folders, anything through a server):
+[the spike](../spikes/windows-confinement/README.md). **Not built** (bw-dhns.6): the folders of a session, the redirected
+`TEMP`, npm cache and Claude Code config folder, the private copy of Git, packaging `scripts/launcher/` in the extension,
+and the `windows` boundary of the escape suite.
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?
