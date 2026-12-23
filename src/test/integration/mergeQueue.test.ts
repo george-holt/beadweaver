@@ -4,11 +4,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../../backend/types';
-import { META_DISPATCH_SESSION, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_MERGED_COMMIT, META_WAITING_REASON } from '../../dispatch/conventions';
+import { canLandFirst, conflictHoldReason } from '../../dispatch/conflictOrder';
+import { LABEL_WAITING, META_DISPATCH_SESSION, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_MERGED_COMMIT, META_WAITING_REASON } from '../../dispatch/conventions';
 import type { BeadEvent } from '../../dispatch/events';
 import { lookupValidationResult, recordValidationResult, type ValidationResultInput } from '../../dispatch/validationResults';
 import { gateCommandsOf, type Validation } from '../../dispatch/validations';
-import { gitQueueGit } from '../../dispatch/mergeGit';
+import { gitQueueGit, runGit } from '../../dispatch/mergeGit';
 import { MergeQueue } from '../../dispatch/mergeQueue';
 import { type MergeFixDeps, sendMergeFix } from '../../dispatch/retry';
 import type { VerifyBackend } from '../../dispatch/verify';
@@ -500,6 +501,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
       workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
       commands,
       events: { record: async (id, event) => void recorded.push([id, event]) },
+      conflictHold: (issue) => conflictHoldReason(runGit, repo, git(repo, 'rev-parse', 'main'), issue, [...backend.all.values()]),
       fixInSession: (issue, failure) =>
         sendMergeFix(issue.id, failure, {
           backend: backend as unknown as MergeFixDeps['backend'],
@@ -547,6 +549,19 @@ suite('MergeQueue end to end (real git, real check command)', function () {
       assert.strictEqual(git(origin, 'rev-parse', 'main'), before.origin, 'origin untouched');
       assert.strictEqual(await gitQueueGit(repo).mergeInProgress(wt), true, 'the merge of the ref is left paused in the bead\'s worktree for its session');
       assert.strictEqual(b.status, 'in_progress');
+    });
+
+    test('bw-nbqb: a bead waiting on a question, with no commits of its own, does not hold the conflicting bead back: the conflict is sent', async () => {
+      const { repo, wt } = setUpPreLandConflict(root);
+      git(repo, 'branch', 'bead/bw-q', 'main');
+      const waiting: Issue = { ...queuedBead('bw-q', wt), labels: [LABEL_WAITING], metadata: { [META_WAITING_REASON]: 'question' } };
+      const backend = memoryBackend([withSession('bw-c', wt), waiting]);
+      const { queue, messages } = sessionRig(backend, repo, ['node -e "process.exit(0)"']);
+      const out = await queue.process([...backend.all.values()]);
+
+      assert.deepStrictEqual(out[0], { kind: 'sent-back', id: 'bw-c', reason: 'merging the ref conflicts in: shared.txt' });
+      assert.strictEqual(messages.length, 1, JSON.stringify(messages));
+      assert.deepStrictEqual(dispatchLabels(backend.all.get('bw-c') as Issue), ['dispatch-running']);
     });
 
     test('AC2: the session\'s fresh handoff after resolving goes through verify to dispatch-needs-merge, never straight to land', async () => {
@@ -646,6 +661,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
         assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict', String(b.metadata?.[META_FAILURE_REASON]));
         assert.match(String(b.metadata?.[META_FAILURE_REASON]), /tests fail after merging the ref: t > breaks once poison is on main/);
         assert.match(String(b.metadata?.[META_FAILURE_REASON]), /1 of 1 merge fixes \(beadweaver\.lite\.mergeFixRetries\)/);
+        assert.strictEqual(canLandFirst(b), false, 'bw-nbqb: recorded as conflict, but it failed tests: it holds no other bead back');
         assert.strictEqual(git(origin, 'rev-parse', 'main'), before, 'main untouched');
       } finally {
         if (priorLog !== undefined) {

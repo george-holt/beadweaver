@@ -2594,8 +2594,12 @@ comes back to the user as a changed diff to approve. `MergeQueue.integrate` ([me
    integration failure waits on the user at once, and a `rerun` failure does not touch the worktree.
 
 6. **Conflicting beads go one at a time (bw-wdea).** Before a conflict is sent, the queue's `conflictHold` dep
-   ([conflictOrder.ts](../../src/dispatch/conflictOrder.ts)) checks the other unlanded beads (Ready to merge, Merging,
-   Waiting) with `git merge-tree --write-tree` (objects only; no worktree, index or branch is touched). Beads whose
+   ([conflictOrder.ts](../../src/dispatch/conflictOrder.ts)) checks the other beads that could land first (Ready to
+   merge, Merging, or Waiting on a `conflict`) with `git merge-tree --write-tree` (objects only; no worktree, index or
+   branch is touched). A bead waiting on anything else (a question, a failed check), held or closed is not one, nor
+   one recorded as `conflict` whose `failure_reason` says its tests failed on the merged tip or the merge was refused, and
+   neither is a branch with no commits beyond the target: it conflicts with this bead only because the target does, so
+   it would sort first and hold this bead for good (bw-nbqb). Beads whose
    branches conflict pairwise form a set; the one with the fewest conflicting files against the target goes first (one
    already clear of the target, i.e. fixed and waiting to land, sorts first of all). The others are not sent: the paused
    merge is aborted and the bead returns to Ready to merge with the reason "waiting for bw-x, which conflicts with it, to

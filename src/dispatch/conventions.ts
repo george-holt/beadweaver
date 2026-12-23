@@ -64,7 +64,7 @@ export const META_WAITING_REASON = 'waiting_reason';
  * session can be sent back, Retry), and the decision form shows the unmet criteria and the agent's evidence.
  * `loop-stopped` (bw-tfwx.9): the agent's validation loop spent its failed rounds or hit the same cause again; `failure_reason` says which.
  */
-export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'criteria-unmet', 'conflict', 'permission', 'ai-review', 'loop-stopped'] as const;
+export const WAITING_REASONS = ['question','blocked', 'checks-failed', 'criteria-unmet', 'conflict', 'permission', 'ai-review', 'loop-stopped'] as const;
 export type WaitingReason = (typeof WAITING_REASONS)[number];
 /** Read only, for beads labelled before bw-eptd.3: the model shows them as `dispatch-waiting` and the reconciler migrates them. Never written. */
 export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';
@@ -347,6 +347,13 @@ export const HANDOFF_KEYS = [
 
 /** metadata key holding why a bead went `dispatch-waiting` on a failure (shown in the attention inbox). */
 export const META_FAILURE_REASON = 'failure_reason';
+/**
+ * The two phrases in a `failure_reason` that say a bead waiting with `waiting_reason` `conflict` did not stop on a merge
+ * conflict (bw-nbqb): its tests failed after a clean merge, or the merge was refused. Peer selection
+ * (`conflictOrder.ts`) reads them, so write them from these constants only.
+ */
+export const FAILURE_TESTS_AFTER_MERGE = 'tests fail after merging the ref: ';
+export const FAILURE_MERGE_REFUSED = 'merge queue could not merge the ref into ';
 
 /**
  * metadata key holding the owning Claude session's id (docs/design/conventions.md). Stamped by the claim

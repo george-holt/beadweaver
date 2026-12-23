@@ -7,6 +7,7 @@ import {
   LABEL_MERGING,
   LABEL_RUNNING,
   LABEL_WAITING,
+  FAILURE_TESTS_AFTER_MERGE,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_FAILURE_REASON,
@@ -227,7 +228,7 @@ export type IntegrationFailure = { kind: 'conflict'; files: string[]; at?: 'veri
 
 /** The failure in one line, as `failure_reason` and the queue's report name it. */
 export function describeIntegrationFailure(f: IntegrationFailure): string {
-  return f.kind === 'conflict' ? `merging the ref conflicts in: ${f.files.join(', ')}` : `tests fail after merging the ref: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}`;
+  return f.kind === 'conflict' ? `merging the ref conflicts in: ${f.files.join(', ')}` : `${FAILURE_TESTS_AFTER_MERGE}${f.tests.length > 0 ? f.tests.join(', ') : f.detail}`;
 }
 
 /** The text sent to the session (as a resume's argument: it is longer than `MAX_TYPED`). `git -c core.editor=true merge --continue` is exactly the rule permissions.ts allows. */

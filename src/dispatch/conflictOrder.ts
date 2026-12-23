@@ -8,6 +8,7 @@
  * Stateless: it is recomputed against the current target each time, so once the head lands the next one becomes the head.
  */
 
+import { FAILURE_MERGE_REFUSED, FAILURE_TESTS_AFTER_MERGE, isHeld, LABEL_MERGING, LABEL_NEEDS_MERGE, META_FAILURE_REASON, waitingReasonOf } from './conventions';
 import { GitRunner } from './landedRef';
 import { parseMergeTree } from './filesChanged';
 
@@ -91,9 +92,52 @@ export async function orderConflicts(run: GitRunner, repo: string, target: strin
 /**
  * Why `self` waits, or undefined when its fix goes now: `peers` are the other unlanded beads that could land ahead of it
  * (parked on a conflict, fixed and waiting to land). `target` is the merge target's commit.
+ * A peer whose branch has no commits beyond the target is dropped (bw-nbqb): it has nothing to land, and its trial merge
+ * with `self` conflicts only because the target does, so it would sort first and hold `self` for good.
  */
 export async function holdReason(run: GitRunner, repo: string, target: string, self: OrderBead, peers: readonly OrderBead[]): Promise<string | undefined> {
-  const order = await orderConflicts(run, repo, target, [self, ...peers.filter((p) => p.id !== self.id)]);
+  const landable: OrderBead[] = [];
+  for (const p of peers) {
+    if (p.id !== self.id && (await run(repo, ['merge-base', '--is-ancestor', `refs/heads/${p.branch}`, target])).code !== 0) {
+      landable.push(p);
+    }
+  }
+  const order = await orderConflicts(run, repo, target, [self, ...landable]);
   const head = order.held[self.id];
   return head ? `waiting for ${head}, which conflicts with it, to land first` : undefined;
+}
+
+/** What peer selection reads off a bead. */
+export interface PeerBead {
+  id: string;
+  status?: string;
+  labels?: readonly string[];
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * Whether `issue` counts as a bead that could land ahead of another one: ready to land, landing, or parked on a merge
+ * conflict (bw-nbqb). One waiting on anything else (a question, a failed check), held or closed has no known way to land,
+ * and holding a bead behind it would hold it for as long as that wait lasts.
+ */
+export function canLandFirst(issue: PeerBead): boolean {
+  if (issue.status === 'closed' || isHeld(issue)) {
+    return false;
+  }
+  if ((issue.labels ?? []).some((l) => l === LABEL_NEEDS_MERGE || l === LABEL_MERGING)) {
+    return true;
+  }
+  // `conflict` is also recorded for tests failing on the merged tip and for a refused merge; `failure_reason` says which.
+  const why = String(issue.metadata?.[META_FAILURE_REASON] ?? '');
+  return waitingReasonOf(issue) === 'conflict' && !why.includes(FAILURE_TESTS_AFTER_MERGE) && !why.includes(FAILURE_MERGE_REFUSED);
+}
+
+function orderBeadOf(issue: PeerBead): OrderBead {
+  const b = issue.metadata?.git_branch;
+  return { id: issue.id, branch: typeof b === 'string' && b.trim() !== '' ? b.trim() : `bead/${issue.id}` };
+}
+
+/** `holdReason` for the bead `self`, taking its peers from `issues`, the bead list: what the merge queue's `conflictHold` asks. */
+export async function conflictHoldReason(run: GitRunner, repo: string, target: string, self: PeerBead, issues: readonly PeerBead[]): Promise<string | undefined> {
+  return holdReason(run, repo, target, orderBeadOf(self), issues.filter(canLandFirst).map(orderBeadOf));
 }

@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { orderConflicts } from '../../dispatch/conflictOrder';
+import { holdReason, orderConflicts } from '../../dispatch/conflictOrder';
 import { GitRunner } from '../../dispatch/landedRef';
 import { runGit } from '../../dispatch/mergeGit';
 
@@ -111,6 +111,13 @@ suite('conflict order (bw-wdea, real git in a temporary repo)', function () {
 
     assert.strictEqual(snapshot(repo), before);
     assert.ok(ran.length > 0 && ran.every((c) => c === 'merge-tree'), ran.join(','));
+  });
+
+  test('a bead is not held behind a peer whose branch has no commits beyond the target (bw-nbqb)', async () => {
+    git(repo, 'branch', 'bead/bw-tip', target);
+    git(repo, 'branch', 'bead/bw-old', `${target}~1`);
+
+    assert.strictEqual(await holdReason(runGit, repo, target, bead('a'), [bead('tip'), bead('old')]), undefined);
   });
 
   test('a branch git cannot read is not held and does not hold others', async () => {

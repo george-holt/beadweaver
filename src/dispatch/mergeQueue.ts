@@ -12,6 +12,7 @@ import { Issue, IssueBackend } from '../backend/types';
 import {
   isHeld,
   LABEL_CLEANUP_PENDING,
+  FAILURE_MERGE_REFUSED,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
@@ -1156,7 +1157,7 @@ export class MergeQueue {
       return { ok: false, outcome: await this.sendBack(issue, { kind: 'conflict', files: [...merge.conflicts] }, dir, record) };
     }
     if (!merge.ok) {
-      return { ok: false, outcome: await this.stuck(issue, `merge queue could not merge the ref into ${id}: ${merge.reason}`, record, 'conflict') };
+      return { ok: false, outcome: await this.stuck(issue, `${FAILURE_MERGE_REFUSED}${id}: ${merge.reason}`, record, 'conflict') };
     }
     let failedRerun = rerun;
     if (!failedRerun) {
