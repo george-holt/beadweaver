@@ -38,7 +38,7 @@
 const { execFileSync } = require('child_process');
 const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
-const { readKitConfig, acceptanceRequirement } = require('./lib/kit-config');
+const { readKitConfig, acceptanceRequirement, endingFor } = require('./lib/kit-config');
 const { RUNNING_LABEL, DISPATCH_SESSION, DISPATCH_STARTED_AT, wantsRunningLabel, readRunningLabelConfig } = require('./lib/dispatch-label');
 const { recordSessionEvent } = require('./lib/session-events');
 const {
@@ -159,6 +159,7 @@ function main() {
 
   const metadataArgs = ['--set-metadata', `claude_session_id=${sessionId}`];
   let workspaceMsg = '';
+  let ownWorktree;
 
   if (isImplementationType(bead.issue_type)) {
     let loc;
@@ -170,6 +171,7 @@ function main() {
       }
       fail(`Could not check for an existing Git workspace for ${bead.id}: ${e.message}`);
     }
+    ownWorktree = loc.worktreePath;
 
     if (loc.exists) {
       // A workspace already exists (earlier lazy trigger, an earlier
@@ -253,6 +255,13 @@ function main() {
   // not keep answering from data computed before this claim.
   guardCache.bumpInvalidation(resolved.workspaceDir);
 
+  // bw-dhns.1: what is outside the worktree now, for verify to compare after Submit; never fails the claim.
+  let baselineMsg = '';
+  if (ownWorktree && endingFor(cwd) === 'submit') {
+    const r = require('node:child_process').spawnSync(process.execPath, [require.resolve('./lib/outside-changes.js'), 'record', beadId, ownWorktree, sessionId], { encoding: 'utf8', timeout: 60000 });
+    if (r.status !== 0) baselineMsg = `\nChanges outside the worktree will not be checked for this bead: ${(r.stderr || String(r.error)).trim()}`;
+  }
+
   // bw-sheg: the session's start, in the event log the dispatcher also writes; never fails the claim.
   const eventErr = recordSessionEvent(beadId, 'started', cwd);
   const eventMsg = eventErr ? `\nCould not record the session-started event (the claim stands): ${eventErr}` : '';
@@ -271,7 +280,7 @@ function main() {
   }
 
   process.stdout.write(
-    `Claimed ${beadId} and stamped session ownership (claude_session_id=${sessionId}).${workspaceMsg}${sweepMsg}${eventMsg}${removalMsg}\n`
+    `Claimed ${beadId} and stamped session ownership (claude_session_id=${sessionId}).${workspaceMsg}${sweepMsg}${eventMsg}${baselineMsg}${removalMsg}\n`
   );
 }
 

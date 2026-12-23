@@ -1354,6 +1354,9 @@ bead at all and are out of scope here.
 4. **Test integrity:** diff against the base for deleted tests, new skip/only markers, and
    `tests_touched` entries without a reason.
 
+A session's verify also records what changed outside the worktree. That check never fails
+([Changes outside the worktree](#changes-outside-the-worktree-bw-dhns1)).
+
 Any failure sets `dispatch-waiting` (`checks-failed`, or `conflict` for a branch that does not merge onto the ref) with the reason on the bead. Limit, stated plainly: a
 criterion no test captures rests on the session's evidence plus the user's review at merge;
 v2's later `bead-reviewed` formula and disposition advisor are meant to strengthen that.
@@ -2266,6 +2269,40 @@ bw-napf's original verification, under `dontAsk`, kept for the deny and allow ru
 `git push origin main`: `permission_denials` was `["Bash:git push origin main"]` and the result was
 `needs-input: git push origin main because the permission layer denied it`; a `Write` to a path outside
 the directory was likewise in `permission_denials`, and the in-directory write succeeded.
+
+## Changes outside the worktree (bw-dhns.1)
+
+A script, a build or a test run in a session can write anywhere the user can. Beadweaver records a
+**baseline** before a session starts and verify compares against it. It finds and records: the
+`outside-changes` check always passes, with a warning that names the paths and who else was active.
+What happens next is not decided here *(not built: the reaction setting, bw-dhns.11; the list at
+Merge and its re-check, bw-dhns.2)*. One implementation, `kit/hooks/lib/outside-changes.js`, serves
+the launcher, `bd-claim.js`, verify and the escape suite.
+
+**When the baseline is taken.** A dispatched bead: at launch or queue start; a relaunch keeps the
+first one. A manual `/bead` claim in a repo with `submit: true`: by `bd-claim.js`; verify compares
+after Submit. It is kept under `<BEADWEAVER_HOME>/baselines/<repo>/<bead>.json`, never in the bead
+store, and dropped after 30 days.
+
+| What | Recorded |
+|---|---|
+| Main checkout (without `.beads/`) and every other worktree | HEAD, and each uncommitted or untracked file with a hash of its content |
+| The repo's `.git` | `config` (without its `[branch …]` sections), `hooks/`, `info/` |
+| Main's `.beads/` | the files directly in it (without bd's own churning ones) and `hooks/` |
+| `~/.claude` | `settings.json`, `settings.local.json`, `CLAUDE.md`, `hooks`, `commands`, `skills`, `agents`; never `projects` or transcripts |
+| Beadweaver settings | `<BEADWEAVER_HOME>/projects/` |
+| Home folder | the files directly in it (without shell histories, `.claude.json*` and `ntuser.*`) |
+
+**Left out.** Commits the merge queue landed (reachable from `refs/beadweaver/main`) that the main
+checkout took in meanwhile. The worktree of a bead whose own session ran meanwhile: it has a baseline
+taken, or ended, since this one, or its session is running now; that bead is named. A clean worktree
+that was removed. Beadweaver's own temporary checkouts.
+
+**What it cannot see.** A state comparison says what changed, not who changed it: the user is always
+possible. Not covered: ignored files in a checkout, folders inside the home folder other than those
+above, anywhere else on the machine, a write undone before verify, and a worktree created during the
+session. A session with no boundary can also rewrite its own baseline or move
+`refs/beadweaver/main`: this finds accidents, it does not stop an agent that means to hide.
 
 ## Merge mode
 

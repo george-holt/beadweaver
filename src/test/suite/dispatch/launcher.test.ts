@@ -246,6 +246,19 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress'], 'nothing in the launch path clears the session id or the label');
   });
 
+  test('the baseline of what is outside the worktree is recorded before the session starts, and its failure stops nothing (bw-dhns.1)', async () => {
+    const terminals = new FakeTerminals();
+    const recorded: unknown[] = [];
+    const record = async (id: string, worktree: string, session: string, keep: boolean): Promise<void> => {
+      recorded.push([id, worktree, session, keep, terminals.opened.length]);
+      throw new Error('git is gone');
+    };
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, record);
+    assert.strictEqual((await launcher.launch('bw-a')).launched, true);
+    assert.deepStrictEqual(recorded, [['bw-a', 'C:/repo/.beads/worktrees/bw-a', 'sid', false, 0]]);
+    assert.strictEqual(terminals.opened.length, 1);
+  });
+
   test('the session runs in the bead terminal as the interactive claude with the recorded --session-id', async () => {
     const { terminals, launcher } = setup([bead('bw-a')]);
     await launcher.launch('bw-a');

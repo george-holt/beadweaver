@@ -202,7 +202,21 @@ export class Launcher {
      * Undefined when they are set (the default: nothing is checked). The message names the one action, "Set up verification".
      */
     private readonly verificationMissing: () => string | undefined = () => undefined,
+    /**
+     * Records what is outside the worktree before the session starts (bw-dhns.1, outsideChanges.ts), for verify to
+     * compare. `keep`: a relaunch, which is measured from the bead's first baseline.
+     */
+    private readonly recordBaseline: (id: string, worktree: string, session: string, keep: boolean) => Promise<void> = async () => undefined,
   ) {}
+
+  /** A launch never fails over its baseline: verify then says the changes were not checked. */
+  private async baseline(id: string, worktree: string, session: string, keep = false): Promise<void> {
+    try {
+      await this.recordBaseline(id, worktree, session, keep);
+    } catch {
+      // reported by verify as "no baseline was recorded"
+    }
+  }
 
   /** The refusal message when this launch would carry no handoff script, else undefined. A `sessionCommand` override runs its own command. */
   private missingHandoff(): string | undefined {
@@ -590,6 +604,7 @@ export class Launcher {
     onProgress?.('Repairing dependencies');
     await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
+    await this.baseline(id, workspace.path, sessionId);
     // The claim, in one write (bw-vzhd.14): a bd write is ~0.5-1 s, and this was seven. One write also keeps the
     // label from ever showing without `dispatch_started_at`, which the model's start grace keys on (bw-aakp). The
     // dispatcher owns the bead from sling (bw-dafz): in_progress, its workspace and the session id it chose; a
@@ -705,6 +720,7 @@ export class Launcher {
     }
     await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
+    await this.baseline(id, workspace.path, sessionId);
     // One write, as a fresh launch's claim (bw-vzhd.14): the bead is never briefly without a dispatch label, nor seen
     // with two (bw-yyag), nor running without `dispatch_started_at` (bw-aakp).
     const metadata = {
@@ -852,6 +868,7 @@ export class Launcher {
     const cwd = worktreeOf(issue);
     if (cwd !== undefined) {
       await this.repairDependencies(id, cwd);
+      await this.baseline(id, cwd, sessionId, true);
     }
     this.terminals.open(id, this.commandFor(id, sessionId), cwd);
     return { launched: true };

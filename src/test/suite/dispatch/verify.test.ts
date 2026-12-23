@@ -91,6 +91,41 @@ function check(r: VerifyResult, name: string) {
   return c;
 }
 
+suite('changes outside the worktree (bw-dhns.1): found and recorded, never failed', () => {
+  const since = '2026-12-22T00:00:00.000Z';
+  const outside = (found: () => ReturnType<NonNullable<VerifyWorkspace['outsideChanges']>>): VerifyWorkspace => ({ ...fakeWorkspace(), outsideChanges: found });
+
+  test('the verify record carries the paths and who else was active, and the bead still passes', async () => {
+    const issue = bead({}, { labels: ['dispatch-verifying'] });
+    const paths = ['/repo/app.js'];
+    const r = await verifyBead('bw-x', fakeBackend(issue), outside(async () => ({ since, paths, others: ['bw-y'] })), CMDS);
+    assert.strictEqual(r.passed, true);
+    const c = check(r, 'outside-changes');
+    assert.strictEqual(c.warning, true);
+    assert.match(c.detail, /1 path changed outside the worktree \(active meanwhile: the user, bw-y\): \/repo\/app\.js/);
+    const recorded = JSON.parse(String(issue.metadata?.verify)) as VerifyResult;
+    assert.deepStrictEqual(check(recorded, 'outside-changes').outside, { since, paths, others: ['bw-y'], total: 1 });
+  });
+
+  test('nothing changed, no baseline and a failed comparison all pass and read differently', async () => {
+    const detail = async (ws: VerifyWorkspace) => {
+      const r = await checkBead(bead(), ws, CMDS);
+      assert.strictEqual(r.passed, true);
+      return check(r, 'outside-changes').detail;
+    };
+    assert.strictEqual(await detail(outside(async () => ({ since, paths: [], others: [] }))), 'nothing changed outside the worktree');
+    assert.match(await detail(outside(async () => undefined)), /no baseline/);
+    assert.match(await detail(outside(async () => Promise.reject(new Error('git is gone')))), /could not be checked: git is gone/);
+  });
+
+  test('a long list is cut on the record, with the true total', async () => {
+    const paths = Array.from({ length: 250 }, (_, i) => `/repo/f${i}`);
+    const c = check(await checkBead(bead(), outside(async () => ({ since, paths, others: [] })), CMDS), 'outside-changes');
+    assert.strictEqual(c.outside?.paths.length, 200);
+    assert.strictEqual(c.outside?.total, 250);
+  });
+});
+
 suite('verifyBead onConflict (bw-xncg.4): a branch that only conflicts with main goes to its session', () => {
   const conflicting = (): VerifyWorkspace => ({ ...fakeWorkspace(), prepare: async () => ({ ok: false, conflicts: ['src/a.ts'] }) });
 

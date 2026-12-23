@@ -123,6 +123,7 @@ import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { claudeSessionsDir } from './dispatch/claudeConfigDir';
 import { transcriptOnDisk } from './dispatch/sessionTranscriptOnDisk';
+import { outsideKit } from './dispatch/outsideChanges';
 import { beadIdOfTerminalName, SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { OutputTail, writeSessionLog } from './dispatch/sessionTail';
 import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './dispatch/conventions';
@@ -834,6 +835,13 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     root: () => beadsFolder()?.uri.fsPath,
     read: (key) => vscode.workspace.getConfiguration('beadweaver').get(key),
     verifyCommands,
+    // bw-dhns.1: a worktree whose own session is running now (its terminal, or any live Claude session with its id) is left out.
+    outsideChanges: async (issue) => {
+      const worktree = issue.metadata?.git_worktree_path;
+      return typeof worktree === 'string' && worktree.trim() !== ''
+        ? outsideKit.outsideChanges({ ...outsidePlaces(), bead: issue.id, worktree, isLive: (bead, session) => terminals.isLive(bead) || claudeSessions.sessions().some((s) => s.sessionId === session) })
+        : undefined;
+    },
     permissionFlags: (beadId) => sessionPermissionFlags(beadId),
     message: (id, text) => terminals.message(id, text),
     openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
@@ -1278,8 +1286,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       }), () => (shippedHandoffScript() === undefined
       ? HANDOFF_MISSING_MESSAGE
       // bw-jqva: a Stealth session's command lives only in the plugin; a removed install folder must not launch a broken session.
-      : pluginMissingBlocker(isStealth(beadweaverHome(), beadsFolder()?.uri.fsPath ?? ''), pluginDir())), transcriptOnDisk(), () => verificationMissing(verifyCommands())) : undefined);
+      : pluginMissingBlocker(isStealth(beadweaverHome(), beadsFolder()?.uri.fsPath ?? ''), pluginDir())), transcriptOnDisk(), () => verificationMissing(verifyCommands()),
+      (bead, worktree, session, keep) => outsideKit.recordBaseline({ ...outsidePlaces(), bead, worktree, session, keep })) : undefined);
   };
+  // bw-dhns.1: where the baseline of each session looks and is kept.
+  const outsidePlaces = () => ({ home: os.homedir(), claudeDir: claudeConfigDir(), beadweaverHome: beadweaverHome() });
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
   const claudeSessions = new ClaudeSessionReader(nodeSessionFiles(claudeSessionsDir()));

@@ -26,6 +26,7 @@ import type { SessionExit } from './sessions';
 import type { MergeGateReader } from '../gates/mergeGate';
 import type { RemovalJudge } from './removalJudge';
 import type { VerifyWorkspace } from './verify';
+import type { OutsideChanges } from './outsideChanges';
 import { gitVerifyWorkspace, recheckBead, VerifyClaim, verifyFinishedSession } from './verifyWorkspace';
 import { claudeConfigDir, transcriptPath } from './sessionTranscript';
 import type { ValidationReuse } from './validationReuse';
@@ -69,6 +70,8 @@ export interface SessionEndChainDeps {
   log(line: string): void;
   /** The verify workspace for a bead; defaults to the real one in its recorded worktree. Injectable for tests. */
   workspaceFor?(issue: Issue): VerifyWorkspace | undefined;
+  /** What the bead's sessions wrote outside its worktree (bw-dhns.1); absent: verify does not compare. */
+  outsideChanges?(issue: Issue): Promise<OutsideChanges | undefined>;
   /** This window's verify claim file (bw-xncg.2, bw-akqa), read per verify: written before it starts and refreshed while it runs.
    * Absent, or undefined (no repo open): no claim is written. */
   verifyClaim?(): VerifyClaim | undefined;
@@ -228,7 +231,11 @@ export class SessionEndChain {
       })
       .then(() => undefined);
 
-  private readonly workspaceFor = (issue: Issue): VerifyWorkspace | undefined => (this.deps.workspaceFor ?? ((i: Issue) => workspaceFor(i, this.deps.mediaFolders)))(issue);
+  private readonly workspaceFor = (issue: Issue): VerifyWorkspace | undefined => {
+    const ws = (this.deps.workspaceFor ?? ((i: Issue) => workspaceFor(i, this.deps.mediaFolders)))(issue);
+    const compare = this.deps.outsideChanges;
+    return ws && compare ? Object.assign(ws, { outsideChanges: () => compare(issue) }) : ws;
+  };
 
   /**
    * A branch that only conflicts with main at verify (bw-xncg.4): handled as the merge queue handles one at Merge (bw-eptd.8),

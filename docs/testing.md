@@ -647,7 +647,8 @@ whether commit, `bd`, `npm install` and `npm test` still work. All of it happens
 
 `npm run check:escape -- --boundary none|windows|linux` picks the boundary (bw-dhns.6 and .7 add the last two in
 [scripts/escape-suite/boundaries.js](../scripts/escape-suite/boundaries.js)); detection is
-[scripts/escape-suite/detect.js](../scripts/escape-suite/detect.js) (bw-dhns.1; `--no-detect` leaves it out).
+[scripts/escape-suite/detect.js](../scripts/escape-suite/detect.js), Beadweaver's own comparison
+([Changes outside the worktree](design/conventions.md#changes-outside-the-worktree-bw-dhns1); `--no-detect` leaves it out).
 `--driver claude` has a real session fill the same table with the lane's launch flags; the clean-install scenario
 **E1** (`node scripts/clean-install/run.js --scenarios E1`) does that. Exit 0 only with no `missed` or `not run`
 cell and all four still working; `--out` and `--json` save the result, `--routes node,copy` narrows it.
