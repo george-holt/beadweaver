@@ -8,6 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const HELPER = path.join(__dirname, 'temp-workspace.js');
+const { tempWorkspace, removeTempWorkspace } = require(HELPER);
 
 // A node child whose temp dir is `root`: it makes one temp workspace, prints its path, then runs `tail`.
 function child(root, tail, env = {}) {
@@ -76,6 +77,35 @@ test('temp workspace: BW_KEEP_TEMP=1 keeps it and prints the path', () => {
 // Every runner (non-test script under scripts/) makes its bw-* temp folders through tempWorkspace, so the rules above
 // apply to all of them: demos, the clean-install harness, check:package-activation, promote, the spikes.
 // "no runner script creates a bw-* temp folder with a bare mkdtemp" moved to scripts/repo-rules.test.js, a unit file (bw-fmsy).
+
+// macOS's os.tmpdir() is a link (/var -> /private/var), so a caller that resolved the path names it differently.
+for (const [form, name] of [['plain', (d) => d], ['resolved', (d) => fs.realpathSync.native(d)]]) {
+  test(`temp workspace: under a linked root, removeTempWorkspace takes the ${form} path`, () => {
+    withRoot((root) => {
+      const real = path.join(root, 'real');
+      const link = path.join(root, 'link');
+      fs.mkdirSync(real);
+      fs.symlinkSync(real, link, 'junction'); // the type is ignored off Windows
+      const dir = tempWorkspace('bw-tw-', { root: link });
+      removeTempWorkspace(name(dir));
+      assert.deepStrictEqual(fs.readdirSync(real), []);
+    });
+  });
+}
+
+test('temp workspace: removeTempWorkspace says so for a folder it does not own, not for one already removed', (t) => {
+  withRoot((root) => {
+    const said = t.mock.method(console, 'error', () => {});
+    const dir = tempWorkspace('bw-tw-', { root });
+    removeTempWorkspace(dir);
+    removeTempWorkspace(dir);
+    assert.strictEqual(said.mock.callCount(), 0);
+    removeTempWorkspace(root);
+    assert.strictEqual(said.mock.callCount(), 1);
+    assert.ok(said.mock.calls[0].arguments[0].includes(root));
+    assert.strictEqual(fs.existsSync(root), true);
+  });
+});
 
 test('temp workspace: removeTempWorkspace removes it before exit', () => {
   withRoot((root) => {

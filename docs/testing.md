@@ -1201,7 +1201,8 @@ Every runner under `scripts/` -- the demos, the clean-install harness (`run.js`,
 `check:package-activation`, `check:main-health`, promote, the reload spike and the sealed test environment above --
 makes its `%TEMP%\bw-*` folders through [scripts/temp-workspace.js](../scripts/temp-workspace.js)'s `tempWorkspace(prefix)`
 (bw-qtsp). The folder is removed when the process exits: a normal finish, `process.exit(n)`, an uncaught exception or
-rejected promise alike. A test in [scripts/temp-workspace.test.js](../scripts/temp-workspace.test.js) fails if a
+rejected promise alike. `removeTempWorkspace(dir)` removes it sooner, and takes the returned path or its real path
+(bw-jsdb: macOS's temp dir is behind a link, so the two differ there). A test in [scripts/temp-workspace.test.js](../scripts/temp-workspace.test.js) fails if a
 non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdtemp`.
 
 - **`BW_KEEP_TEMP=1`** keeps every such folder and prints its path on stderr at exit (`kept temp workspace ...`), for
