@@ -41,4 +41,4 @@ function buildLauncher(outDir) {
 
 if (require.main === module) console.log(buildLauncher(path.resolve(process.argv[2])));
 
-module.exports = { buildLauncher };
+module.exports = { buildLauncher, findCompiler };

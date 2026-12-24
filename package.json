@@ -1864,6 +1864,7 @@
     "demo:active-beads-fresh": "npm run compile && npm run compile:tests && node scripts/demo/run-active-beads-fresh-demo.js",
     "demo:bw-henm-ac3": "node scripts/demo/run-bw-henm-ac3-demo.js",
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
+    "demo:boundary": "npm run compile && npm run compile:demo && node scripts/demo/run-boundary-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
     "demo:tts-setup": "node scripts/demo/tts-setup.js",
     "demo:narrate": "node scripts/demo/run-narrate.js",
