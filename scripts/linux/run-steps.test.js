@@ -51,6 +51,14 @@ test('--only picks one step, and anything else is refused', () => {
   assert.throws(() => chosen(['--only', 'nope']), /run-steps takes --only/);
 });
 
+test('bw-dhns.12: the adversarial step runs only when named, and the boundary step takes a repeat count', () => {
+  const { chosen, STEPS } = require('./run-steps.js');
+  assert.ok(!STEPS.some((s) => s.name === 'adversarial'), 'a real claude session, so never part of the default lane');
+  assert.deepStrictEqual(chosen(['--only', 'adversarial']).map((s) => s.name), ['adversarial']);
+  assert.deepStrictEqual(chosen(['--only', 'boundary', '--repeat', '5']).map((s) => s.name), ['boundary']);
+  assert.throws(() => chosen(['--only', 'integration', '--repeat', '5']), /run-steps takes --only/);
+});
+
 test('kitTestFiles lists every kit/test/test-*.js file, sorted', () => {
   const { kitTestFiles } = require('./run-steps.js');
   const files = kitTestFiles();

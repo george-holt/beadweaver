@@ -85,8 +85,8 @@ export interface ProjectSettings {
   /** How many beads one scheduled check (the full pass) covers before a bead that lands no longer stops it and restarts it
    * on the new tip (bw-jxjg.2); default 5. A bead that lands during a run of this size starts the next group. */
   passGroupSize: number;
-  /** What verify does when a session wrote outside its worktree (bw-dhns.11): `list` (the default) names the paths at
-   * Merge, `sendBack` fails the check and returns the bead to its session, `hold` fails it and waits on the user. */
+  /** What verify does when a session wrote outside its worktree (bw-dhns.11): `list` names the paths at Merge, `sendBack`
+   * fails the check and returns the bead to its session, `hold` (the default, bw-dhns.12) fails it and waits on the user. */
   onOutsideWrite: OutsideReaction;
   /** Whether a session starts when the OS boundary cannot be set up (bw-dhns.11): `detectOnly` (the default) or `refuse`. */
   onNoBoundary: NoBoundaryLaunch;
@@ -146,7 +146,7 @@ export const DEFAULT_TEST_SLOT_LIMIT = 2;
 export const DEFAULT_PASS_GROUP_SIZE = 5;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE, onOutsideWrite: 'list', onNoBoundary: 'detectOnly', sessionBoundary: 'on', sandboxHiddenPaths: ['/run'] };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, testPriority: 'merging', mediaFolders: [], validations: [], quietWindows: [], passGroupSize: DEFAULT_PASS_GROUP_SIZE, onOutsideWrite: 'hold', onNoBoundary: 'detectOnly', sessionBoundary: 'on', sandboxHiddenPaths: ['/run'] };
 }
 
 // The one function that names a project's local-settings folder lives in the kit (node builtins, no git process), so the kit's
@@ -289,7 +289,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
     passGroupSize: positiveInt(r.passGroupSize, DEFAULT_PASS_GROUP_SIZE),
-    onOutsideWrite: r.onOutsideWrite === 'sendBack' || r.onOutsideWrite === 'hold' ? r.onOutsideWrite : 'list',
+    onOutsideWrite: r.onOutsideWrite === 'sendBack' || r.onOutsideWrite === 'list' ? r.onOutsideWrite : 'hold',
     onNoBoundary: r.onNoBoundary === 'refuse' ? 'refuse' : 'detectOnly',
     sessionBoundary: r.sessionBoundary === 'off' ? 'off' : 'on',
     // An empty list is a choice (hide nothing); only an absent or malformed one takes the default.

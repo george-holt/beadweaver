@@ -998,7 +998,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // bw-dhns.7: the OS boundary, on Linux and WSL2.
   const boundaryProject = () => {
     const folder = beadsFolder()?.uri.fsPath;
-    return folder ? { beadsDir: outsideStoreDir(beadweaverHome(), folder) ?? path.join(folder, '.beads'), beadweaverHome: beadweaverHome(), hiddenPaths: currentProjectSettings().sandboxHiddenPaths, off: currentProjectSettings().sessionBoundary === 'off' } : undefined;
+    // bw-dhns.12: the write gate is staged with the dispatch scripts (at activation and every launch), so an update does
+    // not take it from under a live session.
+    const staged = path.join(stagedScriptsDir(context.globalStorageUri.fsPath), 'scripts', 'dispatch', 'write-gate.js');
+    const writeGate = fs.existsSync(staged) ? staged : path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'write-gate.js');
+    return folder ? { beadsDir: outsideStoreDir(beadweaverHome(), folder) ?? path.join(folder, '.beads'), beadweaverHome: beadweaverHome(), hiddenPaths: currentProjectSettings().sandboxHiddenPaths, writeGate, off: currentProjectSettings().sessionBoundary === 'off' } : undefined;
   };
   const boundary = new LinuxBoundary(boundaryProject);
   // bw-dhns.6: and on Windows, with its own config folder for the confined sessions.
@@ -1256,10 +1260,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   };
   // bw-vwjf: every session end is logged with its cause under globalStorage; the log prunes itself.
   const sessionEndLog = new SessionEndLog(nodeSessionEndLogFile(path.join(context.globalStorageUri.fsPath, SESSION_END_LOG_FILE)), undefined, (m) => output.appendLine(m));
-  // bw-dhns.6: the Windows boundary wraps the line every bead session is typed as.
+  // bw-dhns.6: the Windows boundary wraps the line every bead session is typed as; on Linux, bw-dhns.12's seal does.
   const launchLine = (beadId: string, command: string, cwd: string | undefined): string => {
-    const recorded = source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY] === WINDOWS_BOUNDARY;
-    const line = windowsBoundary.command(beadId, command, cwd, recorded);
+    const bound = source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY];
+    const line = windowsBoundary.command(beadId, boundary.command(command, cwd, bound === LINUX_BOUNDARY), cwd, bound === WINDOWS_BOUNDARY);
     if (line.includes(' --plan ') && !confinedSignedIn(beadweaverHome())) {
       void vscode.window
         .showInformationMessage(`${beadId}: sign in to Claude Code in its terminal. Sessions on Windows can write only in their worktree, and share one sign-in of their own.`, 'Show session')

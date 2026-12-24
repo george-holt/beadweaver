@@ -4,6 +4,8 @@
 scripts/**
 !scripts/dispatch/handoff.js
 !scripts/dispatch/permission-server.js
+# The hook that bounds Write and Edit on a Linux session (bw-dhns.12).
+!scripts/dispatch/write-gate.js
 # The phase reporter a Shared-setup repo's /bw-dispatch runs by path (bw-jksn), and what it requires.
 !scripts/dispatch/phase.js
 # The one writer "Set up verification" lets its session run (bw-thax.3); it requires dist/set-gate-commands.js.

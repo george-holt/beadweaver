@@ -8,7 +8,7 @@ import { execFile } from 'child_process';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { BoundaryProject, serverOf } from './boundary';
+import { adminDirOf, BoundaryProject, serverOf } from './boundary';
 import { resolveClaudeExecutableAsync } from './claudeExecutable';
 
 /** The `session_boundary` value of a session started under the launcher. */
@@ -33,17 +33,6 @@ export interface Opening {
   npmCache: string;
   /** The private copy of Git. */
   gitRoot: string;
-}
-
-/** The folder git keeps this worktree in, from its `.git` file; refused unless it is a linked worktree's. */
-function adminDirOf(worktree: string): string {
-  const pointer = path.join(worktree, '.git');
-  const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(pointer, 'utf8'))?.[1];
-  const admin = gitdir === undefined ? undefined : path.resolve(worktree, gitdir);
-  if (admin === undefined || path.basename(path.dirname(admin)) !== 'worktrees') {
-    throw new Error(`${worktree} is not a linked git worktree`);
-  }
-  return admin;
 }
 
 /**

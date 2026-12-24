@@ -367,7 +367,7 @@ suite('Launcher.launch', () => {
     const make = (choice: 'detectOnly' | 'refuse', prepare: () => Promise<Prepared>) => {
       const backend = new FakeBackend([bead('bw-a')]);
       const terminals = new FakeTerminals();
-      const windows = new WindowsBoundary(() => ({ beadsDir: 'C:/repo/.beads', beadweaverHome: 'C:/home/.beadweaver', hiddenPaths: [] }), { platform: 'win32', prepare, shell: () => 'pwsh.exe' });
+      const windows = new WindowsBoundary(() => ({ beadsDir: 'C:/repo/.beads', beadweaverHome: 'C:/home/.beadweaver', hiddenPaths: [], writeGate: '' }), { platform: 'win32', prepare, shell: () => 'pwsh.exe' });
       const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
         onUnavailable: () => choice,
         whyUnavailable: () => windows.unavailable(),

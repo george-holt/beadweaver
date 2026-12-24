@@ -93,7 +93,7 @@ suite('the Windows boundary (bw-dhns.6)', () => {
     const r = repo();
     const runs: string[][] = [];
     const launcher = put(path.join(r.home, 'bin', 'confine.exe'));
-    const boundary = new WindowsBoundary(() => ({ beadsDir: r.beadsDir, beadweaverHome: r.home, hiddenPaths: [] }), {
+    const boundary = new WindowsBoundary(() => ({ beadsDir: r.beadsDir, beadweaverHome: r.home, hiddenPaths: [], writeGate: '' }), {
       platform: 'win32',
       prepare: async () => ({ launcher, gitRoot: path.join(r.home, 'sandbox', 'git', 'k'), claude: 'C:\\n\\claude.exe' }),
       shell: () => shell,
@@ -132,7 +132,7 @@ suite('the Windows boundary (bw-dhns.6)', () => {
 
   test('switched off, a new session is not wrapped, and a resume keeps what its bead started with', async () => {
     const r = repo();
-    const boundary = new WindowsBoundary(() => ({ beadsDir: r.beadsDir, beadweaverHome: r.home, hiddenPaths: [], off: true }), {
+    const boundary = new WindowsBoundary(() => ({ beadsDir: r.beadsDir, beadweaverHome: r.home, hiddenPaths: [], writeGate: '', off: true }), {
       platform: 'win32',
       prepare: async () => ({ launcher: put(path.join(r.home, 'bin', 'confine.exe')), gitRoot: path.join(r.home, 'sandbox', 'git', 'k'), claude: 'C:\\n\\claude.exe' }),
       shell: () => 'pwsh.exe',

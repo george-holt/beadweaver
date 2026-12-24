@@ -39,7 +39,7 @@ suite('the Linux boundary (bw-dhns.7)', () => {
     const dir = store({ dolt_mode: 'embedded' });
     const home = temp();
     const hidden = temp();
-    const { sandbox, env } = boundarySettings({ beadsDir: dir, beadweaverHome: home, hiddenPaths: [hidden, path.join(hidden, 'absent'), 'relative'] });
+    const { sandbox, env } = boundarySettings({ beadsDir: dir, beadweaverHome: home, hiddenPaths: [hidden, path.join(hidden, 'absent'), 'relative'], writeGate: '/g.js' });
     assert.deepStrictEqual([sandbox.enabled, sandbox.failIfUnavailable, sandbox.allowUnsandboxedCommands, sandbox.network.allowAllUnixSockets], [true, true, false, true]);
     assert.deepStrictEqual(sandbox.filesystem.denyRead, [hidden.replace(/\\/g, '/')]);
     const cache = path.join(home, 'sandbox', 'npm-cache').replace(/\\/g, '/');
@@ -48,9 +48,51 @@ suite('the Linux boundary (bw-dhns.7)', () => {
     assert.deepStrictEqual(env, { npm_config_cache: cache });
   });
 
+  test('a bounded session refuses Write and Edit outside what it may write, and no project setting turns that off (bw-dhns.12)', () => {
+    const dir = store({ dolt_mode: 'embedded' });
+    const { hooks, disableAllHooks } = boundarySettings({ beadsDir: dir, beadweaverHome: temp(), hiddenPaths: [], writeGate: '/ext/scripts/dispatch/write-gate.js' });
+    assert.strictEqual(disableAllHooks, false);
+    const [gate] = hooks.PreToolUse;
+    assert.strictEqual(gate.matcher, 'Write|Edit|MultiEdit|NotebookEdit');
+    // `|| exit 2`: a hook that cannot start would otherwise let the call through.
+    assert.strictEqual(gate.hooks[0].command, `node "/ext/scripts/dispatch/write-gate.js" "${dir.replace(/\\/g, '/')}/bw-media" || exit 2`);
+  });
+
+  /** A main checkout with a linked worktree, as far as the files git points with. */
+  function linked(): { git: string; worktree: string } {
+    const main = temp();
+    const git = path.join(main, '.git');
+    const worktree = path.join(main, 'wt');
+    fs.mkdirSync(path.join(git, 'worktrees', 'wt'), { recursive: true });
+    fs.mkdirSync(worktree);
+    fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${path.join(git, 'worktrees', 'wt')}\n`);
+    return { git, worktree };
+  }
+
+  const linux = async (run: (cmd: string, args: string[]) => Promise<{ status: number }>) => {
+    const boundary = new LinuxBoundary(() => ({ beadsDir: store({ dolt_mode: 'embedded' }), beadweaverHome: temp(), hiddenPaths: [], writeGate: '/g.js' }), 'linux', async () => undefined, run);
+    await boundary.unavailable();
+    return boundary;
+  };
+
+  test('a bounded session starts with the main .git read-only but for what a commit writes (bw-dhns.12)', async () => {
+    const { git, worktree } = linked();
+    const line = (await linux(async () => ({ status: 0 }))).command('claude --x', worktree, false);
+    const q = (p: string) => `'${p}'`;
+    const open = [['objects'], ['refs', 'heads', 'bead'], ['logs', 'refs', 'heads', 'bead'], ['worktrees', 'wt'], ['beadweaver', 'state'], ['beadweaver', 'runs']].map((p) => path.join(git, ...p));
+    assert.strictEqual(line, ['bwrap --unshare-user --die-with-parent --dev-bind / /', `--ro-bind ${q(git)} ${q(git)}`, ...open.map((p) => `--bind ${q(p)} ${q(p)}`), '-- claude --x'].join(' '));
+    assert.ok(open.every((p) => fs.existsSync(p)), 'bwrap binds only folders that are there');
+  });
+
+  test('where bwrap cannot run inside bwrap the line is left as it is, and a folder that is no worktree starts nothing', async () => {
+    const { worktree } = linked();
+    assert.strictEqual((await linux(async () => ({ status: 1 }))).command('claude --x', worktree, false), 'claude --x');
+    assert.match((await linux(async () => ({ status: 0 }))).command('claude --x', temp(), false), /^echo "Beadweaver started no session: /);
+  });
+
   test('a server store gets no write allowance in the store, and reaches it through the socket', () => {
     const dir = store({ dolt_mode: 'server' });
-    const { sandbox, env } = boundarySettings({ beadsDir: dir, beadweaverHome: temp(), hiddenPaths: [], socket: '/s/x.sock' });
+    const { sandbox, env } = boundarySettings({ beadsDir: dir, beadweaverHome: temp(), hiddenPaths: [], socket: '/s/x.sock', writeGate: '/g.js' });
     assert.ok(!sandbox.filesystem.allowWrite.some((p: string) => p.endsWith('embeddeddolt') || p === dir.replace(/\\/g, '/')), sandbox.filesystem.allowWrite.join());
     assert.strictEqual(env.BEADS_DOLT_SERVER_SOCKET, '/s/x.sock');
   });
@@ -58,7 +100,7 @@ suite('the Linux boundary (bw-dhns.7)', () => {
   test('switched off, only the resume of a bead recorded linux is still bounded (bw-dhns.6)', async () => {
     const dir = store({ dolt_mode: 'embedded' });
     const home = temp();
-    const boundary = new LinuxBoundary(() => ({ beadsDir: dir, beadweaverHome: home, hiddenPaths: [], off: true }), 'linux', async () => undefined);
+    const boundary = new LinuxBoundary(() => ({ beadsDir: dir, beadweaverHome: home, hiddenPaths: [], writeGate: '/g.js', off: true }), 'linux', async () => undefined, async () => ({ status: 0 }));
     await boundary.unavailable();
     assert.strictEqual(boundary.settings(), undefined);
     assert.strictEqual(boundary.settings(true), undefined, 'recorded by an earlier session, and this one is new');
@@ -75,7 +117,7 @@ suite('the Linux boundary (bw-dhns.7)', () => {
   });
 
   test('the settings file carries the sandbox and its environment beside the isolation keys', () => {
-    const boundary = boundarySettings({ beadsDir: store({ dolt_mode: 'embedded' }), beadweaverHome: temp(), hiddenPaths: [] });
+    const boundary = boundarySettings({ beadsDir: store({ dolt_mode: 'embedded' }), beadweaverHome: temp(), hiddenPaths: [], writeGate: '/g.js' });
     const written = JSON.parse(isolationSettingsJson('/home/u', undefined, boundary));
     assert.deepStrictEqual(written.claudeMdExcludes, ['/home/u/.claude/CLAUDE.md']);
     assert.strictEqual(written.sandbox.enabled, true);

@@ -5,6 +5,7 @@
  * steps in scripts/linux/run-steps.js inside it, and save the full output to test-results/linux-<n>.log.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
@@ -49,7 +50,18 @@ function tee(cmd, args, log) {
   const only = process.argv.slice(2);
   const command = only.length ? ['node', 'scripts/linux/run-steps.js', ...only] : [];
   const security = ['--security-opt', 'seccomp=unconfined', '--security-opt', 'systempaths=unconfined'];
-  const r = await tee('docker', ['run', '--rm', '--tmpfs', '/tmp:exec', ...security, IMAGE, ...command], log);
+  // bw-dhns.12: the adversarial step is a real session. The sign-in is mounted read-only for that step alone, into a
+  // container that is removed afterwards; it is never part of the image.
+  const signIn = [];
+  if (only.includes('adversarial')) {
+    const credentials = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), '.credentials.json');
+    if (!fs.existsSync(credentials)) {
+      console.error(`Not signed in: ${credentials} does not exist.`);
+      process.exit(2);
+    }
+    signIn.push('-v', `${credentials}:/root/.claude/.credentials.json:ro`);
+  }
+  const r = await tee('docker', ['run', '--rm', '--tmpfs', '/tmp:exec', ...security, ...signIn, IMAGE, ...command], log);
   const total = `=== total wall time (build + run): ${((Date.now() - t0) / 1000).toFixed(1)}s\n`;
   process.stdout.write(total); fs.appendFileSync(log, total);
   process.exit(r);

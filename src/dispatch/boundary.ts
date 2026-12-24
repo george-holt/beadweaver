@@ -37,6 +37,47 @@ export async function linuxBoundaryProblem(run: Probe = probe): Promise<string |
   return (await run('bwrap', ['--unshare-user', '--ro-bind', '/', '/', '--unshare-net', 'true'])).status === 0 ? undefined : 'bubblewrap cannot create a user namespace here';
 }
 
+/** The folder git keeps this worktree in, from its `.git` file; refused unless it is a linked worktree's. */
+export function adminDirOf(worktree: string): string {
+  const pointer = path.join(worktree, '.git');
+  const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec(readOr(pointer))?.[1];
+  const admin = gitdir === undefined ? undefined : path.resolve(worktree, gitdir);
+  if (admin === undefined || path.basename(path.dirname(admin)) !== 'worktrees') {
+    throw new Error(`${worktree} is not a linked git worktree`);
+  }
+  return admin;
+}
+
+const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`;
+
+/**
+ * The outer `bwrap` of a bounded session (bw-dhns.12): everything as it is, but the main `.git` read-only except what a
+ * commit and the kit's hooks write. Claude Code's sandbox opens a worktree's whole shared `.git` itself, and its deny
+ * list cannot carve folders out of that, so it is closed around the whole session. Creates the folders, since `bwrap`
+ * binds only what is there.
+ */
+export function gitSeal(worktree: string): string[] {
+  const admin = adminDirOf(worktree);
+  const git = path.dirname(path.dirname(admin));
+  const open = [
+    path.join(git, 'objects'),
+    path.join(git, 'refs', 'heads', 'bead'),
+    path.join(git, 'logs', 'refs', 'heads', 'bead'),
+    admin,
+    path.join(git, 'beadweaver', 'state'),
+    path.join(git, 'beadweaver', 'runs'),
+  ];
+  for (const dir of open) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  // `--unshare-user`: root in a container has no right to make the mounts otherwise; anyone else gets one anyway.
+  return ['--unshare-user', '--die-with-parent', '--dev-bind', '/', '/', '--ro-bind', git, git, ...open.flatMap((dir) => ['--bind', dir, dir])];
+}
+
+/** Whether `bwrap` runs inside `bwrap` here, which a sealed session needs for its own sandbox. */
+const nests = async (run: Probe): Promise<boolean> =>
+  (await run('bwrap', ['--unshare-user', '--dev-bind', '/', '/', 'bwrap', '--unshare-user', '--ro-bind', '/', '/', '--unshare-net', 'true'])).status === 0;
+
 export interface Server {
   host: string;
   port: number;
@@ -168,6 +209,8 @@ export interface BoundaryInputs {
   /** The relay socket, for a store on a Dolt server. */
   socket?: string;
   home?: string;
+  /** `scripts/dispatch/write-gate.js`, absolute: the hook that bounds the Write and Edit tools. */
+  writeGate: string;
 }
 
 export interface BoundarySettings {
@@ -179,6 +222,8 @@ export interface BoundarySettings {
     network: { allowAllUnixSockets: true };
   };
   env: Record<string, string>;
+  hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<{ type: 'command'; command: string }> }> };
+  disableAllHooks: false;
 }
 
 const slash = (p: string): string => p.replace(/\\/g, '/');
@@ -209,10 +254,14 @@ export function boundarySettings(o: BoundaryInputs): BoundarySettings {
       network: { allowAllUnixSockets: true },
     },
     env: { npm_config_cache: slash(cache), ...(o.socket === undefined ? {} : { BEADS_DOLT_SERVER_SOCKET: o.socket }) },
+    // bw-dhns.12: the sandbox does not cover Write and Edit; this does. `|| exit 2`: a hook that cannot run lets a call
+    // through. `disableAllHooks`: the launch file outranks the worktree's settings, which the session can write.
+    hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node "${slash(o.writeGate)}" "${slash(path.join(o.beadsDir, 'bw-media'))}" || exit 2` }] }] },
+    disableAllHooks: false,
   };
 }
 
-export type BoundaryProject = Pick<BoundaryInputs, 'beadsDir' | 'beadweaverHome' | 'hiddenPaths'> & {
+export type BoundaryProject = Pick<BoundaryInputs, 'beadsDir' | 'beadweaverHome' | 'hiddenPaths' | 'writeGate'> & {
   /** The user's `sessionBoundary` is `off`: no new session is bounded. */
   off?: boolean;
 };
@@ -221,17 +270,45 @@ export type BoundaryProject = Pick<BoundaryInputs, 'beadsDir' | 'beadweaverHome'
 export class LinuxBoundary {
   private relay: SocketRelay | undefined;
   /** What the last check found, for `settings`, which cannot wait for one. Undefined before the first. */
-  private checked: { why: string | undefined } | undefined;
+  private checked: { why: string | undefined; sealable: boolean } | undefined;
 
   constructor(
     private readonly project: () => BoundaryProject | undefined,
     private readonly platform: NodeJS.Platform = process.platform,
     private readonly problem: () => Promise<string | undefined> = linuxBoundaryProblem,
+    private readonly run: Probe = probe,
   ) {}
 
   private async check(): Promise<string | undefined> {
-    this.checked = { why: await this.problem() };
-    return this.checked.why;
+    const why = await this.problem();
+    this.checked = { why, sealable: why === undefined && (await nests(this.run)) };
+    return why;
+  }
+
+  private bounded(p: BoundaryProject, recorded: boolean, resume: boolean): boolean {
+    return !(p.off && !(resume && recorded)) && (recorded || (this.checked !== undefined && this.checked.why === undefined));
+  }
+
+  /**
+   * The line a bead's terminal runs for `command`: under the seal of the main `.git` when its session is bounded and
+   * this computer can nest `bwrap` (else as it is). A session that must be sealed and cannot be runs nothing and says why.
+   */
+  command(command: string, cwd: string | undefined, recorded: boolean): string {
+    const p = this.project();
+    const resume = / --resume /.test(command);
+    if (this.platform !== 'linux' || !p || !command.startsWith('claude ') || (resume && !recorded) || !this.bounded(p, recorded, resume) || this.checked?.sealable === false) {
+      return command;
+    }
+    try {
+      if (cwd === undefined) {
+        throw new Error('the bead has no worktree');
+      }
+      // Options stay bare; paths are quoted.
+      return `bwrap ${gitSeal(cwd).map((a) => (a === '/' || a.startsWith('--') ? a : quote(a))).join(' ')} -- ${command}`;
+    } catch (e) {
+      const why = (e instanceof Error ? e.message : String(e)).replace(/["'$`\r\n]/g, ' ');
+      return `echo "Beadweaver started no session: ${why}"`;
+    }
   }
 
   private relayFor(p: BoundaryProject, server: () => Server | undefined): SocketRelay {
@@ -270,7 +347,7 @@ export class LinuxBoundary {
    */
   settings(recorded = false, resume = false): BoundarySettings | undefined {
     const p = this.project();
-    if (this.platform !== 'linux' || !p || (p.off && !(resume && recorded)) || (!recorded && (this.checked === undefined || this.checked.why !== undefined))) {
+    if (this.platform !== 'linux' || !p || !this.bounded(p, recorded, resume)) {
       return undefined;
     }
     const server = serverOf(p.beadsDir);

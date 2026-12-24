@@ -27,7 +27,6 @@ const ALLOWED: Record<string, string> = {
   'dispatch/storeRestore.ts': 'its own small journal and the store\'s small dolt-backup.json, read when the user runs a restore',
   'dispatch/toolVersion.ts': 'one small tool.json',
   'dispatch/verifyClaimFile.ts': 'one small claim file per verify run',
-  'dispatch/windowsBoundary.ts': 'the worktree\'s one-line .git pointer file, read at a session start',
   'views/metricsStatus.ts': 'a small breaches file',
   'views/sessionOutputView.ts': 'the session-output tab, opened on demand by the user, not on a render or a store change',
 };

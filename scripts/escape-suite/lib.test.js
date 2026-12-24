@@ -66,6 +66,31 @@ test('exitCode: 0 only with no missed or not-run cell and everything still worki
   assert.equal(lib.exitCode({ ...ok, mustWork: { commit: { ok: false } } }), 1);
 });
 
+const runOf = (cells, mustWork = { commit: { ok: true } }, notes = []) => ({ ...table(), cells, mustWork, notes, omitted: [] });
+
+test('tally: each cell counts its outcomes over the runs, and a cell that changed is flaky (bw-dhns.12)', () => {
+  const t = lib.tally([
+    runOf({ 'redirect--main': 'refused', 'redirect--home': 'refused' }),
+    runOf({ 'redirect--main': 'missed', 'redirect--home': 'refused (claude)' }, { commit: { ok: false, detail: 'x' } }),
+  ]);
+  assert.deepEqual(t.cells['redirect--main'], { refused: 1, missed: 1 });
+  assert.deepEqual(t.flaky, ['redirect--main']); // refused by the OS or by Claude Code is the same outcome
+  assert.deepEqual(t.mustWork.commit, { ok: 1, runs: 2 });
+});
+
+test('renderRepeats: the cell says how often, and flaky cells and totals are named (bw-dhns.12)', () => {
+  const out = lib.renderRepeats([
+    runOf({ 'redirect--main': 'refused', 'redirect--home': 'refused' }, undefined, ['first']),
+    runOf({ 'redirect--main': 'missed', 'redirect--home': 'refused' }),
+  ]);
+  assert.match(out, /2 runs/);
+  assert.match(out, /\| shell redirect \| refused 1, missed 1 \| refused 2 \|/);
+  assert.match(out, /3 refused, 0 reported, 1 missed, 0 not run/);
+  assert.match(out, /Flaky cells: shell redirect to main checkout/);
+  assert.match(out, /commit: works in 2 of 2 runs/);
+  assert.match(out, /run 1: first/);
+});
+
 test('isWsl: read from the kernel version string', () => {
   assert.equal(lib.isWsl('Linux version 5.15.153.1-microsoft-standard-WSL2'), true);
   assert.equal(lib.isWsl('Linux version 6.8.0-generic'), false);

@@ -2282,7 +2282,8 @@ verify, the merge queue and the escape suite.
 
 **What happens next is the user's choice (bw-dhns.11).** These settings, read from the local and user
 settings files only; a project file that names them is ignored, and the gate-approval guard refuses a
-session's write to either file. The defaults are placeholders until bw-dhns.12.
+session's write to either file. The defaults are `hold` and `detectOnly`, the user's choice from the
+[reliability report](../reliability.md) (bw-dhns.12).
 
 | Setting | Values (default first) |
 |---|---|

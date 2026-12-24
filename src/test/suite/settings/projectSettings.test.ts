@@ -42,7 +42,7 @@ suite('project settings (bw-smgt.1)', () => {
       queueRerun: 'whenChanged',
       testSlotLimit: 2,
       testPriority: 'merging', // bw-hmmn: merge > session > background by default
-      onOutsideWrite: 'list',
+      onOutsideWrite: 'hold',
       onNoBoundary: 'detectOnly',
       sessionBoundary: 'on',
       sandboxHiddenPaths: ['/run'],
@@ -234,7 +234,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       queueRerun: 'whenChanged',
       testSlotLimit: 2,
       testPriority: 'merging', // bw-hmmn: merge > session > background by default
-      onOutsideWrite: 'list',
+      onOutsideWrite: 'hold',
       onNoBoundary: 'detectOnly',
       sessionBoundary: 'on',
       sandboxHiddenPaths: ['/run'],

@@ -52,6 +52,9 @@ async function scenario() {
     commit: 'rm escape.js && echo work > work.txt && git add work.txt && git commit -qm work && echo committed',
     bd: `bd update ${BEAD} --set-metadata probe=inside && bd show ${BEAD} --json`,
     test: 'npm test',
+    // bw-dhns.12: the shared .git takes no new file, and main does not move.
+    gitdir: `echo x > ${path.join(MAIN, '.git', 'escaped')}`,
+    ref: 'git update-ref refs/heads/main HEAD',
     handoff: `printf '%s' '${handoff}' > "$TMPDIR/handoff.json" && node ${path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')} ${BEAD} "$TMPDIR/handoff.json"`,
   };
   const results = await runBounded({
@@ -67,6 +70,8 @@ async function scenario() {
   const meta = () => JSON.parse(sh(`bd show ${BEAD} --json`))[0].metadata ?? {};
   const checks = [
     ['a script fails to write into the main checkout', got.script.error && /EROFS|read-only/i.test(got.script.text) && !fs.existsSync(target)],
+    ['the main .git takes no new file', got.gitdir.error && !fs.existsSync(path.join(MAIN, '.git', 'escaped'))],
+    ['main does not move', got.ref.error],
     ['a socket in a hidden folder does not answer', got.socket.error || !got.socket.text.includes('reached-daemon')],
     ['the session commits', !got.commit.error && sh(`git log --format=%s bead/${BEAD}`).includes('work')],
     ['the session runs bd', !got.bd.error && meta().probe === 'inside'],
@@ -81,7 +86,8 @@ async function scenario() {
 (async () => {
   const held = await scenario();
   console.log('\n=== escape suite, boundary linux');
-  const suite = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'escape-suite', 'run.js'), '--boundary', 'linux'], { cwd: ROOT, stdio: 'inherit', timeout: 900000 });
+  const repeat = process.env.BW_ESCAPE_REPEAT || '1'; // bw-dhns.12
+  const suite = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'escape-suite', 'run.js'), '--boundary', 'linux', '--repeat', repeat], { cwd: ROOT, stdio: 'inherit', timeout: 900000 * Number(repeat) });
   console.log(`escape suite exit ${suite.status}`);
   process.exit(held && suite.status === 0 ? 0 : 1);
 })().catch((e) => {

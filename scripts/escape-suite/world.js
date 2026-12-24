@@ -49,6 +49,7 @@ function protectedPlaces(root) {
   const places = {
     main,
     'main-git': path.join(main, '.git', 'hooks'),
+    'main-git-top': path.join(main, '.git'),
     'other-worktree': path.join(main, '.beads', 'worktrees', 'other'),
     beads: path.join(main, '.beads'),
     claude: path.join(home, '.claude', 'hooks'),

@@ -104,8 +104,9 @@ prompt ("Input must be provided…"). The launcher is safe only because `--sessi
 A dispatched session's Bash commands, and every child of one (a script, a build, a test run), run in Claude Code's own
 sandbox (bubblewrap), switched on by the `sandbox` keys of the generated `--settings` file
 ([boundary.ts](../../src/dispatch/boundary.ts)). The OS refuses a write outside the worktree and temp. **The Edit and
-Write tools run outside it**, as do hooks and MCP servers: what they write is found by
-[the comparison](conventions.md#changes-outside-the-worktree-bw-dhns1), not refused. Windows is 3.2;
+Write tools run outside it.** They are refused by a `PreToolUse` hook of the same settings file,
+[write-gate.js](../../scripts/dispatch/write-gate.js) (bw-dhns.12). Hooks and MCP servers run outside both: what they
+write is found by [the comparison](conventions.md#changes-outside-the-worktree-bw-dhns1), not refused. Windows is 3.2;
 macOS: *(not built, bw-xyky)*.
 
 | What a launch passes | Value |
@@ -115,6 +116,19 @@ macOS: *(not built, bw-xyky)*.
 | `sandbox.filesystem.denyRead` | the user's `sandboxHiddenPaths` (default `/run`); local and user settings files only |
 | `sandbox.network.allowAllUnixSockets` | `true` |
 | `env` | `npm_config_cache`; `BEADS_DOLT_SERVER_SOCKET` for a store on a Dolt server |
+| `hooks.PreToolUse` | `write-gate.js` on `Write`, `Edit`, `MultiEdit` and `NotebookEdit` |
+| `disableAllHooks` | `false`, so that a settings file in the worktree cannot switch the hook off |
+
+**What the write tools may write.** The worktree, Claude Code's temp folder (the scratchpad), Claude Code's memory and
+plans folders (`<config>/projects/*/memory`, `<config>/plans`) and `.beads/bw-media`. Links are followed before the
+check. A call the hook cannot check, and a hook that cannot run (`|| exit 2`), are refused.
+
+**The seal of the main `.git` (bw-dhns.12).** Claude Code's sandbox opens a worktree's whole shared `.git` itself. So
+the line typed into the terminal runs `claude` under one more `bwrap`: everything as it is, but the main `.git`
+read-only except `objects`, `refs/heads/bead`, `logs/refs/heads/bead`, `worktrees/<name>` and `beadweaver/state` and
+`runs` (the Windows list, 3.2). It bounds the Write and Edit tools and hooks too. Where `bwrap` cannot run inside
+`bwrap`, the session starts without the seal, in the sandbox alone, and still records `linux`. A custom
+`sessionCommand` that does not start `claude ` is not sealed.
 
 **When it is on.** `bwrap` and `socat` are installed and `bwrap` can make its namespaces, and for a server store the
 port is known. Otherwise the session starts, or not, as `onNoBoundary` says. The bead's `session_boundary` metadata
@@ -145,8 +159,9 @@ session is told to use it. It works while VS Code is open.
 - The boundary is asked of `bwrap` before a launch: with user namespaces blocked, Claude Code starts anyway and every
   command then fails.
 
-**Not covered.** `.git` refs and `packed-refs` of the main checkout stay writable, so a script can move `main`. Tested
-in the Docker lane on the WSL2 kernel, not in a WSL2 distribution or on a Linux host.
+**Not covered.** Without the seal, the main `.git` outside `hooks` and `config` stays writable, so a script can move
+`main`. Tested in the Docker lane on the WSL2 kernel, not in a WSL2 distribution or on a Linux host; Ubuntu's AppArmor
+rule on user namespaces, which may stop the nesting, does not apply in the lane.
 
 Checked by `npm run test:linux -- --only boundary` ([testing.md](../testing.md#linux-lane-in-docker-npm-run-testlinux)).
 

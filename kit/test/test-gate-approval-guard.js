@@ -219,7 +219,7 @@ record('[dhns.11] the project layer cannot set either: a session may edit the fi
   });
   const { resolveSettings } = require(bundle);
   const r = resolveSettings({ repo: { onOutsideWrite: 'hold', onNoBoundary: 'refuse' } });
-  assert.deepStrictEqual([r.settings.onOutsideWrite, r.settings.onNoBoundary], ['list', 'detectOnly']);
+  assert.deepStrictEqual([r.settings.onOutsideWrite, r.settings.onNoBoundary], ['hold', 'detectOnly']);
   assert.strictEqual(r.warnings.filter((w) => /onOutsideWrite|onNoBoundary/.test(w) && /ignored/.test(w)).length, 2, r.warnings.join(' | '));
 });
 

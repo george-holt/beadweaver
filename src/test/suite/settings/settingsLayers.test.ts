@@ -64,6 +64,13 @@ suite('settingsLayers', () => {
     assert.ok(!r.warnings.some((w) => w.includes('gateCommands')));
   });
 
+  test('with nothing set, a write outside the worktree holds the bead and a missing boundary starts with detection only (bw-dhns.12, the user\'s choice)', () => {
+    for (const layers of [{}, { local: { onOutsideWrite: 'nonsense', onNoBoundary: 'nonsense' } }]) {
+      const { settings } = resolveSettings(layers);
+      assert.deepStrictEqual([settings.onOutsideWrite, settings.onNoBoundary], ['hold', 'detectOnly']);
+    }
+  });
+
   test('onOutsideWrite and onNoBoundary are set in the local and user layers, and the project layer is ignored (bw-dhns.11)', () => {
     const repo = { onOutsideWrite: 'list', onNoBoundary: 'detectOnly' };
     const user = resolveSettings({ repo, global: { onOutsideWrite: 'hold', onNoBoundary: 'refuse' } });
@@ -72,7 +79,7 @@ suite('settingsLayers', () => {
     const local = resolveSettings({ local: { onOutsideWrite: 'sendBack' }, global: { onOutsideWrite: 'hold' } });
     assert.deepStrictEqual([local.settings.onOutsideWrite, local.sources.onOutsideWrite], ['sendBack', 'local']);
     const only = resolveSettings({ repo: { onOutsideWrite: 'hold', onNoBoundary: 'refuse' } });
-    assert.deepStrictEqual([only.settings.onOutsideWrite, only.settings.onNoBoundary], ['list', 'detectOnly']);
+    assert.deepStrictEqual([only.settings.onOutsideWrite, only.settings.onNoBoundary], ['hold', 'detectOnly']);
     for (const key of ['onOutsideWrite', 'onNoBoundary']) {
       assert.ok(only.warnings.some((w) => w.includes(key) && /ignored/.test(w)), only.warnings.join(' | '));
     }

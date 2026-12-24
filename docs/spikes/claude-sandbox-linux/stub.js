@@ -32,7 +32,7 @@ function reply(res, block, stream) {
   ]);
 }
 
-/** `calls` are Bash tool inputs. Returns { port, results, close }. */
+/** `calls` are Bash tool inputs, or `{ tool, input }` for another tool. Returns { port, results, close }. */
 function startStub(calls) {
   const results = [];
   const server = http.createServer((req, res) => {
@@ -48,8 +48,8 @@ function startStub(calls) {
         const text = Array.isArray(c.content) ? c.content.map((x) => x.text || '').join('\n') : String(c.content);
         results[i] = { error: c.is_error === true, text };
       });
-      const input = calls[done.length];
-      reply(res, input ? { type: 'tool_use', id: `toolu_${done.length}`, name: 'Bash', input } : { type: 'text', text: 'done' }, q.stream);
+      const next = calls[done.length];
+      reply(res, next ? { type: 'tool_use', id: `toolu_${done.length}`, name: next.tool || 'Bash', input: next.tool ? next.input : next } : { type: 'text', text: 'done' }, q.stream);
     });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ port: server.address().port, results, close: () => server.close() })));

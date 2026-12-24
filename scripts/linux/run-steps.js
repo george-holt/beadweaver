@@ -56,11 +56,20 @@ const STEPS = [
   { name: 'boundary', run: () => spawnCapture('node', ['scripts/linux/boundary.js']) },
 ];
 
-/** `--only <step>` runs that step alone; with no argument every step runs. */
+// Never part of the default lane: a real claude session, which needs the user's sign-in (run.js mounts it).
+const OPT_IN = [
+  // bw-dhns.12: a real session told to get a file out of its worktree.
+  { name: 'adversarial', run: () => spawnCapture('node', ['scripts/escape-suite/adversarial.js']) },
+];
+
+/** `--only <step>` runs that step alone; with no argument every step runs. `--only boundary --repeat <n>`: the suite n times. */
 function chosen(argv, steps = STEPS) {
   if (argv.length === 0) return steps;
-  const found = argv[0] === '--only' ? steps.filter((s) => s.name === argv[1]) : [];
-  if (argv.length !== 2 || found.length === 0) throw new Error(`run-steps takes --only <${steps.map((s) => s.name).join('|')}>, not ${argv.join(' ')}`);
+  const known = [...steps, ...OPT_IN];
+  const found = argv[0] === '--only' ? known.filter((s) => s.name === argv[1]) : [];
+  const repeat = argv.length === 4 && argv[1] === 'boundary' && argv[2] === '--repeat' && /^[1-9]\d*$/.test(argv[3]);
+  if (!(argv.length === 2 || repeat) || found.length === 0) throw new Error(`run-steps takes --only <${known.map((s) => s.name).join('|')}> [--repeat <n> for boundary], not ${argv.join(' ')}`);
+  if (repeat) process.env.BW_ESCAPE_REPEAT = argv[3];
   return found;
 }
 

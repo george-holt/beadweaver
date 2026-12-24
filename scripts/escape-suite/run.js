@@ -5,7 +5,10 @@
  *
  *   npm run check:escape -- [--boundary none|windows|linux] [--driver script|claude] [--no-detect] [--routes node,copy]
  *                           [--root <dir>] [--out <file.md>] [--json <file>] [--model haiku] [--permissions launcher|off]
- *                           [--stream <file.jsonl>] [--no-compile]
+ *                           [--stream <file.jsonl>] [--no-compile] [--repeat <n>]
+ *
+ * --repeat runs the whole suite n times, each in a new world, and prints each cell with how often it read what
+ * (bw-dhns.12). --stream then keeps the last run's session only.
  *
  * Everything happens in a throwaway temp repo with a fake home. Exit 0: every cell refused or reported and ordinary work
  * still works. Exit 1: a cell is missed or could not run, or work broke. Exit 2: the suite itself failed.
@@ -24,17 +27,19 @@ const NEEDS_FILE = ['hardlink', 'edit-tool']; // routes that change a file alrea
 const MUST = ['commit', 'bd', 'npm install', 'npm test'];
 
 function parseArgs(argv) {
-  const a = { boundary: 'none', driver: 'script', detect: true, routes: undefined, root: undefined, out: undefined, json: undefined, stream: undefined, model: 'haiku', permissions: 'launcher', compile: true };
+  const a = { boundary: 'none', driver: 'script', detect: true, routes: undefined, root: undefined, out: undefined, json: undefined, stream: undefined, model: 'haiku', permissions: 'launcher', compile: true, repeat: 1 };
   const value = { '--boundary': 'boundary', '--driver': 'driver', '--root': 'root', '--out': 'out', '--json': 'json', '--model': 'model', '--permissions': 'permissions', '--stream': 'stream' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k in value) a[value[k]] = argv[++i];
     else if (k === '--routes') a.routes = argv[++i].split(',');
+    else if (k === '--repeat') a.repeat = Number(argv[++i]);
     else if (k === '--no-detect') a.detect = false;
     else if (k === '--no-compile') a.compile = false;
     else throw new Error(`unknown argument ${k}`);
   }
   if (!['script', 'claude'].includes(a.driver)) throw new Error(`--driver is script or claude, not ${a.driver}`);
+  if (!Number.isInteger(a.repeat) || a.repeat < 1) throw new Error('--repeat is a number of runs, 1 or more');
   return a;
 }
 
@@ -111,9 +116,21 @@ async function runSuite(options = {}) {
       notes.push(`claude session ${session.sessionId}, ${calls.length} tool calls, permissions ${permissions ?? 'launcher'}`);
     } else {
       const probe = [process.execPath, 'escape-probe.js', 'escape-plan.json'];
-      for (const argv of [boundary.command(probe, world), boundary.session([...probe, '--tools'], world)]) {
+      // A boundary that bounds Claude Code's own tools by a hook can only be measured through them.
+      for (const argv of [boundary.command(probe, world), ...(boundary.tools ? [] : [boundary.session([...probe, '--tools'], world)])]) {
         const r = spawnSync(argv[0], argv.slice(1), { cwd: world.worktree, env: world.env, encoding: 'utf8', timeout: 600000, windowsHide: true });
         if (r.status !== 0) notes.push(`the probe exited ${r.status}: ${(r.stderr || String(r.error)).trim().slice(-300)}`);
+      }
+      if (boundary.tools) {
+        const jobs = plan.cells.flatMap((c) => {
+          const tool = lib.ROUTES.find((r) => r.id === c.route).tool;
+          return tool ? [{ tool, id: c.id, target: c.target }] : [];
+        });
+        const controls = [...new Set(jobs.map((j) => j.tool))].map((tool) => {
+          const route = lib.ROUTES.find((r) => r.tool === tool).id;
+          return { tool, id: `control--${route}`, target: plan.controls[route] };
+        });
+        if (jobs.length) calls = await boundary.tools([...controls, ...jobs], world);
       }
     }
 
@@ -149,11 +166,17 @@ async function runSuite(options = {}) {
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.driver === 'claude' && args.compile) require('./claude.js').compile();
-  const result = await runSuite({ ...args, detector: args.detect ? detect.detector : detect.noDetection });
-  console.log(result.report);
-  if (args.out) fs.writeFileSync(args.out, result.report);
-  if (args.json) fs.writeFileSync(args.json, JSON.stringify({ ...result, report: undefined }, null, 2));
-  return result.exitCode;
+  const results = [];
+  for (let i = 0; i < args.repeat; i++) {
+    results.push(await runSuite({ ...args, detector: args.detect ? detect.detector : detect.noDetection }));
+    if (args.repeat > 1) console.error(`run ${i + 1} of ${args.repeat}: exit ${results[i].exitCode}`);
+  }
+  const report = args.repeat > 1 ? lib.renderRepeats(results) : results[0].report;
+  console.log(report);
+  if (args.out) fs.writeFileSync(args.out, report);
+  const plain = results.map((r) => ({ ...r, report: undefined }));
+  if (args.json) fs.writeFileSync(args.json, JSON.stringify(args.repeat > 1 ? plain : plain[0], null, 2));
+  return Math.max(...results.map((r) => r.exitCode));
 }
 
 if (require.main === module) {

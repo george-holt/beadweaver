@@ -3,8 +3,9 @@
 /*
  * Runs shell commands the way a bounded Linux session runs them (bw-dhns.7): the real `claude` in its sandbox, with the
  * launch settings and permission flags Beadweaver writes, and a stand-in for the model (no credentials, no cost) that
- * asks for exactly these Bash calls. Differs from a shipped session in the permission mode only: `default` with Bash
- * allowed, since `auto` asks the model to judge each call.
+ * asks for exactly these calls. Differs from a shipped session in the permission mode only: `default` with Bash, Read,
+ * Write and Edit allowed, since `auto` asks the model to judge each call. Allowed everywhere, so that only the sandbox
+ * and the hooks of the launch settings are left to refuse one.
  *
  *   node sandboxed.js --beads <dir> --home <beadweaver home> --config <claude config dir> -- <argv...>
  */
@@ -39,10 +40,12 @@ function load() {
 
 const claudePath = () => (fs.existsSync('/opt/claude/node_modules/.bin/claude') ? '/opt/claude/node_modules/.bin/claude' : 'claude');
 
-/** One session in `cwd` that makes each of `commands`; returns `[{ error, text }]`. */
+const WRITE_GATE = path.join(ROOT, 'scripts', 'dispatch', 'write-gate.js');
+
+/** One session in `cwd` that makes each of `commands` (a shell command, or `{ tool, input }`); returns `[{ error, text }]`. */
 async function runBounded({ cwd, env = process.env, project, configDir, commands }) {
   const { LinuxBoundary, isolationSettingsJson, liteSessionFlags } = load();
-  const boundary = new LinuxBoundary(() => project);
+  const boundary = new LinuxBoundary(() => ({ writeGate: WRITE_GATE, ...project }));
   const why = await boundary.unavailable();
   if (why !== undefined) throw new Error(`no boundary: ${why}`);
   fs.mkdirSync(configDir, { recursive: true });
@@ -50,10 +53,13 @@ async function runBounded({ cwd, env = process.env, project, configDir, commands
   fs.writeFileSync(settings, isolationSettingsJson(os.homedir(), undefined, boundary.settings()));
   const flags = liteSessionFlags({ verifyCommands: [], allowedCommands: [], isolationSettings: settings })
     .replace('--permission-mode auto', '--permission-mode default')
-    .replace('--allowedTools ', '--allowedTools "Bash" ');
-  const stub = await startStub(commands.map((command) => ({ command, timeout: 600000 })));
+    .replace('--allowedTools ', '--allowedTools "Bash" "Read" "Write" "Edit" ');
+  const stub = await startStub(commands.map((command) => (typeof command === 'string' ? { command, timeout: 600000 } : command)));
   try {
-    const child = spawn(`${claudePath()} -p go ${flags}`, {
+    // The product's own seal of the main .git (bw-dhns.12), around the same line a launch types.
+    const line = boundary.command(`claude -p go ${flags}`, cwd, false);
+    if (!line.startsWith('bwrap ')) throw new Error(`the session would not be sealed: ${line.slice(0, 200)}`);
+    const child = spawn(line.replace(' -- claude ', ` -- ${claudePath()} `), {
       cwd,
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -96,4 +102,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { load, runBounded };
+module.exports = { load, runBounded, WRITE_GATE };

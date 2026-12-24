@@ -124,7 +124,7 @@
     },
     "onOutsideWrite": {
       "enum": ["list", "sendBack", "hold"],
-      "default": "list",
+      "default": "hold",
       "description": "When a session wrote outside its worktree: list the paths at Merge, send the bead back to the agent, or hold it for the user. Local and user files only."
     },
     "sandboxHiddenPaths": {

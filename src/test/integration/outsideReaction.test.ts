@@ -122,11 +122,18 @@ suite('what follows a write outside the worktree (bw-dhns.11), on a temp repo', 
     assert.deepStrictEqual(sent, []);
   });
 
-  test('no user or local file: the project file is ignored, the default lists the path and the bead is ready to merge', async () => {
+  test('no user or local file: the project file is ignored, and the default holds the bead for the user (bw-dhns.12)', async () => {
     const { issue, sent, check } = await endSessionThatWroteOutside();
     assert.strictEqual(settings().onNoBoundary, 'detectOnly');
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(check.ok, false);
+    assert.deepStrictEqual(sent, []);
+  });
+
+  test('list (user file): the path is listed and the bead is ready to merge', async () => {
+    put(path.join(places.beadweaverHome, 'settings.json'), '{"onOutsideWrite":"list"}');
+    const { issue, check } = await endSessionThatWroteOutside();
     assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
     assert.strictEqual(check.warning, true);
-    assert.deepStrictEqual(sent, []);
   });
 });
