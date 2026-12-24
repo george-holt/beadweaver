@@ -367,6 +367,9 @@ answered from the snapshot, so the views still reach the bead store only through
   404, the capability list has `issues.addComment` only), so the count is the signal and the CLI the
   reader. `SnapshotFileReader` keeps the parsed export while its mtime and size are unchanged, and
   hands out the same closed-bead array, whose JSON the snapshot hash then keeps (`closedParts`).
+- **Comments of many beads come from one `bd export`** (bw-pytc, `IssueBackend.storeCommentsByBead`): each
+  process start blocks the extension host, so a read covering every recent bead never starts one per bead. It
+  returns store comments only, not the local event log.
 - **Not on the snapshot:** launch, takeover and verify read and write through a fresh `BdBackend`,
   because they act on the result. `bd list` hides closed beads, so `show` of a bead the snapshot
   lacks falls back to `bd show`.

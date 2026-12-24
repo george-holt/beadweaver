@@ -259,6 +259,10 @@ export class FakeIssueBackend implements IssueBackend {
     return [...(this.commentsById.get(id) ?? [])];
   }
 
+  async storeCommentsByBead(): Promise<ReadonlyMap<string, BeadComment[]>> {
+    return new Map([...this.commentsById].map(([id, comments]) => [id, [...comments]]));
+  }
+
   async dependents(id: string): Promise<Dependent[]> {
     const out: Dependent[] = [];
     for (const issue of this.store.values()) {
