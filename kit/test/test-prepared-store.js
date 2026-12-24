@@ -13,7 +13,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const { runBd } = require(path.join(__dirname, '..', 'hooks', 'lib', 'bd-common'));
-const { initStore, realInit } = require('./prepared-store');
+const { initStore, realInit, tempRoot } = require('./prepared-store');
 const { makeRecorder, finish } = require('./bead-workspace-helpers');
 
 const INIT = ['--non-interactive', '--skip-agents', '--skip-hooks'];
@@ -71,6 +71,22 @@ record('a second store is made in a small fraction of the time of the first (the
   }
   assert.ok(copyMs * 3 < realMs, `real init ${realMs} ms, best copy ${copyMs} ms`);
   console.log(`  real init ${realMs} ms, copy ${copyMs} ms`);
+});
+
+record('a template emptied by a temp cleanup is built again, not left to send every store to bd init', () => {
+  const before = new Set(fs.existsSync(tempRoot()) ? fs.readdirSync(tempRoot()) : []);
+  // A prefix of this run's own, so the template emptied here is one no other test uses.
+  const args = [...INIT, '-p', `e${process.pid}`];
+  initStore(args, { cwd: sandbox('emptied-first') });
+  const [key] = fs.readdirSync(tempRoot()).filter((n) => !before.has(n) && !n.startsWith('build-'));
+  assert.ok(key, 'the first store built a template');
+  const template = path.join(tempRoot(), key);
+  try {
+    for (const name of fs.readdirSync(template)) fs.rmSync(path.join(template, name), { recursive: true, force: true });
+    assert.strictEqual(initStore(args, { cwd: sandbox('emptied-second') }).copied, true, 'the store is a copy again');
+  } finally {
+    fs.rmSync(template, { recursive: true, force: true });
+  }
 });
 
 record('a copied store creates, lists and closes a bead like one from bd init, with the prefix asked for', () => {

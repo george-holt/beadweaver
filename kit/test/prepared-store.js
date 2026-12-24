@@ -168,6 +168,11 @@ function prepareTemplate(initArgs, facts, opts, built = { value: false }) {
       }
       fs.writeFileSync(path.join(out, 'ready'), '1\n');
     }
+    // A directory with neither marker is what a temp cleanup leaves: a finished template arrives whole, by rename.
+    // Left in place it would refuse the rename below for ever, and every store would run the real init twice.
+    if (!['ready', 'not-copyable'].some((m) => fs.existsSync(path.join(finalDir, m)))) {
+      fs.rmSync(finalDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+    }
     try {
       fs.renameSync(out, finalDir);
     } catch {

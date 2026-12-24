@@ -95,6 +95,22 @@ function main() {
       );
     });
 
+    record('files named on the command line are the only ones run, through the same pool, logged as narrowed (bw-ylpcq)', () => {
+      const namedDir = path.join(fixtureDir, 'named');
+      const namedLog = path.join(fixtureDir, 'named-runs.jsonl');
+      fs.mkdirSync(namedDir);
+      for (const n of ['a', 'b']) fs.writeFileSync(path.join(namedDir, `test-${n}.js`), 'process.exit(0);\n');
+      fs.writeFileSync(path.join(namedDir, 'test-not-named.js'), 'process.exit(1);\n');
+      execFileSync('node', [path.join(__dirname, 'run-all.js'), 'kit/test/test-a.js', 'kit/test/test-b.js'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, BW_RUN_SCOPE: '', BW_KIT_RUN_ALL_TEST_DIR: namedDir, BW_KIT_RUNLOG_PATH: namedLog },
+      });
+      const entry = JSON.parse(fs.readFileSync(namedLog, 'utf8').trim());
+      assert.deepStrictEqual(entry.perFile.map((p) => p.file).sort(), ['test-a.js', 'test-b.js']);
+      assert.strictEqual(entry.scope, 'narrowed');
+    });
+
     record('bw-atnb AC1: a shadow run after merge logs scope "shadow" with its source and bead', () => {
       const shadowDir = path.join(fixtureDir, 'shadow');
       const shadowLog = path.join(fixtureDir, 'shadow-runs.jsonl');

@@ -19,11 +19,13 @@ test('integration: the plain-node runner, narrowed by BW_INTEGRATION_FILES; cont
   assert.strictEqual(run.env.BW_INTEGRATION_FILES, [path.join(ROOT, 'out/test/integration/x.test.js'), path.join(ROOT, 'out/test/contracts/y.real.test.js')].join(','));
 });
 
-test('tooling: the script runner, narrowed by BW_SCRIPT_TEST_FILES; kit: one run per file', () => {
+test('tooling: the script runner, narrowed by BW_SCRIPT_TEST_FILES; kit: one pooled run of the named files', () => {
   const [tool] = plan('tooling', ['scripts/a.test.js']);
   assert.strictEqual(tool.env.BW_SCRIPT_TEST_FILES, path.join(ROOT, 'scripts/a.test.js'));
   const kit = plan('kit', ['kit/test/test-a.js', 'kit/test/test-b.js']);
-  assert.deepStrictEqual(kit.map((r) => r.argv.slice(1)), [['node', 'kit/test/test-a.js'], ['node', 'kit/test/test-b.js']]);
+  // bw-ylpcq: one file at a time took 30 minutes for the whole tier, past verify's limit; run-all.js pools them.
+  assert.strictEqual(kit.length, 1);
+  assert.deepStrictEqual(kit[0].argv.slice(1), ['node', 'kit/test/run-all.js', 'kit/test/test-a.js', 'kit/test/test-b.js']);
 });
 
 test('an unknown tier throws', () => {

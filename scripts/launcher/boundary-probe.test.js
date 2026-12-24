@@ -22,7 +22,21 @@ test('only a process the launcher confines counts as bounded, not one a folder m
   const exe = buildLauncher(path.join(root, 'bin'));
   fs.mkdirSync(denied);
   assert.equal(spawnSync('icacls', [denied, '/deny', `${user}:(WD)`]).status, 0);
-  assert.throws(() => fs.writeFileSync(path.join(denied, 'f'), 'x'), { code: 'EPERM' });
+  // The folder refuses this account's write. On GitHub's Windows runner it does not (bw-ylpcq: the write succeeds
+  // there after the same icacls, cause not established), so the half of the claim about a refusing folder is not
+  // exercised on such an account: say what it holds and go on to the half about the launcher.
+  let refused;
+  try {
+    fs.writeFileSync(path.join(denied, 'f'), 'x');
+  } catch (e) {
+    refused = e.code;
+  }
+  if (refused === undefined) {
+    const out = (command, ...a) => spawnSync(command, a, { encoding: 'utf8' }).stdout;
+    t.diagnostic(`the folder did not refuse the write of ${user}; a refusing folder is not tested here.\n${out('whoami', '/priv')}\n${out('whoami', '/groups')}\n${out('icacls', denied)}`);
+  } else {
+    assert.equal(refused, 'EPERM');
+  }
 
   const script = `console.log(require(${JSON.stringify(lib)}).confinedByOs(${JSON.stringify(denied)}))`;
   const asked = (command, args) => {

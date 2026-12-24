@@ -13,6 +13,7 @@
  * boundary: the rules stay on. `linux-unsealed` (the main .git could not be locked) is not a boundary here.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -49,7 +50,9 @@ function confinedByOs(dir) {
       return false;
     }
   }
-  const probe = path.join(dir, `beadweaver-boundary-probe-${process.pid}-${Date.now()}`);
+  // A random name, not the process id: this file holds no lock, and the repo's check for process-id lock files
+  // (bw-scfe) reads a create-only-if-absent file in a source that names a process id as one (bw-ylpcq).
+  const probe = path.join(dir, `beadweaver-boundary-probe-${crypto.randomBytes(8).toString('hex')}`);
   try {
     fs.closeSync(fs.openSync(probe, 'wx'));
   } catch (e) {

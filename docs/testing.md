@@ -1433,7 +1433,7 @@ only when all of them passed, `VerifyWorkspace.selectTests` asks [scripts/select
 host, git-bd, kit and tooling tests the changed files reach, and [testSelection.ts](../src/dispatch/testSelection.ts) turns the
 answer into one `node scripts/run-selected.js <tier> <files...>` command per tier that has any
 ([run-selected.js](../scripts/run-selected.js): host narrows the VS Code run with `BW_TEST_FILES`, integration and tooling use
-`BW_INTEGRATION_FILES` and `BW_SCRIPT_TEST_FILES`, kit runs one process per file). The selector is only asked in a checkout that
+`BW_INTEGRATION_FILES` and `BW_SCRIPT_TEST_FILES`, kit runs one process per file, pooled by `kit/test/run-all.js` as `npm run test:kit` is). The selector is only asked in a checkout that
 has `scripts/select-tests.js`; any other project's rerun runs its gate commands alone.
 
 - A docs-only or film-only change selects nothing: compile and unit, no window.

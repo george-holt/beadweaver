@@ -65,7 +65,7 @@ function beginRunLog() {
   return runMeasure.startRun({ markerDir: file ? path.join(path.dirname(file), 'in-progress') : undefined, cwd: __dirname, tier: 'kit' });
 }
 
-function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile, measure }) {
+function appendRunLog({ files, narrowed, failedFiles, quarantined, durationMs, perFile, measure }) {
   if (process.env.BW_TEST_LOG_DISABLE) return; // a meta-test of this script itself, not a real kit run
   try {
     const file = runLogFile();
@@ -96,7 +96,7 @@ function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile, me
       failingTests: failedFiles,
       quarantined,
       durationMs,
-      scope: process.env.BW_RUN_SCOPE || 'full', // bw-atnb: "shadow" for the merge queue's runs after merge
+      scope: process.env.BW_RUN_SCOPE || (narrowed ? 'narrowed' : 'full'), // bw-atnb: "shadow" for the merge queue's runs after merge
       ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),
       ...(process.env.BW_RUN_SOURCE ? { source: process.env.BW_RUN_SOURCE } : {}),
       ...(beads.length ? { beads } : {}),
@@ -204,12 +204,14 @@ function testFiles(dir = testDir) {
 }
 
 async function main() {
-  const files = testFiles();
+  // Named files (scripts/run-selected.js, what verify runs) narrow the run; with none, every test file runs.
+  const named = process.argv.slice(2).map((a) => path.basename(a));
+  const files = named.length ? named : testFiles();
   // bw-vzgs.3: the labelled guard corpus (kit/test/corpus/guards.jsonl) must run in every kit test
   // pass, not just when someone remembers it is there -- a silently deleted or renamed
   // test-corpus.js would otherwise drop out of this loop without a trace. Skipped under the fixture
   // override: a test fixture directory is not the real kit/test/ and need not carry it.
-  if (!usingTestDirOverride && !files.includes('test-corpus.js')) {
+  if (!usingTestDirOverride && !named.length && !files.includes('test-corpus.js')) {
     console.error('kit/test/run-all.js: test-corpus.js is missing from kit/test/ -- the guard corpus must run here.');
     process.exit(1);
   }
@@ -251,6 +253,7 @@ async function main() {
 
   appendRunLog({
     files,
+    narrowed: named.length > 0,
     failedFiles,
     quarantined,
     durationMs: Date.now() - suiteStart,

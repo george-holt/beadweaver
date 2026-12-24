@@ -7,7 +7,7 @@
  *
  *   node scripts/run-selected.js host        src/test/suite/views/x.test.ts ...   (a VS Code window, narrowed to those files)
  *   node scripts/run-selected.js integration src/test/integration/x.test.ts ...   (plain node, real git and bd)
- *   node scripts/run-selected.js kit         kit/test/test-x.js ...               (one process per file)
+ *   node scripts/run-selected.js kit         kit/test/test-x.js ...               (one process per file, pooled by run-all.js)
  *   node scripts/run-selected.js tooling     scripts/x.test.js ...                (node:test, the files that start processes)
  *
  * Files are repo-relative sources; host and integration are run from their compiled copies in out/ (`npm test`'s pretest
@@ -30,7 +30,8 @@ function plan(tier, files) {
     case 'tooling':
       return [{ argv: [path.join('scripts', 'run-script-tests.js')], env: { BW_SCRIPT_TEST_FILES: list(files.map((f) => path.join(ROOT, f))) } }];
     case 'kit':
-      return files.map((f) => ({ argv: [path.join('scripts', 'test-slot.js'), 'node', f], env: {} }));
+      // One pooled run, not one per file: in turn, the whole tier takes 30 minutes, past verify's limit (bw-ylpcq).
+      return [{ argv: [path.join('scripts', 'test-slot.js'), 'node', 'kit/test/run-all.js', ...files], env: {} }];
     default:
       throw new Error(`unknown tier "${tier}": expected host, integration, kit or tooling`);
   }

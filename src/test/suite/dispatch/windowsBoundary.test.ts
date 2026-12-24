@@ -113,10 +113,13 @@ suite('the Windows boundary (bw-dhns.6)', () => {
   });
 
   test('cmd and Git Bash get a line of their own shape', async () => {
-    for (const [shell, pattern] of [['C:\\Windows\\cmd.exe', /^"[^"]+\\confine\.exe" --plan /], ['C:\\Git\\bin\\bash.exe', /^"[^"\\]+\/confine\.exe" --plan /]] as const) {
-      const { r, boundary } = await bounded(shell);
+    // The launcher path is the host's own (a temp folder), so compare with it and not with a Windows-only shape:
+    // cmd gets it as it is, Git Bash with forward slashes (bw-ylpcq: this ran red on Linux and macOS).
+    for (const [shell, asTyped] of [['C:\\Windows\\cmd.exe', (p: string) => p], ['C:\\Git\\bin\\bash.exe', (p: string) => p.replace(/\\/g, '/')]] as const) {
+      const { r, launcher, boundary } = await bounded(shell);
       await boundary.unavailable();
-      assert.match(boundary.command('bw-a', start, r.worktree, false), pattern);
+      const line = boundary.command('bw-a', start, r.worktree, false);
+      assert.ok(line.startsWith(`"${asTyped(launcher)}" --plan "`), line);
     }
   });
 

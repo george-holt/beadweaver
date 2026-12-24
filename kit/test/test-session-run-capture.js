@@ -59,8 +59,17 @@ function hook(toolName, command, extra = {}) {
 const records = () => (fs.existsSync(RUNS) ? fs.readdirSync(RUNS).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(RUNS, f), 'utf8'))) : []);
 const clear = () => fs.rmSync(RUNS, { recursive: true, force: true });
 
+// The bash an agent's Bash tool runs. On Windows that is Git's: a bare `bash` outside a Git Bash shell, as in
+// Beadweaver's verify, is System32's WSL launcher (bw-ylpcq).
+function gitBash() {
+  if (process.platform !== 'win32') return 'bash';
+  const execPath = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout.trim();
+  const found = path.resolve(execPath, '..', '..', '..', 'bin', 'bash.exe');
+  return fs.existsSync(found) ? found : 'bash';
+}
+const BASH = gitBash();
 function bash(command) {
-  return spawnSync('bash', ['-c', command], { cwd: SANDBOX, encoding: 'utf8', env: ENV });
+  return spawnSync(BASH, ['-c', command], { cwd: SANDBOX, encoding: 'utf8', env: ENV });
 }
 const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0;
 
