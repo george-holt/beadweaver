@@ -90,6 +90,15 @@ suite('the Linux boundary (bw-dhns.7)', () => {
     assert.match((await linux(async () => ({ status: 0 }))).command('claude --x', temp(), false), /^echo "Beadweaver started no session: /);
   });
 
+  test('a session whose main .git cannot be locked is recorded linux-unsealed, and one recorded sealed starts nothing there (bw-dhns.8)', async () => {
+    const { worktree } = linked();
+    const sealed = await linux(async () => ({ status: 0 }));
+    const unsealed = await linux(async () => ({ status: 1 }));
+    assert.deepStrictEqual([sealed.recordedName(), unsealed.recordedName()], ['linux', 'linux-unsealed']);
+    assert.match(unsealed.command('claude --resume x', worktree, true, true), /^echo "Beadweaver started no session: /);
+    assert.strictEqual(unsealed.command('claude --resume x', worktree, true, false), 'claude --resume x');
+  });
+
   test('a server store gets no write allowance in the store, and reaches it through the socket', () => {
     const dir = store({ dolt_mode: 'server' });
     const { sandbox, env } = boundarySettings({ beadsDir: dir, beadweaverHome: temp(), hiddenPaths: [], socket: '/s/x.sock', writeGate: '/g.js' });

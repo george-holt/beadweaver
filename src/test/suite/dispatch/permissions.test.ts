@@ -209,6 +209,16 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     }
   });
 
+  test('bw-dhns.8: under an OS boundary the shell-edit forms are not denied, and git push still is', () => {
+    const launch = (boundary?: string) => rules(liteSessionFlags({ verifyCommands: [], allowedCommands: [], boundary })).disallowed;
+    for (const boundary of ['windows', 'linux']) {
+      assert.deepStrictEqual(launch(boundary), ['Bash(git push:*)', 'PowerShell(git push:*)'], boundary);
+    }
+    for (const boundary of [undefined, 'detection-only', 'linux-unsealed']) {
+      assert.ok(launch(boundary).includes('Bash(sed -i:*)'), String(boundary));
+    }
+  });
+
   test('bw-dfys.4 AC1: sed -i, perl -i and stdin interpreter scripts are denied; node -e, node -p and python -c are not', () => {
     const r = rules(dispatchPermissionFlags([]));
     for (const rule of ['Bash(sed -i:*)', 'Bash(perl -i:*)', 'Bash(node -:*)', 'Bash(python -:*)']) {

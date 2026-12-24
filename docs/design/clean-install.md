@@ -127,12 +127,13 @@ check. A call the hook cannot check, and a hook that cannot run (`|| exit 2`), a
 the line typed into the terminal runs `claude` under one more `bwrap`: everything as it is, but the main `.git`
 read-only except `objects`, `refs/heads/bead`, `logs/refs/heads/bead`, `worktrees/<name>` and `beadweaver/state` and
 `runs` (the Windows list, 3.2). It bounds the Write and Edit tools and hooks too. Where `bwrap` cannot run inside
-`bwrap`, the session starts without the seal, in the sandbox alone, and still records `linux`. A custom
+`bwrap`, the session starts without the seal, in the sandbox alone, and records `linux-unsealed`; a resume of a bead
+recorded `linux` then starts nothing (relaunch it). A custom
 `sessionCommand` that does not start `claude ` is not sealed.
 
 **When it is on.** `bwrap` and `socat` are installed and `bwrap` can make its namespaces, and for a server store the
 port is known. Otherwise the session starts, or not, as `onNoBoundary` says. The bead's `session_boundary` metadata
-records `linux` or `detection-only` at every launch, queue start and relaunch; a custom
+records `linux`, `linux-unsealed` (no seal) or `detection-only` at every launch, queue start and relaunch; a custom
 `beadweaver.lite.sessionCommand` without `{permissions}` is `detection-only`. A resume of a bead recorded `linux` is
 never started unbounded.
 
@@ -218,6 +219,22 @@ is not bounded. `claude` runs outside a bead's session (AI review, closeout, Exp
 
 Checked by `node scripts/clean-install/run.js --scenarios W1` and `npm run check:escape -- --boundary windows`
 ([testing.md](../testing.md#escape-suite-npm-run-checkescape-bw-dhns10)).
+
+### 3.3 What a boundary switches off (bw-dhns.8)
+
+A session recorded `windows` or `linux` is no longer refused for how a command looks: the guards that do that, and the
+launch denies of the shell-edit forms, are off ([kit/POLICY.md](../../kit/POLICY.md), "Under an OS boundary", has the
+list and what stays on).
+
+**The record is not enough.** A guard stands down only if the OS also confirms the boundary: on Windows the hook's own
+Low integrity, on Linux a new file in the main `.git` refused as read-only. A refused write proves nothing on Windows,
+since `icacls /deny` gives it (checked by `node --test scripts/launcher/boundary-probe.test.js`; the Linux side has not
+run under a real boundary). A session can write
+`session_boundary` through a `bd` command no guard can read, so the record alone would let it switch the rules off.
+
+**Why they stay on in the open places.** Both boundaries open parts of the main `.git`, the kit's state folder and an
+embedded store on purpose (the tables above). The OS does not refuse a write there, so a plain `rm` or redirect into them
+is still refused by the guard ([session-boundary.js](../../kit/hooks/lib/session-boundary.js)).
 
 ## 4. Observations (claude 2.1.293, Windows, `--model haiku`, scratch repo, 2026-10-07)
 

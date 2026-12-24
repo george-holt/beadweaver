@@ -820,6 +820,11 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** `scripts/kit/build-plugin.js` (`GUARDS`), `scripts/kit/plugin-guard.js`, the guard settings of epic bw-xwhc, `kit/hooks/bd-claim-guard.js`'s `BW_SHELL_WRITES` (shell-edit keeps a user-set switch by the user's choice, bw-xwhc.3: it is the one named exception).
 **Revisit if.** A guard in the list is shown to block a mainstream workflow that no user-side action can get around.
 
+**Amended 2026-12-23 (bw-dhns.8, epic bw-dhns D2).** Under an OS boundary that Beadweaver recorded at launch (`session_boundary` of `windows` or `linux`, on the bead dispatched to that session), the rules that refuse a command for how it looks are off: shell-edit, shell-write-outside, the launch denies of `sed -i`, `perl -i`, `node -` and `python -`, store-guard shell-write and edit-config, kit-edit of the worktree's own kit, and gate-settings. They stay on where the boundary leaves the main checkout or the bead store open: the main `.git`, the store folder, the worktree's `.git` pointer, and writes that could remove the kit's hook entries. A Linux session whose main `.git` could not be locked records `linux-unsealed` and keeps every rule. A record alone switches nothing off: the OS must confirm it, by the hook's Low integrity on Windows and a read-only main `.git` on Linux (chosen by the user, 2026-12-23), since a session can write the record through a `bd` spelling no guard can read.
+**Why.** The boundary refuses the write itself, and the rules cost a retried turn 96 times in 75 sessions for one catch (14 days to 2026-12-09). The boundary opens parts of `.git`, the kit's state folder and an embedded store on purpose, so there the rules still protect something.
+**Rejected.** Switching the rules off everywhere, as planned: one shell line could delete history or an embedded store, or record a confirmation in the kit's state. Narrowing the boundary's openings first: agents stay refused until then.
+**Kind.** one-way door
+
 ## Outside constraint
 
 ## Sessions choose their own tests; the Merge gate's Build and tests is where required tests run (2026-12-05, bw-jxjg.1)

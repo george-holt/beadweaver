@@ -75,6 +75,28 @@ untagged denial.
 | merge-gate | verify-not-passed | a dispatched bead's verify has not passed (asks the user, bw-kmdx) |
 | merge-gate | close-needs-signoff | any other agent `bd close`: asks the user, who signs off by approving the prompt (bw-kmdx) |
 
+### Under an OS boundary (bw-dhns.8)
+
+A session is bounded when the bead dispatched to it (`dispatch_session`) records `session_boundary` `windows` or `linux`
+written by Beadweaver at launch, and the OS confirms it: on Windows the hook runs at Low integrity, on Linux a new file
+in the main `.git` meets a read-only mount (tried, then removed). So a record the session wrote itself, in any spelling,
+switches nothing off (`gate-metadata` also refuses the plain ones). The OS then refuses writes outside
+the worktree, so these are off: claim-guard `shell-edit`, `shell-write-outside` and `kit-edit` of the worktree's own
+`.claude/kit/`, store-guard `shell-write` and `edit-config`, gate-approval-guard `gate-settings`, and the launch denies of
+`sed -i`, `perl -i`, `node -` and `python -`.
+
+They stay on where the boundary leaves the main checkout or the bead store open: a write into the main `.git` (history,
+refs, the kit's state), into the store folder (an embedded database, demo media) or to the worktree's `.git` pointer, and
+a shell write that could remove the kit's hook entries (`.claude/settings.json`, `.claude` itself). A script nobody reads
+(`node -`, `node -e`) is refused only when the command names `.git` or `.beads`. A target that cannot be read off the
+command (a variable, braces, a wildcard over a dot folder, files fed by `find` or `xargs`, a `cd` that is not in front,
+a new link) is judged as without a boundary. These are checks on the text of a command, so they stop slips and the plain
+evasions, not a session that sets out to get past them. A write made by a script file is not seen,
+as without a boundary. Everything else is unchanged: `bd` and `dolt` command rules, gate metadata, the merge gate, the
+forbidden git actions, process-kill, the lifecycle guards and Edit/Write confinement. No record, `detection-only` or
+`linux-unsealed` (main `.git` not locked) is no boundary. Tests: `node kit/test/test-session-boundary.js`, and the
+boundary variants of `node kit/test/test-corpus.js` (`kit/test/corpus/boundary.json`).
+
 ### One bd write per lifecycle transition (bw-dnkr)
 
 Each kit hook that moves a bead through its lifecycle makes exactly one `bd update`: claim (`bd-claim.js`: claim, workspace keys and the Running stamp), submit (`bd-submit.js` and `lib/handoff.js`: handoff keys, `handoff_at`, the move to `dispatch-verifying` and the end of session ownership), release (`bd-session-release.js`) and abandon (`bd-abandon.js`). A new field on a transition goes into that update's arguments, never a second `bd` call, since every write is a Dolt commit. `kit/test/test-one-write.js` counts the writes of claim, submit, release and abandon, and `kit/test/test-handoff.js` the handoff writer's.

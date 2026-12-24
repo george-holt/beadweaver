@@ -31,7 +31,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { readStdinJson } = require('./lib/bd-common');
+const { readStdinJson, getSessionId } = require('./lib/bd-common');
+const { sessionBoundary } = require('./lib/session-boundary');
 const { splitCommandText } = require('./lib/shell');
 const { withRule } = require('./lib/rule-id');
 
@@ -165,13 +166,13 @@ function judgeShellSegment(segment) {
   return writes ? { rule: 'gate-settings', what: `a shell command writes ${match[0].replace(/^.*(?=\.beadweaver)/i, '~/')}` } : null;
 }
 
-/** The first violation in a shell `command`, as { rule, what }, or null. */
-function judgeCommand(command, cwd) {
+/** The first violation in a shell `command`, as { rule, what }, or null. `settings: false` leaves gate-settings out. */
+function judgeCommand(command, cwd, { settings = true } = {}) {
   if (typeof command !== 'string' || !command.trim()) return null;
   for (const { text } of splitCommandText(command, { pipe: false })) {
     const wrapped = SHELL_WRAPPER.exec(text);
     if (wrapped) {
-      const inner = judgeCommand(stripQuotes(wrapped[1].trim()), cwd);
+      const inner = judgeCommand(stripQuotes(wrapped[1].trim()), cwd, { settings });
       if (inner) return inner;
     }
     const tokens = dropPrefixes(tokenize(text));
@@ -179,7 +180,7 @@ function judgeCommand(command, cwd) {
       const hit = judgeBd(tokens.slice(1), cwd);
       if (hit) return hit;
     }
-    const shellHit = judgeShellSegment(text);
+    const shellHit = settings && judgeShellSegment(text);
     if (shellHit) return shellHit;
   }
   return null;
@@ -207,6 +208,10 @@ function main() {
   if (tool === 'Bash' || tool === 'PowerShell') hit = judgeCommand(toolInput.command, input.cwd);
   else if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit') hit = judgeEditPath(toolInput.file_path);
   else if (tool === 'NotebookEdit') hit = judgeEditPath(toolInput.notebook_path);
+  // bw-dhns.8: under an OS boundary the OS refuses a write of the settings files; only gate-metadata is left.
+  if (hit && hit.rule === 'gate-settings' && sessionBoundary(getSessionId(input), input.cwd || process.cwd())) {
+    hit = tool === 'Bash' || tool === 'PowerShell' ? judgeCommand(toolInput.command, input.cwd, { settings: false }) : null;
+  }
   if (!hit) return;
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {

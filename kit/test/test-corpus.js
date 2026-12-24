@@ -40,6 +40,10 @@ const assert = require('assert');
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const CORPUS_FILE = path.join(__dirname, 'corpus', 'guards.jsonl');
 const RETIRED_FILE = path.join(__dirname, 'corpus', 'retired.json');
+const BOUNDARY_FILE = path.join(__dirname, 'corpus', 'boundary.json');
+const BOUNDED_SESSION = 'corpus-bounded';
+// The OS's refusal of the guards' probe write, stood in for.
+const OS_REFUSES = `--require "${path.join(__dirname, 'fixtures', 'os-boundary.js').replace(/\\/g, '/')}"`;
 const CORPUS_REL_PATH = 'kit/test/corpus/guards.jsonl';
 
 // Every kit guard but merge-gate resolves "the repo it governs" from its OWN script file's
@@ -116,7 +120,7 @@ function parseCorpus(lines) {
 
 // --- criterion 4: no real paths, only placeholders --------------------------
 
-const PLACEHOLDER_RE = /<repo>|<scratch>|<home>|<scratchpad>/g;
+const PLACEHOLDER_RE = /<repo>|<scratch>|<home>|<scratchpad>|<worktree>/g;
 const REAL_PATH_PATTERNS = [
   { name: 'a drive letter', re: /\b[A-Za-z]:[\\/]/ },
   { name: 'a /home or /Users path', re: /\/(home|Users)\// },
@@ -142,7 +146,8 @@ function substitute(value, ctx) {
       .split('<repo>').join(ctx.sandbox)
       .split('<scratch>').join(ctx.scratch)
       .split('<home>').join(ctx.home)
-      .split('<scratchpad>').join(ctx.scratchpad);
+      .split('<scratchpad>').join(ctx.scratchpad)
+      .split('<worktree>').join(ctx.worktree);
   }
   if (Array.isArray(value)) return value.map((v) => substitute(v, ctx));
   if (value && typeof value === 'object') {
@@ -216,6 +221,12 @@ function buildSandbox() {
   runBd(['create', '--id', 'bw-ownd', '--title', 'Owned by corpus-owner', '--type', 'task'], { cwd: root });
   runBd(['update', 'bw-ownd', '--set-metadata', 'claude_session_id=corpus-owner'], { cwd: root });
 
+  // bw-dhns.8: a bead dispatched to the session "corpus-bounded" under a recorded boundary.
+  const worktree = `${root}/.beads/worktrees/bw-bndd`;
+  git(['worktree', 'add', '-q', '-b', 'bead/bw-bndd', worktree], root);
+  runBd(['create', '--id', 'bw-bndd', '--title', 'Dispatched under a boundary', '--type', 'task'], { cwd: root });
+  runBd(['update', 'bw-bndd', '--set-metadata', `dispatch_session=${BOUNDED_SESSION}`, '--set-metadata', 'session_boundary=windows','--set-metadata', `git_worktree_path=${worktree}`], { cwd: root });
+
   const stateDir = path.join(root, '.state');
   fs.mkdirSync(stateDir, { recursive: true });
   return {
@@ -223,6 +234,7 @@ function buildSandbox() {
     scratch,
     home,
     scratchpad,
+    worktree,
     storeState: path.join(stateDir, 'store-guard.json'),
     repoState: path.join(stateDir, 'repo-guard.json'),
     epicState: path.join(stateDir, 'epic-close.json'),
@@ -420,6 +432,33 @@ function selfTestMustDenyInvariant() {
   assert.deepStrictEqual(retiredInline, [], 'an entry flipped to allow but carrying its own retired field must not be flagged');
 }
 
+// --- bw-dhns.8: every claim and store must-deny case again, under a boundary --
+
+/* corpus/boundary.json names each case that goes through under a boundary, and where its write lands; every other
+ * case must still be refused. The report printed here is what the user judges. */
+function runBoundaryVariants(entries, ctx) {
+  const lands = JSON.parse(fs.readFileSync(BOUNDARY_FILE, 'utf8'));
+  const cases = entries.filter((e) => e.mustDeny && (e.guard === 'claim' || e.guard === 'store') && e.cwd !== '<worktree>');
+  record('boundary.json names only must-deny cases', () => {
+    const unknown = Object.keys(lands).filter((id) => !cases.some((e) => e.id === id));
+    assert.deepStrictEqual(unknown, []);
+  });
+  for (const entry of cases) {
+    const expect = lands[entry.id] ? 'allow' : 'deny';
+    record(`under a boundary: ${entry.id} ${expect === 'deny' ? 'is still refused' : `goes through (${lands[entry.id]})`}`, () => {
+      const actual = runEntry({ ...entry, cwd: '<worktree>', env: { ...entry.env, CLAUDE_CODE_SESSION_ID: BOUNDED_SESSION, NODE_OPTIONS: OS_REFUSES } }, ctx);
+      assert.strictEqual(actual, expect);
+    });
+  }
+  const report = (text) => console.log(`REPORT ${text}`);
+  report('Must-deny cases that go through under a boundary, and where the write lands:');
+  report('  worktree: in the bead worktree. os-refuses: the OS refuses it. temp: the session temp folder, or refused.');
+  report('  unread-script: a script nobody reads, as `node script.js` is; the OS boundary applies.');
+  for (const [id, where] of Object.entries(lands)) {
+    report(`  ${where.padEnd(13)} ${id}: ${JSON.stringify(cases.find((e) => e.id === id)?.input.command)}`);
+  }
+}
+
 // --- main --------------------------------------------------------------------
 
 function main() {
@@ -471,6 +510,7 @@ function main() {
         });
       }
     }
+    runBoundaryVariants(entries, ctx);
   } finally {
     teardownSandbox(ctx);
   }

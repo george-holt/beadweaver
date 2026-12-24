@@ -1,8 +1,10 @@
 /** Launch-scoped permission rules for dispatched sessions (docs/design/conventions.md#permissions-bw-napf). No `vscode` import. */
 
 import * as path from 'path';
+import { LINUX_BOUNDARY } from './boundary';
 import { isolationFlags } from './isolation';
 import { SESSION_ID } from './retry';
+import { WINDOWS_BOUNDARY } from './windowsBoundary';
 
 export interface ParsedFlags {
   mode: string;
@@ -162,6 +164,7 @@ export function dispatchPermissionFlags(
   pluginDir?: string,
   model?: string,
   agentClose: 'ask' | 'allow' = 'ask',
+  boundary?: string,
 ): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   // bw-jksn: its sibling phase.js (phase reporting without the kit under .claude/) runs without an ask too.
@@ -172,7 +175,9 @@ export function dispatchPermissionFlags(
   const build = [...DEFAULT_COMMANDS, ...buildCommands, ...allowedCommands].map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
   // The model runs a command through either shell, so each shell rule has a PowerShell twin (bw-pcvv E4, bw-qjxw.1).
   const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
-  const denied = twinned([...DENIED, ...SHELL_EDIT_DENIED]);
+  // bw-dhns.8: under an OS boundary the OS refuses the write itself, so the shell-edit forms are not denied.
+  const bounded = boundary === WINDOWS_BOUNDARY || boundary === LINUX_BOUNDARY;
+  const denied = twinned([...DENIED, ...(bounded ? [] : SHELL_EDIT_DENIED)]);
   const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
   // Omitted rather than thrown on an unusable path (bw-jhhv.1): unlike the isolation settings file (always written
   // by the extension itself), a plugin dir failing SCRIPT_PATH just means the install path has spaces -- the same
@@ -205,6 +210,8 @@ export interface LiteSessionInputs {
   pluginDir?: string;
   /** The Close gate's answer (bw-kcwr, src/gates/closeGate.ts); `ask` when absent. */
   agentClose?: 'ask' | 'allow';
+  /** What `session_boundary` records for the session being started (bw-dhns.8). */
+  boundary?: string;
 }
 
 /**
@@ -213,7 +220,7 @@ export interface LiteSessionInputs {
  * (scripts/clean-install/run.js) probes exactly these, so the check cannot drift from what ships.
  */
 export function liteSessionFlags(o: LiteSessionInputs): string {
-  return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir, DISPATCH_MODEL, o.agentClose);
+  return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir, DISPATCH_MODEL, o.agentClose, o.boundary);
 }
 
 /**

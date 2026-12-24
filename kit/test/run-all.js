@@ -182,6 +182,9 @@ async function runPool(fileList, concurrency, { dir = testDir, timeoutMs = FILE_
         ? `TIMEOUT  ${f}  ${r.elapsedS.toFixed(1)}s  (killed at the ${timeoutMs / 1000}s per-file limit)  ${tail}`
         : `${ok ? 'PASS' : 'FAIL'}  ${f}  ${r.elapsedS.toFixed(1)}s  ${tail}`;
       if (!ok) line += `\n${(r.stdout + r.stderr).split('\n').filter((l) => /fail|not ok|error/i.test(l)).slice(0, 10).join('\n')}`;
+      // A test file's "REPORT " lines are its output for the reader, printed whether it passed or not.
+      const report = r.stdout.split('\n').filter((l) => l.startsWith('REPORT '));
+      if (report.length) line += `\n${report.map((l) => l.slice('REPORT '.length).trimEnd()).join('\n')}`;
       log(line);
     }
   }

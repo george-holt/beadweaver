@@ -89,7 +89,7 @@ import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { createHash } from 'crypto';
-import { BoundarySettings, LINUX_BOUNDARY, LinuxBoundary } from './dispatch/boundary';
+import { BoundarySettings, isLinuxBoundary, LINUX_BOUNDARY, LinuxBoundary } from './dispatch/boundary';
 import { confinedConfigDir, confinedSignedIn, prepareWindows, WINDOWS_BOUNDARY, WindowsBoundary, wrappable } from './dispatch/windowsBoundary';
 import { META_SESSION_BOUNDARY } from './dispatch/conventions';
 import { liteSessionFlags } from './dispatch/permissions';
@@ -1028,12 +1028,15 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       boundary.close();
     },
   });
-  const sessionPermissionFlags = (beadId: string, resume = false): string =>
-    liteSessionFlags({
+  // `recorded`: what the launcher wrote for this start, which the snapshot may not show yet (bw-dhns.8).
+  const sessionPermissionFlags = (beadId: string, resume = false, recorded?: string): string => {
+    const bound = recorded ?? source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY];
+    return liteSessionFlags({
       verifyCommands: verifyCommands(),
       handoffScript: shippedHandoffScript(),
       allowedCommands: allowedCommands(),
-      isolationSettings: isolationSettingsFile(boundary.settings(source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY] === LINUX_BOUNDARY, resume)),
+      isolationSettings: isolationSettingsFile(boundary.settings(isLinuxBoundary(bound), resume)),
+      boundary: typeof bound === 'string' ? bound : undefined,
       pluginDir: pluginDir(),
       // The Close gate (bw-kcwr): read fresh at each launch, so editing it on the Gates page applies to the next session.
       agentClose: (() => {
@@ -1041,6 +1044,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         return folder ? agentCloseReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder })() : 'ask';
       })(),
     });
+  };
   // Each pending ask raises one notification (the attention signal) and stands as a Needs You entry until answered or its
   // session is gone (bw-qjxw.2). Closing the notification answers nothing.
   const askUi: AskUi = {
@@ -1263,7 +1267,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // bw-dhns.6: the Windows boundary wraps the line every bead session is typed as; on Linux, bw-dhns.12's seal does.
   const launchLine = (beadId: string, command: string, cwd: string | undefined): string => {
     const bound = source.current().find((i) => i.id === beadId)?.metadata?.[META_SESSION_BOUNDARY];
-    const line = windowsBoundary.command(beadId, boundary.command(command, cwd, bound === LINUX_BOUNDARY), cwd, bound === WINDOWS_BOUNDARY);
+    const line = windowsBoundary.command(beadId, boundary.command(command, cwd, isLinuxBoundary(bound), bound === LINUX_BOUNDARY), cwd, bound === WINDOWS_BOUNDARY);
     if (line.includes(' --plan ') && !confinedSignedIn(beadweaverHome())) {
       void vscode.window
         .showInformationMessage(`${beadId}: sign in to Claude Code in its terminal. Sessions on Windows can write only in their worktree, and share one sign-in of their own.`, 'Show session')
@@ -1347,7 +1351,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         onUnavailable: () => currentProjectSettings().onNoBoundary,
         ...(process.platform === 'win32'
           ? { whyUnavailable: () => windowsBoundary.unavailable(), name: WINDOWS_BOUNDARY, carries: (override: string) => override.includes('{permissions}') && wrappable(override) }
-          : { whyUnavailable: () => boundary.unavailable(), name: LINUX_BOUNDARY }),
+          : { whyUnavailable: () => boundary.unavailable(), name: () => boundary.recordedName() }),
       }) : undefined);
   };
   // bw-dhns.1: where the baseline of each session looks and is kept.

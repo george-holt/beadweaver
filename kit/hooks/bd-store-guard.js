@@ -29,6 +29,7 @@ const { readStdinJson, getSessionId } = require('./lib/bd-common');
 const { classifyCommand, classifyEditPath } = require('./lib/store-guard');
 const { isConfirmed, hasMigrated } = require('./lib/store-guard-state');
 const { withRule } = require('./lib/rule-id');
+const { sessionBoundary, plainCommand } = require('./lib/session-boundary');
 
 const GUARD = 'store-guard';
 
@@ -58,9 +59,16 @@ function main() {
     if (hit) hits = [hit];
   }
 
+  let boundary;
   for (const hit of hits) {
     if (hit.afterMigrate && !hasMigrated(sessionId)) continue;
     if (isConfirmed(sessionId, hit.label)) continue;
+    // bw-dhns.8: under an OS boundary a file write is refused here only where the boundary leaves the store open.
+    if (hit.targets) {
+      if (boundary === undefined) boundary = sessionBoundary(sessionId, input.cwd || process.cwd());
+      const plain = () => plainCommand((input.tool_input && input.tool_input.command) || '');
+      if (boundary && plain() && !hit.targets.some((t) => /[$`%*?[{}~]/.test(t) || boundary.guarded(t))) continue;
+    }
     deny(
       `Denied, nothing ran: ${hit.what}. The bead store is shared by every concurrent session, so a ` +
         "change to its topology needs the user's explicit yes first (.claude/kit/POLICY.md, " +

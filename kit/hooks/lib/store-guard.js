@@ -413,10 +413,12 @@ function classifyShellWrite(program, segment, effectiveDir) {
     const touches = STORE_FILE_TARGET.test(segment) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(segment));
     return touches ? hit : null;
   }
-  const storeToken = tokens(segment).find((t) => STORE_FILE_TARGET.test(t) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(t)));
-  if (!storeToken) return null;
-  const resolved = path.resolve(effectiveDir, stripQuotes(storeToken));
-  return isProtectedTarget(resolved) ? hit : null;
+  const storeTokens = tokens(segment).filter((t) => STORE_FILE_TARGET.test(t) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(t)));
+  if (storeTokens.length === 0) return null;
+  if (!isProtectedTarget(path.resolve(effectiveDir, stripQuotes(storeTokens[0])))) return null;
+  // targets: every store path, for the guard to judge under an OS boundary (bw-dhns.8). A redirect may be glued to
+  // its target (>../x): resolve the path, not the operator.
+  return { ...hit, targets: storeTokens.map((t) => path.resolve(effectiveDir, stripQuotes(t.replace(/^(?:\d|&)?>>?\|?/, '')))) };
 }
 
 /* Classify one command string; returns [{label, what, afterMigrate?}, ...].
@@ -491,7 +493,7 @@ function classifyEditPath(filePath) {
   if (!filePath) return null;
   const n = normalize(filePath);
   if (/\/\.beads\/(config\.yaml|metadata\.json)$/i.test(n) && isProtectedTarget(n)) {
-    return { label: `edit ${n}`, what: `${n} decides where the bead store lives and which Dolt server serves it`, rule: 'edit-config' };
+    return { label: `edit ${n}`, what: `${n} decides where the bead store lives and which Dolt server serves it`, rule: 'edit-config', targets: [n] };
   }
   return null;
 }

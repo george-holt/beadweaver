@@ -347,6 +347,27 @@ suite('Launcher.launch', () => {
       assert.deepStrictEqual(await recorded(undefined), ['linux', 'linux', 'linux']);
     });
 
+    test('the launch flags are asked with the boundary recorded for the session they start (bw-dhns.8)', async () => {
+      const asked: Array<string | undefined> = [];
+      const flags = (_id: string, _resume?: boolean, boundary?: string) => {
+        asked.push(boundary);
+        return '--flags';
+      };
+      for (const [beads, start] of [
+        [[bead('bw-a')], (l: Launcher) => l.launch('bw-a')],
+        [[queued()], (l: Launcher) => l.startQueued('bw-a')],
+        [[lost()], (l: Launcher) => l.relaunch('bw-a')],
+      ] as const) {
+        const launcher = new Launcher(new FakeBackend([...beads]), new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', flags, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+          onUnavailable: () => 'detectOnly',
+          whyUnavailable: async () => undefined,
+          name: () => 'linux-unsealed',
+        });
+        await start(launcher);
+      }
+      assert.deepStrictEqual(asked, ['linux-unsealed', 'linux-unsealed', 'linux-unsealed']);
+    });
+
     test('session_boundary records detection only when the boundary cannot be set up (bw-dhns.7)', async () => {
       assert.deepStrictEqual(await recorded('no boundary here'), ['detection-only', 'detection-only', 'detection-only']);
     });

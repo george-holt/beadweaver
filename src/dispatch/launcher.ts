@@ -106,8 +106,8 @@ export interface BoundaryGate {
   off?(): boolean;
   onUnavailable(): NoBoundaryLaunch;
   whyUnavailable(): Promise<string | undefined>;
-  /** What `session_boundary` records for a session started under it (bw-dhns.7). */
-  name: string;
+  /** What `session_boundary` records for a session started under it (bw-dhns.7); a function is asked after `whyUnavailable`. */
+  name: string | (() => string);
   /** Whether a `sessionCommand` of the user's still runs inside it; default: it keeps the launch flags. */
   carries?(override: string): boolean;
 }
@@ -184,7 +184,7 @@ export class Launcher {
      * build commands. An interactive session asks in its own terminal, so there is no ask config (bw-eptd.7). Called right
      * before each session starts.
      */
-    private readonly permissionFlags: (beadId: string, resume?: boolean) => string = () => dispatchPermissionFlags([]),
+    private readonly permissionFlags: (beadId: string, resume?: boolean, boundary?: string) => string = () => dispatchPermissionFlags([]),
     /** Absolute path of the handoff script shipped with the extension (bw-rdcs.16); undefined when it is not known or not shell-inert. */
     private readonly handoffScript: () => string | undefined = () => undefined,
     /** Store preflight (bw-chny): rejects with a BackendError when bd's effective store differs from the declared one or cannot be opened. */
@@ -230,8 +230,9 @@ export class Launcher {
   private async boundaryEntry(): Promise<Record<string, string>> {
     const override = this.sessionCommand();
     const carried = override === undefined || (this.boundary.carries?.(override) ?? override.includes('{permissions}'));
-    const name = carried && !this.boundary.off?.() && (await this.boundary.whyUnavailable()) === undefined ? this.boundary.name : DETECTION_ONLY;
-    return { [META_SESSION_BOUNDARY]: name };
+    const bounded = carried && !this.boundary.off?.() && (await this.boundary.whyUnavailable()) === undefined;
+    const name = bounded ? this.boundary.name : DETECTION_ONLY;
+    return { [META_SESSION_BOUNDARY]: typeof name === 'function' ? name() : name };
   }
 
   /** Why no session may start for want of an OS boundary: it cannot be set up and the user's `onNoBoundary` is `refuse`. */
@@ -662,11 +663,11 @@ export class Launcher {
       ...this.billingEntry(),
       ...this.slingEntry(context),
       ...(await this.boundaryEntry()),
-    };
+    } as Record<string, string>;
     try {
       await transitionInOneWrite(this.backend, id, { from: null, to: LABEL_RUNNING, status: 'in_progress', metadata });
       onProgress?.('Starting session');
-      this.terminals.open(id, this.commandFor(id, sessionId), workspace.path);
+      this.terminals.open(id, this.commandFor(id, sessionId, metadata[META_SESSION_BOUNDARY]), workspace.path);
       if (opts.show) {
         // Start session (bw-eptd.6): the human asked to work it with its session, so its terminal is shown at once.
         this.terminals.show(id);
@@ -780,10 +781,10 @@ export class Launcher {
       [META_RETRY_COUNT]: '0',
       ...this.billingEntry(),
       ...(await this.boundaryEntry()),
-    };
+    } as Record<string, string>;
     try {
       await transitionInOneWrite(this.backend, id, { from: LABEL_QUEUED, to: LABEL_RUNNING, metadata });
-      this.terminals.open(id, this.commandFor(id, sessionId), workspace.path);
+      this.terminals.open(id, this.commandFor(id, sessionId, metadata[META_SESSION_BOUNDARY]), workspace.path);
     } catch (err) {
       const problems = await this.rollBack(id, before, await this.claimed(id, before, LABEL_RUNNING, Object.keys(metadata)), workspace, LABEL_RUNNING, LABEL_QUEUED);
       if (problems.length > 0 && err instanceof Error) {
@@ -919,13 +920,14 @@ export class Launcher {
       throw new Error(`${META_DISPATCH_SESSION} not recorded for ${id}: did not read back`);
     }
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
-    await this.backend.setMetadata(id, META_SESSION_BOUNDARY, (await this.boundaryEntry())[META_SESSION_BOUNDARY]);
+    const boundary = (await this.boundaryEntry())[META_SESSION_BOUNDARY];
+    await this.backend.setMetadata(id, META_SESSION_BOUNDARY, boundary);
     const cwd = worktreeOf(issue);
     if (cwd !== undefined) {
       await this.repairDependencies(id, cwd);
       await this.baseline(id, cwd, sessionId, true);
     }
-    this.terminals.open(id, this.commandFor(id, sessionId), cwd);
+    this.terminals.open(id, this.commandFor(id, sessionId, boundary), cwd);
     return { launched: true };
   }
 
@@ -934,12 +936,12 @@ export class Launcher {
    * `claude` TUI running /bw-dispatch under the chosen session id, with the permission flags. Both are already safe. There
    * is no `claude -p` background mode (bw-eptd.7): every session asks in its own terminal, so it gets no ask config.
    */
-  private commandFor(id: string, sessionId: string): string {
+  private commandFor(id: string, sessionId: string, boundary: string): string {
     const override = this.sessionCommand();
     if (override !== undefined) {
-      return override.split('{id}').join(id).split('{session}').join(sessionId).split('{permissions}').join(this.permissionFlags(id)).split('{handoff}').join(this.handoffPath() ?? '');
+      return override.split('{id}').join(id).split('{session}').join(sessionId).split('{permissions}').join(this.permissionFlags(id, false, boundary)).split('{handoff}').join(this.handoffPath() ?? '');
     }
-    return `claude ${this.permissionFlags(id)} ${sessionNameFlag(id)} --session-id ${sessionId} "/${this.dispatchCommand()} ${id}${this.handoffArg()}"`;
+    return `claude ${this.permissionFlags(id, false, boundary)} ${sessionNameFlag(id)} --session-id ${sessionId} "/${this.dispatchCommand()} ${id}${this.handoffArg()}"`;
   }
 
   private handoffPath(): string | undefined {

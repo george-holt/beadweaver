@@ -163,6 +163,14 @@ const fs = require('fs');
 const storeGuardState = require('./lib/store-guard-state');
 const { parseCommand, splitCommandText } = require('./lib/shell');
 const { withRule } = require('./lib/rule-id');
+const { sessionBoundary, plainCommand } = require('./lib/session-boundary');
+
+// bw-dhns.8: this session's OS boundary, asked once per hook run and only when a rule is about to refuse.
+let boundaryMemo;
+function boundaryOf(input) {
+  if (boundaryMemo === undefined) boundaryMemo = sessionBoundary(getSessionId(input), input.cwd || process.cwd());
+  return boundaryMemo;
+}
 
 const GUARD = 'claim-guard';
 
@@ -592,6 +600,7 @@ function checkKitEdit(input) {
   if (!KIT_PATH.test(canonical) && !SETTINGS_PATH.test(canonical)) return;
   if (!governsPath(filePath, input.cwd)) return; // another repo's kit: not the one running here
   if (KIT_PATH.test(canonical)) {
+    if (isBoundedWorktreeKit(input, canonical)) return;
     denyKitEdit(input, path.dirname(filePath), `${filePath} resolves to ${canonical}, part of the installed kit (.claude/kit/**)`);
   } else if (SETTINGS_PATH.test(canonical) && changesKitHooks(input, canonical)) {
     denyKitEdit(input, path.dirname(filePath), `this change to ${filePath} (resolves to ${canonical}) alters the kit's hook entries`);
@@ -830,6 +839,18 @@ function kitRealTarget(rawTarget, cwd) {
 }
 
 /*
+ * bw-dhns.8: under an OS boundary, a write into the worktree's own copy of the kit is off: it does not run, and the
+ * main checkout's is out of the session's reach. settings.json stays refused, since removing the kit's hook entries
+ * there removes rules the boundary does not replace.
+ */
+const WORKTREE_KIT = /\/\.claude\/kit(\/|$)/i;
+function isBoundedWorktreeKit(input, canonical) {
+  if (!WORKTREE_KIT.test(canonical)) return false;
+  const boundary = boundaryOf(input);
+  return !!boundary && boundary.inWorktree(canonical);
+}
+
+/*
  * Kit self-protection for a shell command (bw-rcxh.3, bw-tsvv, bw-tcee), read through
  * commandSegments (bw-vzgs.5) rather than text splits: every segment the command runs -- across
  * pipes, $(...), bash -c / pwsh -Command / cmd /c / eval -- is judged on its own argv and
@@ -858,7 +879,7 @@ function checkKitShell(input) {
     for (const spellings of writeTargets(seg)) {
       for (const target of spellings) {
         const canonical = kitRealTarget(target, effectiveCwd);
-        if (!canonical) continue;
+        if (!canonical || isBoundedWorktreeKit(input, canonical)) continue;
         denyKitEdit(
           input,
           effectiveCwd,
@@ -987,10 +1008,30 @@ function editTargets(prog, args) {
 
 const REDIRECT_FROM_INPUT = /^<<?<?-?$/;
 
-/* What a segment does that makes it a shell edit of a repo file, or null. */
-function shellEditReason(seg, cwd) {
+// bw-dhns.8: what a script this guard cannot follow has to name for it to matter under a boundary.
+const GUARDED_NAMES = /\.(?:git(?![A-Za-z])|beads(?![\\/]+worktrees))/i;
+
+/*
+ * bw-dhns.8: a boundary relaxes a rule only for a target that can be read off the command. A variable, braces, ~, an
+ * MSYS /proc or /cygdrive path, or a wildcard that could match a dot folder is judged as without one.
+ */
+function readableTarget(boundary, cwd, target) {
+  if (!target || /[$`%{}]|^~|^\/(?:proc|cygdrive)\//.test(target)) return false;
+  return !/[*?[]/.test(target) || boundary.noDotFolder(path.resolve(cwd, nativeTarget(target)));
+}
+
+/*
+ * What a segment does that makes it a shell edit of a repo file, or null. `boundary` (bw-dhns.8): only the places the
+ * OS boundary leaves open count, for targets that can be read.
+ */
+function shellEditReason(seg, cwd, boundary, command) {
+  const inScope = (target, isDir) => {
+    // Files fed in by xargs or find -exec are not on the command line.
+    if (!boundary || seg.fedFiles || !readableTarget(boundary, cwd, target)) return insideGoverningRepo(target, cwd, isDir);
+    return !NULL_TARGET.test(target) && boundary.guarded(path.resolve(cwd, nativeTarget(target)));
+  };
   for (const r of seg.redirects.filter(writesFile)) {
-    if (insideGoverningRepo(r.target, cwd) || insideGoverningRepo(stripQuotesLocal(r.raw || ''), cwd)) {
+    if (inScope(r.target) || inScope(stripQuotesLocal(r.raw || ''))) {
       return `redirects output into ${r.target}`;
     }
   }
@@ -998,6 +1039,7 @@ function shellEditReason(seg, cwd) {
   const args = seg.argv.slice(1);
 
   if (STDIN_INTERPRETER.test(prog)) {
+    if (boundary && !GUARDED_NAMES.test(command)) return null;
     const isNode = prog.startsWith('node');
     const fromStdin = args.includes('-') || (args.length === 0 && seg.redirects.some((r) => REDIRECT_FROM_INPUT.test(r.op)));
     if (fromStdin) return `runs ${prog} on a script read from stdin, whose writes cannot be read off the command line`;
@@ -1015,9 +1057,9 @@ function shellEditReason(seg, cwd) {
     : prog === 'tee' || PS_WRITE_CMDLETS.has(prog);
   if (!writes) return null;
   const targets = editTargets(prog, args).filter((t) => !NULL_TARGET.test(t));
-  const hit = targets.find((t) => insideGoverningRepo(t, cwd));
+  const hit = targets.find((t) => inScope(t));
   if (hit) return `${prog} writes ${hit}`;
-  if (seg.fedFiles && insideGoverningRepo(cwd, cwd, true)) return `${prog} edits the files another command feeds it, inside the repo`;
+  if (seg.fedFiles && inScope(cwd, true)) return `${prog} edits the files another command feeds it, inside the repo`;
   return null;
 }
 
@@ -1032,16 +1074,16 @@ function checkShellEdit(input) {
   const nav = leadingNavigationTarget(segments, cwd);
   const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
 
-  let reason = null;
-  let offending = '';
-  for (const seg of expandSegments(segments)) {
-    reason = shellEditReason(unwrapFeeder(seg), effectiveCwd);
-    if (reason) {
-      offending = seg.text;
-      break;
+  const firstEdit = (boundary) => {
+    for (const seg of expandSegments(segments)) {
+      const reason = shellEditReason(unwrapFeeder(seg), effectiveCwd, boundary, command);
+      if (reason) return { reason, offending: seg.text };
     }
-  }
-  if (!reason) return;
+    return null;
+  };
+  let edit = firstEdit(null);
+  // A boundary's open places need not be "inside the repo" (a file under .git, an outside store folder).
+  if (!edit && !GUARDED_NAMES.test(command)) return;
 
   // Only now ask who owns what: the common command is a read and never pays for the bd calls.
   let owns;
@@ -1054,6 +1096,10 @@ function checkShellEdit(input) {
     return; // can't determine ownership -- don't guess
   }
   if (!owns) return;
+  const boundary = boundaryOf(input);
+  if (boundary && plainCommand(command)) edit = firstEdit(boundary);
+  if (!edit) return;
+  const { reason, offending } = edit;
 
   deny(
     `Edit repo files with the Edit/Write tools, not the shell: this command ${reason} (${offending.slice(0, 120)}). ` +
@@ -1175,6 +1221,9 @@ function checkShellWriteOutside(input) {
     if (raw === '~' || /^~[\\/]/.test(raw)) home = path.join(require('os').homedir(), raw.slice(1));
     const abs = canonicalizeFsPath(path.resolve(effectiveCwd, nativeTarget(home)), true);
     if (roots.some((root) => isPathInside(canonicalizeFsPath(root, true), abs))) continue;
+    // bw-dhns.8: under a boundary the OS refuses the rest.
+    const boundary = boundaryOf(input);
+    if (boundary && plainCommand(input.tool_input.command) && readableTarget(boundary, cwd, raw) && !boundary.guarded(abs)) continue;
     deny(
       `This command writes, moves or removes ${raw} (${abs}), outside this bead's worktree and the session scratchpad. ` +
         'A bead session changes files only inside its worktree (Edit/Write) and keeps temporary files in the scratchpad ' +

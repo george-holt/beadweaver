@@ -12,6 +12,13 @@ import * as path from 'path';
 /** The `session_boundary` values: what bounds a session's writes. */
 export const LINUX_BOUNDARY = 'linux';
 export const DETECTION_ONLY = 'detection-only';
+/**
+ * A Linux session whose main `.git` could not be locked (bw-dhns.8): bounded by the sandbox, but no boundary to the
+ * guards, which stay as strict as without one.
+ */
+export const LINUX_UNSEALED_BOUNDARY = 'linux-unsealed';
+
+export const isLinuxBoundary = (value: unknown): boolean => value === LINUX_BOUNDARY || value === LINUX_UNSEALED_BOUNDARY;
 
 /** `missing`: the program is not there to run. */
 type Probe = (command: string, args: string[]) => Promise<{ status: number; missing?: boolean }>;
@@ -289,15 +296,24 @@ export class LinuxBoundary {
     return !(p.off && !(resume && recorded)) && (recorded || (this.checked !== undefined && this.checked.why === undefined));
   }
 
+  /** What `session_boundary` records for a session started now; call after `unavailable`. */
+  recordedName(): string {
+    return this.checked?.sealable === false ? LINUX_UNSEALED_BOUNDARY : LINUX_BOUNDARY;
+  }
+
   /**
    * The line a bead's terminal runs for `command`: under the seal of the main `.git` when its session is bounded and
    * this computer can nest `bwrap` (else as it is). A session that must be sealed and cannot be runs nothing and says why.
+   * `sealed`: the bead records `linux`, so its guards count on the seal (bw-dhns.8).
    */
-  command(command: string, cwd: string | undefined, recorded: boolean): string {
+  command(command: string, cwd: string | undefined, recorded: boolean, sealed = false): string {
     const p = this.project();
     const resume = / --resume /.test(command);
-    if (this.platform !== 'linux' || !p || !command.startsWith('claude ') || (resume && !recorded) || !this.bounded(p, recorded, resume) || this.checked?.sealable === false) {
+    if (this.platform !== 'linux' || !p || !command.startsWith('claude ') || (resume && !recorded) || !this.bounded(p, recorded, resume)) {
       return command;
+    }
+    if (this.checked?.sealable === false) {
+      return sealed && resume ? 'echo "Beadweaver started no session: the main .git can no longer be locked here. Relaunch the bead."' : command;
     }
     try {
       if (cwd === undefined) {
