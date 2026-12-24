@@ -437,6 +437,7 @@ suite('snapshotBackend', () => {
         calls.push(`comments ${id}`);
         return [{ text: 'c' }];
       },
+      storeCommentsByBead: async () => new Map(),
       dependents: async () => [],
       delete: async (id: string) => void calls.push(`delete ${id}`),
     };

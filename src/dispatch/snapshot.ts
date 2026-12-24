@@ -388,6 +388,7 @@ export function snapshotBackend(source: SnapshotSource, real: IssueBackend | und
     // A comment is not in the issue list the snapshot caches, so there is nothing to refresh (and an event must not delay its action).
     addComment: (id, text) => real.addComment(id, text),
     comments: (id) => real.comments(id),
+    storeCommentsByBead: () => real.storeCommentsByBead(),
     dependents: (id) => real.dependents(id),
     delete: (id) => then(real.delete(id)),
   };

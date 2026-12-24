@@ -169,6 +169,13 @@ export interface IssueBackend {
   addComment(id: string, text: string): Promise<void>;
   /** The bead's comments, oldest first as bd lists them. */
   comments(id: string): Promise<BeadComment[]>;
+  /**
+   * Every bead's store comments from one read, keyed by bead id; a bead with none is absent. For a reader that wants many
+   * beads at once: `comments` per bead starts one bd process each, and a thousand of those froze the extension host
+   * (bw-pytc). Unlike `comments`, it leaves out the local event log (backend/localEvents.ts), so only the shared kinds
+   * (`verify`, `conflict`, `conflict-resolved`, terminal state) are complete here.
+   */
+  storeCommentsByBead(): Promise<ReadonlyMap<string, BeadComment[]>>;
   /** Issues that depend on this one — children (`parent-child`) and other dependents — via `bd dep list --direction=up`. Used by Delete Bead's confirmation (bw-yzwf.7). */
   dependents(id: string): Promise<Dependent[]>;
   /** Deletes the issue; never `--cascade`, so a dependent not also being deleted rejects with bd's own message and leaves the issue in place. Resolves only once `show` no longer finds it. */

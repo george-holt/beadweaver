@@ -36,6 +36,23 @@ function fakeRunner(stdout: string, calls: string[][] = []): BdRunner {
 }
 
 suite('BdBackend', () => {
+  test('storeCommentsByBead reads every bead\'s comments from one bd export, a bead without any left out', async () => {
+    const calls: string[][] = [];
+    const lines = [
+      { id: 'bw-1', comments: [{ id: 'c1', author: 'Ann', text: 'first', created_at: '2026-10-01T00:00:00Z' }] },
+      { id: 'bw-2' },
+    ];
+    const backend = new BdBackend(workspace(), fakeRunner(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`, calls));
+    const byBead = await backend.storeCommentsByBead();
+    assert.deepStrictEqual(calls, [['export']]);
+    assert.deepStrictEqual([...byBead], [['bw-1', [{ id: 'c1', author: 'Ann', text: 'first', createdAt: '2026-10-01T00:00:00Z' }]]]);
+  });
+
+  test('storeCommentsByBead rejects output that is not JSON lines as bad-output', async () => {
+    const backend = new BdBackend(workspace(), fakeRunner('warning: not json'));
+    await assert.rejects(backend.storeCommentsByBead(), (e: unknown) => e instanceof BackendError && e.kind === 'bad-output');
+  });
+
   test('list parses bd list --all --json into issues, closed included (the model needs them for done counts)', async () => {
     const calls: string[][] = [];
     const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([rawIssue]), calls));

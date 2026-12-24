@@ -174,7 +174,8 @@ export function isReadCall(args: string[], stdin?: string): boolean {
   if (args[0] === 'comments' && args[1] === 'add') {
     return false;
   }
-  return READ_VERBS.has(args[0] ?? '') || (args[0] === 'dep' && args[1] === 'list');
+  // A bare `export` prints to stdout; with `-o` it writes a file, so only the bare form is a read.
+  return READ_VERBS.has(args[0] ?? '') || (args[0] === 'dep' && args[1] === 'list') || (args[0] === 'export' && args.length === 1);
 }
 
 const inflight = new Map<string, Promise<{ stdout: string }>>();

@@ -26,6 +26,8 @@ suite('bd process control (bw-myye)', () => {
     assert.ok(!isReadCall(['update', 'x', '--claim']));
     assert.ok(!isReadCall(['list'], 'stdin text'));
     assert.ok(!isReadCall(['comments', 'add', 'x', '-f', '-', '--json']));
+    assert.ok(isReadCall(['export']));
+    assert.ok(!isReadCall(['export', '-o', 'out.jsonl']));
   });
 
   test('identical reads in flight share one call; writes and different reads do not; a settled read starts fresh', async () => {

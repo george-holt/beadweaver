@@ -689,6 +689,36 @@ export class BdBackend implements IssueBackend {
     return [...this.storeComments(rows), ...readLocalEvents(this.root, id)];
   }
 
+  /** `bd export` to stdout: one JSONL line per bead, comments included (bw-pytc). */
+  async storeCommentsByBead(): Promise<ReadonlyMap<string, BeadComment[]>> {
+    if (!(await this.hasWorkspace())) {
+      throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
+    }
+    const args = ['export'];
+    let stdout: string;
+    try {
+      ({ stdout } = await this.run(args, this.root, undefined, await this.env?.()));
+    } catch (err) {
+      throw this.execError(err, args);
+    }
+    const byBead = new Map<string, BeadComment[]>();
+    for (const line of stdout.split('\n')) {
+      if (line.trim() === '') {
+        continue;
+      }
+      let row: { id?: unknown; comments?: unknown };
+      try {
+        row = JSON.parse(line) as { id?: unknown; comments?: unknown };
+      } catch {
+        throw new BackendError('bad-output', 'bd export did not emit JSON lines');
+      }
+      if (typeof row.id === 'string' && Array.isArray(row.comments)) {
+        byBead.set(row.id, this.storeComments(row.comments));
+      }
+    }
+    return byBead;
+  }
+
   private storeComments(rows: unknown[]): BeadComment[] {
     return rows.map((row) => {
       const r = row as Record<string, unknown>;

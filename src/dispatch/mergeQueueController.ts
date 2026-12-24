@@ -1,4 +1,4 @@
-import type { Issue, IssueBackend } from '../backend/types';
+import type { BeadComment, Issue, IssueBackend } from '../backend/types';
 import { META_FAILURE_REASON, META_SLING, META_WAITING_REASON, LABEL_MERGING, LABEL_PARKED } from './conventions';
 import { applyEnqueueRepair } from './enqueue';
 import { eventsFromComments, type StoredEvent } from './events';
@@ -120,7 +120,13 @@ export class MergeQueueController {
     const since = this.deps.clock() - HOT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
     const issues = await backend.list();
     const recent = issues.filter((i: Issue) => i.metadata?.[META_SLING] !== undefined && Date.parse(i.updatedAt ?? '') >= since);
-    const events = (await Promise.all(recent.map((i) => backend.comments(i.id).then(eventsFromComments, () => [] as StoredEvent[])))).flat();
+    // bw-pytc: one read for all of them. A `bd comments` per bead starts over a thousand processes in one tick, and each
+    // start blocks the extension host. A failed read only costs the overlap preference its hot files, never the pass.
+    const comments = await backend.storeCommentsByBead().catch((e: unknown) => {
+      this.deps.ports.log(`could not read conflict events: ${e instanceof Error ? e.message : String(e)}`);
+      return new Map<string, BeadComment[]>();
+    });
+    const events = recent.flatMap((i) => eventsFromComments(comments.get(i.id) ?? []));
     this.conflictCache = { at: this.deps.clock(), events };
     return events;
   }

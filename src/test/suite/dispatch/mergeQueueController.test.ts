@@ -1,5 +1,10 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { BdBackend, BdRunner } from '../../../backend/bdBackend';
 import type { Issue } from '../../../backend/types';
+import { EVENT_VERSION } from '../../../dispatch/events';
 import { MergeQueueController } from '../../../dispatch/mergeQueueController';
 import type { ReconcilerTimers } from '../../../dispatch/reconciler';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -171,6 +176,53 @@ suite('MergeQueueController (bw-ugnd)', () => {
     r.clock.now += 61_000;
     await r.controller.conflictEvents();
     assert.strictEqual(reads, 2, 'after the minute it reads again');
+    r.controller.dispose();
+  });
+
+  // bw-pytc: one `bd comments` per bead, all started in one tick, froze the extension host for 35 s.
+  test('reading conflict events over 1000 recent beads starts two bd processes, not one per bead', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-conflicts-'));
+    fs.mkdirSync(path.join(dir, '.beads'));
+    const now = 1_000_000_000;
+    const conflict = `bw-event ${JSON.stringify({ v: EVENT_VERSION, kind: 'conflict', at: '2026-12-01T00:00:00Z', files: ['src/a.ts'] })}`;
+    const rows = Array.from({ length: 1000 }, (_, n) => ({
+      _type: 'issue',
+      id: `bw-${n}`,
+      title: 't',
+      status: 'closed',
+      priority: 1,
+      issue_type: 'task',
+      updated_at: new Date(now).toISOString(),
+      metadata: { dispatch_sling: '2026-12-01T00:00:00Z' },
+      ...(n < 2 ? { comment_count: 1, comments: [{ text: conflict, created_at: '2026-12-01T00:00:00Z' }] } : { comment_count: 0 }),
+    }));
+    const calls: string[][] = [];
+    const run: BdRunner = async (args) => {
+      calls.push(args);
+      return { stdout: args[0] === 'export' ? rows.map((r) => JSON.stringify(r)).join('\n') : args[0] === 'list' ? JSON.stringify(rows) : '[]' };
+    };
+    const controller = new MergeQueueController({
+      backend: () => new BdBackend(dir, run),
+      onDidChange: () => ({ dispose: () => undefined }),
+      requestRefresh: () => undefined,
+      clock: () => now,
+      pollMs: 1,
+      ports: { list: async () => [], live: () => new Set(), isInFlight: () => false, endSession: async () => undefined, setStatus: async () => undefined, appendNotes: async () => undefined, log: () => undefined, now: () => now, graceMs: () => 0 },
+    });
+
+    const events = await controller.conflictEvents();
+
+    assert.deepStrictEqual(calls.map((c) => c[0]).sort(), ['export', 'list']);
+    assert.strictEqual(events.filter((e) => e.kind === 'conflict').length, 2);
+    controller.dispose();
+  });
+
+  test('a failed comments read gives no conflict events and a log line, so the queue pass goes on', async () => {
+    const r = rig([parked({ metadata: { dispatch_sling: '2026-11-14T00:00:00Z' }, updatedAt: new Date(1_000_000_000).toISOString() })]);
+    r.backend.storeCommentsByBead = async () => {
+      throw new Error('bd export failed');
+    };
+    assert.deepStrictEqual(await r.controller.conflictEvents(), []);
     r.controller.dispose();
   });
 

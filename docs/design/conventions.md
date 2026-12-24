@@ -1155,13 +1155,16 @@ paths on the description's `Footprint:` line (reading stops at the first sentenc
 prose like "No src/ changes." is ignored); else `[]` (not an error). Pure, and never imported by
 `eligibility.ts` (guard bw-tvqe.8).
 
-**Hot files** (bw-yjdk.7, *built, not yet consumed*): `hotspots(events, now)` in
+**Hot files** (bw-yjdk.7): `hotspots(events, now)` in
 `src/dispatch/hotspots.ts` returns the files with 2 or more `conflict` events
 (`src/dispatch/events.ts`) in the 60 days up to `now` (ms; an event exactly 60 days old still counts).
 A footprint overlap counts only on a hot file, so a broad declared glob (`src/dispatch`) does not
 serialize everything: `overlapCounts(files, hot)`. With no `conflict` events at all it returns the
 marker `ANY_OVERLAP`, meaning any overlap counts; conflict events that leave no file hot give an
-empty set. Pure.
+empty set. Pure. The wait queue's overlap preference reads the events of every bead slung and updated in those
+60 days, cached for a minute (`MergeQueueController.conflictEvents`), from one `bd export`
+(`IssueBackend.storeCommentsByBead`), never a `bd comments` per bead: that started over a thousand processes in
+one tick and froze the extension host for 35 s (bw-pytc). A failed export means no events, and the pass goes on.
 
 ## Stack rank (bw-aggm)
 
