@@ -20,12 +20,21 @@ import { WhyDeps, WhyHost } from './whyHost';
 import type { TestRunRecord } from '../dispatch/model/timeline';
 import type { BeadRunsRead } from './beadRunsSource';
 import { openRunLog } from './runLogDocument';
+import { ActionClock, BEAD_PANEL_LATENCY, timedMessage } from '../metrics/catalogueLatency';
 import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { isHeld } from '../dispatch/conventions';
 import { stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
+
+/**
+ * Every message the page posts that the panel acts on; any other is ignored. Each is timed or exempt with a reason
+ * (`BEAD_PANEL_LATENCY`, `BEAD_PANEL_LATENCY_EXEMPT`; checked by test, bw-pupa).
+ */
+export const BEAD_PANEL_MESSAGES: readonly string[] = [
+  'confirmResult', 'editing', 'renderAnswer', 'explainCost', 'openCause', 'openRunLog', 'editBeadGates', 'reload', 'save', 'delete', 'addComment',
+];
 
 /** Whether a repo-relative media path is still on this machine: under the main checkout, where demo media is kept (bw-vbsy.1/.2). Absent a workspace, nothing is claimed gone. */
 function mediaExistsIn(root: string | undefined): ((rel: string) => boolean) | undefined {
@@ -110,6 +119,8 @@ export class BeadPanel {
   private mode: Mode;
   private confirmBatch = false;
   private confirmSeq = 0;
+  /** The latency sample of the write now running (bw-pupa): a confirm restarts or discards it, a shown error fails it. */
+  private clock: ActionClock | undefined;
   private readonly pendingConfirms = new Map<number, (confirmed: boolean) => void>();
 
   static show(id: string, getBackend: () => IssueBackend | undefined, onChange: vscode.Event<void>, actionsDeps: BeadPanelActionsDeps, stateOf?: StateOf, mentions?: MentionResolver): BeadPanel {
@@ -157,6 +168,9 @@ export class BeadPanel {
         });
         if (result) {
           this.confirmBatch = true;
+          this.clock?.restart(); // the wait was the user's, not the write's
+        } else {
+          this.clock?.discard();
         }
         return result;
       },
@@ -357,7 +371,7 @@ export class BeadPanel {
   /** Public for tests: a webview cannot be driven from the extension host. */
   async handleMessage(message: unknown): Promise<void> {
     const m = message as { type?: unknown } | null | undefined;
-    if (!m || typeof m !== 'object') {
+    if (!m || typeof m !== 'object' || !BEAD_PANEL_MESSAGES.includes(m.type as string)) {
       return;
     }
     if (m.type === 'confirmResult') {
@@ -404,16 +418,33 @@ export class BeadPanel {
       return;
     }
     if (m.type === 'save') {
-      await this.handleSave(m as { id?: unknown; mode?: unknown; fields?: unknown });
+      await this.timed('save', () => this.handleSave(m as { id?: unknown; mode?: unknown; fields?: unknown }));
       return;
     }
     if (m.type === 'delete') {
-      await this.handleDelete(m as { id?: unknown });
+      await this.timed('delete', () => this.handleDelete(m as { id?: unknown }));
       return;
     }
     if (m.type === 'addComment') {
-      await this.handleAddComment(m as { id?: unknown; text?: unknown; formDirty?: unknown });
+      await this.timed('addComment', () => this.handleAddComment(m as { id?: unknown; text?: unknown; formDirty?: unknown }));
     }
+  }
+
+  private timed(type: 'save' | 'delete' | 'addComment', act: () => Promise<void>): Promise<void> {
+    return timedMessage(BEAD_PANEL_LATENCY[type], this.mode.kind === 'edit' ? this.mode.id : undefined, async (clock) => {
+      this.clock = clock;
+      try {
+        await act();
+      } finally {
+        this.clock = undefined;
+      }
+    });
+  }
+
+  /** Shows `message` on the page as the write's error. */
+  private refuse(message: string): void {
+    this.clock?.fail(message);
+    this.post({ type: 'error', message });
   }
 
   /**
@@ -428,7 +459,7 @@ export class BeadPanel {
     }
     const backend = this.getBackend();
     if (!backend) {
-      this.post({ type: 'error', message: 'No folder is open.' });
+      this.refuse('No folder is open.');
       return;
     }
     this.confirmBatch = false;
@@ -436,13 +467,13 @@ export class BeadPanel {
     try {
       issue = await backend.show(this.mode.id);
     } catch (err) {
-      this.post({ type: 'error', message: messageFor(err) });
+      this.refuse(messageFor(err));
       return;
     }
     const r = await this.actions.addComment(issue, m.text);
     if (!r.ok) {
       if (r.reason === 'error') {
-        this.post({ type: 'error', message: r.message });
+        this.refuse(r.message);
       }
       return;
     }
@@ -462,7 +493,7 @@ export class BeadPanel {
     }
     const backend = this.getBackend();
     if (!backend) {
-      this.post({ type: 'error', message: 'No folder is open.' });
+      this.refuse('No folder is open.');
       return;
     }
     this.confirmBatch = false;
@@ -481,7 +512,7 @@ export class BeadPanel {
     try {
       fresh = await backend.show(id);
     } catch (err) {
-      this.post({ type: 'error', message: messageFor(err) });
+      this.refuse(messageFor(err));
       return;
     }
     const plan = planBeadSave(this.lastRenderedFields, fieldsOf(fresh), { ...judgmentOf(this.lastRenderedFields), ...fields });
@@ -508,12 +539,16 @@ export class BeadPanel {
     }
     this.editing = false;
     await this.render();
+    if (failures.length > 0) {
+      this.clock?.fail(failures.map((f) => `${f.field}: ${f.message}`).join('; '));
+    }
     this.post({ type: 'saveResult', conflicts: [...plan.conflicts, ...plan.refused], failures });
   }
 
   private async handleCreate(fields: BeadFormFields): Promise<void> {
     const title = fields.title.trim();
     if (title === '') {
+      this.clock?.discard(); // nothing was written
       this.post({ type: 'error', message: 'Title is required.' });
       return;
     }
@@ -529,7 +564,7 @@ export class BeadPanel {
     };
     const r = await this.actions.create(input);
     if (!r.ok) {
-      this.post({ type: 'error', message: r.message });
+      this.refuse(r.message);
       return;
     }
     this.mode = { kind: 'edit', id: r.issue.id };
@@ -591,7 +626,7 @@ export class BeadPanel {
     }
     const backend = this.getBackend();
     if (!backend) {
-      this.post({ type: 'error', message: 'No folder is open.' });
+      this.refuse('No folder is open.');
       return;
     }
     this.confirmBatch = false;
@@ -599,13 +634,13 @@ export class BeadPanel {
     try {
       issue = await backend.show(this.mode.id);
     } catch (err) {
-      this.post({ type: 'error', message: messageFor(err) });
+      this.refuse(messageFor(err));
       return;
     }
     const r = await this.actions.delete(issue);
     if (!r.ok) {
       if (r.reason === 'error') {
-        this.post({ type: 'error', message: r.message });
+        this.refuse(r.message);
       }
       return;
     }

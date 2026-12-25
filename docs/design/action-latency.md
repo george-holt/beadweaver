@@ -140,6 +140,24 @@ own recorders and are not sampled twice.
 - Not yet: per-view arrival for the generic `bd write` verbs (they would need the state digests of bw-pjwd.5 per verb);
   until then their views are listed in the definition, not waited on.
 
+## Webview buttons (bw-pupa)
+
+The decision screen, the bead form and the ask form call the actions directly, not through a command, so `timedCommand`
+never sees them. Their buttons are timed by the message the page posts: each of `DECISION_MESSAGES`,
+`BEAD_PANEL_MESSAGES` and `ASK_FORM_MESSAGES` (the panel's own file) is in that screen's `*_LATENCY` table or
+`*_LATENCY_EXEMPT` with a reason (src/metrics/catalogueLatency.ts), a test fails on one with neither, and the panel
+ignores a message that is not listed. Other webviews (dispatch, planner, planning) are not covered by this check.
+
+- A button that does what a command does records under the command's name (Merge, Set aside, Show session, Delete), so
+  one action has one p95 wherever it started. Merge is held open for its completed mark the same way. The rest:
+  `beadweaver.decision.*`, `beadweaver.beadForm.*`, `beadweaver.askForm.submit`.
+- A refusal or a throw ends the sample `failed`. A submit that did nothing (an ask with no choice, an empty title)
+  records nothing.
+- Time the user spends answering a prompt is not counted: Set aside's and a confirmed write's clock restarts at the
+  answer, and a declined one records nothing. The sidebar's Set aside still counts the answering time.
+- The ask form's sample ends when the answer is handed to the session, after any follow-up bead a Scope ask creates.
+- Edit gates (bead form) is exempt: it is mostly the user answering prompts.
+
 ## Outcomes
 
 `ok | failed | timeout | reverted | abandoned`.

@@ -11,6 +11,7 @@ import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { logWebviewMessage } from './verbLog';
+import { ActionClock, DECISION_LATENCY, timedMessage } from '../metrics/catalogueLatency';
 import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
@@ -45,7 +46,7 @@ export interface DecisionActions {
   reject(id: string, reason: string): Promise<RejectResult>;
   acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
   showSession(id: string): Promise<ShowSessionResult>;
-  setAside(id: string): Promise<SetAsideResult>;
+  setAside(id: string, onConfirmed?: () => boolean): Promise<SetAsideResult>;
   /** The decision's option (bw-beyk): Talk, then the choice typed into the session with "waits for the human's reply before acting". */
   pickDecision(id: string, option: string): Promise<DecisionSendResult>;
   /** Discuss… (bw-beyk): Talk, then ask the session to restate the decision in at most 5 lines and wait. */
@@ -108,6 +109,15 @@ function evidenceSource(issue: Issue, repoRoot: string | undefined, main: MainFi
   const shared = base === undefined ? undefined : folderSource(demoDirOf(base, issue.id), demoRelDir(issue.id));
   return primary && shared ? firstSource(primary, shared) : primary ?? shared;
 }
+
+/**
+ * Every message the page posts that the panel acts on; any other is ignored. Each is timed or exempt with a reason
+ * (`DECISION_LATENCY`, `DECISION_LATENCY_EXEMPT`; checked by test), so a new button cannot go unmeasured (bw-pupa).
+ */
+export const DECISION_MESSAGES = [
+  'pageState', 'reload', 'explainCost', 'openCause', 'openFile', 'openRunLog', 'revealPath', 'copyPath',
+  'merge', 'reject', 'acceptAndDefer', 'showSession', 'setAside', 'decisionPick', 'decisionDiscuss', 'decisionDetail',
+] as const;
 
 /** The refusal prefix each action reports, reused for a thrown error (bw-stnt). */
 const NOT_DONE: Record<string, string> = {
@@ -417,9 +427,24 @@ export class DecisionPanel {
     );
   }
 
+  /** A button's action, timed by its `DECISION_LATENCY` entry; `refusal` says why a result counts as failed. */
+  private timed<R>(type: (typeof DECISION_MESSAGES)[number], act: (clock: ActionClock) => Promise<R>, refusal: (result: R) => string | undefined): Promise<R> {
+    return timedMessage(DECISION_LATENCY[type], this.id, async (clock) => {
+      const result = await act(clock);
+      const why = refusal(result);
+      if (why !== undefined) {
+        clock.fail(why);
+      }
+      return result;
+    });
+  }
+
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */
   async handleMessage(message: unknown): Promise<void> {
     const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown; index?: unknown } | undefined;
+    if (!(DECISION_MESSAGES as readonly unknown[]).includes(m?.type)) {
+      return;
+    }
     if (m && (m as { type?: unknown }).type === 'pageState') {
       // The page's typed input and place (pageState.ts); remembered, never a reason to redraw.
       this.pageState = parsePageState((m as { state?: unknown }).state) ?? this.pageState;
@@ -475,7 +500,7 @@ export class DecisionPanel {
           // The rating is optional (bw-gmcr): a skipped radio leaves `m.rating` out of the posted message entirely.
           const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
           const note = typeof m?.note === 'string' ? m.note : '';
-          const r = await this.deps.actions.merge(this.id, { review: true, rating, note });
+          const r = await this.timed('merge', () => this.deps.actions.merge(this.id, { review: true, rating, note }), (x) => (x.queued ? undefined : x.message));
           if (r.queued) {
             this.deps.report(`${this.id} queued for merge.`);
             this.panel.dispose();
@@ -487,7 +512,7 @@ export class DecisionPanel {
         }
         case 'reject': {
           // bw-eptd.7, bw-ybwa: the rejection is recorded, then the session comes forward with the reason as its next message.
-          const r = await this.deps.actions.reject(this.id, reason);
+          const r = await this.timed('reject', () => this.deps.actions.reject(this.id, reason), (x) => (x.rejected ? undefined : x.message));
           if (r.rejected) {
             this.deps.report(r.shown ? `${this.id} rejected; the reason was sent to its session.` : `${this.id} rejected, but the reason was not sent to its session: ${r.message}`);
             this.panel.dispose();
@@ -497,7 +522,7 @@ export class DecisionPanel {
           break;
         }
         case 'acceptAndDefer': {
-          const r = await this.deps.actions.acceptAndDefer(this.id, deferred, reason);
+          const r = await this.timed('acceptAndDefer', () => this.deps.actions.acceptAndDefer(this.id, deferred, reason), (x) => (x.queued ? undefined : x.message));
           if (r.queued) {
             this.deps.report(`${this.id} queued for merge; follow-up ${r.followUpId} created.`);
             this.panel.dispose();
@@ -507,14 +532,25 @@ export class DecisionPanel {
           break;
         }
         case 'showSession': {
-          const r = await this.deps.actions.showSession(this.id);
+          const r = await this.timed('showSession', () => this.deps.actions.showSession(this.id), (x) => (x.shown ? undefined : x.message));
           if (!r.shown) {
             this.deps.report(`Session not shown: ${r.message}`);
           }
           break;
         }
         case 'setAside': {
-          const r = await this.deps.actions.setAside(this.id);
+          // Set aside asks the user first: the clock starts at the answer, and backing out records nothing.
+          const r = await this.timed(
+            'setAside',
+            async (clock) => {
+              const result = await this.deps.actions.setAside(this.id, () => (clock.restart(), true));
+              if (!result.setAside && result.reason === 'cancelled') {
+                clock.discard();
+              }
+              return result;
+            },
+            (x) => (x.setAside ? undefined : x.message),
+          );
           this.deps.report(r.setAside ? `${this.id} set aside.` : `Not set aside: ${r.message}`);
           break;
         }
@@ -525,12 +561,12 @@ export class DecisionPanel {
             this.deps.report(`Not sent: ${this.id} has no such option.`);
             return;
           }
-          const r = await this.deps.actions.pickDecision(this.id, option);
+          const r = await this.timed('decisionPick', () => this.deps.actions.pickDecision(this.id, option), (x) => (x.sent ? undefined : x.message));
           this.deps.report(r.sent ? `${this.id}: "${option}" sent to its session; it will reply before acting.` : `Not sent: ${r.message}`);
           break;
         }
         case 'decisionDiscuss': {
-          const r = await this.deps.actions.discussDecision(this.id);
+          const r = await this.timed('decisionDiscuss', () => this.deps.actions.discussDecision(this.id), (x) => (x.sent ? undefined : x.message));
           this.deps.report(r.sent ? `${this.id}: its session will restate the decision and wait for the user.` : `Not sent: ${r.message}`);
           break;
         }

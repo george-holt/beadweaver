@@ -376,6 +376,15 @@ export function beginRoot(name: string, args?: TraceArgs): PhaseRoot {
   return { span, traceId };
 }
 
+/** The sample's clock starts again now: phases collected so far are dropped and later offsets count from here. */
+export function restartRoot(root: PhaseRoot): void {
+  const state = phases.roots.get(root.traceId);
+  if (state) {
+    state.startAbs = performance.now();
+    state.phases = [];
+  }
+}
+
 /** Runs `fn` with the root active, so spans it starts, across awaits, are phases of the sample. */
 export function runInRoot<T>(root: PhaseRoot, fn: () => T): T {
   return phases.roots.has(root.traceId) ? withSpan(root.span, fn) : fn();

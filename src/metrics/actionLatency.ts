@@ -20,7 +20,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { BuildIdentity, buildIdentity, WriterIdentity } from './deployLog';
 import { reasonOf } from './reason';
-import { beginRoot, endRoot, runInRoot, type Phase, type PhaseRoot } from './tracing';
+import { beginRoot, endRoot, restartRoot, runInRoot, type Phase, type PhaseRoot } from './tracing';
 
 /** The single runaway guard for every sample (2 hours). Budgets judge slowness; this only bounds open state. */
 export const ACTION_TIMEOUT_MS = 2 * 60 * 60 * 1000;
@@ -124,7 +124,7 @@ interface ViewState {
 /** One open sample. All methods are no-ops once it has been recorded. */
 export class ActionSample {
   private readonly views: ViewState[];
-  private readonly startMs: number;
+  private startMs: number;
   private timer: unknown;
   private done = false;
   private completedMs?: number;
@@ -149,6 +149,24 @@ export class ActionSample {
   /** Runs `fn` inside this sample's trace: the bd, git and store calls it makes, across awaits, become its phases. */
   run<T>(fn: () => T): T {
     return runInRoot(this.root, fn);
+  }
+
+  /** The clock starts again now: what came before was the user answering a prompt, not the action. */
+  restart(): void {
+    if (!this.done) {
+      this.startMs = this.owner.clock();
+      restartRoot(this.root);
+    }
+  }
+
+  /** Ends the sample and records nothing: the user backed out before the action started. */
+  discard(): void {
+    if (!this.done) {
+      this.done = true;
+      this.owner.timers.clear(this.timer);
+      endRoot(this.root);
+      this.owner.finished(this);
+    }
   }
 
   /** @internal */
@@ -445,8 +463,11 @@ export class ActionLatency {
   }
 
   /** @internal */
-  finished(sample: ActionSample, record: LatencySample): void {
+  finished(sample: ActionSample, record?: LatencySample): void {
     this.open.delete(sample);
+    if (!record) {
+      return;
+    }
     try {
       this.opts.sink.append(record);
     } catch {

@@ -8,11 +8,15 @@ import { createFollowUp, FollowUpBackend } from '../dispatch/followUp';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { renderAskForm, renderPermissionForm, renderScopeAsk } from './askFormHtml';
 import { MentionResolver, RESOLVE_NONE } from './beadMentions';
+import { ASK_FORM_LATENCY, timedMessage } from '../metrics/catalogueLatency';
 import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { ALLOW_SESSION, AskQuestion, PermissionAnswer, PermissionOffer, QuestionPick, answersFrom, prefixError } from './askPrompt';
 
 export const ASK_FORM_VIEW_TYPE = 'beadweaver.askForm';
+
+/** Every message the page posts that the panel acts on; each is timed or exempt (`ASK_FORM_LATENCY`; checked by test, bw-pupa). */
+export const ASK_FORM_MESSAGES: readonly string[] = ['submit'];
 
 const keyOf = (ask: PendingAsk): string => `${ask.beadId}\0${ask.toolUseId}`;
 
@@ -174,15 +178,17 @@ export class AskFormPanel {
     if (m?.type !== 'submit') {
       return;
     }
-    const r = await this.check(m);
-    if (r === undefined) {
-      return;
-    }
-    if ('error' in r) {
-      this.post({ type: 'error', message: r.error });
-      return;
-    }
-    this.resolve(r.value);
-    this.panel.dispose();
+    await timedMessage(ASK_FORM_LATENCY.submit, this.ask.beadId, async (clock) => {
+      const r = await this.check(m);
+      if (r === undefined || 'error' in r) {
+        clock.discard(); // nothing was answered: the page asks the user to choose again
+        if (r !== undefined) {
+          this.post({ type: 'error', message: r.error });
+        }
+        return;
+      }
+      this.resolve(r.value);
+      this.panel.dispose();
+    });
   }
 }

@@ -124,6 +124,78 @@ export const LATENCY_EXEMPT: readonly LatencyExemption[] = [
   { command: 'beadweaver.undoRestoreStore', reason: 'a store restore the user confirms in a dialog: its duration is bd\'s and Dolt\'s and it has no view to arrive at; it reports through its own message' },
 ];
 
+/** A timed message of the decision screen: the sample's action name and its definition. */
+export interface MessageLatency extends LatencyDefinition {
+  action: string;
+}
+
+const message = (action: string, def: LatencyDefinition): MessageLatency => ({ ...def, action });
+
+/**
+ * The decision screen's buttons call the actions directly, never through a command, so they are defined here by the
+ * message the page posts (bw-pupa). A button that does what a command does records under the command's name.
+ */
+export const DECISION_LATENCY: Readonly<Record<string, MessageLatency>> = {
+  merge: message('beadweaver.mergeBead', write({ completed: 'merge' })),
+  setAside: message('beadweaver.setAsideBead', write()),
+  showSession: message('beadweaver.showSessionBead', external()),
+  reject: message('beadweaver.decision.reject', write()),
+  acceptAndDefer: message('beadweaver.decision.acceptAndDefer', write()),
+  decisionPick: message('beadweaver.decision.pick', external()),
+  decisionDiscuss: message('beadweaver.decision.discuss', external()),
+};
+
+/** A decision screen message that is not timed, and why (`command` is the message type). */
+export const DECISION_LATENCY_EXEMPT: readonly LatencyExemption[] = [
+  { command: 'pageState', reason: 'the page reporting what the user typed; not an action' },
+  { command: 'reload', reason: 'redraws the page already open; no bead action' },
+  { command: 'explainCost', reason: 'asks for an investigation session; the explanation arrives from that session, not from this click' },
+  { command: 'openCause', reason: 'opens what a cost cause cites, for reading; changes no bead' },
+  { command: 'openFile', reason: 'opens a file or its diff for reading; changes no bead' },
+  { command: 'openRunLog', reason: 'opens a run log for reading; changes no bead' },
+  { command: 'revealPath', reason: 'reveals an evidence path; changes no bead' },
+  { command: 'copyPath', reason: 'writes a path to the clipboard; no view changes, so there is no result to wait for' },
+  { command: 'decisionDetail', reason: 'records an event when the detail is opened; the page has already opened it' },
+];
+
+/** The bead form's writes (bw-pupa); delete records under the command that does the same. */
+export const BEAD_PANEL_LATENCY: Readonly<Record<string, MessageLatency>> = {
+  save: message('beadweaver.beadForm.save', write()),
+  addComment: message('beadweaver.beadForm.addComment', write()),
+  delete: message('beadweaver.deleteIssue', write()),
+};
+
+export const BEAD_PANEL_LATENCY_EXEMPT: readonly LatencyExemption[] = [
+  { command: 'confirmResult', reason: 'the user answering a confirm; the action it belongs to is already being timed' },
+  { command: 'editing', reason: 'the page reporting unsaved edits; not an action' },
+  { command: 'renderAnswer', reason: 'the page answering whether it may be redrawn; not an action' },
+  { command: 'reload', reason: 'redraws the page already open; no bead action' },
+  { command: 'explainCost', reason: 'asks for an investigation session; the explanation arrives from that session, not from this click' },
+  { command: 'openCause', reason: 'opens what a cost cause cites, for reading; changes no bead' },
+  { command: 'openRunLog', reason: 'opens a run log for reading; changes no bead' },
+  { command: 'editBeadGates', reason: 'a sequence of prompts to the user; its duration is mostly the user answering them' },
+];
+
+/** The ask form's one message: the answer handed to the session, after any follow-up bead a Scope ask creates. */
+export const ASK_FORM_LATENCY: Readonly<Record<string, MessageLatency>> = {
+  submit: message('beadweaver.askForm.submit', write()),
+};
+
+export const ASK_FORM_LATENCY_EXEMPT: readonly LatencyExemption[] = [];
+
+/** `latencyGaps` over a webview's message types. */
+export function messageLatencyGaps(
+  messages: readonly string[],
+  definitions: Readonly<Record<string, MessageLatency>>,
+  exempt: readonly LatencyExemption[],
+): string[] {
+  return latencyGaps(
+    messages.map((command) => ({ command })),
+    definitions,
+    exempt,
+  );
+}
+
 /** The catalogue commands that are neither defined nor exempt (or exempt without a reason): the parity test's failures. */
 export function latencyGaps(
   catalogue: readonly { command: string }[],
@@ -162,6 +234,9 @@ export function beadIdOfArg(arg: unknown): string | undefined {
   return typeof id === 'string' ? id : undefined;
 }
 
+/** What a timed action may do to its own sample: `ActionSample`'s `restart`, `discard` and `fail`. */
+export type ActionClock = Pick<ActionSample, 'restart' | 'discard' | 'fail'>;
+
 interface OpenGeneric {
   command: string;
   beadId?: string;
@@ -194,25 +269,30 @@ export class CatalogueLatency {
       if (beadId === undefined && !this.withoutId.has(command)) {
         return fn(...args);
       }
-      const entry = this.begin(command, def, beadId);
-      let result: R;
-      try {
-        result = entry.sample.run(() => fn(...args));
-      } catch (err) {
+      return this.time(command, def, beadId, () => fn(...args));
+    };
+  }
+
+  /** Runs `fn` now, timed as `action`. */
+  time<R>(action: string, def: LatencyDefinition, beadId: string | undefined, fn: (clock: ActionClock) => R): Promise<Awaited<R>> {
+    const entry = this.begin(action, def, beadId);
+    let result: R;
+    try {
+      result = entry.sample.run(() => fn(entry.sample));
+    } catch (err) {
+      this.fail(entry, err);
+      throw err;
+    }
+    return Promise.resolve(result).then(
+      (value) => {
+        this.returned(entry);
+        return value as Awaited<R>;
+      },
+      (err: unknown) => {
         this.fail(entry, err);
         throw err;
-      }
-      return Promise.resolve(result).then(
-        (value) => {
-          this.returned(entry);
-          return value as Awaited<R>;
-        },
-        (err: unknown) => {
-          this.fail(entry, err);
-          throw err;
-        },
-      );
-    };
+      },
+    );
   }
 
   /** The handler showed a failure for `beadId`'s action: its open generic sample ends `failed`. */
@@ -292,6 +372,11 @@ export function setCatalogueLatency(c: CatalogueLatency | undefined): void {
 /** For a command registration: `fn`, timed when a recorder is wired and the command has a definition. Resolved on each call, so it can be wrapped before activation wires the recorder. */
 export function timedCommand<A extends unknown[], R>(command: string, fn: (...args: A) => R): (...args: A) => R | Promise<Awaited<R>> {
   return (...args: A) => (active ? active.wrap(command, fn)(...args) : fn(...args));
+}
+
+/** For a webview message with a definition: `fn`, timed when a recorder is wired. */
+export function timedMessage<R>(def: MessageLatency, beadId: string | undefined, fn: (clock: ActionClock) => Promise<R>): Promise<R> {
+  return active ? active.time(def.action, def, beadId, fn) : fn({ restart: () => undefined, discard: () => undefined, fail: () => undefined });
 }
 
 /** For a command's failure path: it showed `reason` for `beadId`. */
