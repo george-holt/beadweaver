@@ -14,7 +14,7 @@ import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
-import { checkStore, ensureReady, profileFor, setDoltPassword, withEnv, workspaceEnv } from './backend/storageProfile';
+import { checkStore, ensureReady, mainCheckoutOf, profileFor, setDoltPassword, withEnv, workspaceEnv } from './backend/storageProfile';
 import { findPluginCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, DISPATCH_STEALTH_COMMAND, isDispatchLabel } from './dispatch/conventions';
 import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
@@ -25,6 +25,8 @@ import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { createEventLoopRecorder, EventLoopRecorder } from './metrics/eventLoop';
 import { createFreezeProfiler, FreezeProfiler } from './metrics/freezeProfiler';
+import { CommandStallMonitor, setCommandStallMonitor } from './metrics/commandStalls';
+import { doltTarget, probeDisk, probeDolt } from './metrics/stallProbes';
 import { Admission } from './dispatch/admission';
 import { recentBdLatencies } from './metrics/bdLatency';
 import { FormLatency } from './metrics/formLatency';
@@ -800,6 +802,19 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // A CPU profile of any freeze over 3 s, taken from a worker while it happens (bw-fyuk, src/metrics/freezeProfiler.ts).
   freezeProfiler = createFreezeProfiler({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance: hostInstance, onError: (line) => output.warn(line) });
   freezeProfiler.start();
+  // A stall that holds up bd and git at once records what it could have been waiting on (bw-gsgx, src/metrics/commandStalls.ts).
+  if (context.extensionMode === vscode.ExtensionMode.Production) {
+    commandStalls = new CommandStallMonitor({
+      home: beadweaverHome(),
+      instance: hostInstance,
+      onError: (line) => output.warn(line),
+      probeDolt: () => probeDolt(doltTarget(beadsFolder()?.uri.fsPath ?? '.')),
+      // Beside git's own data, on the repository's disk.
+      probeDisk: () => probeDisk(path.join(mainCheckoutOf(beadsFolder()?.uri.fsPath ?? '.'), '.git', 'beadweaver')),
+    });
+    commandStalls.start();
+    setCommandStallMonitor(commandStalls);
+  }
   const formLatency = new FormLatency(actionLatency);
   // Sling, Hold and Release hold (bw-pjwd.5): timed to every view that shows the bead's new state. The views are listed
   // once the sidebar's trees and the strip exist (`stateViewRegs`, set below).
@@ -3804,7 +3819,12 @@ let eventLoop: EventLoopRecorder | undefined;
 /** Set by activate: the freeze profiler (bw-fyuk); deactivate stops its watcher. */
 let freezeProfiler: FreezeProfiler | undefined;
 
+/** Set by activate: the command-stall monitor (bw-gsgx); deactivate stops its tick. */
+let commandStalls: CommandStallMonitor | undefined;
+
 export function deactivate(): Promise<void> | undefined {
+  setCommandStallMonitor(undefined); // first: killing the bd children below is not a stall
+  commandStalls?.stop();
   killAllBd(); // bw-myye: no bd child outlives the extension host
   const events = flushEvents?.();
   void freezeProfiler?.stop();

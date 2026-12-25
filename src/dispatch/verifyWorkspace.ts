@@ -16,6 +16,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
 import { isDecisionPath } from '../gates/decisionReview';
+import { watchCommand } from '../metrics/commandStalls';
 import { traceAsync } from '../metrics/trace';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
@@ -325,7 +326,9 @@ interface Exec {
 }
 
 function exec(file: string, args: string[], cwd: string, opts: { shell?: boolean } = {}): Promise<Exec> {
-  return traceAsync(`${file} ${args[0] ?? ''}`.trim(), 'verify', { args, cwd }, () => execProcess(file, args, cwd, opts));
+  const run = () => execProcess(file, args, cwd, opts);
+  // git and bd calls count for command stalls (bw-gsgx); a test or build command is long by nature.
+  return traceAsync(`${file} ${args[0] ?? ''}`.trim(), 'verify', { args, cwd }, file === 'git' || file === 'bd' ? () => watchCommand(file, args, run) : run);
 }
 
 function execProcess(file: string, args: string[], cwd: string, opts: { shell?: boolean }): Promise<Exec> {

@@ -7,6 +7,7 @@
  */
 
 import { execFile } from 'child_process';
+import { watchCommand } from '../metrics/commandStalls';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
 import { traceAsync } from '../metrics/trace';
 import { promises as fs, realpathSync } from 'fs';
@@ -26,7 +27,7 @@ interface Exec {
 /** Runs git without a shell; resolves with the exit code, rejects only when git cannot be spawned. */
 function run(cwd: string, args: string[]): Promise<Exec> {
   recordGitNetworkCall(args, cwd);
-  return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => spawnGit(cwd, args));
+  return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => watchCommand('git', args, () => spawnGit(cwd, args)));
 }
 
 function spawnGit(cwd: string, args: string[]): Promise<Exec> {

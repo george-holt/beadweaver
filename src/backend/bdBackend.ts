@@ -9,6 +9,7 @@ import { isJournalKey, reader, writer } from './journal';
 import { appendLocalEvent, isLocalEvent, readLocalEvents } from './localEvents';
 import { findMainRefAsync } from './mainBranch';
 import { recordBdLatency } from '../metrics/bdLatency';
+import { watchCommand } from '../metrics/commandStalls';
 import { classifyBdFailure } from './storageProfile';
 import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField, estimateOf } from './types';
 
@@ -980,7 +981,7 @@ export const execBd: BdRunner = async (args, cwd, stdin, env) => {
   try {
     // bw-myye: a deadline with a tree kill, and one shared process per identical read still in flight.
     return await coalesceRead(args, cwd, stdin, env, () =>
-      traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32', issuedBy: issuedBy() }, () => spawnBdProcess(args, cwd, stdin, env)),
+      traceAsync(`bd ${args[0] ?? ''}`.trim(), 'bd', { args, cwd, shell: process.platform === 'win32', issuedBy: issuedBy() }, () => watchCommand('bd', args, () => spawnBdProcess(args, cwd, stdin, env))),
     );
   } finally {
     // bw-szyr.2: admission reads the latest bd latencies (failed calls count: a failing slow store is a busy one).

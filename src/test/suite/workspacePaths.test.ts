@@ -106,6 +106,8 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'gates/gitPort.ts', paths: ['index'], kind: 'shipped', why: 'a scratch git index inside an mkdtemp folder under os.tmpdir()' },
   { file: 'gates/writePolicy.ts', paths: ['settings.json'], kind: 'shipped', why: HOME },
   { file: 'metrics/actionLatency.ts', paths: ['metrics/latency'], kind: 'shipped', why: HOME },
+  { file: 'metrics/commandStalls.ts', paths: ['metrics/command-stalls'], kind: 'shipped', why: HOME },
+  { file: 'metrics/stallProbes.ts', paths: ['.beads', 'metadata.json', 'dolt-server.port', '.beads/shared-server/dolt-server.port'], kind: 'shipped', why: `${BEADS}; read to find where the Dolt server listens, and no port file means no probe` },
   { file: 'metrics/deployLog.ts', paths: ['deploys.jsonl'], kind: 'shipped', why: HOME },
   { file: 'metrics/eventLoop.ts', paths: ['metrics/event-loop'], kind: 'shipped', why: HOME },
   { file: 'metrics/freezeProfiler.ts', paths: ['metrics/freeze-profiles', '.json'], kind: 'shipped', why: HOME },
