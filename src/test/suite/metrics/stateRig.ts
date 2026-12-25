@@ -6,6 +6,7 @@ import { DispatchActions } from '../../../dispatch/actions';
 import { LaunchResult } from '../../../dispatch/launcher';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingActions } from '../../../dispatch/pendingActions';
+import { SlingProgressBroadcaster } from '../../../dispatch/slingProgress';
 import { DispatchStore } from '../../../dispatch/store';
 import { ActionLatency, LatencySample } from '../../../metrics/actionLatency';
 import { setPaintListener } from '../../../metrics/paintTrace';
@@ -113,6 +114,12 @@ export interface RigOptions {
   dispatch?: boolean;
   strip?: boolean;
   issues?: boolean | { exclude: string };
+  /** How long the launch takes before it claims the bead (npm ci, the baseline): default 50 ms. */
+  launchMs?: number;
+  /** How long the launch goes on after the claim is read, standing for a session that is slow to start (bw-zytd). */
+  startMs?: number;
+  /** Wires the store's pending overlay and the panel's progress message, as `activate` does (bw-gyke.1). */
+  asActivated?: boolean;
   /** A fixture delay on the Issues list's read of the store, so that one view is the slow one (the latency demo, bw-pjwd.9). */
   issuesDelayMs?: number;
   /** Put a text editor over the Dispatch panel's tab so it is a background tab. */
@@ -160,9 +167,14 @@ async function rigUnchecked(opts: RigOptions = {}) {
   diagnose = () => recorder.waiting();
   setPaintListener((e) => state.onPaint(e.panel, e.digest));
   const subs: vscode.Disposable[] = [
-    store.onDidChange(() => pending.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)),
+    store.onDidChange(() => pending.resolveAgainst((id, action) => (opts.asActivated ? store.observedState(id, action) : store.model?.items.find((i) => i.id === id)?.state))),
     store.onDidChange(() => (store.model ? state.snapshot(modelReader(store.model.items), store.modelReadStartedAt) : undefined)),
   ];
+
+  const slingProgress = new SlingProgressBroadcaster();
+  if (opts.asActivated) {
+    store.attachPending(pending);
+  }
 
   // The views.
   const stateChanged = new vscode.EventEmitter<void>();
@@ -183,6 +195,7 @@ async function rigUnchecked(opts: RigOptions = {}) {
       lastLookAt: { get: () => undefined, set: () => undefined },
       output: { error: () => undefined, show: () => undefined },
       warn: async () => undefined,
+      slingProgress,
     };
     const panel = DispatchPanel.show(deps);
     let ready = 0;
@@ -316,10 +329,14 @@ async function rigUnchecked(opts: RigOptions = {}) {
   // The commands.
   const launcher = {
     launch: async (id: string): Promise<LaunchResult> => {
-      await sleep(50); // a bd write takes a moment: long enough for the rows to show "Starting…" first
+      await sleep(opts.launchMs ?? 50); // a bd write takes a moment: long enough for the rows to show "Starting…" first
       if ((opts.launch ?? 'session') === 'session') {
         await backend.addLabel(id, 'dispatch-running');
         live.add(id);
+      }
+      if (opts.startMs) {
+        await store.refresh();
+        await sleep(opts.startMs);
       }
       return { launched: true };
     },
@@ -338,6 +355,7 @@ async function rigUnchecked(opts: RigOptions = {}) {
     actions,
     pending,
     stateLatency: state,
+    ...(opts.asActivated ? { reportSlingProgress: (id: string, phase: string) => slingProgress.progress(id, phase) } : {}),
     showOnGraph: () => undefined,
     reveal: async () => true,
     revealEpic: async () => true,

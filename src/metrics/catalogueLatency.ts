@@ -51,7 +51,7 @@ export const LATENCY_DEFINITIONS: Readonly<Record<string, LatencyDefinition>> = 
   'beadweaver.answerAsk': form(['askForm'], 'form'),
 
   // bd writes and session actions: the sidebar trees, the strip and the Dispatch panel.
-  'beadweaver.startSessionBead': write(),
+  'beadweaver.startSessionBead': write({ timedBy: 'state' }),
   'beadweaver.stopBead': write(),
   'beadweaver.relaunchBead': write(),
   'beadweaver.setAsideBead': write(),

@@ -12,7 +12,8 @@
  * (ready/waiting); Hold once `held` is true; Release hold once `held` is false. Sling also has an optimistic one: a
  * view showing the bead as `pending: 'sling'` ("Starting…") closes the perceived clock only. A view that is not showing
  * (background tab, row outside the rendered range, collapsed parent) arrives at its model update, content-checked.
- * Sling also gets the `completed` mark when a session is running. A bd failure shown ends the sample `failed`; a
+ * Start and Start & show also get the `completed` mark when the launch has returned and a session is running, so the
+ * sample's phases hold the launch's steps (bw-zytd). A bd failure shown ends the sample `failed`; a
  * snapshot that contradicts what a view showed ends it `reverted`. No `vscode` import.
  */
 
@@ -20,10 +21,14 @@ import type { ActionLatency, ActionSample, ViewSpec } from './actionLatency';
 
 export const BD_WRITE_CLASS = 'bd write';
 
-export type StateAction = 'sling' | 'hold' | 'releaseHold';
+export type StateAction = 'sling' | 'startSession' | 'hold' | 'releaseHold';
+
+/** Start and Start & show (bw-zytd): one launch, timed alike; only the command differs. */
+export const isStart = (action: StateAction): boolean => action === 'sling' || action === 'startSession';
 
 export const STATE_ACTION_COMMAND: Record<StateAction, string> = {
   sling: 'beadweaver.launchBead',
+  startSession: 'beadweaver.startSessionBead',
   hold: 'beadweaver.holdBead',
   releaseHold: 'beadweaver.releaseHoldBead',
 };
@@ -51,6 +56,7 @@ export const confirms = (action: StateAction, s: BeadViewState | undefined): boo
   }
   switch (action) {
     case 'sling':
+    case 'startSession':
       return s.state !== undefined && !STARTABLE.includes(s.state);
     case 'hold':
       return s.held === true;
@@ -102,6 +108,8 @@ export class StateSample {
   private settled = false;
   /** When the write came back ok (ms, wall clock). */
   private settledAt = 0;
+  /** A snapshot showed the session running: a Start is complete once its launch has come back too. */
+  private running = false;
 
   /** @internal */
   constructor(
@@ -120,8 +128,25 @@ export class StateSample {
     if (ok) {
       this.settled = true;
       this.settledAt = Date.now();
+      this.completeIfRunning();
     } else {
       this.sample.fail(reason ?? 'failed');
+    }
+  }
+
+  /** @internal A snapshot holds a running session. */
+  sessionRunning(): void {
+    this.running = true;
+    this.completeIfRunning();
+  }
+
+  /**
+   * Both halves, never the snapshot alone (bw-zytd): a pending Start reads as running from the click (the store's
+   * overlay), and a sample closed then holds none of the launch's steps as phases.
+   */
+  private completeIfRunning(): void {
+    if (this.running && this.settled) {
+      this.sample.completed();
     }
   }
 
@@ -153,11 +178,11 @@ export class StateLatency {
         proxy: v.proxy,
         visible: () => v.rendered(beadId),
         expect: [
-          ...(action === 'sling' ? [{ tag: 'optimistic' as const, matches: (c: unknown) => stateOf(c, beadId)?.pending === 'sling' }] : []),
+          ...(isStart(action) ? [{ tag: 'optimistic' as const, matches: (c: unknown) => stateOf(c, beadId)?.pending === 'sling' }] : []),
           { tag: 'confirmed' as const, matches: (c: unknown) => confirms(action, stateOf(c, beadId)) },
         ],
       }));
-    const sample = this.latency.begin({ action: STATE_ACTION_COMMAND[action], beadId, class: BD_WRITE_CLASS, views: specs, ...(action === 'sling' ? { awaitCompleted: true } : {}) });
+    const sample = this.latency.begin({ action: STATE_ACTION_COMMAND[action], beadId, class: BD_WRITE_CLASS, views: specs, ...(isStart(action) ? { awaitCompleted: true } : {}) });
     const tracked = new StateSample(action, beadId, sample);
     this.samples.add(tracked);
     return tracked;
@@ -232,11 +257,11 @@ export class StateLatency {
     this.sessionRunning(read);
   }
 
-  /** The long-running half of Sling: the session is running. Sling samples are held open for it. */
+  /** The long-running half of a Start: the session is running and the launch has returned. Start samples are held open for it. */
   private sessionRunning(read: StateReader): void {
     for (const s of [...this.samples]) {
-      if (s.action === 'sling' && s.sample.open && SESSION_RUNNING.includes(read(s.beadId)?.state ?? '')) {
-        s.sample.completed();
+      if (isStart(s.action) && s.sample.open && SESSION_RUNNING.includes(read(s.beadId)?.state ?? '')) {
+        s.sessionRunning();
       }
     }
   }

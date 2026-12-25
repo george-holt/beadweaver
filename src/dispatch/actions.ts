@@ -7,6 +7,7 @@
 
 import * as os from 'os';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
+import { traceAsync } from '../metrics/trace';
 import type { MergeCiVerdict } from './ciGate';
 import { recordHumanNote, SEND_BACK_HEADING } from './humanNotes';
 import {
@@ -359,7 +360,7 @@ export class DispatchActions {
   private async policyGate(onProgress?: (phase: string) => void): Promise<PolicyDeclinedResult | undefined> {
     if (this.deps.policyAcknowledged && !this.deps.policyAcknowledged()) {
       onProgress?.('Waiting for the user’s confirmation');
-      const agreed = (await this.deps.ui.confirmDispatchPolicy?.(policyDisclosure())) ?? true;
+      const agreed = (await traceAsync('launch: waiting for the user’s confirmation', 'launch', undefined, async () => this.deps.ui.confirmDispatchPolicy?.(policyDisclosure()))) ?? true;
       if (!agreed) {
         return { launched: false, reason: 'declined', message: 'Dispatch was not started: the permission policy was not confirmed.' };
       }

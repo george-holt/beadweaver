@@ -9,6 +9,7 @@ import type { PendingActionKind } from '../dispatch/pendingActions';
 /** The command -> the pending kind it marks its bead with. */
 export const PENDING_KIND_OF_COMMAND: Readonly<Record<string, PendingActionKind>> = {
   'beadweaver.launchBead': 'sling',
+  'beadweaver.startSessionBead': 'sling',
   'beadweaver.mergeBead': 'merge',
   'beadweaver.verifyNowBead': 'verify',
   'beadweaver.relaunchBead': 'relaunch',
@@ -25,7 +26,6 @@ export const PENDING_KIND_OF_COMMAND: Readonly<Record<string, PendingActionKind>
  * has since gained a kind above (delete it here) and for one that is no longer a cataloged writing command.
  */
 export const NO_PENDING_YET: readonly string[] = [
-  'beadweaver.startSessionBead',
   'beadweaver.stopBead',
   'beadweaver.holdBead',
   'beadweaver.denyAsk',

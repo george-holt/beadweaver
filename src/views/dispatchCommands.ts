@@ -383,7 +383,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   };
 
   /** `run`, timed (bw-pjwd.5): the clock starts here, and ends `failed` once the failure has been shown. */
-  const timedState = async (action: Exclude<StateAction, 'sling'>, what: string, id: string, act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> => {
+  const timedState = async (action: Exclude<StateAction, 'sling' | 'startSession'>, what: string, id: string, act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> => {
     const timed: StateSample | undefined = deps.stateLatency?.begin(action, id);
     const go = () => run(what, id, act, (result, error) => timed?.finish(result?.ok === true, result?.ok === false ? result.message ?? 'failed' : error));
     await (timed ? timed.run(go) : go());
@@ -403,9 +403,9 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
    * The Sling verb for one bead (`launchBead`, and the agent sling pipe: bw-gebv). Returns what came of it, so the pipe's
    * answer carries the cockpit's own reason; the command ignores it, as the toast already told the user.
    */
-  const slingBead = async (id: string): Promise<AgentSlingOutcome> => {
+  const slingBead = async (id: string, verb: 'sling' | 'startSession' = 'sling'): Promise<AgentSlingOutcome> => {
     // The clock starts before the pending mark: the trees' "Starting…" row is this sample's optimistic content.
-    const timed = deps.stateLatency?.begin('sling', id);
+    const timed = deps.stateLatency?.begin(verb, id);
     if (!pendingActions.start(id, 'sling')) {
       timed?.sample.abandon('already starting');
       return { ok: false, message: `${id} is already starting` };
@@ -415,16 +415,14 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     deps.reportSlingProgress?.(id, '');
     const notStarted = `${id} was not started`;
     let outcome: AgentSlingOutcome = { ok: false, message: notStarted };
+    const progress = (phase: string) => {
+      pendingActions.setPhase(id, phase);
+      deps.reportSlingProgress?.(id, phase);
+    };
     const go = () => run(
-      'Not started:',
+      verb === 'startSession' ? 'Session not started:' : 'Not started:',
       id,
-      async () =>
-        slingResult(
-          await actions.sling(id, (phase) => {
-            pendingActions.setPhase(id, phase);
-            deps.reportSlingProgress?.(id, phase);
-          }),
-        ),
+      async () => slingResult(await (verb === 'startSession' ? actions.startSession(id, progress) : actions.sling(id, progress))),
       (result, error) => {
         const ok = result?.ok ?? false;
         const message = result?.ok === false ? result.message : error;
@@ -568,7 +566,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('startSessionBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'startSession', 'Start & show which bead?');
       if (id) {
-        await run('Session not started:', id, async () => slingResult(await actions.startSession(id)));
+        // bw-zytd: the same "Starting…" mark as Start. A launch takes tens of seconds when it has to install.
+        await slingBead(id, 'startSession');
       }
     }),
     // Show Session (bw-eptd.2; bw-eptd.7 made it resume): bring the bead's session forward, resuming it if none is live.

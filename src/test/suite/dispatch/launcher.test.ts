@@ -16,6 +16,7 @@ import { inert, MAX_TYPED } from '../../../dispatch/retry';
 import { reviewRejectedPrompt } from '../../../dispatch/actions';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
+import { ActionLatency, LatencySample } from '../../../metrics/actionLatency';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
@@ -246,6 +247,22 @@ suite('Launcher.launch', () => {
     assert.strictEqual(META_DISPATCH_SESSION, 'dispatch_session');
     assert.strictEqual(terminals.opened[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress'], 'nothing in the launch path clears the session id or the label');
+  });
+
+  test('a slow Start session sample names the launch step that took the time (bw-zytd AC4)', async () => {
+    const samples: LatencySample[] = [];
+    const recorder = new ActionLatency({ sink: { append: (s) => void samples.push(s), flush: async () => undefined } });
+    const slow = () => new Promise<void>((r) => setTimeout(r, 1100));
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined,
+      async () => (await slow(), { repaired: true, ok: true }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      slow);
+    const sample = recorder.begin({ action: 'beadweaver.startSessionBead', beadId: 'bw-a', views: [] });
+    assert.strictEqual((await sample.run(() => launcher.launch('bw-a', {}, undefined, { show: true }))).launched, true);
+    sample.abandon('read');
+    const phases = samples[0].phases ?? [];
+    const took = (name: string) => phases.find((p) => p.name === name)?.durationMs ?? 0;
+    assert.ok(took('launch: dependencies') >= 1000, JSON.stringify(phases));
+    assert.ok(took('launch: baseline') >= 1000, JSON.stringify(phases));
   });
 
   test('the baseline of what is outside the worktree is recorded before the session starts, and its failure stops nothing (bw-dhns.1)', async () => {

@@ -1074,7 +1074,8 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   state, cap count) — refused (not ready, ineligible) or queued (cap, or open blockers: bw-fuzw). Limit: two VS Code windows
   on one repo can still race between read and write; `bd` has no compare-and-set on labels.
 - **Start & show** (`beadweaver.startSessionBead`, bw-eptd.6): the same launch, with the session terminal shown
-  at once (`launch(id, ctx, onProgress, { show: true })`) instead of out of sight. A bead the cap queues starts out
+  at once (`launch(id, ctx, onProgress, { show: true })`) instead of out of sight. It shows the same "Starting…"
+  mark and phases as *Start* from the press (bw-zytd). A bead the cap queues starts out
   of sight when the wait queue starts it. There is no takeover: `dispatch-human` and *Take over* are gone
   ([Ownership verbs](#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
 

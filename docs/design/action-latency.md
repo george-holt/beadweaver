@@ -89,8 +89,8 @@ to the ask form (`askForm`). `src/metrics/formLatency.ts` holds the contract; th
 
 ## State actions (bw-pjwd.5)
 
-Budget class `bd write`. `beadweaver.launchBead` (Sling), `beadweaver.holdBead` and `beadweaver.releaseHoldBead` are
-timed until every visible view shows the bead's new state. Contract: `src/metrics/stateLatency.ts`; the views and their
+Budget class `bd write`. `beadweaver.launchBead` (Sling), `beadweaver.startSessionBead`, `beadweaver.holdBead` and
+`beadweaver.releaseHoldBead` are timed until every visible view shows the bead's new state. Contract: `src/metrics/stateLatency.ts`; the views and their
 visibility: `src/views/stateViews.ts`; wiring: `activate` in `extension.ts`.
 
 - The clock starts when the handler has its bead (a palette pick's own wait is not counted), before the pending mark is
@@ -108,7 +108,11 @@ visibility: `src/views/stateViews.ts`; wiring: `activate` in `extension.ts`.
   content-checked), and costs no render: the panels compute the digest only while a sample is open and never post
   more or less because of it. A view whose content a model update leaves unchanged (`ActionLatency.onUnchanged`)
   arrives once its last send is painted (`PaintChannel.whenSettled`).
-- **Sling** is held open for `completed` (a session running), recorded from the snapshot that shows it.
+- **Start** (`launchBead`) and **Start & show** (`startSessionBead`, bw-zytd) are timed alike; "Sling" above and below
+  means both. Each is held open for `completed`: a snapshot shows the session running **and** the launch has returned.
+  *Why both:* a pending Start reads as running from the click (the store's overlay), so a sample closed on the snapshot
+  alone ended in 0.3 s with none of the launch's steps in its phases. The wait for the launch is therefore not in
+  `shownMs`; it is in `elapsedMs`, `completedMs` and `phases`.
 - **failed**: the write's error was shown (`run` shows it, then ends the sample). **reverted**: the write came back ok,
   a view had shown the new or pending state, and the next snapshot does not hold the result. A slow read that began
   before the write could land as that snapshot and revert wrongly; none has been seen, and the cost is one sample.
@@ -164,7 +168,14 @@ first, at most 20.
 
 - **Which calls.** `runBd` (`bd <verb>`), `runGit` and the git runners of `branchPush.ts` and `beadWorkspaces.ts`
   (`git <verb>`), and the store reads in `store.ts` (`store read`, `store read closed`, `store read events`), plus the
-  model refresh. They are `traceAsync` spans; there is no other instrumentation to keep in step.
+  model refresh. They are `traceAsync` spans.
+- **Launch steps** (bw-zytd). A Start and a Start & show also record each step of the launch as `launch: <step>`
+  (`Launcher.launch`: waiting for its turn, boundary check, store check, config and sign-in check, eligibility,
+  worktree, folder trust, dependencies, baseline, boundary, claim; the first-run confirmation in `DispatchActions`).
+  *Why:* most of a slow launch is in calls no bd or git span covers. The launches of 2026-12-21 to 24 that took 25 to
+  52 s spent 20 to 28 s in `npm ci` (the main checkout's `node_modules` did not match the lockfile), up to 22 s in the
+  outside-changes baseline and about 5 s in the once-per-window `claude -p` sign-in probe, and their samples named
+  none of it.
 - **Attribution by async context.** The command handler runs inside the sample (`ActionSample.run`, called by
   `timedCommand` and the Sling/Hold commands), so a span started under it, across awaits, is its phase.
 - **Attribution by time overlap.** The file watcher runs outside any command's context. A refresh (`store.refresh`) that

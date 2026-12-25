@@ -184,6 +184,37 @@ suite('sling latency (bw-pjwd.5)', function () {
     assert.ok(s.marks.actual.contradictedMs !== undefined);
   });
 
+  test('bw-zytd AC2+AC5: three Start sessions in a row each show Starting within 1 s of the press, while the launch is still running', async () => {
+    r = await rig({ launchMs: 2500, asActivated: true });
+    r.expandNoEpic();
+    for (const [i, id] of ['bw-a', 'bw-b', 'bw-c'].entries()) {
+      if (i > 0) {
+        r.backend.seed(bead(id));
+        await r.store.refresh();
+      }
+      const launching = r.command('startSessionBead')({ id }) as Promise<void>;
+      await until(`${id} marked Starting`, () => r!.pending.get(id)?.action === 'sling', 1000);
+      await launching;
+      await until(`the ${id} sample`, () => r!.samples.length === i + 1);
+      const s: LatencySample = r.samples[i];
+      assert.strictEqual(s.action, 'beadweaver.startSessionBead');
+      assert.strictEqual(s.outcome, 'ok', JSON.stringify(s));
+      assert.ok(s.marks.perceived.shownMs! < 1000, JSON.stringify(s.views));
+      assert.ok(s.marks.actual.shownMs! < 1000, JSON.stringify(s.views));
+      assert.ok(s.elapsedMs >= 2000, 'the sample still lasts the launch, for its phases and completed mark');
+    }
+  });
+
+  test('bw-zytd AC3: a session that is slow to start is not counted in the Start session time', async () => {
+    r = await rig({ startMs: 2500, asActivated: true });
+    r.expandNoEpic();
+    await r.command('startSessionBead')({ id: 'bw-a' });
+    await until('the sample', () => r!.samples.length === 1);
+    const s = r.samples[0];
+    assert.strictEqual(s.outcome, 'ok', JSON.stringify(s));
+    assert.ok(s.marks.actual.shownMs! < 2000, JSON.stringify(s.views));
+  });
+
   test('bw-gyke.3 AC1+AC2: a Start whose write came back is not contradicted by a bd read that began before the click; every view still shows it starting, and the next read confirms it', async () => {
     r = await rig();
     r.expandNoEpic();

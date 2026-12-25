@@ -1,6 +1,6 @@
 import type { DispatchModel } from '../dispatch/model/dispatch';
 import type { PendingActions } from '../dispatch/pendingActions';
-import { StateReader, StateViewRegistration, modelReader, stateDigestFor } from '../metrics/stateLatency';
+import { StateReader, StateViewRegistration, isStart, modelReader, stateDigestFor } from '../metrics/stateLatency';
 import type { TreeExpansion } from '../metrics/treeLatency';
 import { BeadPanel } from './beadPanel';
 import { DispatchPanel } from './dispatchPanel';
@@ -59,7 +59,7 @@ export function activeBeadsStateView(
   return {
     view: 'activeBeads',
     proxy: true,
-    shows: (id, action) => find(id) !== undefined || action === 'sling',
+    shows: (id, action) => find(id) !== undefined || isStart(action),
     rendered: (id) => expansion.rowShown([parentOf(id) ?? 'active.working']),
   };
 }

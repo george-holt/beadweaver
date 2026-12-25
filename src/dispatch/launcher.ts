@@ -17,6 +17,7 @@ import type { NoBoundaryLaunch } from '../settings/projectSettings';
 import { BranchCheckedOutError } from './branchCheckout';
 import { DETECTION_ONLY } from './boundary';
 import { BackendError, Issue, IssueBackend, MessageResult, StopResult } from '../backend/types';
+import { traceAsync } from '../metrics/trace';
 import {
   DISPATCH_COMMAND,
   PLUGIN_NAME,
@@ -289,7 +290,11 @@ export class Launcher {
     if (blocking !== undefined && blocking !== id) {
       onProgress?.(`Waiting for ${blocking}`);
     }
+    let turn!: () => void;
+    const waited = new Promise<void>((r) => (turn = r));
+    void step('waiting for its turn', () => waited);
     return this.serialized(async () => {
+      turn();
       this.busyWith = id;
       try {
         return await this.launchWithPhaseEvents(id, context, onProgress, opts);
@@ -574,25 +579,25 @@ export class Launcher {
     if (noVerification !== undefined) {
       return refuse('no-verification', noVerification);
     }
-    const noBoundary = await this.boundaryMissing();
+    const noBoundary = await step('boundary check', () => this.boundaryMissing());
     if (noBoundary !== undefined) {
       return refuse('no-boundary', noBoundary);
     }
     onProgress?.('Checking the store');
     try {
-      await this.storeCheck();
+      await step('store check', () => this.storeCheck());
     } catch (e) {
       if (e instanceof BackendError) {
         return refuse('store-unsafe', e.message);
       }
       throw e;
     }
-    const blocking = (await this.configCheck()).filter((f) => f.severity === 'blocks');
+    const blocking = (await step('config and sign-in check', () => this.configCheck())).filter((f) => f.severity === 'blocks');
     if (blocking.length > 0) {
       return refuse('config-blocked', blocking.map((f) => f.message).join('; '));
     }
     onProgress?.('Checking eligibility');
-    const [ready, all] = await Promise.all([this.backend.ready(), this.backend.list()]);
+    const [ready, all] = await step('eligibility', () => Promise.all([this.backend.ready(), this.backend.list()]));
     const held = all.filter(isHeld);
 
     const target = ready.find((b) => b.id === id);
@@ -629,7 +634,7 @@ export class Launcher {
     onProgress?.('Creating worktree');
     let workspace: BeadWorkspace;
     try {
-      workspace = await this.workspaces.ensure(id);
+      workspace = await step('worktree', () => this.workspaces.ensure(id));
     } catch (e) {
       if (e instanceof BranchCheckedOutError) {
         await this.waitOnCheckout(id, e, []);
@@ -640,16 +645,16 @@ export class Launcher {
     // bw-znky: Claude Code stops at its folder-trust dialog in a folder it does not trust, so ask the human first.
     // Before the claim: declining leaves the bead exactly as it was (the worktree this call created is removed).
     if (this.sessionCommand() === undefined) {
-      const trust = await this.folderTrust(workspace.path);
+      const trust = await step('folder trust', () => this.folderTrust(workspace.path));
       if (!trust.ok) {
         const problems = await this.rollBack(id, target, { label: false, status: false, keys: [] }, workspace);
         return refuse('untrusted', problems.length > 0 ? `${trust.message} (cleanup incomplete: ${problems.join('; ')})` : trust.message);
       }
     }
     onProgress?.('Repairing dependencies');
-    await this.repairDependencies(id, workspace.path);
+    await step('dependencies', () => this.repairDependencies(id, workspace.path));
     const sessionId = this.newSessionId();
-    await this.baseline(id, workspace.path, sessionId);
+    await step('baseline', () => this.baseline(id, workspace.path, sessionId));
     // The claim, in one write (bw-vzhd.14): a bd write is ~0.5-1 s, and this was seven. One write also keeps the
     // label from ever showing without `dispatch_started_at`, which the model's start grace keys on (bw-aakp). The
     // dispatcher owns the bead from sling (bw-dafz): in_progress, its workspace and the session id it chose; a
@@ -662,10 +667,10 @@ export class Launcher {
       [META_RETRY_COUNT]: '0',
       ...this.billingEntry(),
       ...this.slingEntry(context),
-      ...(await this.boundaryEntry()),
+      ...(await step('boundary', () => this.boundaryEntry())),
     } as Record<string, string>;
     try {
-      await transitionInOneWrite(this.backend, id, { from: null, to: LABEL_RUNNING, status: 'in_progress', metadata });
+      await step('claim', () => transitionInOneWrite(this.backend, id, { from: null, to: LABEL_RUNNING, status: 'in_progress', metadata }));
       onProgress?.('Starting session');
       this.terminals.open(id, this.commandFor(id, sessionId, metadata[META_SESSION_BOUNDARY]), workspace.path);
       if (opts.show) {
@@ -981,6 +986,14 @@ export class Launcher {
 
 function isHeld(b: Issue): boolean {
   return b.status !== 'closed' && (b.labels ?? []).some(isDispatchLabel);
+}
+
+/**
+ * One step of a launch as a span: a phase of the Start or Start & show latency sample that is open (bw-zytd), so a slow one
+ * names what took the time. Most of a launch's time is in calls no bd or git span covers (npm ci, the baseline).
+ */
+function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  return traceAsync(`launch: ${name}`, 'launch', undefined, fn);
 }
 
 function refuse(reason: LaunchRefusal, message: string): LaunchResult {
