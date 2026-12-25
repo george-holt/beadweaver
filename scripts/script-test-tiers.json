@@ -77,6 +77,7 @@
     "scripts/metrics/backfill/check-attribution.test.js",
     "scripts/metrics/backfill/deploys.test.js",
     "scripts/metrics/conflict-classes.test.js",
+    "scripts/metrics/commandStalls.test.js",
     "scripts/metrics/criteria-language.test.js",
     "scripts/metrics/efficiency.test.js",
     "scripts/metrics/eventLoop.test.js",

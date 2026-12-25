@@ -698,6 +698,12 @@ function runEventLoop(home) {
   return [eventLoop.eventLoopReport(eventLoop.readSamples(home)), ...eventLoop.freezeLines(eventLoop.readFreezes(home))].join('\n');
 }
 
+/** Stalls that held up bd and git at once, each with its likeliest cause (bw-gsgx, scripts/metrics/commandStalls.js). */
+function runCommandStalls(home) {
+  const stalls = require('./commandStalls.js');
+  return stalls.commandStallsReport(stalls.readRecords(home));
+}
+
 /** Transcript files of a repo: its own project dir plus its worktrees' (the slug of the path is a prefix). */
 function transcriptFiles(repo) {
   const root = path.join(os.homedir(), '.claude', 'projects');
@@ -890,6 +896,9 @@ if (require.main === module) {
     const next = argv[argv.indexOf('--store') + 1];
     const repoRoot = argv.length && next && !next.startsWith('--') ? path.resolve(next) : mainRepoRoot(process.cwd());
     console.log(runStore(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size, repoRoot));
+    if (!argv.length) console.log(runCommandStalls(home));
+  } else if (argv.includes('--command-stalls')) {
+    console.log(runCommandStalls(frame.defaultHome()));
   } else if (argv.includes('--git-network')) {
     // bw-mjzh.10: the network-git budget alone (no bd store needed).
     const home = frame.defaultHome();
@@ -942,6 +951,7 @@ if (require.main === module) {
     console.log(runLatency(home, thresholds, weeksCollected));
     console.log(runGitNetwork(home, thresholds, weeksCollected));
     console.log(runEventLoop(home));
+    console.log(runCommandStalls(home));
   }
 }
 
@@ -971,4 +981,5 @@ module.exports = {
   runBdWrites,
   runStore,
   runEventLoop,
+  runCommandStalls,
 };

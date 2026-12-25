@@ -477,6 +477,39 @@ when installed by `npm run promote`) say which one wrote a line (bw-eguh).
 - **Report-only.** There is no entry in `thresholds.json`: a bound needs about a week of data
   first, and setting it is a separate bead.
 
+## Command stalls (bw-gsgx)
+
+When slow bd and git commands stall together, the cause is something they share. When a bd and a git
+command have both been in flight for over 10 s, with no bd or git command finishing in under 2 s in
+the last 10 s, [src/metrics/commandStalls.ts](../../src/metrics/commandStalls.ts) writes one line to
+`<home>/metrics/command-stalls/YYYY-MM-DD.jsonl`: the waiting commands (verb and subcommand only,
+never their arguments' text), and what each could have been waiting on:
+
+- **Dolt**: how long connect, login and `SELECT 1` took, spoken directly to the server
+  ([stallProbes.ts](../../src/metrics/stallProbes.ts)). An embedded store has no server and is
+  skipped. A server that wants a password or TLS answers with a refusal, which is still timed.
+- **disk**: how long a 4 KiB write, sync and delete took in the repository's `.git/beadweaver`.
+- **main loop**: how much of the stall the extension host's loop was blocked, from the lateness of
+  the monitor's one-second tick.
+
+A stall that returns within 30 s of the last one is the same stall. `git fetch`/`push`/`pull` and
+`bd dolt push`/`pull` never count: they wait on a remote by design. Production only; files older
+than 14 days are pruned.
+
+`npm run metrics` (and `-- --command-stalls` alone) lists each stall with its likeliest cause, judged
+by [scripts/metrics/commandStalls.js](../../scripts/metrics/commandStalls.js): **main loop** when
+blocked for half the stall or more; else **disk** when the write took 500 ms or timed out; else
+**Dolt** when the query took 1 s or got no answer; else **unknown**.
+
+**Why.** The probes spawn no process, so a slow process spawn cannot pass for a slow server or disk.
+The record keeps measurements and the report judges them, so the limits can change without losing
+history. Main loop comes first because a blocked loop inflates the probes' own times; disk comes
+before Dolt because the server's data sits on the disk.
+
+**Not covered.** git calls the extension runs outside `gitAsync`, `mergeGit`, `beadWorkspaces`,
+`branchPush` and verify are not watched, and neither are commands run by hooks or sessions in other
+processes.
+
 ## Freeze profiles (bw-fyuk, bw-axfv)
 
 The event-loop line above says *that* the host stalled, not *what* ran. The 2026-11-28 to 11-30 main cockpit had

@@ -22,6 +22,7 @@ import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefNa
 import { resolveMainRefAsync, targetProblemAsync } from './mainBranch';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
+import { watchCommand } from '../metrics/commandStalls';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
 import { LandHooks, LandResult, OriginBranchState, QueueGit, MergeRefResult } from './mergeQueue';
 import { CleanupTerminalError } from './conventions';
@@ -75,7 +76,7 @@ function run(cwd: string, args: string[], keepLeading = false): Promise<GitResul
 export function runGit(cwd: string, args: string[], keepLeading = false): Promise<GitResult> {
   recordGitNetworkCall(args, cwd);
   const out = (s: string): string => (keepLeading ? s.trimEnd() : s.trim());
-  return new Promise((resolve, reject) => {
+  return watchCommand('git', args, () => new Promise((resolve, reject) => {
     execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {
         resolve({ code: 0, stdout: out(stdout), stderr: stderr.trim() });
@@ -85,7 +86,7 @@ export function runGit(cwd: string, args: string[], keepLeading = false): Promis
         reject(err); // git missing or not spawnable: a real failure, not "not merged"
       }
     });
-  });
+  }));
 }
 
 async function must(cwd: string, args: string[]): Promise<string> {

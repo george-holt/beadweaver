@@ -2,6 +2,7 @@ import { ChildProcess, execFile, spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as path from 'path';
+import { watchCommand } from '../metrics/commandStalls';
 import type { BdRunner, EnvProvider } from './bdBackend';
 import { invalidateReads, isReadCall } from './bdProcess';
 
@@ -278,7 +279,7 @@ export function serveRunner(sup: BdServeSupervisor, fallback: BdRunner, enabled:
       const route = routeFor(args, sup, actor);
       if (route) {
         try {
-          const stdout = await route(stdin);
+          const stdout = await watchCommand('bd', args, () => route(stdin));
           if (stdout !== undefined) {
             return { stdout };
           }
