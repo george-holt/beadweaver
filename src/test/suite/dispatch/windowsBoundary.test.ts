@@ -7,7 +7,7 @@ import { nodeSessionFiles } from '../../../dispatch/claudeSessionFiles';
 import { carryTrust, isFolderTrusted, trustFolder } from '../../../dispatch/folderTrust';
 import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 import { projectDirs, transcriptPath } from '../../../dispatch/sessionTranscript';
-import { confinedConfigDir, confinePlan, gitRootOf, privateGit, WindowsBoundary } from '../../../dispatch/windowsBoundary';
+import { confinedConfigDir, confinePlan, gitRootOf, privateGit, readLaunchError, WindowsBoundary } from '../../../dispatch/windowsBoundary';
 
 const temps: string[] = [];
 function temp(): string {
@@ -144,6 +144,18 @@ suite('the Windows boundary (bw-dhns.6)', () => {
     assert.strictEqual(boundary.command('bw-a', start, r.worktree, false), start);
     assert.strictEqual(boundary.command('bw-a', start, r.worktree, true), start, 'recorded windows by an earlier session');
     assert.match(boundary.command('bw-a', 'claude --resume s "go"', r.worktree, true), /--plan /, 'its transcript is in the confined config folder');
+  });
+
+  test("bw-nxmg: why a launch started nothing is read back for its bead, and a new launch drops the last one's", async () => {
+    const { r, boundary } = await bounded();
+    assert.strictEqual(await readLaunchError(r.home, 'bw-a'), undefined);
+    boundary.command('bw-a', 'claude --resume s "go"', r.worktree, true);
+    assert.match(String(await readLaunchError(r.home, 'bw-a')), /launcher is not ready/, 'nothing was typed but an echo');
+    await boundary.unavailable();
+    put(path.join(r.home, 'bin', 'plans', 'bw-a.txt.error'), 'cannot open X\n');
+    assert.strictEqual(await readLaunchError(r.home, 'bw-a'), 'cannot open X', "what the launcher wrote beside the plan");
+    boundary.command('bw-a', start, r.worktree, false);
+    assert.strictEqual(await readLaunchError(r.home, 'bw-a'), undefined);
   });
 
   test('an ended session closes its folders, and the shared ones only when no confined session is left', async () => {

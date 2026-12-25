@@ -55,14 +55,24 @@ static class Confine
 
     static int Main(string[] args)
     {
+        string report = null;
         try {
             if (args.Length > 0 && args[0] == "--close") {
                 var closing = new List<string>();
                 for (int i = 1; i < args.Length; i++) closing.Add(RealPath(args[i], true));
-                foreach (var dir in closing) Require(Icacls(dir, "/setintegritylevel", "(OI)(CI)M"));
+                // every folder is tried: one that cannot be changed must not leave the others open
+                var left = new List<string>();
+                foreach (var dir in closing) {
+                    string failure = Icacls(dir, "/setintegritylevel", "(OI)(CI)M");
+                    if (failure != null) left.Add(failure);
+                }
+                Require(left.Count == 0 ? null : string.Join("; ", left));
                 return 0;
             }
             if (args.Length > 1 && args[0] == "--plan") {
+                // Why nothing started, for the extension to show on the bead: the terminal closes with the message.
+                report = args[1] + ".error";
+                File.Delete(report);
                 var planned = new List<string>(File.ReadAllLines(args[1], Encoding.UTF8));
                 planned.RemoveAll(line => line.Length == 0);
                 for (int i = 2; i < args.Length; i++) planned.Add(args[i]);
@@ -86,7 +96,18 @@ static class Confine
                     throw new Exception("the launcher is inside " + dir + ", where the command could replace it");
 
             string me = "*" + WindowsIdentity.GetCurrent().User.Value;
-            foreach (var dir in write) Open(dir, me);
+            var shut = new List<string>();
+            string said = null;
+            foreach (var dir in write) {
+                string failure = Open(dir, me);
+                if (failure != null) { shut.Add(dir); said = failure; }
+            }
+            if (shut.Count > 0) {
+                var fix = shut.ConvertAll(dir => "icacls \"" + dir + "\" /grant \"" + me + ":(OI)(CI)F\"");
+                throw new Exception("cannot open " + string.Join(", ", shut) + " to the session: the user's Windows account does not own " +
+                    "what it cannot open, or lacks Full control of it. To fix, run from an administrator prompt: " + string.Join(" ; ", fix) +
+                    " (or set sessionBoundary to off). " + said.Replace("\r", "").Replace("\n", " "));
+            }
             foreach (var file in protect) {
                 Require(Icacls(file, "/setintegritylevel", "M"));
                 // without this the file can be renamed away, or another renamed over it, by the folder's delete-child right
@@ -106,6 +127,7 @@ static class Confine
             return Run(command);
         } catch (Exception e) {
             Console.Error.WriteLine("confine: " + e.Message);
+            if (report != null) try { File.WriteAllText(report, e.Message); } catch (Exception) { }
             return Failed;
         }
     }
@@ -129,13 +151,13 @@ static class Confine
         return full;
     }
 
-    static void Open(string dir, string me)
+    // null when the folder is open to Low processes, else what icacls said
+    static string Open(string dir, string me)
     {
-        if (Icacls(dir, "/setintegritylevel", "(OI)(CI)L") == null) return;
-        // Labelling needs full control, and on a second drive the user often holds Modify only. No admin needed.
-        Require(Icacls(dir, "/grant", me + ":(OI)(CI)F"));
-
-        Require(Icacls(dir, "/setintegritylevel", "(OI)(CI)L"));
+        if (Icacls(dir, "/setintegritylevel", "(OI)(CI)L") == null) return null;
+        // Labelling needs full control, and on a second drive the user often holds Modify only. A user who owns the
+        // folder can grant it without admin rights; on another account's folder both are refused.
+        return Icacls(dir, "/grant", me + ":(OI)(CI)F") ?? Icacls(dir, "/setintegritylevel", "(OI)(CI)L");
     }
 
     // null when it worked, else what icacls said

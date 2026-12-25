@@ -132,6 +132,46 @@ test('a folder the user may only modify (a second drive) is opened all the same'
   assert.deepEqual(probed(['--write', inside], 'write', target), [`${target} ok`]);
 });
 
+// bw-nxmg: a folder another account owns, where the user has Modify only: no right to label it or to grant. An
+// unelevated test cannot give a folder away, so an OWNER RIGHTS entry takes from the owner what owning would add.
+const notMine = (...parts) => {
+  const p = dir(...parts);
+  const me = `${process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\` : ''}${os.userInfo().username}`;
+  const acl = spawnSync('icacls', [p, '/inheritance:r', '/grant', '*S-1-3-4:(OI)(CI)M', `${me}:(OI)(CI)M`], { encoding: 'utf8' });
+  assert.equal(acl.status, 0, acl.stdout + acl.stderr);
+  return p;
+};
+
+test('a folder the user does not own is refused, naming every such folder and why, also in <plan>.error (bw-nxmg)', { skip }, () => {
+  const mine = dir('o', 'mine');
+  const theirs = [notMine('o', 'objects'), notMine('o', 'state')];
+  const marker = path.join(mine, 'ran');
+  const plan = path.join(root, 'o', 'plan.txt');
+  fs.writeFileSync(plan, [mine, ...theirs].map((d) => `--write\n${d}\n`).join(''));
+  const r = confine(['--plan', plan, '--', process.execPath, probe, 'write', marker]);
+  assert.equal(r.status, 250, r.stdout + r.stderr);
+  for (const d of theirs) assert.ok(r.stderr.includes(d), r.stderr);
+  assert.match(r.stderr, /does not own/);
+  assert.match(r.stderr, /administrator/);
+  assert.ok(!fs.existsSync(marker), 'nothing was started');
+  assert.equal(fs.readFileSync(`${plan}.error`, 'utf8').trim(), r.stderr.trim().replace(/^confine: /, ''));
+  // the next launch that works leaves no stale error behind
+  fs.writeFileSync(plan, `--write\n${mine}\n`);
+  assert.equal(confine(['--plan', plan, '--', process.execPath, '-e', '0']).status, 0);
+  assert.ok(!fs.existsSync(`${plan}.error`));
+});
+
+test('--close closes every folder it can, also when one cannot be changed (bw-nxmg)', { skip }, () => {
+  const theirs = notMine('cl', 'theirs');
+  const mine = dir('cl', 'mine');
+  const made = path.join(mine, 'made');
+  probed(['--write', mine], 'write', made);
+  const r = confine(['--close', theirs, mine]);
+  assert.equal(r.status, 250, r.stderr);
+  assert.ok(r.stderr.includes(theirs), r.stderr);
+  assert.deepEqual(probed([], 'write', made), [`${made} EPERM`]);
+});
+
 test('it starts nothing when it cannot set the boundary up', { skip }, () => {
   const marker = path.join(dir('n', 'out'), 'ran');
   const run = (flags, launcher = exe) => spawnSync(launcher, [...flags, '--', process.execPath, probe, 'write', marker], { encoding: 'utf8' });

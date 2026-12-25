@@ -51,6 +51,8 @@ export interface SessionEndChainDeps {
   openTerminal(beadId: string, command: string, cwd: string): void;
   /** Whether the recorded session ever wrote a transcript (bw-jrmm): a retry or merge-fix send is refused for one that did not. Absent: assume so. */
   hasTranscript?: TranscriptCheck;
+  /** Why the OS boundary's launcher started nothing for this bead (bw-nxmg). Absent: it did not. */
+  launchError?(id: string): string | undefined | Promise<string | undefined>;
   /** One session's spend, from its transcript (bw-zasd: injectable for tests). Absent: read `<config dir>/projects/<worktree>/<session>.jsonl`. */
   readUsage?(worktree: string, session: string): DispatchUsage | undefined;
   /**
@@ -194,7 +196,9 @@ export class SessionEndChain {
     }
     const code = issue.metadata?.[META_EXIT_CODE];
     const exit = code === undefined || String(code).trim() === '' ? '' : `; its process exited with status ${String(code).trim()}`;
-    const reason = `the session never started: it wrote no transcript${exit}. Relaunch starts a fresh one`;
+    // The terminal that showed the launcher's error is gone with its process (bw-nxmg).
+    const refused = await this.deps.launchError?.(issue.id);
+    const reason = `the session never started: ${refused ?? `it wrote no transcript${exit}`}. Relaunch starts a fresh one`;
     await markWaiting(backend, issue.id, 'checks-failed', labels.filter(isDispatchLabel), { [META_FAILURE_REASON]: reason });
     await this.deps.events.record(issue.id, { kind: 'state', to: 'failed', reason: boundReason(reason), source: 'observed', cause: 'session-never-started' });
     this.deps.notify.warning(`${issue.id}: ${reason}`);

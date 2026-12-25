@@ -90,7 +90,7 @@ import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/
 import { isolationSettingsJson } from './dispatch/isolation';
 import { createHash } from 'crypto';
 import { BoundarySettings, isLinuxBoundary, LINUX_BOUNDARY, LinuxBoundary } from './dispatch/boundary';
-import { confinedConfigDir, confinedSignedIn, prepareWindows, WINDOWS_BOUNDARY, WindowsBoundary, wrappable } from './dispatch/windowsBoundary';
+import { confinedConfigDir, confinedSignedIn, prepareWindows, readLaunchError, WINDOWS_BOUNDARY, WindowsBoundary, wrappable } from './dispatch/windowsBoundary';
 import { META_SESSION_BOUNDARY } from './dispatch/conventions';
 import { liteSessionFlags } from './dispatch/permissions';
 import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
@@ -853,6 +853,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     message: (id, text) => terminals.message(id, text),
     openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
     hasTranscript: transcriptOnDisk(),
+    launchError: (id) => readLaunchError(beadweaverHome(), id),
     // bw-erbt: a plan bead's share of the week and window, fixed when its spend is recorded.
     planShare: async (tokens) => planShareOf(tokens, await planCapacityCost()),
     events,

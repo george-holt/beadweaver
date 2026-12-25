@@ -197,6 +197,11 @@ inside the opened folders: rewriting one would run a session's command in the ne
 - A download or a log into the main checkout (`.vscode-test`, `test-results`) is refused.
 - A `sessionCommand` of the user's is confined only when it starts `claude ` and keeps `{permissions}`.
 
+**A folder that cannot be opened.** Labelling a folder Low, or granting oneself the right to, needs the user to own it or
+to have Full control of it. On a folder another account owns with Modify only (bw-nxmg: `.git/objects` owned by
+Administrators), the launcher starts nothing, names every such folder and the `icacls /grant` an administrator runs once,
+and writes the same to `<bead>.txt.error` beside the plan; the bead that never started shows it as its failure reason.
+
 **When it is on.** `git` and `claude.exe` are found, and the launcher compiles. Otherwise the session starts, or not, as
 `onNoBoundary` says. `session_boundary` records `windows` or `detection-only` at every launch, queue start and
 relaunch. A resume of a bead recorded `windows` is never started unbounded; a resume of any other bead stays unbounded.

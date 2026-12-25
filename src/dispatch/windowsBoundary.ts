@@ -22,6 +22,18 @@ export function confinedSignedIn(beadweaverHome: string, env: NodeJS.ProcessEnv 
   return !!(env.ANTHROPIC_API_KEY || env.CLAUDE_CODE_OAUTH_TOKEN) || fs.existsSync(path.join(confinedConfigDir(beadweaverHome), '.credentials.json'));
 }
 
+// A bead's plan file is beside the launcher; the launcher writes why it started nothing to `<plan>.error`.
+const planFile = (binDir: string, beadId: string): string => path.join(binDir, 'plans', `${beadId}.txt`);
+
+/** Why the last launch of the bead's session started nothing (bw-nxmg); undefined when it did not fail. */
+export async function readLaunchError(beadweaverHome: string, beadId: string): Promise<string | undefined> {
+  try {
+    return (await fs.promises.readFile(`${planFile(path.join(beadweaverHome, 'bin'), beadId)}.error`, 'utf8')).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface Opening {
   /** The bead's worktree. */
   worktree: string;
@@ -228,6 +240,10 @@ export class WindowsBoundary {
     const p = this.project();
     const resume = / --resume /.test(command);
     const bounded = resume ? recorded || this.open.has(beadId) : !p?.off && (this.prepared !== undefined || recorded);
+    const failed = p && `${planFile(path.join(p.beadweaverHome, 'bin'), beadId)}.error`;
+    if (failed) {
+      fs.rmSync(failed, { force: true }); // an earlier launch's reason is not this one's
+    }
     if (!this.windows || !p || !bounded || !wrappable(command)) {
       return command;
     }
@@ -239,7 +255,7 @@ export class WindowsBoundary {
       const sandbox = path.join(p.beadweaverHome, 'sandbox');
       const plan = confinePlan({ worktree: cwd, beadsDir: p.beadsDir, scratch: path.join(sandbox, 'tmp', beadId), configDir, npmCache: path.join(sandbox, 'npm-cache'), gitRoot: this.prepared.gitRoot });
       // Beside the launcher, where no confined session can write it.
-      const file = path.join(path.dirname(this.prepared.launcher), 'plans', `${beadId}.txt`);
+      const file = planFile(path.dirname(this.prepared.launcher), beadId);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${plan.lines.join('\n')}\n`);
       this.deps.carryTrust?.(cwd, configDir);
@@ -247,6 +263,10 @@ export class WindowsBoundary {
       return confinedLine(command, this.prepared.launcher, file, this.prepared.claude, shellKind(this.deps.shell()));
     } catch (e) {
       const why = (e instanceof Error ? e.message : String(e)).replace(/["'$`\r\n]/g, ' ');
+      if (failed) {
+        fs.mkdirSync(path.dirname(failed), { recursive: true });
+        fs.writeFileSync(failed, why);
+      }
       return `echo "Beadweaver started no session: ${why}"`;
     }
   }

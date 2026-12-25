@@ -268,6 +268,8 @@ interface RigOptions {
   gate?: Promise<void>;
   /** Whether the recorded session wrote a transcript (bw-zhwy); absent leaves the chain's default (assume it did). */
   transcript?: boolean;
+  /** Why the OS boundary's launcher started nothing (bw-nxmg). */
+  launchError?: string;
   /** An injected per-session usage reader (bw-zasd); absent leaves the chain's transcript read. */
   readUsage?: SessionEndChainDeps['readUsage'];
   /** An injected plan-share reader (bw-erbt). */
@@ -330,6 +332,7 @@ function rig(issue: Issue, opts: RigOptions = {}) {
     requestRefresh: () => void out.refreshes++,
     log: () => undefined,
     ...(opts.transcript === undefined ? {} : { hasTranscript: () => opts.transcript as boolean }),
+    launchError: () => opts.launchError,
     ...(opts.readUsage ? { readUsage: opts.readUsage } : {}),
     ...(opts.planShare ? { planShare: opts.planShare } : {}),
     ...(ws === 'default' ? {} : { workspaceFor: () => (ws === 'none' ? undefined : ws) }),
@@ -381,6 +384,18 @@ suite('SessionEndChain.verifySession: a session with no transcript never started
     assert.ok(failed && failed.kind === 'state', JSON.stringify(out.events));
     assert.strictEqual(failed.cause, 'session-never-started');
     assert.match(String(failed.reason), /never started/);
+  });
+
+  test("bw-nxmg: the launcher refused to start it: the failed bead and its event carry the launcher's own error", async () => {
+    const refused = 'cannot open C:\\repo\\.git\\objects to the session: the user\'s Windows account does not own it';
+    const issue = doneBead({ ...slung, dispatch_exit_code: '250' });
+    const { chain, out } = rig(issue, { transcript: false, launchError: refused });
+    await chain.verifySession('bw-a');
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.ok(String(issue.metadata?.failure_reason).includes(refused), String(issue.metadata?.failure_reason));
+    assert.match(String(issue.metadata?.failure_reason), /never started/);
+    const failed = out.events.find((e) => e.kind === 'state' && e.to === 'failed');
+    assert.ok(failed && failed.kind === 'state' && String(failed.reason).includes(refused), JSON.stringify(out.events));
   });
 
   test('a transcript on disk and no handoff: verify runs as before', async () => {
