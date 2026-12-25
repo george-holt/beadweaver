@@ -1,6 +1,13 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
-import { BackendError, Issue, IssueBackend } from '../../../backend/types';
+import { BdBackend } from '../../../backend/bdBackend';
+import { SnapshotFileReader } from '../../../backend/snapshotFile';
+import { Issue, BackendError, IssueBackend } from '../../../backend/types';
+import { SnapshotSource } from '../../../dispatch/snapshot';
+import { WhyHost } from '../../../views/whyHost';
 import { BeadPanel, BeadPanelActionsDeps, BEAD_PANEL_VIEW_TYPE } from '../../../views/beadPanel';
 import { IssueActionsBackend } from '../../../views/issueActions';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
@@ -111,6 +118,68 @@ suite('BeadPanel', () => {
     assert.ok(await settledAt(() => p.panel.webview.html.includes('Test run'), true));
     assert.deepStrictEqual(asked, ['bw-tr']);
     assert.ok(p.panel.webview.html.includes('tl-outcome-failed'));
+  });
+
+  /** A plan-only bead's panel, counting every read of the full bead list it causes, whichever port serves it. */
+  const planOnlyPanel = (every: Issue[], open: Issue[] = every) => {
+    const reads: string[] = [];
+    const plan = issue('bw-plan', { metadata: { billing_mode: 'plan', dispatch_usage: JSON.stringify({ total_cost_usd: 3, input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} }) } });
+    const backend: IssueBackend = { ...backendOf(async () => plan), list: async () => (reads.push('backend'), open) };
+    const why = { ...fakeWhy().why, readings: () => [], listIssues: async () => (reads.push('every'), every) };
+    const ev = new vscode.EventEmitter<void>();
+    const p = show('bw-plan', backend, ev.event, { ...noopActionsDeps, why });
+    return { p, ev, reads };
+  };
+
+  test('a plan-only bead reads the full bead list once per redraw (bw-hqqs)', async () => {
+    const { p, ev, reads } = planOnlyPanel([]);
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('Share of the week'), true));
+    assert.strictEqual(reads.length, 1, `on opening: ${reads.join()}`);
+    ev.fire();
+    assert.ok(await settledAt(() => reads.length >= 2, true));
+    await sleep(100);
+    assert.strictEqual(reads.length, 2, `after one redraw: ${reads.join()}`);
+  });
+
+  test('the comparison with similar beads counts merged ones the open-only list leaves out (bw-hqqs)', async () => {
+    const usage = JSON.stringify({ total_cost_usd: 1, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
+    const merged = Array.from({ length: 10 }, (_, i) => i).map((n) => issue(`bw-m${n}`, { status: 'closed', metadata: { merged_commit: `c${n}`, dispatch_usage: usage } }));
+    const { p } = planOnlyPanel(merged, []);
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('3.0× the usual task (10 beads)'), true));
+  });
+
+  test('the capacity cost from the shared snapshot equals the one from bd list --all (bw-hqqs)', async () => {
+    const at = (hour: number) => `2026-10-20T${hour}:00:00.000Z`;
+    const usage = JSON.stringify({ total_cost_usd: 1, input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} });
+    // Finished beads are closed; one running one is open. All four have a recorded run.
+    const rows = [10, 11, 12, 13].map((hour) => ({
+      id: `bw-r${hour}`, title: 't', status: hour === 13 ? 'open' : 'closed', priority: 2, issue_type: 'task',
+      metadata: { dispatch_usage: usage, dispatch_started_at: at(hour), handoff_at: at(hour + 1) },
+    }));
+    const readings = [10, 11, 12, 13, 14].map((hour, i) => ({
+      window: { utilization: 10 + 4 * i, resetsAt: at(23) },
+      week: { utilization: 20 + i, resetsAt: '2026-10-25T00:00:00.000Z' },
+      observedAt: at(hour),
+      sessionId: 'probe',
+    }));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-hqqs-'));
+    const file = path.join(dir, 'issues.jsonl');
+    fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n'));
+    fs.mkdirSync(path.join(dir, '.beads'));
+    const bd = new BdBackend(dir, async () => ({ stdout: JSON.stringify(rows), stderr: '' }));
+    const source = new SnapshotSource(() => new SnapshotFileReader(file, bd));
+    try {
+      const plan = issue('bw-plan', { metadata: { billing_mode: 'plan' } });
+      const host = new WhyHost({ ...fakeWhy().why, readings: () => readings, listIssues: () => bd.list() });
+      const before = await host.capacityCost(plan);
+      const after = await host.capacityCost(plan, () => source.getAll());
+      assert.strictEqual(before?.window.basisCount, 4);
+      assert.deepStrictEqual(after, before);
+      assert.strictEqual((await source.get()).length, 1, 'the open-only list alone would have lost three of the runs');
+    } finally {
+      source.dispose();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('disposing the tab stops listening', async () => {

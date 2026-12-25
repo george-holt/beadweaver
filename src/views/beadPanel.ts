@@ -98,6 +98,8 @@ export class BeadPanel {
   private readonly listener: vscode.Disposable;
   private readonly actions: IssueActions;
   private readonly why: WhyHost;
+  /** The one full read of a render: every bead, closed ones included where the host can tell (a create form has no Why section). */
+  private readonly everyBead: () => Promise<readonly Issue[]>;
   private readonly testRunsOf: (id: string) => TestRunRecord[] | Promise<TestRunRecord[]>;
   private readonly beadGates: ((id: string) => Promise<string | undefined>) | undefined;
   private readonly runsOf: ((issue: Issue) => Promise<BeadRunsRead>) | undefined;
@@ -177,6 +179,8 @@ export class BeadPanel {
     };
     this.actions = new IssueActions({ backend: actionsDeps.backend, ui, refresh: actionsDeps.refresh });
     this.why = new WhyHost(actionsDeps.why);
+    const why = actionsDeps.why;
+    this.everyBead = why?.listIssues?.bind(why) ?? (async () => (await this.getBackend()?.list()) ?? []);
     this.testRunsOf = actionsDeps.testRuns ?? (() => []);
     this.beadGates = actionsDeps.editBeadGates;
     this.runsOf = actionsDeps.runs;
@@ -206,12 +210,15 @@ export class BeadPanel {
     let state: BeadPanelState;
     let fields: BeadFormFields | undefined;
     // Every user label in the store, offered under the Labels field; a failed read just offers none (bw-mxvu).
-    // The same read is the peers' source for the Bill's comparison (bw-stxq.6).
-    let everyBead: Issue[] = [];
+    // The same read is the source of the Bill's comparison with similar beads (bw-stxq.6) and of its capacity cost,
+    // both of which need closed beads: the Why section's list has them, `backend.list()` may not (bw-hqqs).
+    let listed: Promise<readonly Issue[]> | undefined;
+    const readEveryBead = (): Promise<readonly Issue[]> => (listed ??= this.everyBead());
+    let peerSource: readonly Issue[] = [];
     const knownLabels = async (): Promise<string[]> => {
       try {
-        everyBead = (await this.getBackend()?.list()) ?? [];
-        return knownLabelNames(everyBead);
+        peerSource = await readEveryBead();
+        return knownLabelNames(peerSource);
       } catch {
         return [];
       }
@@ -245,9 +252,9 @@ export class BeadPanel {
           ...(read ? { runs: read.records, coveredCommits: read.covered } : {}),
           ...(this.wantRuns ? { focusRuns: true } : {}),
           priceMultiplier: validPriceMultiplier(cfg.get('cost.priceMultiplier')),
-          peers: { baseline: peerBaselineOf(everyBead, issue.issueType, prefs.percentile, issue.id), prefs },
+          peers: { baseline: peerBaselineOf(peerSource, issue.issueType, prefs.percentile, issue.id), prefs },
           ...this.why.state(issue),
-          capacityCost: await this.why.capacityCost(issue),
+          capacityCost: await this.why.capacityCost(issue, readEveryBead),
           readings: this.why.readings(),
           mediaExists: mediaExistsIn(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath),
         };

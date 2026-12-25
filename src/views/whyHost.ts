@@ -22,7 +22,7 @@ export interface WhyDeps {
   report(message: string): void;
   /** The capacity reading history (bw-hjrn.8); undefined when none is kept (a demo source). With `listIssues`, a plan-only Bill's shares are learned from it (bw-stxq.2). */
   readings?(): readonly CapacityReading[] | undefined;
-  /** Every bead with a recorded run, the other side of the shares. */
+  /** Every bead, closed ones included: the other side of the shares (the beads with a recorded run). */
   listIssues?(): Promise<readonly Issue[]>;
   /** The kept rate (bw-erbt): used when the readings give none, and updated when they do. Absent: no kept rate. */
   keptRate?: KeptRateStore;
@@ -46,16 +46,18 @@ export class WhyHost {
   /**
    * What a token costs in the week and the 5-hour window, for a plan-only Bill: learned from the recent readings, with
    * the kept rate (keptRate.ts, bw-erbt) standing in for a period they give none. Undefined only when no kept-rate store
-   * is wired and the readings cannot be read, which the Bill shows as "calibrating".
+   * is wired and the readings cannot be read, which the Bill shows as "calibrating". A caller that reads every bead
+   * itself passes `everyBead` (bw-hqqs), so one render reads the list once.
    */
-  async capacityCost(issue: Issue): Promise<CapacityCost | undefined> {
+  async capacityCost(issue: Issue, everyBead?: () => Promise<readonly Issue[]>): Promise<CapacityCost | undefined> {
     if (!usesPlanCapacity(issue) || !this.deps) {
       return undefined;
     }
     let learned: CapacityCost | undefined;
     try {
       const readings = this.deps.readings?.();
-      learned = readings && this.deps.listIssues ? capacityCostOf(readings, beadRunsOf(await this.deps.listIssues())) : undefined;
+      const list = everyBead ?? this.deps.listIssues?.bind(this.deps);
+      learned = readings && list ? capacityCostOf(readings, beadRunsOf(await list())) : undefined;
     } catch {
       learned = undefined;
     }

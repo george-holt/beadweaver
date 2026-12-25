@@ -2205,7 +2205,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const whyDeps: WhyDeps = {
     keptRate: keptRateStore,
     readings: () => capacityHistory?.readings(),
-    listIssues: () => requireRealBackend().list(),
+    // bw-hqqs: the shared snapshot, open and closed. No `bd list` of its own per redraw.
+    listIssues: () => source.getAll(),
     reads: (issue) => whyReadsOf(issue, claudeConfigDir(), beadsFolder()?.uri.fsPath, transcriptFs, (text) => readCostTimeline(text)),
     explainCost: (id) => actions.explainCost(id),
     openTranscript: async (issue, session, turn) => {

@@ -609,6 +609,10 @@ sampled beads' median tokens is the typical share. Own use during a bead's run c
 and counts toward the bead. `estimateOf(issues, readings)` carries it as `capacity` when given the
 history; `capacityShareText` states it ("a typical bead uses about 4% of a window (based on 5
 beads)"). The capacity gate (bw-yjdk.4, below) reads it; bw-hjrn.13 is its other consumer.
+The bead panel and the decision screen take the beads for it from the shared snapshot, open and
+closed (`SnapshotSource.getAll`, bw-hqqs), and the bead panel reads that list once per render, for
+the Labels field, the comparison with similar beads and the capacity cost. Why: the views' own
+`list()` leaves closed beads out when reads come from the export file, and those are the finished runs.
 
 **Extra usage: a second ask at the limit itself (bw-stxq.5).** When the plan's `extra_usage.is_enabled`
 is true and starting one more bead would cross 100% of a period (used + typical share over it, or already
