@@ -108,7 +108,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'metrics/actionLatency.ts', paths: ['metrics/latency'], kind: 'shipped', why: HOME },
   { file: 'metrics/deployLog.ts', paths: ['deploys.jsonl'], kind: 'shipped', why: HOME },
   { file: 'metrics/eventLoop.ts', paths: ['metrics/event-loop'], kind: 'shipped', why: HOME },
-  { file: 'metrics/freezeProfiler.ts', paths: ['metrics/freeze-profiles', '.json'], kind: 'shipped', why: HOME },
+  { file: 'metrics/freezeProfiler.ts', paths: ['metrics/freeze-profiles'], kind: 'shipped', why: HOME },
   { file: 'metrics/gitNetwork.ts', paths: ['.beadweaver', 'metrics/git-network'], kind: 'shipped', why: HOME },
   { file: 'metrics/guardFriction.ts', paths: ['metrics/last-run.json', 'metrics/guard-friction-report.txt', 'metrics'], kind: 'shipped', why: HOME },
   { file: 'metrics/guardFriction.ts', paths: ['scripts/metrics'], kind: 'opt-in', why: 'the guard-friction check runs only when `guards.js` and `friction-file.js` exist in the workspace (`hasScripts` in guardFriction.ts); a customer repo has neither and the check never starts' },

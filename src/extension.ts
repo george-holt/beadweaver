@@ -797,7 +797,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // Extension-host event-loop delay (bw-cztr, docs/design/delivery-metrics.md "Event-loop delay"): production only, like the latency samples.
   eventLoop = createEventLoopRecorder({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance: hostInstance, onError: (line) => output.warn(line) });
   eventLoop.start();
-  // A CPU profile of any freeze over 3 s, taken from a worker while it happens (bw-fyuk, src/metrics/freezeProfiler.ts).
+  // A CPU profile kept for every freeze over 3 s, sampled all along (bw-fyuk, bw-axfv, src/metrics/freezeProfiler.ts).
   freezeProfiler = createFreezeProfiler({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance: hostInstance, onError: (line) => output.warn(line) });
   freezeProfiler.start();
   const formLatency = new FormLatency(actionLatency);
@@ -3802,7 +3802,7 @@ let flushEvents: (() => Promise<void>) | undefined;
 /** Set by activate: the event-loop delay recorder (bw-cztr); deactivate takes its final sample. */
 let eventLoop: EventLoopRecorder | undefined;
 
-/** Set by activate: the freeze profiler (bw-fyuk); deactivate stops its watcher. */
+/** Set by activate: the freeze profiler (bw-fyuk, bw-axfv); deactivate closes its session. */
 let freezeProfiler: FreezeProfiler | undefined;
 
 export function deactivate(): Promise<void> | undefined {

@@ -1,39 +1,83 @@
 /**
- * A CPU profile of an extension-host freeze, captured while it happens (bw-fyuk).
+ * Extension-host freeze profiles (bw-fyuk, bw-axfv; docs/design/delivery-metrics.md "Freeze profiles").
  *
- * The event-loop record (eventLoop.ts) says a window froze for 12 to 50 s but not what ran, and VS Code saves no
- * profile for it. Profiling the host thread from itself cannot work during a freeze, so a worker thread watches a
- * heartbeat the host writes into shared memory; when the host has not beaten for `thresholdMs` the worker attaches to the
- * host thread's inspector (`Session.connectToMainThread`), profiles until the host beats again (or `maxProfileMs`), and
- * writes `<home>/metrics/freeze-profiles/<time>-<session>.cpuprofile` with a `.json` beside it (stall length, window,
- * build). Load the profile in Chrome DevTools or VS Code; map it with the build's source maps.
+ * The event-loop record (eventLoop.ts) says THAT the host stalled; this says WHAT was running. An in-process
+ * `inspector.Session` samples the host's CPU all the time, in rolling `SEGMENT_MS` segments. A heartbeat timer notices
+ * when it ran late: a stall of `FREEZE_MS` or more means the open segment holds the blocked code, so it is written as
+ * `<home>/metrics/freeze-profiles/<time>-<session>.cpuprofile` with a `.json` beside it (stall length, window, build,
+ * the Beadweaver function responsible). Every other segment is dropped. The sampler has its own thread, so it keeps
+ * sampling while the host is blocked, a synchronous call (`spawnSync`, `readFileSync`) included. Starting a profiler
+ * only once a stall is seen does not: the host answers that request only when the blocking call returns.
  *
- * Limit, stated in the sidecar: a host blocked inside one native call (a synchronous `spawnSync`, `readFileSync`)
- * only answers the inspector when that call returns, so `profileStartedAfterMs` close to `stalledMs` means the profile
- * missed the freeze and the sidecar's timing is the evidence instead.
- *
- * Production only, like the other metrics: `enabled: false` starts nothing. No `vscode` import.
+ * Bounded on disk: at most `KEEP` freezes and `MAX_TOTAL_BYTES` in all (oldest dropped first), and a profile over
+ * `MAX_PROFILE_BYTES` is not written, leaving the sidecar. Production only, like the other metrics: `enabled: false`
+ * (the test host, F5) opens no session; `BEADWEAVER_FREEZE_PROFILE=0` turns it off in production. A failure is reported
+ * through `onError`, never thrown. No `vscode` import.
  */
 
+import * as fs from 'fs';
 import * as path from 'path';
-import { Worker } from 'worker_threads';
+import { performance } from 'perf_hooks';
+import { Session } from 'inspector';
 import { BuildIdentity, buildIdentity, WriterIdentity } from './deployLog';
+
+/** A stall this long (ms) is kept. */
+export const FREEZE_MS = 3000;
+/** How often the heartbeat runs, and so how far a recorded stall length can be off. */
+export const HEARTBEAT_MS = 250;
+/** A profile segment is restarted after this long. */
+export const SEGMENT_MS = 10_000;
+/** The sampler's interval, microseconds. */
+export const SAMPLING_INTERVAL_US = 1000;
+export const KEEP = 50;
+export const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+export const MAX_PROFILE_BYTES = 4 * 1024 * 1024;
 
 /** `<home>/metrics/freeze-profiles`. */
 export function freezeProfilesDir(home: string): string {
   return path.join(home, 'metrics', 'freeze-profiles');
 }
 
-/** The sidecar written beside each profile. */
-export interface FreezeSidecar {
+/** The parts of a V8 `.cpuprofile` this reads. */
+export interface CpuProfileNode {
+  id: number;
+  callFrame: { functionName: string; url: string; lineNumber: number; columnNumber?: number };
+  children?: number[];
+}
+export interface CpuProfile {
+  nodes: CpuProfileNode[];
+  /** Microseconds. */
+  startTime: number;
+  endTime: number;
+  samples?: number[];
+  /** Microseconds between a sample and the one before it. */
+  timeDeltas?: number[];
+}
+
+export interface FrameTime {
+  functionName: string;
+  url: string;
+  /** 1-based. */
+  line: number;
+  ms: number;
+}
+
+export interface FreezeSummary {
+  /** The function that held the CPU longest, wherever it lives (often a Node builtin such as `spawnSync`). */
+  topSelf?: FrameTime;
+  /** The Beadweaver function responsible: where the samples' stacks, walked from the leaf out, first meet our code. */
+  culprit?: FrameTime;
+}
+
+/** The `.json` written beside each profile. */
+export interface FreezeSidecar extends FreezeSummary {
   v: 1;
-  /** When the worker saw the stall. */
+  /** When the host answered again. */
   detectedAt: string;
-  /** How long the host had not beaten when the profile was stopped. */
+  /** How long the host was blocked. */
   stalledMs: number;
-  /** How long after the stall began the profiler was started: close to `stalledMs`, the host answered only when it unblocked. */
-  profileStartedAfterMs: number;
-  profile: string;
+  /** The `.cpuprofile` beside this file; absent when it was over `MAX_PROFILE_BYTES`. */
+  profile?: string;
   commit?: string;
   dirty?: boolean;
   session?: string;
@@ -42,162 +86,260 @@ export interface FreezeSidecar {
 }
 
 export interface FreezeProfilerOptions {
-  /** False (the test host, F5): nothing is started. */
+  /** False (the test host, F5): no session is opened and nothing is written. */
   enabled: boolean;
   home: string;
-  /** A host silent this long is a freeze. Default 3 s. */
   thresholdMs?: number;
-  /** The host's heartbeat period. Default 250 ms. */
   heartbeatMs?: number;
-  /** Longest one profile runs. Default 60 s. */
-  maxProfileMs?: number;
-  /** Profiles kept; older ones are deleted. Default 10. */
+  segmentMs?: number;
   keep?: number;
+  maxTotalBytes?: number;
+  maxProfileBytes?: number;
+  /** Which stack frames are Beadweaver's own; default `isOwnFrame`. */
+  isOwn?: (url: string) => boolean;
   build?: BuildIdentity;
   instance?: WriterIdentity;
   onError?: (message: string) => void;
 }
 
-/** Runs in the worker thread; plain JS because the worker is created from this string, so no second bundle entry. */
-const WORKER_SOURCE = String.raw`
-const { workerData, parentPort } = require('worker_threads');
-const { Session } = require('inspector');
-const fs = require('fs');
-const path = require('path');
-const o = workerData;
-const beat = new Float64Array(o.shared);
-let profiling = false;
-
-function prune() {
-  try {
-    const files = fs.readdirSync(o.dir).filter((f) => f.endsWith('.cpuprofile')).sort();
-    for (const f of files.slice(0, Math.max(0, files.length - o.keep))) {
-      fs.rmSync(path.join(o.dir, f), { force: true });
-      fs.rmSync(path.join(o.dir, f.replace(/\.cpuprofile$/, '.json')), { force: true });
-    }
-  } catch {}
-}
-
-function capture(stalledSince) {
-  profiling = true;
-  const detectedAt = Date.now();
-  const session = new Session();
-  const fail = (e) => { parentPort.postMessage({ error: String((e && e.message) || e) }); profiling = false; try { session.disconnect(); } catch {} };
-  try {
-    session.connectToMainThread();
-  } catch (e) {
-    return fail(e);
+/** Our own code: a script file that is not a Node builtin, a dependency, or VS Code's own bundle. */
+export function isOwnFrame(url: string): boolean {
+  if (!url || url.startsWith('node:') || url.startsWith('internal/') || url.startsWith('wasm:')) {
+    return false;
   }
-  session.post('Profiler.enable', (e1) => {
-    if (e1) return fail(e1);
-    session.post('Profiler.start', (e2) => {
-      if (e2) return fail(e2);
-      const startedAfter = Date.now() - stalledSince;
-      const poll = setInterval(() => {
-        if (Date.now() - beat[0] < o.heartbeatMs * 2 || Date.now() - detectedAt > o.maxProfileMs) {
-          clearInterval(poll);
-          const stalledMs = Math.max(0, beat[0] - stalledSince);
-          session.post('Profiler.stop', (e3, r) => {
-            try { session.disconnect(); } catch {}
-            profiling = false;
-            if (e3 || !r) return parentPort.postMessage({ error: String((e3 && e3.message) || 'no profile') });
-            fs.mkdirSync(o.dir, { recursive: true });
-            const stamp = new Date(detectedAt).toISOString().replace(/[:.]/g, '-');
-            const base = stamp + (o.id.session ? '-' + String(o.id.session).slice(0, 8) : '');
-            const profileName = base + '.cpuprofile';
-            fs.writeFileSync(path.join(o.dir, profileName), JSON.stringify(r.profile));
-            const sidecar = Object.assign({ v: 1, detectedAt: new Date(detectedAt).toISOString(), stalledMs: Math.max(stalledMs, Date.now() - stalledSince), profileStartedAfterMs: startedAfter, profile: profileName }, o.id);
-            fs.writeFileSync(path.join(o.dir, base + '.json'), JSON.stringify(sidecar) + '\n');
-            prune();
-            parentPort.postMessage({ wrote: profileName });
-          });
-        }
-      }, o.heartbeatMs);
-    });
-  });
+  const u = url.replace(/\\/g, '/');
+  return !u.includes('/node_modules/') && !u.includes('/resources/app/');
 }
 
-setInterval(() => {
-  if (profiling) return;
-  const last = beat[0];
-  if (Date.now() - last >= o.thresholdMs) capture(last);
-}, Math.max(50, Math.floor(o.thresholdMs / 4)));
-`;
+/**
+ * Self time by function and by our own function, over the last `lastMs` of the profile (all of it by default): the
+ * segment also holds the quiet seconds before a stall, which must not be blamed for it.
+ */
+export function summarizeProfile(profile: CpuProfile, isOwn: (url: string) => boolean = isOwnFrame, lastMs = Infinity): FreezeSummary {
+  const samples = profile.samples ?? [];
+  const deltas = profile.timeDeltas ?? [];
+  const byId = new Map<number, CpuProfileNode>();
+  const parent = new Map<number, number>();
+  for (const n of profile.nodes) {
+    byId.set(n.id, n);
+    for (const c of n.children ?? []) {
+      parent.set(c, n.id);
+    }
+  }
+  const key = (n: CpuProfileNode): string => `${n.callFrame.functionName}\u0000${n.callFrame.url}\u0000${n.callFrame.lineNumber}`;
+  const self = new Map<string, FrameTime>();
+  const own = new Map<string, FrameTime>();
+  const add = (map: Map<string, FrameTime>, n: CpuProfileNode, ms: number): void => {
+    const k = key(n);
+    const e = map.get(k);
+    if (e) {
+      e.ms += ms;
+    } else {
+      map.set(k, { functionName: n.callFrame.functionName || '(anonymous)', url: n.callFrame.url, line: n.callFrame.lineNumber + 1, ms });
+    }
+  };
+  const from = profile.endTime - lastMs * 1000;
+  let at = profile.startTime;
+  for (let i = 0; i < samples.length; i++) {
+    at += deltas[i] ?? 0;
+    // A sample's time is the gap to the next sample: V8 stamps the delta on the sample that follows the work.
+    const ms = (deltas[i + 1] ?? deltas[i] ?? 0) / 1000;
+    const leaf = byId.get(samples[i]);
+    if (at < from || !leaf || leaf.callFrame.functionName === '(idle)' || leaf.callFrame.functionName === '(program)') {
+      continue;
+    }
+    add(self, leaf, ms);
+    for (let id: number | undefined = leaf.id; id !== undefined; id = parent.get(id)) {
+      const n = byId.get(id);
+      if (n && isOwn(n.callFrame.url) && n.callFrame.functionName !== '(root)') {
+        add(own, n, ms);
+        break;
+      }
+    }
+  }
+  const top = (map: Map<string, FrameTime>): FrameTime | undefined => {
+    let best: FrameTime | undefined;
+    for (const f of map.values()) {
+      if (!best || f.ms > best.ms) {
+        best = f;
+      }
+    }
+    return best && { ...best, ms: Math.round(best.ms) };
+  };
+  return { topSelf: top(self), culprit: top(own) };
+}
 
 export class FreezeProfiler {
-  private worker: Worker | undefined;
+  private session: Session | undefined;
   private timer: NodeJS.Timeout | undefined;
-  private readonly beat = new Float64Array(new SharedArrayBuffer(8));
-  private readonly wrote: Array<(name: string) => void> = [];
+  private segmentStart = 0;
+  private lastBeat = 0;
+  private segmentOpen = false;
+  private chain: Promise<void> = Promise.resolve();
 
   constructor(private readonly opts: FreezeProfilerOptions) {}
 
-  /** Starts the heartbeat and the watcher. A disabled profiler does nothing; a start failure is reported, never thrown. */
+  /** Opens the session, starts the first segment and the heartbeat. A disabled profiler does nothing. */
   start(): void {
-    if (!this.opts.enabled || this.worker) {
+    if (!this.opts.enabled || this.session) {
       return;
     }
-    const heartbeatMs = this.opts.heartbeatMs ?? 250;
-    const build = this.opts.build ?? buildIdentity();
-    const beat = (): void => {
-      this.beat[0] = Date.now();
-    };
-    beat();
-    this.timer = setInterval(beat, heartbeatMs);
-    this.timer.unref?.();
     try {
-      const id = { commit: build?.commit, dirty: build?.dirty, session: this.opts.instance?.session, version: this.opts.instance?.version, workspace: this.opts.instance?.workspace };
-      this.worker = new Worker(WORKER_SOURCE, {
-        eval: true,
-        workerData: {
-          shared: this.beat.buffer,
-          dir: freezeProfilesDir(this.opts.home),
-          thresholdMs: this.opts.thresholdMs ?? 3000,
-          heartbeatMs,
-          maxProfileMs: this.opts.maxProfileMs ?? 60_000,
-          keep: this.opts.keep ?? 10,
-          id: JSON.parse(JSON.stringify(id)) as unknown,
-        },
-      });
-      this.worker.unref();
-      this.worker.on('message', (m: { wrote?: string; error?: string }) => {
-        if (m.error) {
-          this.opts.onError?.(`freeze profiler: ${m.error}`);
-        } else if (m.wrote) {
-          this.wrote.splice(0).forEach((f) => f(m.wrote as string));
+      const s = new Session();
+      s.connect();
+      this.session = s;
+      s.post('Profiler.enable', (e1) => {
+        if (e1) {
+          return this.fail('could not enable the profiler', e1);
         }
+        s.post('Profiler.setSamplingInterval', { interval: SAMPLING_INTERVAL_US }, () => this.startSegment());
       });
-      this.worker.on('error', (e) => this.opts.onError?.(`freeze profiler: ${e.message}`));
-    } catch (e) {
-      this.opts.onError?.(`freeze profiler: could not start: ${e instanceof Error ? e.message : String(e)}`);
+    } catch (err) {
+      this.fail('could not open a session', err);
+      return;
+    }
+    this.lastBeat = performance.now();
+    this.timer = setInterval(() => this.heartbeat(), this.opts.heartbeatMs ?? HEARTBEAT_MS);
+    this.timer.unref?.();
+  }
+
+  /** How long since the last beat is how long the loop was blocked. A stall closes the segment at once, so it is kept. */
+  private heartbeat(): void {
+    const t = performance.now();
+    const gap = t - this.lastBeat;
+    this.lastBeat = t;
+    const frozen = gap >= (this.opts.thresholdMs ?? FREEZE_MS);
+    if (frozen || t - this.segmentStart >= (this.opts.segmentMs ?? SEGMENT_MS)) {
+      this.endSegment(frozen ? Math.round(gap) : 0);
     }
   }
 
-  /** Resolves with the profile's file name once the next one is written (tests). */
-  nextProfile(): Promise<string> {
-    return new Promise((resolve) => this.wrote.push(resolve));
+  /** Closes the open segment, keeping it when it held a stall of `stalledMs`, and opens the next. */
+  private endSegment(stalledMs: number): void {
+    const s = this.session;
+    if (!s || !this.segmentOpen) {
+      return;
+    }
+    this.segmentOpen = false;
+    s.post('Profiler.stop', (err, result) => {
+      if (err) {
+        this.fail('could not stop the profile', err);
+      } else if (stalledMs > 0) {
+        this.save(stalledMs, result.profile as CpuProfile);
+      }
+      this.startSegment();
+    });
   }
 
-  /** Stops the heartbeat and the watcher. */
+  private startSegment(): void {
+    const s = this.session;
+    if (!s || this.segmentOpen) {
+      return;
+    }
+    s.post('Profiler.start', (err) => {
+      if (err) {
+        return this.fail('could not start a profile', err);
+      }
+      this.segmentOpen = true;
+      this.segmentStart = performance.now();
+    });
+  }
+
+  private save(stalledMs: number, profile: CpuProfile): void {
+    const detectedAt = new Date().toISOString();
+    const session = this.opts.instance?.session;
+    const base = detectedAt.replace(/[:.]/g, '-') + (session ? `-${session.slice(0, 8)}` : '');
+    const body = JSON.stringify(profile);
+    const fits = body.length <= (this.opts.maxProfileBytes ?? MAX_PROFILE_BYTES);
+    const build = this.opts.build ?? buildIdentity();
+    const sidecar: FreezeSidecar = {
+      v: 1,
+      detectedAt,
+      stalledMs,
+      ...summarizeProfile(profile, this.opts.isOwn, stalledMs),
+      profile: fits ? `${base}.cpuprofile` : undefined,
+      commit: build?.commit,
+      dirty: build?.dirty,
+      session,
+      version: this.opts.instance?.version,
+      workspace: this.opts.instance?.workspace,
+    };
+    const dir = freezeProfilesDir(this.opts.home);
+    this.chain = this.chain.then(async () => {
+      try {
+        await fs.promises.mkdir(dir, { recursive: true });
+        if (fits) {
+          await fs.promises.writeFile(path.join(dir, `${base}.cpuprofile`), body);
+        }
+        await fs.promises.writeFile(path.join(dir, `${base}.json`), JSON.stringify(sidecar) + '\n');
+        await pruneFreezeProfiles(dir, this.opts.keep ?? KEEP, this.opts.maxTotalBytes ?? MAX_TOTAL_BYTES);
+      } catch (err) {
+        this.fail('could not save a profile', err);
+      }
+    });
+  }
+
+  private fail(what: string, err: unknown): void {
+    try {
+      this.opts.onError?.(`freeze profiler: ${what}: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      // Logging must not fail either.
+    }
+  }
+
+  /** Resolves once every freeze seen so far is written (or failed). */
+  flush(): Promise<void> {
+    return this.chain;
+  }
+
+  /** Stops the heartbeat, closes the session and waits for the last write. */
   async stop(): Promise<void> {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = undefined;
     }
-    const w = this.worker;
-    this.worker = undefined;
-    await w?.terminate();
+    const s = this.session;
+    this.session = undefined;
+    this.segmentOpen = false;
+    try {
+      // Disconnecting ends the profiler this session started.
+      s?.disconnect();
+    } catch (err) {
+      this.fail('could not close the session', err);
+    }
+    await this.flush();
   }
 }
 
+/** Keeps the newest `keep` freezes (a `.json` and its `.cpuprofile`), within `maxTotalBytes`. Names sort by time. */
+export async function pruneFreezeProfiles(dir: string, keep: number, maxTotalBytes: number): Promise<void> {
+  const freezes = new Map<string, string[]>();
+  for (const f of await fs.promises.readdir(dir)) {
+    const m = /^(.*)\.(json|cpuprofile)$/.exec(f);
+    if (m) {
+      freezes.set(m[1], [...(freezes.get(m[1]) ?? []), path.join(dir, f)]);
+    }
+  }
+  let total = 0;
+  let kept = 0;
+  let full = false;
+  for (const base of [...freezes.keys()].sort().reverse()) {
+    const files = freezes.get(base) as string[];
+    let size = 0;
+    for (const f of files) {
+      size += (await fs.promises.stat(f).catch(() => undefined))?.size ?? 0;
+    }
+    full = full || kept >= keep || total + size > maxTotalBytes;
+    if (full) {
+      await Promise.all(files.map((f) => fs.promises.rm(f, { force: true })));
+    } else {
+      kept++;
+      total += size;
+    }
+  }
+}
+
+/** The profiler for this host: `enabled` is true only in production mode (and unless the environment turns it off). */
 export function createFreezeProfiler(opts: FreezeProfilerOptions): FreezeProfiler {
-  return new FreezeProfiler(opts);
-}
-
-/** For tests: blocks this thread for `ms`, like a synchronous call would. */
-export function busyWait(ms: number): void {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    // spin
-  }
+  return new FreezeProfiler({ ...opts, enabled: opts.enabled && process.env.BEADWEAVER_FREEZE_PROFILE !== '0' });
 }

@@ -477,6 +477,47 @@ when installed by `npm run promote`) say which one wrote a line (bw-eguh).
 - **Report-only.** There is no entry in `thresholds.json`: a bound needs about a week of data
   first, and setting it is a separate bead.
 
+## Freeze profiles (bw-fyuk, bw-axfv)
+
+The event-loop line above says *that* the host stalled, not *what* ran. The 2026-11-28 to 11-30 main cockpit had
+51 five-minute windows with a 24 to 42 s stall and nothing, neither VS Code's own auto-profiler (it cancels when the
+host stays blocked) nor `Beadweaver.log`, named the cause.
+[src/metrics/freezeProfiler.ts](../../src/metrics/freezeProfiler.ts) keeps a CPU profile for every stall of **3 s or
+more**.
+
+- **How.** From `activate` an in-process `inspector.Session` samples the host's CPU every 1 ms in rolling 10 s
+  segments, and a 250 ms heartbeat timer runs beside it. A stall blocks the heartbeat: the first beat after it sees a
+  gap of 3 s or more, closes the segment at once and keeps it. A segment with no stall is dropped unwritten.
+- **Why it samples all the time.** The sampler has its own thread, so a stall inside one synchronous call
+  (`spawnSync`, `readFileSync`) is sampled from its first second. A profiler started only once a stall is seen
+  (bw-fyuk's first design, a watching worker) is answered when the call returns, and misses exactly those freezes.
+- **Where.** `<home>/metrics/freeze-profiles/<time>-<session>.cpuprofile` (open it in VS Code or Chrome DevTools, map
+  it with the build's source maps) with a `.json` beside it: `{detectedAt, stalledMs, culprit, topSelf, profile,
+  commit, dirty, session, version, workspace}`. `topSelf` is the function that held the CPU longest, often a Node
+  builtin (`spawnSync`); `culprit` is the **Beadweaver function responsible**: for each sample of the stall the stack is
+  walked from the leaf outward to the first frame that is not a Node builtin, a dependency or VS Code's own bundle
+  (`isOwnFrame`), and the function with the most time wins. Only the stall's own samples count, not the quiet seconds
+  earlier in the segment.
+- **Bounded.** At most 50 freezes and 20 MB in the directory, oldest dropped first; a profile over 4 MB is not written
+  and its `.json` is kept (the report only needs that).
+- **Off.** Production only, like the recorder above: the test host and F5 never open a session and never touch the home.
+  `BEADWEAVER_FREEZE_PROFILE=0` turns it off in a production window.
+- **Report.** `npm run metrics -- --event-loop` (and the `npm run metrics` section) prints one line per freeze of the
+  last 7 days under the event-loop line, newest first: `freeze <time>: <seconds> s, <function> (<file>:<line>), in <topSelf>`.
+- **Cost** (`node scripts/metrics/freezeProfileCost.js 3 10`, Windows 11, a synthetic workload of about 1 ms of JSON work per
+  turn on `setImmediate`, three alternating 10 s rounds each, `monitorEventLoopDelay` at 10 ms resolution so a loop that
+  is never late reads 10 ms): event-loop delay **p99 10.11 ms with recording off, 10.10 ms on**, p50 10.00 ms both; max
+  10.3 ms off, 20.1 ms on (the 10 s segment restart); throughput 12,750 turns/s off, 12,808 on. A run on
+  2026-12-04 read -2.6 % throughput, so read the throughput cost as 0 to 3 %. Not measured: the segment
+  restart inside a real VS Code host, which has far more compiled code than this workload. A first
+  version of the workload used `setTimeout`, and read faster with recording on: the active profiler raises the Windows
+  timer resolution, so the workload is on `setImmediate` to keep that out of the comparison. Real hosts also pay that
+  timer-resolution change; it is a platform effect of any V8 profiler, not of the segment logic.
+- **Tests.** [freezeProfiler.test.ts](../../src/test/suite/metrics/freezeProfiler.test.ts) blocks the real host, in a
+  busy loop and in a synchronous child process, and finds the blocking function in the saved record; it also covers the
+  caps and both off switches;
+  [eventLoop.test.js](../../scripts/metrics/eventLoop.test.js) covers the report lines.
+
 ## Host (bw-jbnb.11)
 
 The bw-eptd.1 spike could not say what was scarce when `claude` launches hung: it recorded no
