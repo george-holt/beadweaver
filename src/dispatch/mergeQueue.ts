@@ -242,7 +242,7 @@ export interface PullRequestLanding {
   local?(): boolean | Promise<boolean>;
   host: PrHost;
   /** The branch PRs target (`main`). */
-  base: string;
+  base: string | Promise<string>;
 }
 
 export interface MergeQueueDeps {
@@ -1359,7 +1359,7 @@ export class MergeQueue {
           return isTransportLandFailure(pushed.reason) || TRANSPORT_ERROR.test(pushed.reason) ? this.returnToReady(issue, pushed.reason) : this.stuck(issue, `merge queue could not land ${id} by pull request: ${pushed.reason}`);
         }
         await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'passed' });
-        url = await pr.host.create({ branch: prBranch, base: pr.base, title, body: summary });
+        url = await pr.host.create({ branch: prBranch, base: await pr.base, title, body: summary });
       }
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);

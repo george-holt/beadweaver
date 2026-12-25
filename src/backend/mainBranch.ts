@@ -5,6 +5,9 @@
  * `master` -- shared with the kit's hooks and the dispatch scripts (kit/hooks/lib/main-branch.js, the only
  * implementation; this file adds the `main` fallback for a repo with none, and a short memo).
  *
+ * Every lookup the extension makes is async (bw-ntkg): the extension host is one thread and must not wait on git.
+ * The one exception is {@link findMainRef}, for the synchronous settings read.
+ *
  * Local git only, never the network. The user's branch is read, never renamed.
  */
 
@@ -12,8 +15,8 @@ const kit = require('../../kit/hooks/lib/main-branch.js') as {
   resolveMainBranch(repoRoot: string): string | null;
   resolveMainBranchAsync(repoRoot: string): Promise<string | null>;
   recordedTargetBranch(repoRoot: string): string | null;
-  defaultBranch(repoRoot: string): string | null;
-  targetBranchProblem(repoRoot: string): string | null;
+  defaultBranchAsync(repoRoot: string): Promise<string | null>;
+  targetBranchProblemAsync(repoRoot: string): Promise<string | null>;
   pickMainBranch(originHead: string | null, hasRef: (ref: string) => boolean): string | null;
 };
 
@@ -28,13 +31,13 @@ export function recordedTarget(repo: string): string | undefined {
 }
 
 /** The repo's default branch name (origin/HEAD, then main, then master), ignoring any recorded target; undefined when there is none. */
-export function defaultBranchOf(repo: string): string | undefined {
-  return kit.defaultBranch(repo) ?? undefined;
+export async function defaultBranchOfAsync(repo: string): Promise<string | undefined> {
+  return (await kit.defaultBranchAsync(repo)) ?? undefined;
 }
 
 /** Why a recorded target cannot be launched from or merged into (it names the branch), or undefined when none is recorded or it exists. */
-export function targetProblem(repo: string): string | undefined {
-  return kit.targetBranchProblem(repo) ?? undefined;
+export async function targetProblemAsync(repo: string): Promise<string | undefined> {
+  return (await kit.targetBranchProblemAsync(repo)) ?? undefined;
 }
 
 /** The name used when a repo has no identifiable main branch yet (a fresh `git init` with no commits). */
@@ -43,46 +46,48 @@ export const FALLBACK_MAIN = 'main';
 /**
  * How long a resolved name is reused. A stale answer needs the repo's default branch to change within it, which
  * nothing in a session does; the memo exists because the resolver is called per bead on a 900-bead store.
+ * A repo with no branch is not memoised: it may be about to get its first one.
  */
 const MEMO_MS = 30_000;
 const memo = new Map<string, { at: number; name: string }>();
 
+function memoised(repo: string, now: () => number): string | undefined {
+  const hit = memo.get(repo);
+  return hit && now() - hit.at < MEMO_MS ? hit.name : undefined;
+}
+
+function remember(repo: string, name: string | null, now: () => number): string | undefined {
+  if (name === null) {
+    return undefined;
+  }
+  memo.set(repo, { at: now(), name });
+  return name;
+}
+
 /** The repo's main branch name (`main`, `master`, or whatever origin/HEAD names); `main` when it has none. */
-export function resolveMainRef(repo: string, now: () => number = Date.now): string {
-  const hit = memo.get(repo);
-  if (hit && now() - hit.at < MEMO_MS) {
-    return hit.name;
-  }
-  const found = kit.resolveMainBranch(repo);
-  if (found === null) {
-    return FALLBACK_MAIN; // not memoised: the repo may be about to get its first branch
-  }
-  memo.set(repo, { at: now(), name: found });
-  return found;
-}
-
-/** `resolveMainRef` without blocking the thread: same memo, async git (bw-btnm, the extension host's launch-rows path). */
 export async function resolveMainRefAsync(repo: string, now: () => number = Date.now): Promise<string> {
-  const hit = memo.get(repo);
-  if (hit && now() - hit.at < MEMO_MS) {
-    return hit.name;
-  }
-  const found = await kit.resolveMainBranchAsync(repo);
-  if (found === null) {
-    return FALLBACK_MAIN;
-  }
-  memo.set(repo, { at: now(), name: found });
-  return found;
+  return memoised(repo, now) ?? remember(repo, await kit.resolveMainBranchAsync(repo), now) ?? FALLBACK_MAIN;
 }
 
-/** The repo's main branch name, or undefined when it has none (for a caller that must not guess; most use `resolveMainRef`). */
-export function findMainRef(repo: string): string | undefined {
-  return kit.resolveMainBranch(repo) ?? undefined;
-}
-
-/** `findMainRef` without blocking the thread (bw-qmry). */
+/** The repo's main branch name, or undefined when it has none (for a caller that must not guess; most use `resolveMainRefAsync`). */
 export async function findMainRefAsync(repo: string): Promise<string | undefined> {
   return (await kit.resolveMainBranchAsync(repo)) ?? undefined;
+}
+
+/**
+ * The name for a synchronous caller: the memo at any age (a stale one is refreshed in the background), and a lookup on
+ * the calling thread only for a repo never resolved in this process. Only for the synchronous settings read
+ * (`showRepoSettings`), which already waits on a `git show`; nothing else may call it (noSyncProcess.test.ts).
+ */
+export function findMainRef(repo: string, now: () => number = Date.now): string | undefined {
+  const known = memo.get(repo);
+  if (!known) {
+    return remember(repo, kit.resolveMainBranch(repo), now);
+  }
+  if (now() - known.at >= MEMO_MS) {
+    void kit.resolveMainBranchAsync(repo).then((name) => remember(repo, name, now));
+  }
+  return known.name;
 }
 
 /** Forgets every memoised name (tests, and a repo whose default branch was just changed). */

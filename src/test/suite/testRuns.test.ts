@@ -30,10 +30,10 @@ function run(over: Partial<Record<string, unknown>> = {}): string {
 }
 
 suite('appendSkippedRun (bw-unfy.1 AC4)', () => {
-  test('a skipped rerun appends one queue-tagged runs.jsonl line with zero counts and the reason', () => {
+  test('a skipped rerun appends one queue-tagged runs.jsonl line with zero counts and the reason', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-skippedrun-'));
     const file = path.join(dir, 'runs.jsonl');
-    appendSkippedRun({ bead: 'bw-x', commands: ['npm test'], reason: 'skipped: the rebased tree abc is the tree verify already passed' }, { cwd: dir, logFile: file });
+    await appendSkippedRun({ bead: 'bw-x', commands: ['npm test'], reason: 'skipped: the rebased tree abc is the tree verify already passed' }, { cwd: dir, logFile: file });
     const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
     assert.strictEqual(lines.length, 1);
     const line = JSON.parse(lines[0]) as Record<string, unknown>;

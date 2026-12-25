@@ -54,7 +54,7 @@ suite('setup model (bw-dmyj)', () => {
     assert.match(renderSetup(setupModel(deps(f, { hasGit: false, initDefaultBranch: 'trunk' })), 'n'), /id="init-branch"[^>]*value="trunk"/);
   });
 
-  test('AC3: the prefix is derived from the folder name the way bd init does, and an invalid prefix is refused', () => {
+  test('AC3: the prefix is derived from the folder name the way bd init does, and an invalid prefix is refused', async () => {
     assert.strictEqual(deriveIdPrefix('team-repo'), 'team-repo');
     assert.strictEqual(deriveIdPrefix('My_Cool.App'), 'My_Cool_App');
     assert.strictEqual(deriveIdPrefix('9lives'), 'bd_9lives');
@@ -70,13 +70,13 @@ suite('setup model (bw-dmyj)', () => {
 
     const f = folder('team-repo');
     const d = deps(f, FULL);
-    const refused = applyChoice(d, { mode: 'stealthOn', storeLocation: 'checkout', idPrefix: 'a b' });
+    const refused = await applyChoice(d, { mode: 'stealthOn', storeLocation: 'checkout', idPrefix: 'a b' });
     assert.strictEqual(refused.ok, false);
     assert.match(refused.message, /prefix/i);
-    assert.strictEqual(applyChoice(d, { mode: 'stealthOn', storeLocation: 'checkout', idPrefix: 'team-repo' }).ok, true);
+    assert.strictEqual((await applyChoice(d, { mode: 'stealthOn', storeLocation: 'checkout', idPrefix: 'team-repo' })).ok, true);
   });
 
-  test('AC4: a folder with no git has no preselected mode; an existing repo keeps recommendedMode', () => {
+  test('AC4: a folder with no git has no preselected mode; an existing repo keeps recommendedMode', async () => {
     const f = folder('x');
     const none = setupModel(deps(f, { hasGit: false }));
     assert.strictEqual(none.preselected, undefined);
@@ -88,7 +88,7 @@ suite('setup model (bw-dmyj)', () => {
     assert.strictEqual(setupModel(deps(f, FULL, true)).preselected, recommendedMode(true));
     assert.strictEqual(setupModel(deps(f, FULL, false)).preselected, recommendedMode(false));
     // A recorded choice still wins in a folder that has git.
-    assert.strictEqual(applyChoice(deps(f, FULL), { mode: 'stealthOff' }).ok, true);
+    assert.strictEqual((await applyChoice(deps(f, FULL), { mode: 'stealthOff' })).ok, true);
     assert.strictEqual(setupModel(deps(f, FULL)).preselected, 'stealthOff');
   });
 });

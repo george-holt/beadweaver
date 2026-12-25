@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import * as ts from 'typescript';
 import { runBuffer, runText } from '../../../backend/gitAsync';
 import { resolveClaudeExecutableAsync } from '../../../dispatch/claudeExecutable';
 import { gitMainFiles } from '../../../dispatch/mainFiles';
@@ -20,11 +21,10 @@ const ALLOWED: Record<string, { calls: number; reason: string }> = {
   'src/backend/stealth.ts': {
     calls: 2,
     reason:
-      'gitSync: the cold first read of origin when nothing primed it, Stealth init\'s exclude path, and the setup page\'s Save path (beadsTracked in setupSave.ts, to be converted by bw-ntkg); opening the setup page no longer uses it (bw-whwv); ' +
+      'gitSync: the cold first read of origin when nothing primed it, and the exclude path of Stealth init and the setup Save path\'s read of it; ' +
       'the bd init call: Stealth setup, run once by the user, which must finish before the repo is used',
   },
-  'src/dispatch/targetBranch.ts': { calls: 1, reason: 'Set Target Branch and the setup page\'s Save path: a user action that validates a branch name and records it, once (setTargetBranch, to be converted by bw-ntkg); opening the setup page no longer uses it (bw-whwv)' },
-  'src/settings/settingsLayers.ts': { calls: 1, reason: 'the first read of a repo\'s settings layer, once per repo (makeRepoLayerCache, bw-btnm), then refreshed asynchronously' },
+  'src/settings/settingsLayers.ts': { calls: 1, reason: 'the synchronous read of the repo settings layer: the first read of a repo (makeRepoLayerCache, bw-btnm) and the gate readers that are synchronous by signature' },
 };
 
 const CALL = /\b(spawnSync|execFileSync|execSync)\s*\(/g;
@@ -61,6 +61,108 @@ suite('no synchronous process call in the cockpit (bw-qmry)', () => {
     for (const file of Object.keys(ALLOWED)) {
       assert.ok(found.has(file), `${file} is on the allow-list but makes no synchronous call: remove its entry`);
       assert.ok(ALLOWED[file].reason.length > 20, `${file} needs a written reason`);
+    }
+  });
+});
+
+/**
+ * The `kit/` and `scripts/` modules the extension loads carry their own list (bw-ntkg): they also run as hooks and command
+ * line tools, where a synchronous call is right, so each entry says what keeps it off the host, or that it still runs there.
+ */
+const ALLOWED_LOADED: Record<string, { calls: number; reason: string }> = {
+  'kit/hooks/lib/main-branch.js': { calls: 1, reason: 'the synchronous lookup the hooks and command line tools use; the extension calls the Async variants, except findMainRef (AC1 above)' },
+  'kit/scripts/run-measure.js': { calls: 3, reason: 'not run in the host: it measures real runs for the test runners; the host logs through appendUnmeasuredRun' },
+  'scripts/kit/install.js': { calls: 2, reason: 'not run in the host: reached only through seed-bw-demo.js; the merge queue runs the installer as a child process' },
+  'scripts/launcher/build.js': { calls: 1, reason: 'not run in the host: buildLauncher is the command line\'s and the tests\'; prepareWindows uses buildLauncherAsync' },
+  'scripts/quarantine.js': { calls: 1, reason: 'not run in the host: beadStatuses serves the test runners\' closed-bead check; appendRun only reads the list' },
+  'scripts/seed-bw-demo.js': { calls: 1, reason: 'not run in the host: a demo seeder, reached only through quarantine.js\'s closed-bead check' },
+  'scripts/select-tests.js': { calls: 1, reason: 'not run in the host: changedFromGit runs only when no changed files are passed, and the host always passes them' },
+  'scripts/test-log.js': { calls: 1, reason: 'not run in the host: git for the test runners\' appendRun; the host reads the log\'s place from files and writes with appendUnmeasuredRun' },
+  'scripts/test-slot.js': { calls: 1, reason: 'not run in the host: the command line runner, which holds a slot while the command it was given runs' },
+};
+
+/** Every `kit/` and `scripts/` file reachable by `require()` from src, lazy requires included. */
+function loadedOutsideSrc(): string[] {
+  const seen = new Set<string>();
+  const queue: string[] = [];
+  const add = (file: string): void => {
+    const found = [file, `${file}.js`, path.join(file, 'index.js')].find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+    if (found !== undefined && !seen.has(found)) {
+      seen.add(found);
+      queue.push(found);
+    }
+  };
+  const follow = (file: string): void => {
+    for (const { name, args } of calls(file)) {
+      if (name !== 'require' || args.length !== 1) {
+        continue;
+      }
+      const [arg] = args;
+      if (ts.isStringLiteralLike(arg) && arg.text.startsWith('.')) {
+        add(path.resolve(path.dirname(file), arg.text));
+      } else if (ts.isCallExpression(arg)) {
+        // A path built at run time: `require(path.join(extensionDir, 'scripts', 'launcher', 'build.js'))`.
+        const parts = arg.arguments.filter(ts.isStringLiteralLike).map((a) => a.text);
+        if (parts[0] === 'kit' || parts[0] === 'scripts') {
+          add(path.join(ROOT, ...parts));
+        }
+      }
+    }
+  };
+  sourceFiles(path.join(ROOT, 'src')).forEach(follow);
+  for (let i = 0; i < queue.length; i++) {
+    follow(queue[i]);
+  }
+  return [...seen].map((f) => path.relative(ROOT, f).replace(/\\/g, '/')).filter((f) => /^(kit|scripts)\//.test(f));
+}
+
+/** Every call in `file` by the name it is called under. Parsed, not matched: a `/*` inside a string hides no code. */
+function calls(file: string): { name: string; args: readonly ts.Expression[] }[] {
+  const out: { name: string; args: readonly ts.Expression[] }[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
+      if (name !== undefined) {
+        out.push({ name, args: node.arguments });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true));
+  return out;
+}
+
+const SYNC_CALLS = new Set(['spawnSync', 'execFileSync', 'execSync']);
+
+suite('no blocking process call behind the cockpit (bw-ntkg)', () => {
+  test('AC1: no file under src looks up the main or target branch synchronously', () => {
+    const callers = (name: RegExp): string[] =>
+      sourceFiles(path.join(ROOT, 'src'))
+        .filter((f) => name.test(withoutComments(fs.readFileSync(f, 'utf8'))))
+        .map((f) => path.relative(ROOT, f).replace(/\\/g, '/'));
+    assert.deepStrictEqual(callers(/\b(resolveMainRef|defaultBranchOf|targetProblem)\s*\(/), []);
+    // The one synchronous lookup left serves the synchronous settings read, itself a listed exception.
+    assert.deepStrictEqual(callers(/\bfindMainRef\s*\(/), ['src/backend/mainBranch.ts', 'src/settings/settingsLayers.ts']);
+    assert.deepStrictEqual(callers(/\bkit\.(resolveMainBranch|defaultBranch|targetBranchProblem)\s*\(/), ['src/backend/mainBranch.ts']);
+  });
+
+  test('AC2: every synchronous process call in a kit or scripts module the extension loads is listed, with its reason', () => {
+    const files = loadedOutsideSrc();
+    for (const expected of ['kit/hooks/lib/main-branch.js', 'scripts/test-slot.js', 'scripts/os-lock.js', 'scripts/launcher/build.js']) {
+      assert.ok(files.includes(expected), `${expected} is reached from src`);
+    }
+    const found = new Map<string, number>();
+    for (const file of files) {
+      const n = calls(path.join(ROOT, file)).filter((c) => SYNC_CALLS.has(c.name)).length;
+      if (n > 0) {
+        found.set(file, n);
+      }
+    }
+    const listed = Object.fromEntries(Object.entries(ALLOWED_LOADED).map(([file, a]) => [file, a.calls]));
+    assert.deepStrictEqual(Object.fromEntries(found), listed, 'synchronous process calls in modules the extension loads differ from ALLOWED_LOADED: run a new one async, or list it with its reason');
+    for (const [file, allowed] of Object.entries(ALLOWED_LOADED)) {
+      assert.ok(allowed.reason.length > 20, `${file} needs a written reason`);
     }
   });
 });

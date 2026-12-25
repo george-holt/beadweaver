@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Issue } from '../../backend/types';
 import type { ChecksHost, ChecksState } from '../../dispatch/landChecks';
-import { forgetMainRefs, resolveMainRef } from '../../dispatch/mainBranch';
+import { forgetMainRefs, resolveMainRefAsync } from '../../dispatch/mainBranch';
 import { gitLocalMainGit } from '../../dispatch/localMainBehind';
 import { landedRefName, type GitRunner } from '../../dispatch/landedRef';
 import { parseProjectSettings, projectName, projectSettingsPath } from '../../settings/projectSettings';
@@ -14,7 +14,7 @@ import { OPEN_CHECK_BUTTON, OPEN_RED_MAIN_BUTTON, TargetBranchChecks, TargetBran
 
 /**
  * The merge queue's target branch failing (bw-ycay), through a real repository: the head is the integration ref's commit read
- * with git (`gitLocalMainGit`), the target is the recorded one (`resolveMainRef`), the checks a scripted `ChecksHost` standing for
+ * with git (`gitLocalMainGit`), the target is the recorded one (`resolveMainRefAsync`), the checks a scripted `ChecksHost` standing for
  * `gh`, and the alert the real `PersistentAlerts` onto a scripted window. The extest scenario for how VS Code then shows it is
  * the persistent-alert one (bw-cbxp).
  */
@@ -88,7 +88,7 @@ suite('The merge target failing raises a persistent alert (bw-ycay)', function (
     const acted: string[] = [];
     const watch = new TargetBranchWatch(
       {
-        branch: () => resolveMainRef(repo),
+        branch: () => resolveMainRefAsync(repo),
         head: (branch) => gitLocalMainGit(runGit, repo, branch).landedTip(),
         issues: async () => opts.issues ?? [],
       },

@@ -30,7 +30,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 // The one function that names a project's settings folder (bw-egej.5); a slot's project is its key.
 const { projectKey, projectSettingsFile } = require('../kit/hooks/lib/project-key.js');
 const osLock = require('./os-lock.js');
@@ -73,13 +73,8 @@ function projectSlotLimit(env = process.env, project) {
 
 /** The project a run belongs to: the main checkout's directory name, the same from any of its worktrees. */
 function projectOf({ env = process.env, cwd = process.cwd() } = {}) {
-  if (env.BW_TEST_SLOT_PROJECT) return env.BW_TEST_SLOT_PROJECT;
-  try {
-    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    return projectKey(path.dirname(common));
-  } catch {
-    return projectKey(cwd);
-  }
+  // projectKey finds the main checkout by reading the `.git` files: no git process, so the extension host may ask (bw-ntkg).
+  return env.BW_TEST_SLOT_PROJECT || projectKey(cwd);
 }
 
 function slotDir({ env = process.env } = {}) {

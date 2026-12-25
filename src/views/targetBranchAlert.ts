@@ -76,7 +76,7 @@ export function targetBranchAlert(h: TargetBranchHealth, act: TargetBranchAction
 
 export interface TargetBranchPorts {
   /** The branch the merge queue lands on now (Set Target Branch, else the default); undefined with no repo open. */
-  branch(): string | undefined;
+  branch(): string | undefined | Promise<string | undefined>;
   /** That branch's head as the queue last landed it: a local ref, no network. */
   head(branch: string): Promise<string | undefined>;
   /** The beads already in memory. */
@@ -95,7 +95,7 @@ export class TargetBranchWatch {
   ) {}
 
   async sync(): Promise<void> {
-    const branch = this.ports.branch();
+    const branch = await this.ports.branch();
     const head = branch ? await this.ports.head(branch) : undefined;
     // A different target is a different condition: the old branch's alert is over (the window cannot take it back, but it will not block a new one).
     if (this.raisedFor !== undefined && this.raisedFor !== branch) {

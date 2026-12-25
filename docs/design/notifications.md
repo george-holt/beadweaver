@@ -13,7 +13,7 @@ are **persistent alerts**, and how one is raised.
 | Backup paused (a push was rejected because the destination holds changes this store did not write) | the standing notice text | **Choose another destination**, **Stop backing up** | Nothing is backed up until the user decides, and Beadweaver never forces the push |
 | The merge queue's target branch fails a build or check (bw-ycay): GitHub's checks failed on the head the queue last landed, or an open Red main bead names that commit (`red_main_commit`) | "The merge target *feature/report* is failing. GitHub's checks failed on *a1b2c3d4e5f6*: *build (failure)*. Beadweaver's own check found it red: *Red main: …* (*bw-xxxx*)." | **Open the failing check** (`gh browse <sha>`), **Open the Red main bead**: whichever sources fired | Every merge is blocked until it is fixed |
 
-The target is the branch Set Target Branch recorded, else the default (`resolveMainRef`); the head is the integration ref
+The target is the branch Set Target Branch recorded, else the default (`resolveMainRefAsync`); the head is the integration ref
 (`refs/beadweaver/<branch>`), a local ref. GitHub is asked with `gh api` (`ghChecksHost`, the merge gate's reader) **once per
 head commit**, again only every 2 minutes while that head's checks are still running (and twice for "nothing reported"),
 never on a settled head; the 30-second poll and each bead refresh only re-read local refs and the beads in memory. With no

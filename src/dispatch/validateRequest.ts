@@ -17,7 +17,7 @@ import { markWaiting } from './lifecycle';
 import { budgetStop, gateRequires, loopStop, type LoopLimits, type LoopStop } from './validationLoop';
 import { pushBeadBranch } from './branchPush';
 import { ciUnavailableWords, ghCiHost, type CiRun } from './githubCi';
-import { resolveMainRef } from '../backend/mainBranch';
+import { resolveMainRefAsync } from '../backend/mainBranch';
 import { checkCause, formatCauses, groupByCause, knownFlaky, type FailureCause, type FailureDetail } from './failureCauses';
 import { fileMainBaselineStore, mainBaselineGate, noNewFailures, splitInherited } from './mainBaseline';
 import { CI_TARGET, runOnGithubCi, type CancelWhy, type CiValidatePorts } from './validateGithubCi';
@@ -512,7 +512,7 @@ export function targetBaselinePort(repo: string, options: GitVerifyOptions = {})
     let sha: string;
     let dir: string;
     try {
-      sha = (await gitText(repo, ['rev-parse', resolveMainRef(repo)])).trim();
+      sha = (await gitText(repo, ['rev-parse', await resolveMainRefAsync(repo)])).trim();
       dir = `${(await gitText(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim()}/beadweaver/validation-baselines`;
     } catch {
       return undefined;

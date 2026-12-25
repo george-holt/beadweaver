@@ -160,8 +160,8 @@ export async function prepareWindows(beadweaverHome: string, extensionDir: strin
   if (claude === undefined || !claude.toLowerCase().endsWith('.exe')) {
     throw new Error("Claude Code's claude.exe was not found on PATH");
   }
-  const build = require(path.join(extensionDir, 'scripts', 'launcher', 'build.js')) as { buildLauncher(outDir: string): string };
-  const launcher = build.buildLauncher(path.join(beadweaverHome, 'bin'));
+  const build = require(path.join(extensionDir, 'scripts', 'launcher', 'build.js')) as { buildLauncherAsync(outDir: string): Promise<string> };
+  const launcher = await build.buildLauncherAsync(path.join(beadweaverHome, 'bin'));
   return { launcher, claude, gitRoot: await privateGit(installed, path.join(beadweaverHome, 'sandbox', 'git')) };
 }
 

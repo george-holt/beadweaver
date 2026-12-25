@@ -41,7 +41,7 @@ export interface MainCiWatchDeps {
   /** `main`'s tip, or undefined when it cannot be read. */
   mainTip(): Promise<string | undefined>;
   /** The branch whose runs count (a run of a pull request on the same commit is not main's). */
-  mainBranch(): string;
+  mainBranch(): string | Promise<string>;
   /** Files (or updates) the red-main bead of `titles`; `run` names the failing job's log. */
   file(titles: readonly string[], sha: string, since: string | undefined, run?: FilingRun): Promise<void>;
   /** Closes the red-main beads this reading shows fixed (extension.ts: `closeFixedRedMain` with {@link MAIN_CI_TIER}). */
@@ -105,7 +105,8 @@ export class MainCiWatch {
       }
       this.current = { watching: true };
       this.lastUnwatchedAt = undefined;
-      const runs = reading.runs.filter((r) => sameCommit(r.sha, sha) && r.branch === this.deps.mainBranch());
+      const branch = await this.deps.mainBranch();
+      const runs = reading.runs.filter((r) => sameCommit(r.sha, sha) && r.branch === branch);
       return await this.settle(sha, runs);
     } finally {
       this.running = false;

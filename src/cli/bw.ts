@@ -25,7 +25,7 @@ import { formatValidationsList, type Validation } from '../dispatch/validations'
 import { cancelValidation, gitCiPorts, gitValidatePorts, requestValidation, targetBaselinePort, type ValidateDeps } from '../dispatch/validateRequest';
 import { gitPricePorts, listPrices, type PriceDeps } from '../dispatch/validationPrices';
 import { listRuns } from '../dispatch/runRecord';
-import { resolveMainRef } from '../backend/mainBranch';
+import { resolveMainRefAsync } from '../backend/mainBranch';
 import { EventLog } from '../dispatch/events';
 import { beadweaverHome,migrateProjectSettings, projectName, validationsOf } from '../settings/projectSettings';
 import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
@@ -212,7 +212,7 @@ function realDeps(repo: string): CliDeps {
     },
     prices: {
       backend,
-      ...gitPricePorts(() => resolveMainRef(repo), listRuns, {
+      ...gitPricePorts(() => resolveMainRefAsync(repo),listRuns, {
         table,
         areas: () => Object.fromEntries(Object.entries(effectiveGates({ home, name, repoRoot: repo }).areas).map(([n, a]) => [n, a.paths])),
         loop: () => effectiveGates({ home, name, repoRoot: repo }).loops?.merge.values ?? { optionalRuns: 6, runsAtOnce: 2 },

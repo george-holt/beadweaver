@@ -91,6 +91,10 @@ function targetBranchProblem(repoRoot) {
   const target = recordedTargetBranch(repoRoot);
   if (target === null) return null;
   if (refExists(repoRoot, `refs/heads/${target}`) || refExists(repoRoot, `${ORIGIN_HEAD}${target}`)) return null;
+  return missingTargetMessage(repoRoot, target);
+}
+
+function missingTargetMessage(repoRoot, target) {
   return `The recorded target branch "${target}" does not exist locally or on origin (set in ${path.join('~', '.beadweaver', 'projects', projectKey(repoRoot), 'settings.json')}, "targetBranch"). Create or fetch it, or remove the setting to land on the default branch.`;
 }
 
@@ -117,11 +121,24 @@ function gitAsync(repoRoot, args) {
   });
 }
 
+const refExistsAsync = async (repoRoot, ref) => (await gitAsync(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) !== null;
+
 /** `resolveMainBranch` over async git: the same order, no thread blocked. */
 async function resolveMainBranchAsync(repoRoot) {
-  const recorded = recordedTargetBranch(repoRoot); // a small file read plus one git call; the recorded target wins (bw-rjqy)
-  if (recorded !== null) return recorded;
-  const exists = async (ref) => (await gitAsync(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) !== null;
+  return recordedTargetBranch(repoRoot) ?? defaultBranchAsync(repoRoot); // the recorded target wins (bw-rjqy)
+}
+
+/** `targetBranchProblem` over async git (bw-ntkg). */
+async function targetBranchProblemAsync(repoRoot) {
+  const target = recordedTargetBranch(repoRoot);
+  if (target === null) return null;
+  if ((await refExistsAsync(repoRoot, `refs/heads/${target}`)) || (await refExistsAsync(repoRoot, `${ORIGIN_HEAD}${target}`))) return null;
+  return missingTargetMessage(repoRoot, target);
+}
+
+/** `defaultBranch` over async git (bw-ntkg). */
+async function defaultBranchAsync(repoRoot) {
+  const exists = (ref) => refExistsAsync(repoRoot, ref);
   const target = await gitAsync(repoRoot, ['symbolic-ref', '--quiet', `${ORIGIN_HEAD}HEAD`]);
   const originHead = target !== null && target.startsWith(ORIGIN_HEAD) && target.length > ORIGIN_HEAD.length ? target.slice(ORIGIN_HEAD.length) : null;
   if (originHead && ((await exists(`refs/heads/${originHead}`)) || (await exists(`${ORIGIN_HEAD}${originHead}`)))) {
@@ -133,4 +150,4 @@ async function resolveMainBranchAsync(repoRoot) {
   return null;
 }
 
-module.exports = { resolveMainBranch, resolveMainBranchAsync, pickMainBranch, originHeadBranch, defaultBranch, recordedTargetBranch, targetBranchProblem, comparableRef };
+module.exports = { resolveMainBranch, resolveMainBranchAsync, pickMainBranch, originHeadBranch, defaultBranch, defaultBranchAsync, recordedTargetBranch, targetBranchProblem, targetBranchProblemAsync, comparableRef };

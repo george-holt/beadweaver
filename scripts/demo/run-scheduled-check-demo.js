@@ -97,7 +97,7 @@ async function main() {
         if (sha !== final) {
           await new Promise((r) => signal.addEventListener('abort', () => r(), { once: true }));
           runs[n - 1].state = 'stopped';
-          appendStoppedRun({ source: 'scheduled-check', commands: category.commands, durationMs: 1 }, { cwd: root, logFile });
+          await appendStoppedRun({ source: 'scheduled-check', commands: category.commands, durationMs: 1 }, { cwd: root, logFile });
           say(`Run ${n} STOPPED: another bead landed while it covered fewer than 5 beads. Its processes are killed, nothing is filed, the run log shows it as stopped.`);
         } else {
           await sleep(20);

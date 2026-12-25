@@ -19,7 +19,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFileSync } = require('node:child_process');
+const { execFile, execFileSync } = require('node:child_process');
+const { mainCheckoutOf } = require('../kit/hooks/lib/project-key.js');
 const { loadEntries, partition } = require('./quarantine.js');
 const measure = require('../kit/scripts/run-measure.js');
 const { progressDirFor, beadsOf, trackMochaProgress } = require('./test-progress.js');
@@ -39,17 +40,18 @@ function git(args, cwd) {
  */
 function sharedLogFile(cwd = process.cwd()) {
   if (process.env.BW_RUN_LOG_FILE) return path.resolve(process.env.BW_RUN_LOG_FILE);
-  // bw-btnm: the extension host asks on every store refresh (live test progress); a sync `git rev-parse` each time
-  // froze it. A repo's common dir does not move, so a found answer is remembered; a miss is not (the repo may be created).
-  const known = commonDirs.get(cwd);
-  if (known) return path.join(path.dirname(known), 'test-results', 'runs.jsonl');
-  const commonDir = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd);
-  if (commonDir) commonDirs.set(cwd, commonDir);
-  const repoRoot = commonDir ? path.dirname(commonDir) : path.resolve(cwd);
+  // The extension host asks on every store refresh (live test progress), so no git process (bw-btnm, bw-ntkg): the main
+  // checkout is found by reading the `.git` files. macOS: by its real path, as git names it (/private/var/...).
+  let repoRoot = mainCheckoutOf(cwd) ?? path.resolve(cwd);
+  if (process.platform === 'darwin') {
+    try {
+      repoRoot = fs.realpathSync.native(repoRoot);
+    } catch {
+      /* not on disk: the path as found */
+    }
+  }
   return path.join(repoRoot, 'test-results', 'runs.jsonl');
 }
-
-const commonDirs = new Map();
 
 /** bw-szyr.4: the live log is rotated once it reaches this size, so a reader never meets a 50 MB file. `BW_RUN_LOG_MAX_BYTES` overrides it. */
 const DEFAULT_MAX_LOG_BYTES = 8 * 1024 * 1024;
@@ -149,7 +151,7 @@ function runTag(env = process.env) {
  * Returns the line; with BW_RUN_RESULT_FILE set it is also written there (overwriting), so a runner
  * whose tests ran in a child process (node --test, mocha) can settle its exit status from it.
  */
-function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: handle, probes, maxLogBytes } = {}) {
+function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: handle, probes, maxLogBytes, facts } = {}) {
   let entries = quarantine;
   if (!entries) {
     try {
@@ -163,14 +165,15 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
   const { failing, quarantined } = partition(entry.tier, entry.failingTests ?? [], entries);
   const file = logFile ?? sharedLogFile(cwd);
   // A meta-test's run (BW_TEST_LOG_DISABLE, below) is never logged, so it is not measured either.
-  const measured = process.env.BW_TEST_LOG_DISABLE ? {} : measure.finishRun(handle, { cwd, markerDir: markerDirFor(file), probes });
-  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
+  // `facts` (appendUnmeasuredRun): the caller read git itself, and nothing about a run is measured.
+  const measured = process.env.BW_TEST_LOG_DISABLE || facts ? {} : measure.finishRun(handle, { cwd, markerDir: markerDirFor(file), probes });
+  const branch = facts ? facts.branch : git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
   const narrowed = entry.scope !== undefined;
   const line = {
     at: new Date().toISOString(),
     tier: entry.tier,
     command: entry.command,
-    commit: git(['rev-parse', 'HEAD'], cwd),
+    commit: facts ? facts.commit : git(['rev-parse', 'HEAD'], cwd),
     branch,
     bead: beadFromBranch(branch),
     host: os.hostname(),
@@ -189,7 +192,7 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     scope: process.env.BW_RUN_SCOPE || (narrowed ? 'narrowed' : 'full'),
     ...(narrowed ? { filter: entry.scope } : {}),
     // bw-ctas: the runner's own key when it passed one (taken at its start, the one its cache lookup used).
-    inputsHash: entry.inputsHash ?? inputsHash({ cwd, command: entry.command, filter: entry.scope, treeId: measured.treeId }),
+    inputsHash: entry.inputsHash ?? (facts ? null : inputsHash({ cwd, command: entry.command, filter: entry.scope, treeId: measured.treeId })),
     // bw-ctas: a pass-cache hit -- these tests did not run; the evidence is the cited run.
     ...(entry.cached ? { cached: entry.cached } : {}),
     ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),
@@ -224,6 +227,25 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     console.warn(`test-log: could not append to ${file}: ${e.message}`);
   }
   return line;
+}
+
+/**
+ * `appendRun` for the extension host (bw-ntkg), which logs only runs that did not happen or were stopped: git is read
+ * without blocking the thread, and the tree, load and cpu records are left out (measuring them runs git and the process
+ * list on the calling thread, and there is no run of this line's to measure).
+ */
+async function appendUnmeasuredRun(entry, opts = {}) {
+  const cwd = opts.cwd ?? process.cwd();
+  const read = (args) =>
+    new Promise((resolve) => {
+      try {
+        execFile('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 30000 }, (err, stdout) => resolve(err ? undefined : String(stdout).trim()));
+      } catch {
+        resolve(undefined);
+      }
+    });
+  const [branch, commit] = await Promise.all([read(['rev-parse', '--abbrev-ref', 'HEAD']), read(['rev-parse', 'HEAD'])]);
+  return appendRun(entry, { ...opts, facts: { branch, commit } });
 }
 
 /** Per-file durations in the shape kit/test/run-all.js writes: [{file, durationMs, timedOut}], in first-seen order. */
@@ -330,4 +352,4 @@ function trackMochaRun(runner, root, opts = {}) {
   return { counts, failingTests, failures, perFile: () => tally.list() };
 }
 
-module.exports = { appendRun, rotateLogIfLarge, isRotatedLogName, DEFAULT_MAX_LOG_BYTES, beginRun, inputsHash, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun, failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES };
+module.exports = { appendRun, appendUnmeasuredRun,rotateLogIfLarge, isRotatedLogName, DEFAULT_MAX_LOG_BYTES, beginRun, inputsHash, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun, failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES };

@@ -20,7 +20,7 @@ import { traceAsync } from '../metrics/trace';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
 import { bootstrapLandedRef } from './landedRef';
-import { resolveMainRef } from './mainBranch';
+import { resolveMainRefAsync } from './mainBranch';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
 import { markWaiting, transition } from './lifecycle';
 import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
@@ -124,7 +124,7 @@ export interface GitVerifyOptions {
    * local target branch's tip, so verify must test the merge onto that same tip (`refs/heads/<target>`), not onto
    * `refs/beadweaver/<main>`, which can lack local-only commits. Absent: the integration ref.
    */
-  baseRef?: string;
+  baseRef?: string | (() => Promise<string>);
   /** The project's `mediaFolders` setting (bw-vbsy.4), read when the media rule is checked; a getter so a change applies to the next verify. */
   mediaFolders?: () => readonly string[];
   /** The project's `testResultsPaths` setting (bw-nabw): where each command writes its JUnit XML; a getter so a change applies to the next run. */
@@ -854,7 +854,7 @@ export async function runInCleanCheckout(
     }
     if (signal?.aborted) {
       // bw-jxjg.2: stopped, not failed: no failing tests are read and the run log gets a line that says so.
-      appendStoppedRun({ source: typeof logTag === 'string' ? logTag : logTag.source, commands, durationMs: Date.now() - startedAt }, { cwd: repo });
+      await appendStoppedRun({ source: typeof logTag === 'string' ? logTag : logTag.source, commands, durationMs: Date.now() - startedAt }, { cwd: repo });
       run?.finish('stopped');
       return { failingTests: [], failedCommands: [], passingTests: [], results: [], stopped: true, ...(run ? { runId: run.id, logPath: run.logPath } : {}) };
     }
@@ -904,7 +904,8 @@ type Prepared = { ok: true } | { ok: false; conflicts: string[] };
  * @param worktree the bead's worktree (any directory of the repo works for the git side)
  */
 export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions = {}): VerifyWorkspace {
-  const mainRef = options.mainRef ?? resolveMainRef(worktree);
+  /** '' until `make` looks it up (bw-ntkg: building a workspace starts no process); every reader runs after `make`. */
+  let mainRef = options.mainRef ?? '';
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const runEnv = runLogEnv(options.runTag ?? (options.beadId ? { source: 'verify', beads: [options.beadId] } : undefined));
@@ -1052,8 +1053,10 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
     // bw-mjzh.2: the base is the integration ref (what a land squashes onto), a local read once bootstrapped, so a
     // land that has not reached origin yet is on it. The bootstrap's one fetch failing falls back to local `mainRef`.
+    mainRef ||= await resolveMainRefAsync(worktree);
     let onto = mainRef;
-    const fixed = options.baseRef !== undefined ? await exec('git', ['rev-parse', '--verify', '--quiet', `${options.baseRef}^{commit}`], dir) : undefined;
+    const baseRef = typeof options.baseRef === 'function' ? await options.baseRef() : options.baseRef;
+    const fixed = baseRef !== undefined ? await exec('git', ['rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`], dir) : undefined;
     if (fixed !== undefined && fixed.code === 0 && fixed.stdout.trim() !== '') {
       onto = fixed.stdout.trim(); // bw-unfa: the local land's own base, read once, so verify and landing name the same tip
     } else {

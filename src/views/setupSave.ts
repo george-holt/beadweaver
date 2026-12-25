@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { beadsTracked, modeWarning, originUrlOf, recordMode, repoMode, type RepoMode, type StealthLanding, type StoreLocation } from '../backend/stealth';
+import { beadsTrackedAsync,modeWarning, originUrlOf, recordMode, repoMode, type RepoMode, type StealthLanding, type StoreLocation } from '../backend/stealth';
 import { applyMismatches, keptSyncRemote, reconcile, type Mismatch, type ReconcileTarget, type RunBd } from '../backend/setupReconcile';
 import { checkDependencies, realDependencyPorts, type DependencyPorts, type Missing } from './setupChecks';
 import { projectName, readProjectSettings, writeProjectLanding } from '../settings/projectSettings';
@@ -25,7 +25,7 @@ export interface SetupDeps {
   /** The repo's default branch, named in the target field's hint (bw-rjqy). Git-backed in the extension, so injected: the page model starts no process. */
   defaultBranch?: () => string | undefined;
   /** Validates and records the target branch (bw-rjqy); the real `setTargetBranch` (git) by default, a fake in a unit test. */
-  setTarget?: (branch: string) => TargetResult;
+  setTarget?: (branch: string) => TargetResult | Promise<TargetResult>;
   /** The repo's local branches, listed on the page to pick the target from (bw-rjqy); injected for the same reason as `defaultBranch`. */
   branches?: () => string[];
   /** Runs bd and dolt for the usage-figures switch (bw-egej.2); the real processes by default, a fake or an isolated home in a test. */
@@ -54,7 +54,7 @@ export interface SetupDeps {
   /** Change... on the page (bw-huzd): picks and saves another bead store (`selectRepository`, which keeps a Stealth choice in the home folder); resolves to what was saved, undefined when cancelled. */
   changeStore?: () => Promise<string | undefined>;
   /** Reads what the repo needs for the chosen mode ({@link reconcile} by default: it reads git and the file system); a unit test that starts no process passes `() => []` to switch the repo step off. */
-  reconcileRepo?: (target: ReconcileTarget) => Mismatch[];
+  reconcileRepo?: (target: ReconcileTarget) => Mismatch[] | Promise<Mismatch[]>;
   /** Runs a VS Code command for the page's Back up button (bw-bafa): `beadweaver.backupStore`; a fake in a test. */
   runCommand?: (command: string) => unknown;
   /** Called after the page closed itself for a changed store, to show the page again for the new folder with fresh deps (bw-huzd). */
@@ -102,7 +102,7 @@ function validateChoice(message: unknown): ValidChoice | { ok: false; message: s
  * (Stealth over tracked beads). Writes nothing in the repository: {@link saveChoice} reconciles the repo first and calls
  * this last. Returns the status line for the page.
  */
-export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; message: string; warning?: string } {
+export async function applyChoice(deps: SetupDeps, message: unknown): Promise<{ ok: boolean; message: string; warning?: string }> {
   const m = (message ?? {}) as { targetBranch?: unknown };
   const valid = validateChoice(message);
   if (!valid.ok) {
@@ -114,7 +114,7 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   // It goes first, so a branch that does not exist refuses the whole save and nothing is written.
   let targetNote = '';
   if (typeof m.targetBranch === 'string') {
-    const t = (deps.setTarget ?? ((b: string) => setTargetBranch(deps.home, deps.repoRoot, b)))(m.targetBranch);
+    const t = await (deps.setTarget ?? ((b: string) => setTargetBranch(deps.home, deps.repoRoot, b)))(m.targetBranch);
     if (!t.ok) {
       return { ok: false, message: t.message };
     }
@@ -129,7 +129,7 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }
-  const warning = modeWarning(mode, (deps.tracked ?? beadsTracked)(deps.repoRoot));
+  const warning = modeWarning(mode, await (deps.tracked ?? beadsTrackedAsync)(deps.repoRoot));
   deps.onChosen?.(mode, warning);
   return { ok: true, message: `Saved: ${mode === 'stealthOn' ? 'Stealth on' : 'Stealth off'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
 }
@@ -169,12 +169,12 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
     ...(text('initBranch') ? { initBranch: text('initBranch') } : {}),
     ...(text('gitName') ? { gitName: text('gitName') } : {}),
     ...(text('gitEmail') ? { gitEmail: text('gitEmail') } : {}),
-    ...(deps.tracked ? { tracked: deps.tracked(deps.repoRoot) } : {}),
+    ...(deps.tracked ? { tracked: await deps.tracked(deps.repoRoot) } : {}),
     ...(deps.syncKept ? { syncKept: deps.syncKept } : {}),
     ...(deps.env ? { env: deps.env } : {}),
   };
   const readRepo = deps.reconcileRepo ?? reconcile;
-  let changes = readRepo(target);
+  let changes = await readRepo(target);
   const missing = await checkDependencies(
     { home: deps.home, repoRoot: deps.repoRoot, mode: valid.mode, landing: valid.landing === undefined ? settings.landing : valid.landing, originUrl: valid.mode === 'stealthOn' ? (deps.originUrl ?? (() => originUrlOf(deps.repoRoot)))() : undefined },
     deps.checks ?? realDependencyPorts(deps.repoRoot),
@@ -195,7 +195,7 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
         // bw-pwys: the folder is a repository now; what else the chosen mode needs could not be read before, so it is
         // listed and approved like the rest, and nothing more is changed until it is.
         target = { ...target, hasGit: true };
-        changes = readRepo(target);
+        changes = await readRepo(target);
         if (!changes.every((c) => ids.includes(c.id))) {
           return { kind: 'plan', message: 'The git repository was created. Approve the remaining changes below to finish saving this choice.', changes, missing: [] };
         }
@@ -205,13 +205,13 @@ export async function saveChoice(deps: SetupDeps, message: unknown): Promise<Sav
       return { kind: 'refused', message: `Not saved, no mode recorded: ${err instanceof Error ? err.message : String(err)}` };
     }
   }
-  const r = applyChoice(deps, message);
+  const r = await applyChoice(deps, message);
   if (!r.ok) {
     return { kind: 'refused', message: r.message };
   }
   // Read it back: the mode is recorded and the repo matches it.
   const after = repoMode(deps.home, deps.repoRoot);
-  const left = readRepo({ ...target, storeLocation: after.storeLocation ?? target.storeLocation, tracked: undefined });
+  const left = await readRepo({ ...target, storeLocation: after.storeLocation ?? target.storeLocation, tracked: undefined });
   if (!after.recorded || after.mode !== valid.mode || left.length > 0) {
     return { kind: 'refused', message: `Saved, but reading it back found a mismatch: ${left.length > 0 ? left.map((m) => m.title).join('; ') : 'the recorded mode is not the chosen one'}.` };
   }

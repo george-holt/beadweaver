@@ -139,14 +139,21 @@ for lite dispatch also live in this repo
   The exceptions, each with its reason, are the allow-list in
   [noSyncProcess.test.ts](../../src/test/suite/dispatch/noSyncProcess.test.ts), which fails the build on a
   synchronous process call under `src` that is not on it: `taskkill` of a bd process tree on shutdown
-  (`bdProcess.ts`, `bdServe.ts`: no event loop left to await); the setup page's `beadsTracked`, the cold
-  first read of origin before anything primed it, Stealth init's exclude path and its `bd init`
-  (`stealth.ts`: the user is setting up, once); `targetBranch.ts` (Set Target Branch validates one name,
-  once); and the first read of a repo's project settings layer (`settingsLayers.ts`, bw-btnm: once per repo, then
-  refreshed asynchronously). **Not covered by the guard:** the shared kit resolver
-  [`kit/hooks/lib/main-branch.js`](../../kit/hooks/lib/main-branch.js) behind `resolveMainRef` still runs git
-  synchronously (it is plain JS the hooks share) and is memoised for 30 s; the async `resolveMainRefAsync`
-  is used where the work was converted, and converting the remaining `resolveMainRef` callers is follow-up.
+  (`bdProcess.ts`, `bdServe.ts`: no event loop left to await); the cold
+  first read of origin before anything primed it, Stealth's exclude path and its `bd init`
+  (`stealth.ts`: the user is setting up, once); and the synchronous read of a repo's project settings layer
+  (`settingsLayers.ts`, bw-btnm).
+  **Main and target branch lookups are async** (bw-ntkg): `resolveMainRefAsync`, `defaultBranchOfAsync` and
+  `targetProblemAsync` ([mainBranch.ts](../../src/backend/mainBranch.ts)), and the git sides of the merge queue
+  and verify look the branch up on first use, so building one starts no process. The one synchronous lookup
+  left is `findMainRef`, for that settings read: it answers from the memo at any age (refreshing a stale one in
+  the background) and waits on git only for a repo not yet resolved in this window.
+  **The guard also follows `require()` from `src` into `kit/` and `scripts/`** (bw-ntkg), with a second list:
+  those modules also run as hooks and command line tools, so each entry says why the host does not reach
+  its synchronous call. What the host did reach there is async or starts no process: the shared run log and
+  the test slot find the main checkout by reading the `.git` files, the host writes a skipped or stopped run
+  with `appendUnmeasuredRun` (no tree, load or cpu record: there is no run to measure), and the Windows
+  boundary launcher compiles with `buildLauncherAsync`.
 
 ## The `bd` adapter
 

@@ -19,7 +19,7 @@ import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
 import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
-import { resolveMainRef, targetProblem } from './mainBranch';
+import { resolveMainRefAsync, targetProblemAsync } from './mainBranch';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
@@ -180,11 +180,33 @@ export interface MergeGitHooks {
   afterTipRead?: () => void | Promise<void>;
 }
 
-/** @param cwd any directory in the repository (the main checkout or a bead worktree) */
-export function gitMergeGit(cwd: string, mainRef: string = resolveMainRef(cwd), hooks: MergeGitHooks = {}): MergeGit {
+/**
+ * `ops` with every method waiting for `ready` first, except those named in `sync`. The git sides below look the main
+ * branch up this way (bw-ntkg): building one starts no process, and no method blocks the thread for the lookup.
+ */
+function afterMain<T extends object>(ready: () => Promise<void>, ops: T, sync: readonly (keyof T)[] = []): T {
+  return Object.fromEntries(
+    Object.entries(ops).map(([name, op]) => [
+      name,
+      sync.includes(name as keyof T)
+        ? op
+        : async (...args: unknown[]) => {
+            await ready();
+            return (op as (...a: unknown[]) => unknown)(...args);
+          },
+    ]),
+  ) as T;
+}
+
+/**
+ * @param cwd any directory in the repository (the main checkout or a bead worktree)
+ * @param mainRef the main branch; looked up on first use when not given (as in each git side below)
+ */
+export function gitMergeGit(cwd: string, mainRef = '', hooks: MergeGitHooks = {}): MergeGit {
+  const ready = async () => void (mainRef ||= await resolveMainRefAsync(cwd));
   const isAncestor = async (a: string, b: string) => (await run(cwd, ['merge-base', '--is-ancestor', a, b])).code === 0;
 
-  return {
+  return afterMain<MergeGit>(ready, {
     isOnMain: (commit) => isAncestor(commit, mainRef),
 
     // bw-hkwc: one for-each-ref gives every bead branch's tip (was one rev-parse per held bead per pass).
@@ -238,7 +260,7 @@ export function gitMergeGit(cwd: string, mainRef: string = resolveMainRef(cwd), 
       }
       return entries.some(([, subject]) => subject.startsWith('commit')) ? tip.stdout : undefined;
     },
-  };
+  });
 }
 
 /**
@@ -253,7 +275,7 @@ export function gitMergeGit(cwd: string, mainRef: string = resolveMainRef(cwd), 
  */
 export function gitQueueGit(
   repo: string,
-  mainRef: string = resolveMainRef(repo),
+  mainRef = '',
   removeTempDir: (dir: string) => Promise<void> = (dir) => withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })),
   runner: GitRunner = run,
   strategy: LandStrategyReader = squashStrategy,
@@ -262,6 +284,7 @@ export function gitQueueGit(
   /** bw-vbsy.11: set when the project requires GitHub's checks (`requireChecks`), read fresh at each land; unset, a land pushes `main` straight. */
   checks: () => ChecksGate | undefined = () => undefined,
 ): QueueGit {
+  const ready = async () => void (mainRef ||= await resolveMainRefAsync(repo));
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
   const sameDir = (a: string, b: string): boolean => {
@@ -283,7 +306,7 @@ export function gitQueueGit(
    */
   const localTarget = async (): Promise<{ problem?: string; checkedOutHere: boolean; tip: string }> => {
     const refuse = (problem: string) => ({ problem, checkedOutHere: false, tip: '' });
-    const missing = targetProblem(repo);
+    const missing = await targetProblemAsync(repo);
     if (missing !== undefined) {
       return refuse(missing);
     }
@@ -327,7 +350,7 @@ export function gitQueueGit(
    * lands, never by a read. Local `main` and `origin/main` can lag or lead it and are not consulted.
    */
   const landedRef = async (): Promise<string> => {
-    const missing = targetProblem(repo); // bw-rjqy: a recorded target that is gone refuses the merge, never lands on a default
+    const missing = await targetProblemAsync(repo); // bw-rjqy: a recorded target that is gone refuses the merge, never lands on a default
     if (missing !== undefined) {
       throw new Error(missing);
     }
@@ -397,7 +420,7 @@ export function gitQueueGit(
     }
   }
 
-  return {
+  return afterMain<QueueGit>(ready, {
     async land(branch, message, hooks): Promise<LandResult> {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
       const landing = strategy(); // read once per land: a flip applies from the next one
@@ -874,7 +897,7 @@ export function gitQueueGit(
         return undefined;
       }
     },
-  };
+  }, ['landStrategy']);
 }
 
 /**
@@ -883,7 +906,8 @@ export function gitQueueGit(
  * exists), so the revert is cut from what the queue would squash onto, with no fetch. Nothing is pushed: the queue
  * squash-merges the local branch.
  */
-export function gitRevertGit(repo: string, mainRef: string = resolveMainRef(repo), runner: GitRunner = run): RevertGit {
+export function gitRevertGit(repo: string, mainRef = '', runner: GitRunner = run): RevertGit {
+  const ready = async () => void (mainRef ||= await resolveMainRefAsync(repo));
   const base = async (): Promise<string> => (await readLandedRef(runner, repo, mainRef)) ?? mainRef;
 
   /** `git revert <flags> sha` in `dir`; a failure is aborted, so `dir` is left clean on the base it started from. */
@@ -900,7 +924,7 @@ export function gitRevertGit(repo: string, mainRef: string = resolveMainRef(repo
     return { ok: false, reason: `git revert ${sha} failed: ${revert.stderr || revert.stdout || `exit ${revert.code}`}` };
   }
 
-  return {
+  return afterMain<RevertGit>(ready, {
     async check(sha) {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-revert-'));
       try {
@@ -944,7 +968,7 @@ export function gitRevertGit(repo: string, mainRef: string = resolveMainRef(repo
       }
       return { ok: true, commit: await must(dir, ['rev-parse', 'HEAD']) };
     },
-  };
+  });
 }
 
 type KitReinstall = { ok: true; kitCommit?: string } | { ok: false; reason: string };
@@ -1071,7 +1095,8 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
  * already-landed check and cleanup are `gitQueueGit`'s own; the chain is built in temporary detached worktrees
  * under `tmpDir`, and `main` moves only in `landChain`, after the push.
  */
-export function gitBatchGit(repo: string, mainRef: string = resolveMainRef(repo), tmpDir = os.tmpdir(), strategy: LandStrategyReader = squashStrategy): BatchGit {
+export function gitBatchGit(repo: string, mainRef = '', tmpDir = os.tmpdir(), strategy: LandStrategyReader = squashStrategy): BatchGit {
+  const ready = async () => void (mainRef ||= await resolveMainRefAsync(repo));
   const queue = gitQueueGit(repo, mainRef, undefined, undefined, strategy);
   /** The integration ref (design 4.1), bootstrapped on first use: the batch's base and the tree it must land on. */
   const landedRef = async (): Promise<string> => {
@@ -1079,7 +1104,7 @@ export function gitBatchGit(repo: string, mainRef: string = resolveMainRef(repo)
     return landedRefName(mainRef);
   };
 
-  return {
+  return afterMain<BatchGit>(ready, {
     isOnMain: queue.isOnMain,
     removeWorktree: queue.removeWorktree,
     removeBranch: queue.removeBranch,
@@ -1128,5 +1153,5 @@ export function gitBatchGit(repo: string, mainRef: string = resolveMainRef(repo)
     async landedTree() {
       return must(repo, ['rev-parse', `${await landedRef()}^{tree}`]);
     },
-  };
+  }, ['stage']);
 }

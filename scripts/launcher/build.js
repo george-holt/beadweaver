@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFileSync } = require('node:child_process');
+const { execFile, execFileSync } = require('node:child_process');
 
 const source = path.join(__dirname, 'confine.cs');
 
@@ -20,25 +20,52 @@ function findCompiler(windir = process.env.SystemRoot || 'C:\\Windows') {
   throw new Error(`no C# compiler under ${windir}\\Microsoft.NET: the launcher cannot be built`);
 }
 
-/** The program's path, compiled only when this source has none in `outDir` yet. Throws when it cannot be built. */
-function buildLauncher(outDir) {
+/** Where the program goes and how it is built; `partial` is compiled beside it and renamed, so a launch never starts a half-written program. */
+function plan(outDir) {
   const hash = crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex').slice(0, 12);
   const exe = path.join(outDir, `confine-${hash}.exe`);
-  if (fs.existsSync(exe)) return exe;
+  if (fs.existsSync(exe)) return { exe, built: true };
   fs.mkdirSync(outDir, { recursive: true });
-  // compiled beside it and renamed, so a launch never starts a half-written program
   const partial = `${exe}.${process.pid}.tmp`;
+  return { exe, partial, args: ['/nologo', '/optimize', `/out:${partial}`, source] };
+}
+
+const failed = (exe, e, stdout) => {
+  if (!fs.existsSync(exe)) throw new Error(`the launcher did not compile: ${stdout?.toString().trim() || e.message}`);
+};
+
+/** The program's path, compiled only when this source has none in `outDir` yet. Throws when it cannot be built. */
+function buildLauncher(outDir) {
+  const p = plan(outDir);
+  if (p.built) return p.exe;
   try {
-    execFileSync(findCompiler(), ['/nologo', '/optimize', `/out:${partial}`, source], { stdio: 'pipe', windowsHide: true });
-    fs.renameSync(partial, exe);
+    execFileSync(findCompiler(), p.args, { stdio: 'pipe', windowsHide: true });
+    fs.renameSync(p.partial, p.exe);
   } catch (e) {
-    if (!fs.existsSync(exe)) throw new Error(`the launcher did not compile: ${e.stdout?.toString().trim() || e.message}`);
+    failed(p.exe, e, e.stdout);
   } finally {
-    fs.rmSync(partial, { force: true });
+    fs.rmSync(p.partial, { force: true });
   }
-  return exe;
+  return p.exe;
+}
+
+/** `buildLauncher` without blocking the thread, for the extension host (bw-ntkg). */
+async function buildLauncherAsync(outDir) {
+  const p = plan(outDir);
+  if (p.built) return p.exe;
+  try {
+    await new Promise((resolve, reject) => {
+      execFile(findCompiler(), p.args, { windowsHide: true }, (e, stdout) => (e ? reject(Object.assign(e, { stdout })) : resolve()));
+    });
+    fs.renameSync(p.partial, p.exe);
+  } catch (e) {
+    failed(p.exe, e, e.stdout);
+  } finally {
+    fs.rmSync(p.partial, { force: true });
+  }
+  return p.exe;
 }
 
 if (require.main === module) console.log(buildLauncher(path.resolve(process.argv[2])));
 
-module.exports = { buildLauncher, findCompiler };
+module.exports = { buildLauncher, buildLauncherAsync, findCompiler };

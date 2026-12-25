@@ -223,8 +223,8 @@ export function forgetOriginUrls(): void {
   originUrls.clear();
 }
 
-// Synchronous git, kept for three listed exceptions (src/test/suite/dispatch/noSyncProcess.test.ts): the cold read in
-// originUrlOf above, the setup page's beadsTracked, and the stealth-init steps, all user-initiated and once per repo.
+// Synchronous git, kept for two listed exceptions (src/test/suite/dispatch/noSyncProcess.test.ts): the cold read in
+// originUrlOf above and the stealth-init steps, all user-initiated and once per repo.
 function gitSync(repoRoot: string, args: string[], env?: NodeJS.ProcessEnv): string {
   return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, env: env ?? process.env }).trim();
 }
@@ -233,15 +233,6 @@ function gitSync(repoRoot: string, args: string[], env?: NodeJS.ProcessEnv): str
 export async function beadsTrackedAsync(repoRoot: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
   try {
     return (await gitText(repoRoot, ['ls-files', '--', '.beads'], { env })) !== '';
-  } catch {
-    return false;
-  }
-}
-
-/** Whether git tracks anything under `.beads/` in `repoRoot`. False when it is not a git repo. Synchronous: the setup page's model is (see {@link beadsTrackedAsync}). */
-export function beadsTracked(repoRoot: string, env?: NodeJS.ProcessEnv): boolean {
-  try {
-    return gitSync(repoRoot, ['ls-files', '--', '.beads'], env) !== '';
   } catch {
     return false;
   }

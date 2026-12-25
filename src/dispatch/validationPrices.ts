@@ -157,12 +157,12 @@ function gitText(cwd: string, args: readonly string[]): Promise<string> {
  * those its tip changed against `mainRef` (the merge base), the same `main...tip` diff the decision page uses.
  */
 export function gitPricePorts(
-  mainRef: (worktree: string) => string,
+  mainRef: (worktree: string) => string | Promise<string>,
   listRuns: (dir: string) => Promise<RunRecord[]>,
   rest: Pick<PricePorts, 'table' | 'areas' | 'loop' | 'now'>,
 ): Pick<PricePorts, 'runs' | 'beadFiles' | 'runFiles'> & Pick<PricePorts, 'table' | 'areas' | 'loop' | 'now'> {
   const diff = async (worktree: string, tip: string): Promise<string[]> =>
-    (await gitText(worktree, ['diff', '--name-only', '--no-renames', '-z', `${mainRef(worktree)}...${tip}`])).split('\0').filter(Boolean);
+    (await gitText(worktree, ['diff', '--name-only', '--no-renames', '-z', `${await mainRef(worktree)}...${tip}`])).split('\0').filter(Boolean);
   return {
     ...rest,
     async runs(worktree) {

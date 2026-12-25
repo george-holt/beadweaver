@@ -11,7 +11,7 @@ import { realGitPort } from '../gates/gitPort';
 import { effectiveGates } from '../gates/readPolicy';
 import { GATE_NAMES, MODES, type GateEntry, type GateLoop, type GateName } from '../gates/policy';
 import { landedRefName } from '../dispatch/landedRef';
-import { resolveMainRef } from '../dispatch/mainBranch';
+import { resolveMainRefAsync } from '../dispatch/mainBranch';
 import { setBeadOverride, teamGateEdit, writeAreasLayer, writeGateLayer, writeLoopLayer, type EditLayer, type GitPort } from '../gates/writePolicy';
 import { validationsOf, readProjectSettings } from '../settings/projectSettings';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
@@ -31,10 +31,10 @@ const whoOf = (env: GatesEditEnv): string => env.who?.() ?? os.userInfo().userna
 
 /** The Gates page editor's writers. */
 export function gatesEditDeps(env: GatesEditEnv): GatesEditDeps {
-  const teamSource = (): { git: GitPort; baseRef: string } | undefined => {
+  const teamSource = async (): Promise<{ git: GitPort; baseRef: string } | undefined> => {
     const root = env.source().repoRoot;
     // The landed ref of the repo's own main branch (bw-ktag), not a literal refs/beadweaver/main.
-    return root ? { git: (env.git ?? realGitPort)(root), baseRef: landedRefName(resolveMainRef(root)) } : undefined;
+    return root ? { git: (env.git ?? realGitPort)(root), baseRef: landedRefName(await resolveMainRefAsync(root)) } : undefined;
   };
   return {
     checkNames: () => {
@@ -44,7 +44,7 @@ export function gatesEditDeps(env: GatesEditEnv): GatesEditDeps {
     async saveGate(layer: EditLayer, gate: GateName, entries: GateEntry[], loop?: GateLoop) {
       const value = { entries };
       if (layer === 'team') {
-        const team = teamSource();
+        const team = await teamSource();
         if (!team) { return { ok: false, text: 'Open a project folder first: the project layer is the project’s own settings file.' }; }
         const r = await teamGateEdit({ git: team.git, backend: env.backend(), gate, value, ...(loop ? { loop } : {}), by: whoOf(env), baseRef: team.baseRef });
         return r.ok
@@ -59,7 +59,7 @@ export function gatesEditDeps(env: GatesEditEnv): GatesEditDeps {
     },
     async saveAreas(layer: EditLayer, areas: Record<string, string[]>) {
       if (layer === 'team') {
-        const team = teamSource();
+        const team = await teamSource();
         if (!team) { return { ok: false, text: 'Open a project folder first: the project layer is the project’s own settings file.' }; }
         const r = await teamGateEdit({ git: team.git, backend: env.backend(), areas, by: whoOf(env), baseRef: team.baseRef });
         return r.ok ? { ok: true, text: `Created ${r.beadId} on branch ${r.branch}. It takes effect once it merges.` } : { ok: false, text: r.reason };

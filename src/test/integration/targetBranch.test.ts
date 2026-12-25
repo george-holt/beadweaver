@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Issue, IssueBackend } from '../../backend/types';
 import { META_MERGED_COMMIT } from '../../dispatch/conventions';
-import { forgetMainRefs, recordedTarget, resolveMainRef } from '../../dispatch/mainBranch';
+import { findMainRef, forgetMainRefs, recordedTarget,resolveMainRefAsync } from '../../dispatch/mainBranch';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
 import { landingBranches, localBranches, setTargetBranch } from '../../dispatch/targetBranch';
 import { gitMergeGit, gitQueueGit } from '../../dispatch/mergeGit';
@@ -117,20 +117,31 @@ suite('a repo with a recorded target branch (bw-rjqy)', function () {
     removeTree(root);
   });
 
-  test('AC1: with none recorded the default branch is used; recorded, the target wins, from the main checkout and a worktree', () => {
-    assert.strictEqual(resolveMainRef(repo), 'main');
+  test('AC1: with none recorded the default branch is used; recorded, the target wins, from the main checkout and a worktree', async () => {
+    assert.strictEqual(await resolveMainRefAsync(repo), 'main');
     assert.strictEqual(recordedTarget(repo), undefined);
     record({ mode: 'shared' }); // a settings file that names no target changes nothing
-    assert.strictEqual(resolveMainRef(repo), 'main');
+    assert.strictEqual(await resolveMainRefAsync(repo), 'main');
     record({ targetBranch: TARGET });
     assert.strictEqual(recordedTarget(repo), TARGET);
-    assert.strictEqual(resolveMainRef(repo), TARGET);
+    forgetMainRefs();
+    assert.strictEqual(await resolveMainRefAsync(repo), TARGET);
     const wt = path.join(repo, '.beads', 'worktrees', 'bw-x');
     git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-x', wt, 'main');
-    assert.strictEqual(resolveMainRef(wt), TARGET, 'a bead worktree resolves to its project\'s target, not its own directory name');
+    assert.strictEqual(await resolveMainRefAsync(wt), TARGET,'a bead worktree resolves to its project\'s target, not its own directory name');
     assert.strictEqual(parseProjectSettings({ targetBranch: ` ${TARGET} ` }).targetBranch, TARGET);
     assert.strictEqual(parseProjectSettings({ targetBranch: 7 }).targetBranch, undefined);
     assert.strictEqual(fs.existsSync(path.join(repo, '.beadweaver')), false, 'nothing is written into the repo');
+  });
+
+  test('bw-ntkg: the synchronous lookup answers from an old memo and refreshes it in the background', async () => {
+    record({}); // creates the settings folder; `record` also forgets the memo, so the target is written by hand below
+    assert.strictEqual(await resolveMainRefAsync(repo), 'main');
+    fs.writeFileSync(projectSettingsPath(home, projectName(repo)), JSON.stringify({ targetBranch: TARGET }));
+    const later = () => Date.now() + 60_000;
+    assert.strictEqual(findMainRef(repo, later), 'main', 'the old name, without looking again on this thread');
+    await new Promise((resolve) => setImmediate(resolve)); // a recorded target needs no git, so the refresh is done by now
+    assert.strictEqual(findMainRef(repo), TARGET);
   });
 
   test('AC2: a new bead branch is cut from the target, verify merges the target, and the handoff counts commits beyond it', async () => {
@@ -237,7 +248,7 @@ suite('a repo with a recorded target branch (bw-rjqy)', function () {
       git: gitQueueGit(repo),
       workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
       commands: ['node -e "process.exit(0)"'],
-      pullRequests: { stealth: () => true, host, get base() { return resolveMainRef(repo); } },
+      pullRequests: { stealth: () => true, host, get base() { return resolveMainRefAsync(repo); } },
     });
     const out = await queue.process([...backend.all.values()]);
 
@@ -294,40 +305,40 @@ suite('a repo with a recorded target branch (bw-rjqy)', function () {
     assert.strictEqual(git(origin, 'branch', '--list', 'gone/branch'), '');
   });
 
-  test('AC9: setting the target from the UI records an existing branch, keeps the other settings, and clears back to the default', () => {
+  test('AC9: setting the target from the UI records an existing branch, keeps the other settings, and clears back to the default', async () => {
     const file = projectSettingsPath(home, projectName(repo));
     record({ mode: 'stealth', storeLocation: 'home', gateCommands: ['npm test'] });
-    assert.deepStrictEqual(landingBranches(repo).sort(), [TARGET, 'main'], 'local and origin branches, each once, no HEAD');
-    assert.deepStrictEqual(localBranches(repo).sort(), [TARGET, 'main'], 'the setup page list: local branches only');
+    assert.deepStrictEqual((await landingBranches(repo)).sort(), [TARGET, 'main'], 'local and origin branches, each once, no HEAD');
+    assert.deepStrictEqual((await localBranches(repo)).sort(), [TARGET, 'main'], 'the setup page list: local branches only');
     git(repo, 'branch', '-D', TARGET);
-    assert.deepStrictEqual(localBranches(repo), ['main'], 'a branch only on origin is not in the local list');
+    assert.deepStrictEqual(await localBranches(repo), ['main'], 'a branch only on origin is not in the local list');
     git(repo, 'branch', TARGET, `origin/${TARGET}`);
-    const set = setTargetBranch(home, repo, ` ${TARGET} `);
+    const set = await setTargetBranch(home, repo, ` ${TARGET} `);
     assert.strictEqual(set.ok, true, set.message);
     assert.match(set.message, /feature\/report instead of the default branch \(main\)/);
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { mode: 'stealth', storeLocation: 'home', gateCommands: ['npm test'], targetBranch: TARGET });
-    assert.strictEqual(resolveMainRef(repo), TARGET, 'the resolver every landing path uses now follows it (memo forgotten)');
-    const cleared = setTargetBranch(home, repo, '  ');
+    assert.strictEqual(await resolveMainRefAsync(repo), TARGET, 'the resolver every landing path uses now follows it (memo forgotten)');
+    const cleared = await setTargetBranch(home, repo, '  ');
     assert.strictEqual(cleared.ok, true);
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { mode: 'stealth', storeLocation: 'home', gateCommands: ['npm test'] });
-    assert.strictEqual(resolveMainRef(repo), 'main');
+    assert.strictEqual(await resolveMainRefAsync(repo), 'main');
   });
 
-  test('AC9: a branch that exists nowhere, or is not a valid name, is refused and nothing is written', () => {
+  test('AC9: a branch that exists nowhere, or is not a valid name, is refused and nothing is written', async () => {
     const file = projectSettingsPath(home, projectName(repo));
-    const missing = setTargetBranch(home, repo, 'gone/branch');
+    const missing = await setTargetBranch(home, repo, 'gone/branch');
     assert.strictEqual(missing.ok, false);
     assert.match(missing.message, /"gone\/branch" does not exist locally or on origin/);
-    assert.strictEqual(setTargetBranch(home, repo, 'bad..name').ok, false);
+    assert.strictEqual((await setTargetBranch(home, repo, 'bad..name')).ok, false);
     assert.strictEqual(fs.existsSync(file), false, 'no settings file was created by a refused save');
     record({ targetBranch: TARGET });
-    assert.strictEqual(setTargetBranch(home, repo, 'gone/branch').ok, false);
+    assert.strictEqual((await setTargetBranch(home, repo, 'gone/branch')).ok, false);
     assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).targetBranch, TARGET, 'the recorded target survives a refused change');
   });
 
-  test('AC9: a branch only on origin can be chosen', () => {
+  test('AC9: a branch only on origin can be chosen', async () => {
     git(repo, 'branch', '-D', TARGET);
-    assert.ok(landingBranches(repo).includes(TARGET));
-    assert.strictEqual(setTargetBranch(home, repo, TARGET).ok, true);
+    assert.ok((await landingBranches(repo)).includes(TARGET));
+    assert.strictEqual((await setTargetBranch(home, repo, TARGET)).ok, true);
   });
 });

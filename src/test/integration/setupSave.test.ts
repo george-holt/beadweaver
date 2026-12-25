@@ -86,7 +86,7 @@ function snapshot(f: Fix): string {
 }
 
 const target = (f: Fix, over: Partial<ReconcileTarget> = {}): ReconcileTarget => ({ home: f.home, repoRoot: f.repo, mode: 'stealthOff', storeLocation: 'checkout', idPrefix: 'tr', hasGit: true, env: f.env, ...over });
-const ids = (f: Fix, over: Partial<ReconcileTarget> = {}): MismatchId[] => reconcile(target(f, over)).map((m) => m.id);
+const ids = async (f: Fix, over: Partial<ReconcileTarget> = {}): Promise<MismatchId[]> => (await reconcile(target(f, over))).map((m) => m.id);
 
 function deps(f: Fix, over: Partial<SetupDeps> = {}): SetupDeps {
   return {
@@ -116,45 +116,45 @@ const choose = { type: 'choose', mode: 'stealthOff', idPrefix: 'tr' };
 suite('Save choice reconciles the repo with the chosen mode (bw-mmxu AC1)', function () {
   this.timeout(60000);
 
-  test('a repo that matches reports nothing', () => {
-    assert.deepStrictEqual(ids(makeRepo({ store: true })), []);
+  test('a repo that matches reports nothing', async () => {
+    assert.deepStrictEqual(await ids(makeRepo({ store: true })), []);
   });
 
-  test('Stealth with .beads/ tracked is a mismatch, and untracking it is a change teammates see', () => {
+  test('Stealth with .beads/ tracked is a mismatch, and untracking it is a change teammates see', async () => {
     const f = makeRepo({ tracked: true });
-    assert.deepStrictEqual(ids(f, { mode: 'stealthOn' }), ['trackedBeads']);
-    const m = reconcile(target(f, { mode: 'stealthOn' }))[0];
+    assert.deepStrictEqual(await ids(f, { mode: 'stealthOn' }), ['trackedBeads']);
+    const m = (await reconcile(target(f, { mode: 'stealthOn' })))[0];
     assert.strictEqual(m.teammatesSee, true);
     assert.match(m.touches, /index|commit/i);
   });
 
-  test('a repo whose .git/info/exclude lacks .beads/ is a mismatch', () => {
+  test('a repo whose .git/info/exclude lacks .beads/ is a mismatch', async () => {
     const f = makeRepo({ store: true, exclude: false });
-    assert.deepStrictEqual(ids(f, { mode: 'stealthOn' }), ['noExclude']);
-    assert.strictEqual(reconcile(target(f))[0].teammatesSee, false);
+    assert.deepStrictEqual(await ids(f, { mode: 'stealthOn' }), ['noExclude']);
+    assert.strictEqual((await reconcile(target(f)))[0].teammatesSee, false);
   });
 
-  test('a store with sync.remote set is a mismatch, unless the user chose to keep syncing to it', () => {
+  test('a store with sync.remote set is a mismatch, unless the user chose to keep syncing to it', async () => {
     const f = makeRepo({ store: true, syncRemote: 'git+https://example.invalid/team.git' });
-    assert.deepStrictEqual(ids(f, { mode: 'stealthOn' }), ['syncRemote']);
-    assert.deepStrictEqual(ids(f, { syncKept: () => true }), []);
+    assert.deepStrictEqual(await ids(f, { mode: 'stealthOn' }), ['syncRemote']);
+    assert.deepStrictEqual(await ids(f, { syncKept: () => true }), []);
   });
 
-  test('no initialised store is a mismatch', () => {
+  test('no initialised store is a mismatch', async () => {
     const f = makeRepo();
-    assert.deepStrictEqual(ids(f, { mode: 'stealthOn' }), ['noStore']);
-    assert.match(reconcile(target(f))[0].change, /prefix "tr"/);
+    assert.deepStrictEqual(await ids(f, { mode: 'stealthOn' }), ['noStore']);
+    assert.match((await reconcile(target(f)))[0].change, /prefix "tr"/);
   });
 
-  test('a home-folder store choice while the store is still in the checkout is a mismatch of its own', () => {
+  test('a home-folder store choice while the store is still in the checkout is a mismatch of its own', async () => {
     const f = makeRepo({ store: true });
-    assert.deepStrictEqual(ids(f, { mode: 'stealthOn', storeLocation: 'home' }), ['storeInCheckout']);
-    assert.deepStrictEqual(ids(f, { mode: 'stealthOff', storeLocation: 'home' }), [], 'Stealth off keeps the store in the checkout whatever the page says');
+    assert.deepStrictEqual(await ids(f, { mode: 'stealthOn', storeLocation: 'home' }), ['storeInCheckout']);
+    assert.deepStrictEqual(await ids(f, { mode: 'stealthOff', storeLocation: 'home' }), [], 'Stealth off keeps the store in the checkout whatever the page says');
   });
 
-  test('a folder with no git repository reconciles to the one step that creates it (bw-pwys)', () => {
+  test('a folder with no git repository reconciles to the one step that creates it (bw-pwys)', async () => {
     const f = makeRepo();
-    assert.deepStrictEqual(ids(f, { hasGit: false }), ['noGit']);
+    assert.deepStrictEqual(await ids(f, { hasGit: false }), ['noGit']);
   });
 });
 
@@ -201,7 +201,7 @@ suite('Save choice applies the approved changes and reads them back (bw-mmxu AC3
     assert.strictEqual(Number(git(f, 'rev-list', '--count', 'HEAD')), commits + 1, 'one commit removes it');
     assert.strictEqual(git(f, 'log', '-1', '--format=%s'), 'Stop tracking .beads/');
     assert.strictEqual(git(f, 'status', '--porcelain'), '', 'a clean tree');
-    assert.deepStrictEqual(ids(f, { mode: 'stealthOn' }), []);
+    assert.deepStrictEqual(await ids(f, { mode: 'stealthOn' }), []);
     assert.deepStrictEqual(repoMode(f.home, f.repo), { mode: 'stealthOn', recorded: true, storeLocation: 'checkout' });
   });
 

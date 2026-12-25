@@ -42,31 +42,31 @@ function fixture(trackBeads: boolean): { home: string; repo: string; tracked: ()
 }
 
 suite('setup landing choice (bw-perw AC5)', () => {
-  test('a Stealth save records the landing choice, an empty one clears it, and the page model and html show it', () => {
+  test('a Stealth save records the landing choice, an empty one clears it, and the page model and html show it', async () => {
     const f = fixture(false);
     const deps = { home: f.home, repoRoot: f.repo, tracked: f.tracked };
-    assert.strictEqual(applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: 'local' }).ok, true);
+    assert.strictEqual((await applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: 'local' })).ok, true);
     assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, 'local');
     const model = setupModel(deps);
     assert.strictEqual(model.landing, 'local');
     const html = renderSetup(model, 'n');
     assert.match(html, /id="landing"/);
     assert.match(html, /<option value="local" selected>/);
-    assert.strictEqual(applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: '' }).ok, true);
+    assert.strictEqual((await applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: '' })).ok, true);
     assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, undefined);
     assert.strictEqual(setupModel(deps).landing, '');
   });
 
-  test('a message without the field, or an unknown value, leaves the recorded landing alone; Shared never records one', () => {
+  test('a message without the field, or an unknown value, leaves the recorded landing alone; Shared never records one', async () => {
     const f = fixture(false);
     const deps = { home: f.home, repoRoot: f.repo, tracked: f.tracked };
-    applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: 'pullRequest' });
-    applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout' });
+    await applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: 'pullRequest' });
+    await applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout' });
     assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, 'pullRequest');
-    assert.strictEqual(applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: 'bogus' }).ok, false);
+    assert.strictEqual((await applyChoice(deps, { mode: 'stealthOn', storeLocation: 'checkout', landing: 'bogus' })).ok, false);
     assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).landing, 'pullRequest');
     const g = fixture(false);
-    applyChoice({ home: g.home, repoRoot: g.repo, tracked: g.tracked }, { mode: 'stealthOff', landing: 'local' });
+    await applyChoice({ home: g.home, repoRoot: g.repo, tracked: g.tracked }, { mode: 'stealthOff', landing: 'local' });
     assert.strictEqual(readProjectSettings(g.home, projectName(g.repo)).landing, undefined);
   });
 });
@@ -80,11 +80,11 @@ suite('setup choice (bw-dfsv.1)', () => {
     assert.strictEqual(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }).recorded, undefined);
   });
 
-  test('choosing a mode persists it to the project file under the temp home and leaves the repo untouched', () => {
+  test('choosing a mode persists it to the project file under the temp home and leaves the repo untouched', async () => {
     const f = fixture(false);
     const before = snapshot(f.repo);
     const chosen: string[] = [];
-    const r = applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked, onChosen: (m) => chosen.push(m) }, { type: 'choose', mode: 'stealthOn', storeLocation: 'checkout' });
+    const r = await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked, onChosen: (m) => chosen.push(m) }, { type: 'choose', mode: 'stealthOn', storeLocation: 'checkout' });
     assert.strictEqual(r.ok, true);
     assert.deepStrictEqual(chosen, ['stealthOn']);
     const file = projectSettingsPath(f.home, projectName(f.repo));
@@ -94,13 +94,13 @@ suite('setup choice (bw-dfsv.1)', () => {
     assert.deepStrictEqual(snapshot(f.repo), before, 'no file in the repo changed, appeared or went');
   });
 
-  test('a recorded choice keeps the other project settings, and Shared drops a store location', () => {
+  test('a recorded choice keeps the other project settings, and Shared drops a store location', async () => {
     const f = fixture(false);
     const file = projectSettingsPath(f.home, projectName(f.repo));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify({ sessionCap: 3, futureKey: 'kept' }));
-    applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' });
-    applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOff', storeLocation: 'checkout' });
+    await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' });
+    await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOff', storeLocation: 'checkout' });
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.strictEqual(raw.futureKey, 'kept');
     assert.strictEqual(raw.sessionCap, 3);
@@ -108,7 +108,7 @@ suite('setup choice (bw-dfsv.1)', () => {
     assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).mode, 'stealthOff');
   });
 
-  test('a project file written before the rename ("shared" / "stealth") reads as Stealth off / on and keeps its other keys (bw-gmwb)', () => {
+  test('a project file written before the rename ("shared" / "stealth") reads as Stealth off / on and keeps its other keys (bw-gmwb)', async () => {
     for (const [old, now] of [['shared', 'stealthOff'], ['stealth', 'stealthOn']] as const) {
       const f = fixture(false);
       const file = projectSettingsPath(f.home, projectName(f.repo));
@@ -119,15 +119,15 @@ suite('setup choice (bw-dfsv.1)', () => {
       assert.strictEqual(isStealth(f.home, f.repo), now === 'stealthOn');
       assert.deepStrictEqual(readProjectSettings(f.home, projectName(f.repo)).gateCommands, ['npm test']);
       // choosing again writes the new value, never the old one
-      applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: now, storeLocation: 'home' });
+      await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: now, storeLocation: 'home' });
       assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).mode, now);
     }
   });
 
-  test('a missing or unknown mode records nothing', () => {
+  test('a missing or unknown mode records nothing', async () => {
     const f = fixture(false);
-    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose' }).ok, false);
-    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'sneaky' }).ok, false);
+    assert.strictEqual((await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose' })).ok, false);
+    assert.strictEqual((await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'sneaky' })).ok, false);
     assert.strictEqual(fs.existsSync(path.join(f.home, 'projects')), false);
   });
 });
@@ -264,7 +264,7 @@ suite('setup page closes on a saved choice (bw-hzqw)', () => {
     const f = fixture(false);
     const other = fixture(false);
     fs.mkdirSync(path.join(other.repo, '.beads'), { recursive: true });
-    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' }).ok, true);
+    assert.strictEqual((await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' })).ok, true);
     const before = snapshot(f.repo);
     const workspace = {
       workspaceFolders: [{ uri: { fsPath: f.repo, scheme: 'file', path: f.repo } }],
@@ -327,15 +327,15 @@ suite('setup recommendation (bw-dfsv.1)', () => {
 });
 
 suite('stealth over tracked beads (bw-dfsv.1)', () => {
-  test('choosing Stealth where .beads/ is tracked returns the warning; elsewhere it does not', () => {
+  test('choosing Stealth where .beads/ is tracked returns the warning; elsewhere it does not', async () => {
     const tracked = fixture(true);
-    const r = applyChoice({ home: tracked.home, repoRoot: tracked.repo, tracked: tracked.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' });
+    const r = await applyChoice({ home: tracked.home, repoRoot: tracked.repo, tracked: tracked.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' });
     assert.strictEqual(r.warning, TRACKED_BEADS_WARNING);
     assert.ok(r.message.includes(TRACKED_BEADS_WARNING));
     assert.strictEqual(modeWarning('stealthOff', true), undefined);
     assert.strictEqual(modeWarning('stealthOn', false), undefined);
     const untracked = fixture(false);
-    assert.strictEqual(applyChoice({ home: untracked.home, repoRoot: untracked.repo, tracked: untracked.tracked }, { mode: 'stealthOn' }).warning, undefined);
+    assert.strictEqual((await applyChoice({ home: untracked.home, repoRoot: untracked.repo, tracked: untracked.tracked }, { mode: 'stealthOn' })).warning, undefined);
   });
 
   test('the page carries the warning text only for a repo that tracks .beads/', () => {
@@ -416,16 +416,16 @@ suite('stealth store choice (bw-dfsv.2)', () => {
     assert.match(STORE_OPTIONS.find((o) => o.location === 'home')!.detail, /~\/\.beadweaver\/stores\//);
   });
 
-  test('choosing the home location records it, and BEADS_DIR then names the store under that home', () => {
+  test('choosing the home location records it, and BEADS_DIR then names the store under that home', async () => {
     const f = fixture(false);
     assert.deepStrictEqual(storeEnv(f.home, f.repo), {}, 'unset: the checkout store, no env');
-    const r = applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose', mode: 'stealthOn', storeLocation: 'home' });
+    const r = await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose', mode: 'stealthOn', storeLocation: 'home' });
     assert.strictEqual(r.ok, true);
     assert.deepStrictEqual(repoMode(f.home, f.repo), { mode: 'stealthOn', recorded: true, storeLocation: 'home' });
     assert.strictEqual(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }).storeLocation, 'home');
     assert.strictEqual(outsideStoreDir(f.home, f.repo), path.join(f.home, 'stores', projectName(f.repo), '.beads'));
     assert.deepStrictEqual(storeEnv(f.home, f.repo), { BEADS_DIR: outsideStoreDir(f.home, f.repo) });
-    applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' });
+    await applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealthOn', storeLocation: 'checkout' });
     assert.deepStrictEqual(storeEnv(f.home, f.repo), {}, 'the checkout choice has no env');
   });
 });
@@ -463,11 +463,11 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     assert.match(html, /targetBranch: document\.getElementById\('target'\)\.value/, 'Save sends the field');
   });
 
-  test('the page suggests the local branches in the one target field (bw-bafa), with the recorded target as its value', () => {
+  test('the page suggests the local branches in the one target field (bw-bafa), with the recorded target as its value', async () => {
     const f = gitFixture();
     const html = renderSetup(setupModel(deps(f)), 'n');
     assert.match(html, /<datalist id="target-list"><option value="main"><option value="feature\/report"><\/datalist>/);
-    applyChoice(deps(f), { mode: 'stealthOff', targetBranch: 'feature/report' });
+    await applyChoice(deps(f), { mode: 'stealthOff', targetBranch: 'feature/report' });
     assert.match(renderSetup(setupModel(deps(f)), 'n'), /id="target" list="target-list" value="feature\/report"/);
   });
 
@@ -478,9 +478,9 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     assert.match(html, /id="target" list="target-list" value=""/);
   });
 
-  test('saving the choice with a target records both, and the page shows the target the next time it opens', () => {
+  test('saving the choice with a target records both, and the page shows the target the next time it opens', async () => {
     const f = gitFixture();
-    const r = applyChoice(deps(f), { type: 'choose', mode: 'stealthOff', targetBranch: 'feature/report' });
+    const r = await applyChoice(deps(f), { type: 'choose', mode: 'stealthOff', targetBranch: 'feature/report' });
     assert.strictEqual(r.ok, true, r.message);
     assert.match(r.message, /Beads land on feature\/report instead of the default branch \(main\)/);
     assert.deepStrictEqual(settingsOf(f), { mode: 'stealthOff', targetBranch: 'feature/report' });
@@ -489,27 +489,27 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     assert.match(renderSetup(m, 'n'), /id="target" list="target-list" value="feature\/report"/);
   });
 
-  test('reopening the page and clearing the field returns beads to the default branch, keeping the other settings', () => {
+  test('reopening the page and clearing the field returns beads to the default branch, keeping the other settings', async () => {
     const f = gitFixture();
-    applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'home', targetBranch: 'feature/report' });
-    const r = applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'home', targetBranch: '' });
+    await applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'home', targetBranch: 'feature/report' });
+    const r = await applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'home', targetBranch: '' });
     assert.strictEqual(r.ok, true);
     assert.deepStrictEqual(settingsOf(f), { mode: 'stealthOn', storeLocation: 'home' });
   });
 
-  test('a branch that does not exist refuses the whole save: neither the mode nor the target is written', () => {
+  test('a branch that does not exist refuses the whole save: neither the mode nor the target is written', async () => {
     const f = gitFixture();
-    const r = applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'checkout', targetBranch: 'nope/branch' });
+    const r = await applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'checkout', targetBranch: 'nope/branch' });
     assert.strictEqual(r.ok, false);
     assert.match(r.message, /"nope\/branch" does not exist locally or on origin/);
     assert.strictEqual(fs.existsSync(projectSettingsPath(f.home, projectName(f.repo))), false);
     assert.strictEqual(repoMode(f.home, f.repo).recorded, false);
   });
 
-  test('a message without the field leaves a recorded target alone', () => {
+  test('a message without the field leaves a recorded target alone', async () => {
     const f = gitFixture();
-    applyChoice(deps(f), { mode: 'stealthOff', targetBranch: 'feature/report' });
-    applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'checkout' });
+    await applyChoice(deps(f), { mode: 'stealthOff', targetBranch: 'feature/report' });
+    await applyChoice(deps(f), { mode: 'stealthOn', storeLocation: 'checkout' });
     assert.strictEqual(settingsOf(f).targetBranch, 'feature/report');
   });
 

@@ -8,7 +8,7 @@ import { bdAvailable, runBd } from '../fakes/realBd';
 import { checkStore, profileFor, withEnv, workspaceEnv } from '../../backend/storageProfile';
 import { pinWorktreeStore } from '../../dispatch/beadWorkspaces';
 import { projectName } from '../../settings/projectSettings';
-import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTracked, commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, initializeBeadStore, isolatedHomeEnv } from '../../backend/stealth';
+import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTrackedAsync,commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, initializeBeadStore, isolatedHomeEnv } from '../../backend/stealth';
 
 /**
  * bw-dfsv.1 AC5. Real git and bd in a temp repo, with a temp HOME and a temp GIT_CONFIG_GLOBAL: never the real home,
@@ -63,7 +63,7 @@ suite('stealth init (bw-dfsv.1)', function () {
     }
   });
 
-  test('Initialize Beads in Stealth commits nothing, shows nothing, touches no global config and sets no hooks path', () => {
+  test('Initialize Beads in Stealth commits nothing, shows nothing, touches no global config and sets no hooks path', async () => {
     const globalBefore = fs.readFileSync(globalConfig);
     const headBefore = git('rev-parse', 'HEAD');
     // bd finds its user-level config through the OS account, not HOME: init --stealth rewrites the REAL one (bw-dfsv.1), so the guard must put it back.
@@ -88,7 +88,7 @@ suite('stealth init (bw-dfsv.1)', function () {
     fs.writeFileSync(path.join(repo, 'test-results', 'runs.jsonl'), '{}\n');
     assert.strictEqual(git('status', '--porcelain'), '', 'a test-results/ run log leaves git status empty');
     fs.rmSync(path.join(repo, 'test-results'), { recursive: true, force: true });
-    assert.strictEqual(beadsTracked(repo, env), false);
+    assert.strictEqual(await beadsTrackedAsync(repo, env), false);
   });
 
   test('the init environment moves every home variable a Windows program reads', () => {

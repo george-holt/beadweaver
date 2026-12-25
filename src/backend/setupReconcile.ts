@@ -15,7 +15,7 @@ import { gitText } from './gitAsync';
 import { initGitRepo } from './folderInit';
 import { spawnBdProcess } from './bdProcess';
 import { outsideBeadsDir } from './repositoryPath';
-import { beadsTracked, CLEAR_SYNC_REMOTE_COMMAND, initializeBeadStore, missingExcludes, excludeBeads, readSyncRemote, type RepoMode, type StoreLocation } from './stealth';
+import { beadsTrackedAsync,CLEAR_SYNC_REMOTE_COMMAND, initializeBeadStore, missingExcludes, excludeBeads, readSyncRemote, type RepoMode, type StoreLocation } from './stealth';
 
 export type MismatchId = 'noGit' | 'trackedBeads' |'noExclude' | 'storeInCheckout' | 'noStore' | 'syncRemote';
 
@@ -80,7 +80,7 @@ function existingStoreDir(t: ReconcileTarget): string | undefined {
 }
 
 /** Every mismatch between the chosen mode and the repo, in the order the fixes must run. Empty without a git repository. */
-export function reconcile(t: ReconcileTarget): Mismatch[] {
+export async function reconcile(t: ReconcileTarget): Promise<Mismatch[]> {
   if (t.hasGit === false) {
     // Nothing else can be read without a repository: once this fix has run the caller reconciles again for the rest.
     const branch = t.initBranch?.trim() || 'main';
@@ -97,7 +97,7 @@ export function reconcile(t: ReconcileTarget): Mismatch[] {
     ];
   }
   const out: Mismatch[] = [];
-  if (t.tracked ?? beadsTracked(t.repoRoot, t.env)) {
+  if (t.tracked ?? (await beadsTrackedAsync(t.repoRoot, t.env))) {
     out.push({
       id: 'trackedBeads',
       title: '.beads/ is committed to this repository',
@@ -225,7 +225,7 @@ async function applyOne(t: ReconcileTarget, id: MismatchId, ports: FixPorts): Pr
  * page shows when a fix fails or one is still there after its fix. Mismatches not in `approved` are left alone.
  */
 export async function applyMismatches(t: ReconcileTarget, approved: readonly MismatchId[], ports: FixPorts = {}): Promise<void> {
-  for (const m of reconcile(t)) {
+  for (const m of await reconcile(t)) {
     if (!approved.includes(m.id)) {
       continue;
     }
@@ -235,7 +235,7 @@ export async function applyMismatches(t: ReconcileTarget, approved: readonly Mis
       throw new Error(`Could not apply "${m.change}" ${err instanceof Error ? err.message : String(err)}`.trim());
     }
   }
-  const left = reconcile({ ...t, tracked: undefined, hasGit: t.hasGit === false && fs.existsSync(path.join(t.repoRoot, '.git')) ? true : t.hasGit }).filter((m) => approved.includes(m.id));
+  const left = (await reconcile({ ...t, tracked: undefined, hasGit: t.hasGit === false && fs.existsSync(path.join(t.repoRoot, '.git')) ? true : t.hasGit })).filter((m) => approved.includes(m.id));
   if (left.length > 0) {
     throw new Error(`After the changes the repo still does not match: ${left.map((m) => m.title).join('; ')}.`);
   }

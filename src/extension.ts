@@ -147,7 +147,7 @@ import { LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_WAITING } from './dispatch/conv
 import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
 import { filesChanged } from './dispatch/filesChanged';
 import { registerGitContent } from './views/gitContent';
-import { defaultBranchOf, recordedTarget, resolveMainRef } from './dispatch/mainBranch';
+import { defaultBranchOfAsync, recordedTarget, resolveMainRefAsync } from './dispatch/mainBranch';
 import { landingBranches, setTargetBranch } from './dispatch/targetBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
 import { CHECKS_POLL_SECONDS, DEFAULT_CHECKS_TIMEOUT_MINUTES, ghChecksHost, type ChecksGate } from './dispatch/landChecks';
@@ -1471,7 +1471,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   let localMainBehind: LocalMainBehind | undefined;
   const refreshLocalMain = async (): Promise<void> => {
     const root = beadsFolder()?.uri.fsPath;
-    const next = root ? await readLocalMainBehind(gitLocalMainGit(runGit, root, resolveMainRef(root)), (m) => output.appendLine(m)) : undefined;
+    const next = root ? await readLocalMainBehind(gitLocalMainGit(runGit, root, await resolveMainRefAsync(root)),(m) => output.appendLine(m)) : undefined;
     if (JSON.stringify(next) !== JSON.stringify(localMainBehind)) {
       localMainBehind = next;
       source.notify();
@@ -1484,7 +1484,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     {
       branch: () => {
         const root = beadsFolder()?.uri.fsPath;
-        return root ? resolveMainRef(root) : undefined;
+        return root ? resolveMainRefAsync(root) : undefined;
       },
       head: async (branch) => {
         const root = beadsFolder()?.uri.fsPath;
@@ -1524,7 +1524,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       if (!root) {
         return;
       }
-      const notice = await noticeAfterLand(gitLocalMainGit(runGit, root, resolveMainRef(root)), (m) => output.appendLine(m));
+      const notice = await noticeAfterLand(gitLocalMainGit(runGit, root, await resolveMainRefAsync(root)),(m) => output.appendLine(m));
       await refreshLocalMain();
       if (notice && (await vscode.window.showWarningMessage(notice.message, notice.action)) === notice.action) {
         await vscode.commands.executeCommand('beadweaver.updateMain');
@@ -1540,8 +1540,11 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     // Then the catch-up (design 4.4), once: an origin that moved while no window was open is caught up here, not on a read.
     // bw-aakf: a repo that lands locally (Stealth) reads and fetches nothing from origin, whose copy of the target may not exist.
     const localOnly = landsLocally(landedRoot);
-    void bootstrapLandedRef(runGit, landedRoot, resolveMainRef(landedRoot), { localOnly })
-      .then((): Promise<CatchUp> => (localOnly ? Promise.resolve({ kind: 'local-landing' }) : catchUpLandedRef(runGit, landedRoot, resolveMainRef(landedRoot))))
+    void resolveMainRefAsync(landedRoot)
+      .then(async (main): Promise<CatchUp> => {
+        await bootstrapLandedRef(runGit, landedRoot, main, { localOnly });
+        return localOnly ? { kind: 'local-landing' } : catchUpLandedRef(runGit, landedRoot, main);
+      })
       .then((c) => output.appendLine(`[landed-ref] catch-up at activation: ${describeCatchUp(c)}`))
       .then(() => refreshLocalMain())
       .catch((e) => output.appendLine(`[landed-ref] bootstrap or catch-up failed: ${e instanceof Error ? e.message : String(e)}`));
@@ -2019,12 +2022,15 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // The bead branch's changed files against main (empty before the branch exists), for the footprint's measured source.
   // Cached by branch tip (bw-szyr.1): a pass spawns git for a branch only when its tip moved.
   const branchFilesCache = new BranchFilesCache({
-    diff: (id) =>
-      new Promise((resolve) =>
-        cp.execFile('git', ['diff', '--name-only', `${resolveMainRef(beadsFolder()?.uri.fsPath ?? '.')}...bead/${id}`], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) =>
+    diff: async (id) => {
+      const cwd = beadsFolder()?.uri.fsPath ?? '.';
+      const main = await resolveMainRefAsync(cwd);
+      return new Promise((resolve) =>
+        cp.execFile('git', ['diff', '--name-only', `${main}...bead/${id}`], { cwd, windowsHide: true }, (err, stdout) =>
           resolve(err ? [] : stdout.split('\n').map((l) => l.trim()).filter(Boolean)),
         ),
-      ),
+      );
+    },
     tips: () =>
       new Promise((resolve) =>
         cp.execFile('git', ['for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads/bead/'], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) => {
@@ -2265,7 +2271,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           const root = beadsFolder()?.uri.fsPath;
           return root === undefined
             ? { kind: 'unavailable', reason: 'no folder is open' }
-            : filesChanged(runGit, root, { ...input, mainRef: recordedTarget(root) ?? resolveMainRef(root) });
+            : filesChanged(runGit, root, { ...input, mainRef: recordedTarget(root) ?? (await resolveMainRefAsync(root)) });
         },
       },
       stateChanged.event,
@@ -2396,8 +2402,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       },
       host: ghPrHost(() => beadsFolder()?.uri.fsPath ?? '.'),
       // The repo's own main branch (bw-ktag), read when a pull request is opened -- a getter so the workspace folder can change.
-      get base(): string {
-        return resolveMainRef(beadsFolder()?.uri.fsPath ?? '.');
+      get base(): Promise<string> {
+        return resolveMainRefAsync(beadsFolder()?.uri.fsPath ?? '.');
       },
     },
     outsideChanges: compareOutside,
@@ -2411,7 +2417,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       const wt = issue.metadata?.git_worktree_path;
       // bw-unfa: a local land squashes onto the local target branch, so verify merges onto that same tip.
       const repoRoot = beadsFolder()?.uri.fsPath;
-      const baseRef = repoRoot !== undefined && landsLocally(repoRoot) ? `refs/heads/${resolveMainRef(repoRoot)}` : undefined;
+      const baseRef = repoRoot !== undefined && landsLocally(repoRoot) ? async () => `refs/heads/${await resolveMainRefAsync(repoRoot)}` : undefined;
       return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders, testResultsPaths: () => currentProjectSettings().testResultsPaths, ...(baseRef ? { baseRef } : {}) }) : undefined;
     },
     get commands() {
@@ -2464,7 +2470,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       if (!root) {
         return undefined;
       }
-      const mainRef = recordedTarget(root) ?? resolveMainRef(root);
+      const mainRef = recordedTarget(root) ?? (await resolveMainRefAsync(root));
       const target = (await readLandedRef(runGit, root, mainRef)) ?? (await runGit(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${mainRef}^{commit}`])).stdout;
       if (!target) {
         return undefined;
@@ -2550,7 +2556,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
         return;
       }
-      const u = await updateMain(gitLocalMainGit(runGit, root, resolveMainRef(root)), resolveMainRef(root));
+      const main = await resolveMainRefAsync(root);
+      const u = await updateMain(gitLocalMainGit(runGit, root, main), main);
       const text = describeUpdateMain(u);
       void (u.kind === 'level' || u.kind === 'updated' ? vscode.window.showInformationMessage(text) : vscode.window.showWarningMessage(text));
       await refreshLocalMain();
@@ -2930,7 +2937,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     },
     mainBranch: () => {
       const folder = beadsFolder()?.uri.fsPath;
-      return folder ? resolveMainRef(folder) : 'main';
+      return folder ? resolveMainRefAsync(folder) : 'main';
     },
     file: async (titles, sha, since, run) => {
       const backend = requireRealBackend();
@@ -3109,7 +3116,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           visible: checksView.visible,
           mainHead: async () => {
             const root = beadsFolder()?.uri.fsPath;
-            return root ? gitLocalMainGit(runGit, root, resolveMainRef(root)).landedTip() : undefined;
+            return root ? gitLocalMainGit(runGit, root, await resolveMainRefAsync(root)).landedTip() : undefined;
           },
         })
         .catch(() => undefined),
@@ -3126,7 +3133,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       },
       mainBranch: () => {
         const folder = beadsFolder()?.uri.fsPath;
-        return folder ? resolveMainRef(folder) : 'main';
+        return folder ? resolveMainRefAsync(folder) : 'main';
       },
     },
     project: () => {
@@ -3150,7 +3157,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       ),
     mainHead: async () => {
       const root = beadsFolder()?.uri.fsPath;
-      return root ? gitLocalMainGit(runGit, root, resolveMainRef(root)).landedTip() : undefined;
+      return root ? gitLocalMainGit(runGit, root, await resolveMainRefAsync(root)).landedTip() : undefined;
     },
     redMainBeads: async () => redMainBeadsOf(await source.get()),
     // Merged or closed: a failed run of such a bead is no longer wrong (the Failed group).
@@ -3759,16 +3766,16 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         return;
       }
       const current = recordedTarget(deps.repoRoot);
-      const def = defaultBranchOf(deps.repoRoot);
+      const def = await defaultBranchOfAsync(deps.repoRoot);
       const items: Array<vscode.QuickPickItem & { branch: string }> = [
         { label: `Default branch${def ? ` (${def})` : ''}`, description: current === undefined ? 'current' : undefined, detail: 'Beads land on the default branch.', branch: '' },
-        ...landingBranches(deps.repoRoot).map((b) => ({ label: b, description: b === current ? 'current' : undefined, branch: b })),
+        ...(await landingBranches(deps.repoRoot)).map((b) => ({ label: b, description: b === current ? 'current' : undefined, branch: b })),
       ];
       const pick = await vscode.window.showQuickPick(items, { title: 'Which branch should finished beads land on?', placeHolder: 'Pick a branch that exists here or on origin' });
       if (!pick) {
         return;
       }
-      const r = setTargetBranch(deps.home, deps.repoRoot, pick.branch);
+      const r = await setTargetBranch(deps.home, deps.repoRoot, pick.branch);
       void (r.ok ? vscode.window.showInformationMessage(r.message) : vscode.window.showWarningMessage(r.message));
     }),
     // bw-dfsv.1: in Stealth, bd init with the flags verified to commit nothing and touch no global config (src/backend/stealth.ts).

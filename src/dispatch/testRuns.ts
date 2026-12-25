@@ -12,7 +12,7 @@ import type { TestProgress } from './model/dispatch';
 const testLog = require('../../scripts/test-log.js') as {
   sharedLogFile(cwd?: string): string;
   isRotatedLogName(name: string): boolean;
-  appendRun(entry: Record<string, unknown>, opts?: { cwd?: string; logFile?: string }): unknown;
+  appendUnmeasuredRun(entry: Record<string, unknown>, opts?: { cwd?: string; logFile?: string }): Promise<unknown>;
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testProgress = require('../../scripts/test-progress.js') as {
@@ -38,8 +38,8 @@ export function liveTestProgress(opts: { cwd?: string; logFile?: string } = {}):
  * One `runs.jsonl` line for a merge-queue rerun that was skipped (bw-unfy.1): nothing ran (zero counts, zero duration),
  * `rerunSkipped` is the reason, and the line is tagged as the queue's own for `bead`. `cwd` is the repo, `logFile` a test seam.
  */
-export function appendSkippedRun(entry: { bead: string; commands: readonly string[]; reason: string }, opts: { cwd?: string; logFile?: string } = {}): void {
-  testLog.appendRun(
+export async function appendSkippedRun(entry: { bead: string; commands: readonly string[]; reason: string }, opts: { cwd?: string; logFile?: string } = {}): Promise<void> {
+  await testLog.appendUnmeasuredRun(
     { tier: 'unit', command: entry.commands.join(' && '), passed: 0, failed: 0, skipped: 0, failingTests: [], durationMs: 0, rerunSkipped: entry.reason, tag: { source: 'queue', beads: [entry.bead] } },
     opts,
   );
@@ -49,8 +49,8 @@ export function appendSkippedRun(entry: { bead: string; commands: readonly strin
  * One `runs.jsonl` line for a scheduled check that was stopped because a bead landed on the target (bw-jxjg.2): zero counts and
  * `stopped: true`, so the run log shows it as stopped, never as failed. `cwd` is the repo, `logFile` a test seam.
  */
-export function appendStoppedRun(entry: { source: string; commands: readonly string[]; durationMs: number }, opts: { cwd?: string; logFile?: string } = {}): void {
-  testLog.appendRun(
+export async function appendStoppedRun(entry: { source: string; commands: readonly string[]; durationMs: number }, opts: { cwd?: string; logFile?: string } = {}): Promise<void> {
+  await testLog.appendUnmeasuredRun(
     { tier: 'pass', command: entry.commands.join(' && '), passed: 0, failed: 0, skipped: 0, failingTests: [], durationMs: entry.durationMs, stopped: true, tag: { source: entry.source, beads: [] } },
     opts,
   );
