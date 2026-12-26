@@ -100,6 +100,8 @@ export interface FreezeProfilerOptions {
   build?: BuildIdentity;
   instance?: WriterIdentity;
   onError?: (message: string) => void;
+  /** The inspector session to profile through; default a new `inspector.Session`. A test stands in a slow one. */
+  openSession?: () => Session;
 }
 
 /** Our own code: a script file that is not a Node builtin, a dependency, or VS Code's own bundle. */
@@ -185,7 +187,7 @@ export class FreezeProfiler {
       return;
     }
     try {
-      const s = new Session();
+      const s = this.opts.openSession?.() ?? new Session();
       s.connect();
       this.session = s;
       s.post('Profiler.enable', (e1) => {
@@ -228,6 +230,10 @@ export class FreezeProfiler {
         this.save(stalledMs, result.profile as CpuProfile);
       }
       this.startSegment();
+      // An in-process session answers before `post` returns, so stopping a large profile blocks the loop itself (seconds
+      // on GitHub CI under coverage). That time is the profiler's own: counted, it is saved as a second freeze, whose
+      // own stop is a third (bw-dcgzy).
+      this.lastBeat = performance.now();
     });
   }
 

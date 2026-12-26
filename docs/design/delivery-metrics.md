@@ -521,6 +521,10 @@ more**.
 - **How.** From `activate` an in-process `inspector.Session` samples the host's CPU every 1 ms in rolling 10 s
   segments, and a 250 ms heartbeat timer runs beside it. A stall blocks the heartbeat: the first beat after it sees a
   gap of 3 s or more, closes the segment at once and keeps it. A segment with no stall is dropped unwritten.
+- **Its own time is not a freeze** (bw-dcgzy). An in-process session answers `Profiler.stop` before `post` returns, so
+  closing a segment blocks the loop for as long as V8 takes to build the profile: seconds on GitHub CI under coverage,
+  not measured in a production host. The heartbeat is counted again from the end of that close. Before this, a slow
+  close was saved as a second freeze, and its own close as a third. The event-loop record above still counts that time.
 - **Why it samples all the time.** The sampler has its own thread, so a stall inside one synchronous call
   (`spawnSync`, `readFileSync`) is sampled from its first second. A profiler started only once a stall is seen
   (bw-fyuk's first design, a watching worker) is answered when the call returns, and misses exactly those freezes.
