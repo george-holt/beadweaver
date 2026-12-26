@@ -1376,7 +1376,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
 - Adapter: "against the base" is `git merge-base HEAD main` in the refinery checkout, so only
   committed work counts (uncommitted edits and untracked files in the session's worktree are not
   seen) and `main` moving on does not show up as the session's change. `run` executes each
-  command through the shell in that checkout with a 10-minute limit; on timeout the whole
+  command through the shell in that checkout with a 10-minute limit (the kit tier 30, the integration tier 20, bw-uwqd); on timeout the whole
   process tree is killed and the run fails.
 - Refinery checkout (`prepare`/`dispose` on `VerifyWorkspace`, implemented by `gitVerifyWorkspace`;
   the merge queue reuses it): verify makes a temporary detached worktree
@@ -1387,16 +1387,35 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   (there is no combined result to check); at a session end, a conflict that is the only failure then goes to the
   bead's own session with the merge of the ref paused in its worktree, as at Merge ([bw-xncg.4](#integration-failures-go-to-the-beads-session-bw-eptd8)). The checkout is removed (`git worktree remove --force`,
   then `prune`) in a `finally`, so after a pass, a failure, a command timeout or an exception.
-  Before making the checkout, stale `bw-verify-*` directories (untouched for a day, left by a dead host) are
+  Before making the checkout, stale `bw-verify-*` directories (one whose owner marker names a process that is gone, at once; one with no marker, once untouched for an hour, bw-dzgy) are
   swept in the shared tmpdir; each entry is bounded to 5 s and the sweep stops at the first entry that does not
   finish (a locked directory), reporting it via `onStaleCheckoutSkipped`, so a stuck leftover cannot hang verify (bw-wdcn).
-  Dependencies (bw-udye, bw-ayun), decided after the merge (so the lockfile checked is the one that would
-  actually land, not the branch's own), first that applies: the `node_modules` at the bead worktree's
-  top level is junctioned into the checkout if it **matches the checkout's own `package-lock.json`**; else the main
-  checkout's, under the same match requirement; else, when the checkout has a `package-lock.json`, `npm ci` runs
-  inside the checkout (same per-command time limit). A junction is unlinked before removal; an install goes away
-  with the checkout. The session worktree is never touched. Limit: only dependencies are provided, not other build
-  output (the commands build their own).
+  Dependencies (bw-udye, bw-ayun, bw-tmkc), decided after the merge (so the lockfile checked is the one that would
+  actually land, not the branch's own), first that applies: the **main checkout's** `node_modules` is junctioned
+  into the checkout if it **matches the checkout's own `package-lock.json`** (a repo with no lockfile: if it is not
+  empty); else, when the checkout has a `package-lock.json`, `npm ci` runs inside the checkout (same per-command
+  time limit). A junction is unlinked before removal; an install goes away with the checkout. The session worktree
+  is never touched. Limit: only dependencies are provided, not other build output (the commands build their own).
+  - **Never the bead worktree's own `node_modules` (bw-tmkc).** Until bw-tmkc that folder was tried first. Why it is
+    no longer a source: the check before Merge is run by Beadweaver, and that folder is inside the worktree, which
+    its session may always write, so the check ran tools the agent could have changed. When git cannot name the main
+    checkout, nothing is linked. It also failed beads for the state of their own
+    folder: the Windows boundary's launcher marks a session's worktree Low integrity (`scripts/launcher/confine.cs`,
+    `Open`), every file made there afterwards inherits the mark, and Windows starts a program whose file is marked
+    Low at Low integrity, so a native tool (esbuild.exe) could not write into the checkout. Observed on bw-vcfv,
+    2026-12-25: `npm run compile` failed twice in verify with "Access is denied" writing `dist\`, for a bead that
+    changed one test file; the mark was still on its worktree with the boundary switched off, and what kept it
+    from being removed is bw-nafv's to establish. Tools
+    that are plain JavaScript run under the machine's own `node.exe` and were not affected, which is why only the
+    build failed. **What this does and does not guarantee:** a session under an OS boundary cannot write the main
+    checkout's `node_modules` (it is outside the folders the launcher opens), so its check uses no tools it could
+    change. A session with detection only can write there, and that write is not detected: of the main checkout,
+    changes outside the worktree cover its `git status` (which ignores `node_modules`), its new commits and a few
+    hashed files under `.git` and `.beads`, none of which reaches `node_modules`
+    (`kit/hooks/lib/outside-changes.js`, `capture`). Installing in every checkout would not close that either (the
+    npm cache and the temporary folder are as writable), and costs an install per check, so it was rejected. Not
+    covered: code the check itself runs can write through the junction (bw-ntsv), and the batch merge queue's staging
+    checkout links the main checkout's `node_modules` without the match requirement (bw-nkyd).
   - **Matching (bw-ayun).** A `node_modules` matches a lockfile when every required (non-optional) package the
     lockfile's `packages` map lists also appears, byte-identical, in that `node_modules/.package-lock.json` — the
     record npm itself writes after an install, a filtered copy of the lockfile it installed from (npm omits the
@@ -1407,7 +1426,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
     `@vscode/codicons`, `node-pty` and `node-addon-api`, which main had, and `npm run compile` failed on the
     rebased checkout though it passed with main's `node_modules` linked instead) — a false failure nobody could
     see, since the dispatcher linked whichever `node_modules` it found first without checking it still matched.
-  - **A failed `npm ci`** (no candidate matched) is recorded as its own `dependencyRepair` outcome, not run blind:
+  - **A failed `npm ci`** (the main checkout's install did not match) is recorded as its own `dependencyRepair` outcome, not run blind:
     `checkBead` asks the workspace for it before the rerun, and on failure reports `rerun` as `ok: false` with
     detail `dependency install failed: <reason>` instead of running the configured commands at all — an
     environment failure, never attributed to the code under test. A *successful* repair is noted in the `rerun`

@@ -591,17 +591,21 @@ async function isDirectory(p: string): Promise<boolean> {
   }
 }
 
-/** The first candidate `node_modules` (worktree's own, then the main checkout's) that matches `lockfile`; `undefined` if none does. */
-async function matchingDependencyDir(worktree: string, lockfile: LockfileJson): Promise<string | undefined> {
-  for (const top of await candidateTops(worktree)) {
-    try {
-      const nm = await fs.realpath(path.join(top, 'node_modules'));
-      if (await nodeModulesMatchesLockfile(nm, lockfile)) {
-        return nm;
-      }
-    } catch {
-      // not here
+/**
+ * The `node_modules` a check's temporary checkout links (bw-tmkc): the main checkout's only, never a bead worktree's own,
+ * which its session can write and which Windows may have marked Low integrity (a program in it then cannot write to the
+ * checkout). With a `lockfile` it must match it (bw-ayun); without one it must be non-empty. `undefined`: nothing to link.
+ */
+export async function checkDependencyDir(worktree: string, lockfile: LockfileJson | undefined): Promise<string | undefined> {
+  try {
+    // The main checkout is named by git's common dir alone: if git cannot say, nothing is linked, never the worktree's own.
+    const common = (await git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+    const nm = await fs.realpath(path.join(path.dirname(common), 'node_modules'));
+    if (lockfile ? await nodeModulesMatchesLockfile(nm, lockfile) : (await fs.readdir(nm)).length > 0) {
+      return nm;
     }
+  } catch {
+    // not installed, or no main checkout to name
   }
   return undefined;
 }
@@ -815,7 +819,7 @@ export async function runInCleanCheckout(
   try {
     await git(repo, ['worktree', 'add', '--detach', dir, sha]);
     const lockfile = await readJsonFile(path.join(dir, 'package-lock.json'));
-    const source = lockfile ? await matchingDependencyDir(repo, lockfile) : await dependencyDir(repo);
+    const source = await checkDependencyDir(repo, lockfile);
     if (source !== undefined) {
       try {
         await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
@@ -1092,13 +1096,13 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       await git(dir, [...GIT_IDENTITY, 'commit', '-q', '--no-edit', '-m', `Merge ${head.slice(0, 12)} onto ${onto.slice(0, 12)} (verify)`]);
     }
     verifiedTree = (await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim();
-    // The fresh checkout has no dependencies (bw-udye). In order: link the bead worktree's node_modules if it
-    // matches the checkout's own lockfile (now merged onto the ref), else the main checkout's, else `npm ci` into
-    // the checkout itself when the repo has a lockfile (bw-ayun: a candidate that does not match the lockfile is
-    // not a source to link — it would make the rerun fail on a stale dependency, not the code under test). All
-    // three leave the session worktree untouched.
+    // The fresh checkout has no dependencies (bw-udye). In order: link the main checkout's node_modules if it
+    // matches the checkout's own lockfile (now merged onto the ref), else `npm ci` into the checkout itself when the
+    // repo has a lockfile (bw-ayun: an install that does not match the lockfile is not a source to link — it would
+    // make the rerun fail on a stale dependency, not the code under test). The bead worktree's own node_modules is
+    // never linked (bw-tmkc): its session can write it. Both leave the session worktree untouched.
     const lockfile = await readJsonFile(path.join(dir, 'package-lock.json'));
-    const source = lockfile ? await matchingDependencyDir(worktree, lockfile) : await dependencyDir(worktree);
+    const source = await checkDependencyDir(worktree, lockfile);
     if (source !== undefined) {
       try {
         await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
@@ -1109,8 +1113,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       const { exitCode, output } = await runCommand('npm ci', dir, timeoutMs);
       depsRepair =
         exitCode === 0
-          ? { ok: true, detail: 'no candidate node_modules matched package-lock.json; ran npm ci in the refinery checkout' }
-          : { ok: false, detail: `no candidate node_modules matched package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
+          ? { ok: true, detail: "the main checkout's node_modules did not match package-lock.json; ran npm ci in the refinery checkout" }
+          : { ok: false, detail: `the main checkout's node_modules did not match package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
     }
     return { ok: true };
   }

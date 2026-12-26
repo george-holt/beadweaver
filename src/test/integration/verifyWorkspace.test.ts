@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { landedRefName } from '../../dispatch/landedRef';
 import { shadowTag } from '../../dispatch/shadowRuns';
-import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
+import { checkDependencyDir, commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway repo on `main` with a bead branch checked out; deleted after each test. */
 let dir: string;
@@ -917,6 +917,116 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     }
   });
 
+  test("AC1 (bw-tmkc): a bead worktree's own matching node_modules is not linked; the checkout takes the main checkout's", async () => {
+    git('checkout', '-q', 'main');
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0' }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('lockfile: dep');
+    git('checkout', '-q', '-b', 'bead/bw-y');
+    git('checkout', '-q', 'main');
+    write('node_modules/.package-lock.json', installedPackageLockFor(['dep']));
+    write('node_modules/dep/index.js', "module.exports = 'from-main';\n");
+
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beadwt-'));
+    git('worktree', 'add', '-q', wt, 'bead/bw-y');
+    try {
+      // the session's own install: it matches the lockfile too, and the session could have changed what is in it
+      fs.mkdirSync(path.join(wt, 'node_modules', 'dep'), { recursive: true });
+      fs.writeFileSync(path.join(wt, 'node_modules', '.package-lock.json'), installedPackageLockFor(['dep']));
+      fs.writeFileSync(path.join(wt, 'node_modules', 'dep', 'index.js'), "module.exports = 'from-the-bead-worktree';\n");
+
+      const ws = gitVerifyWorkspace(wt);
+      const r = await ws.run('node -e "console.log(require(\'./node_modules/dep\'))"');
+      assert.strictEqual(r.exitCode, 0, r.output);
+      assert.match(r.output, /from-main/, 'the check ran tools from the bead worktree');
+      await ws.dispose!();
+    } finally {
+      git('worktree', 'remove', '--force', wt);
+    }
+  });
+
+  test("AC1 (bw-tmkc): with no matching install in the main checkout, the checkout installs its own even when the bead worktree's matches", async () => {
+    git('checkout', '-q', 'main');
+    const prepare = `node -e "require('fs').writeFileSync('installed.txt', '1')"`;
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', scripts: { prepare } }) + '\n');
+    write('package-lock.json', '{"name":"x","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"x","version":"1.0.0"}}}\n');
+    commit('add package files');
+    git('checkout', '-q', '-b', 'bead/bw-y');
+    git('checkout', '-q', 'main');
+
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beadwt-'));
+    git('worktree', 'add', '-q', wt, 'bead/bw-y');
+    try {
+      // matches the lockfile (it requires no packages); the main checkout has no node_modules at all
+      fs.mkdirSync(path.join(wt, 'node_modules', 'planted'), { recursive: true });
+      fs.writeFileSync(path.join(wt, 'node_modules', '.package-lock.json'), JSON.stringify({ packages: {} }));
+      fs.writeFileSync(path.join(wt, 'node_modules', 'planted', 'index.js'), 'module.exports = 1;\n');
+
+      const ws = gitVerifyWorkspace(wt);
+      const r = await ws.run('node -e "console.log(require(\'fs\').existsSync(\'node_modules/planted\'), require(\'fs\').existsSync(\'installed.txt\'))"');
+      assert.strictEqual(r.output.trim(), 'false true', r.output);
+      assert.match((await ws.dependencyRepair!())?.detail ?? '', /ran npm ci in the refinery checkout/);
+      await ws.dispose!();
+    } finally {
+      git('worktree', 'remove', '--force', wt);
+    }
+  });
+
+  test("AC1 (bw-tmkc): without a lockfile, a bead worktree's node_modules is not linked either", async () => {
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beadwt-'));
+    git('worktree', 'add', '-q', '-b', 'bead/bw-y', wt, 'bead/bw-x');
+    try {
+      fs.mkdirSync(path.join(wt, 'node_modules', 'planted'), { recursive: true });
+      fs.writeFileSync(path.join(wt, 'node_modules', 'planted', 'index.js'), 'module.exports = 1;\n');
+      const ws = gitVerifyWorkspace(wt);
+      const r = await ws.run('node -e "console.log(require(\'fs\').existsSync(\'node_modules/planted\'))"');
+      assert.strictEqual(r.output.trim(), 'false', r.output);
+      await ws.dispose!();
+    } finally {
+      git('worktree', 'remove', '--force', wt);
+    }
+  });
+
+  test('AC1 (bw-tmkc): when git cannot say where the main checkout is, nothing is linked', async () => {
+    // Not a repo, so there is no main checkout to name: its own populated node_modules must not stand in for one.
+    const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-plain-'));
+    try {
+      fs.mkdirSync(path.join(plain, 'node_modules', 'dep'), { recursive: true });
+      fs.writeFileSync(path.join(plain, 'node_modules', 'dep', 'index.js'), 'module.exports = 1;\n');
+      assert.strictEqual(await checkDependencyDir(plain, undefined), undefined);
+    } finally {
+      fs.rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  test('AC2 (bw-tmkc): a program marked Low integrity in the bead worktree does not fail the check (Windows)', async function () {
+    if (process.platform !== 'win32') {
+      this.skip();
+    }
+    // A program whose file is marked Low starts at Low integrity and cannot write into the checkout (bw-vcfv's esbuild.exe).
+    const tool = path.join('node_modules', 'tool', 'tool.exe');
+    const cmdExe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe');
+    fs.mkdirSync(path.join(dir, 'node_modules', 'tool'), { recursive: true });
+    fs.copyFileSync(cmdExe, path.join(dir, tool)); // the main checkout's: not marked
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beadwt-'));
+    git('worktree', 'add', '-q', '-b', 'bead/bw-y', wt, 'bead/bw-x');
+    try {
+      fs.mkdirSync(path.join(wt, 'node_modules', 'tool'), { recursive: true });
+      fs.copyFileSync(cmdExe, path.join(wt, tool));
+      // as the Windows boundary's launcher marks a session's worktree (scripts/launcher/confine.cs Open)
+      execFileSync('icacls', [path.join(wt, 'node_modules'), '/setintegritylevel', '(OI)(CI)L', '/T'], { stdio: 'pipe' });
+      assert.match(execFileSync('icacls', [path.join(wt, tool)], { encoding: 'utf8' }), /Low Mandatory Level/, 'the fixture is not marked Low');
+
+      const ws = gitVerifyWorkspace(wt);
+      const r = await ws.run(`${tool} /d /c "echo built> built.txt" && node -e "console.log(require('fs').readFileSync('built.txt','utf8').trim())"`);
+      assert.strictEqual(r.exitCode, 0, r.output);
+      assert.match(r.output, /built/);
+      await ws.dispose!();
+    } finally {
+      git('worktree', 'remove', '--force', wt);
+    }
+  });
+
   test('AC2 (bw-ayun): an existing node_modules that does not match the lockfile is not linked; the checkout installs its own with npm ci', async () => {
     write('vendor/dep/package.json', JSON.stringify({ name: 'dep', version: '1.0.0' }) + '\n');
     write('vendor/dep/index.js', "module.exports = 'fresh';\n");
@@ -933,7 +1043,7 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.match(r.output, /fresh/, 'the stale node_modules was linked instead of installing a matching one');
     const repair = await ws.dependencyRepair!();
     assert.ok(repair?.ok, JSON.stringify(repair));
-    assert.match(repair?.detail ?? '', /no candidate node_modules matched package-lock\.json; ran npm ci/);
+    assert.match(repair?.detail ?? '', /the main checkout's node_modules did not match package-lock\.json; ran npm ci/);
     await ws.dispose!();
   });
 
