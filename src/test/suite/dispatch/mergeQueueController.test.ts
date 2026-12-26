@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, BdRunner } from '../../../backend/bdBackend';
 import type { Issue } from '../../../backend/types';
-import { EVENT_VERSION } from '../../../dispatch/events';
+import { EVENT_VERSION, eventsFromComments, type StoredEvent } from '../../../dispatch/events';
 import { MergeQueueController } from '../../../dispatch/mergeQueueController';
 import type { ReconcilerTimers } from '../../../dispatch/reconciler';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -214,6 +214,59 @@ suite('MergeQueueController (bw-ugnd)', () => {
 
     assert.deepStrictEqual(calls.map((c) => c[0]).sort(), ['export', 'list']);
     assert.strictEqual(events.filter((e) => e.kind === 'conflict').length, 2);
+    controller.dispose();
+  });
+
+  // bw-vcfv: the one read must give each bead the conflict events the per-bead `comments(id)` path gives it.
+  test('ten recent beads: one events read, with the same conflict events per bead as reading each bead', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-conflicts-'));
+    fs.mkdirSync(path.join(dir, '.beads'));
+    const now = 1_000_000_000;
+    const at = '2026-12-01T00:00:00Z';
+    const event = (body: object): string => `bw-event ${JSON.stringify({ v: EVENT_VERSION, at, ...body })}`;
+    // A distinct file per bead, so an event read for the wrong bead, or out of order, fails the comparison.
+    const rows = Array.from({ length: 10 }, (_, n) => ({
+      _type: 'issue',
+      id: `bw-${n}`,
+      title: 't',
+      status: 'closed',
+      priority: 1,
+      issue_type: 'task',
+      updated_at: new Date(now).toISOString(),
+      metadata: { dispatch_sling: at },
+      comments: [
+        { id: `c${n}a`, author: 'Ann', text: event({ kind: 'conflict', files: [`src/${n}.ts`] }), created_at: at },
+        { id: `c${n}b`, author: 'Ann', text: 'a note', created_at: at },
+        { id: `c${n}c`, author: 'Ann', text: event({ kind: 'conflict', files: [`src/${n}-again.ts`] }), created_at: at },
+      ],
+    }));
+    const calls: string[][] = [];
+    const run: BdRunner = async (args) => {
+      calls.push(args);
+      if (args[0] === 'export') {
+        return { stdout: rows.map((r) => JSON.stringify(r)).join('\n') };
+      }
+      return { stdout: JSON.stringify(args[0] === 'comments' ? rows.find((r) => r.id === args[1])?.comments : rows) };
+    };
+    const backend = new BdBackend(dir, run);
+    // The per-bead path also returns the bead's local events; those are never conflicts.
+    await backend.addComment('bw-0', event({ kind: 'state', to: 'running' }));
+    const controller = new MergeQueueController({
+      backend: () => backend,
+      onDidChange: () => ({ dispose: () => undefined }),
+      requestRefresh: () => undefined,
+      clock: () => now,
+      pollMs: 1,
+      ports: { list: async () => [], live: () => new Set(), isInFlight: () => false, endSession: async () => undefined, setStatus: async () => undefined, appendNotes: async () => undefined, log: () => undefined, now: () => now, graceMs: () => 0 },
+    });
+    const conflictsOf = (events: StoredEvent[]) => events.filter((e) => e.kind === 'conflict');
+
+    const events = await controller.conflictEvents();
+
+    assert.deepStrictEqual(calls.map((c) => c[0]).sort(), ['export', 'list']);
+    const perBead = await Promise.all(rows.map(async (r) => conflictsOf(eventsFromComments(await backend.comments(r.id)))));
+    assert.deepStrictEqual(perBead.map((e) => e.length), rows.map(() => 2));
+    assert.deepStrictEqual(conflictsOf(events), perBead.flat());
     controller.dispose();
   });
 
