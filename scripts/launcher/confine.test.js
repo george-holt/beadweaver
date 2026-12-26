@@ -141,8 +141,20 @@ const notMine = (...parts) => {
   assert.equal(acl.status, 0, acl.stdout + acl.stderr);
   return p;
 };
+// An elevated administrator (GitHub's Windows runner, bw-dcgzy) holds the take-ownership and restore privileges, which
+// icacls uses: it labels such a folder all the same, so the launcher rightly opens it and there is nothing to refuse.
+// Returns why the two tests below cannot run on this account, or undefined where they can.
+const ownsEverything = (t) => {
+  const r = spawnSync('icacls', [notMine('probe', String(Date.now())), '/setintegritylevel', '(OI)(CI)M'], { encoding: 'utf8' });
+  if (r.status !== 0) return undefined;
+  const groups = spawnSync('whoami', ['/groups'], { encoding: 'utf8' }).stdout;
+  t.diagnostic(`this account labels a folder it has only Modify on; a refused folder is not tested here.\n${groups}`);
+  return 'this account can change a folder it does not own (an elevated administrator)';
+};
 
-test('a folder the user does not own is refused, naming every such folder and why, also in <plan>.error (bw-nxmg)', { skip }, () => {
+test('a folder the user does not own is refused, naming every such folder and why, also in <plan>.error (bw-nxmg)', { skip }, (t) => {
+  const elevated = ownsEverything(t);
+  if (elevated) return t.skip(elevated);
   const mine = dir('o', 'mine');
   const theirs = [notMine('o', 'objects'), notMine('o', 'state')];
   const marker = path.join(mine, 'ran');
@@ -161,7 +173,9 @@ test('a folder the user does not own is refused, naming every such folder and wh
   assert.ok(!fs.existsSync(`${plan}.error`));
 });
 
-test('--close closes every folder it can, also when one cannot be changed (bw-nxmg)', { skip }, () => {
+test('--close closes every folder it can, also when one cannot be changed (bw-nxmg)', { skip }, (t) => {
+  const elevated = ownsEverything(t);
+  if (elevated) return t.skip(elevated);
   const theirs = notMine('cl', 'theirs');
   const mine = dir('cl', 'mine');
   const made = path.join(mine, 'made');

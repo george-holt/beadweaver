@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { Session } from 'inspector';
 import { createFreezeProfiler, CpuProfile, FreezeProfiler, FreezeSidecar, freezeProfilesDir, pruneFreezeProfiles, summarizeProfile } from '../../../metrics/freezeProfiler';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -80,6 +81,32 @@ suite('freeze profiler (bw-fyuk, bw-axfv)', function () {
     assert.strictEqual(rec.commit, 'abc1234');
     const profile = JSON.parse(fs.readFileSync(path.join(freezeProfilesDir(home), rec.profile as string), 'utf8')) as CpuProfile;
     assert.ok(profile.nodes.length > 0, 'a V8 cpuprofile');
+  });
+
+  // bw-dcgzy: an in-process session answers `post` before it returns, so a slow Profiler.stop (GitHub CI under coverage:
+  // seconds) blocks the loop itself. That time is the profiler's own and must not be recorded as a second freeze.
+  test('the time the profiler takes to close a segment is not recorded as another freeze', async () => {
+    const empty: CpuProfile = { nodes: [], startTime: 0, endTime: 0 };
+    let stops = 0;
+    const slow = {
+      connect: () => undefined,
+      disconnect: () => undefined,
+      post: (method: string, ...rest: unknown[]) => {
+        if (method === 'Profiler.stop') {
+          stops++;
+          blockTheHostHere(450);
+        }
+        (rest[rest.length - 1] as (err: Error | null, result?: unknown) => void)(null, { profile: empty });
+      },
+    } as unknown as Session;
+    profiler = createFreezeProfiler({ enabled: true, home, openSession: () => slow, ...fast });
+    profiler.start();
+    await sleep(100);
+    blockTheHostHere(500);
+    await sleep(700);
+    await profiler.flush();
+    assert.strictEqual(saved(home).length, 1, 'the one freeze the host had');
+    assert.strictEqual(stops, 1, 'and no segment closed for the profiler\'s own time');
   });
 
   test('AC1: a freeze inside one synchronous call names the function that made it', async () => {
