@@ -102,6 +102,45 @@ suite('PlanningPanel', () => {
     assert.strictEqual(panel.posted?.type === 'model' && panel.posted.view.sort, 'percentDone');
   });
 
+  // bw-tjpj: the host owns the direction; the page only names the button clicked.
+  const sortOf = (panel: PlanningPanel) => {
+    assert.ok(panel.posted?.type === 'model');
+    return [panel.posted.view.sort, panel.posted.view.sortDirection];
+  };
+
+  test('choosing the active sort again reverses its order, and a third time restores it', async () => {
+    const { panel } = await opened();
+    const ids = () => (panel.posted?.type === 'model' ? panel.posted.view.ids : []);
+    await panel.handleMessage({ type: 'setSort', sort: 'percentDone' });
+    const first = ids();
+    await panel.handleMessage({ type: 'setSort', sort: 'percentDone' });
+    assert.deepStrictEqual(sortOf(panel), ['percentDone', 'asc']);
+    assert.notDeepStrictEqual(ids(), first);
+    await panel.handleMessage({ type: 'setSort', sort: 'percentDone' });
+    assert.deepStrictEqual(sortOf(panel), ['percentDone', 'desc']);
+    assert.deepStrictEqual(ids(), first);
+  });
+
+  test('choosing a different sort starts in its default direction, whatever the last one was', async () => {
+    const { panel } = await opened();
+    await panel.handleMessage({ type: 'setSort', sort: 'priority' });
+    assert.deepStrictEqual(sortOf(panel), ['priority', 'desc']);
+    await panel.handleMessage({ type: 'setSort', sort: 'lastActivity' });
+    assert.deepStrictEqual(sortOf(panel), ['lastActivity', 'desc']);
+    await panel.handleMessage({ type: 'setSort', sort: 'priority' });
+    assert.deepStrictEqual(sortOf(panel), ['priority', 'asc']);
+  });
+
+  test('a direction sent by the page is ignored, valid-looking or not', async () => {
+    const { panel } = await opened();
+    await panel.handleMessage({ type: 'setSort', sort: 'percentDone', direction: 'sideways' });
+    assert.deepStrictEqual(sortOf(panel), ['percentDone', 'desc']);
+    await panel.handleMessage({ type: 'setSort', sort: 'lastActivity', direction: 'asc' });
+    assert.deepStrictEqual(sortOf(panel), ['lastActivity', 'desc']);
+    await panel.handleMessage({ type: 'setSort', sort: 'nope', direction: 'asc' });
+    assert.deepStrictEqual(sortOf(panel), ['lastActivity', 'desc']);
+  });
+
   test('malformed sort/includeClosed messages are ignored', async () => {
     const { panel } = await opened();
     for (const m of [{ type: 'setSort', sort: 'nope' }, { type: 'setIncludeClosed', value: 'yes' }, { type: 'setSort' }]) {
@@ -314,6 +353,29 @@ suite('PlanningPanel', () => {
       assert.strictEqual(after.panel.posted.view.includeClosed, true);
       assert.strictEqual(after.panel.posted.view.sort, 'lastActivity');
       assert.strictEqual(after.panel.posted.view.goalBack.selected?.target, target);
+    });
+
+    test('a reversed sort comes back reversed, and reversing it again saves the default', async () => {
+      const viewState = memento();
+      const h = harness();
+      h.deps.viewState = viewState;
+      const { panel } = await opened(h);
+      await panel.handleMessage({ type: 'setSort', sort: 'percentDone' });
+      await panel.handleMessage({ type: 'setSort', sort: 'percentDone' });
+      assert.strictEqual((viewState.get() as { sortReversed?: unknown }).sortReversed, true);
+      await settle();
+
+      const after = await reopened(viewState);
+      assert.ok(after.panel.posted?.type === 'model');
+      assert.strictEqual(after.panel.posted.view.sortDirection, 'asc');
+      await after.panel.handleMessage({ type: 'setSort', sort: 'percentDone' });
+      assert.strictEqual((viewState.get() as { sortReversed?: unknown }).sortReversed, undefined);
+    });
+
+    test('a state saved before there was a direction restores in the default order', async () => {
+      const after = await reopened(memento({ tab: 'progress', includeClosed: false, sort: 'lastActivity' }));
+      assert.ok(after.panel.posted?.type === 'model');
+      assert.strictEqual(after.panel.posted.view.sortDirection, 'desc');
     });
 
     test('a Goal-back target gone since is dropped silently; the rest survives', async () => {

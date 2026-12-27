@@ -71,6 +71,14 @@ suite('panel state restore across a reload (bw-1wr.12)', () => {
     assert.deepStrictEqual(restorePlanningState(saved, { itemIds: [] }), saved);
   });
 
+  test('a reversed Planning sort is restored; anything but true is the default direction (bw-tjpj)', () => {
+    const saved = { tab: 'progress', includeClosed: false, sort: 'percentDone', sortReversed: true };
+    assert.deepStrictEqual(restorePlanningState(saved, { itemIds: [] }), saved);
+    for (const sortReversed of [false, 'true', 1, 'asc', null]) {
+      assert.strictEqual('sortReversed' in restorePlanningState({ ...saved, sortReversed }, { itemIds: [] }), false);
+    }
+  });
+
   test('malformed Planning state falls back to the defaults part by part', () => {
     for (const raw of [undefined, null, 'x', []]) {
       assert.deepStrictEqual(restorePlanningState(raw, { itemIds: [] }), DEFAULT_PLANNING_STATE);

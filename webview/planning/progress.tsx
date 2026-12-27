@@ -14,6 +14,7 @@ export function Progress(props: {
   onOpen(id: string): void;
 }) {
   const { view, onIncludeClosed, onSort, onOpen } = props;
+  const up = view.sortDirection === 'asc';
   return (
     <div class="progress-tab">
       <div class="controls">
@@ -22,11 +23,15 @@ export function Progress(props: {
           Include closed
         </label>
         <div class="sort" role="group" aria-label="Sort epics by">
-          {SORTS.map((s) => (
-            <button key={s.key} aria-pressed={view.sort === s.key} onClick={() => onSort(s.key)}>
-              {s.label}
-            </button>
-          ))}
+          {SORTS.map((s) => {
+            const active = view.sort === s.key;
+            return (
+              <button key={s.key} aria-pressed={active} aria-label={active ? `${s.label}, ${up ? 'ascending' : 'descending'}` : undefined} onClick={() => onSort(s.key)}>
+                {s.label}
+                {active && <span class={`codicon codicon-arrow-${up ? 'up' : 'down'}`} aria-hidden="true" />}
+              </button>
+            );
+          })}
         </div>
       </div>
       {view.epics.length === 0 ? (

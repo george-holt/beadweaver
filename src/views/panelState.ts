@@ -28,6 +28,8 @@ export interface PlanningPanelState {
   tab: PlanningTab;
   includeClosed: boolean;
   sort: SortKey;
+  /** The sort runs against its default direction; absent (also in a save from before bw-tjpj) means the default. */
+  sortReversed?: true;
   goalBackTarget?: string;
   /** The Board tab's filters (bw-1wr.3); absent means 'all'. Not checked here: `buildBoard` drops a value it no longer offers. */
   boardEpic?: string;
@@ -69,6 +71,7 @@ export function restorePlanningState(raw: unknown, known: { itemIds: readonly st
   const goalBackTarget = knownId(o.goalBackTarget, known.itemIds);
   return {
     ...state,
+    ...(o.sortReversed === true && { sortReversed: true as const }),
     ...(goalBackTarget !== undefined && { goalBackTarget }),
     ...(typeof o.boardEpic === 'string' && { boardEpic: o.boardEpic }),
     ...(typeof o.boardType === 'string' && { boardType: o.boardType }),

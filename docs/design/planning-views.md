@@ -32,9 +32,15 @@ bar. Two controls, held in the panel and kept across reloads in workspaceState (
 `PlanningPanel.restore`/`save`, [planningPanel.ts](../../src/views/planningPanel.ts)):
 
 - **Include closed** — off by default; on shows closed epics too.
-- **Sort** — by the epic's own bd priority (most urgent first), by percent done (most complete
-  first), or by last activity (most recent first, over the epic and its work items). Ties break
-  by id, so the order is deterministic.
+- **Sort** — by the epic's own bd priority, by percent done, or by last activity (over the epic
+  and its work items). Each key has two directions. Choosing a key starts it in its default:
+  priority ascending (most urgent first), percent done descending (most complete first), last
+  activity descending (most recent first). Choosing the active key again reverses it (bw-tjpj).
+  An epic with no activity sorts as the oldest, and one with no priority as the least urgent, so
+  reversing brings them to the top. Ties break by id ascending in both directions, so the order
+  is deterministic. The active button shows an up (ascending) or down (descending) arrow and
+  names the direction to screen readers. The host owns the direction: the page posts only the
+  key clicked. It is kept with the key in workspaceState; a save without it is the default.
 
 Under the bar, each row draws the epic's **burn-up** as inline SVG (`webview/planning/burnup.tsx`):
 cumulative created (dashed) and closed (the bar's fill colour) per UTC day, from the epic's first

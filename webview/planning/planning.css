@@ -89,6 +89,12 @@ button.epic-row {
   padding: 3px 8px;
 }
 
+.sort button .codicon {
+  margin-left: 4px;
+  font-size: 0.9em;
+  vertical-align: text-bottom;
+}
+
 .sort button[aria-pressed='true'] {
   color: var(--vscode-button-foreground);
   background: var(--vscode-button-background);

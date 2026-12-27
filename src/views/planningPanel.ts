@@ -40,6 +40,7 @@ export class PlanningPanel {
   private readonly gate = new PostGate<HostMessage>();
   private includeClosed = false;
   private sort: SortKey = 'priority';
+  private sortReversed = false;
   private goalBackTarget: string | undefined;
   private boardFilter: BoardFilter = ALL_BOARD;
   /** The page's tab: the page owns it, the host keeps it so a reload can hand it back. */
@@ -99,7 +100,7 @@ export class PlanningPanel {
     const lanes = buildSwimlanes(model?.epics ?? [], model?.items ?? [], this.deps.store.selectedBeadId);
     // Only a change is posted, and a failed read keeps the last good view on the page, marked stale (bw-mysd.2).
     const message = this.gate.next(
-      planning ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes, buildLedger(planning, model?.items ?? [], model?.ledger.cap ?? 0), buildOptions(planning, model?.items ?? [])) } : undefined,
+      planning ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes, buildLedger(planning, model?.items ?? [], model?.ledger.cap ?? 0), buildOptions(planning, model?.items ?? []), this.sortReversed) } : undefined,
       error,
       String,
       (text) => ({ type: 'message', text }),
@@ -122,6 +123,7 @@ export class PlanningPanel {
     this.tab = saved.tab;
     this.includeClosed = saved.includeClosed;
     this.sort = saved.sort;
+    this.sortReversed = saved.sortReversed === true;
     this.goalBackTarget = saved.goalBackTarget;
     this.boardFilter = { epic: saved.boardEpic ?? 'all', type: saved.boardType ?? 'all' };
     void this.paint.post({ type: 'restoreView', tab: this.tab } satisfies HostMessage);
@@ -133,6 +135,7 @@ export class PlanningPanel {
         tab: this.tab,
         includeClosed: this.includeClosed,
         sort: this.sort,
+        ...(this.sortReversed && { sortReversed: true as const }),
         ...(this.goalBackTarget !== undefined && { goalBackTarget: this.goalBackTarget }),
         ...(this.boardFilter.epic !== 'all' && { boardEpic: this.boardFilter.epic }),
         ...(this.boardFilter.type !== 'all' && { boardType: this.boardFilter.type }),
@@ -162,6 +165,8 @@ export class PlanningPanel {
     if (m.type === 'setSort') {
       const sort = (m as { sort?: unknown }).sort;
       if (typeof sort === 'string' && SORT_KEYS.includes(sort as SortKey)) {
+        // The host owns the direction: the active button again reverses, another starts in its default.
+        this.sortReversed = sort === this.sort && !this.sortReversed;
         this.sort = sort as SortKey;
         this.post();
       }

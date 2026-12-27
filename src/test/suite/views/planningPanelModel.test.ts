@@ -66,6 +66,27 @@ suite('buildPlanningView', () => {
     assert.deepStrictEqual(buildPlanningView(model(epics), true, 'priority', noGoalBack, noBoard).epics.map((e) => e.id), ['bw-a', 'bw-b']);
   });
 
+  // bw-tjpj: each key has two directions; reversing flips the key's order only, never the id tie-break.
+  const rows = [
+    epic({ id: 'bw-a', priority: 3, percentDone: 10, lastActivity: '2026-10-05T00:00:00Z' }),
+    epic({ id: 'bw-b', priority: 0, percentDone: 90 }),
+    epic({ id: 'bw-d', priority: 2, percentDone: 50, lastActivity: '2026-10-01T00:00:00Z' }),
+    epic({ id: 'bw-c', priority: 2, percentDone: 50, lastActivity: '2026-10-01T00:00:00Z' }),
+  ];
+  for (const [key, initial, order, reversedOrder] of [
+    ['priority', 'asc', ['bw-b', 'bw-c', 'bw-d', 'bw-a'], ['bw-a', 'bw-c', 'bw-d', 'bw-b']],
+    ['percentDone', 'desc', ['bw-b', 'bw-c', 'bw-d', 'bw-a'], ['bw-a', 'bw-c', 'bw-d', 'bw-b']],
+    ['lastActivity', 'desc', ['bw-a', 'bw-c', 'bw-d', 'bw-b'], ['bw-b', 'bw-c', 'bw-d', 'bw-a']],
+  ] as const) {
+    test(`sort by ${key}: ${initial} by default, the other way reversed, ties in id order both ways`, () => {
+      const build = (reversed?: boolean) => buildPlanningView(model(rows), true, key, noGoalBack, noBoard, undefined, undefined, undefined, reversed);
+      assert.deepStrictEqual(build().epics.map((e) => e.id), order);
+      assert.strictEqual(build().sortDirection, initial);
+      assert.deepStrictEqual(build(true).epics.map((e) => e.id), reversedOrder);
+      assert.strictEqual(build(true).sortDirection, initial === 'asc' ? 'desc' : 'asc');
+    });
+  }
+
   test('ids lists exactly the rows shown, for the host to validate a click against', () => {
     const epics = [epic({ id: 'bw-open' }), epic({ id: 'bw-closed', closed: true })];
     assert.deepStrictEqual(buildPlanningView(model(epics), false, 'priority', noGoalBack, noBoard).ids, ['bw-open']);

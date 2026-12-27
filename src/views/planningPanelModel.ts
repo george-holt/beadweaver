@@ -10,6 +10,7 @@ import { BoardView, EpicProgress, LANE_COLUMN_LABELS, LedgerView, OptionsView, P
 import type { PlanningTab } from './panelState';
 
 export type SortKey = 'priority' | 'percentDone' | 'lastActivity';
+export type SortDirection = 'asc' | 'desc';
 
 export interface EpicProgressRow extends EpicProgress {
   id: string;
@@ -39,6 +40,8 @@ export interface PlanningView {
   epics: EpicProgressRow[];
   includeClosed: boolean;
   sort: SortKey;
+  /** The order `epics` is in, by the sort's own value: priority number, percent, activity time. */
+  sortDirection: SortDirection;
   /** Every id above, for the host to check a click against. */
   ids: string[];
   goalBack: GoalBackView;
@@ -62,17 +65,23 @@ export type HostMessage = { type: 'model'; view: PlanningView; stale?: string } 
 
 const byId = (a: EpicProgressRow, b: EpicProgressRow): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** The direction each key starts in, matching its `COMPARE` order. */
+const DEFAULT_DIRECTION: Record<SortKey, SortDirection> = { priority: 'asc', percentDone: 'desc', lastActivity: 'desc' };
+
 const COMPARE: Record<SortKey, (a: EpicProgressRow, b: EpicProgressRow) => number> = {
   priority: (a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity),
   percentDone: (a, b) => b.percentDone - a.percentDone,
   lastActivity: (a, b) => (b.lastActivity ? Date.parse(b.lastActivity) : -Infinity) - (a.lastActivity ? Date.parse(a.lastActivity) : -Infinity),
 };
 
-export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey, goalBack: GoalBackView, board: BoardView, lanes: SwimlanesView = NO_LANES, ledger: LedgerView = NO_LEDGER, options: OptionsView = NO_OPTIONS): PlanningView {
+export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey, goalBack: GoalBackView, board: BoardView, lanes: SwimlanesView = NO_LANES, ledger: LedgerView = NO_LEDGER, options: OptionsView = NO_OPTIONS, sortReversed = false): PlanningView {
   const rows = model.epics.filter((e): e is EpicProgressRow => e.id !== undefined && (includeClosed || !e.closed));
   const compare = COMPARE[sort];
-  const epics = [...rows].sort((a, b) => compare(a, b) || byId(a, b));
-  return { epics, includeClosed, sort, ids: epics.map((e) => e.id), goalBack, board, lanes, ledger, options };
+  // Reversing turns the key's order round; the id tie-break stays ascending.
+  const sign = sortReversed ? -1 : 1;
+  const epics = [...rows].sort((a, b) => sign * compare(a, b) || byId(a, b));
+  const sortDirection = sortReversed ? (DEFAULT_DIRECTION[sort] === 'asc' ? 'desc' : 'asc') : DEFAULT_DIRECTION[sort];
+  return { epics, includeClosed, sort, sortDirection, ids: epics.map((e) => e.id), goalBack, board, lanes, ledger, options };
 }
 
 const byCandidateId = (a: GoalBackCandidate, b: GoalBackCandidate): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
