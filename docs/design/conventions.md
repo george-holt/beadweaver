@@ -2359,6 +2359,12 @@ checkout took in meanwhile. The worktree of a bead whose own session ran meanwhi
 taken, or ended, since this one, or its session is running now; that bead is named. A clean worktree
 that was removed. Beadweaver's own temporary checkouts.
 
+The bookkeeping of Claude Code's skill sync (bw-hmgp): in `~/.claude/skills/synced/<account>/`, the file
+`.last-complete-round`, the `.staging/` folder and `manifest.json.tmp*` leftovers. The sync rewrites them while sessions
+run, so watching them held beads whose session wrote nothing outside its worktree (that the sync is the writer is
+inferred from their place and content, not observed). The synced skills and `manifest.json` stay watched, since sessions
+load them; so does a file of one of those names anywhere else.
+
 **What it cannot see.** A state comparison says what changed, not who changed it: the user is always
 possible. Not covered: ignored files in a checkout, folders inside the home folder other than those
 above, anywhere else on the machine, a write undone before verify, and a worktree created during the

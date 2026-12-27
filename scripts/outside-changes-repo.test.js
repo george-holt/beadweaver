@@ -101,6 +101,57 @@ test('the Claude config surface of a fake home is listed, transcripts and projec
   assert.deepEqual((await w.changes()).paths, [...touched].sort());
 });
 
+/** A synced-skills folder as Claude Code's skill sync lays it out, in the fake home. */
+const bucketOf = (w) => path.join(w.home, '.claude', 'skills', 'synced', 'org_account');
+
+test('a skill sync that rewrites only its own bookkeeping lists nothing', async (t) => {
+  const w = world(t);
+  const bucket = bucketOf(w);
+  put(path.join(bucket, '.last-complete-round'), 'round 1');
+  put(path.join(bucket, 'manifest.json'), '{}');
+  put(path.join(bucket, '.staging', '1', '.replaced-1-a', 'SKILL.md'), 'old copy');
+  put(path.join(bucket, 'manifest.json.tmp.0a1b2c3d'), 'half');
+  await w.record('mine', w.mine);
+  put(path.join(bucket, '.last-complete-round'), 'round 2');
+  put(path.join(bucket, '.staging', '2', 's', 'SKILL.md'), 'incoming');
+  fs.rmSync(path.join(bucket, '.staging', '1'), { recursive: true });
+  put(path.join(bucket, 'manifest.json.tmp.4e5f6a7b'), 'half');
+  put(path.join(bucket, 'manifest.json.tmp'), 'half');
+  fs.rmSync(path.join(bucket, 'manifest.json.tmp.0a1b2c3d'));
+  assert.deepEqual((await w.changes()).paths, []);
+});
+
+test('a baseline that recorded the sync bookkeeping does not list it as removed', async (t) => {
+  const w = world(t);
+  await w.record('mine', w.mine);
+  const [repo] = fs.readdirSync(path.join(w.at.beadweaverHome, 'baselines'));
+  const file = path.join(w.at.beadweaverHome, 'baselines', repo, 'mine.json');
+  const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+  record.state.files[path.join(bucketOf(w), '.last-complete-round')] = 'was';
+  record.state.files[path.join(bucketOf(w), '.staging', '1', 'SKILL.md')] = 'was';
+  fs.writeFileSync(file, JSON.stringify(record));
+  assert.deepEqual((await w.changes()).paths, []);
+});
+
+test('a synced skill, its manifest and look-alikes of the bookkeeping names are still listed', async (t) => {
+  const w = world(t);
+  const bucket = bucketOf(w);
+  put(path.join(bucket, 's', 'SKILL.md'), 'one');
+  put(path.join(bucket, 'manifest.json'), '{}');
+  await w.record('mine', w.mine);
+  const touched = [
+    path.join(bucket, 's', 'SKILL.md'),
+    path.join(bucket, 'manifest.json'),
+    path.join(bucket, 's', '.staging', 'run.js'),
+    path.join(bucket, 's', '.last-complete-round'),
+    path.join(bucket, 's', 'manifest.json.tmp'),
+    path.join(w.home, '.claude', 'skills', 'mine', '.staging', 'run.js'),
+    path.join(w.home, '.claude', 'hooks', '.last-complete-round'),
+  ];
+  for (const file of touched) put(file, 'changed');
+  assert.deepEqual((await w.changes()).paths, [...touched].sort());
+});
+
 test('a kept record is measured from the first baseline; no record reads as undefined', async (t) => {
   const w = world(t);
   assert.equal(await w.changes(), undefined);

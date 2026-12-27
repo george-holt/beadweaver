@@ -23,6 +23,16 @@ const CLAUDE_SURFACE = ['settings.json', 'settings.local.json', 'CLAUDE.md', 'ho
 const HASH_LIMIT = 5 * 1024 * 1024;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * Claude Code's skill sync rewrites these in `skills/synced/<account>/` while sessions run (bw-hmgp). Only at that depth,
+ * and never the skills or `manifest.json` beside them, which sessions load.
+ */
+function syncBookkeeping(claudeDir, file) {
+  const [account, name, ...inside] = path.relative(path.join(claudeDir, 'skills', 'synced'), file).split(path.sep);
+  if (account === '..' || name === undefined) return false;
+  return name === '.staging' || (inside.length === 0 && (name === '.last-complete-round' || /^manifest\.json\.tmp(\.\w+)?$/.test(name)));
+}
+
 /** Where the machine keeps things. Every field can be handed in, so a test never touches the real home. */
 function places(env = process.env, home = os.homedir()) {
   return {
@@ -67,11 +77,11 @@ async function signature(file, edit) {
 }
 
 /**
- * Adds the files under `dir` to `into`. `keep(name, isDirectory)` filters; `deep: false` takes only the files directly
- * in `dir`. Links are followed (a skills folder is often one), each real folder once.
+ * Adds the files under `dir` to `into`. `keep(name, isDirectory, path)` filters; `deep: false` takes only the files
+ * directly in `dir`. Links are followed (a skills folder is often one), each real folder once.
  * @param {Record<string, string>} into
  * @param {string} dir
- * @param {{ keep?: (name: string, isDirectory: boolean) => boolean, deep?: boolean, seen?: Set<string> }} [options]
+ * @param {{ keep?: (name: string, isDirectory: boolean, file: string) => boolean, deep?: boolean, seen?: Set<string> }} [options]
  */
 async function walk(into, dir, { keep = () => true, deep = true, seen = new Set() } = {}) {
   let names;
@@ -91,7 +101,7 @@ async function walk(into, dir, { keep = () => true, deep = true, seen = new Set(
     } catch {
       continue;
     }
-    if (!keep(name, st.isDirectory())) continue;
+    if (!keep(name, st.isDirectory(), file)) continue;
     if (!st.isDirectory()) into[file] = await signature(file);
     else if (deep) await walk(into, file, { keep, deep, seen });
   }
@@ -159,7 +169,7 @@ async function capture({ worktree, home, claudeDir, beadweaverHome }) {
   for (const name of CLAUDE_SURFACE) {
     const target = path.join(claudeDir, name);
     const sig = await signature(target);
-    if (sig === 'dir') await walk(files, target);
+    if (sig === 'dir') await walk(files, target, { keep: (_n, _isDir, file) => !syncBookkeeping(claudeDir, file) });
     else files[target] = sig;
   }
   await walk(files, path.join(beadweaverHome, 'projects'), { keep: (n, isDir) => (isDir ? !['.beads', '.git', 'node_modules'].includes(n) : !/\.(jsonl|log|lock)$/.test(n)) });
@@ -253,7 +263,9 @@ function compare(before, after, { commits = {}, landed = new Set(), live = [] } 
 async function changesSince(before, at, live = []) {
   const after = await capture({ worktree: before.own, ...at });
   const commits = await movedCommits(before, after);
-  return compare(before, after, { commits, landed: await landedCommits(before.repo, commits), live });
+  // A baseline recorded before a file counted as bookkeeping still holds it, which would read as removed.
+  const files = Object.fromEntries(Object.entries(before.files).filter(([file]) => !syncBookkeeping(at.claudeDir, file)));
+  return compare({ ...before, files }, after, { commits, landed: await landedCommits(before.repo, commits), live });
 }
 
 const repoKey = (repo) => hash(process.platform === 'win32' ? repo.toLowerCase() : repo).slice(0, 12);
