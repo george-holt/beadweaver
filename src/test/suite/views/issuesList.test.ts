@@ -11,8 +11,17 @@ function issue(id: string, over: Partial<Issue> = {}): Issue {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const listTabs = () =>
-  vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(ISSUES_LIST_VIEW_TYPE));
+/** Polls until `done` holds: the tab model and the webview update asynchronously, at a slow runner's own pace (bw-skgz). */
+async function until(what: string, done: () => boolean, ms = 10_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!done()) {
+    assert.ok(Date.now() < deadline, `timed out after ${ms} ms waiting for ${what}`);
+    await sleep(20);
+  }
+}
+const tabsOf = (viewType: string) =>
+  vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(viewType));
+const listTabs = () => tabsOf(ISSUES_LIST_VIEW_TYPE);
 
 suite('renderIssuesList', () => {
   test('one row per issue with id, title, status, priority, type, assignee', () => {
@@ -86,38 +95,42 @@ suite('IssuesListPanel', () => {
     const a = IssuesListPanel.show(load, changed.event);
     const b = IssuesListPanel.show(load, changed.event);
     assert.strictEqual(a, b);
-    await sleep(100); // the tab model updates asynchronously
-    assert.strictEqual(listTabs().length, 1, 'exactly one list tab in the editor area');
+    // The first list tab showing does not mean a second one is not still on its way. Tab changes arrive in the order
+    // the panels were opened, so once a panel opened after both shows has its tab, every list tab has arrived.
+    const marker = vscode.window.createWebviewPanel('beadweaver.test.marker', 'marker', vscode.ViewColumn.Active);
+    try {
+      await until('the marker tab', () => tabsOf('beadweaver.test.marker').length === 1);
+      await until('the list tab', () => listTabs().length > 0);
+      assert.strictEqual(listTabs().length, 1, 'exactly one list tab in the editor area');
+    } finally {
+      marker.dispose();
+    }
   });
 
   test('a panel opened with labels renders them as the initial filter, once (bw-mxvu)', async () => {
     const changed = new vscode.EventEmitter<void>();
     let rows = [issue('bw-1', { labels: ['ui'] })];
     const p = IssuesListPanel.show(async () => rows, changed.event, undefined, ['ui']);
-    await sleep(50);
-    assert.ok(p.panel.webview.html.includes('const initialLabels = ["ui"];'));
+    await until('the initial filter', () => p.panel.webview.html.includes('const initialLabels = ["ui"];'));
     rows = [...rows, issue('bw-2')]; // an identical re-read is skipped (bw-mysd.5), so the data must change to redraw
     changed.fire();
-    await sleep(50);
-    assert.ok(p.panel.webview.html.includes('const initialLabels = undefined;'), 'a later data change keeps the webview\'s own filter, not the initial one');
+    await until('the redraw', () => p.panel.webview.html.includes('bw-2'));
+    assert.ok(p.panel.webview.html.includes('const initialLabels = undefined;'),'a later data change keeps the webview\'s own filter, not the initial one');
   });
 
   test('renders loaded issues into the webview', async () => {
     const changed = new vscode.EventEmitter<void>();
     const p = IssuesListPanel.show(async () => [issue('bw-7', { title: 'Seven' })], changed.event);
-    await sleep(50);
-    assert.ok(p.panel.webview.html.includes('bw-7'));
+    await until('the loaded row', () => p.panel.webview.html.includes('bw-7'));
   });
 
   test('re-reads and re-renders when the change event fires', async () => {
     const changed = new vscode.EventEmitter<void>();
     let calls = 0;
     const p = IssuesListPanel.show(async () => [issue(`bw-${++calls}`)], changed.event);
-    await sleep(50);
-    assert.ok(p.panel.webview.html.includes('bw-1'));
+    await until('the first read', () => p.panel.webview.html.includes('bw-1'));
     changed.fire();
-    await sleep(50);
-    assert.ok(p.panel.webview.html.includes('bw-2'));
+    await until('the re-read', () => p.panel.webview.html.includes('bw-2'));
     assert.ok(!p.panel.webview.html.includes('bw-1<'), 'old row replaced');
   });
 
@@ -126,15 +139,14 @@ suite('IssuesListPanel', () => {
     const p = IssuesListPanel.show(async () => {
       throw new BackendError('no-workspace', 'x');
     }, changed.event);
-    await sleep(50);
-    assert.ok(p.panel.webview.html.includes('No Beads workspace'));
+    await until('the message', () => p.panel.webview.html.includes('No Beads workspace'));
   });
 
   test('disposing the tab clears current and stops listening', async () => {
     const changed = new vscode.EventEmitter<void>();
     let calls = 0;
     const p = IssuesListPanel.show(async () => (calls++, []), changed.event);
-    await sleep(50);
+    await until('the first read', () => calls === 1);
     p.panel.dispose();
     assert.strictEqual(IssuesListPanel.current, undefined);
     const before = calls;
@@ -197,7 +209,7 @@ suite('full-page views keep your place: All Issues', () => {
     const changed = new vscode.EventEmitter<void>();
     let title = 'Same';
     const p = IssuesListPanel.show(async () => [issue('bw-1', { title })], changed.event);
-    await sleep(80);
+    await until('the first draw', () => p.panel.webview.html.includes('Same'));
     let sets = 0;
     let html = p.panel.webview.html;
     Object.defineProperty(p.panel.webview, 'html', { configurable: true, get: () => html, set: (v: string) => ((html = v), sets++) });
@@ -207,7 +219,7 @@ suite('full-page views keep your place: All Issues', () => {
     assert.strictEqual(sets, 0, 'identical data does not reload the page');
     title = 'Different';
     changed.fire();
-    await sleep(80);
+    await until('the redraw', () => sets > 0);
     assert.strictEqual(sets, 1);
     assert.ok(html.includes('Different'));
   });
