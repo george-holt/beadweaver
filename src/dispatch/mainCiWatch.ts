@@ -8,12 +8,12 @@
  */
 
 import { IssueBackend } from '../backend/types';
-import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_MERGED_COMMIT, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './conventions';
+import { MAIN_CI_TIER, META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_MERGED_COMMIT,META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './conventions';
 import { ciUnavailableWords, readCommitRuns, writeJobLog, type CiHost, type CiJob, type CiRun } from './githubCi';
 import { FilingRun, IntervalRun, IntervalStateStore, reachableSince } from './intervalChecks';
 
 /** The tier a red-main bead filed from main's CI carries: `closeFixedRedMain` closes only beads of the tier whose run it was shown. */
-export const MAIN_CI_TIER = 'github-ci';
+export { MAIN_CI_TIER };
 
 /** The red-main title of one failing job (or of a whole workflow that failed with no job to blame). */
 export function mainCiTitle(workflow: string, job?: string): string {

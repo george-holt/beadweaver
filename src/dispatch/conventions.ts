@@ -428,6 +428,12 @@ export const META_RED_SINCE = 'red_main_since';
 /** The validation (tier) whose run filed a red-main bead (bw-xbqv): a later passing run of that tier closes it. Absent on older beads. */
 export const META_RED_TIER = 'red_main_tier';
 
+/** When the failure was last seen (bw-ghwn, ISO time), stamped at each filing: the main row says how old the newest is. */
+export const META_RED_SEEN = 'red_main_seen_at';
+
+/** The tier a red-main bead filed from main's GitHub CI carries (bw-pwhm): only CI's own run shows such a test fixed. */
+export const MAIN_CI_TIER = 'github-ci';
+
 /** metadata keys on a red-main bead (bw-zwmx.1): the commit the bisect found, and the bead whose `merged_commit` it is (absent when no bead landed it). */
 export const META_CULPRIT_COMMIT = 'culprit_commit';
 export const META_CULPRIT_BEAD = 'culprit_bead';

@@ -25,6 +25,8 @@ export interface RedMainBead {
   status: string;
   culpritCommit?: string;
   culpritBead?: string;
+  /** When the failure was last seen (`red_main_seen_at`, else the bead's creation), ISO. */
+  seenAt?: string;
 }
 
 export interface MainConditionInput {
@@ -82,7 +84,8 @@ function ciCommits(ci: NonNullable<MainConditionInput['ci']>): CiCommit[] {
 export type MainCondition =
   | { state: 'green'; commit?: string; forMs: number }
   | { state: 'checking'; check: string; stepWords?: string }
-  | { state: 'red'; tests: RedMainBead[]; response: string; failedCheck?: string }
+  /** `newestAgoMs` only when nothing but Red main beads makes it red (bw-ghwn): how old their newest failure is. */
+  | { state: 'red'; tests: RedMainBead[]; response: string; failedCheck?: string; newestAgoMs?: number }
   | { state: 'unchecked'; lastCommit?: string; noRunnerOn?: string };
 
 const same = (a: string, b: string): boolean => a.startsWith(b) || b.startsWith(a);
@@ -98,14 +101,15 @@ function stepOf(r: RunRecord, now: number): string | undefined {
   return current ? `step ${current.n} of ${steps.length}` : undefined;
 }
 
-export function redMainBeadsOf(issues: ReadonlyArray<{ id: string; status: string; metadata?: Record<string, unknown> }>): RedMainBead[] {
+export function redMainBeadsOf(issues: ReadonlyArray<{ id: string; status: string; createdAt?: string; metadata?: Record<string, unknown> }>): RedMainBead[] {
   const text = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
   return issues
     .filter((i) => i.status !== 'closed' && text(i.metadata?.red_main_test) !== undefined)
     .map((i) => {
       const culpritCommit = text(i.metadata?.culprit_commit);
       const culpritBead = text(i.metadata?.culprit_bead);
-      return { id: i.id, test: text(i.metadata?.red_main_test)!, status: i.status, ...(culpritCommit ? { culpritCommit } : {}), ...(culpritBead ? { culpritBead } : {}) };
+      const seenAt = text(i.metadata?.red_main_seen_at) ?? i.createdAt;
+      return { id: i.id, test: text(i.metadata?.red_main_test)!, status: i.status, ...(culpritCommit ? { culpritCommit } : {}), ...(culpritBead ? { culpritBead } : {}), ...(seenAt ? { seenAt } : {}) };
     });
 }
 
@@ -129,7 +133,15 @@ export function mainCondition(input: MainConditionInput): MainCondition {
         ? `${fixing.id} is fixing it`
         : 'no bead is fixing it yet';
     const failedCheck = lastFailedHere && last ? kindLabel(last.source) : ciHead?.state === 'failed' ? GITHUB_CI_KIND : last && kindLabel(last.source);
-    return { state: 'red', tests: [...input.redMain], response, ...(input.redMain.length === 0 && failedCheck ? { failedCheck } : {}) };
+    const seen = input.redMain.map((b) => Date.parse(b.seenAt ?? '')).filter(Number.isFinite);
+    const beadsOnly = !lastFailedHere && ciHead?.state !== 'failed' && seen.length > 0;
+    return {
+      state: 'red',
+      tests: [...input.redMain],
+      response,
+      ...(input.redMain.length === 0 && failedCheck ? { failedCheck } : {}),
+      ...(beadsOnly ? { newestAgoMs: Math.max(0, now - Math.max(...seen)) } : {}),
+    };
   }
   if (live) {
     const words = stepOf(live, now);
@@ -184,7 +196,7 @@ export function mainDescription(c: MainCondition): string {
     case 'red': {
       const n = c.tests.length;
       const what = n > 0 ? `${n} test${n === 1 ? '' : 's'}` : `${c.failedCheck ?? 'a check'} failed`;
-      return `red · ${what} · ${c.response}`;
+      return `red · ${what} · ${c.response}${c.newestAgoMs !== undefined ? ` · newest failure ${formatDuration(c.newestAgoMs)} ago` : ''}`;
     }
     case 'unchecked':
       if (c.noRunnerOn) {

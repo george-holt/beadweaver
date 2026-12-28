@@ -160,7 +160,7 @@ import { WaitQueue } from './dispatch/waitQueue';
 import { liveSessionIds } from './dispatch/slots';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
-import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, runsDir } from './dispatch/verifyWorkspace';
+import { commitChangedFiles, ensureWorktreeDependencies,gitVerifyWorkspace, runInCleanCheckout, runsDir } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { FullPass, knownFailureTitles, passCategoriesOf } from './dispatch/fullPass';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
@@ -168,7 +168,8 @@ import { withCulpritSearch } from './dispatch/culpritSearch';
 import { redMainBeadsOf } from './views/mainCondition';
 import { mainStatusSegment } from './views/mainStatus';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
-import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen, tierOfTest } from './dispatch/intervalChecks';
+import { closeFixedRedMain, fileIntervalStateStore, fileRedMain, FilingRun, intervalGreen, IntervalRun, tierOfTest } from './dispatch/intervalChecks';
+import { landedRun, testGone } from './dispatch/redMainEvidence';
 import { redMainRunIds } from './dispatch/runProtection';
 import { listRuns, setRunProtection } from './dispatch/runRecord';
 import { liveRunStepWords } from './dispatch/runSteps';
@@ -2352,10 +2353,62 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // bead's squash touches, in a clean checkout of it, one merge at a time; never awaited by the queue. A real run, not
   // a pass-cache hit, and long enough for the integration tier; the result goes to the run log and the output channel.
   const SHADOW_RUN_TIMEOUT_MS = 30 * 60 * 1000;
+  // bw-ghwn: closes the Red main beads a run on main shows fixed, whatever started the run. `commands` are the ones it ran.
+  // Never throws: closing beads is not the run's result.
+  const settleRedMain = async (run: IntervalRun, ctx: { tier: string; source: string; sha: string; commands: readonly string[] }): Promise<void> => {
+    try {
+      const repo = beadsFolder()?.uri.fsPath;
+      if (!repo) {
+        return;
+      }
+      const history = await readFailingHistory(runLogFile(repo));
+      const tiers = validationsOf(currentProjectSettings());
+      const git = (args: string[]) =>
+        new Promise<string | undefined>((resolve) => {
+          cp.execFile('git', args, { cwd: repo, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, out) => resolve(err ? undefined : out));
+        });
+      // null only for a file main once had and no longer has; anything git cannot say stays unknown.
+      const read = async (file: string): Promise<string | null | undefined> => {
+        const listed = await git(['ls-tree', '--name-only', ctx.sha, '--', file]);
+        if (listed === undefined) {
+          return undefined;
+        }
+        if (listed.trim() !== '') {
+          return git(['show', `${ctx.sha}:${file}`]);
+        }
+        return (await git(['log', '-1', '--format=%H', ctx.sha, '--', file]))?.trim() ? null : undefined;
+      };
+      const failed = new Set(run.failedCommands);
+      const closed = await closeFixedRedMain(
+        requireRealBackend(),
+        run,
+        { ...ctx, commands: ctx.commands.filter((c) => !failed.has(c)) },
+        (test) => tierOfTest(test, history, tiers),
+        { lastFailedIn: (test) => [...history].reverse().find((h) => h.failingTests.includes(test))?.command, gone: (test) => testGone(test, read) },
+      );
+      if (closed.length > 0) {
+        output.appendLine(`${ctx.source}: closed fixed red-main beads ${closed.join(', ')}`);
+        source.requestRefresh();
+      }
+    } catch (e) {
+      output.appendLine(`red-main beads not checked after ${ctx.source}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  // bw-ghwn: the checks a bead passed just before landing ran on the code that is now main.
+  const settleLandedRedMain = async (id: string, sha: string): Promise<void> => {
+    const repo = beadsFolder()?.uri.fsPath;
+    const log = repo ? await fs.promises.readFile(runLogFile(repo), 'utf8').catch(() => '') : '';
+    const landed = landedRun(log, id);
+    await settleRedMain({ failingTests: landed.failingTests, failedCommands: [] }, { tier: '', source: `merge of ${id}`, sha, commands: landed.commands });
+  };
   const shadowRuns = new ShadowRuns({
     tiers: () => mergedTiersOf(validationsOf(currentProjectSettings())),
     changedFiles: (commit) => commitChangedFiles(beadsFolder()?.uri.fsPath ?? '.', commit),
-    run: (commit, commands, tag) => runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', commit, commands, { timeoutMs: SHADOW_RUN_TIMEOUT_MS }, tag, { BW_NO_CACHE: '1' }),
+    run: async (commit, commands, tag) => {
+      const run = await runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', commit, commands, { timeoutMs: SHADOW_RUN_TIMEOUT_MS }, tag, { BW_NO_CACHE: '1' });
+      await settleRedMain(run, { tier: '', source: 'shadow', sha: commit, commands });
+      return run;
+    },
     report: (m) => output.appendLine(m),
   });
   // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
@@ -2425,9 +2478,12 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-eptd.9: what main's own tests already fail, cached in the extension's global storage (keyed by main's
     // sha); computed on demand -- a clean checkout of that sha, the configured commands rerun in it -- only on
     // a cache miss.
-    mainBaseline: mainBaselineGate(fileMainBaselineStore(path.join(context.globalStorageUri.fsPath, 'main-baseline')), (sha) =>
-      computeMainBaseline(beadsFolder()?.uri.fsPath ?? '.', sha, verifyCommands()),
-    ),
+    mainBaseline: mainBaselineGate(fileMainBaselineStore(path.join(context.globalStorageUri.fsPath, 'main-baseline')), async (sha) => {
+      const commands = verifyCommands();
+      const run = await runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', sha, commands, {}, 'baseline');
+      await settleRedMain(run, { tier: '', source: 'baseline', sha, commands });
+      return [...run.failingTests];
+    }),
     workspaceFor: (issue, runTag) => {
       const wt = issue.metadata?.git_worktree_path;
       // bw-unfa: a local land squashes onto the local target branch, so verify merges onto that same tip.
@@ -2474,7 +2530,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     },
     // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.
     closeSession: (id) => terminals.stop(id),
-    afterMerge: (id, commit) => shadowRuns.enqueue(id, commit),
+    afterMerge: (id, commit) => {
+      shadowRuns.enqueue(id, commit);
+      void settleLandedRedMain(id, commit);
+    },
     // bw-gevp: a merged bead's branch has no use for its queued or running GitHub CI runs; the queue cancels them.
     ci: ghCiHost(() => beadsFolder()?.uri.fsPath ?? process.cwd()),
     // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
@@ -2836,13 +2895,6 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   const validationRepo = () => beadsFolder()?.uri.fsPath;
   // bw-tbws: pruning old run logs never removes one an open Red main bead points at.
   setRunProtection(async () => redMainRunIds(await requireRealBackend().list()));
-  // bw-bvud: the tier of a red-main bead filed before beads carried one: the validation that ran the test when it failed.
-  const tierOfRedMainTest = async (): Promise<(test: string) => string | undefined> => {
-    const repo = validationRepo();
-    const history = repo ? await readFailingHistory(runLogFile(repo)) : [];
-    const tiers = validationsOf(currentProjectSettings());
-    return (test) => tierOfTest(test, history, tiers);
-  };
   // Files the red-main beads of `titles`, then (with a range) bisects them and responds per onPostMergeFailure.
   const fileAndRespond = async (titles: readonly string[], sha: string, since: string | undefined, tier: string, commands: readonly string[], source: string, run?: FilingRun) => {
     const backend = requireRealBackend();
@@ -2884,12 +2936,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       }),
     known: () => knownFailureTitles(requireRealBackend()),
     fileNew: (c, titles, sha, since, run) => fileAndRespond(titles, sha, since, c.name, c.commands, 'pass', run),
-    settle: async (run, sha, c) => {
-      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: c.name, source: 'pass', sha }, await tierOfRedMainTest());
-      if (closed.length > 0) {
-        output.appendLine(`full pass ${c.name}: closed fixed red-main beads ${closed.join(', ')}`);
-      }
-    },
+    settle: (run, sha, c) => settleRedMain(run, { tier: c.name, source: 'pass', sha, commands: c.commands }),
     state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.pass.json`)),
     now: () => Date.now(),
   });
@@ -2927,12 +2974,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       }),
     file: (titles, sha, since, v, run) => fileAndRespond(titles, sha, since, v.name, v.commands, 'interval', run),
     // bw-xbqv: a run that no longer fails a red-main bead's test closes that bead.
-    settle: async (run, sha, v, source) => {
-      const closed = await closeFixedRedMain(requireRealBackend(), run, { tier: v.name, source, sha }, await tierOfRedMainTest());
-      if (closed.length > 0) {
-        output.appendLine(`validation ${v.name} (${source}): closed fixed red-main beads ${closed.join(', ')}`);
-      }
-    },
+    settle: (run, sha, v, source) => settleRedMain(run, { tier: v.name, source, sha, commands: v.commands }),
     // The interval alias keeps the file bw-ebra wrote, so a project's last-run state survives the move to the table.
     state: (name) =>
       fileIntervalStateStore(

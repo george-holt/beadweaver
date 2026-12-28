@@ -213,7 +213,8 @@ suite('fileRedMain (bw-ebra)', () => {
         const issue: Issue = { id: `bw-new${created.length}`, title: input.title, status: 'open', priority: input.priority, issueType: input.issueType, labels: [], dependencies: [] };
         return issue;
       },
-      setMetadata: async (id, k, v) => void meta.push([id, k, v]),
+      // red_main_seen_at is the clock's (bw-ghwn, redMainEvidence.test.ts)
+      setMetadata: async (id, k, v) => void (k !== 'red_main_seen_at' && meta.push([id, k, v])),
       updateText: async (id, field, value) => void texts.push([id, field, value]),
     };
     return { b, created, meta, texts };

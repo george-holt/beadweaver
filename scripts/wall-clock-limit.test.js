@@ -62,6 +62,12 @@ test('a run that finishes inside the limit is not killed and keeps its own exit 
   }
 });
 
+test('a mocha that cannot be started says why instead of failing silently (bw-ghwn)', () => {
+  const r = runLimited(['x'.repeat(5_000_000)], { files: [], progressFile: path.join(os.tmpdir(), 'bw-wall-clock-unused.log'), limitMs: 10_000 });
+  assert.strictEqual(r.status, 1);
+  assert.match(r.message, /could not start: .*(E2BIG|ENAMETOOLONG)/);
+});
+
 test('limitMs: five minutes by default, overridable by BW_UNIT_NODE_LIMIT_MS, bad values refused', () => {
   assert.strictEqual(DEFAULT_LIMIT_MS, 300000);
   assert.strictEqual(limitMs({}), DEFAULT_LIMIT_MS);

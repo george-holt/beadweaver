@@ -74,7 +74,8 @@ function runLimited(args, { files, progressFile, limitMs: limit = limitMs(), cwd
     killSignal: 'SIGKILL',
   });
   const timedOut = r.error?.code === 'ETIMEDOUT';
-  const message = timedOut ? describe(readUnfinished(progressFile, files), limit, rel) : '';
+  // bw-ghwn: a child that never started (a command line too long) writes nothing of its own.
+  const message = timedOut ? describe(readUnfinished(progressFile, files), limit, rel) : r.error ? `unit tests (plain node): mocha could not start: ${r.error.message}` : '';
   return { status: timedOut ? 1 : r.status === null ? 1 : r.status, timedOut, message, unfinished: timedOut ? readUnfinished(progressFile, files) : null };
 }
 

@@ -28,6 +28,14 @@ const MOCHA_BIN = require.resolve('mocha/bin/mocha.js');
 // Same bound as the host run's DEFAULT_TEST_TIMEOUT_MS (src/test/suite/index.ts).
 const TIMEOUT_MS = '30000';
 
+/**
+ * The test files as mocha's arguments, relative to the repo root it runs in (bw-ghwn): every file is on one command
+ * line, and from a temp checkout (the merge queue's) absolute paths passed Windows' 32,767-character limit.
+ */
+function mochaFileArgs(free) {
+  return free.map((r) => path.relative(REPO_ROOT, r.abs));
+}
+
 function run({ argv = process.argv.slice(2) } = {}) {
   const grepAt = argv.findIndex((a) => a === '--grep' || a.startsWith('--grep='));
   if (grepAt >= 0) process.env.BW_TEST_GREP = argv[grepAt] === '--grep' ? (argv[grepAt + 1] ?? '') : argv[grepAt].slice('--grep='.length);
@@ -54,7 +62,7 @@ function run({ argv = process.argv.slice(2) } = {}) {
       '--require', path.join(__dirname, 'unit-node-setup.js'),
       '--reporter', path.join(__dirname, 'unit-node-reporter.js'),
       ...(process.env.BW_TEST_GREP ? ['--grep', process.env.BW_TEST_GREP] : []),
-      ...files,
+      ...mochaFileArgs(free),
     ];
     // Wall-clock limit (bw-pxaz): --exit above ends a finished run, not a test that never ends.
     const r = runLimited(args, {
@@ -65,7 +73,7 @@ function run({ argv = process.argv.slice(2) } = {}) {
       env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'unit', BW_RUN_LOG_COMMAND: 'npm test', BW_RUN_RESULT_FILE: resultFile },
     });
     status = r.status;
-    if (r.timedOut) console.error(r.message);
+    if (r.message) console.error(r.message);
     line = readResultFile(resultFile);
   } finally {
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
@@ -88,4 +96,4 @@ if (require.main === module) {
   process.exit(run());
 }
 
-module.exports = { run };
+module.exports = { run, mochaFileArgs };

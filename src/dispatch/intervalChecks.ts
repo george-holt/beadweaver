@@ -12,7 +12,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { IssueBackend } from '../backend/types';
-import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_RED_COMMIT, META_RED_LOG, META_RED_RUN, META_RED_SINCE, META_RED_TEST, META_RED_TIER } from './conventions';
+import { MAIN_CI_TIER, META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_RED_COMMIT, META_RED_LOG, META_RED_RUN, META_RED_SEEN, META_RED_SINCE, META_RED_TEST, META_RED_TIER } from './conventions';
 
 /** What the last runs left: the tip each one ran on, and the last tip that ran green. */
 export interface IntervalState {
@@ -194,20 +194,32 @@ export function tierOfTest(test: string, history: readonly RunHistoryEntry[], ti
   return undefined;
 }
 
+/** What a run cannot say by itself about a bead's test (bw-ghwn). */
+export interface RedMainEvidence {
+  /** The command of the latest logged run in which `test` failed: the command that runs it. */
+  lastFailedIn?(test: string): string | undefined;
+  /** Whether the test is gone from main (`redMainEvidence.ts` `testGone`). */
+  gone?(test: string): Promise<boolean>;
+}
+
 /**
- * bw-xbqv: a run of validation `ctx.tier` shows an open red-main bead of that tier fixed when its test is not among the
- * run's failures, so the bead is closed, the reason naming the run (tier, source, commit). Beads of another tier and
- * closed beads are left alone. A command that failed without naming a test proves nothing about any test, so nothing
- * closes then. Returns the ids closed.
+ * bw-xbqv: a run on main shows an open red-main bead fixed when it covered the bead's test and the test is not among its
+ * failures; the bead is closed, the reason naming the run. Closed beads are left alone. A command that failed without
+ * naming a test proves nothing about any test, so nothing closes then. Returns the ids closed.
+ *
+ * The run covers the test (bw-ghwn) when the bead is of the run's own tier `ctx.tier`, or when one of `ctx.commands` (the
+ * commands that passed) is the one that last failed it -- never for a GitHub CI bead, which only CI can show fixed -- or
+ * when the run names it passing and the bead has no tier. A test gone from main closes its bead on any run.
  *
  * bw-bvud: a bead with no tier stamp (filed before bw-xbqv) is stamped first, with `tierOf(test)` when that names a tier
- * (and the backend can write metadata), then treated like any stamped bead; one whose tier cannot be told stays as it was.
+ * (and the backend can write metadata).
  */
 export async function closeFixedRedMain(
   backend: CloseRedMainBackend,
   run: IntervalRun,
-  ctx: { tier: string; source: string; sha: string },
+  ctx: { tier: string; source: string; sha: string; commands?: readonly string[] },
   tierOf?: (test: string) => string | undefined | Promise<string | undefined>,
+  evidence: RedMainEvidence = {},
 ): Promise<string[]> {
   if (run.failingTests.length === 0 && run.failedCommands.length > 0) {
     return [];
@@ -229,10 +241,24 @@ export async function closeFixedRedMain(
         tier = inferred;
       }
     }
-    if (tier !== ctx.tier || failing.has(test) || (passing && !passing.has(test))) {
+    if (failing.has(test)) {
       continue;
     }
-    await backend.close(bead.id, `"${test}" passed on main: ${ctx.tier} run (${ctx.source}) at commit ${ctx.sha}`);
+    const command = tier === MAIN_CI_TIER ? undefined : evidence.lastFailedIn?.(test)?.trim();
+    let reason: string | undefined;
+    if (await evidence.gone?.(test)) {
+      reason = `"${test}" no longer exists on main at commit ${ctx.sha}`;
+    } else if (passing && !passing.has(test)) {
+      // bw-nstj: a test the runner's passing names lack is not shown fixed.
+    } else if (tier === ctx.tier || (passing && tier === undefined)) {
+      reason = `"${test}" passed on main: ${ctx.tier || ctx.source} run (${ctx.source}) at commit ${ctx.sha}`;
+    } else if (command !== undefined && ctx.commands?.some((c) => c.trim() === command)) {
+      reason = `"${test}" did not fail on main: \`${command}\` passed (${ctx.source}) at commit ${ctx.sha}`;
+    }
+    if (reason === undefined) {
+      continue;
+    }
+    await backend.close(bead.id, reason);
     closed.push(bead.id);
   }
   return closed;
@@ -270,6 +296,7 @@ export async function fileRedMain(backend: RedMainBackend, titles: readonly stri
       await backend.setMetadata(id, META_RED_TEST, title);
     }
     await backend.setMetadata(id, META_RED_COMMIT, sha);
+    await backend.setMetadata(id, META_RED_SEEN, new Date().toISOString());
     if (run) {
       // bw-tbws: the run that filed (or last saw) the failure, so the user can read why it failed.
       await backend.setMetadata(id, META_RED_RUN, run.runId);

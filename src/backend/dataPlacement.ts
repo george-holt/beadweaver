@@ -86,6 +86,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   red_main_commit: bead('state of a red-main bead'),
   red_main_since: bead('state of a red-main bead'),
   red_main_tier: bead('state of a red-main bead'),
+  red_main_seen_at: bead('state of a red-main bead: when its failure was last seen (bw-ghwn)'),
   culprit_commit: bead('state of a red-main bead'),
   culprit_bead: bead('state of a red-main bead'),
   red_main_run: bead('state of a red-main bead: the run that filed it (bw-tbws)'),

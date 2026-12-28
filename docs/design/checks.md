@@ -147,6 +147,29 @@ it is as fresh as that: a hidden Checks view reads nothing ("GitHub CI" above).
 place the failing tests, their culprits and who is fixing them already meet, so the row reads them. A failed run whose
 bead is not filed yet still reads red, so the row never says green over a failed check.
 
+**A row red only from beads says how old the failure is** (bw-ghwn): `red · 2 tests · no bead is fixing it yet · newest
+failure 30h 00m ago`, from each bead's `red_main_seen_at` (stamped at each filing; a bead without one counts from its
+creation). A failed run or a failed CI run on main's head is current, so no age is added to those.
+
+**A Red main bead closes as soon as main is shown to pass its test** (bw-ghwn). It is read after every run on main
+(scheduled, full pass, shadow, main baseline) and after every merge, from the checks the landed bead passed (its
+`verify` and queue lines in `runs.jsonl`, newest commit, whole-suite commands that passed). A bead closes when any of
+these holds and its test is not among the failures (a quarantined failure counts as one):
+
+- the run is of the bead's own tier (`red_main_tier`);
+- a command that passed is the one that last failed the test in the run log (rotated logs included), so a bead with no
+  tier closes too;
+- the run's runner names the test passing and the bead has no tier. When the runner names passing tests at all, a test
+  it does not name is not shown fixed;
+- the test is gone from main: a title ending `(<file>)` whose file was deleted or no longer holds the name. A file with
+  computed test names, and a title naming no file, are never judged gone.
+
+A `github-ci` bead is closed only by CI's own run or by its test being gone: a local pass says nothing of CI's machines.
+
+**Why.** On 2026-12-10 the row read red over a green main for weeks: eight beads had no tier and no scheduled check ran,
+though merge checks had passed their tests. A wrong close costs little, since the next failing run files the test again;
+a false red costs the user an investigation.
+
 ## Failed tests under a step (bw-nabw)
 
 A failed step expands to the tests that failed in it (`stepTestsFor`, `src/views/backgroundRunsModel.ts`), each marked

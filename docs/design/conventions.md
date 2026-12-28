@@ -2866,8 +2866,8 @@ decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/inter
 - **Closing it when it passes (bw-xbqv).** The bead also records `red_main_tier`, the validation that filed it.
   Every finished run of that validation (`closeFixedRedMain`, [intervalChecks.ts](../../src/dispatch/intervalChecks.ts))
   closes each open bead of its tier whose test is not among the run's failures, the reason naming the tier, source
-  and commit. A run where a command failed without naming a test closes nothing. Beads filed before the stamp, and
-  shadow runs (which report no test names), do not close beads.
+  and commit. A run where a command failed without naming a test closes nothing. Other runs on main and merges close
+  beads too, with or without a tier (bw-ghwn, [checks.md "The main row"](checks.md#the-main-row-bw-dtux)).
 - **Who broke it (bw-zwmx.1).** When a red bead has `red_main_since`, [culprit.ts](../../src/dispatch/culprit.ts)
   binary-searches the first-parent commits in `(red_main_since, red_main_commit]`, running the same
   `intervalCommands` in a clean checkout at each step; a step is bad iff the test's title is in
