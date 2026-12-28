@@ -66,7 +66,10 @@ export function bucketOf(item: DispatchItem): ReadinessBucket {
 }
 
 export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchModel): PlanningModel {
-  const known = new Map(snapshot.issues.map((i) => [i.id, i]));
+  // bw-gpfr: the snapshot-file read leaves closed beads (epics too) out of `issues` and puts them in `closed`, the bd
+  // spawn keeps them in `issues`. Count over both, each id once, `issues` winning (it carries the pending-action overlay).
+  const known = new Map([...(snapshot.closed ?? []), ...snapshot.issues].map((i) => [i.id, i]));
+  const all = [...known.values()];
   const openItems = new Map(dispatch.items.map((i) => [i.id, i]));
   const buckets = new Map(dispatch.items.map((i) => [i.id, bucketOf(i)]));
 
@@ -91,7 +94,7 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
   };
 
   const epics = new Map<string, EpicProgress>();
-  for (const e of snapshot.issues.filter((i) => i.issueType === 'epic')) {
+  for (const e of all.filter((i) => i.issueType === 'epic')) {
     const p = blank(e.id, e.title, e.status === 'closed', e.priority);
     touch(p, e);
     epics.set(e.id, p);
@@ -99,13 +102,14 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
   const noEpic = blank(undefined, 'No epic', false);
   const counted = new Map<EpicProgress, Issue[]>();
 
-  for (const i of snapshot.issues) {
+  for (const i of all) {
     const item = openItems.get(i.id);
     const closedWork = i.status === 'closed' && i.issueType !== 'epic' && isWorkType(i.issueType);
     if (!item && !closedWork) {
       continue;
     }
-    const epicId = item ? item.epicId : resolveEpic(i, known);
+    // `deriveDispatch` cannot walk through a closed parent it was not given, so an unset epic is resolved again here.
+    const epicId = item?.epicId ?? resolveEpic(i, known);
     const p = (epicId !== undefined ? epics.get(epicId) : undefined) ?? noEpic;
     if (!item) {
       p.done++;

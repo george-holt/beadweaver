@@ -47,6 +47,34 @@ const derive = (issues = fixture()) => {
 };
 const epic = (id: string) => derive().planning.epics.find((e) => e.id === id)!;
 
+suite('derivePlanning: closed beads handed over in snapshot.closed (bw-gpfr)', () => {
+  // A closed feature with an open child: the child reaches its epic only through a closed bead.
+  const all = (): Issue[] => [...fixture(), bead('cf', { parent: 'ep-a', issueType: 'feature', status: 'closed' }), bead('cf.1', { parent: 'cf' })];
+  const planningOf = (issues: Issue[], closed?: Issue[]) => {
+    const snapshot: DispatchSnapshot = { issues, closed, liveSessions: new Set(), now: NOW };
+    const { epics, noEpic } = derivePlanning(snapshot, deriveDispatch(snapshot, PREFS));
+    return { epics, noEpic };
+  };
+  const open = () => all().filter((i) => i.status !== 'closed');
+  const closed = () => all().filter((i) => i.status === 'closed');
+
+  test('finished work shows in the done count, the percent and the burn-up’s closed line', () => {
+    const { epics, noEpic } = planningOf(open(), closed());
+    const a = epics.find((e) => e.id === 'ep-a')!;
+    assert.deepStrictEqual({ done: a.done, total: a.total, percentDone: a.percentDone }, { done: 2, total: 9, percentDone: 22 });
+    assert.strictEqual(a.burnup[a.burnup.length - 1].closed, 2);
+    const b = epics.find((e) => e.id === 'ep-b')!;
+    assert.deepStrictEqual({ closed: b.closed, done: b.done, total: b.total }, { closed: true, done: 2, total: 2 });
+    assert.strictEqual(noEpic.done, 1);
+  });
+
+  test('the numbers are the same however the store was read, and no bead counts twice', () => {
+    const joined = planningOf(all());
+    assert.deepStrictEqual(planningOf(open(), closed()), joined);
+    assert.deepStrictEqual(planningOf(all(), closed()), joined);
+  });
+});
+
 suite('derivePlanning: epic progress and readiness buckets', () => {
   test('each epic’s counts equal a hand count per status', () => {
     // a1 done; a2 in progress; a3, af ready; a4, a5 waiting + af.1 gated = blocked.

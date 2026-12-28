@@ -50,10 +50,17 @@ counts and over the same work items, so the last point always equals the row's t
 
 The dates are `Issue.createdAt` and `Issue.closedAt` (`src/backend/types.ts`), which both readers
 fill: `bd list --all --json`'s `created_at`/`closed_at` (`bdBackend.ts`) and the export
-snapshot's (`snapshotFile.ts`). No new bd read was added. *(Known gap, deferred from bw-1wr.5:
-with the export snapshot on, `SnapshotFileReader.list()` leaves closed beads out, so the closed
-line, like the row's done count, reads 0 there.)* The series is drawn from each bead's
-**current** state, not a history, so the rules are:
+snapshot's (`snapshotFile.ts`). No new bd read was added.
+
+**Where the done count comes from** (bw-gpfr). The done count, the percent, the closed line and the
+list of closed epics are all derived from the closed beads in `DispatchSnapshot.issues` and
+`DispatchSnapshot.closed` together, each id once. With the export snapshot on,
+`SnapshotFileReader.listAndClosed()` hands the closed beads over in `closed` only; a `bd` spawn
+keeps them in `issues`. `derivePlanning` joins the two (the `issues` copy wins), so the numbers do
+not depend on how the store was read, and an open bead under a closed parent still counts toward
+its epic.
+
+The series is drawn from each bead's **current** state, not a history, so the rules are:
 
 - **Reopened beads.** A bead counts as closed only while its status is `closed`, on its
   `closedAt` day (else its `updatedAt` day). `bd reopen` clears `closed_at`, so a reopened bead
