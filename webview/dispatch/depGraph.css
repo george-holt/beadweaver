@@ -439,16 +439,43 @@
   box-shadow: none;
 }
 
-.dep-box.strip .dep-box-title {
-  flex: 1;
+/* A narrow lane (bw-fmty, dispatch-views.md "Group header"): the strip gives up width in a fixed order and never draws
+   one part over another. The title row keeps its fixed parts (twistie, id chip, "N / M done") and 12 characters of the
+   title: its basis is its min-content, and it never shrinks. The legend shrinks first, then the bar. One row always:
+   the slot strip's `.strip` rule (dispatch.css) shares the class name and would wrap the bar and legend under the title. */
+.dep-box.strip {
+  flex-wrap: nowrap;
 }
 
+.dep-box.strip .dep-box-title {
+  flex: 1 0 min-content;
+}
+
+.dep-box.strip .dep-box-title .title {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 12ch;
+}
+
+/* An entry that does not fit wraps to a second line, which the one-line height hides: an entry shows whole or not at
+   all. The empty first item makes even the first entry wrap (a flex line never wraps its first item). */
 .dep-box.strip .group-legend {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
+  flex-wrap: wrap;
+  height: 14px;
+  min-width: 0;
+}
+
+.dep-box.strip .group-legend::before {
+  content: '';
+  width: 0;
+  margin-right: -12px; /* the legend's gap, so the first entry starts where it did */
 }
 
 .dep-box.strip .group-bar {
-  width: 120px;
+  flex: 0 1 120px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .dep-box.strip .dep-box-meta {

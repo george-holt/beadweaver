@@ -1467,7 +1467,15 @@ word already say what state a bead is in. Instead:
   - *Group header* (`EpicBoxView` with `kinds`): epic id chip, title (15px), "9 / 15 done", a 6px bar with one segment per
     bead (done, running, decision, failed, ready, blocked) and a legend with a count per kind. The "N steps" line shows
     only when the count is above zero, and the coloured left stripe is gone.
-  - *Peek is docked* right of the board (`flex: 1 1 320px`, max 400px) and wraps below it when narrow, following the
+    **In a narrow lane (bw-fmty)** the strip gives up width in a fixed order, and nothing is drawn over anything else:
+    the id chip, "N / M done" and at least 12 characters of the title (cut with an ellipsis) always show; the legend
+    goes first, a whole entry at a time from the last one (an entry is shown whole or not at all); then the bar
+    narrows from its 120px. A lane is never narrower than one card (`CARD_W`), which leaves room for the kept parts.
+    Why: a one-card lane (460px) is narrower than the strip's fixed parts (about 511px with a two-entry legend). The
+    title row had a zero flex basis and `min-width: 0`, so it got what was left, the title shrank to nothing and
+    "12 / 13 done" spilled out of the row over the bar (the user's screenshot of bw-kkqa, 2026-12-27). The strip
+    also sets `flex-wrap: nowrap` itself: the slot strip's `.strip` rule in `dispatch.css` shares the class name and
+    would otherwise wrap the bar and legend onto a second row that the 36px strip clips.  - *Peek is docked* right of the board (`flex: 1 1 320px`, max 400px) and wraps below it when narrow, following the
     selection: **Space** toggles, the **arrows** move the selection and Peek follows, **Esc** closes it (an open native
     menu takes its own Esc first). It shows the kind edge, icon, id chip (click copies), state, title, description and
     Epic / Depends on / Verify, with the primary verb as a button, View verify log and Open in panel.

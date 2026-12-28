@@ -440,6 +440,55 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
     await closePanel();
   });
 
+  test('Dispatch panel, Graph view: a narrow epic header draws nothing over anything else (bw-fmty)', async function () {
+    await openPanel('Beadweaver: Open Dispatch');
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Graph']");
+    await driver().wait(until.elementLocated(By.css('main.graph .dep-box.strip .group-legend')), 20_000);
+    await sleep(SETTLE);
+    const V = 'Dispatch/Graph narrow epic header';
+    // Each epic lane head, narrowed in place to a one-card lane's width (the layout sets the width inline, as LaneHead does),
+    // then put back. Positions are in the head's own layout px: the canvas scale cancels out.
+    type Part = { name: string; left: number; right: number };
+    const heads = await inFrame<Array<{ epic: string; width: number; parts: Part[]; titleWidth: number; cutLegendItems: string[] }>>(`
+      return [...document.querySelectorAll('main.graph .dep-box.strip')].filter((h) => h.querySelector('.id-chip')).map((h) => {
+        const was = h.style.width;
+        h.style.width = arguments[0] + 'px';
+        const box = h.getBoundingClientRect();
+        const scale = h.offsetWidth ? box.width / h.offsetWidth : 1;
+        const rect = (el) => { const r = el.getBoundingClientRect(); return { left: (r.left - box.left) / scale, right: (r.right - box.left) / scale, top: r.top, bottom: r.bottom }; };
+        const parts = ['.handle', '.epic-fold', '.id-chip', '.title', '.group-done', '.group-bar', '.group-legend', '.epic-more']
+          .map((s) => [s, h.querySelector(s)]).filter(([, el]) => el).map(([name, el]) => ({ name, ...rect(el) })).filter((p) => p.right - p.left > 0.5);
+        const legend = h.querySelector('.group-legend');
+        const lr = legend.getBoundingClientRect();
+        // A legend entry is shown whole or not at all: one that starts inside the legend's box must end inside it.
+        const cutLegendItems = [...legend.querySelectorAll('.legend-item')].filter((i) => { const r = i.getBoundingClientRect(); return r.top < lr.bottom - 1 && r.left < lr.right - 1 && r.right > lr.right + 1; }).map((i) => i.textContent.trim());
+        const out = { epic: h.getAttribute('data-epic'), width: h.offsetWidth, parts, titleWidth: h.querySelector('.title').offsetWidth, cutLegendItems };
+        h.style.width = was;
+        return out;
+      });`, 460);
+    check(V, 'at least one epic lane head is drawn', () => assert.ok(heads.length > 0, 'no epic lane head with an id chip'));
+    check(V, 'at 460px wide no part of the header starts before the part to its left ends', () => {
+      for (const h of heads) {
+        for (let n = 1; n < h.parts.length; n++) {
+          const [a, b] = [h.parts[n - 1], h.parts[n]];
+          assert.ok(b.left >= a.right - 0.5, `${h.epic}: ${b.name} starts at ${b.left.toFixed(1)}px, before ${a.name} ends at ${a.right.toFixed(1)}px`);
+        }
+      }
+    });
+    check(V, 'at 460px wide every part of the header ends inside the header', () => {
+      for (const h of heads) {
+        for (const p of h.parts) assert.ok(p.right <= h.width + 0.5, `${h.epic}: ${p.name} ends at ${p.right.toFixed(1)}px, past the header's ${h.width}px`);
+      }
+    });
+    check(V, "at 460px wide the epic's title still shows (at least 60px of it)", () => {
+      for (const h of heads) assert.ok(h.titleWidth >= 60, `${h.epic}: the title is ${h.titleWidth}px wide`);
+    });
+    check(V, 'at 460px wide a legend entry shows whole or not at all', () => {
+      for (const h of heads) assert.deepStrictEqual(h.cutLegendItems, [], `${h.epic}: cut legend entries`);
+    });
+    await closePanel();
+  });
+
   test(`at least ${MIN_PROPERTIES} DOM properties were asserted`, function () {
     console.log(`\n  ${asserted.length} DOM properties asserted`);
     assert.ok(asserted.length >= MIN_PROPERTIES, `only ${asserted.length} properties asserted`);
