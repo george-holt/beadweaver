@@ -112,6 +112,28 @@ function installShippedCommands(dir) {
 
 const STORES = ['embedded', 'server'];
 
+const processAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+/**
+ * Waits up to `graceMs` for `pid` to exit on its own, then kills it and waits up to `killMs` for it to be gone
+ * (bw-jwxu: a kill only asks, TerminateProcess returns before the process has exited). Throws if it is still alive, so
+ * the caller never reports a live server as stopped. `note` says why it may have outlived the wait. Synchronous.
+ */
+function endProcess(pid, { alive = processAlive, kill = (p) => process.kill(p), graceMs = 30000, killMs = 30000, note = '' } = {}) {
+  const exitsWithin = (ms) => {
+    const until = Date.now() + ms;
+    while (alive(pid)) {
+      if (Date.now() >= until) return false;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+    return true;
+  };
+  if (exitsWithin(graceMs)) return;
+  console.error(`process ${pid} is still running after ${graceMs} ms; killing it${note && ` (${note})`}`);
+  try { kill(pid); } catch { /* gone in the meantime, or not ours to kill: the wait below tells which */ }
+  if (!exitsWithin(killMs)) throw new Error(`process ${pid} is still running ${killMs} ms after the kill`);
+}
+
 /**
  * A fresh bw-demo under <tmp>/bw-demo-<runId>/bw-demo (so window titles still say bw-demo): git init, the fixture,
  * a baseline commit, a demo-prefixed beads store, the seed-baseline tag, then seed(). Nothing is copied from a
@@ -153,14 +175,11 @@ function buildDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = tr
     const pidFile = path.join(dir, '.beads', 'dolt-server.pid');
     if (store !== 'server' || !fs.existsSync(pidFile)) return;
     const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
-    try { sh(dir, BD, ['dolt', 'stop']); } catch { /* already gone: nothing holds the directory */ }
+    let note;
+    try { note = `bd dolt stop said: ${sh(dir, BD, ['dolt', 'stop']).trim()}`; } catch (e) { note = `bd dolt stop failed: ${String(e.stderr || e.message).trim()}`; }
     // bw-qdyj: `bd dolt stop` may return before the server has exited and let go of the folder, so wait for the pid read
-    // beforehand (up to 30 s, then kill it) instead of trusting the removal's retries to outlast it.
-    const alive = () => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-    if (!pid) return;
-    const until = Date.now() + 30000;
-    while (alive() && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    if (alive()) try { process.kill(pid); } catch { /* gone in the meantime */ }
+    // beforehand instead of trusting the removal's retries to outlast it.
+    if (pid) endProcess(pid, { note });
   };
   fs.mkdirSync(root, { recursive: true });
   // Only a watched root names its owner: a kept one (watch: false) is meant to outlive this process, so no sweep reaps it.
@@ -306,4 +325,4 @@ function ensureVSCode({ download } = {}) {
   return withExclusive('vscode-download', () => downloadAndUnzipVSCode({ cachePath }));
 }
 
-module.exports = { removeRunRoot, cwdHolders, createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };
+module.exports = { endProcess, removeRunRoot,cwdHolders, createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };

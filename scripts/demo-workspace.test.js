@@ -158,6 +158,23 @@ test('cleanup of a server-store workspace returns only once the Dolt server proc
   assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
 });
 
+// bw-jwxu: Windows CI run 49447281503 had cleanup() return with the server pid still alive. A kill only asks for the
+// exit (TerminateProcess is asynchronous), so a server that outlived the 30 s wait was killed and not waited for.
+test('a Dolt server that had to be killed is waited for: the call returns only once it has exited (bw-jwxu)', () => {
+  const { endProcess } = require('./demo-workspace.js');
+  let killed = false;
+  let polls = 0; // the killed process goes on looking alive for a few polls, as a terminating one does
+  const alive = () => !killed || ++polls <= 3;
+  endProcess(12345, { alive, kill: () => { killed = true; }, graceMs: 0 });
+  assert.ok(killed, 'the process outlived its grace period and was killed');
+  assert.ok(polls > 3, 'the call returned while the killed process was still alive');
+});
+
+test('a Dolt server that survives the kill fails the cleanup instead of returning (bw-jwxu)', () => {
+  const { endProcess } = require('./demo-workspace.js');
+  assert.throws(() => endProcess(12345, { alive: () => true, kill: () => {}, graceMs: 0, killMs: 0 }), /12345.*still running/);
+});
+
 // bw-ybxd: on the Windows runner the removal of a server-store workspace still got EBUSY on `rmdir bw-demo` after the
 // Dolt server had exited, with no process naming the folder on its command line: a process's working directory locks its
 // folder and is not in its command line. The holder is found by its cwd and ended, and the removal goes on.
