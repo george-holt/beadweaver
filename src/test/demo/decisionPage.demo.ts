@@ -195,6 +195,9 @@ async function shot(title: string, name: string, body: string): Promise<void> {
 const scrollTo = (heading: string, block = 'start'): Promise<boolean> =>
   inPanel('ac-card', `const h = [...d.querySelectorAll('h2')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(heading)})); if (!h) return false; h.scrollIntoView({ block: ${JSON.stringify(block)} }); return true;`);
 
+/** Unfolds one row of the page (bw-dckx: Handoff, Checks, Files changed and Run details are folded when they hold no bad news). */
+const openRow = (id: string): Promise<boolean> => inPanel('ac-card', `const r = d.getElementById(${JSON.stringify(`row-${id}`)}); if (!r) return false; r.open = true; return true;`);
+
 interface PageReadback {
   notesPathActionButtons: number;
   notesFileLinks: number;
@@ -215,12 +218,10 @@ const READBACK = `
   const hs = [...d.querySelectorAll('h2')];
   const h = (t) => hs.find((x) => x.textContent.trim().startsWith(t));
   const before = (a, b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
-  const reported = h('What the agent reported');
-  const notes = reported ? reported.parentElement : d.body;
   const notesEls = [...d.querySelectorAll('p.note')];
   const card0 = d.querySelector('.checks-section');
   const merge = d.getElementById('btn-merge');
-  const stats = h('Stats');
+  const stats = h('Run details');
   return {
     notesPathActionButtons: notesEls.reduce((n, p) => n + p.querySelectorAll('.path-act, .path-acts').length, 0),
     notesFileLinks: notesEls.reduce((n, p) => n + p.querySelectorAll('a.file-link').length, 0),
@@ -233,7 +234,7 @@ const READBACK = `
       conflict: r.classList.contains('conflicted'),
     })),
     filesTotal: d.querySelector('.files-total')?.textContent ?? '',
-    card0: card0 ? card0.innerText.replace(/\\s+/g, ' ').trim() : '',
+    card0: card0 ? card0.textContent.replace(/\\s+/g, ' ').trim() : '',
     checksHeading: hs.some((x) => x.textContent.trim() === 'Checks'),
     reasonHidden: !!d.getElementById('reason')?.hidden,
     noteHidden: !!d.getElementById('dx-note')?.hidden,
@@ -320,13 +321,19 @@ suite('bw-xjhp.8: the decision page shows the files a bead changes and the Merge
     assert.ok(logo?.binary && logo.buttons === 2 && !logo.link, 'the binary row has two buttons and no link');
     assert.ok(r.filesRows.filter((f) => !f.binary).every((f) => f.link && f.buttons === 0), 'a text row is a link with no buttons');
     assert.ok(r.card0 !== '', 'the check results are in the Checks section');
-    assert.strictEqual(r.checksHeading, true, 'Checks is its own section, above Acceptance criteria (bw-xyyk)');
+    assert.strictEqual(r.checksHeading, true, 'Checks is its own row, not card #0 of Acceptance criteria (bw-xyyk, bw-dckx)');
     assert.ok(r.reasonHidden && r.noteHidden, 'the Reason and Note fields are hidden');
     assert.ok(r.decideBeforeStats && r.mergeBeforeStats, 'Decide and Merge sit above Stats');
     assert.strictEqual(r.statsBeforeCriteria, false, 'statistics do not sit above the criteria');
     assert.strictEqual(r.conflictLine, '', 'a clean bead shows no conflict line');
 
-    await scrollTo('What the agent reported');
+    await inPanel('ac-card', 'window.scrollTo(0, 0); return true;');
+    await sleep(800);
+    await shot('The decision block, then the details folded', '00-decision-block', 'The page opens on one block: the title, the agent\'s summary, three verdict lines and the buttons. Under it, Acceptance criteria shows every criterion; Handoff, Checks, Files changed and Run details are one line each (bw-dckx).');
+    await openRow('handoff');
+    await openRow('checks');
+    await openRow('files');
+    await scrollTo('Handoff');
     await sleep(800);
     await shot('The agent\'s notes as paragraphs with plain path links', '01-agent-notes', 'The summary and the handoff are one paragraph per line. A path such as `src/views/greeting.ts:1` is a plain link; none of them carries Reveal or Copy buttons.');
     await scrollTo('Files changed');
@@ -334,8 +341,8 @@ suite('bw-xjhp.8: the decision page shows the files a bead changes and the Merge
     await shot('Files changed, with a binary row', '02-files-changed', 'The list comes from git, not from the agent\'s text: two text rows with their line counts and a binary row (`assets/logo.png`) with its Reveal in File Explorer and Copy full path buttons. A text row has no buttons; its name opens the diff.');
     await scrollTo('Checks');
     await sleep(800);
-    await shot('The Checks section holds the check results', '03-checks-section', 'The checks are their own section above Acceptance criteria (bw-xyyk), not card #0 of it.');
-    await scrollTo('Decide');
+    await shot('The Checks section holds the check results', '03-checks-section', 'The checks are their own row under Acceptance criteria (bw-xyyk, bw-dckx), not card #0 of it.');
+    await inPanel('ac-card', 'window.scrollTo(0, 0); return true;');
     await sleep(800);
     await shot('Decide above Stats, with no Reason or Note fields', '04-decide-above-stats', 'Merge and the other verbs come before Stats. The Reason and Note fields are not on the page until Reject or a rating asks for them.');
 

@@ -452,7 +452,7 @@ suite('decision screen evidence cards (bw-msxj.14): one card per criterion, bull
   }
 
   function cardsOf(html: string): string[] {
-    return html.split('<div class="ac-card').slice(1).map((c) => c.slice(0, c.indexOf('<!-- /ac-card -->')));
+    return html.split('<details class="ac-card').slice(1).map((c) => c.slice(0, c.indexOf('<!-- /ac-card -->')));
   }
 
   /** The panel's html once its first bead render (the cards) has landed. */

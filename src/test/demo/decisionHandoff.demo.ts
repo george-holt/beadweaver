@@ -139,14 +139,15 @@ interface Readback {
 const READBACK = `
   const cards = [...d.querySelectorAll('.ac-card')];
   const headings = [...d.querySelectorAll('h2')];
-  const reported = headings.find((h) => h.textContent === 'What the agent reported');
+  const reported = headings.find((h) => h.textContent === 'Handoff');
   const criteria = headings.find((h) => h.textContent === 'Acceptance criteria');
   return {
     cards: cards.length,
     bulletsPerCard: cards.map((c) => c.querySelectorAll('ul.points li').length),
     reportedHeading: [...d.querySelectorAll('h3')].map((h) => h.textContent),
-    reportedText: reported ? reported.parentElement.innerText : '',
-    reportedBeforeCriteria: !!(reported && criteria && (reported.compareDocumentPosition(criteria) & Node.DOCUMENT_POSITION_FOLLOWING)),
+    // bw-dckx: the summary is in the decision block and the handoff text in the Handoff row, which is folded (textContent reads it).
+    reportedText: (d.querySelector('.decision-card')?.textContent ?? '') + (d.getElementById('row-handoff')?.textContent ?? ''),
+    reportedBeforeCriteria: !!(reported && criteria && (criteria.compareDocumentPosition(reported) & Node.DOCUMENT_POSITION_FOLLOWING)),
   };`;
 
 const steps: { title: string; shot: string; body: string }[] = [];
@@ -177,14 +178,14 @@ suite('bw-ftzn: the decision page shows each criterion and the agent handoff', f
     assert.deepStrictEqual(readback.bulletsPerCard, [3, 2, 2], 'each card shows its evidence as a point list');
     assert.ok(readback.reportedText.includes(SUMMARY), 'the summary is on the page');
     assert.ok(readback.reportedText.includes('Nothing was deferred.'), 'the handoff text is on the page');
-    assert.ok(readback.reportedBeforeCriteria, 'the agent write-up sits above the criteria');
+    assert.ok(readback.reportedBeforeCriteria, 'the Handoff row sits under the criteria (bw-dckx)');
 
-    await inPanel('ac-card', `[...d.querySelectorAll('h2')].find((h) => h.textContent === 'What the agent reported').scrollIntoView(); return true;`);
+    await inPanel('ac-card', `d.getElementById('row-handoff').open = true; window.scrollTo(0, 0); return true;`);
     await sleep(800);
     await shot(
       'What the agent reported',
       '01-summary-and-handoff',
-      "The section above the criteria shows the agent's summary and its handoff write-up, both from the handoff the session wrote.",
+      "The decision block shows the agent's summary and the Handoff row its write-up, both from the handoff the session wrote.",
     );
     await inPanel('ac-card', `[...d.querySelectorAll('h2')].find((h) => h.textContent === 'Acceptance criteria').scrollIntoView(); return true;`);
     await sleep(800);

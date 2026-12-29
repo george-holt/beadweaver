@@ -67,7 +67,7 @@ const SCREENS = {
     spec: 'docs/design/checks.md',
     defaultFixture: 'merge-form-failed-recheck',
     expect: 'Checks',
-    about: 'The Merge form of a Ready to merge bead: the Checks section with its verdict line and one card per attempt (when, commit, duration, failing tests), above Acceptance criteria.',
+    about: 'The Merge form of a Ready to merge bead: one decision block (summary, verdict lines, what needs attention, buttons), then the For review group (Acceptance criteria, Handoff, Checks with its verdict line and one card per attempt) and the Supporting detail group (Files changed, Run details).',
   },
 };
 

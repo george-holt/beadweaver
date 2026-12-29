@@ -98,7 +98,7 @@ suite('decisionHtml plan-only Bill (bw-stxq.2)', () => {
     week: { basisCount: 4, perMillionTokens: 1.5, typicalShare: 1, ownUse: 0, ownUseIntervals: 0 },
   };
   // The Bill and the per-call numbers both sit in the Stats section (bw-xjhp.1): the Bill is its label-value block.
-  const parts = (html: string) => ({ bill: html.slice(html.indexOf('>Costs'), html.indexOf('</div>', html.indexOf('>Costs'))), why: html.slice(html.indexOf('>Stats<')) });
+  const parts = (html: string) => ({ bill: html.slice(html.indexOf('>Costs'), html.indexOf('</div>', html.indexOf('>Costs'))), why: html.slice(html.indexOf('<h2>Run details</h2>')) });
 
   test('shows the shares and no dollar charge; the list-price figure is only in Why, labelled at API rates', () => {
     const html = renderDecisionPanel(
@@ -247,9 +247,10 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
   });
 
   // bw-xyyk: Checks is its own section above Acceptance criteria (it was card #0 inside it, bw-xjhp.3).
-  const checksOf = (html: string): string => /<h2>Checks<\/h2>[\s\S]*?<h2>Acceptance criteria<\/h2>/.exec(html)?.[0] ?? '';
+  // bw-dckx: it is a row of its own below the criteria, in the same For review group.
+  const checksOf = (html: string): string => /<h2>Checks<\/h2>[\s\S]*?<!-- \/row -->/.exec(html)?.[0] ?? '';
 
-  test('the Checks section opens before Acceptance criteria with the summary and every failing check in full', () => {
+  test('the Checks row sits with Acceptance criteria and shows the summary and every failing check in full', () => {
     const verify = JSON.stringify({ passed: false, checks: [{ name: 'rerun', ok: false, detail: 'line one\nline two <x>' }, { name: 'build', ok: true, detail: 'fine' }] });
     for (const kind of ['ready', 'failed'] as const) {
       const html = renderDecisionPanel({ kind, issue: issue('bw-c0', { acceptanceCriteria: '1. it works', metadata: { verify } }), demoMedia: [] }, undefined);
@@ -257,7 +258,8 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
       assert.ok(card.includes('<pre>line one\nline two &lt;x&gt;</pre>'), `${kind}: the failing detail in full`);
       assert.ok(card.includes('rerun:'), `${kind}: the failing check named`);
       assert.ok(!card.includes('#0') && !html.includes('checks-card'), `${kind}: not numbered as a criterion`);
-      assert.ok(html.indexOf('<h2>Checks</h2>') < html.indexOf('<h2>Acceptance criteria</h2>'), `${kind}: above Acceptance criteria`);
+      assert.ok(html.indexOf('<h2>Acceptance criteria</h2>') < html.indexOf('<h2>Checks</h2>') && html.indexOf('<h2>Checks</h2>') < html.indexOf('>Supporting detail<'), `${kind}: in For review, after Acceptance criteria`);
+      assert.match(html, /<details class="row" id="row-checks" open>/, `${kind}: a failing check is already unfolded`);
     }
   });
 
@@ -599,13 +601,15 @@ suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
 suite('decision screen empty sections and shared stylesheet (bw-expb)', () => {
   const bare = (over: Partial<Issue> = {}): DecisionPanelState => ({ kind: 'ready', issue: issue('bw-e', { labels: ['dispatch-needs-merge'], acceptanceCriteria: '1. it works', ...over }), demoMedia: [] });
 
-  test('decision screen: an empty section renders one muted line, no heading', () => {
+  test('decision screen: a bead with no demo shows no Demo line at all (bw-dckx: an empty state is not news)', () => {
     const html = renderDecisionPanel(bare(), undefined);
-    for (const title of ['Demo']) {
-      assert.ok(!html.includes(`<h2>${title}</h2>`), `${title} has no heading when empty`);
-      assert.match(html, new RegExp(`<p class="muted empty-section">${title}: [^<]+</p>`), `${title} is one muted line`);
-    }
-    assert.ok(html.indexOf('<h2>Acceptance criteria</h2>') < html.indexOf('it works') && html.indexOf('empty-section') < html.indexOf('<h2>Acceptance criteria</h2>'), 'the empty lines sit above the first criterion');
+    assert.ok(!html.includes('<h2>Demo</h2>') && !html.includes('Demo:'), 'nothing about a demo');
+    assert.ok(html.indexOf('<h2>Acceptance criteria</h2>') < html.indexOf('it works'));
+  });
+
+  test('decision screen: demo media that was removed by age is still said, in one muted line', () => {
+    const html = renderDecisionPanel({ ...bare(), mediaPruned: true } as DecisionPanelState, undefined);
+    assert.match(html, /<p class="muted empty-section">Demo: media no longer kept[^<]+<\/p>/);
   });
 
   test('decision screen: a filled section renders its heading and content', () => {
@@ -647,21 +651,21 @@ suite('decision page order (bw-xjhp.1)', () => {
     );
 
   for (const kind of ['ready', 'failed'] as const) {
-    test(`decision page order: ${kind} reads report (value, summary, handoff), demo, criteria, after merge, Decide, then Stats`, () => {
+    test(`decision page order: ${kind} reads the summary and Decide in the decision block, then criteria, after merge, handoff (text, value), checks, files, then Run details (bw-dckx)`, () => {
       const html = full(kind);
       const at = (s: string): number => html.indexOf(s);
-      const order = ['VALUE-TEXT', 'SUMMARY-TEXT', 'HANDOFF-TEXT', 'Demo: no demo evidence', '<h2>Acceptance criteria</h2>', 'After merge', '<h2>Decide</h2>', '<h2>Stats</h2>'];
+      const order = ['SUMMARY-TEXT', '<h2>Decide</h2>', '<h2>Acceptance criteria</h2>', 'After merge', '<h2>Handoff</h2>', 'HANDOFF-TEXT', 'VALUE-TEXT', '<h2>Checks</h2>', '<h2>Files changed</h2>', '<h2>Run details</h2>'];
       for (let i = 1; i < order.length; i++) {
         assert.ok(at(order[i - 1]) >= 0 && at(order[i - 1]) < at(order[i]), `${order[i - 1]} before ${order[i]}`);
       }
     });
 
-    test(`decision page order: ${kind} Stats holds the command runs, bill, model split, top tools and turns per tool, and nothing above it does`, () => {
+    test(`decision page order: ${kind} Run details holds the command runs, bill, model split, top tools and turns per tool, and nothing above it does`, () => {
       const html = full(kind);
-      const stats = html.slice(html.indexOf('<h2>Stats</h2>'));
+      const stats = html.slice(html.indexOf('<h2>Run details</h2>'));
       for (const s of ['class="runs"', '>Costs', 'Cumulative cost', 'Model and thinking split', 'Top tool calls by context added', 'Turns per tool']) {
-        assert.ok(stats.includes(s), `${s} in Stats`);
-        assert.ok(!html.slice(0, html.indexOf('<h2>Stats</h2>')).includes(s), `${s} not above Stats`);
+        assert.ok(stats.includes(s), `${s} in Run details`);
+        assert.ok(!html.slice(0, html.indexOf('<h2>Run details</h2>')).includes(s), `${s} not above Run details`);
       }
     });
   }
@@ -676,15 +680,14 @@ suite('decision screen shows the handoff summary and text (bw-ydyz)', () => {
   });
 
   for (const kind of ['ready', 'failed'] as const) {
-    test(`${kind}: summary and handoff appear in a section above the acceptance criteria`, () => {
+    test(`${kind}: the summary is in the decision block above the acceptance criteria, and the handoff text is in its own row (bw-dckx)`, () => {
       const html = renderDecisionPanel(
         { kind, issue: issue('bw-h', { acceptanceCriteria: '1. works', metadata: handoffMeta('Built the thing.', 'Cross-checked 283 files.') }), demoMedia: [] },
         undefined,
       );
-      const at = html.indexOf('What the agent reported');
-      assert.ok(at >= 0, 'section present');
-      assert.ok(html.includes('Built the thing.') && html.includes('Cross-checked 283 files.'));
-      assert.ok(at < html.indexOf('Acceptance criteria'), 'above the criteria');
+      const at = html.indexOf('Built the thing.');
+      assert.ok(at >= 0 && at < html.indexOf('<h2>Acceptance criteria</h2>'), 'the summary is above the criteria');
+      assert.ok(html.indexOf('<h2>Handoff</h2>') >= 0 && html.indexOf('<h2>Handoff</h2>') < html.indexOf('Cross-checked 283 files.'), 'the handoff text is under the Handoff row');
     });
   }
 
@@ -810,7 +813,7 @@ suite('decision screen files changed (bw-xjhp.6)', () => {
   test('files changed: a row per file with its status, folder dimmed, counts, and a total, under What the agent reported', () => {
     const html = ready(result([file({}), file({ path: 'new.ts', status: 'added', added: 5, removed: 0 }), file({ path: 'old/x.ts', status: 'deleted', added: 0, removed: 7 })]));
 
-    assert.ok(html.indexOf('What the agent reported') < html.indexOf('Files changed'));
+    assert.ok(html.indexOf('>Supporting detail<') >= 0 && html.indexOf('>Supporting detail<') < html.indexOf('<h2>Files changed</h2>'));
     assert.match(html, /file-status modified">modified<\/td><td><span class="file-dir">src\/<\/span><a href="#" class="file-link" data-path="src\/a\.ts">a\.ts<\/a><\/td><td><span class="file-add">\+3<\/span> <span class="file-del">-1<\/span>/);
     assert.match(html, /file-status added">added<\/td><td><a href="#" class="file-link" data-path="new\.ts">new\.ts<\/a>/);
     assert.match(html, /file-status deleted">deleted<\/td><td><span class="file-dir">old\/<\/span><a href="#" class="file-link" data-path="old\/x\.ts">x\.ts<\/a>/);
@@ -843,7 +846,8 @@ suite('decision screen files changed (bw-xjhp.6)', () => {
   test('trial merge conflict: a line at the top names the target and what Merge does, and the conflicting files are marked', () => {
     const html = ready(result([file({ path: 'src/a.ts', conflict: true }), file({ path: 'b.ts' })]));
 
-    assert.ok(html.indexOf('<p class="conflict-line') < html.indexOf('What the agent reported'), 'at the top, before the sections');
+    assert.ok(html.indexOf('<p class="conflict-line') >= 0 && html.indexOf('<p class="conflict-line') < html.indexOf('>For review<'), 'in the decision block, before the rows');
+    assert.match(html, /<details class="row" id="row-files" open>/, 'the Files changed row is already unfolded');
     assert.match(html, /conflicts with release\.<\/strong> Merge will send the conflict to the bead's session/);
     assert.match(html, /<tr class="file-row conflicted">.*?a\.ts<\/a> <span class="file-conflict">conflict<\/span>/s);
     assert.strictEqual((html.match(/<span class="file-conflict">/g) ?? []).length, 1);
@@ -1128,13 +1132,13 @@ suite('decision screen first paint (bw-jgxh): a read still under way shows a mar
       assert.strictEqual(html.split(`data-read="${read}"`).length - 1, 1, `one ${read} marker`);
     }
     assert.ok(html.includes('Own title') && html.includes('the agent said so'));
-    assert.ok(html.indexOf('data-read="epic"') < html.indexOf('data-read="demo"') && html.indexOf('data-read="demo"') < html.indexOf('data-read="runs"') && html.indexOf('data-read="runs"') < html.indexOf('data-read="cost"'), 'each sits in its own section, in page order');
+    assert.ok(html.indexOf('data-read="epic"') < html.indexOf('data-read="runs"') && html.indexOf('data-read="runs"') < html.indexOf('data-read="demo"') && html.indexOf('data-read="demo"') < html.indexOf('data-read="cost"'), 'each sits in its own row, in page order: handoff, checks, demo, run details');
   });
 
-  test('no marker once every read is done, and the demo section says what it found', () => {
+  test('no marker once every read is done, and a bead with no demo says nothing about one (bw-dckx)', () => {
     const html = page({});
     assert.ok(!html.includes('data-read=') && !html.includes('Reading the'));
-    assert.ok(html.includes('no demo evidence'));
+    assert.ok(!html.includes('<h2>Demo</h2>') && !html.includes('Demo:'));
   });
 
   test('a read that failed says it could not be read, in its own place', () => {

@@ -266,8 +266,11 @@ through `gh` behind the `CiHost` seam.
 
 ## Merge screen checks (bw-uerb, bw-xyyk)
 
-The **Checks section** of the Merge form (`checksSection`, `src/views/decisionHtml.ts`) sits above Acceptance criteria; it is not
-criterion #0. It lists every attempt of the Merge gate's checks that ran for the bead, oldest first
+The **Checks section** of the Merge form (`checksSection`, `src/views/decisionHtml.ts`) is the **Checks row** of the For review group, under Acceptance criteria and Handoff
+(bw-dckx, [layout](conventions.md#decision-screen-bw-jmqz5)); it is not criterion #0. Folded, it is one line: a pass / fail bar
+with the test counts of verify's command runs, the steps not run, "out of date" when the branch moved, and the number of
+earlier attempts. It is already unfolded when the latest check failed, is out of date or recorded nothing, and the decision
+block names that under Before merging. Unfolded, it is everything below. It lists every attempt of the Merge gate's checks that ran for the bead, oldest first
 (`src/views/mergeChecksModel.ts` `mergeChecksOf`): each Build and tests run (`verify`) and each Re-check run (`queue`/`batch`), from the run
 records (`listRuns`, filtered to the bead by `DecisionPanel`).
 

@@ -1676,7 +1676,42 @@ close that bypasses the queue's `finish()` (bw-ftbk). Both are sidebar verbs (al
 
 One panel ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts) renders, [src/views/decisionPanel.ts](../../src/views/decisionPanel.ts)
 owns the webview) meant to replace the bead-panel-plus-modal combo above at **Merge…**, and to show the same shape at **Stuck**
-(`dispatch-waiting` for a failure). The page reads, top to bottom (bw-xjhp.1): the header, **What the agent reported**
+(`dispatch-waiting` for a failure).
+
+**Layout (bw-dckx).** The page is one decision block, then two labelled groups of rows (`decisionContent`). It replaces the
+earlier single column of about ten sections of equal weight, which made the user read everything to learn that nothing
+needed attention. Design source: [the mockup](../drafts/decision-page/mockup.html).
+
+- **The decision block** (`section.decision-card`) holds the header, the agent's `summary`, the conflict line, a Stuck
+  bead's question and options, three verdict lines (criteria met, the latest check, files changed; each a link that unfolds
+  and scrolls to its row), the **Before merging** list, the decisions Merge approves, and the buttons. Its left edge is
+  green, amber or red for the worst thing it reports. In an editor 1240px or wider it is a left column that stays in view
+  while the groups scroll; narrower, it is the top of one column.
+- **Before merging** (`flagsOf`; headed **What needs attention** on a Stuck bead) lists exceptions only, each from data the
+  page already reads: a failed check (with the first line of what it found), a check that ran on an earlier commit, a
+  target that moved since the checks ran, a change outside the worktree (or none recorded), a criterion not met or with no
+  evidence, a high AI review finding, and a handoff note the agent labelled exactly `Not covered:`. A bead with none shows
+  no list. No other agent prose is interpreted: a list that guessed at meaning would be wrong in both directions.
+- **For review**: **Acceptance criteria** (never folded: every criterion's text and status show from the start, each
+  criterion a `<details>` whose evidence is unfolded only when it is not met, has no evidence or is `[review]`), After
+  merge, Outside the worktree (only when it has something to say), **Handoff**, **Checks**, AI review, Demo.
+- **Supporting detail**: **Files changed**, Why, **Run details** (the former Stats).
+- **A row is one line when it is fine and is already unfolded when it holds bad news** (`foldRow`): Checks unfolds on a
+  failed, stale or missing result, Files changed on a conflict. The one-line summaries: Handoff shows its notes' labels
+  (else the first sentence); Checks a pass / fail bar with test counts from verify's command runs, steps not run, "out of
+  date" and the number of earlier attempts (else the verdict in words); Files changed the file and line totals; Run details
+  the cost at API rates (or the share of the plan window), tokens, wall-clock time, retries and a bar of token kinds.
+- **Status is an icon plus words**; colour is on icons and bars only, so it reads in high contrast and without colour.
+- **The Demo row is absent when there is no demo media, no review pointer and nothing pruned** (it used to say there was
+  none on every bead).
+- Page-state restore only ever opens a `<details>` the user had open; it never closes one the render opened.
+- Not built (follow-up beads): per-step reasons why a check on an earlier commit still applies, an agent-written
+  one-sentence handoff summary with per-note headlines, and a step table per earlier attempt.
+
+Tests: [decisionLayout.test.ts](../../src/test/suite/views/decisionLayout.test.ts); in a real window,
+`npm run demo:decision-page`.
+
+The sections themselves, in the order they were introduced (bw-xjhp.1; their place on the page is the layout above): the header, **What the agent reported**
 (bw-ydyz: customer value (the bead's, then its epic's, `customerValueFor`) first, then the handoff's `summary` and `handoff`
 text, escaped, repo paths linked as in evidence, the last two each only when written), **Files changed** (bw-xjhp.6, below),
 demo media (`demoMediaOf`) or the
