@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import * as esbuild from 'esbuild';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ACTION_CATALOGUE, catalogueEntryFor } from '../../../views/actionCatalogue';
@@ -92,6 +93,15 @@ const gateLiterals = (text: string): Array<{ line: number; text: string }> => {
   });
   return out;
 };
+
+// ---- package.json: no key named twice (bw-tmev) ----
+
+/** esbuild's own JSON warnings, the ones packaging prints: `JSON.parse` accepts a repeated key without a word. */
+const duplicateKeys = (json: string): string[] =>
+  esbuild
+    .transformSync(json, { loader: 'json', logLevel: 'silent' })
+    .warnings.map((w) => w.text)
+    .filter((t) => t.startsWith('Duplicate key'));
 
 // ---- views/actionCatalogue.test.ts: package.json menus name only cataloged commands ----
 
@@ -194,6 +204,18 @@ suite('repo rules that only read files, in the unit run (bw-fmsy)', () => {
         'const e = `Checks ${gate} done`;',
       ].join('\n');
       assert.deepStrictEqual(gateLiterals(text), [{ line: 1, text: 'Merge gate failed' }]);
+    });
+  });
+
+  suite('package.json names no key twice (bw-tmev)', () => {
+    test('package.json has no duplicate key', () => {
+      assert.deepStrictEqual(duplicateKeys(read('package.json')), [], 'JSON.parse keeps only the last copy, so an edit to the other is silently lost');
+    });
+
+    test('reproduce: a duplicate top-level key is reported even when both values match (the escape: preview)', () => {
+      const found = duplicateKeys('{\n  "preview": true,\n  "main": "a",\n  "preview": true\n}\n');
+      assert.strictEqual(found.length, 1);
+      assert.match(found[0], /Duplicate key "preview"/);
     });
   });
 

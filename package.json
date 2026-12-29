@@ -32,7 +32,6 @@
     "color": "#0e1a2b",
     "theme": "dark"
   },
-  "preview": true,
   "main": "./dist/extension.js",
   "activationEvents": [
     "onStartupFinished"
