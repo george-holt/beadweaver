@@ -1978,7 +1978,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       }
       return out;
     },
-    relaunch: (id) => requireLauncher().relaunch(id),
+    relaunch: (id, opts) => requireLauncher().relaunch(id, opts),
     // Show Session (bw-eptd.7): a Gas City bead's session is Gas City's own, not a Lite terminal to bring forward.
     showSession: async (id, opts) => {
       const u = await requireRealBackend().show(id);

@@ -26,8 +26,8 @@ class FakeLauncher {
     this.progress.push(`phase for ${id}`);
     return this.launchResult;
   }
-  async relaunch(id: string): Promise<RelaunchResult> {
-    this.calls.push(`relaunch ${id}`);
+  async relaunch(id: string, opts?: { stopped?: boolean }): Promise<RelaunchResult> {
+    this.calls.push(`relaunch ${id}${opts?.stopped ? ' stopped' : ''}`);
     return { launched: true };
   }
   showResult: ShowSessionResult = { shown: true, resumed: false };
@@ -657,6 +657,15 @@ suite('DispatchActions', () => {
       assert.deepStrictEqual([r.setAside, reasonOf(r)], [false, reason], issue.id);
       assert.deepStrictEqual([backend.writes, asked], [[], []], issue.id);
     }
+  });
+
+  test('bw-cymg: a running bead whose session stopped is set aside, and relaunched as stopped', async () => {
+    const running = bead('bw-halt', { status: 'in_progress', labels: ['dispatch-running'] });
+    const { actions, launcher, model: m } = make(running);
+    m.items.push({ ...m.items[0], id: 'bw-halt', state: 'in-session', sessionStopped: true });
+    await actions.relaunch('bw-halt');
+    assert.deepStrictEqual(launcher.calls, ['relaunch bw-halt stopped']);
+    assert.strictEqual((await actions.setAside('bw-halt')).setAside, true);
   });
 
   test('a set-aside write that does not show up on read-back is an error, not success', async () => {

@@ -41,7 +41,10 @@ import {
 import { activeBeadsBadgeTooltip } from '../../../views/dispatchStatus';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
-import { menuFactsOf, treeMenuSuffix } from '../../../views/beadContext';
+import { menuFactsOf, menuForFacts, treeMenuSuffix } from '../../../views/beadContext';
+import { attributeSessions, IDLE_GRACE_MS } from '../../../dispatch/claudeSessions';
+import { commandCandidates } from '../../../views/dispatchTreeModel';
+import { verbsOf } from '../../../views/dispatchPanelModel';
 import { RunawayAlert } from '../../../dispatch/stall';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -982,6 +985,33 @@ suite('A session that stopped without a handoff (bw-dxyw)', () => {
     assert.deepStrictEqual(raised, [{ id: 'bw-s', kind: 'session-stopped' }]);
     assert.deepStrictEqual(notificationActions(raised[0]), [SHOW_SESSION_ACTION]);
     assert.strictEqual(notificationText(raised[0], 't'), "bw-s's session stopped and is waiting for the user");
+  });
+
+  test('bw-cymg: bw-nqnp as captured (a VS Code chat claimed it, its sign-in expired) is offered Set aside and Relaunch once the grace has passed', () => {
+    const session = '511bfc62-611e-4664-bed3-b15def476c5e';
+    const claimed = '2026-12-29T01:43:53.802Z';
+    const nqnp = bead('bw-nqnp', {
+      status: 'in_progress',
+      labels: ['dispatch-running'],
+      metadata: { claude_session_id: session, dispatch_session: session, dispatch_started_at: claimed, git_branch: 'bead/bw-nqnp', git_worktree_path: 'Z:/beadweaver/.beads/worktrees/bw-nqnp' },
+    });
+    // Claude's own session file: the chat process is still up, idle since the failed request, in the main checkout.
+    const idleSince = Date.parse('2026-12-29T01:44:10.041Z');
+    const chat = { pid: 75848, sessionId: session, cwd: 'z:\\beadweaver', status: 'idle' as const, idleSince };
+    const at = (now: number) => {
+      const seen = attributeSessions([chat], [nqnp], { now });
+      return deriveDispatch({ issues: [nqnp], liveSessions: seen.live, stoppedSessions: seen.stopped, terminalSessions: new Set(), now }, PREFS);
+    };
+    const offered = (m: ReturnType<typeof at>) => ({
+      menu: menuForFacts(menuFactsOf(m.items[0])).map((i) => i.command).filter((c) => c === 'beadweaver.setAsideBead' || c === 'beadweaver.relaunchBead').sort(),
+      palette: (['setAside', 'relaunch'] as const).map((k) => commandCandidates(m, k).map((n) => n.id)),
+    });
+    assert.deepStrictEqual(offered(at(idleSince + IDLE_GRACE_MS - 1)), { menu: [], palette: [[], []] }, 'within the grace');
+    const after = at(idleSince + IDLE_GRACE_MS);
+    assert.strictEqual(after.items[0].state, 'in-session', 'the chat process is alive, so the bead is not session-lost');
+    assert.deepStrictEqual(offered(after), { menu: ['beadweaver.relaunchBead', 'beadweaver.setAsideBead'], palette: [['bw-nqnp'], ['bw-nqnp']] });
+    assert.deepStrictEqual(verbsOf(after.items[0]).map((a) => a.kind).filter((k) => k === 'setAside' || k === 'relaunch'), ['relaunch', 'setAside']);
+    assert.ok(activeBeadsNeedsYouRows(after)[0] !== undefined);
   });
 
   test('AC2: a busy but quiet (stalled) session stays in Working, flagged stalled', () => {

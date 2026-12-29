@@ -16,7 +16,7 @@ import { liveSessionIds } from './slots';
 import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, waitingLabelOf } from './conventions';
 import { sessionNeverStarted, TranscriptCheck } from './sessionStarted';
 import { eventsFromComments, StoredEvent } from './events';
-import { HELD_STATE } from './pendingActions';
+import { HELD_STATE, STOPPED_STATE } from './pendingActions';
 import type { PendingActionKind, PendingActions } from './pendingActions';
 import type { VerifyNowFacts } from './verifyNow';
 import { DispatchModel, DispatchPrefs, DispatchSnapshot, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
@@ -396,6 +396,9 @@ export class DispatchStore {
       // The store's own read, before the Closed overlay (bw-gyke.7): a pending Close is open until the store says it is closed.
       const issue = this.baseSnapshot?.issues.find((i) => i.id === id);
       return issue && issue.status !== 'closed' ? 'ready' : undefined;
+    }
+    if ((action === 'relaunch' || action === 'setAside') && this.model?.items.find((i) => i.id === id)?.sessionStopped) {
+      return STOPPED_STATE;
     }
     if (this.shownMerges.has(id)) {
       return 'awaiting-merge'; // the state a Merge leaves, never the Merging the overlay derived (bw-gyke.8)

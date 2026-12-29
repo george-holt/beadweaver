@@ -1236,7 +1236,7 @@
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(session-lost)$/ || beadState =~ /^(needs-input|failed)$/ && beadNeverStarted)",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(session-lost)$/ || beadState =~ /^(in-session)$/ && beadStopped || beadState =~ /^(needs-input|failed)$/ && beadNeverStarted)",
           "group": "1_state@4"
         },
         {
@@ -1261,7 +1261,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(session-lost|runner-offline|needs-input|failed|awaiting-merge|yours)$/ || beadState == 'retrying' && beadEnded)",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(session-lost|runner-offline|needs-input|failed|awaiting-merge|yours)$/ || beadState == 'retrying' && beadEnded || beadState =~ /^(in-session)$/ && beadStopped)",
           "group": "1_state@9"
         },
         {
@@ -1453,7 +1453,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "view == beadweaver.activeBeads && (viewItem =~ /^needsyou.(session-lost|runner-offline|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|blocked|criteria-unmet|awaiting-merge|session-dead);/ || viewItem =~ /^session.yours(-manual)?;/)",
+          "when": "view == beadweaver.activeBeads && (viewItem =~ /^needsyou.(session-lost|runner-offline|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|blocked|criteria-unmet|awaiting-merge|session-dead);/ || viewItem =~ /^session.yours(-manual)?;/ || viewItem =~ /needsyou\\./ && viewItem =~ /;stopped=1;/)",
           "group": "inline@3"
         },
         {
@@ -1493,7 +1493,7 @@
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && (viewItem =~ /;state=(session-lost);/ || viewItem =~ /;state=(needs-input|failed);/ && viewItem =~ /;neverstarted=1;/)",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && (viewItem =~ /;state=(session-lost);/ || viewItem =~ /;state=(in-session);/ && viewItem =~ /;stopped=1;/ || viewItem =~ /;state=(needs-input|failed);/ && viewItem =~ /;neverstarted=1;/)",
           "group": "1_state@4"
         },
         {
@@ -1518,7 +1518,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && (viewItem =~ /;state=(session-lost|runner-offline|needs-input|failed|awaiting-merge|yours);/ || viewItem =~ /;state=(retrying);/ && viewItem =~ /;ended=1;/)",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && (viewItem =~ /;state=(session-lost|runner-offline|needs-input|failed|awaiting-merge|yours);/ || viewItem =~ /;state=(retrying);/ && viewItem =~ /;ended=1;/ || viewItem =~ /;state=(in-session);/ && viewItem =~ /;stopped=1;/)",
           "group": "1_state@9"
         },
         {
@@ -1753,7 +1753,7 @@
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "view == beadweaver.activeBeads && (viewItem =~ /^needsyou.(session-lost|ended-no-handoff);/ || viewItem =~ /needsyou\\./ && viewItem =~ /;neverstarted=1;/)",
+          "when": "view == beadweaver.activeBeads && (viewItem =~ /^needsyou.(session-lost|ended-no-handoff);/ || viewItem =~ /needsyou\\./ && viewItem =~ /;neverstarted=1;/ || viewItem =~ /needsyou\\./ && viewItem =~ /;stopped=1;/)",
           "group": "inline@3"
         },
         {

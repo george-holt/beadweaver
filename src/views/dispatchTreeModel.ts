@@ -738,6 +738,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
   const byId = new Map(model.items.map((i) => [i.id, i]));
   const stateOf = new Map(model.items.map((i) => [i.id, i.state]));
   const neverStarted = new Set(model.items.filter((i) => i.neverStarted).map((i) => i.id));
+  const stopped = new Set(model.items.filter((i) => i.sessionStopped).map((i) => i.id));
   const withState = (...states: DispatchState[]): BeadNode[] => sessions.filter((n) => states.includes(stateOf.get(n.id)!));
   const plain = (i: DispatchItem): BeadNode => ({ id: i.id, label: `${i.id} ${i.title}`, description: i.state, tooltip: tooltip(i), contextValue: 'bead' });
   // A dead retrying bead the reconciler offered is not a Sessions-tree node, but Set aside applies to it (bw-rzuv.3).
@@ -751,7 +752,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       return withState('in-session');
     case 'relaunch':
       // Session lost, or waiting on the user with a recorded session that never started (bw-jrmm): nothing to resume there.
-      return sessions.filter((n) => stateOf.get(n.id) === 'session-lost' || neverStarted.has(n.id));
+      return sessions.filter((n) => stateOf.get(n.id) === 'session-lost' || neverStarted.has(n.id) || stopped.has(n.id));
     case 'verifyNow':
       // Every open bead (bw-eptd.11): the closed cleanup-pending one aside, whatever its label, held ones included (they
       // are told why nothing runs). Each row's detail is what Verify now would do for it, so a pick is never a surprise.
@@ -770,7 +771,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'diff':
       return withState('awaiting-merge');
     case 'setAside':
-      return [...withState(...SET_ASIDE_STATES), ...endedRetrying()];
+      return [...withState(...SET_ASIDE_STATES), ...endedRetrying(), ...sessions.filter((n) => stopped.has(n.id))];
     case 'confirmAlreadyMerged':
       // Confirm Already Merged… (bw-buqh): the escape hatch for a bead waiting on a failure whose branch is
       // already on main, offered regardless of the merge queue's own auto-recovery -- it self-refuses when it

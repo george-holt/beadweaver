@@ -54,6 +54,7 @@ suite('beadContext: the data-vscode-context a bead row carries', () => {
       beadHeld: false,
       beadEnded: false,
       beadStalled: false,
+      beadStopped: false,
       beadNeverStarted: false,
       preventDefaultContextMenuItems: true,
     });
@@ -344,7 +345,7 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
     for (const e of entries) {
       const keys = [...e.when.matchAll(/([A-Za-z_.]+)\s*(?:==|!=|=~)/g)].map((m) => m[1]);
       const bare = e.when.replace(/\/[^/]*\//g, '').replace(/'[^']*'/g, '').split(/&&|\|\|/).map((t) => t.replace(/[()]/g, '').trim()).filter((t) => /^!?[A-Za-z_.]+$/.test(t));
-      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual', 'beadEpic', 'beadHeld', 'beadEnded', 'beadStalled', 'beadNeverStarted'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
+      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual', 'beadEpic', 'beadHeld', 'beadEnded', 'beadStalled', 'beadStopped', 'beadNeverStarted'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
       assert.deepStrictEqual(keys.filter((k) => !['webviewId', 'webviewSection', 'beadState'].includes(k)), [], `${e.command}: ${e.when}`);
       assert.ok(keys.includes('webviewId'), `${e.command}: no webviewId clause in ${e.when}`);
     }
@@ -542,6 +543,22 @@ suite('package.json: the session verbs in the trees (bw-rdcs.8), keyed on the be
     assert.ok(offeredOn('beadweaver.relaunchBead', AB, row('needsyou.session-lost', 'session-lost')));
     assert.ok(!offeredOn('beadweaver.relaunchBead', AB, row('needsyou.needs-input', 'needs-input')));
     assert.ok(!offeredOn('beadweaver.relaunchBead', AB, row('needsyou.ended-no-handoff-retrying', 'retrying', { ended: true })));
+  });
+
+  test('Set aside and Relaunch are on a stopped in-session bead, inline and in the right-click menu, never on a working one (bw-cymg)', () => {
+    const stopped = row('needsyou.session-waiting', 'in-session', { stopped: true });
+    const working = row('session.in-session', 'in-session');
+    const waiting = row('needsyou.session-waiting', 'in-session');
+    for (const command of ['beadweaver.setAsideBead', 'beadweaver.relaunchBead']) {
+      assert.ok(offeredOn(command, AB, stopped), `${command} right-click`);
+      assert.ok(!offeredOn(command, AB, working), `${command} working`);
+      assert.ok(!offeredOn(command, AB, waiting), `${command} a session asking a question`);
+      const inline: { command: string; when: string; group?: string }[] = manifest.contributes.menus['view/item/context'].filter((e: { command: string; group?: string }) => e.command === command && (e.group ?? '').startsWith('inline'));
+      assert.ok(inline.some((e) => treeHolds(e.when, AB, stopped)), `${command} inline`);
+      assert.ok(!inline.some((e) => treeHolds(e.when, AB, working)), `${command} inline, working`);
+      const graph: { command: string; when: string }[] = manifest.contributes.menus['webview/context'];
+      assert.ok(graph.some((e) => e.command === command && e.when.includes('beadStopped')), `${command} webview menu`);
+    }
   });
 
   test('Stop (bw-vbvr) is on every In-session bead (terminal or not, stalled or not), never elsewhere', () => {
@@ -862,7 +879,8 @@ suite('Relaunch on a waiting bead whose recorded session never started (bw-jrmm 
         .replace(/webviewId =~ \/.*?\/(?= &&)/, 'true')
         .replace(/webviewSection == 'bead'/, 'true')
         .replace(/beadState =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(state)))
-        .replace(/\bbeadNeverStarted\b/g, String(neverStarted));
+        .replace(/\bbeadNeverStarted\b/g, String(neverStarted))
+        .replace(/\bbeadStopped\b/g, 'false');
       return Function(`return (${expr})`)() as boolean;
     };
     for (const state of ['needs-input', 'failed']) {

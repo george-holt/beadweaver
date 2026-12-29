@@ -1623,7 +1623,16 @@ would open a blank conversation instead — and even if it resumed, the tab woul
 without the launcher's permission flags. Won't do, for now; revisit if Claude Code's session list gains an
 `includeWorktrees` option or its open command takes a cwd.
 
-*Relaunch* applies to session-lost beads only.
+*Relaunch* applies to session-lost beads and to a running bead whose session stopped (below).
+
+**A stopped session can be taken back (bw-cymg).** <a id="stopped-session-verbs-bw-cymg"></a> A `dispatch-running` bead
+whose session has sat idle for the grace with no handoff (`session-stopped` in Needs You) offers *Set aside…* and
+*Relaunch* beside *Show Session*. Relaunch replaces a terminal that is still up, and clears `claude_session_id` as well as
+writing a new `dispatch_session`, so the old session no longer counts for the bead. Why: a live process is not a working
+session. A bead claimed from a VS Code chat whose sign-in expired seconds later stayed idle with its process up, so it
+never read session-lost, the claim guard kept every other session out, and the cockpit offered no way to take it back.
+A session that asked a plain question at its prompt reads the same, so both verbs stay the user's choice: nothing
+relaunches or sets a bead aside by itself.
 
 ### Merge verbs (bw-rdcs.10)
 

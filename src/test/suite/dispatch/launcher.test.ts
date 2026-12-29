@@ -1108,6 +1108,15 @@ suite('Launcher.relaunch', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
+  test('bw-cymg: a stopped session is relaunched even with a terminal, and the old claim no longer names the bead', async () => {
+    const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { claude_session_id: 'old', dispatch_session: 'old' } })]);
+    terminals.live.add('bw-a');
+    assert.deepStrictEqual(await launcher.relaunch('bw-a', { stopped: true }), { launched: true });
+    assert.strictEqual(terminals.opened.length, 1);
+    assert.strictEqual(backend.beads[0].metadata?.claude_session_id, undefined);
+    assert.strictEqual(backend.beads[0].metadata?.dispatch_session, '00000000-0000-4000-8000-000000000001');
+  });
+
   test('a bead waiting on an answer is not relaunched: Show Session resumes its own session (bw-rdcs.8, bw-eptd.7)', async () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-needs-input'])]);
     assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'not-relaunchable');

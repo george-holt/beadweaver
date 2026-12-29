@@ -248,6 +248,8 @@ export interface BeadRow {
   stalled?: true;
   /** Its recorded session never wrote a transcript (`DispatchItem.neverStarted`, bw-jrmm): its context menu offers Relaunch. Set only when true. */
   neverStarted?: true;
+  /** Its session stopped with no handoff (bw-cymg): its context menu offers Set aside and Relaunch. Set only when true. */
+  stopped?: true;
   /** The pull request a `pr-open` bead waits on (bw-dfsv.7). */
   prUrl?: string;
 }
@@ -304,6 +306,8 @@ export interface BeadColumn {
   stalled?: true;
   /** See `BeadRow.neverStarted`. */
   neverStarted?: true;
+  /** See `BeadRow.stopped`. */
+  stopped?: true;
   gates: Array<{ gate: GateName; ok: boolean; detail?: string }>;
   reason: string;
   /** `reason` as mention segments (bw-suxd.6): the bead's own id stays plain. */
@@ -757,6 +761,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       ...(i.endedNoHandoff ? { ended: true as const } : {}),
       ...(stalledLive(i) ? { stalled: true as const } : {}),
       ...(i.neverStarted ? { neverStarted: true as const } : {}),
+      ...(i.sessionStopped ? { stopped: true as const } : {}),
       ...(i.prUrl !== undefined ? { prUrl: i.prUrl } : {}),
       ...(i.session !== undefined ? { session: i.session } : {}),
       ...(i.terminal ? { terminal: true as const } : {}),
@@ -862,6 +867,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     ...(item.endedNoHandoff ? { ended: true as const } : {}),
     ...(stalledLive(item) ? { stalled: true as const } : {}),
     ...(item.neverStarted ? { neverStarted: true as const } : {}),
+    ...(item.sessionStopped ? { stopped: true as const } : {}),
     gates: item.gates,
     reason,
     reasonText: mentionSegments(reason, model, item.id),
@@ -1010,9 +1016,9 @@ const OPEN_DIFF: PanelAction = { kind: 'openDiff', label: 'Open diff' };
 const VIEW_DECISION: PanelAction = { kind: 'viewDecision', label: 'View decision…' };
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; sessionless?: boolean; onHold?: boolean; stalled?: boolean; neverStarted?: boolean }): PanelAction[] {
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; sessionless?: boolean; onHold?: boolean; stalled?: boolean; neverStarted?: boolean; sessionStopped?: boolean }): PanelAction[] {
   const stalled = i.stalled === true && i.endedNoHandoff !== true;
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim || i.sessionless, i.onHold, stalled, i.neverStarted)).map((v) => ({
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim || i.sessionless, i.onHold, stalled, i.neverStarted, i.sessionStopped)).map((v) => ({
     kind: v.kind,
     label: PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));

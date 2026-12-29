@@ -76,6 +76,10 @@ export const PENDING_WORD: Record<PendingActionKind, string> = {
  * since a hold is an overlay on a bead's state, not a state of its own. */
 export const HELD_STATE = 'held';
 
+/** An `in-session` bead whose session stopped (bw-cymg), as `DispatchStore.observedState` names it for Set aside and
+ * Relaunch: Relaunch leaves the bead `in-session`, so the state alone would never resolve its mark. */
+export const STOPPED_STATE = 'stopped';
+
 /** Every state a bead can be in while open: what Close is pending from (a closed bead is not listed, or only as `cleanup-pending`).
  * Spelled out here, not derived from `STATES`, because the webview bundle imports this module (`PENDING_FROM_STATES.sling`);
  * a test pins it to `STATES` (bw-gyke.10). */
@@ -96,9 +100,9 @@ export const PENDING_FROM_STATES: Record<PendingActionKind, readonly string[]> =
   sort: [],
   close: OPEN_STATES,
   // The states Set aside… is offered in (actionCatalogue.ts); the bead ends deferred or closed, neither of them these.
-  setAside: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying'],
+  setAside: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying', STOPPED_STATE],
   release: [HELD_STATE],
-  relaunch: ['session-lost'],
+  relaunch: ['session-lost', STOPPED_STATE],
   retryCleanup: ['cleanup-pending'],
   deleteBranch: ['cleanup-pending'],
 };

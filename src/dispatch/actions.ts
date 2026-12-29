@@ -69,7 +69,7 @@ import { gateApprovalOf, META_GATE_APPROVAL } from '../gates/launchGate';
 export interface ActionsLauncher {
   /** `onProgress` (bw-xuhh): the launcher's own phase text, relayed as-is to the cockpit's pending-sling UI. */
   launch(id: string, context?: SlingContext, onProgress?: (phase: string) => void, opts?: LaunchOptions): Promise<LaunchResult>;
-  relaunch(id: string): Promise<RelaunchResult>;
+  relaunch(id: string, opts?: { stopped?: boolean }): Promise<RelaunchResult>;
   /**
    * Show Session (bw-eptd.2; resumes since bw-eptd.7): bring the bead's session forward, resuming it if none is live. `prompt`
    * (bw-eptd.11): its next message, when Verify now brings forward a session it has nothing to re-check for, or a
@@ -483,7 +483,8 @@ export class DispatchActions {
 
   async relaunch(id: string): Promise<RelaunchResult> {
     const prompted = this.promptedNow(id);
-    const r = await this.deps.launcher.relaunch(id);
+    const stopped = this.deps.model()?.items.find((i) => i.id === id)?.sessionStopped === true;
+    const r = await this.deps.launcher.relaunch(id, { stopped });
     if (r.launched) {
       await this.stamp(id, 'relaunch', prompted);
     }
@@ -949,7 +950,9 @@ export class DispatchActions {
     if (labels.some((l) => SYSTEM_OWNED.includes(l) && !(ended && l === LABEL_RETRYING))) {
       return { setAside: false, reason: 'system-owned', message: `${id} is still with the system; set it aside once it waits on the user` };
     }
-    if (labels.includes(LABEL_RUNNING) && this.deps.model()?.items.find((i) => i.id === id)?.state === 'in-session') {
+    // bw-cymg: a stopped session (idle, no handoff) is the user's to set aside, whether or not its process is still up.
+    const shown = this.deps.model()?.items.find((i) => i.id === id);
+    if (labels.includes(LABEL_RUNNING) && shown?.state === 'in-session' && !shown.sessionStopped) {
       return { setAside: false, reason: 'session-live', message: `${id} has a live session; stop it (Stop) or wait for it to end first` };
     }
     const choice = await ui.chooseSetAside(id);

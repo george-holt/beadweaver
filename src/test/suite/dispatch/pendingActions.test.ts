@@ -172,9 +172,9 @@ suite('PendingActions (bw-tjvp): the shared host-side pending-mark registry', ()
       retry: ['failed'],
       sort: [], // a list-wide mark with no bead state behind it: its command clears it (bw-gyke.2)
       close: PENDING_FROM_STATES.close, // pinned to every open state in pendingVerbs.test.ts
-      setAside: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying'],
+      setAside: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying', 'stopped'],
       release: ['held'],
-      relaunch: ['session-lost'],
+      relaunch: ['session-lost', 'stopped'],
       retryCleanup: ['cleanup-pending'],
       deleteBranch: ['cleanup-pending'],
     });

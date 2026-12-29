@@ -34,6 +34,7 @@ import {
   noSessionMessage,
   META_RETRY_COUNT,
   META_SESSION_BOUNDARY,
+  META_SESSION_ID,
   META_SLING,
   META_WAITING_REASON,
   waitingLabelOf,
@@ -343,9 +344,10 @@ export class Launcher {
   }
 
   /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). A bead with a recorded session is brought forward instead (Show Session, `showSession`). */
-  async relaunch(id: string): Promise<RelaunchResult> {
+  /** `stopped` (bw-cymg): the session went idle with no handoff, so a live terminal does not refuse the relaunch. */
+  async relaunch(id: string, opts: { stopped?: boolean } = {}): Promise<RelaunchResult> {
     safeId(id);
-    return this.serialized(() => this.doRelaunch(id));
+    return this.serialized(() => this.doRelaunch(id, opts.stopped));
   }
 
   /**
@@ -880,7 +882,7 @@ export class Launcher {
     return sessionNeverStarted(b.metadata, this.hasTranscript);
   }
 
-  private async doRelaunch(id: string): Promise<RelaunchResult> {
+  private async doRelaunch(id: string, stopped = false): Promise<RelaunchResult> {
     const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuseRelaunch('command-shadowed', shadowed.join('; '));
@@ -905,7 +907,8 @@ export class Launcher {
     if (issue.status === 'closed' || !(running || waiting)) {
       return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Show Session or Set aside)`);
     }
-    if (this.terminals.isLive(id)) {
+    // bw-cymg: a stopped session's terminal is still up; `open` below replaces it.
+    if (!stopped && this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
     }
     if (waiting) {
@@ -925,6 +928,10 @@ export class Launcher {
       throw new Error(`${META_DISPATCH_SESSION} not recorded for ${id}: did not read back`);
     }
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
+    // bw-cymg: the old claim would keep attributing its (possibly still running) process to this bead.
+    if (issue.metadata?.[META_SESSION_ID] !== undefined) {
+      await this.backend.unsetMetadata(id, META_SESSION_ID);
+    }
     const boundary = (await this.boundaryEntry())[META_SESSION_BOUNDARY];
     await this.backend.setMetadata(id, META_SESSION_BOUNDARY, boundary);
     const cwd = worktreeOf(issue);
