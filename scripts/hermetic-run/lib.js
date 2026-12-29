@@ -7,6 +7,14 @@
 
 const path = require('node:path');
 
+/** The extension's ID, package.json's publisher.name: getExtension and the key its globalState is stored under. */
+const EXTENSION_ID = 'Beadweaver.beadweaver';
+
+/** True when the extensions directory holds that one extension. VS Code lowercases the installed directory's name. */
+function onlyExtension(installed) {
+  return installed.length === 1 && installed[0].toLowerCase().startsWith(`${EXTENSION_ID.toLowerCase()}-`);
+}
+
 /** The stages the run reports, in order. `needs` says what a stage cannot run without. */
 const STAGES = [
   { id: 'vsix', what: 'the built VSIX exists', needs: [] },
@@ -149,4 +157,4 @@ function parseRecord(spec) {
   return [m[1], m[2], m[3] ?? ''];
 }
 
-module.exports = { STAGES, AUTOMATED, FLOW, applyFlow, isolatedEnv, envLeaks, homeExtras, isUnder, newReport, setStage, renderReport, exitCode, parseRecord };
+module.exports = { EXTENSION_ID, onlyExtension, STAGES,AUTOMATED, FLOW, applyFlow, isolatedEnv, envLeaks, homeExtras, isUnder, newReport, setStage, renderReport, exitCode, parseRecord };

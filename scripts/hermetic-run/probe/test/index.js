@@ -18,6 +18,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const vscode = require('vscode');
 const { sleep, waitFor } = require('../../drive.js');
+const { EXTENSION_ID } = require('../../lib.js');
 
 const first = (e, n = 4) => String(e && e.message ? e.message : e).split('\n').slice(0, n).join(' | ');
 
@@ -53,7 +54,7 @@ exports.run = async function run() {
   const facts = { phase, flow: {} };
   const flush = () => out && fs.writeFileSync(out, JSON.stringify(facts, null, 2));
 
-  const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+  const ext = vscode.extensions.getExtension(EXTENSION_ID);
   if (!ext) throw new Error('beadweaver is not among the installed extensions: was the VSIX installed into the isolated extensions directory?');
   facts.extensionPath = ext.extensionUri.fsPath;
   const api = await ext.activate();

@@ -98,7 +98,7 @@ function acknowledgeDispatchPolicy(userDataDir) {
   const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
   try {
     db.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)');
-    db.prepare('INSERT INTO ItemTable (key, value) VALUES (?, ?)').run('george-holt.beadweaver', JSON.stringify({ 'beadweaver.dispatchPolicyAcknowledged': true }));
+    db.prepare('INSERT INTO ItemTable (key, value) VALUES (?, ?)').run(lib.EXTENSION_ID, JSON.stringify({ 'beadweaver.dispatchPolicyAcknowledged': true }));
   } finally {
     db.close();
   }
@@ -188,6 +188,8 @@ function makeRepo(tmp, env) {
   run('git', ['remote', 'add', 'origin', origin], repo);
   run('git', ['push', '-u', 'origin', 'master'], repo);
   run('bd', ['init', '--non-interactive', '--quiet'], repo);
+  // bd init commits its own files, and Merge refuses a branch built on unpushed commits (bw-kfph): push, as the user would.
+  run('git', ['push', 'origin', 'master'], repo);
   return repo;
 }
 
@@ -289,7 +291,7 @@ async function main() {
     const r = spawnSync(`"${cli}"`, ['--install-extension', vsix, `--extensions-dir=${extensionsDir}`, `--user-data-dir=${userDataDir}`], { encoding: 'utf8', shell: process.platform === 'win32', env, cwd: repo });
     if (r.status !== 0) throw new Error(`--install-extension exit ${r.status}: ${(r.stdout || '') + (r.stderr || '')}`);
     const installed = fs.readdirSync(extensionsDir).filter((n) => !n.startsWith('.') && n !== 'extensions.json');
-    if (installed.length !== 1 || !installed[0].startsWith('george-holt.beadweaver-')) throw new Error(`the extensions directory holds ${JSON.stringify(installed)}, not only Beadweaver`);
+    if (!lib.onlyExtension(installed)) throw new Error(`the extensions directory holds ${JSON.stringify(installed)}, not only Beadweaver`);
     lib.setStage(report, 'install', 'ok', installed[0]);
   } catch (e) {
     lib.setStage(report, 'install', 'fail', String(e.message).split('\n').slice(0, 3).join(' | '));

@@ -23,6 +23,16 @@ const base = (extra = {}) => ({
   ...extra,
 });
 
+// bw-qvxq: the run looks the extension up under the manifest's ID; VS Code lowercases the installed directory's name.
+test('the run looks for the ID the manifest publishes, and accepts only its installed directory', () => {
+  const pkg = require('../../package.json');
+  assert.strictEqual(lib.EXTENSION_ID, `${pkg.publisher}.${pkg.name}`);
+  assert.strictEqual(lib.onlyExtension(['beadweaver.beadweaver-0.1.0']), true);
+  assert.strictEqual(lib.onlyExtension(['other.beadweaver-0.1.0']), false);
+  assert.strictEqual(lib.onlyExtension(['beadweaver.beadweaver-0.1.0', 'other.thing-1.0.0']), false);
+  assert.strictEqual(lib.onlyExtension([]), false);
+});
+
 test('isolatedEnv points every home variable at the fake home and drops the host\'s', () => {
   const { env } = lib.isolatedEnv({ base: base(), home: path.resolve('/fake/home') });
   const home = path.resolve('/fake/home');
