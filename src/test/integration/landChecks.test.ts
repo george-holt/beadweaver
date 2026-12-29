@@ -150,7 +150,7 @@ suite('land behind GitHub checks (bw-vbsy.11)', function () {
   test('AC2: a failed check -- main, the ref and origin are untouched, the staging branch is deleted and the bead waits with the check named', async () => {
     const wt = bead('bw-red', 'red.txt');
     const backend = memoryBackend([queuedBead('bw-red', wt)]);
-    const checks = new FakeChecks(origin, approved, [{ state: 'pending', pending: ['build-test'] }, { state: 'failed', failing: ['build-test (failure)'], pending: [] }]);
+    const checks = new FakeChecks(origin, approved, [{ state: 'pending', pending: ['build-test'] }, { state: 'failed', failing: ['build-test (failure)'], cancelled: [], pending: [] }]);
     await gitQueueGit(repo).isOnMain(git(repo, 'rev-parse', 'HEAD')); // bootstraps the integration ref from origin's main
     const refBefore = git(repo, 'rev-parse', 'refs/beadweaver/main');
     const mainBefore = git(origin, 'rev-parse', 'main');
@@ -248,7 +248,8 @@ suite('GitHub checks reading (bw-vbsy.11)', () => {
     assert.deepStrictEqual(foldChecks([{ name: 'build', status: 'in_progress' }], [{ context: 'ci/x', state: 'success' }]), { state: 'pending', pending: ['build'] });
     assert.deepStrictEqual(foldChecks([{ name: 'build', status: 'in_progress' }, { name: 'test', status: 'completed', conclusion: 'cancelled' }], [{ context: 'ci/x', state: 'error' }]), {
       state: 'failed',
-      failing: ['test (cancelled)', 'ci/x (error)'],
+      failing: ['ci/x (error)'],
+      cancelled: ['test'], // bw-nqnp: a cancelled check is kept apart from the failed ones
       pending: ['build'],
     });
   });
@@ -279,8 +280,8 @@ suite('GitHub checks reading (bw-vbsy.11)', () => {
     };
     const opts = { timeoutMs: 100, pollMs: 10, ...clock };
     assert.deepStrictEqual(await waitForChecks(scripted([{ state: 'none' }, { state: 'passed', names: ['a', 'b'] }]), 'f'.repeat(40), opts), { ok: true, detail: '2 checks passed on ffffffffffff' });
-    const failed = await waitForChecks(scripted([{ state: 'failed', failing: ['build (failure)'], pending: ['x'] }]), 'f'.repeat(40), opts);
-    assert.deepStrictEqual(failed, { ok: false, kind: 'failed', reason: "GitHub's checks failed on ffffffffffff: build (failure)" });
+    const failed = await waitForChecks(scripted([{ state: 'failed', failing: ['build'], cancelled: [], pending: ['x'] }]), 'f'.repeat(40), opts);
+    assert.deepStrictEqual(failed, { ok: false, kind: 'failed', reason: "GitHub's checks failed on ffffffffffff: build" });
     const silent = await waitForChecks(scripted([{ state: 'none' }]), 'f'.repeat(40), opts);
     assert.strictEqual(silent.ok, false);
     assert.strictEqual((silent as { kind: string }).kind, 'timeout');

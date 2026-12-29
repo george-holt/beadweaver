@@ -161,7 +161,8 @@ step 3 becomes, for a land with an origin (`src/dispatch/mergeGit.ts` `pushBehin
 3. Only a pass pushes `refs/beadweaver/main:refs/heads/main`, plain. The staging branch is then deleted.
 4. Anything else takes the land back off the ref (compare-and-swap, as in step 3's rejection), deletes the staging branch and
    returns the bead with the reason: a **failed** check is Stuck (`dispatch-waiting`, `failure_reason` names each check, the
-   user fixes it and Merges again); a **timeout**, an unreadable GitHub (gh missing or signed out, a network error) or a
+   user fixes it and Merges again; a check that was only **cancelled** is returned the same way, never landed, and its
+   reason says so: "GitHub's checks did not finish on …: *name* was cancelled", bw-nqnp); a **timeout**, an unreadable GitHub (gh missing or signed out, a network error) or a
    staging push that origin refused is back at **Ready to merge**, since nothing is known to be wrong with the bead. A push of
    `main` declined after a pass (origin moved during the wait) is the existing push race: the land is retried, which stages
    and waits again.

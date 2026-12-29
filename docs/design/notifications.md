@@ -11,7 +11,7 @@ are **persistent alerts**, and how one is raised.
 |---|---|---|---|
 | Claude capacity about to run out (either period on pace to run out, or into the user's reserve: the same condition as the low-fuel warning, `capacityWarning`) | "Claude capacity is about to run out. *Window runs out ~14:00 at this pace; resets 19:20*" | **Open Active Beads** | Beads queue or stall with no other sign, and the user can still act (start fewer beads) only while it is ahead of them |
 | Backup paused (a push was rejected because the destination holds changes this store did not write) | the standing notice text | **Choose another destination**, **Stop backing up** | Nothing is backed up until the user decides, and Beadweaver never forces the push |
-| The merge queue's target branch fails a build or check (bw-ycay): GitHub's checks failed on the head the queue last landed, or an open Red main bead names that commit (`red_main_commit`) | "The merge target *feature/report* is failing. GitHub's checks failed on *a1b2c3d4e5f6*: *build (failure)*. Beadweaver's own check found it red: *Red main: …* (*bw-xxxx*)." | **Open the failing check** (`gh browse <sha>`), **Open the Red main bead**: whichever sources fired | Every merge is blocked until it is fixed |
+| The merge queue's target branch fails a build or check (bw-ycay): GitHub's checks failed on the head the queue last landed, or an open Red main bead names that commit (`red_main_commit`) | "GitHub's checks failed on *feature/report*, the branch Beadweaver merges into. Failed on commit *a1b2c3d4e5f6*: *build, e2e (timed out)*. *1 other check was cancelled.* Beadweaver's own check failed too: *Red main: …* (*bw-xxxx*)." With only the Red main source: "Beadweaver's own check failed on *feature/report*, the branch Beadweaver merges into: *Red main: …* (*bw-xxxx*)." (wording: bw-nqnp) | **Open the failing check** (`gh browse <sha>`), **Open the Red main bead**: whichever sources fired | Every merge is blocked until it is fixed |
 
 The target is the branch Set Target Branch recorded, else the default (`resolveMainRefAsync`); the head is the integration ref
 (`refs/beadweaver/<branch>`), a local ref. GitHub is asked with `gh api` (`ghChecksHost`, the merge gate's reader) **once per
@@ -22,8 +22,19 @@ retry for that head) and the Red main source still speaks. Code: `src/views/targ
 `src/test/suite/views/targetBranchAlert.test.ts` (unit: re-raise, call counts) and
 `src/test/integration/targetBranchAlert.test.ts` (a real repo, the recorded target, a scripted `ChecksHost`).
 
+**A cancelled check is not a failure (bw-nqnp).** A check run GitHub reports as `cancelled` (stopped by a person, a newer
+push or a timeout of the workflow's own) says nothing about the code, the rule main's CI watch already holds
+(`mainCiWatch.ts`). `foldChecks` lists cancelled runs apart from failed ones: with nothing failed the state is `cancelled` and
+**no alert is raised**; next to a real failure they are counted in the alert ("1 other check was cancelled"), not named. A
+head whose checks were only cancelled is asked about again every 2 minutes, at most 10 times (`MAX_CANCELLED_REREADS`), so a
+rerun that fails still raises the alert; after that it is left alone until the head moves. Why: the user saw "The merge
+target main is failing … latency-bench (macos-latest) (cancelled)" on a commit where nothing had failed and the rerun was
+green. The alert names the branch in plain words ("the branch Beadweaver merges into") instead of "merge target", and a
+failed check by its bare name; only another conclusion is spelled out ("e2e (timed out)").
+
 Not alerts, on purpose:
 
+- **A check that was only cancelled** (above).
 - **Capacity going unused.** Nothing is lost by looking later; it shows in the Active Beads tooltip (bw-gtxu).
 - **A backup that failed but will retry**, a stalled bead, a finished session: they are in the Needs You list and the
   badge, and a passing warning is enough to point at them.

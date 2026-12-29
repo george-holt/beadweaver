@@ -16,7 +16,10 @@ export type ChecksState =
   | { state: 'none' }
   | { state: 'pending'; pending: string[] }
   | { state: 'passed'; names: string[] }
-  | { state: 'failed'; failing: string[]; pending: string[] };
+  /** Nothing failed, but a check was cancelled before it finished (bw-nqnp): not a pass and not a failure. */
+  | { state: 'cancelled'; cancelled: string[]; pending: string[] }
+  /** `failing` holds only checks that really failed; a cancelled one is in `cancelled`. */
+  | { state: 'failed'; failing: string[]; cancelled: string[]; pending: string[] };
 
 export interface ChecksHost {
   /** The checks on `sha` now. Throws when GitHub cannot be read (gh missing, not signed in, a network error). */
@@ -36,9 +39,17 @@ interface CommitStatus {
 /** A check run's conclusions that count as passing; GitHub's own rule for a required check treats `skipped` and `neutral` as met. */
 const PASSING_CONCLUSIONS = ['success', 'neutral', 'skipped'];
 
-/** Folds check runs and commit statuses into one {@link ChecksState}. A failure anywhere is `failed` at once, even with others still running. */
+/** A failed check as the user reads it: the bare name for a plain failure, the other conclusions in words (`e2e (timed out)`). */
+const failedName = (name: string, how: string): string => (how === 'failure' ? name : `${name} (${how.replace(/_/g, ' ')})`);
+
+/**
+ * Folds check runs and commit statuses into one {@link ChecksState}. A failure anywhere is `failed` at once, even with others
+ * still running. A cancelled check run is not a failure (bw-nqnp, as main's CI watch already holds): it is listed apart, and
+ * with nothing failed the state is `cancelled`.
+ */
 export function foldChecks(runs: readonly CheckRun[], statuses: readonly CommitStatus[]): ChecksState {
   const failing: string[] = [];
+  const cancelled: string[] = [];
   const pending: string[] = [];
   const names: string[] = [];
   for (const r of runs) {
@@ -47,8 +58,10 @@ export function foldChecks(runs: readonly CheckRun[], statuses: readonly CommitS
       pending.push(name);
     } else if (typeof r.conclusion === 'string' && PASSING_CONCLUSIONS.includes(r.conclusion)) {
       names.push(name);
+    } else if (r.conclusion === 'cancelled') {
+      cancelled.push(name);
     } else {
-      failing.push(`${name} (${typeof r.conclusion === 'string' ? r.conclusion : 'no conclusion'})`);
+      failing.push(failedName(name, typeof r.conclusion === 'string' ? r.conclusion : 'no conclusion'));
     }
   }
   for (const s of statuses) {
@@ -56,13 +69,16 @@ export function foldChecks(runs: readonly CheckRun[], statuses: readonly CommitS
     if (s.state === 'success') {
       names.push(name);
     } else if (s.state === 'failure' || s.state === 'error') {
-      failing.push(`${name} (${s.state})`);
+      failing.push(failedName(name, s.state));
     } else {
       pending.push(name);
     }
   }
   if (failing.length > 0) {
-    return { state: 'failed', failing, pending };
+    return { state: 'failed', failing, cancelled, pending };
+  }
+  if (cancelled.length > 0) {
+    return { state: 'cancelled', cancelled, pending };
   }
   if (pending.length > 0) {
     return { state: 'pending', pending };
@@ -140,7 +156,12 @@ export async function waitForChecks(host: ChecksHost, sha: string, o: WaitOption
       return { ok: true, detail: `${last.names.length} check${last.names.length === 1 ? '' : 's'} passed on ${sha.slice(0, 12)}` };
     }
     if (last.state === 'failed') {
-      return { ok: false, kind: 'failed', reason: `GitHub's checks failed on ${sha.slice(0, 12)}: ${last.failing.join(', ')}` };
+      const also = last.cancelled.length > 0 ? ` (${last.cancelled.join(', ')} ${last.cancelled.length === 1 ? 'was' : 'were'} cancelled)` : '';
+      return { ok: false, kind: 'failed', reason: `GitHub's checks failed on ${sha.slice(0, 12)}: ${last.failing.join(', ')}${also}` };
+    }
+    if (last.state === 'cancelled') {
+      // Not a pass, so the commit is not landed; the kind stays `failed` (the bead goes back the same way), the words say what happened.
+      return { ok: false, kind: 'failed', reason: `GitHub's checks did not finish on ${sha.slice(0, 12)}: ${last.cancelled.join(', ')} ${last.cancelled.length === 1 ? 'was' : 'were'} cancelled` };
     }
     if (now() + o.pollMs > deadline) {
       const waiting = last.state === 'pending' ? `still running: ${last.pending.join(', ')}` : 'none reported';

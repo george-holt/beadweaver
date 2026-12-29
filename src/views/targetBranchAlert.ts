@@ -5,8 +5,11 @@
  *   1. GitHub's checks on that commit, read with `gh` (`ChecksHost`, landChecks.ts);
  *   2. an open Red main bead (check-main-health.js / intervalChecks.ts) whose `red_main_commit` is that commit.
  *
- * Idle cost: `TargetBranchChecks` reads GitHub once per head commit, and again only while the answer is still "running"
- * or "nothing reported yet" (a fresh push), never on a settled head. The head itself is read from local refs.
+ * Idle cost: `TargetBranchChecks` reads GitHub once per head commit, and again only while the answer is still "running",
+ * "nothing reported yet" (a fresh push) or "only cancelled" (a rerun may follow; a bounded number of times), never on a
+ * settled head. The head itself is read from local refs.
+ *
+ * A cancelled check is not a failure (bw-nqnp): alone it raises nothing, next to a real failure it is counted.
  *
  * No `vscode` import.
  */
@@ -52,23 +55,31 @@ const short = (sha: string): string => sha.slice(0, 12);
 
 /** The alert while the target branch is failing, undefined while it is not (or while nothing is known to be wrong). */
 export function targetBranchAlert(h: TargetBranchHealth, act: TargetBranchActions): Alert | undefined {
+  // bw-nqnp: only a check that really failed counts. A cancelled one is not a failure: alone it raises nothing, and next to a
+  // failure it is counted, not named.
   const failing = h.checks?.state === 'failed' ? h.checks.failing : [];
+  const cancelled = h.checks?.state === 'failed' ? h.checks.cancelled.length : 0;
   if (failing.length === 0 && !h.redMain) {
     return undefined;
   }
+  const where = `${h.branch}, the branch Beadweaver merges into`;
   const parts: string[] = [];
   const buttons: string[] = [];
   if (failing.length > 0) {
-    parts.push(`GitHub's checks failed on ${short(h.head)}: ${failing.join(', ')}.`);
+    parts.push(`GitHub's checks failed on ${where}. Failed on commit ${short(h.head)}: ${failing.join(', ')}.`);
+    if (cancelled > 0) {
+      parts.push(cancelled === 1 ? '1 other check was cancelled.' : `${cancelled} other checks were cancelled.`);
+    }
     buttons.push(OPEN_CHECK_BUTTON);
   }
   if (h.redMain) {
-    parts.push(`Beadweaver's own check found it red: ${h.redMain.title} (${h.redMain.id}).`);
+    const bead = `${h.redMain.title} (${h.redMain.id}).`;
+    parts.push(failing.length > 0 ? `Beadweaver's own check failed too: ${bead}` : `Beadweaver's own check failed on ${where}: ${bead}`);
     buttons.push(OPEN_RED_MAIN_BUTTON);
   }
   const redMain = h.redMain;
   return {
-    message: `The merge target ${h.branch} is failing. ${parts.join(' ')}`,
+    message: parts.join(' '),
     buttons,
     act: (button) => (button === OPEN_RED_MAIN_BUTTON && redMain ? act.openBead(redMain.id) : act.openChecks(h.head)),
   };
@@ -117,6 +128,11 @@ export class TargetBranchWatch {
 export const CHECKS_REREAD_MS = 2 * 60 * 1000;
 /** ...and at most this many times for "nothing reported": no CI at all is the usual reason, and is not worth asking about forever. */
 const MAX_NONE_REREADS = 2;
+/**
+ * A head whose checks were only cancelled is asked about again this many times (bw-nqnp), so a rerun that fails is seen;
+ * then it is left alone (20 minutes at {@link CHECKS_REREAD_MS}; a later rerun is not seen until the head moves).
+ */
+export const MAX_CANCELLED_REREADS = 10;
 
 interface Reading {
   head: string;
@@ -163,6 +179,9 @@ export class TargetBranchChecks {
     }
     if (last.state?.state === 'pending') {
       return true;
+    }
+    if (last.state?.state === 'cancelled') {
+      return last.rereads < MAX_CANCELLED_REREADS;
     }
     return last.state?.state === 'none' && last.rereads < MAX_NONE_REREADS;
   }
