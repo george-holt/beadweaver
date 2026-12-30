@@ -174,6 +174,12 @@ export const BEAD_PANEL_LATENCY_EXEMPT: readonly LatencyExemption[] = [
   { command: 'openCause', reason: 'opens what a cost cause cites, for reading; changes no bead' },
   { command: 'openRunLog', reason: 'opens a run log for reading; changes no bead' },
   { command: 'editBeadGates', reason: 'a sequence of prompts to the user; its duration is mostly the user answering them' },
+  { command: 'copyId', reason: 'copies the bead id to the clipboard; changes no bead' },
+  { command: 'openDecision', reason: 'opens the Merge screen, which times its own opening' },
+  { command: 'showSession', reason: 'brings the session forward; changes no bead' },
+  { command: 'openFile', reason: 'opens a file or a diff for reading; changes no bead' },
+  { command: 'revealPath', reason: 'shows a path in the file manager; changes no bead' },
+  { command: 'copyPath', reason: 'copies a path to the clipboard; changes no bead' },
 ];
 
 /** The ask form's one message: the answer handed to the session, after any follow-up bead a Scope ask creates. */

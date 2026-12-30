@@ -7,10 +7,12 @@
 const gates = require('./gates.js');
 const beadRuns = require('./beadRuns.js');
 const mergeForm = require('./mergeForm.js');
+const beadPage = require('./beadPage.js');
 
-const FIXTURES = { ...gates.FIXTURES, ...beadRuns.FIXTURES, ...mergeForm.FIXTURES };
+const FIXTURES = { ...gates.FIXTURES, ...beadRuns.FIXTURES, ...mergeForm.FIXTURES, ...beadPage.FIXTURES };
 
 function applyFixture(workspace, home, name) {
+  if (name in beadPage.FIXTURES) return beadPage.applyFixture(workspace, home, name);
   if (name in mergeForm.FIXTURES) return mergeForm.applyFixture(workspace, home, name);
   return name in beadRuns.FIXTURES ? beadRuns.applyFixture(workspace, home, name) : gates.applyFixture(workspace, home, name);
 }

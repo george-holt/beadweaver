@@ -45,7 +45,7 @@ suite('webview/context: server-rendered pages tag each bead with its id and stat
   test("Bead panel: the header carries the bead's id and state; no other 'bead' section does", () => {
     const html = renderBeadPanel({ kind: 'bead', issue: issue('bw-b') }, undefined, stateOf);
     assert.deepStrictEqual(contexts(html).map((c) => [c.id, c.beadState]), [['bw-b', 'session-lost']]);
-    assert.ok(/<header[^>]*data-vscode-context=[^>]*>\s*<h1>bw-b /.test(html), 'wraps the heading');
+    assert.ok(/<header[^>]*data-vscode-context=[^>]*>\s*<div class="crumb"><code>bw-b<\/code>/.test(html), 'wraps the heading');
   });
 
   test('Bead panel: the header tags an epic with beadEpic; a task or bug carries it false (bw-acng, bw-suxd.1)', () => {

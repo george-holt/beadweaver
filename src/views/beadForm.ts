@@ -5,10 +5,15 @@
  * message; it never computes or asserts anything about the bead's *stored* state -- that is the
  * host's job (`beadFormModel.ts`'s `planBeadSave`, run against a fresh read). See
  * docs/decisions.md "The bead panel is a single editable form and posts messages".
+ *
+ * The page (bw-sjkr, docs/design/bd-ui.md): a bead card (identity, properties, Save), then the
+ * result when there is one, What is asked, Relations and Record. All of it is one `<form>`; only
+ * the card, What is asked and Relations hold fields.
  */
 
 import { JudgmentKey } from '../dispatch/conventions';
 import { BeadFormFields } from './beadFormModel';
+import { foldRow, group, ic } from './decisionHtml';
 import { esc } from './html';
 
 export const ISSUE_TYPES = ['task', 'feature', 'bug', 'chore', 'epic'];
@@ -17,7 +22,46 @@ export const STATUSES = ['open', 'in_progress', 'blocked', 'deferred', 'pinned',
 /** `bd dep add --help`'s type list, minus `parent-child` (that relationship is the Parent field). */
 export const DEPENDENCY_TYPES = ['blocks', 'tracks', 'related', 'discovered-from', 'until', 'caused-by', 'validates', 'relates-to', 'supersedes'];
 
+/** Plain words for what is shown; the value saved to bd is unchanged, and an unknown one is shown as stored. */
+export const STATUS_WORDS: Record<string, string> = { open: 'Open', in_progress: 'In progress', blocked: 'On another bead', deferred: 'Deferred', pinned: 'Pinned', hooked: 'Hooked', closed: 'Closed' };
+export const DEPENDENCY_WORDS: Record<string, string> = {
+  blocks: 'Waits for',
+  tracks: 'Tracks',
+  related: 'Related to',
+  'discovered-from': 'Discovered from',
+  until: 'Until',
+  'caused-by': 'Caused by',
+  validates: 'Validates',
+  'relates-to': 'Relates to',
+  supersedes: 'Supersedes',
+};
+const word = (words: Record<string, string>, value: string): string => (Object.prototype.hasOwnProperty.call(words, value) ? words[value] : value);
+const typeWord = (t: string): string => (ISSUE_TYPES.includes(t) ? t[0].toUpperCase() + t.slice(1) : t);
+const priorityWord = (p: string): string => (p === '0' ? 'P0, highest' : p === '4' ? 'P4, lowest' : `P${p}`);
+
 export type BeadFormMode = { kind: 'edit'; id: string } | { kind: 'create'; parent?: string; parentLocked?: boolean };
+
+/** What another bead is called and where it stands, for the relation rows; undefined when the store does not list it. */
+export type BeadLookup = (id: string) => { title: string; status: string } | undefined;
+
+/** The parts of the page around the form's own fields, already rendered by the panel. */
+export interface BeadPageParts {
+  /** The card's first line: id, Copy and the state. */
+  crumb?: string;
+  /** Attributes of the card's header: the bead's right-click menu context. */
+  headerAttr?: string;
+  /** "Created … · Updated …". */
+  dates?: string;
+  /** The Result group, above What is asked; '' when the bead has none. */
+  result?: string;
+  /** The "Points here" row (children and dependents); '' when nothing points here. */
+  pointsHere?: string;
+  /** The Record group's rows. */
+  record?: string[];
+  lookup?: BeadLookup;
+  /** A bead id as shown in a relation row (the panel makes it a pill when the store knows it). */
+  idHtml?: (id: string) => string;
+}
 
 /**
  * Each long-text field's starting height (bw-yzwf.13), sized to its typical content: a description
@@ -32,23 +76,58 @@ export const TEXTAREA_HEIGHTS: Record<string, string> = {
 };
 
 const FORM_STYLE = `
-  .bead-form label { display: block; font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--vscode-descriptionForeground); margin: 12px 0 4px; }
+  .bead-form label { display: block; font-size: var(--fs-body); color: var(--vscode-descriptionForeground); margin: 0 0 3px; }
   .bead-form input[type="text"], .bead-form select, .bead-form textarea {
-    width: 100%; box-sizing: border-box; font-family: var(--vscode-font-family); font-size: var(--fs-body); padding: 5px 8px;
+    width: 100%; box-sizing: border-box; font-family: var(--vscode-font-family); font-size: var(--fs-body); padding: 4px 7px;
   }
   .bead-form input[type="text"], .bead-form select { min-height: 28px; }
-  .bead-form textarea { font-family: var(--vscode-editor-font-family); line-height: 1.45; resize: vertical; }
+  .bead-form textarea { font-family: var(--vscode-editor-font-family); line-height: 1.45; resize: vertical; display: block; }
 ${Object.entries(TEXTAREA_HEIGHTS).map(([id, h]) => `  #${id} { min-height: ${h}; }`).join('\n')}
-  .bead-form .row { display: flex; gap: 10px; flex-wrap: wrap; }
-  .bead-form .row > div { flex: 1; min-width: 140px; }
   .bead-form input[disabled] { opacity: 0.6; }
-  .bead-form table.dep-rows { width: 100%; margin: 4px 0; border-collapse: collapse; }
-  .bead-form table.dep-rows td { padding: 3px 6px 3px 0; }
-  .bead-form table.dep-rows td:first-child { width: 1%; }
-  .bead-form table.dep-rows td:last-child { width: 1%; padding-right: 0; }
+  .bead-form button[disabled] { opacity: 0.5; cursor: default; }
+  .bead-page { display: grid; gap: 20px; grid-template-columns: minmax(0, 900px); padding-top: 14px; padding-bottom: 64px; }
+  .bead-page > #bead-form-banner { grid-column: 1 / -1; }
+  @media (min-width: 1240px) {
+    /* A wide editor: the card stays in view while the rest scrolls. */
+    .bead-page { grid-template-columns: minmax(360px, 440px) minmax(0, 900px); align-items: start; }
+    .bead-card { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; }
+  }
+  .bead-card { border: 1px solid var(--bw-line); border-radius: var(--r-box, 6px); background: var(--vscode-editorWidget-background, transparent); padding: 12px 16px; }
+  .crumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .crumb code { font-family: var(--vscode-editor-font-family); }
+  .crumb .badge { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--vscode-contrastBorder, transparent); margin: 0; }
+  .crumb .badge .ic { width: 13px; height: 13px; }
+  .bead-form button.link { background: none; border: none; padding: 0; cursor: pointer; font: inherit; color: var(--vscode-textLink-foreground); }
+  .bead-form textarea.title-input { font-family: var(--vscode-font-family); font-size: var(--fs-title); font-weight: var(--fw-semibold); min-height: 2.9em; margin-bottom: 4px; }
+  .dates { margin: 0; font-size: var(--fs-meta); }
+  .props { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--bw-hair); }
+  .props .wide, .props h3, #bf-judgment { grid-column: 1 / -1; }
+  .props h3 { margin: 4px 0 -4px; font-size: var(--fs-meta); letter-spacing: 0.06em; text-transform: uppercase; color: var(--vscode-descriptionForeground); }
+  #bf-judgment { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .label-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+  .label-chips .chip { margin: 0; }
+  .label-chips .chip button { background: none; border: none; color: inherit; cursor: pointer; padding: 0 0 0 4px; font: inherit; }
+  .label-suggest { margin-top: 4px; font-size: var(--fs-meta); }
+  .card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--bw-hair); }
+  .card-actions .more { margin-left: auto; display: flex; gap: 8px; }
+  .save-state { font-size: var(--fs-meta); color: var(--vscode-descriptionForeground); }
+  .savebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; gap: 10px; align-items: center; padding: 8px 18px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border-top: 1px solid var(--bw-line); z-index: 6; }
+  @media (max-width: 1239px) { body[data-dirty] .savebar { display: flex; } }
+  .fields { border: 1px solid var(--bw-line); border-radius: var(--r-box, 6px); background: var(--vscode-sideBar-background, transparent); }
+  .fields > * + * { border-top: 1px solid var(--bw-hair); }
+  .field { padding: 10px 14px 12px; }
+  .field > label { font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--vscode-foreground); }
+  .field .hint { margin: 0 0 4px; font-size: var(--fs-meta); }
+  .fields .row-body { padding-left: 34px; }
+  table.dep-rows td { padding: 3px 10px 3px 0; vertical-align: middle; }
+  table.dep-rows td:first-child, table.dep-rows td.dep-id, table.dep-rows td:last-child { width: 1%; white-space: nowrap; }
+  table.dep-rows td:last-child { padding-right: 0; }
   .bead-form table.dep-rows select { min-width: 150px; }
-  .bead-form .actions { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
-  #bead-form-banner { margin: 10px 0; padding: 8px 10px; border-radius: var(--r-menu-item); display: none; }
+  .rel-add { display: flex; gap: 8px; margin-top: 8px; }
+  .bead-form .rel-add select { flex: none; width: 160px; }
+  .bead-form .rel-add input[type="text"] { flex: 1; min-width: 0; }
+  .rel-add button { flex: none; white-space: nowrap; }
+  #bead-form-banner { padding: 8px 10px; border-radius: var(--r-menu-item); display: none; }
   #bead-form-banner.info { background: var(--vscode-inputValidation-infoBackground); border: 1px solid var(--vscode-inputValidation-infoBorder); }
   #bead-form-banner.error { background: var(--vscode-inputValidation-errorBackground); border: 1px solid var(--vscode-inputValidation-errorBorder); }
   #bead-form-banner .confirm-actions { margin-top: 6px; }
@@ -63,20 +142,33 @@ const option = (value: string, label: string, current: string): string => `<opti
  * type); listing it too, not just the known set, keeps the dropdown from silently falling back to
  * its first option and corrupting that dependency's type on an unrelated save.
  */
-function depRow(dep: { dependsOnId: string; type: string }, index: number): string {
+function depRow(dep: { dependsOnId: string; type: string }, index: number, parts: BeadPageParts): string {
   const types = DEPENDENCY_TYPES.includes(dep.type) ? DEPENDENCY_TYPES : [dep.type, ...DEPENDENCY_TYPES];
+  const other = parts.lookup?.(dep.dependsOnId);
   return `<tr data-dep-row data-index="${index}">
-    <td><select data-dep-type>${types.map((t) => option(t, t, dep.type)).join('')}</select></td>
-    <td><input type="text" data-dep-id value="${esc(dep.dependsOnId)}"></td>
+    <td><select data-dep-type aria-label="Kind of dependency">${types.map((t) => option(t, word(DEPENDENCY_WORDS, t), dep.type)).join('')}</select></td>
+    <td class="dep-id"><input type="hidden" data-dep-id value="${esc(dep.dependsOnId)}">${parts.idHtml ? parts.idHtml(dep.dependsOnId) : `<code>${esc(dep.dependsOnId)}</code>`}</td>
+    <td>${other ? esc(other.title) : ''}</td>
+    <td>${other ? beadStateBadge(other.status) : ''}</td>
     <td><button type="button" class="btn btn-secondary" data-remove-dep>Remove</button></td>
   </tr>`;
 }
 
-/**
- * Renders the form for `fields` (bw-yzwf.11 AC1/AC3). `mode` picks edit (an id, Save writes
- * through the diff) or create (no id yet; Save creates); New Child Bead… passes `parentLocked`
- * so the parent field is shown but disabled, matching Create Issue's prior pre-filled-parent step.
- */
+/** Another bead's status, in words with its icon: never colour alone. */
+export function beadStateBadge(status: string): string {
+  return `<span class="badge">${status === 'closed' ? ic('pass', 'pass') : ic('info', 'quiet')} ${esc(word(STATUS_WORDS, status))}</span>`;
+}
+
+function dependsOnRow(fields: BeadFormFields, parts: BeadPageParts): string {
+  const n = fields.dependencies.length;
+  const summary = n === 0 ? 'Nothing' : `<strong>${n} ${n === 1 ? 'bead' : 'beads'}</strong>`;
+  const body = `<table class="dep-rows" id="bf-dependencies">${fields.dependencies.map((d, i) => depRow(d, i, parts)).join('')}</table>
+<div class="rel-add"><select id="bf-new-dep-type" aria-label="Kind of new dependency">${DEPENDENCY_TYPES.map((t) => option(t, word(DEPENDENCY_WORDS, t), 'blocks')).join('')}</select>
+<input type="text" id="bf-new-dep-id" placeholder="Id of the bead to depend on" aria-label="Id of the bead to depend on">
+<button type="button" class="btn btn-secondary" id="bf-add-dep">Add dependency</button></div>`;
+  return foldRow('depends', 'Depends on', ic('note', 'quiet'), summary, body, true);
+}
+
 /** Adds `current` as its own option, ahead of the known list, when it is not already one of them -- the same reasoning as `depRow`'s own type list: never let a dropdown silently coerce a value the user did not touch. */
 function optionsWith(known: readonly string[], current: string): readonly string[] {
   return known.includes(current) ? known : [current, ...known];
@@ -102,50 +194,75 @@ function judgmentField(f: { key: JudgmentKey; label: string; hint: string }, own
   return `<div><label for="bf-${f.key}">${f.label}</label><select id="bf-${f.key}" title="${esc(f.hint)}"${mark}>${opts}</select></div>`;
 }
 
-export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode, knownLabels: readonly string[] = [], inherited: Partial<Record<JudgmentKey, number>> = {}): string {
+/** A folded long-text field: the row reads "Empty" or the first line, and opens to the box, which Save reads either way. */
+function foldedText(id: string, key: string, title: string, value: string): string {
+  const first = value.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '');
+  const summary = first === undefined ? 'Empty' : esc(first.length > 100 ? `${first.slice(0, 97)}...` : first);
+  return foldRow(id, title, '', summary, `<textarea id="bf-${key}" aria-label="${title}">${esc(value)}</textarea>`);
+}
+
+/**
+ * Renders the form for `fields` (bw-yzwf.11 AC1/AC3). `mode` picks edit (an id, Save writes
+ * through the diff) or create (no id yet; Save creates); New Child Bead… passes `parentLocked`
+ * so the parent field is shown but disabled, matching Create Issue's prior pre-filled-parent step.
+ */
+export function renderBeadForm(
+  fields: BeadFormFields,
+  mode: BeadFormMode,
+  knownLabels: readonly string[] = [],
+  inherited: Partial<Record<JudgmentKey, number>> = {},
+  parts: BeadPageParts = {},
+): string {
+  const edit = mode.kind === 'edit';
   const offered = knownLabels.filter((l) => !fields.labels.includes(l));
   const suggestions = offered.length
-    ? `<div class="label-suggest muted" aria-label="Existing labels">${offered.map((l) => `<button type="button" class="chip" data-add-label="${esc(l)}">${esc(l)}</button>`).join(' ')}</div>`
+    ? `<div class="label-suggest muted" aria-label="Existing labels">Used on other beads: ${offered.map((l) => `<button type="button" class="chip" data-add-label="${esc(l)}">${esc(l)}</button>`).join(' ')}</div>`
     : '';
+  const chips = fields.labels
+    .map((l) => `<span class="chip">${esc(l)}<button type="button" class="btn" data-remove-label="${esc(l)}" aria-label="Remove the label ${esc(l)}" title="Remove this label">×</button></span>`)
+    .join('');
   const idAttr = mode.kind === 'edit' ? ` data-bead-id="${esc(mode.id)}"` : '';
   const parentValue = mode.kind === 'create' ? (mode.parent ?? '') : fields.parent;
   const parentLocked = mode.kind === 'create' && mode.parentLocked === true;
   const priorityStr = String(fields.priority);
   const priorities = optionsWith(PRIORITIES.map(String), priorityStr);
-  return `<form class="bead-form" id="bead-form"${idAttr} data-mode="${mode.kind}">
+  const crumb = parts.crumb ?? (mode.kind === 'edit' ? `<div class="crumb"><code>${esc(mode.id)}</code></div>` : '<div class="crumb">New bead</div>');
+  const save = `<button type="button" class="btn btn-primary" id="bf-save"${edit ? ' disabled' : ''}>${edit ? 'Save' : 'Create'}</button>`;
+
+  const card = `<section class="bead-card" aria-label="Bead">
+<header${parts.headerAttr ?? ''}>${crumb}
+<textarea id="bf-title" class="title-input" rows="2" aria-label="Title" placeholder="Title">${esc(fields.title)}</textarea>
+${parts.dates ?? ''}</header>
+<div class="props">
+<div><label for="bf-type">Type</label><select id="bf-type">${optionsWith(ISSUE_TYPES, fields.issueType).map((t) => option(t, typeWord(t), fields.issueType)).join('')}</select></div>
+<div><label for="bf-priority">Priority</label><select id="bf-priority">${priorities.map((p) => option(p, priorityWord(p), priorityStr)).join('')}</select></div>
+<div><label for="bf-status">Status</label><select id="bf-status">${optionsWith(STATUSES, fields.status).map((s) => option(s, word(STATUS_WORDS, s), fields.status)).join('')}</select></div>
+<div><label for="bf-assignee">Assignee</label><input type="text" id="bf-assignee" value="${esc(fields.assignee)}" placeholder="Unassigned"></div>
+${edit ? `<h3>Ranking</h3><div id="bf-judgment">${JUDGMENT_FIELDS.map((f) => judgmentField(f, fields[f.key], inherited[f.key])).join('')}</div>` : ''}
+<div class="wide"><label for="bf-parent">Epic</label><input type="text" id="bf-parent" value="${esc(parentValue)}"${parentLocked ? ' disabled' : ''} placeholder="No epic. Type an id."></div>
+<div class="wide"><label for="bf-labels">Labels (comma-separated)</label><div class="label-chips" id="bf-label-chips">${chips}</div><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" placeholder="Add a label" title="The user's own labels only: the dispatcher's labels (dispatch-*, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
+</div>
+<div class="card-actions">${save}${edit ? '<span class="save-state" id="bf-save-state">No unsaved changes</span><span class="more"><button type="button" class="btn btn-secondary" id="bf-discard" hidden>Discard</button><button type="button" class="btn btn-secondary" id="bf-reload">Reload</button><button type="button" class="btn btn-danger" id="bf-delete">Delete…</button></span>' : ''}</div>
+</section>`;
+
+  const ask = `<section class="group"><h2 class="group-title">What is asked<span class="group-hint">the agent reads this when it starts</span></h2>
+<div class="fields">
+<div class="field"><label for="bf-description">Description</label><textarea id="bf-description">${esc(fields.description)}</textarea></div>
+<div class="field"><label for="bf-acceptanceCriteria">Acceptance criteria</label><p class="muted hint" id="bf-acceptanceCriteria-hint">The checks that say this is done, one per line. Without them the work item cannot be started.</p><textarea id="bf-acceptanceCriteria" aria-describedby="bf-acceptanceCriteria-hint">${esc(fields.acceptanceCriteria)}</textarea></div>
+${foldedText('design', 'design', 'Design', fields.design)}
+${foldedText('notes', 'notes', 'Notes', fields.notes)}
+</div></section>`;
+
+  const relations = edit ? group('Relations', 'what this bead waits for and what points to it', [dependsOnRow(fields, parts), parts.pointsHere ?? '']) : '';
+  const record = edit && parts.record ? group('Record', 'history and settings', parts.record) : '';
+
+  return `<form class="bead-form bead-page" id="bead-form"${idAttr} data-mode="${mode.kind}">
 <div id="bead-form-banner"></div>
-<label for="bf-title">Title</label>
-<input type="text" id="bf-title" value="${esc(fields.title)}">
-<div class="row">
-  <div><label for="bf-type">Type</label><select id="bf-type">${optionsWith(ISSUE_TYPES, fields.issueType).map((t) => option(t, t, fields.issueType)).join('')}</select></div>
-  <div><label for="bf-priority">Priority</label><select id="bf-priority">${priorities.map((p) => option(p, `P${p}`, priorityStr)).join('')}</select></div>
-  <div><label for="bf-status">Status</label><select id="bf-status">${optionsWith(STATUSES, fields.status).map((s) => option(s, s, fields.status)).join('')}</select></div>
-  <div><label for="bf-assignee">Assignee</label><input type="text" id="bf-assignee" value="${esc(fields.assignee)}" placeholder="Unassigned"></div>
+${card}
+<div class="detail">
+${[parts.result ?? '', ask, relations, record].filter((s) => s !== '').join('\n')}
 </div>
-${mode.kind === 'edit' ? `<div class="row" id="bf-judgment">
-  ${JUDGMENT_FIELDS.map((f) => judgmentField(f, fields[f.key], inherited[f.key])).join('\n  ')}
-</div>
-` : ''}<label for="bf-description">Description</label>
-<textarea id="bf-description">${esc(fields.description)}</textarea>
-<label for="bf-acceptanceCriteria">Acceptance criteria</label>
-<div class="muted" id="bf-acceptanceCriteria-hint">The checks that say this is done, one per line. Without them the work item cannot be started.</div>
-<textarea id="bf-acceptanceCriteria" aria-describedby="bf-acceptanceCriteria-hint">${esc(fields.acceptanceCriteria)}</textarea>
-<label for="bf-design">Design</label>
-<textarea id="bf-design">${esc(fields.design)}</textarea>
-<label for="bf-notes">Notes</label>
-<textarea id="bf-notes">${esc(fields.notes)}</textarea>
-<div class="row">
-  <div><label for="bf-labels">Labels (comma-separated)</label><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" title="The user's own labels only: the dispatcher's labels (dispatch-*, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
-  <div><label for="bf-parent">Parent</label><input type="text" id="bf-parent" value="${esc(parentValue)}"${parentLocked ? ' disabled' : ''}></div>
-</div>
-<label>Dependencies</label>
-<table class="dep-rows" id="bf-dependencies">${fields.dependencies.map((d, i) => depRow(d, i)).join('')}</table>
-<button type="button" class="btn btn-secondary" id="bf-add-dep">Add dependency</button>
-<div class="actions">
-  <button type="button" class="btn btn-primary" id="bf-save">${mode.kind === 'create' ? 'Create' : 'Save'}</button>
-  ${mode.kind === 'edit' ? `<button type="button" class="btn btn-secondary" id="bf-reload">Reload</button><button type="button" class="btn btn-danger" id="bf-delete">Delete…</button>` : ''}
-</div>
-</form>`;
+</form>${edit ? '\n<div class="savebar"><button type="button" class="btn btn-primary" id="bf-save-bar">Save</button><span class="save-state" id="bf-save-bar-state"></span></div>' : ''}`;
 }
 
 /**
@@ -154,8 +271,9 @@ ${mode.kind === 'edit' ? `<div class="row" id="bf-judgment">
  * the host (the live-session and delete-dependents guards, surfaced in-form rather than a modal,
  * bw-yzwf.11 AC2/AC4) and resolves it with `confirmResult`; shows `error`/`conflict` banners on
  * `saveResult`; and answers the host's `canRender` from its own dirty flag before a background
- * re-render replaces the page (bw-eepf). Runs inside the nonce-tagged script the panel embeds;
- * `vscode` is the webview API object the panel's outer script already acquired.
+ * re-render replaces the page (bw-eepf). Save is enabled only while a field differs from what the
+ * page was drawn with, and names those fields (bw-sjkr). Runs inside the nonce-tagged script the
+ * panel embeds; `vscode` is the webview API object the panel's outer script already acquired.
  */
 export const FORM_SCRIPT = `
 (function () {
@@ -164,6 +282,7 @@ export const FORM_SCRIPT = `
   const banner = document.getElementById('bead-form-banner');
   const id = form.getAttribute('data-bead-id') || undefined;
   const mode = form.getAttribute('data-mode');
+  const byId = (elId) => document.getElementById(elId);
 
   // Set while an Add comment is in flight: its confirm/error lands in the banner at the top of the
   // form, out of sight of the comment box, so that banner is scrolled into view.
@@ -180,16 +299,20 @@ export const FORM_SCRIPT = `
     banner.innerHTML = '';
   }
 
+  // The rows of the table, plus a new one typed into the add row and not yet added.
   function depRows() {
-    return [...form.querySelectorAll('[data-dep-row]')].map((row) => ({
+    const rows = [...form.querySelectorAll('[data-dep-row]')].map((row) => ({
       type: row.querySelector('[data-dep-type]').value,
       dependsOnId: row.querySelector('[data-dep-id]').value.trim(),
-    })).filter((d) => d.dependsOnId !== '');
+    }));
+    const newId = byId('bf-new-dep-id');
+    if (newId && newId.value.trim() !== '') { rows.push({ type: byId('bf-new-dep-type').value, dependsOnId: newId.value.trim() }); }
+    return rows.filter((d) => d.dependsOnId !== '');
   }
 
   // The judgment row exists in edit mode only (a new bead is judged after it exists).
   function judgment(elId) {
-    const el = document.getElementById(elId);
+    const el = byId(elId);
     return el ? el.value : '';
   }
 
@@ -198,19 +321,42 @@ export const FORM_SCRIPT = `
       value: judgment('bf-value'),
       flywheel: judgment('bf-flywheel'),
       size: judgment('bf-size'),
-      title: document.getElementById('bf-title').value.trim(),
-      issueType: document.getElementById('bf-type').value,
-      priority: Number(document.getElementById('bf-priority').value),
-      status: document.getElementById('bf-status').value,
-      assignee: document.getElementById('bf-assignee').value.trim(),
-      description: document.getElementById('bf-description').value,
-      acceptanceCriteria: document.getElementById('bf-acceptanceCriteria').value,
-      design: document.getElementById('bf-design').value,
-      notes: document.getElementById('bf-notes').value,
-      labels: document.getElementById('bf-labels').value.split(',').map((l) => l.trim()).filter((l) => l !== ''),
-      parent: document.getElementById('bf-parent').value.trim(),
+      title: byId('bf-title').value.replace(/[\\r\\n]+/g, ' ').trim(),
+      issueType: byId('bf-type').value,
+      priority: Number(byId('bf-priority').value),
+      status: byId('bf-status').value,
+      assignee: byId('bf-assignee').value.trim(),
+      description: byId('bf-description').value,
+      acceptanceCriteria: byId('bf-acceptanceCriteria').value,
+      design: byId('bf-design').value,
+      notes: byId('bf-notes').value,
+      labels: byId('bf-labels').value.split(',').map((l) => l.trim()).filter((l) => l !== ''),
+      parent: byId('bf-parent').value.trim(),
       dependencies: depRows(),
     };
+  }
+
+  const NAMES = { title: 'Title', issueType: 'Type', priority: 'Priority', status: 'Status', assignee: 'Assignee', value: 'Value', flywheel: 'Flywheel', size: 'Size', parent: 'Epic', labels: 'Labels', description: 'Description', acceptanceCriteria: 'Acceptance criteria', design: 'Design', notes: 'Notes', dependencies: 'Dependencies' };
+  const snapshot = () => {
+    const f = gather();
+    const out = {};
+    Object.keys(NAMES).forEach((k) => { out[k] = JSON.stringify(f[k]); });
+    return out;
+  };
+  // What the page was drawn with; a create form has nothing to compare against.
+  const initial = mode === 'edit' && byId('bf-title') ? snapshot() : undefined;
+  function showChanges() {
+    if (!initial) { return; }
+    const now = snapshot();
+    const changed = Object.keys(NAMES).filter((k) => now[k] !== initial[k]).map((k) => NAMES[k]);
+    const text = changed.length ? 'Unsaved: ' + changed.join(', ') : 'No unsaved changes';
+    ['bf-save-state', 'bf-save-bar-state'].forEach((elId) => { const el = byId(elId); if (el) { el.textContent = text; } });
+    ['bf-save', 'bf-save-bar'].forEach((elId) => { const el = byId(elId); if (el) { el.disabled = changed.length === 0; } });
+    const discard = byId('bf-discard');
+    if (discard) { discard.hidden = changed.length === 0; }
+    if (document.body) {
+      if (changed.length) { document.body.setAttribute('data-dirty', ''); } else { document.body.removeAttribute('data-dirty'); }
+    }
   }
 
   // Set here, synchronously, the moment anything in the form changes (bw-eepf): the host's own
@@ -219,48 +365,82 @@ export const FORM_SCRIPT = `
   let dirty = false;
   function markEditing() {
     dirty = true;
+    showChanges();
     vscode.postMessage({ type: 'editing', editing: true });
+  }
+  // The comment box is inside the page's form but is not one of the bead's fields: it has its own flag.
+  function fieldEvent(e) {
+    if (e && e.target && e.target.id === 'bf-comment') { return; }
+    markEditing();
   }
   function showUpdated() {
     showBanner('info', 'This bead changed elsewhere. The user’s unsaved edits are kept until Reload.' +
       '<div class="confirm-actions"><button type="button" class="btn btn-secondary" id="bf-updated-reload">Reload</button></div>');
-    const btn = document.getElementById('bf-updated-reload');
+    const btn = byId('bf-updated-reload');
     if (btn) {
       btn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'reload', id }); });
     }
   }
 
   // Adding or removing a row fires neither 'input' nor 'change', so each marks the form itself.
-  document.getElementById('bf-add-dep').addEventListener('click', () => {
-    const table = document.getElementById('bf-dependencies');
-    const row = document.createElement('tr');
-    row.setAttribute('data-dep-row', '');
-    row.innerHTML = '<td><select data-dep-type>' + ${JSON.stringify(DEPENDENCY_TYPES)}.map((t) => '<option value="' + t + '">' + t + '</option>').join('') +
-      '</select></td><td><input type="text" data-dep-id></td><td><button type="button" class="btn btn-secondary" data-remove-dep>Remove</button></td>';
-    table.appendChild(row);
-    row.querySelector('[data-remove-dep]').addEventListener('click', () => { row.remove(); markEditing(); });
-    markEditing();
-  });
-  // An existing label offered under the Labels field: one click adds it to the comma-separated list (bw-mxvu).
-  form.querySelectorAll('[data-add-label]').forEach((btn) => btn.addEventListener('click', () => {
-    const input = document.getElementById('bf-labels');
-    const have = input.value.split(',').map((l) => l.trim()).filter((l) => l !== '');
-    if (have.indexOf(btn.dataset.addLabel) < 0) {
-      input.value = have.concat(btn.dataset.addLabel).join(', ');
+  const addDep = byId('bf-add-dep');
+  if (addDep) {
+    addDep.addEventListener('click', () => {
+      const table = byId('bf-dependencies');
+      const newType = byId('bf-new-dep-type');
+      const newId = byId('bf-new-dep-id');
+      const row = document.createElement('tr');
+      row.setAttribute('data-dep-row', '');
+      const words = ${JSON.stringify(DEPENDENCY_WORDS)};
+      const chosen = newType ? newType.value : 'blocks';
+      row.innerHTML = '<td><select data-dep-type>' + ${JSON.stringify(DEPENDENCY_TYPES)}.map((t) => '<option value="' + t + '"' + (t === chosen ? ' selected' : '') + '>' + words[t] + '</option>').join('') +
+        '</select></td><td colspan="3"><input type="text" data-dep-id placeholder="Id of the bead"></td><td><button type="button" class="btn btn-secondary" data-remove-dep>Remove</button></td>';
+      table.appendChild(row);
+      if (newId && newId.value.trim() !== '') { row.querySelector('[data-dep-id]').value = newId.value.trim(); newId.value = ''; }
+      row.querySelector('[data-remove-dep]').addEventListener('click', () => { row.remove(); markEditing(); });
       markEditing();
-    }
+    });
+  }
+
+  // Labels are one comma-separated input; the chips above it show the same list.
+  function labelList() {
+    return byId('bf-labels').value.split(',').map((l) => l.trim()).filter((l) => l !== '');
+  }
+  function drawChips() {
+    const box = byId('bf-label-chips');
+    if (!box) { return; }
+    box.innerHTML = labelList().map((l) => '<span class="chip">' + escapeHtml(l) + '<button type="button" class="btn" data-remove-label="' + escapeHtml(l) + '" title="Remove this label" aria-label="Remove the label ' + escapeHtml(l) + '">×</button></span>').join('');
+  }
+  function setLabels(list) {
+    byId('bf-labels').value = list.join(', ');
+    drawChips();
+    markEditing();
+  }
+  const chips = byId('bf-label-chips');
+  if (chips) {
+    chips.addEventListener('click', (e) => {
+      const gone = e.target && e.target.getAttribute ? e.target.getAttribute('data-remove-label') : null;
+      if (gone !== null) { setLabels(labelList().filter((l) => l !== gone)); }
+    });
+    byId('bf-labels').addEventListener('input', drawChips);
+  }
+  // An existing label offered under the Labels field: one click adds it (bw-mxvu).
+  form.querySelectorAll('[data-add-label]').forEach((btn) => btn.addEventListener('click', () => {
+    const have = labelList();
+    if (have.indexOf(btn.dataset.addLabel) < 0) { setLabels(have.concat(btn.dataset.addLabel)); }
   }));
   form.querySelectorAll('[data-remove-dep]').forEach((btn) => btn.addEventListener('click', (e) => { e.target.closest('[data-dep-row]').remove(); markEditing(); }));
 
   // 'change' too, not just 'input': a <select> in some engines fires only 'change', never 'input'.
-  form.addEventListener('input', markEditing);
-  form.addEventListener('change', markEditing);
+  form.addEventListener('input', fieldEvent);
+  form.addEventListener('change', fieldEvent);
+  form.addEventListener('submit', (e) => e.preventDefault());
 
   // A real re-render replaces the whole page, which would put every textarea back to its CSS height
   // (bw-zuwr). The resize handle writes an inline height; keep those in the webview's state, beside
   // whatever else the page keeps there (the zoom level), and put them back on load for the same bead.
   const sizeKey = id || 'create';
-  const textareaIds = ['bf-description', 'bf-acceptanceCriteria', 'bf-design', 'bf-notes'];
+  const textareaIds = ['bf-title', 'bf-description', 'bf-acceptanceCriteria', 'bf-design', 'bf-notes'];
   const savedSizes = (vscode.getState() || {}).textareaHeights;
   const heights = savedSizes && savedSizes.key === sizeKey ? Object.assign({}, savedSizes.heights) : {};
   // A field the user has not resized grows (or shrinks) to fit its content, from its CSS min-height
@@ -268,8 +448,12 @@ export const FORM_SCRIPT = `
   // height a drag does, so each one is remembered in autoHeights and the observer below saves only a
   // height that differs from it: a drag. Once dragged, a field keeps the user's size.
   const autoHeights = {};
+  // A box inside a folded row has no height to measure until the row is opened.
+  const foldOf = (el) => (typeof el.closest === 'function' ? el.closest('details') : null);
   function autoGrow(el, tid) {
     if (typeof heights[tid] === 'string') { return; }
+    const fold = foldOf(el);
+    if (fold && !fold.open) { return; }
     el.style.height = 'auto';
     const border = (el.offsetHeight - el.clientHeight) || 0;
     const cap = typeof window.innerHeight === 'number' ? Math.round(window.innerHeight * 0.6) : Infinity;
@@ -277,49 +461,60 @@ export const FORM_SCRIPT = `
     el.style.height = autoHeights[tid];
   }
   textareaIds.forEach((tid) => {
-    const el = document.getElementById(tid);
+    const el = byId(tid);
     if (!el) { return; }
     if (typeof heights[tid] === 'string') { el.style.height = heights[tid]; }
     autoGrow(el, tid);
     el.addEventListener('input', () => autoGrow(el, tid));
+    const fold = foldOf(el);
+    if (fold) { fold.addEventListener('toggle', () => autoGrow(el, tid)); }
   });
   // A narrower panel wraps the same text onto more lines.
   window.addEventListener('resize', () => textareaIds.forEach((tid) => {
-    const el = document.getElementById(tid);
+    const el = byId(tid);
     if (el) { autoGrow(el, tid); }
   }));
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(() => {
       let changed = false;
       textareaIds.forEach((tid) => {
-        const el = document.getElementById(tid);
+        const el = byId(tid);
         if (el && el.style.height && el.style.height !== heights[tid] && el.style.height !== autoHeights[tid]) { heights[tid] = el.style.height; changed = true; }
       });
       if (changed) {
         vscode.setState(Object.assign({}, vscode.getState(), { textareaHeights: { key: sizeKey, heights: heights } }));
       }
     });
-    textareaIds.forEach((tid) => { const el = document.getElementById(tid); if (el) { observer.observe(el); } });
+    textareaIds.forEach((tid) => { const el = byId(tid); if (el) { observer.observe(el); } });
   }
 
-  document.getElementById('bf-save').addEventListener('click', () => {
+  function save() {
     hideBanner();
     vscode.postMessage({ type: 'save', id, mode, fields: gather() });
-  });
-  const reloadBtn = document.getElementById('bf-reload');
-  if (reloadBtn) {
-    reloadBtn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'reload', id }); });
   }
-  const deleteBtn = document.getElementById('bf-delete');
+  byId('bf-save').addEventListener('click', save);
+  const barSave = byId('bf-save-bar');
+  if (barSave) { barSave.addEventListener('click', save); }
+  // Discard and Reload both draw the page again from what is stored.
+  ['bf-reload', 'bf-discard'].forEach((elId) => {
+    const btn = byId(elId);
+    if (btn) { btn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'reload', id }); }); }
+  });
+  const deleteBtn = byId('bf-delete');
   if (deleteBtn) {
     deleteBtn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'delete', id }); });
   }
+  // The read-only parts' buttons: each only says what was pressed.
+  [['bf-copy-id', 'copyId'], ['btn-open-decision', 'openDecision'], ['btn-show-session', 'showSession']].forEach((pair) => {
+    const btn = byId(pair[0]);
+    if (btn) { btn.addEventListener('click', () => vscode.postMessage({ type: pair[1], id })); }
+  });
 
-  // Add comment (bw-yzwf.12): the draft sits outside the form, so it has its own dirty flag; either
+  // Add comment (bw-yzwf.12): the draft is not one of the bead's fields, so it has its own dirty flag; either
   // one refuses a background re-render. 'formDirty' tells the host whether the fields hold unsaved
   // edits, in which case it keeps this page rather than re-rendering it after the comment lands.
-  const commentBox = document.getElementById('bf-comment');
-  const addCommentBtn = document.getElementById('bf-add-comment');
+  const commentBox = byId('bf-comment');
+  const addCommentBtn = byId('bf-add-comment');
   let commentDirty = false;
   if (commentBox && addCommentBtn) {
     commentBox.addEventListener('input', () => {
@@ -340,11 +535,11 @@ export const FORM_SCRIPT = `
       showBanner('info', escapeHtml(msg.message) +
         '<div class="confirm-actions"><button type="button" class="btn btn-primary" id="bf-confirm-yes">' + escapeHtml(msg.actionLabel) +
         '</button> <button type="button" class="btn btn-secondary" id="bf-confirm-no">Cancel</button></div>');
-      document.getElementById('bf-confirm-yes').addEventListener('click', () => {
+      byId('bf-confirm-yes').addEventListener('click', () => {
         hideBanner();
         vscode.postMessage({ type: 'confirmResult', requestId: msg.requestId, confirmed: true });
       });
-      document.getElementById('bf-confirm-no').addEventListener('click', () => {
+      byId('bf-confirm-no').addEventListener('click', () => {
         hideBanner();
         vscode.postMessage({ type: 'confirmResult', requestId: msg.requestId, confirmed: false });
       });
@@ -389,7 +584,7 @@ export const FORM_SCRIPT = `
   });
 
   function escapeHtml(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 })();
 `;

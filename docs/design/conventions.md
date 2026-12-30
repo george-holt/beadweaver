@@ -1564,8 +1564,8 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   that verification failed, not why, forcing a round trip back to the user to ask ("can you give me more
   details about what is failing here?"). The cockpit shows it too: a Needs You failed row carries
   `verifyLog` (`DispatchItem.verifyLog`, `NeedsYouChild.verifyLog`) and offers *View Verify Log*
-  (`beadweaver.viewVerifyLog`), opening it read-only like *View Session Log*; the bead panel's Verify
-  section prints the path as text. Logs accumulate across retries (one file per run) and are deleted with
+  (`beadweaver.viewVerifyLog`), opening it read-only like *View Session Log*; the bead panel opens it from the
+  verify run's row under Activity. Logs accumulate across retries (one file per run) and are deleted with
   the rest of the bead's workspace when it is cleaned up after merge — `MergeQueue`'s `cleanup` (shared by
   `finish` and `retryCleanup`) calls `QueueGit.removeVerifyLogs(id)` alongside `removeWorktree`/`removeBranch`
   (`gitQueueGit`'s implementation just removes `verifyLogDir`); a bead that merges without ever having a
@@ -1643,7 +1643,7 @@ shows capacity only and carries no bead entities), offered in **Ready to merge**
 | Verb | What it does |
 |---|---|
 | *Merge* (`mergeBead`) | At once: `DispatchActions.merge` re-reads the bead, requires `dispatch-needs-merge`, adds `dispatch-merging`, then removes `dispatch-needs-merge` (never unlabelled), reads back. The [merge queue](#merge-queue-bw-rdcs6) does the rest. |
-| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens or focuses its bead panel (`beadweaver.openBead` -> `BeadPanel`, [src/views/beadPanel.ts](../../src/views/beadPanel.ts)) — no document is generated. The panel's Handoff section (`beadPanelHtml.ts`) is the review: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), and a Verify section with the parsed `verify` result ("Verify: passed"/"Verify: FAILED: <reason>", or the raw value if unparseable). A bead with `[review]` criteria ([bw-puwb](../decisions/archive/process.md)) gets an **Awaiting your review** table first: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Reject with reason...** (the decline; *Send back...* is gone, bw-eptd.7): it asks for a reason and calls `DispatchActions.reject`, which records a note and a `review_rejection` event and brings the session forward with the reason ([Gone](#resume-and-connect-bw-rdcs8)); dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
+| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens the Merge screen (bw-btfj). The bead panel shows the same handoff read-only, in the Merge screen's own rows, under *Result* ([bd-ui](bd-ui.md), bw-sjkr). A `[review]` criterion ([bw-puwb](../decisions/archive/process.md)) is marked for the user's review with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Reject with reason...** (the decline; *Send back...* is gone, bw-eptd.7): it asks for a reason and calls `DispatchActions.reject`, which records a note and a `review_rejection` event and brings the session forward with the reason ([Gone](#resume-and-connect-bw-rdcs8)); dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
 
 **Merge approves the `[review]` criteria (bw-puwb.1).** Both verbs go through `DispatchActions.merge`. For a bead with `[review]` criteria
 it writes metadata `review_approval` (a JSON string `{"criteria":[N...],"by":"<user>","at":"<iso>"}`, the numbers of its `[review]`
@@ -1881,7 +1881,7 @@ notes field rather than a separate metadata key that can itself be missing.
   that finished (`done`) before any further usage was written — it is the last cost-state the session reported,
   not a running total that keeps changing after handoff.
 
-The bead panel shows this as a **Costs** section (headed Bill until bw-xjhp.4; the name below stays "the Bill"; [beadPanelHtml.ts](../../src/views/beadPanelHtml.ts)), one row
+The bead panel shows this under **Costs** in its folded Cost row (bw-sjkr; headed Bill until bw-xjhp.4; the name below stays "the Bill"; [beadPanelHtml.ts](../../src/views/beadPanelHtml.ts)), one row
 per field that has a value (User interactions always shown); the metadata keys it draws on
 (`dispatch_started_at`, `handoff_at`, `dispatch_retry_count`, `dispatch_usage`) are hidden from the panel's generic
 Metadata table so the same number is never shown twice under two different labels. This is the per-bead row of

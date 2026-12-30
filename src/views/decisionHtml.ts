@@ -21,6 +21,7 @@ import { ChangedFile, FilesChanged } from '../dispatch/filesChanged';
 import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
 import { mediaGoneHtml, mediaPathsIn } from './mediaGone';
 import { usd } from './money';
+import { shortTimesIn } from './shortTime';
 import { CHANGED_BANNER, PAGE_STATE_SCRIPT, PAGE_STATE_STYLE, PageState, pageStateBlock } from './pageState';
 
 /** One piece of demo media, already resolved to a webview-servable URI by the panel (fs access stays out of this pure module). */
@@ -172,48 +173,25 @@ export function notesParagraphs(text: string, exists: ((rel: string) => boolean)
 
 export type DecisionPanelState = DecisionData | { kind: 'message'; text: string };
 
-const STYLE = `
-  ${TOKEN_STYLE}
-  body { font-family: var(--vscode-font-family); font-size: var(--fs-body); color: var(--vscode-foreground); padding: 0 18px 18px; font-variant-numeric: tabular-nums;
+/** The page's own colour variables, shared with the bead page (bw-sjkr). */
+export const RESULT_VARS = `
+  body { font-variant-numeric: tabular-nums;
     --bw-line: var(--vscode-widget-border, var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)));
     --bw-hair: var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
     --bw-warn: var(--vscode-editorWarning-foreground, var(--vscode-charts-orange)); }
-  /* bw-dckx: one decision block, then two groups of rows. On a wide editor the block is a left column that stays in view. */
-  .decision-page { display: grid; gap: 20px; grid-template-columns: minmax(0, 900px); padding-top: 14px; }
-  @media (min-width: 1240px) {
-    .decision-page { grid-template-columns: minmax(380px, 460px) minmax(0, 900px); align-items: start; }
-    .decision-card { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; }
-  }
+`;
+
+/** Groups of rows and what goes in them: the Merge screen's row styles, which the bead page draws its rows with too (bw-sjkr). */
+export const ROW_STYLE = `
   .ic { width: 16px; height: 16px; flex: none; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
   .ic.pass { color: var(--vscode-testing-iconPassed); }
   .ic.fail { color: var(--vscode-testing-iconFailed); }
   .ic.warn { color: var(--bw-warn); }
   .ic.quiet, .ic.chev, .ic.go { color: var(--vscode-descriptionForeground); }
-  .decision-card { border: 1px solid var(--bw-line); border-left-width: 3px; border-radius: 6px; padding: 2px 18px 8px; background: var(--vscode-editorWidget-background, transparent); }
-  .decision-card.state-pass { border-left-color: var(--vscode-testing-iconPassed); }
-  .decision-card.state-warn { border-left-color: var(--bw-warn); }
-  .decision-card.state-fail { border-left-color: var(--vscode-testing-iconFailed); }
-  .decision-card header h1 { line-height: 1.35; }
-  .card-summary .note { margin: 4px 0; }
-  .verdict-lines { list-style: none; margin: 10px 0 6px; padding: 6px 0 0; border-top: 1px solid var(--bw-hair); }
-  .verdict-line { display: flex; gap: 8px; align-items: flex-start; padding: 4px 8px; margin: 0 -8px; border-radius: 4px; color: inherit; text-decoration: none; }
-  .verdict-line:hover { background: var(--vscode-list-hoverBackground); }
-  .verdict-line:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-  .verdict-line .ic { margin-top: 1px; }
-  .verdict-line .go { margin-left: auto; opacity: 0; }
-  .verdict-line:hover .go, .verdict-line:focus-visible .go { opacity: 1; }
-  .before-merging { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--vscode-inputValidation-warningBorder, var(--bw-warn)); border-radius: 4px; background: var(--vscode-inputValidation-warningBackground, transparent); }
-  .before-merging .before-title { display: flex; gap: 6px; align-items: center; margin: 0 0 4px; border: none; font-size: var(--fs-meta); }
-  .before-merging dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; }
-  .before-merging dt { color: var(--vscode-descriptionForeground); }
-  .before-merging dd { margin: 0; }
-  /* The block needs no "Decide" heading to be read as the decision; it stays for a screen reader. */
-  .decision-card > :is(h2):not(.before-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: none; }
-  .decision-card > :is(h2):has(+ ul.decisions) { position: static; width: auto; height: auto; clip-path: none; white-space: normal; }
   .detail { display: grid; gap: 20px; }
   .group-title { margin: 0 0 6px 2px; border: none; font-size: var(--fs-meta); letter-spacing: 0.06em; text-transform: uppercase; color: var(--vscode-descriptionForeground); }
   .group-hint { margin-left: 8px; font-weight: var(--fw-regular); letter-spacing: 0; text-transform: none; }
-  .rows { border: 1px solid var(--bw-line); border-radius: 6px; background: var(--vscode-sideBar-background, transparent); }
+  .rows { border: 1px solid var(--bw-line); border-radius: var(--r-box, 6px); background: var(--vscode-sideBar-background, transparent); }
   .rows > * + * { border-top: 1px solid var(--bw-hair); }
   .rows > :not(details) { margin: 0; padding: 8px 14px 10px 34px; }
   .rows > :not(details) :is(h2) { margin: 0 0 4px; border: none; }
@@ -224,14 +202,14 @@ const STYLE = `
   body.vscode-high-contrast summary:hover, body.vscode-high-contrast-light summary:hover { outline: 1px dashed var(--vscode-contrastActiveBorder, var(--vscode-focusBorder)); outline-offset: -1px; }
   details[open] > summary > .chev { transform: rotate(90deg); }
   @media (prefers-reduced-motion: no-preference) { summary > .chev { transition: transform 0.12s; } }
-  details.row > summary { display: flex; gap: 8px; align-items: flex-start; padding: 8px 14px 8px 10px; border-radius: 5px; }
+  details.row > summary { display: flex; gap: 8px; align-items: flex-start; padding: 8px 14px 8px 10px; border-radius: var(--r-row, 5px); }
   details.row > summary > .ic { margin-top: 1px; }
   details.row > summary > :is(h2) { flex: none; width: 150px; margin: 0; border: none; }
   .row-sum { min-width: 0; color: var(--vscode-descriptionForeground); }
   .row-sum strong, .stat { color: var(--vscode-foreground); }
   .row-body { padding: 0 14px 14px 58px; }
   .row-body > :is(h3):first-child, .row-body > p:first-child { margin-top: 4px; }
-  .bar { display: inline-flex; width: 110px; height: 8px; margin-right: 10px; border-radius: 4px; overflow: hidden; vertical-align: middle; background: var(--vscode-badge-background); outline: 1px solid var(--vscode-contrastBorder, transparent); }
+  .bar { display: inline-flex; width: 110px; height: 8px; margin-right: 10px; border-radius: var(--r-bar, 4px); overflow: hidden; vertical-align: middle; background: var(--vscode-badge-background); outline: 1px solid var(--vscode-contrastBorder, transparent); }
   .seg { display: block; height: 100%; }
   .seg.pass, .key.pass { background: var(--vscode-testing-iconPassed); }
   .seg.fail, .key.fail { background: var(--vscode-testing-iconFailed); }
@@ -242,7 +220,7 @@ const STYLE = `
   .k-in { background: var(--vscode-charts-purple); }
   .k-out { background: var(--vscode-charts-purple); opacity: 0.5; }
   .k-write, .k-in, .k-out { min-width: 3px; }
-  .key { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+  .key { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: var(--r-key, 2px); }
   .stat { white-space: nowrap; }
   .stat.zero { color: var(--vscode-descriptionForeground); }
   .stat.alert { font-weight: var(--fw-semibold); }
@@ -254,16 +232,12 @@ const STYLE = `
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
   .met { color: var(--vscode-testing-iconPassed); }
   .unmet, .problem { color: var(--vscode-testing-iconFailed); }
-  .outside.flagged { border-left: 3px solid var(--vscode-testing-iconFailed); padding-left: 10px; }
-  .outside li code { overflow-wrap: anywhere; }
   /* The criterion the user is to judge (bw-hfze.7): the Needs the user colour as a bar and the .status.review word, not a solid fill, which read as a text selection. */
   .review-row { border-left: 4px solid var(--vscode-charts-orange); }
   a { color: var(--vscode-textLink-foreground); }
-  textarea { width: 100%; box-sizing: border-box; min-height: 4em; margin: 4px 0; padding: 4px 6px; font-family: inherit; }
-  textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   img, video { max-width: 100%; display: block; margin: 6px 0; }
   .ac-card { margin: 2px 0 2px -24px; }
-  .ac-head { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: 4px; }
+  .ac-head { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: var(--r-bar, 4px); }
   .ac-head .ic { margin-top: 1px; }
   .ac-body { padding: 0 6px 8px 54px; }
   .ac-unsat { margin: 4px 0; }
@@ -286,19 +260,9 @@ const STYLE = `
   .check-body p { margin: 4px 0; }
   .failing-tests { margin: 4px 0; padding-left: 20px; }
   .merge-steps { margin: 4px 0 6px 0; padding-left: 20px; }
-  .decision-ask { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 8px; }
-  .decision-options { list-style: none; padding: 0; margin: 0; }
-  .decision-options button { display: block; position: relative; width: 100%; text-align: left; margin: 4px 0; padding: 6px 28px 6px 12px; border: 1px solid var(--vscode-button-border, var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor))); }
-  .decision-options button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-secondaryBackground)); }
-  .decision-options button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
-  .decision-options button::after { content: "›"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: var(--fs-title); }
-  .decision-options .consequence { display: block; color: var(--vscode-descriptionForeground); }
-  .decision-options .rec { margin-left: 6px; }
   .media-path { margin: 0 0 8px; }
   .note { margin: 6px 0; font-family: var(--vscode-font-family); }
   .note-label { color: var(--vscode-descriptionForeground); }
-  .conflict-line { border: 1px solid var(--vscode-testing-iconFailed); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
-  .moved-line { margin: 4px 0; }
   table.files { border-collapse: collapse; }
   table.files td { padding: 1px 10px 1px 0; vertical-align: baseline; }
   .file-status { font-weight: var(--fw-semibold); }
@@ -307,6 +271,54 @@ const STYLE = `
   .file-dir { color: var(--vscode-descriptionForeground); opacity: 0.8; }
   .file-conflict { color: var(--vscode-testing-iconFailed); font-weight: var(--fw-semibold); }
   ${PATH_ACTIONS_STYLE}
+`;
+
+const STYLE = `
+  ${TOKEN_STYLE}
+  body { font-family: var(--vscode-font-family); font-size: var(--fs-body); color: var(--vscode-foreground); padding: 0 18px 18px; }
+  ${RESULT_VARS}
+  ${ROW_STYLE}
+  /* bw-dckx: one decision block, then two groups of rows. On a wide editor the block is a left column that stays in view. */
+  .decision-page { display: grid; gap: 20px; grid-template-columns: minmax(0, 900px); padding-top: 14px; }
+  @media (min-width: 1240px) {
+    .decision-page { grid-template-columns: minmax(380px, 460px) minmax(0, 900px); align-items: start; }
+    .decision-card { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; }
+  }
+  .decision-card { border: 1px solid var(--bw-line); border-left-width: 3px; border-radius: 6px; padding: 2px 18px 8px; background: var(--vscode-editorWidget-background, transparent); }
+  .decision-card.state-pass { border-left-color: var(--vscode-testing-iconPassed); }
+  .decision-card.state-warn { border-left-color: var(--bw-warn); }
+  .decision-card.state-fail { border-left-color: var(--vscode-testing-iconFailed); }
+  .decision-card header h1 { line-height: 1.35; }
+  .card-summary .note { margin: 4px 0; }
+  .verdict-lines { list-style: none; margin: 10px 0 6px; padding: 6px 0 0; border-top: 1px solid var(--bw-hair); }
+  .verdict-line { display: flex; gap: 8px; align-items: flex-start; padding: 4px 8px; margin: 0 -8px; border-radius: 4px; color: inherit; text-decoration: none; }
+  .verdict-line:hover { background: var(--vscode-list-hoverBackground); }
+  .verdict-line:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .verdict-line .ic { margin-top: 1px; }
+  .verdict-line .go { margin-left: auto; opacity: 0; }
+  .verdict-line:hover .go, .verdict-line:focus-visible .go { opacity: 1; }
+  .before-merging { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--vscode-inputValidation-warningBorder, var(--bw-warn)); border-radius: 4px; background: var(--vscode-inputValidation-warningBackground, transparent); }
+  .before-merging .before-title { display: flex; gap: 6px; align-items: center; margin: 0 0 4px; border: none; font-size: var(--fs-meta); }
+  .before-merging dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; }
+  .before-merging dt { color: var(--vscode-descriptionForeground); }
+  .before-merging dd { margin: 0; }
+  /* The block needs no "Decide" heading to be read as the decision; it stays for a screen reader. */
+  .decision-card > :is(h2):not(.before-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: none; }
+  .decision-card > :is(h2):has(+ ul.decisions) { position: static; width: auto; height: auto; clip-path: none; white-space: normal; }
+  .outside.flagged { border-left: 3px solid var(--vscode-testing-iconFailed); padding-left: 10px; }
+  .outside li code { overflow-wrap: anywhere; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 4em; margin: 4px 0; padding: 4px 6px; font-family: inherit; }
+  textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .decision-ask { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 8px; }
+  .decision-options { list-style: none; padding: 0; margin: 0; }
+  .decision-options button { display: block; position: relative; width: 100%; text-align: left; margin: 4px 0; padding: 6px 28px 6px 12px; border: 1px solid var(--vscode-button-border, var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor))); }
+  .decision-options button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-secondaryBackground)); }
+  .decision-options button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  .decision-options button::after { content: "›"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: var(--fs-title); }
+  .decision-options .consequence { display: block; color: var(--vscode-descriptionForeground); }
+  .decision-options .rec { margin-left: 6px; }
+  .conflict-line { border: 1px solid var(--vscode-testing-iconFailed); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
+  .moved-line { margin: 4px 0; }
   ${PAGE_STATE_STYLE}
 `;
 
@@ -321,7 +333,7 @@ const headless = (html: string): string => html.replace(/^\s*<h2>[\s\S]*?<\/h2>\
  * The page's own icons (bw-dckx), drawn once and referenced by id: a webview has no codicon font unless it ships one, and
  * a status must never be colour alone. Stroke only, on a 16 px grid, so they take the text colour or a status colour.
  */
-const ICON_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+export const ICON_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-pass" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.2 8.2l2 2 3.7-4"/></symbol>
 <symbol id="i-fail" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></symbol>
 <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2 14.4 13.4H1.6z"/><path d="M8 6.4v3.4M8 11.5v.2"/></symbol>
@@ -333,7 +345,7 @@ const ICON_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidd
 </svg>`;
 
 type IconName = 'pass' | 'fail' | 'warn' | 'info' | 'chev' | 'files' | 'note' | 'run';
-const ic = (name: IconName, cls = ''): string => `<svg class="ic${cls ? ` ${cls}` : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+export const ic = (name: IconName, cls = ''): string => `<svg class="ic${cls ? ` ${cls}` : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 /** A status as its icon: pass, warn and fail carry their colour; anything else is quiet. */
 type Status = 'pass' | 'warn' | 'fail';
 const statusIcon = (s: Status): string => ic(s, s);
@@ -342,14 +354,14 @@ const statusIcon = (s: Status): string => ic(s, s);
  * One folded row of the page (bw-dckx): a summary line (status or kind icon, title, one-line summary) over the detail,
  * closed unless `open`. The rule the page follows: a row shows its summary when it is fine and is open when it holds bad news.
  */
-function foldRow(id: string, title: string, icon: string, summary: string, body: string, open = false): string {
+export function foldRow(id: string, title: string, icon: string, summary: string, body: string, open = false): string {
   return `<details class="row" id="row-${id}"${open ? ' open' : ''}><summary>${ic('chev', 'chev')}${icon}<h2>${esc(title)}</h2><span class="row-sum">${summary}</span></summary>
 <div class="row-body">${body}</div></details><!-- /row -->`;
 }
 /** A section that is always shown in full (it exists only when it has something to say), as one row of its group. */
 const staticRow = (html: string): string => (html.trim() === '' ? '' : `<div class="row-static">${html}</div>`);
 /** A group of rows under a small heading that says what the rows are for. */
-const group = (title: string, hint: string, rows: string[]): string =>
+export const group = (title: string, hint: string, rows: string[]): string =>
   `<section class="group"><h2 class="group-title">${esc(title)}<span class="group-hint">${esc(hint)}</span></h2>
 <div class="rows">${rows.filter((r) => r.trim() !== '').join('\n')}</div></section>`;
 
@@ -608,7 +620,7 @@ function overrideHtml(issue: Issue): string {
     return '';
   }
   const who = [o.by, o.at].filter((s) => s !== '').join(', ');
-  return `<p class="override"><strong>Overridden at Merge:</strong> ${esc(o.checks.join(', '))}${who ? ` <span class="muted">(${esc(who)})</span>` : ''}</p><pre>${esc(o.reason)}</pre>`;
+  return `<p class="override"><strong>Overridden at Merge:</strong> ${esc(o.checks.join(', '))}${who ? ` <span class="muted">(${esc(shortTimesIn(who))})</span>` : ''}</p><pre>${esc(o.reason)}</pre>`;
 }
 
 /** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section.
@@ -647,7 +659,7 @@ function aiReviewSection(issue: Issue): string {
   if (!review) {
     return '';
   }
-  const head = `<p>Effort ${esc(review.effort)}, holds at ${esc(review.holdAt)}. Cost: ${esc(usd(review.cost))}${review.at ? ` (${esc(review.at)})` : ''}</p>`;
+  const head = `<p>Effort ${esc(review.effort)}, holds at ${esc(review.holdAt)}. Cost: ${esc(usd(review.cost))}${review.at ? ` (${esc(shortTimesIn(review.at))})` : ''}</p>`;
   const body = review.error
     ? `<p class="problem">The review did not run: ${esc(review.error)}</p>`
     : review.findings.length === 0
@@ -1000,7 +1012,7 @@ ${why}${unanswered}${discuss}${detail}
 }
 
 /** Open Log on a check or a step (bw-uerb): posts the log's path and line; the panel opens only a log it listed. */
-const OPEN_LOG_SCRIPT = `
+export const OPEN_LOG_SCRIPT = `
 document.querySelectorAll('.open-log').forEach((a) => a.addEventListener('click', (e) => {
   e.preventDefault();
   const line = Number(a.getAttribute('data-line'));
@@ -1103,7 +1115,11 @@ const withReason = (send) => () => {
 };
 document.getElementById('btn-reject')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'reject', reason: reasonOf() })));
 document.getElementById('btn-defer')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'acceptAndDefer', deferred: unsatisfied(), reason: reasonOf() })));
-// bw-xyyk: a criterion's run link opens the folds around the run it names (the agent's runs start closed), then scrolls to it.
+${RUN_LINK_SCRIPT}${OPEN_LOG_SCRIPT}${JUMP_SCRIPT}`;
+}
+
+/** bw-xyyk: a criterion's run link opens the folds around the run it names (the agent's runs start closed), then scrolls to it. */
+export const RUN_LINK_SCRIPT = `
 document.querySelectorAll('a.run-link').forEach((a) => a.addEventListener('click', (e) => {
   const target = document.getElementById((a.getAttribute('href') || '').slice(1));
   if (!target) { return; }
@@ -1111,8 +1127,7 @@ document.querySelectorAll('a.run-link').forEach((a) => a.addEventListener('click
   for (let p = target.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS') { p.open = true; } }
   target.scrollIntoView({ block: 'center' });
 }));
-${OPEN_LOG_SCRIPT}${JUMP_SCRIPT}`;
-}
+`;
 
 /** The Merge gate's checks as the page reads them once: the recorded results, every attempt, the one that counts. */
 interface ChecksRead {
@@ -1224,7 +1239,7 @@ const compactTokens = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)
  * The Run details row's one line (bw-dckx): what the bead cost (dollars at API rates, or for a plan bead its share of the
  * 5-hour window, never a dollar charge), its tokens with a bar of their kinds, the wall-clock time and the retries.
  */
-function runSummary(issue: Issue, capacityCost: CapacityCost | undefined): string {
+export function runSummary(issue: Issue, capacityCost: CapacityCost | undefined): string {
   const bill = billOf(issue);
   const parts: string[] = [];
   let tokenBar = '';
@@ -1326,6 +1341,66 @@ function flagsBlock(kind: DecisionKind, flags: Flag[]): string {
 <dl>${flags.map((f) => `<dt>${esc(f.label)}</dt><dd>${f.html}</dd>`).join('')}</dl></div><!-- /before -->`;
 }
 
+/** One row of the page before it is folded, so the bead page (bw-sjkr) draws the very same content. */
+export interface ResultRow {
+  id: string;
+  title: string;
+  icon: string;
+  summary: string;
+  body: string;
+}
+
+/**
+ * The rows that say what came back: the criteria with their evidence, the handoff, the checks, the files and the run.
+ * The Merge screen and the bead page both draw these, so a result reads the same on both.
+ */
+export function resultRowsOf(state: DecisionData, customerValue: string | undefined) {
+  const paths: PathChecks = { exists: state.fileExists, folderExists: state.folderExists };
+  const rows = criterionRows(state.issue);
+  const checks = readChecks(state);
+  const handoff = readHandoff(state.issue);
+  const approved = rows.filter((r) => r.review).length;
+  const criteria: ResultRow = {
+    id: 'criteria',
+    title: 'Acceptance criteria',
+    icon: rows.length === 0 ? ic('info', 'quiet') : statusIcon(criteriaStatus(rows)),
+    summary: `${criteriaWords(rows)}${approved > 0 ? `, ${approved} for the user’s review` : ''}`,
+    body: `${headless(criteriaSection(state.issue, rows, state.kind, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs))}
+${afterMergeSection(rows, paths)}`,
+  };
+  const handoffRow: ResultRow = {
+    id: 'handoff',
+    title: 'Handoff',
+    icon: ic('note', 'quiet'),
+    summary: handoffSummary(handoff?.handoff),
+    body: headless(handoffNotesSection(state.issue, paths, customerValue, state.pending?.epic)),
+  };
+  const checksRow: ResultRow = {
+    id: 'checks',
+    title: 'Checks',
+    icon: statusIcon(checks.status),
+    summary: checksSummary(checks),
+    body: headless(checksSection(state.issue, state.runs, state.branchTip, state.now, state.pending?.runs)),
+  };
+  const files: ResultRow = { id: 'files', title: 'Files changed', icon: ic('files', 'quiet'), summary: filesWords(state.files), body: headless(filesChangedSection(state.issue, state.files)) };
+  const run: ResultRow = { id: 'run', title: 'Run details', icon: ic('run', 'quiet'), summary: runSummary(state.issue, state.capacityCost), body: headless(statsSection(state)) };
+  return {
+    criteria,
+    handoff: handoffRow,
+    checks: checksRow,
+    files,
+    run,
+    checkStatus: checks.status,
+    /** "N of M acceptance criteria met", the latest check in words and the files changed, for a one-line summary. */
+    words: { criteria: criteriaWords(rows), checks: esc(checks.words), files: filesWords(state.files) },
+    reviewNumbers: rows.filter((r) => r.review).map((r) => r.n),
+    /** The agent's own summary as paragraphs; '' when it wrote none. */
+    agentSummary: handoff?.summary ? notesParagraphs(handoff.summary, paths.exists, paths.folderExists) : '',
+  };
+}
+
+export const foldResultRow = (r: ResultRow, open = false): string => foldRow(r.id, r.title, r.icon, r.summary, r.body, open);
+
 /**
  * The page's content (bw-dckx): the decision block, then two groups of rows. For review holds what the user reads to
  * decide (criteria, handoff, checks); Supporting detail holds the diff and what the run cost.
@@ -1349,19 +1424,20 @@ function decisionContent(state: DecisionData, customerValue: string | undefined)
     state.kind === 'ready' ? decisionsApprovedSection(state.issue) : '',
     actionsSection(state.kind, rows.some((r) => r.review)),
   ];
+  const result = resultRowsOf(state, customerValue);
   const forReview = [
     `<div class="row-static" id="row-criteria">${criteriaSection(state.issue, rows, state.kind, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs)}
 ${afterMergeSection(rows, paths)}</div>`,
     staticRow(outsideSection(state.issue)),
-    foldRow('handoff', 'Handoff', ic('note', 'quiet'), handoffSummary(readHandoff(state.issue)?.handoff), headless(handoffNotesSection(state.issue, paths, customerValue, state.pending?.epic))),
-    foldRow('checks', 'Checks', statusIcon(checks.status), checksSummary(checks), headless(checksSection(state.issue, state.runs, state.branchTip, state.now, state.pending?.runs)), checks.status !== 'pass'),
+    foldResultRow(result.handoff),
+    foldResultRow(result.checks, checks.status !== 'pass'),
     staticRow(aiReviewSection(state.issue)),
     staticRow(demoSection(state.issue.id, state.demoMedia, rows, paths, state.mediaPruned, state.pending?.demo)),
   ];
   const supporting = [
-    foldRow('files', 'Files changed', ic('files', 'quiet'), filesWords(state.files), headless(filesChangedSection(state.issue, state.files)), conflictsOf(state.files).length > 0),
+    foldResultRow(result.files, conflictsOf(state.files).length > 0),
     staticRow(whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)),
-    foldRow('run', 'Run details', ic('run', 'quiet'), runSummary(state.issue, state.capacityCost), headless(statsSection(state))),
+    foldResultRow(result.run),
   ];
   return `${CHANGED_BANNER}
 ${ICON_DEFS}

@@ -1,31 +1,47 @@
+/**
+ * The bead page (bw-yzwf.9, rebuilt bw-sjkr; docs/design/bd-ui.md): a bead card, then what came back when there is
+ * something, what is asked, the bead's relations and its record. Pure rendering, no `vscode` import. The result is drawn
+ * with the Merge screen's own row renderers (decisionHtml.ts) and is read-only here: deciding happens on that screen.
+ */
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { applyPriceMultiplier, validPriceMultiplier } from '../dispatch/apiBudget';
 import type { CapacityReading } from '../dispatch/capacity';
 import { CapacityCost, isPlanOnly, PLAN_PRICE_LABEL, PLAN_PRICE_NOTE, planShareRows, storedPlanShareOf, usesPlanCapacity } from '../dispatch/capacityCost';
 import { ExtraUsageCost, extraUsageOfIssue, extraUsageText } from '../dispatch/extraUsage';
-import { HANDOFF_KEYS, META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_MERGED_COMMIT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
+import {
+  approvedReviewCriteria, customerValueFor, HANDOFF_KEYS, isFailureWait, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING,
+  META_BILLING_MODE, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_DX_NOTE, META_DX_RATING, META_HANDOFF_AT, META_MERGED_COMMIT, META_RETRY_COUNT,
+  META_REVIEW_APPROVAL, META_REVIEW_REJECTION, META_VERIFY, META_VERIFY_OVERRIDE, userLabels, verifyOverrideOf,
+} from '../dispatch/conventions';
 import { costExplanationOf, META_COST_EXPLANATION } from '../dispatch/costExplanation';
+import { eventsFromComments } from '../dispatch/events';
 import { MIN_PEERS, OutlierPrefs, outlierOf, PeerBaseline } from '../dispatch/estimate';
 import { gateOverrideOf, META_GATE_OVERRIDE } from '../gates/writePolicy';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { META_AI_REVIEW, readAiReview } from '../dispatch/aiReview';
-import { CheckResult, afterMergeCriteriaOf, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
+import { CheckResult, checkSummary } from '../dispatch/verify';
+import { STATE_PRESENTATION } from '../dispatch/model/dispatch';
 import type { RunRecord } from '../dispatch/runRecord';
-import { beadRuns, VerifyNote } from './beadRunsModel';
+import type { FilesChanged } from '../dispatch/filesChanged';
+import { BeadRunsView, beadRuns, VerifyNote } from './beadRunsModel';
 import { RUNS_SCRIPT, RUNS_STYLE, runsSection } from './beadRunsHtml';
 import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
-import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from './beadPanelModel';
-import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './beadForm';
+import { dispatchLabelOf, formatTimelineDuration, Handoff, readHandoff, timelineEntriesOf } from './beadPanelModel';
+import { BEAD_FORM_STYLE, beadStateBadge, BeadFormMode, BeadLookup, BeadPageParts, DEPENDENCY_WORDS, FORM_SCRIPT, renderBeadForm, STATUS_WORDS } from './beadForm';
 import { fieldsOf, inheritedOf } from './beadFormModel';
 import { contextAttr } from './beadContext';
 import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
+import {
+  DecisionData, DecisionDemoItem, FILE_LINK_SCRIPT, foldResultRow, foldRow, group, ic, ICON_DEFS, OPEN_LOG_SCRIPT, RESULT_VARS, resultRowsOf, ROW_STYLE, RUN_LINK_SCRIPT, runSummary,
+} from './decisionHtml';
 import { formatDuration } from './dispatchGraphModel';
+import { PATH_ACTIONS_SCRIPT } from './evidencePathHtml';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
-import { mediaGoneHtml, mediaPathsIn } from './mediaGone';
 import { pageStateScript } from './pageState';
 import { usd } from './money';
+import { shortTime, shortTimesIn } from './shortTime';
 import type { StateOf } from './issuesListHtml';
 
 /** What the Bill compares a bead's cost against (bw-stxq.6). */
@@ -59,8 +75,6 @@ export type BeadPanelState =
       capacityCost?: CapacityCost;
       /** The capacity reading history (bw-stxq.4): with the bead's call timelines, says whether its calls crossed into extra usage. */
       readings?: readonly CapacityReading[];
-      /** Whether a repo-relative media path is still on this machine (bw-vbsy.2); absent, no media is claimed gone. */
-      mediaExists?: (rel: string) => boolean;
       /** The run records of the project (`listRuns`, bw-vezu): the Runs list picks this bead's own; none when nothing has read them. */
       runs?: RunRecord[];
       /** The commits among `runs` that contain this bead's merged commit (a git ancestry read): the After merge group. */
@@ -69,25 +83,66 @@ export type BeadPanelState =
       now?: number;
       /** Open scrolled to the Runs list (Show All Runs for This Bead, bw-vezu). */
       focusRuns?: boolean;
+      /** Titles and statuses of other beads, for the relation rows. */
+      lookup?: BeadLookup;
+      /** The result rows' reads, as the Merge screen takes them. */
+      files?: FilesChanged | { kind: 'loading' };
+      branchTip?: string;
+      fileExists?: (rel: string) => boolean;
+      folderExists?: (rel: string) => boolean;
+      mediaFor?: (rel: string) => DecisionDemoItem | undefined;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
 
+type BeadState = Extract<BeadPanelState, { kind: 'bead' }>;
+
 const STYLE = `
   ${PANEL_STYLE}
-  .meta span { margin-right: 14px; }
-  pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
-  code { font-family: var(--vscode-editor-font-family); }
+  :root { --fw-regular: 400; --fw-semibold: 600; --r-chip: var(--r-menu-item, 4px); }
+  ${RESULT_VARS}
+  ${ROW_STYLE}
+  /* Room for the card beside the 900px column on a wide editor. */
+  body { max-width: 1360px; }
   .met { color: var(--vscode-testing-iconPassed); }
-  .unmet, .problem { color: var(--vscode-testing-iconFailed); }
+  code { font-family: var(--vscode-editor-font-family); }
   .tl-source { font-size: var(--fs-meta); }
   .tl-outcome-failed { color: var(--vscode-testing-iconFailed); }
+  .row-body h2 { font-size: var(--fs-meta); margin: 10px 0 4px; }
+  .result { border: 1px solid var(--bw-line); border-left-width: 3px; border-radius: var(--r-box, 6px); padding: 12px 16px; background: var(--vscode-editorWidget-background, transparent); }
+  .result.state-pass { border-left-color: var(--vscode-testing-iconPassed); }
+  .result.state-warn { border-left-color: var(--bw-warn); }
+  .result.state-fail { border-left-color: var(--vscode-testing-iconFailed); }
+  .headline { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+  .headline > span { flex: 1; min-width: 200px; }
+  .headline .file-add, .headline .file-del { white-space: nowrap; }
+  .result dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 10px 0 0; }
+  .result dt { color: var(--vscode-descriptionForeground); }
+  .result dd { margin: 0; }
+  .result blockquote { margin: 8px 0 0; padding: 4px 12px; border-left: 2px solid var(--bw-line); white-space: pre-wrap; }
+  .result .rows { margin-top: 12px; }
+  .comment { margin: 6px 0 10px; white-space: pre-wrap; }
   ${BEAD_FORM_STYLE}
   ${RUNS_STYLE}
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
 const empty = (text: string): string => `<p class="muted">${esc(text)}</p>`;
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+const textOf = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** A stored JSON object, or an already-decoded one; {} for anything else. */
+function recordOf(raw: unknown): Record<string, unknown> {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return {};
+    }
+  }
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
 
 /** Word + icon per kind (docs/design/progress.md): the word alone already carries the meaning
  * (colour-never-the-only-signal, bd memory); the icon is a glance-level reinforcement of it. */
@@ -106,100 +161,34 @@ function timelineRow(e: TimelineEntry): string {
   return `<tr><td>${kind.icon} ${esc(kind.word)}</td><td>${esc(name)}</td><td>${esc(duration)}</td><td class="tl-source">${esc(sourceWord)}</td><td${outcomeClass}>${e.outcome ? esc(e.outcome) : ''}</td></tr>`;
 }
 
-/** The bead's progress timeline (bw-ajwn.5, docs/design/progress.md), built from `timelineOf`
- * against the bead's own `phase`/`step` events and its joined test runs, when given one. */
-function timelineSection(comments: BeadComment[], testRuns: TestRunRecord[]): string {
-  const entries = timelineEntriesOf(comments, testRuns);
+/** The bead's progress timeline (bw-ajwn.5, docs/design/progress.md). */
+function timelineSection(entries: TimelineEntry[]): string {
   if (entries.length === 0) {
     return section('Timeline', empty('No progress recorded'));
   }
-  const rows = entries.map(timelineRow).join('');
-  return section(
-    'Timeline',
-    `<table><tr><th>Kind</th><th>AC.behavior / name</th><th>Duration</th><th>Source</th><th>Outcome</th></tr>${rows}</table>`,
-  );
+  return section('Timeline', `<table><tr><th>Kind</th><th>AC.behavior / name</th><th>Duration</th><th>Source</th><th>Outcome</th></tr>${entries.map(timelineRow).join('')}</table>`);
 }
 
 /**
- * The bead's comments plus an Add comment box (bw-yzwf.12), wired by `FORM_SCRIPT`. No per-comment
+ * The Comments row: the bead's comments plus an Add comment box (bw-yzwf.12), wired by `FORM_SCRIPT`. No per-comment
  * Edit or Delete: bd 1.3.1 has neither (`bd comments` offers only `add`), so the panel says so
  * rather than reaching past bd into the database (the comments also carry the `bw-event` journal).
  */
-function commentsSection(comments: BeadComment[]): string {
+function commentsRow(comments: BeadComment[], now: number): string {
   const rows = comments.length
     ? comments
-        .map((c) => `<p>${c.author ? `<strong>${esc(c.author)}</strong> ` : ''}${c.createdAt ? `<span class="muted">${esc(c.createdAt)}</span>` : ''}<br>${esc(c.text)}</p>`)
+        .map((c) => `<p class="comment">${c.author ? `<strong>${esc(c.author)}</strong> ` : ''}${c.createdAt ? `<span class="muted">${esc(shortTime(c.createdAt, now))}</span>` : ''}<br>${esc(c.text)}</p>`)
         .join('')
     : empty('No comments.');
-  const add = `<div class="bead-form comment-add">
+  const add = `<div class="comment-add">
 <label for="bf-comment">Add a comment</label>
 <textarea id="bf-comment"></textarea>
-<div class="actions"><button type="button" class="btn btn-secondary" id="bf-add-comment">Add comment</button></div>
+<p><button type="button" class="btn btn-secondary" id="bf-add-comment">Add comment</button></p>
 <p class="muted">Comments are append-only: bd has no command to edit or delete a comment.</p>
 </div>`;
-  return section('Comments', `${rows}\n${add}`);
-}
-
-/** Children (`parent-child` dependents) and other dependents, in both directions alongside `dependenciesSection`'s "blocked by" (bw-yzwf.9). */
-function childrenSection(dependents: Dependent[]): string {
-  const children = dependents.filter((d) => d.type === 'parent-child');
-  return children.length ? section('Children', `<table>${children.map((c) => `<tr><td>${esc(c.id)}</td></tr>`).join('')}</table>`) : '';
-}
-
-function dependentsSection(dependents: Dependent[]): string {
-  const others = dependents.filter((d) => d.type !== 'parent-child');
-  return others.length ? section('Dependents', `<table>${others.map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.type)}</td></tr>`).join('')}</table>`) : '';
-}
-
-/** The handoff's free text, each other bead it mentions a pill (bw-suxd.5); the panel's own id stays plain. */
-function handoffSection(issue: Issue, resolve: MentionResolver, mediaExists?: (rel: string) => boolean): string {
-  const mentionBlock = (value: string): string => `<pre>${linkifyBeadIds(value, resolve, issue.id)}</pre>`;
-  const h = readHandoff(issue);
-  if (!h) {
-    return section('Handoff', empty('No handoff recorded.'));
-  }
-  const criteria = (issue.acceptanceCriteria ?? '')
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
-    .filter((l) => l.length > 0);
-  const reviewNumbers = reviewCriteriaOf(issue.acceptanceCriteria);
-  const afterMergeNumbers = afterMergeCriteriaOf(issue.acceptanceCriteria);
-  const parts = [
-    `<p><span class="badge">${esc(h.outcome ?? 'no outcome')}</span></p>`,
-    h.summary ? `<h3>Summary</h3>${mentionBlock(h.summary)}` : '',
-    h.question ? `<h3>Question</h3>${mentionBlock(h.question)}` : '',
-    h.handoff ? `<h3>Handoff</h3>${mentionBlock(h.handoff)}` : '',
-    reviewNumbers.length
-      ? `<h3>Awaiting the user's review (Merge approves these)</h3><table>${reviewNumbers
-          .map((n) => {
-            const r = h.acEvidence.find((e) => e.criterion === n)?.review;
-            const gone = r && mediaExists ? mediaPathsIn(r).filter((m) => !mediaExists(m)) : [];
-            return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No review pointer recorded for this criterion.</span>'}${gone.map((m) => ` ${mediaGoneHtml(m)}`).join('')}</td></tr>`;
-          })
-          .join('')}</table>`
-      : '',
-    afterMergeNumbers.length
-      ? `<h3>After merge, the user will need to</h3><table>${afterMergeNumbers
-          .map((n) => {
-            const r = h.acEvidence.find((e) => e.criterion === n)?.after_merge;
-            return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No step recorded for this criterion.</span>'}</td></tr>`;
-          })
-          .join('')}</table>`
-      : '',
-    h.acEvidence.length
-      ? `<h3>Acceptance criteria evidence</h3><table>${h.acEvidence
-          .map(
-            (e) =>
-              `<tr><td class="${e.met ? 'met' : 'unmet'}">${e.met ? 'met' : 'not met'}</td><td>#${esc(e.criterion)} ${esc(criteria[e.criterion - 1] ?? '')}</td><td>${esc(e.evidence)}</td></tr>`,
-          )
-          .join('')}</table>`
-      : '',
-    h.testsTouched.length
-      ? `<h3>Tests touched</h3><table>${h.testsTouched.map((t) => `<tr><td><code>${esc(t.test)}</code></td><td>${esc(t.reason)}</td></tr>`).join('')}</table>`
-      : '',
-    ...h.problems.map((p) => `<p class="problem">${esc(p)}</p>`),
-  ];
-  return section('Handoff', parts.join('\n'));
+  const last = comments[comments.length - 1];
+  const summary = last ? `<strong>${comments.length}</strong>${[last.author, last.createdAt ? shortTime(last.createdAt, now) : ''].filter(Boolean).map((s) => `, ${esc(s as string)}`).join('')}` : 'None';
+  return foldRow('comments', 'Comments', ic('note', 'quiet'), summary, `${rows}\n${add}`);
 }
 
 const isCheckResult = (e: unknown): e is CheckResult => {
@@ -212,7 +201,7 @@ const isCheckResult = (e: unknown): e is CheckResult => {
  * (bw-jmqz.2, e.g. "Verified: rerun, handoff, evidence, integrity (4 of 4)": lets a customer who switched a check off see a
  * green state that is not a full one) and the log it kept. A value that is not JSON is shown as recorded, with no verdict.
  */
-function verifyNoteOf(issue: Issue): VerifyNote | undefined {
+function verifyNoteOf(issue: Issue, now: number): VerifyNote | undefined {
   const v = issue.metadata?.[META_VERIFY];
   const raw = typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v);
   if (raw === '') {
@@ -220,7 +209,7 @@ function verifyNoteOf(issue: Issue): VerifyNote | undefined {
   }
   try {
     const parsed = JSON.parse(raw) as { passed?: unknown; reason?: unknown; at?: unknown; logPath?: unknown; checks?: unknown };
-    const when = typeof parsed.at === 'string' ? ` (${parsed.at})` : '';
+    const when = typeof parsed.at === 'string' ? ` (${shortTime(parsed.at, now)})` : '';
     const checks = Array.isArray(parsed.checks) ? parsed.checks.filter(isCheckResult) : [];
     return {
       passed: parsed.passed === true,
@@ -241,19 +230,34 @@ function verifyNoteOf(issue: Issue): VerifyNote | undefined {
  * Every run Beadweaver started for this bead, with the verify result and the AI review folded in (bw-vezu): the log opens
  * from the run's row and the review's findings sit under its row, so the panel has no separate Verify or AI review section.
  */
-function runsSectionOf(issue: Issue, runs: RunRecord[], now: number, covered: ReadonlySet<string> | undefined, focus: boolean): string {
-  return runsSection(
-    beadRuns({
-      beadId: issue.id,
-      now,
-      records: runs,
-      merged: typeof issue.metadata?.[META_MERGED_COMMIT] === 'string' && issue.metadata[META_MERGED_COMMIT] !== '',
-      covers: (commit) => covered?.has(commit) === true,
-      verify: verifyNoteOf(issue),
-      review: readAiReview(issue.metadata?.[META_AI_REVIEW]),
-    }),
-    focus,
-  );
+function runsViewOf(state: BeadState, now: number): BeadRunsView {
+  const { issue } = state;
+  return beadRuns({
+    beadId: issue.id,
+    now,
+    records: state.runs ?? [],
+    merged: textOf(issue.metadata?.[META_MERGED_COMMIT]) !== '',
+    covers: (commit) => state.coveredCommits?.has(commit) === true,
+    verify: verifyNoteOf(issue, now),
+    review: readAiReview(issue.metadata?.[META_AI_REVIEW]),
+  });
+}
+
+/** Timeline and Runs in one row; absent on a bead that has neither. */
+function activityRow(state: BeadState, now: number): string {
+  const entries = timelineEntriesOf(state.comments ?? [], state.testRuns ?? []);
+  const view = runsViewOf(state, now);
+  const focus = state.focusRuns === true;
+  if (entries.length === 0 && view.empty && !focus) {
+    return '';
+  }
+  const runs = view.groups.flatMap((g) => g.runs);
+  const failed = runs.filter((r) => r.state === 'failed').length;
+  const summary = [
+    runs.length > 0 ? `<strong>${plural(runs.length, 'run')}</strong>${failed > 0 ? ` (${failed} failed)` : ''}` : 'No runs',
+    entries.length > 0 ? plural(entries.length, 'progress entry', 'progress entries') : '',
+  ].filter(Boolean).join(' · ');
+  return foldRow('activity', 'Activity', ic('run', 'quiet'), summary, `${timelineSection(entries)}\n${runsSection(view, focus)}`, focus);
 }
 
 /**
@@ -290,8 +294,9 @@ function billSection(issue: Issue, priceMultiplier = 1, peers?: PeerComparison, 
       rows.push(`<tr><th>Cost</th><td>${esc(usd(bill.usage.total_cost_usd))}</td></tr>`);
     }
     rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
-  }  const peerBlock = bill.usage && peers ? peerComparison(issue, bill.usage.total_cost_usd, peers, priceMultiplier) : { row: '', suggestion: '' };
-  return section('Costs',`<table>${rows.join('')}${peerBlock.row}</table>${peerBlock.suggestion}`);
+  }
+  const peerBlock = bill.usage && peers ? peerComparison(issue, bill.usage.total_cost_usd, peers, priceMultiplier) : { row: '', suggestion: '' };
+  return section('Costs', `<table>${rows.join('')}${peerBlock.row}</table>${peerBlock.suggestion}`);
 }
 
 /**
@@ -329,9 +334,9 @@ const LIST_PRICE_NOTE =
  * above rather than replacing it -- the Bill stays a self-reported snapshot; this is the reconstructed,
  * per-call evidence behind it.
  */
-function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined): string {
+function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined, withButton: boolean): string {
   // The judgment (bw-uzkw.4) leads; the numbers below it are the same whether or not there is one.
-  return section('Why', `${explanationBlock(issue, explanation, 'btn btn-secondary')}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries, isPlanOnly(issue))}`);
+  return section('Why', `${explanationBlock(issue, explanation, 'btn btn-secondary', withButton)}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries, isPlanOnly(issue))}`);
 }
 
 function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined, planOnly: boolean): string {
@@ -378,69 +383,265 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   return rows.join('\n');
 }
 
+/** Costs and Why in one row; absent on a bead that recorded no cost, time or interaction and has no explanation. */
+function costRow(state: BeadState, withButton: boolean): string {
+  const { issue } = state;
+  const bill = billOf(issue);
+  const recorded =
+    bill.usage !== undefined || bill.wallClockMs !== undefined || bill.retries !== undefined || bill.humanInteractions > 0 || textOf(issue.metadata?.claude_session_id) !== '' ||
+    whyOf(state.costTimelines, state.firstCommitAt).kind !== 'none' || costExplanationOf(issue).kind !== 'missing' || !!state.explanation?.asked || !!state.explanation?.refusal;
+  if (!recorded) {
+    return '';
+  }
+  const charged = bill.usage && issue.metadata?.[META_BILLING_MODE] === 'api' ? `<strong>${esc(usd(applyPriceMultiplier(bill.usage.total_cost_usd, validPriceMultiplier(state.priceMultiplier ?? 1))))}</strong> charged` : undefined;
+  const body = `${billSection(issue, state.priceMultiplier, state.peers, state.capacityCost, extraUsageOfIssue(issue, state.readings, state.costTimelines))}
+${whySection(issue, state.costTimelines, state.firstCommitAt, state.explanation, withButton)}`;
+  return foldRow('cost', 'Cost', ic('info', 'quiet'), charged ?? runSummary(issue, state.capacityCost), body);
+}
+
 /**
  * Gates for this bead (bw-uvke.6, docs/design/gates.md): the bead's own `gate_override`, if any, with who set it and when, and
  * the verb that sets one. The override is read through `gateOverrideOf` (the resolver's reader), never parsed here.
  */
-function gatesSection(issue: Issue): string {
+function gatesRow(issue: Issue, now: number): string {
   const set = gateOverrideOf(issue);
-  const rows = set
-    ? Object.entries(set).map(([gate, v]) => `<tr><th>${esc(gate)}</th><td>${esc((v?.entries ?? []).map((e) => `${e.type} ${e.mode}`).join(', '))}</td><td class="muted">by ${esc(v?.by ?? '?')} at ${esc(v?.at ?? '?')}</td></tr>`).join('')
-    : '';
+  const entries = set ? Object.entries(set) : [];
+  const rows = entries
+    .map(([gate, v]) => `<tr><th>${esc(gate)}</th><td>${esc((v?.entries ?? []).map((e) => `${e.type} ${e.mode}`).join(', '))}</td><td class="muted">by ${esc(v?.by ?? '?')} at ${esc(v?.at ? shortTime(v.at, now) : '?')}</td></tr>`)
+    .join('');
   const body = `${rows ? `<table>${rows}</table>` : empty('No gate is changed for this bead alone.')}
 <p><button type="button" id="btn-bead-gates" class="btn btn-secondary" title="Change how strictly a gate checks this bead only">Gates for this bead…</button></p>`;
-  return section('Gates', body);
+  const summary = entries.length > 0 ? `<strong>${plural(entries.length, 'gate')}</strong> changed for this bead alone` : 'The project’s rules apply. Nothing is changed for this bead alone.';
+  return foldRow('gates', 'Gates', ic('info', 'quiet'), summary, body);
 }
 
-function otherMetadata(issue: Issue): string {
+function otherMetadataRow(issue: Issue, now: number): string {
   const hidden = new Set<string>([META_GATE_OVERRIDE, ...HANDOFF_KEYS, META_VERIFY, META_AI_REVIEW, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE, META_COST_EXPLANATION]);
   const rows = Object.entries(issue.metadata ?? {}).filter(([k]) => !hidden.has(k));
   if (!rows.length) {
     return '';
   }
-  const cell = (v: unknown): string => esc(typeof v === 'string' ? v : JSON.stringify(v));
-  return section('Metadata', `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${cell(v)}</td></tr>`).join('')}</table>`);
+  const cell = (v: unknown): string => esc(shortTimesIn(typeof v === 'string' ? v : JSON.stringify(v), now));
+  return foldRow(
+    'metadata', 'Other metadata', ic('info', 'quiet'),
+    `${plural(rows.length, 'value')} Beadweaver does not show elsewhere`,
+    `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${cell(v)}</td></tr>`).join('')}</table>`,
+  );
 }
 
-function bead(
-  issue: Issue,
-  comments: BeadComment[],
-  dependents: Dependent[],
-  testRuns: TestRunRecord[],
-  stateOf: StateOf,
-  costTimelines: CostTimelineResult[] | undefined,
-  firstCommitAt: string | undefined,
-  resolve: MentionResolver,
-  explanation: ExplanationView | undefined,
-  knownLabels: readonly string[],
-  epic: Issue | undefined,
-  priceMultiplier?: number,
-  peers?: PeerComparison,
-  capacityCost?: CapacityCost,
-  extraUsage?: ExtraUsageCost,
-  mediaExists?: (rel: string) => boolean,
-  runs = '',
-): string {
-  const dispatch = dispatchLabelOf(issue);
-  const labels = userLabels(issue.labels);
-  return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
-<p class="meta">${issue.createdAt ? `<span>Created ${esc(issue.createdAt)}</span>` : ''}${issue.updatedAt ? `<span>Updated ${esc(issue.updatedAt)}</span>` : ''}</p>
-${dispatch ? `<p><span class="badge" title="Dispatch state (managed by Beadweaver; not editable as a label)">${esc(dispatch)}</span></p>` : ''}
-${labels.length ? `<p class="bead-labels">${labels.map((l) => `<span class="chip" title="A label on this bead; edit it in Labels below">${esc(l)}</span>`).join(' ')}</p>` : ''}</header>
-${renderBeadForm(fieldsOf(issue), { kind: 'edit', id: issue.id }, knownLabels, inheritedOf(issue, epic))}
-${childrenSection(dependents)}
-${dependentsSection(dependents)}
-${timelineSection(comments, testRuns)}
-${commentsSection(comments)}
-${handoffSection(issue, resolve, mediaExists)}
-${runs}
-${billSection(issue, priceMultiplier, peers, capacityCost, extraUsage)}
-${whySection(issue, costTimelines, firstCommitAt, explanation)}
-${gatesSection(issue)}
-${otherMetadata(issue)}`;
+export type ResultKind = 'merged' | 'sent-back' | 'ready' | 'stuck' | 'returned';
+
+/** What the Result group says: nothing without a handoff; else the latest thing that happened to it. */
+export function resultKindOf(issue: Issue): ResultKind | undefined {
+  if (!readHandoff(issue)) {
+    return undefined;
+  }
+  if (textOf(issue.metadata?.[META_MERGED_COMMIT]) !== '') {
+    return 'merged';
+  }
+  const rejected = Date.parse(textOf(recordOf(issue.metadata?.[META_REVIEW_REJECTION]).at));
+  const handedOff = Date.parse(textOf(issue.metadata?.[META_HANDOFF_AT]));
+  if (!Number.isNaN(rejected) && !(handedOff >= rejected)) {
+    return 'sent-back';
+  }
+  if (issue.labels?.includes(LABEL_NEEDS_MERGE)) {
+    return 'ready';
+  }
+  return isFailureWait(issue) ? 'stuck' : 'returned';
 }
 
-/** The Gates section's verb posts one message; the host asks the questions (quick picks) and writes. */
+/** Who merged, from what was recorded at Merge: the approval, the override, else whoever wrote the Merge event. */
+function mergedByOf(issue: Issue, comments: BeadComment[]): string | undefined {
+  const approved = textOf(recordOf(issue.metadata?.[META_REVIEW_APPROVAL]).by);
+  const overrode = verifyOverrideOf(issue.metadata?.[META_VERIFY_OVERRIDE])?.by;
+  const event = [...comments].reverse().find((c) => eventsFromComments([c]).some((e) => e.kind === 'verb' && ['merge', 'merge-override', 'accept-and-defer'].includes(e.name)));
+  return approved || overrode || event?.author || undefined;
+}
+
+/** What the handoff holds that the Merge screen's rows do not: its question, the tests it touched, what did not parse. */
+function handoffExtras(h: Handoff, resolve: MentionResolver, selfId: string): string {
+  const mention = (value: string): string => `<p class="note">${linkifyBeadIds(value, resolve, selfId)}</p>`;
+  return [
+    h.question ? `<h3>Question</h3>${mention(h.question)}` : '',
+    h.testsTouched.length ? `<h3>Tests touched</h3><ul>${h.testsTouched.map((t) => `<li><code>${esc(t.test)}</code>: ${esc(t.reason)}</li>`).join('')}</ul>` : '',
+  ].join('');
+}
+
+/** The data the Merge screen's renderers take, for a page that only reads. */
+function decisionDataOf(state: BeadState, now: number): DecisionData {
+  return {
+    // Not 'ready': that kind draws the boxes the user ticks on the Merge screen.
+    kind: 'failed',
+    issue: state.issue,
+    epic: state.epic,
+    demoMedia: [],
+    now,
+    runs: state.runs,
+    ...(state.files ? { files: state.files } : {}),
+    ...(state.branchTip ? { branchTip: state.branchTip } : {}),
+    ...(state.fileExists ? { fileExists: state.fileExists } : {}),
+    ...(state.folderExists ? { folderExists: state.folderExists } : {}),
+    ...(state.mediaFor ? { mediaFor: state.mediaFor } : {}),
+    ...(state.capacityCost ? { capacityCost: state.capacityCost } : {}),
+    ...(state.readings ? { readings: state.readings } : {}),
+    ...(state.costTimelines ? { costTimelines: state.costTimelines } : {}),
+    ...(state.firstCommitAt ? { firstCommitAt: state.firstCommitAt } : {}),
+    ...(state.explanation ? { explanation: state.explanation } : {}),
+  };
+}
+
+const RESULT_HINTS: Record<ResultKind, string> = {
+  ready: 'waiting for the user',
+  stuck: 'waiting for the user',
+  merged: 'what came back and what the user decided',
+  'sent-back': 'what the user decided last time',
+  returned: 'what came back',
+};
+
+function resultGroup(state: BeadState, resolve: MentionResolver, now: number): string {
+  const { issue } = state;
+  const kind = resultKindOf(issue);
+  const h = readHandoff(issue);
+  if (!kind || !h) {
+    return '';
+  }
+  const rows = resultRowsOf(decisionDataOf(state, now), customerValueFor(issue, state.epic));
+  const problems = h.problems.map((p) => `<p class="problem">${esc(p)}</p>`).join('');
+  const summary = h.summary ? `<div class="card-summary">${linkifyBeadIds(h.summary, resolve, issue.id).split(/\r?\n/).filter((l) => l.trim() !== '').map((l) => `<p class="note">${l}</p>`).join('')}</div>` : '';
+  const headline = (icon: string, html: string, button = ''): string => `<div class="headline">${icon}<span>${html}</span>${button}</div>`;
+  const open = (label: string): string => `<button type="button" class="btn btn-primary" id="btn-open-decision">${label}</button>`;
+  const folded = (list: string[]): string => `<div class="rows">${list.join('\n')}</div>`;
+  const handoffRow = { ...rows.handoff, body: rows.handoff.body + handoffExtras(h, resolve, issue.id) };
+  let card: string;
+  let tone = '';
+  if (kind === 'ready' || kind === 'stuck') {
+    tone = kind === 'ready' ? 'warn' : 'fail';
+    const review = rows.reviewNumbers;
+    const note = kind === 'ready' && review.length > 0
+      ? `<p class="muted">${review.length === 1 ? 'Criterion' : 'Criteria'} ${review.join(', ')} ${review.length === 1 ? 'is' : 'are'} for the user to review. Merge and Reject are on the Merge screen.</p>`
+      : '';
+    card = `${headline(ic(tone as 'warn' | 'fail', tone), `<strong>${kind === 'ready' ? 'Ready to merge.' : 'Stuck.'}</strong> ${[rows.words.criteria, rows.words.checks, rows.words.files].map((w) => w.replace(/\.$/, '')).join('. ')}.`, open(kind === 'ready' ? 'Open Merge screen' : 'Open decision screen'))}
+${summary}${note}`;
+  } else if (kind === 'sent-back') {
+    const r = recordOf(issue.metadata?.[META_REVIEW_REJECTION]);
+    const when = [textOf(r.at) ? shortTime(textOf(r.at), now) : '', textOf(r.by) ? `by ${textOf(r.by)}` : ''].filter(Boolean).join(', ');
+    card = `${headline(ic('run', 'quiet'), `<strong>Sent back to the agent</strong> ${esc(when)}`, '<button type="button" class="btn btn-secondary" id="btn-show-session">Show Session</button>')}
+<blockquote>${esc(textOf(r.reason))}</blockquote>
+<p class="muted">The handoff that was sent back is not kept, only this reason.</p>`;
+  } else if (kind === 'merged') {
+    tone = 'pass';
+    const by = mergedByOf(issue, state.comments ?? []);
+    const approval = recordOf(issue.metadata?.[META_REVIEW_APPROVAL]);
+    const deferred = Object.entries(recordOf(approval.deferred));
+    const approved = approvedReviewCriteria(issue.metadata?.[META_REVIEW_APPROVAL]).filter((n) => !deferred.some(([d]) => Number(d) === n));
+    const override = verifyOverrideOf(issue.metadata?.[META_VERIFY_OVERRIDE]);
+    // bd hands a digit-only value back as a number.
+    const rating = String(issue.metadata?.[META_DX_RATING] ?? '');
+    const note = textOf(issue.metadata?.[META_DX_NOTE]);
+    const at = issue.closedAt ?? textOf(approval.at);
+    const facts: [string, string][] = [['Commit', `<code>${esc(textOf(issue.metadata?.[META_MERGED_COMMIT]).slice(0, 9))}</code>`]];
+    if (approved.length > 0) {
+      facts.push(['Approved', `${approved.length === 1 ? 'Criterion' : 'Criteria'} ${approved.map((n) => esc(n)).join(', ')}, for the user to review`]);
+    }
+    if (deferred.length > 0) {
+      facts.push(['Deferred', deferred.map(([n, follow]) => `Criterion ${esc(n)} to ${linkifyBeadIds(textOf(follow), resolve, issue.id)}`).join(', ')]);
+    }
+    if (override) {
+      facts.push(['Override', `Failed ${esc(override.checks.join(', '))}: ${esc(override.reason)}`]);
+    }
+    if (rating !== '') {
+      facts.push(['Rating', `${esc(rating)} of 5`]);
+    }
+    if (note !== '') {
+      facts.push(['Note', esc(note)]);
+    }
+    const when = [at ? shortTime(at, now) : '', by ? `by ${by}` : ''].filter(Boolean).join(', ');
+    card = `${headline(ic('pass', 'pass'), `<strong>Merged</strong> ${esc(when)}`)}
+<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+${summary}
+${folded([foldResultRow(rows.criteria), foldResultRow(handoffRow), foldResultRow(rows.checks), foldResultRow(rows.files), foldResultRow(rows.run)])}`;
+  } else {
+    card = `${headline(ic('note', 'quiet'), '<strong>Handed back by the agent.</strong>')}
+${summary}
+${folded([foldResultRow(rows.criteria), foldResultRow(handoffRow), foldResultRow(rows.checks)])}`;
+  }
+  return `<section class="group"><h2 class="group-title">Result<span class="group-hint">${RESULT_HINTS[kind]}</span></h2>
+<div class="result${tone ? ` state-${tone}` : ''}" data-result="${kind}">${card}${problems}</div></section>`;
+}
+
+const DISPATCH_WORDS: Record<string, string> = {
+  [LABEL_RUNNING]: 'Running',
+  [LABEL_VERIFYING]: 'Verifying',
+  [LABEL_WAITING]: 'Needs the user',
+  [LABEL_MERGING]: 'Merging',
+  [LABEL_QUEUED]: 'Queued',
+};
+
+/** Where the bead stands, in the words the other views use. */
+function stateBadge(issue: Issue, stateOf: StateOf): string {
+  const label = dispatchLabelOf(issue);
+  const state = stateOf(issue.id);
+  const [icon, word] =
+    textOf(issue.metadata?.[META_MERGED_COMMIT]) !== '' ? [ic('pass', 'pass'), 'Merged']
+    : label === LABEL_NEEDS_MERGE ? [ic('warn', 'warn'), 'Ready to merge']
+    : isFailureWait(issue) ? [ic('fail', 'fail'), 'Stuck']
+    : state ? [ic('run', 'quiet'), STATE_PRESENTATION[state as keyof typeof STATE_PRESENTATION]?.word ?? state]
+    : label ? [ic('run', 'quiet'), DISPATCH_WORDS[label] ?? label]
+    : [ic('info', 'quiet'), issue.status === 'open' ? 'Not started' : (STATUS_WORDS[issue.status] ?? issue.status)];
+  return `<span class="badge state-badge"${label ? ` title="${esc(label)}: dispatch state, managed by Beadweaver"` : ''}>${icon} ${esc(word)}</span>`;
+}
+
+const POINTS_HERE_WORDS: Record<string, string> = { 'parent-child': 'Child', blocks: 'Waits for this', 'discovered-from': 'Discovered from this', related: 'Related', 'relates-to': 'Related' };
+
+/** Children and dependents, with titles and states. */
+function pointsHereRow(dependents: Dependent[], lookup: BeadLookup | undefined, idHtml: (id: string) => string): string {
+  if (dependents.length === 0) {
+    return '';
+  }
+  const ordered = [...dependents.filter((d) => d.type === 'parent-child'), ...dependents.filter((d) => d.type !== 'parent-child')];
+  const rows = ordered
+    .map((d) => {
+      const other = lookup?.(d.id);
+      const kind = POINTS_HERE_WORDS[d.type] ?? `${DEPENDENCY_WORDS[d.type] ?? d.type} this`;
+      return `<tr><td class="muted">${esc(kind)}</td><td>${idHtml(d.id)}</td><td>${other ? esc(other.title) : ''}</td><td>${other ? beadStateBadge(other.status) : ''}</td></tr>`;
+    })
+    .join('');
+  return foldRow('points-here', 'Points here', ic('note', 'quiet'), `<strong>${plural(dependents.length, 'bead')}</strong>`, `<table>${rows}</table>`);
+}
+
+function bead(state: BeadState, stateOf: StateOf, resolve: MentionResolver): string {
+  const { issue } = state;
+  const now = state.now ?? Date.now();
+  const idHtml = (id: string): string => `<code>${linkifyBeadIds(id, resolve, issue.id)}</code>`;
+  const dates = [
+    ['Created', issue.createdAt],
+    ['Started', textOf(issue.metadata?.[META_DISPATCH_STARTED_AT]) || undefined],
+    ['Updated', issue.updatedAt],
+  ]
+    .flatMap(([label, at]) => (at ? [`${label} ${esc(shortTime(at, now))}`] : []))
+    .join(' · ');
+  const kind = resultKindOf(issue);
+  const parts: BeadPageParts = {
+    headerAttr: contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic'),
+    crumb: `<div class="crumb"><code>${esc(issue.id)}</code><button type="button" class="btn link" id="bf-copy-id" title="Copy the bead id">Copy</button>${stateBadge(issue, stateOf)}</div>`,
+    dates: dates ? `<p class="dates muted">${dates}</p>` : '',
+    result: resultGroup(state, resolve, now),
+    pointsHere: pointsHereRow(state.dependents ?? [], state.lookup, idHtml),
+    lookup: state.lookup,
+    idHtml,
+    record: [
+      commentsRow(state.comments ?? [], now),
+      activityRow(state, now),
+      // A merged bead's Run details row already offers Explain the cost; one button, one id.
+      costRow(state, kind !== 'merged'),
+      gatesRow(issue, now),
+      otherMetadataRow(issue, now),
+    ],
+  };
+  return `${ICON_DEFS}\n${renderBeadForm(fieldsOf(issue), { kind: 'edit', id: issue.id }, state.knownLabels ?? [], inheritedOf(issue, state.epic), parts)}`;
+}
+
+/** The Gates row's verb posts one message; the host asks the questions (quick picks) and writes. */
 const BEAD_GATES_SCRIPT = `
 document.getElementById('btn-bead-gates')?.addEventListener('click', () => vscode.postMessage({ type: 'editBeadGates' }));
 `;
@@ -454,23 +655,25 @@ const BEAD_PAGE_STATE_SCRIPT = pageStateScript({ inputs: false });
  * the form's save/delete/confirm wiring (`FORM_SCRIPT`) plus the Ctrl+wheel zoom — and posts
  * messages through `vscode.postMessage`; without a nonce (tests only) it is static and
  * script-free, so the inputs render but nothing is wired up. `stateOf` is the dispatch state of a
- * bead, for the header's context menu; `resolve`, what the store knows of a bead id mentioned in the handoff text.
+ * bead, for the state badge and context menu; `resolve`, what the store knows of a bead id mentioned in the text.
  */
 export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: StateOf = () => undefined, resolve: MentionResolver = RESOLVE_NONE): string {
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic, state.priceMultiplier, state.peers, state.capacityCost, extraUsageOfIssue(state.issue, state.readings, state.costTimelines), state.mediaExists, runsSectionOf(state.issue, state.runs ?? [], state.now ?? Date.now(), state.coveredCommits, state.focusRuns === true))
+      ? bead(state, stateOf, resolve)
       : state.kind === 'create'
-        ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
+        ? `${ICON_DEFS}\n${renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])}`
         : `<p class="muted">${esc(state.text)}</p>`;
+  const csp = nonce ? `default-src 'none'; img-src https: data: vscode-resource:; media-src https: data: vscode-resource:; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`;
+  const beadScripts = state.kind === 'bead' ? EXPLAIN_SCRIPT + BEAD_GATES_SCRIPT + RUNS_SCRIPT + FILE_LINK_SCRIPT + PATH_ACTIONS_SCRIPT + OPEN_LOG_SCRIPT + RUN_LINK_SCRIPT : '';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="${nonce ? `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`}">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${esc(title)}</title>
 <style>${STYLE}</style></head>
 <body>
 ${body}
-${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT + BEAD_GATES_SCRIPT + RUNS_SCRIPT : ''}${BEAD_PAGE_STATE_SCRIPT}</script>` : ''}
+${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${beadScripts}${BEAD_PAGE_STATE_SCRIPT}</script>` : ''}
 </body></html>`;
 }

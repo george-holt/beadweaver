@@ -7,6 +7,7 @@ import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../disp
 import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
 import { DEFAULT_OUTLIER_PREFS, PeerBaseline } from '../../../dispatch/estimate';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
+import { shortTime } from '../../../views/shortTime';
 import { EXPLANATION } from './costExplanationFixture';
 
 function issue(over: Partial<Issue> = {}): Issue {
@@ -57,10 +58,15 @@ suite('renderBeadPanel', () => {
     assert.ok(html.split(ESCAPED).length > 15, 'escaped form appears for each field');
   });
 
-  test('no handoff: says so, and nothing else breaks', () => {
+  test('no handoff: no Result group, no empty record rows, and nothing else breaks', () => {
     const html = render(issue());
-    assert.ok(html.includes('No handoff recorded'));
-    assert.ok(html.includes('No runs recorded for this bead'));
+    assert.ok(!html.includes('data-result=') && !/>Result</.test(html));
+    for (const absent of ['row-activity', 'row-cost', 'row-metadata']) {
+      assert.ok(!html.includes(`id="${absent}"`), absent);
+    }
+    for (const present of ['row-comments', 'row-gates']) {
+      assert.ok(html.includes(`id="${present}"`), present);
+    }
     assert.ok(!html.includes('undefined') && !html.includes('null'));
   });
 
@@ -89,7 +95,7 @@ suite('renderBeadPanel', () => {
     for (const want of ['done', 'SUM', 'HAND', 'a.test.ts', 'renamed', 'ran npm test', 'not done']) {
       assert.ok(html.includes(want), `html contains ${want}`);
     }
-    assert.ok(html.includes('class="met"') && html.includes('class="unmet"'), 'met and not-met are distinguishable');
+    assert.ok(html.includes('class="status met"') && html.includes('class="status unmet"'), 'met and not-met are distinguishable');
   });
 
   test('a needs-input handoff shows its question', () => {
@@ -123,7 +129,7 @@ suite('renderBeadPanel', () => {
 
   test('a passed/failed verify record is shown as a readable line (bw-dwhr)', () => {
     const passed = render(issue({ metadata: { verify: JSON.stringify({ passed: true, at: '2026-10-07T00:00:00Z' }) } }));
-    assert.match(passed, /Verify: passed \(2026-10-07T00:00:00Z\)/);
+    assert.ok(passed.includes(`Verify: passed (${shortTime('2026-10-07T00:00:00Z')})`));
     const failed = render(issue({ metadata: { verify: JSON.stringify({ passed: false, reason: 'tests red' }) } }));
     assert.match(failed, /Verify: FAILED.*tests red/);
   });
@@ -168,11 +174,11 @@ suite('renderBeadPanel', () => {
 
   test('verify with no checks recorded (bw-jmqz.2): the passed/failed line still shows, with no summary line added', () => {
     const html = render(issue({ metadata: { verify: JSON.stringify({ passed: true, at: '2026-10-07T00:00:00Z' }) } }));
-    assert.ok(html.includes('Verify: passed (2026-10-07T00:00:00Z)'));
+    assert.ok(html.includes(`Verify: passed (${shortTime('2026-10-07T00:00:00Z')})`));
     assert.ok(!html.includes('Verified:'));
   });
 
-  test('[review] criteria show an Awaiting your review section with each review pointer (bw-dwhr)', () => {
+  test('[review] criteria are marked for the user’s review, with each review pointer (bw-dwhr)', () => {
     const html = render(
       issue({
         acceptanceCriteria: '1. It adds the thing.\n2. [review] The badge looks right.',
@@ -185,8 +191,7 @@ suite('renderBeadPanel', () => {
         },
       }),
     );
-    assert.ok(html.includes('Awaiting the user\'s review'));
-    assert.match(html, /#2 \[review\] The badge looks right\.[\s\S]*docs\/shot\.png: judge the badge colour/);
+    assert.match(html, /The badge looks right\.[\s\S]*for the user’s review[\s\S]*docs\/shot\.png: judge the badge colour/);
   });
 
   test('a [review] pointer naming media that is no longer on this machine says "media no longer kept" beside it (bw-vbsy.2)', () => {
@@ -195,27 +200,26 @@ suite('renderBeadPanel', () => {
       acceptanceCriteria: '1. [review] The badge looks right.',
       metadata: { summary: 's', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'done', review: pointer }]) },
     });
-    const html = renderBeadPanel({ kind: 'bead', issue: issueWith, mediaExists: (rel) => rel.endsWith('kept.png') });
+    const html = renderBeadPanel({ kind: 'bead', issue: issueWith, mediaFor: (rel: string) => (rel.endsWith('kept.png') ? { rel, uri: 'kept-uri', kind: 'image' } : undefined) });
     assert.ok(html.includes(`${pointer}`), 'the pointer text is unchanged');
     assert.strictEqual(html.match(/media no longer kept/g)?.length, 1, 'only the missing file is flagged');
     assert.ok(html.includes('.beads/bw-media/bw-1/shot.png (media no longer kept)'));
-    assert.ok(!html.includes('<img'), 'no image element');
-    assert.ok(!renderBeadPanel({ kind: 'bead', issue: issueWith }).includes('no longer kept'), 'with no existence check wired, nothing is claimed gone');
+    assert.strictEqual(html.match(/<img /g)?.length, 1, 'the kept file is shown');
   });
 
-  test('a [review] criterion with no review pointer says so', () => {
+  test('a [review] criterion with no review pointer is still marked for the user’s review', () => {
     const html = render(
       issue({
         acceptanceCriteria: '1. [review] The badge looks right.',
         metadata: { summary: 's', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'done' }]) },
       }),
     );
-    assert.match(html, /Awaiting the user's review[\s\S]*No review pointer recorded/);
+    assert.ok(html.includes('class="status review"'));
   });
 
-  test('a bead without [review] criteria has no Awaiting your review section', () => {
+  test('a bead without [review] criteria marks nothing for the user’s review', () => {
     const html = render(issue({ acceptanceCriteria: '1. It adds the thing.', metadata: { summary: 's' } }));
-    assert.ok(!html.includes('Awaiting the user\'s review'));
+    assert.ok(!html.includes('class="status review"'));
   });
 
   test('the Bill section on the beadPanel renders only the fields present (bw-jmqz.3): full metadata shows wall-clock, retries, human interactions, tokens and dollars', () => {
@@ -379,9 +383,10 @@ suite('renderBeadPanel', () => {
     assert.ok(!html.includes('btn-explain-outlier'));
   });
 
-  test('the beadPanel Bill section with no metadata or notes shows only human interactions, as 0, not undefined', () => {
-    const html = render(issue());
-    assert.ok(html.includes('<h2>Costs</h2>') &&html.includes('User interactions'));
+  test('the beadPanel Bill section with only an interaction recorded shows no unrecorded rows, and never undefined', () => {
+    assert.ok(!render(issue()).includes('<h2>Costs</h2>'), 'nothing recorded: no Cost row');
+    const html = render(issue({ notes: "Answer to the session's question (from the user):\nUse port 8080" }));
+    assert.ok(html.includes('<h2>Costs</h2>') && html.includes('User interactions'));
     assert.ok(!html.includes('Wall-clock'), 'no wall-clock when unrecorded');
     assert.ok(!html.includes('Retries'), 'no retries when unrecorded');
     assert.ok(!html.includes('<th>Cost</th>') && !html.includes('Tokens'), 'no cost or tokens when unrecorded');
@@ -407,7 +412,7 @@ suite('renderBeadPanel', () => {
       }),
     );
     assert.ok(html.includes('other_key'), 'an unrelated key still shows in Metadata');
-    const metadataTable = html.slice(html.indexOf('<h2>Metadata</h2>'));
+    const metadataTable = html.slice(html.indexOf('id="row-metadata"'), html.indexOf('<div class="savebar">') > 0 ? html.indexOf('<div class="savebar">') : html.indexOf('</form>'));
     assert.ok(!metadataTable.includes('dispatch_started_at') && !metadataTable.includes('dispatch_retry_count') && !metadataTable.includes('dispatch_usage'));
   });
 
@@ -509,7 +514,7 @@ suite('beadPanel why section (bw-uzkw.2)', () => {
   });
 
   test('why section: no per-call data at all renders a readable placeholder, not a crash', () => {
-    const html = render(issue());
+    const html = render(issue({ metadata: { dispatch_retry_count: '1' } }));
     assert.ok(html.includes('<h2>Why</h2>'));
     assert.ok(html.includes('No per-call cost data available.'));
   });
@@ -593,7 +598,7 @@ suite('renderBeadPanel (beadPanelHtml, bw-yzwf.9): design, assignee, created/upd
       comments: [{ author: EVIL, text: EVIL, createdAt: '2026-10-03T00:00:00Z' }],
       dependents: [{ id: EVIL, type: 'parent-child' }, { id: 'bw-dep', type: EVIL }],
     });
-    for (const want of ['Ann', 'DESIGN TEXT', '2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z', '2026-10-03T00:00:00Z', 'bw-dep']) {
+    for (const want of ['Ann', 'DESIGN TEXT', shortTime('2026-10-01T00:00:00Z'), shortTime('2026-10-02T00:00:00Z'), shortTime('2026-10-03T00:00:00Z'), 'bw-dep']) {
       assert.ok(html.includes(want), `html contains ${want}`);
     }
     assert.ok(!html.includes('<img'), 'no raw tag anywhere');
@@ -606,13 +611,16 @@ suite('renderBeadPanel (beadPanelHtml, bw-yzwf.9): design, assignee, created/upd
     assert.ok(!html.includes('undefined') && !html.includes('null'));
   });
 
-  test('Children and Dependents are only shown when there is one of that kind', () => {
-    const withChild = renderBeadPanel({ kind: 'bead', issue: fixture, dependents: [{ id: 'bw-child', type: 'parent-child' }] });
-    assert.ok(withChild.includes('Children') && withChild.includes('bw-child'));
-    assert.ok(!withChild.includes('Dependents'));
-    const withDependent = renderBeadPanel({ kind: 'bead', issue: fixture, dependents: [{ id: 'bw-other', type: 'blocks' }] });
-    assert.ok(withDependent.includes('Dependents') && withDependent.includes('bw-other'));
-    assert.ok(!withDependent.includes('Children'));
+  test('Points here lists children and dependents with titles and states, and is absent with neither', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: fixture,
+      dependents: [{ id: 'bw-other', type: 'blocks' }, { id: 'bw-child', type: 'parent-child' }],
+      lookup: (id: string) => ({ title: `Title of ${id}`, status: 'in_progress' }),
+    });
+    const row = html.slice(html.indexOf('id="row-points-here"'), html.indexOf('<!-- /row -->', html.indexOf('id="row-points-here"')));
+    assert.match(row, /Child<\/td>[\s\S]*bw-child[\s\S]*Title of bw-child[\s\S]*In progress[\s\S]*Waits for this<\/td>[\s\S]*bw-other/);
+    assert.ok(!render(fixture).includes('row-points-here'));
   });
 
   test('the page script still contains no postMessage, for any amount of comments and dependents', () => {
@@ -628,15 +636,15 @@ suite('renderBeadPanel (beadPanelHtml, bw-yzwf.9): design, assignee, created/upd
 });
 
 suite('renderBeadPanel: labels (bw-mxvu)', () => {
-  test('the header shows the bead\'s user labels as chips; the dispatch state stays a separate badge', () => {
+  test('the card shows the bead\'s user labels as chips; the dispatch state stays a separate badge', () => {
     const html = render(issue({ labels: ['design-review', 'dispatch-running', 'ui'] }));
-    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
-    assert.ok(header.includes('class="bead-labels"') && header.includes('>design-review</span>') && header.includes('>ui</span>'));
-    assert.ok(header.includes('dispatch-running') && !/class="chip"[^>]*>dispatch-running/.test(header), 'dispatch state is a badge, not a label chip');
+    const card = html.slice(html.indexOf('class="bead-card"'), html.indexOf('</section>'));
+    assert.ok(card.includes('class="chip">design-review<') && card.includes('class="chip">ui<'));
+    assert.ok(card.includes('dispatch-running') && !/class="chip">dispatch-running/.test(card), 'dispatch state is a badge, not a label chip');
   });
 
-  test('a bead with only system labels has no label row', () => {
-    assert.ok(!render(issue({ labels: ['hold', 'dispatch-running'] })).includes('bead-labels'));
+  test('a bead with only system labels has no label chip', () => {
+    assert.ok(!render(issue({ labels: ['hold', 'dispatch-running'] })).includes('class="chip">'));
   });
 
   test('known labels reach the form as suggestions', () => {
@@ -733,11 +741,10 @@ suite('beadPanel timeline (bw-ajwn.5)', () => {
     assert.ok(html.includes('in progress'));
   });
 
-  test('an empty timeline (no phase/step comments) renders a plain "No progress recorded" line', () => {
+  test('no phase/step comments and no runs: there is no Activity row', () => {
     const noEvents = renderBeadPanel({ kind: 'bead', issue: fixture, comments: [{ text: 'just a human note' }] });
-    assert.ok(noEvents.includes('No progress recorded'));
-    const noComments = renderBeadPanel({ kind: 'bead', issue: fixture });
-    assert.ok(noComments.includes('No progress recorded'));
+    assert.ok(!noEvents.includes('row-activity'));
+    assert.ok(!render(fixture).includes('row-activity'));
   });
 
   test('a free-text phase name is HTML-escaped in the timeline', () => {
@@ -781,8 +788,8 @@ suite('renderBeadPanel: linkify bead ids in the handoff text (bw-suxd.5)', () =>
     const { context } = pills[0];
     assert.strictEqual(context.id, 'bw-other');
     assert.deepStrictEqual([context.beadSession, context.beadTerminal, context.beadManual], [true, true, false]);
-    assert.ok(html.includes('<pre>bw-1 needs <span class="bead-pill"'), 'the panel bead id is plain text');
-    assert.ok(html.includes('<pre>see bw-1</pre>'));
+    assert.ok(html.includes('<p class="note">bw-1 needs <span class="bead-pill"'), 'the panel bead id is plain text');
+    assert.ok(html.includes('see bw-1'));
     assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && !html.includes('<script>alert(1)'));
   });
 

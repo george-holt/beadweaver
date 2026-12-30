@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bead page mockup: bw-dckx</title>
+<style>
+/* Stand-ins for the variables VS Code gives a webview. Values approximate the default
+     Dark Modern, Light Modern and High Contrast Dark themes. Everything below this block
+     uses only var(--vscode-*), so it can move into the product unchanged. */
+  body[data-theme="dark"] {
+    --vscode-editor-background: #1f1f1f; --vscode-sideBar-background: #181818; --vscode-editorWidget-background: #252526;
+    --vscode-foreground: #cccccc; --vscode-descriptionForeground: #9d9d9d;
+    --vscode-panel-border: #2b2b2b; --vscode-widget-border: #3c3c3c;
+    --vscode-textLink-foreground: #4daafc; --vscode-focusBorder: #0078d4;
+    --vscode-testing-iconPassed: #73c991; --vscode-testing-iconFailed: #f14c4c;
+    --vscode-errorForeground: #f85149; --vscode-editorWarning-foreground: #cca700;
+    --vscode-button-background: #0078d4; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #026ec1;
+    --vscode-button-secondaryBackground: #313131; --vscode-button-secondaryForeground: #cccccc; --vscode-button-secondaryHoverBackground: #3c3c3c;
+    --vscode-button-border: transparent;
+    --vscode-badge-background: #3a3a3a; --vscode-badge-foreground: #f8f8f8;
+    --vscode-list-hoverBackground: #2a2d2e; --vscode-textCodeBlock-background: #2b2b2b;
+    --vscode-inputValidation-warningBackground: #352a05; --vscode-inputValidation-warningBorder: #b89500;
+    --vscode-charts-blue: #3794ff; --vscode-charts-purple: #b180d7;
+    --vscode-contrastBorder: transparent;
+  }
+  body[data-theme="light"] {
+    --vscode-editor-background: #ffffff; --vscode-sideBar-background: #f8f8f8; --vscode-editorWidget-background: #f8f8f8;
+    --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #6a6a6a;
+    --vscode-panel-border: #e5e5e5; --vscode-widget-border: #d4d4d4;
+    --vscode-textLink-foreground: #005fb8; --vscode-focusBorder: #005fb8;
+    --vscode-testing-iconPassed: #388a34; --vscode-testing-iconFailed: #d32f2f;
+    --vscode-errorForeground: #a1260d; --vscode-editorWarning-foreground: #9a6700;
+    --vscode-button-background: #005fb8; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #0258a8;
+    --vscode-button-secondaryBackground: #e5e5e5; --vscode-button-secondaryForeground: #3b3b3b; --vscode-button-secondaryHoverBackground: #cccccc;
+    --vscode-button-border: transparent;
+    --vscode-badge-background: #e0e0e0; --vscode-badge-foreground: #3b3b3b;
+    --vscode-list-hoverBackground: #f2f2f2; --vscode-textCodeBlock-background: #ececec;
+    --vscode-inputValidation-warningBackground: #f6f5d2; --vscode-inputValidation-warningBorder: #b89500;
+    --vscode-charts-blue: #1a85ff; --vscode-charts-purple: #652d90;
+    --vscode-contrastBorder: transparent;
+  }
+  body[data-theme="hc"] {
+    --vscode-editor-background: #000000; --vscode-sideBar-background: #000000; --vscode-editorWidget-background: #000000;
+    --vscode-foreground: #ffffff; --vscode-descriptionForeground: #e0e0e0;
+    --vscode-panel-border: #6fc3df; --vscode-widget-border: #6fc3df;
+    --vscode-textLink-foreground: #21a6ff; --vscode-focusBorder: #f38518;
+    --vscode-testing-iconPassed: #89d185; --vscode-testing-iconFailed: #f48771;
+    --vscode-errorForeground: #f48771; --vscode-editorWarning-foreground: #ffd866;
+    --vscode-button-background: #000000; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #000000;
+    --vscode-button-secondaryBackground: #000000; --vscode-button-secondaryForeground: #ffffff; --vscode-button-secondaryHoverBackground: #000000;
+    --vscode-button-border: #6fc3df;
+    --vscode-badge-background: #000000; --vscode-badge-foreground: #ffffff;
+    --vscode-list-hoverBackground: #000000; --vscode-textCodeBlock-background: #000000;
+    --vscode-inputValidation-warningBackground: #000000; --vscode-inputValidation-warningBorder: #ffd866;
+    --vscode-charts-blue: #3794ff; --vscode-charts-purple: #b180d7;
+    --vscode-contrastBorder: #6fc3df;
+  }
+
+  /* ---------- Page ---------- */
+  body { --pass: var(--vscode-testing-iconPassed); --fail: var(--vscode-testing-iconFailed); --warn: var(--vscode-editorWarning-foreground);
+          --muted: var(--vscode-descriptionForeground); --line: var(--vscode-widget-border); --hair: var(--vscode-panel-border); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--vscode-editor-background); color: var(--vscode-foreground); font: 13px/1.5 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  a { color: var(--vscode-textLink-foreground); }
+  :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  code { font: 12px Consolas, "Cascadia Mono", monospace; background: var(--vscode-textCodeBlock-background); padding: 1px 5px; border-radius: 3px; }
+  .muted { color: var(--muted); }
+  .ic { width: 16px; height: 16px; flex: none; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.pass { color: var(--pass); } .ic.fail { color: var(--fail); } .ic.warn { color: var(--warn); } .ic.quiet { color: var(--muted); }
+
+  .mock-bar { border-bottom: 1px solid var(--line); padding: 6px 24px; color: var(--muted); display: flex; gap: 20px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .mock-bar label { color: var(--vscode-foreground); cursor: pointer; margin-right: 10px; }
+
+  main { padding: 24px; display: grid; gap: 24px; grid-template-columns: minmax(0, 860px); }
+  @media (min-width: 1240px) {
+    /* Wide editor: the decision stays in view while the user reads the evidence. */
+    main { grid-template-columns: minmax(380px, 460px) minmax(0, 860px); align-items: start; }
+    .decision { position: sticky; top: 24px; }
+  }
+
+  /* ---------- Decision card ---------- */
+  .decision { background: var(--vscode-editorWidget-background); border: 1px solid var(--line); border-left-width: 3px; border-radius: 6px; }
+  body[data-state="ok"] .decision { border-left-color: var(--pass); }
+  body[data-state="mixed"] .decision { border-left-color: var(--warn); }
+  body[data-state="bad"] .decision { border-left-color: var(--fail); }
+  .decision > * { padding-left: 20px; padding-right: 20px; }
+  .head { padding-top: 16px; padding-bottom: 14px; }
+  .crumb { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .crumb code { background: none; padding: 0; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); border: 1px solid var(--vscode-contrastBorder); border-radius: 10px; padding: 0 8px 0 5px; font-size: 11px; line-height: 18px; }
+  .badge .ic { width: 13px; height: 13px; vertical-align: 0; }
+  h1 { font-size: 16px; line-height: 1.35; font-weight: 600; margin: 0 0 10px; }
+  .summary { margin: 0; }
+
+  .verdict { list-style: none; margin: 0; padding-top: 4px; padding-bottom: 4px; border-top: 1px solid var(--hair); }
+  .verdict li { margin: 0 -8px; }
+  .verdict a { display: flex; gap: 8px; align-items: flex-start; padding: 5px 8px; border-radius: 4px; color: inherit; text-decoration: none; }
+  .verdict a:hover { background: var(--vscode-list-hoverBackground); }
+  .verdict a .go { margin-left: auto; color: var(--muted); opacity: 0; }
+  .verdict a:hover .go, .verdict a:focus-visible .go { opacity: 1; }
+  .verdict .ic { margin-top: 2px; }
+  .verdict strong { font-weight: 600; }
+
+  .before { background: var(--vscode-inputValidation-warningBackground); border-top: 1px solid var(--vscode-inputValidation-warningBorder); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder); padding-top: 10px; padding-bottom: 12px; }
+  .before h2 { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; margin: 0 0 6px; }
+  .before dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .before dt { color: var(--muted); }
+  .before dd { margin: 0; }
+
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 14px; padding-bottom: 14px; }
+  button { font: inherit; padding: 4px 14px; border-radius: 3px; border: 1px solid var(--vscode-button-border); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); cursor: pointer; }
+  button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+  button.primary:hover { background: var(--vscode-button-hoverBackground); }
+  button.inline { padding: 0 8px; font-size: 12px; margin-left: 6px; }
+  .rating { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 2px; }
+  .rating button { padding: 0 6px; background: none; color: var(--muted); border-color: transparent; }
+  .rating button:hover { background: var(--vscode-list-hoverBackground); color: var(--vscode-foreground); }
+
+  /* ---------- Groups of rows ---------- */
+  .detail { display: grid; gap: 24px; }
+  .group h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px 2px; }
+  .group h2 span { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 8px; }
+  .rows { border: 1px solid var(--line); border-radius: 6px; background: var(--vscode-sideBar-background); overflow: visible; }
+  .rows > * + * { border-top: 1px solid var(--hair); }
+  /* A row whose contents are always shown: the acceptance criteria titles need no click. */
+  .row-static { padding: 9px 14px 8px 10px; }
+  .row-head { display: flex; gap: 8px; align-items: flex-start; padding-left: 24px; }
+  .row-head .ic { margin-top: 2px; }
+  .crit-list { padding: 4px 0 0 28px; }
+  .crit-list details.sub > summary { padding: 5px 6px; }
+  .crit-list .ic { margin-top: 2px; }
+  .crit-n { color: var(--muted); width: 22px; flex: none; }
+  .crit-list .sub-body { padding: 2px 0 10px 76px; }
+  .crit-list .sub-body p { margin: 4px 0; }
+  details.row > summary { cursor: pointer; padding: 9px 14px 9px 10px; display: flex; gap: 8px; align-items: flex-start; list-style: none; border-radius: 5px; }
+  details.row > summary::-webkit-details-marker, details.sub > summary::-webkit-details-marker { display: none; }
+  details.row > summary:hover, details.sub > summary:hover { background: var(--vscode-list-hoverBackground); }
+  body[data-theme="hc"] details > summary:hover { outline: 1px dashed var(--vscode-focusBorder); outline-offset: -1px; }
+  summary > .chev { color: var(--muted); margin-top: 2px; }
+  details[open] > summary > .chev { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: no-preference) { summary > .chev { transition: transform .12s; } }
+  summary > .ic.status { margin-top: 2px; }
+  .row-title { font-weight: 600; width: 148px; flex: none; }
+  .row-sum { color: var(--muted); min-width: 0; }
+  .row-sum b { color: var(--vscode-foreground); font-weight: 600; }
+  .row-sum .line2 { display: block; margin-top: 2px; }
+  .row-body { padding: 4px 14px 16px 58px; }
+  .row-body p { margin: 6px 0; }
+  .row-body h3 { font-size: 12px; margin: 14px 0 4px; }
+
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; font-weight: 400; color: var(--muted); font-size: 12px; }
+  th, td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--hair); vertical-align: top; }
+  tr:last-child > td { border-bottom: none; }
+  td.n, th.n { text-align: right; }
+  td.n:last-child, th.n:last-child { padding-right: 0; }
+  .add { color: var(--pass); } .del { color: var(--vscode-errorForeground); }
+  ul.plain { margin: 4px 0; padding-left: 18px; }
+
+  /* Proportion bar and its legend. Colour is never the only signal: every segment is also a labelled count. */
+  .bar { display: inline-flex; width: 110px; height: 8px; border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 10px; background: var(--vscode-badge-background); outline: 1px solid var(--vscode-contrastBorder); }
+  .bar.small { width: 64px; }
+  .bar i { display: block; height: 100%; }
+  .p { background: var(--pass); }
+  .c { background: repeating-linear-gradient(135deg, var(--pass) 0 3px, transparent 3px 5px); }
+  .o { background: var(--warn); } .f { background: var(--fail); } .s { background: var(--muted); opacity: .55; }
+  .k1 { background: var(--vscode-charts-blue); } .k2 { background: var(--vscode-charts-blue); opacity: .5; }
+  .k3 { background: var(--vscode-charts-purple); } .k4 { background: var(--vscode-charts-purple); opacity: .5; }
+  .bar .c, .bar .o, .bar .f { min-width: 5px; } .bar .k2, .bar .k3, .bar .k4 { min-width: 3px; }
+  .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+  .stat { white-space: nowrap; color: var(--vscode-foreground); }
+  .stat.zero { color: var(--muted); }
+  .stat.alert { font-weight: 600; }
+  .sep { color: var(--muted); opacity: .6; margin: 0 6px; }
+
+  /* Hover and keyboard-focus popover */
+  .tip { position: relative; }
+  .tip .tip-body { display: none; position: absolute; left: 0; top: calc(100% + 6px); z-index: 5; width: 400px; background: var(--vscode-editorWidget-background); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; color: var(--vscode-foreground); box-shadow: 0 4px 12px #0006; }
+  .tip:hover .tip-body, summary:focus-visible .tip-body { display: block; }
+  .tip-body table { margin-bottom: 4px; }
+  .tip-body td { border: none; padding: 1px 12px 1px 0; }
+
+  /* Nested disclosure */
+  details.sub > summary { cursor: pointer; padding: 4px 6px; margin: 0 -6px; display: flex; gap: 6px; align-items: flex-start; list-style: none; border-radius: 4px; }
+  .sub-body { padding: 4px 0 8px 22px; }
+  .invented { color: var(--warn); font-size: 11px; }
+  .note-kind { width: 104px; flex: none; color: var(--muted); }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 9px; padding: 0 7px; margin-left: 8px; white-space: nowrap; }
+  .section-gap { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--hair); }
+
+  /* Which commit a result belongs to */
+  .fresh { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11px; line-height: 18px; border-radius: 10px; padding: 0 8px 0 5px; border: 1px solid var(--line); color: var(--vscode-foreground); background: transparent; white-space: nowrap; }
+  .fresh .ic { width: 13px; height: 13px; vertical-align: 0; }
+  span.fresh { color: var(--muted); padding-left: 8px; }
+  button.fresh { cursor: pointer; }
+  button.fresh:hover { background: var(--vscode-list-hoverBackground); }
+  .fresh.claimed { border-style: dashed; }
+  .fresh.stale { border-color: var(--warn); }
+  tr.why td { padding: 2px 12px 10px 0; color: var(--muted); font-size: 12px; }
+  tr.why[hidden] { display: none; }
+  tr.has-why > td { border-bottom: none; }
+  .err { color: var(--vscode-errorForeground); font-weight: 600; }
+
+  /* State switching: an element with data-s shows only in the states it lists */
+  body[data-state="ok"] [data-s]:not([data-s~="ok"]),
+  body[data-state="mixed"] [data-s]:not([data-s~="mixed"]),
+  body[data-state="bad"] [data-s]:not([data-s~="bad"]) { display: none; }
+
+  /* ---------- Additions for the bead page ---------- */
+  body[data-theme="dark"] { --vscode-input-background: #313131; --vscode-input-foreground: #cccccc; --vscode-input-border: #3c3c3c; --vscode-input-placeholderForeground: #808080; }
+  body[data-theme="light"] { --vscode-input-background: #ffffff; --vscode-input-foreground: #3b3b3b; --vscode-input-border: #cecece; --vscode-input-placeholderForeground: #767676; }
+  body[data-theme="hc"] { --vscode-input-background: #000000; --vscode-input-foreground: #ffffff; --vscode-input-border: #6fc3df; --vscode-input-placeholderForeground: #c0c0c0; }
+
+  /* State switching: an element with data-in shows only in the states it lists */
+  body[data-state="new"] [data-in]:not([data-in~="new"]),
+  body[data-state="pending"] [data-in]:not([data-in~="pending"]),
+  body[data-state="merged"] [data-in]:not([data-in~="merged"]),
+  body[data-state="rejected"] [data-in]:not([data-in~="rejected"]) { display: none; }
+
+  main { padding-bottom: 80px; }
+  .small { font-size: 12px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* Fields */
+  input[type="text"], select, textarea { font: inherit; width: 100%; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border); border-radius: 3px; padding: 3px 7px; min-height: 26px; }
+  textarea { resize: vertical; line-height: 1.5; display: block; }
+  ::placeholder { color: var(--vscode-input-placeholderForeground); }
+  label.fl { display: block; font-size: 12px; color: var(--muted); margin: 0 0 3px; }
+  button[disabled] { opacity: .5; cursor: default; }
+  button.danger { color: var(--vscode-errorForeground); background: none; border-color: transparent; }
+  button.link { background: none; border: none; padding: 0; color: var(--vscode-textLink-foreground); }
+  button.link:hover { background: none; text-decoration: underline; }
+
+  /* The bead card: identity and properties, in view while the rest scrolls */
+  .card { border-left-color: var(--line); }
+  body[data-state="pending"] .card { border-left-color: var(--warn); }
+  body[data-state="merged"] .card { border-left-color: var(--pass); }
+  .title-input { resize: none; font-size: 16px; font-weight: 600; line-height: 1.35; padding: 4px 7px; margin: 0 -8px 8px; width: calc(100% + 16px); background: transparent; border-color: transparent; }
+  .title-input:hover { border-color: var(--vscode-input-border); }
+  .title-input:focus { background: var(--vscode-input-background); border-color: var(--vscode-focusBorder); outline: none; }
+  .props { border-top: 1px solid var(--hair); padding-top: 12px; padding-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .props .wide { grid-column: 1 / -1; }
+  .props .three { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .props h3 { grid-column: 1 / -1; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 6px 0 -4px; }
+  .props h3 span { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; border: 1px solid var(--vscode-input-border); background: var(--vscode-input-background); border-radius: 3px; padding: 3px 4px; min-height: 26px; }
+  .chips input { border: none; background: none; min-height: 0; padding: 0 4px; width: 90px; flex: 1; }
+  .chips input:focus { outline: none; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); border: 1px solid var(--vscode-contrastBorder); border-radius: 9px; padding: 0 3px 0 8px; font-size: 11px; line-height: 18px; }
+  .chip button { padding: 0 4px; background: none; border: none; color: inherit; opacity: .7; }
+  .suggest { margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .suggest button { padding: 0 7px; font-size: 11px; border-radius: 9px; background: none; border: 1px dashed var(--line); color: var(--muted); margin-left: 4px; }
+  .card .actions { border-top: 1px solid var(--hair); }
+  .save-state { color: var(--muted); font-size: 12px; }
+  .more { margin-left: auto; display: flex; gap: 2px; }
+
+  /* Fixed bar on a narrow editor, where the card scrolls away */
+  .savebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 24px; gap: 10px; align-items: center; background: var(--vscode-editorWidget-background); border-top: 1px solid var(--line); z-index: 6; }
+  @media (max-width: 1239px) { body[data-dirty] .savebar { display: flex; } }
+
+  /* Result */
+  .result { background: var(--vscode-editorWidget-background); border: 1px solid var(--line); border-left-width: 3px; border-radius: 6px; padding: 14px 18px; }
+  body[data-state="pending"] .result { border-left-color: var(--warn); }
+  body[data-state="merged"] .result { border-left-color: var(--pass); }
+  body[data-state="rejected"] .result { border-left-color: var(--muted); }
+  .result .headline { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+  .result .headline strong { font-weight: 600; }
+  .result .headline .ic { margin-top: 3px; }
+  .result .headline button { margin-left: auto; flex: none; }
+  .result p { margin: 8px 0 0 24px; }
+  .result dl { margin: 10px 0 0 24px; display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; }
+  .result dt { color: var(--muted); } .result dd { margin: 0; }
+  .result blockquote { margin: 8px 0 0 24px; padding: 6px 12px; border-left: 2px solid var(--line); }
+  .result .rows { margin-top: 14px; }
+
+  /* Definition */
+  .fields { border: 1px solid var(--line); border-radius: 6px; background: var(--vscode-sideBar-background); }
+  .fields > * + * { border-top: 1px solid var(--hair); }
+  .field { padding: 10px 14px 12px; }
+  .field label { display: flex; gap: 8px; align-items: baseline; font-weight: 600; margin-bottom: 5px; }
+  .field label span { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .field textarea { font: 12.5px/1.55 Consolas, "Cascadia Mono", monospace; }
+  .fields details.row .row-body { padding: 0 14px 12px 34px; }
+  .fields details.row .row-body textarea { font: 12.5px/1.55 Consolas, "Cascadia Mono", monospace; }
+
+  /* Relations */
+  .rel td { vertical-align: middle; }
+  .rel td.kind { width: 150px; }
+  .rel td.id { width: 84px; white-space: nowrap; }
+  .rel td.st { width: 1%; white-space: nowrap; }
+  .rel td.x { width: 1%; padding-right: 0; }
+  .rel-add { display: flex; gap: 8px; margin-top: 8px; }
+  .rel-add select { width: 150px; flex: none; }
+  .comment { margin: 0 0 10px; }
+  .comment .who { font-weight: 600; margin-right: 6px; }
+  dl.kv { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; }
+  dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; }
+</style>
+</head>
+<body data-state="new" data-theme="dark">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pass" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.2 8.2l2 2 3.7-4"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2 14.4 13.4H1.6z"/><path d="M8 6.4v3.4M8 11.5v.2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.4v3.6M8 5v.2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.8 10.2 8 6 12.2"/></symbol>
+  <symbol id="i-files" viewBox="0 0 16 16"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/></symbol>
+  <symbol id="i-note" viewBox="0 0 16 16"><path d="M2.5 3h11v8h-6l-3 2.6V11h-2z"/></symbol>
+  <symbol id="i-run" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 4.5V8l2.4 1.6"/></symbol>
+  <symbol id="i-open" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M6.5 4 3 7.5 6.5 11"/><path d="M3 7.5h6.5a3.5 3.5 0 0 1 0 7H8"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/></symbol>
+  <symbol id="i-gate" viewBox="0 0 16 16"><path d="M3 13.5V5l5-2.5L13 5v8.5"/><path d="M6.5 13.5V9h3v4.5"/></symbol>
+</svg>
+
+<div class="mock-bar">
+  <strong>Mockup, not the product.</strong>
+  <span>Bead is:
+    <label><input type="radio" name="state" value="new" checked> Not started</label>
+    <label><input type="radio" name="state" value="pending"> Ready to merge</label>
+    <label><input type="radio" name="state" value="merged"> Merged</label>
+    <label><input type="radio" name="state" value="rejected"> Sent back</label></span>
+  <span>Theme:
+    <label><input type="radio" name="theme" value="dark" checked> Dark</label>
+    <label><input type="radio" name="theme" value="light"> Light</label>
+    <label><input type="radio" name="theme" value="hc"> High contrast</label></span>
+  <span>Text is bw-dckx's. Figures marked <span class="invented">(invented)</span> are not.</span>
+</div>
+
+<main>
+  <!-- 1. The bead card: what it is and its properties. Every field is an input, as today. -->
+  <section class="decision card" aria-label="Bead">
+    <div class="head">
+      <div class="crumb">
+        <code>bw-dckx</code><button class="link small" title="Copy the bead id">Copy</button>
+        <span class="badge" data-in="new"><svg class="ic quiet"><use href="#i-open"/></svg>Not started</span>
+        <span class="badge" data-in="pending"><svg class="ic warn"><use href="#i-warn"/></svg>Ready to merge</span>
+        <span class="badge" data-in="merged"><svg class="ic pass"><use href="#i-pass"/></svg>Merged</span>
+        <span class="badge" data-in="rejected"><svg class="ic quiet"><use href="#i-run"/></svg>Agent working</span>
+      </div>
+      <label class="vh" for="f-title">Title</label>
+      <textarea id="f-title" class="title-input" rows="2" data-name="Title">Merge screen: one decision block, then details that open on demand</textarea>
+      <div class="muted small">Created Dec 29<span data-in="pending merged rejected"> · Started Dec 29</span> · Updated Dec 29, 2:56 PM</div>
+    </div>
+
+    <div class="props">
+      <div><label class="fl" for="f-type">Type</label><select id="f-type" data-name="Type"><option>Task</option><option selected>Feature</option><option>Bug</option><option>Chore</option><option>Epic</option></select></div>
+      <div><label class="fl" for="f-pri">Priority</label><select id="f-pri" data-name="Priority"><option>P0, highest</option><option>P1</option><option selected>P2</option><option>P3</option><option>P4, lowest</option></select></div>
+      <div><label class="fl" for="f-status">Status</label><select id="f-status" data-name="Status">
+        <option data-in="new" selected>Open</option><option data-in="pending rejected" selected>In progress</option><option>Blocked</option><option>Deferred</option><option data-in="merged" selected>Closed</option></select></div>
+      <div><label class="fl" for="f-who">Assignee</label><input type="text" id="f-who" data-name="Assignee" placeholder="Unassigned" value=""></div>
+
+      <h3>Ranking <span>decides what the agent picks up first</span></h3>
+      <div class="three">
+        <div><label class="fl" for="f-val" title="End-user value, 1 (low) to 5 (high)">Value</label><select id="f-val" data-name="Value"><option>Not set</option><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option></select></div>
+        <div><label class="fl" for="f-fly" title="How much it speeds up future work, 1 to 5">Flywheel</label><select id="f-fly" data-name="Flywheel"><option selected>Not set</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+        <div><label class="fl" for="f-size" title="Job size, 1 (small) to 5 (biggest); a bigger job ranks lower">Size</label><select id="f-size" data-name="Size"><option>Not set</option><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></div>
+      </div>
+
+      <div class="wide"><label class="fl" for="f-parent">Epic</label><input type="text" id="f-parent" data-name="Epic" placeholder="No epic. Type an id or a title." value=""></div>
+      <div class="wide"><label class="fl" for="f-label">Labels</label>
+        <div class="chips"><span class="chip">design-review<button title="Remove this label" aria-label="Remove design-review">×</button></span><input type="text" id="f-label" data-name="Labels" placeholder="Add a label"></div>
+        <div class="suggest">Used on other beads:<button>ui</button><button>docs</button><button>windows</button></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="save" disabled>Save</button>
+      <span class="save-state" id="save-state">No unsaved changes</span>
+      <span class="more"><button id="discard" hidden>Discard</button><button class="danger">Delete…</button></span>
+    </div>
+  </section>
+
+  <div class="detail">
+
+    <!-- 2. Result: above the definition whenever the bead has one. -->
+    <section class="group" aria-labelledby="g-result" data-in="pending merged rejected">
+      <h2 id="g-result">Result
+        <span data-in="pending">waiting for the user</span>
+        <span data-in="merged">what came back and what the user decided</span>
+        <span data-in="rejected">what the user decided last time</span></h2>
+
+      <!-- Ready to merge: one summary and the way to the Merge screen. No Merge button here. -->
+      <div class="result" data-in="pending">
+        <div class="headline"><svg class="ic warn"><use href="#i-warn"/></svg>
+          <span><strong>Ready to merge.</strong> 7 of 7 acceptance criteria met, checks passed, <span class="invented">14 files changed (invented)</span>.</span>
+          <button class="primary">Open Merge screen</button></div>
+        <p>The Merge screen now opens on one decision block (title, the agent's summary, three verdict lines, a Before merging list that holds only exceptions, the buttons), followed by two labelled groups.</p>
+        <p class="muted">Criterion 7 is for the user to review. Merge and Reject are on the Merge screen.</p>
+      </div>
+
+      <!-- Merged: the decision as recorded, then the same rows the user saw, read-only. -->
+      <div class="result" data-in="merged">
+        <div class="headline"><svg class="ic pass"><use href="#i-pass"/></svg>
+          <span><strong>Merged</strong> Dec 29, 2:56 PM, by George</span></div>
+        <dl>
+          <dt>Commit</dt><dd><a href="#"><code>423d688e1</code></a> on main</dd>
+          <dt>Approved</dt><dd>Criterion 7, which was for the user to review</dd>
+          <dt>Rating</dt><dd class="muted">None given</dd>
+        </dl>
+        <p>The Merge screen now opens on one decision block (title, the agent's summary, three verdict lines, a Before merging list that holds only exceptions, the buttons), followed by two labelled groups.</p>
+        <div class="rows">
+          <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status pass"><use href="#i-pass"/></svg>
+            <span class="row-title">Acceptance criteria</span><span class="row-sum"><b>7 of 7</b> met, 1 approved by the user</span></summary>
+            <div class="row-body"><p class="muted">Each criterion with its evidence, as on the Merge screen.</p></div></details>
+          <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-note"/></svg>
+            <span class="row-title">Handoff</span><span class="row-sum">Fixed since · Found · Changed on the way · Worth knowing · Not covered · Next</span></summary>
+            <div class="row-body"><p class="muted">The agent's notes, as on the Merge screen.</p></div></details>
+          <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status pass"><use href="#i-pass"/></svg>
+            <span class="row-title">Checks</span><span class="row-sum"><span class="bar small"><i class="p" style="width:100%"></i></span><span class="stat">885 passed</span><span class="sep">·</span><span class="stat zero">0 failed</span><span class="sep">·</span>1 earlier attempt failed</span></summary>
+            <div class="row-body"><p class="muted">The check steps and the earlier attempt, as on the Merge screen.</p></div></details>
+          <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-files"/></svg>
+            <span class="row-title">Files changed</span><span class="row-sum"><b>14 files</b>, <span class="add">+1,120</span> <span class="del">−640</span> <span class="invented">(invented)</span></span></summary>
+            <div class="row-body"><p class="muted">The merge commit against its parent.</p></div></details>
+          <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-run"/></svg>
+            <span class="row-title">Run details</span><span class="row-sum"><b>$6.20</b> at API rates<span class="sep">·</span>4.1M tokens<span class="sep">·</span>2h 10m<span class="sep">·</span>1 retry <span class="invented">(invented)</span></span></summary>
+            <div class="row-body"><p class="muted">Cost, tokens and time, with Explain the cost.</p></div></details>
+        </div>
+      </div>
+
+      <!-- Sent back: only what is recorded today. -->
+      <div class="result" data-in="rejected">
+        <div class="headline"><svg class="ic quiet"><use href="#i-back"/></svg>
+          <span><strong>Sent back to the agent</strong> Dec 29, 1:40 PM, by George <span class="invented">(invented)</span></span>
+          <button>Show Session</button></div>
+        <blockquote>The folded rows lose their border in high contrast. Fix that, and put the Before merging list above the rating. <span class="invented">(invented)</span></blockquote>
+        <p class="muted">The agent is working on it. The handoff that was sent back is not kept, only this reason.</p>
+      </div>
+    </section>
+
+    <!-- 3. What is asked. -->
+    <section class="group" aria-labelledby="g-ask">
+      <h2 id="g-ask">What is asked <span>the agent reads this when it starts</span></h2>
+      <div class="fields">
+        <div class="field"><label for="f-desc">Description</label>
+          <textarea id="f-desc" rows="9" data-name="Description">The Merge screen (the decision page, src/views/decisionHtml.ts) shows about ten sections of equal weight in one column, with Merge below five of them and statistics taking half the page. The user has to read everything to learn that nothing needs attention.
+
+Rebuild its layout after the mockup the user approved on 2026-12-29: docs/drafts/decision-page/mockup.html in the main checkout. Open it in a browser; its top bar switches state, criteria count and theme.
+
+Rule: a line shows one summary when it is fine and opens itself when it holds bad news. Status is carried by an icon and words, with colour on icons and bars only.</textarea></div>
+        <div class="field"><label for="f-ac">Acceptance criteria <span>One per line. Without them the bead cannot be started.</span></label>
+          <textarea id="f-ac" rows="8" data-name="Acceptance criteria">On opening a Ready to merge bead, the user sees one decision block at the top holding the bead title, the agent summary, a count of acceptance criteria met, the result of the latest check, the number of files changed, and the Merge and Reject buttons, before any detail. Checked by: unit tests of the decision page.
+The text of every acceptance criterion is shown from the start, each with its status. Checked by: unit tests of the decision page.
+Handoff, Checks, Files changed and Run details each show as one folded line with a summary. Checked by: unit tests of the decision page.
+[review] Does the Merge screen read as one decision block followed by two labelled groups, in the dark, light and high contrast themes, at a narrow and a wide width?</textarea>
+          <div class="muted small" style="margin-top:5px">7 criteria, 1 for the user to review.</div></div>
+        <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><span class="row-title">Design</span><span class="row-sum">Empty</span></summary>
+          <div class="row-body"><label class="vh" for="f-design">Design</label><textarea id="f-design" rows="4" data-name="Design" placeholder="How it should be built, if that is decided."></textarea></div></details>
+        <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><span class="row-title">Notes</span>
+          <span class="row-sum" data-in="new">Empty</span><span class="row-sum" data-in="pending merged rejected">1 line: Reconciler, Dec 29, 2:18 PM: verify-handoff…</span></summary>
+          <div class="row-body"><label class="vh" for="f-notes">Notes</label><textarea id="f-notes" rows="3" data-name="Notes"></textarea></div></details>
+      </div>
+    </section>
+
+    <!-- 4. Relations: titles and states, not bare ids. -->
+    <section class="group" aria-labelledby="g-rel">
+      <h2 id="g-rel">Relations <span>what this bead waits for and what points to it</span></h2>
+      <div class="rows">
+        <details class="row" open><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-link"/></svg>
+          <span class="row-title">Depends on</span><span class="row-sum"><b>1 bead</b>, closed, so nothing blocks this one <span class="invented">(invented)</span></span></summary>
+          <div class="row-body">
+            <table class="rel">
+              <tr><td class="kind"><select data-name="Dependencies" aria-label="Kind of dependency"><option selected>Blocked by</option><option>Related to</option><option>Discovered from</option><option>Supersedes</option></select></td>
+                <td class="id"><a href="#"><code>bw-btfj</code></a></td><td>Decision screen opens from Merge…</td>
+                <td class="st"><span class="badge"><svg class="ic pass"><use href="#i-pass"/></svg>Closed</span></td>
+                <td class="x"><button title="Remove this dependency">Remove</button></td></tr>
+            </table>
+            <div class="rel-add"><select aria-label="Kind of dependency"><option>Blocked by</option><option>Related to</option><option>Discovered from</option></select>
+              <input type="text" placeholder="Add a dependency: type an id or a title" aria-label="Bead to depend on"></div>
+          </div></details>
+        <details class="row" data-in="pending merged rejected"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-link"/></svg>
+          <span class="row-title">Points here</span><span class="row-sum"><b>3 follow-ups</b>, all open</span></summary>
+          <div class="row-body">
+            <table class="rel">
+              <tr><td class="kind muted">Discovered from this</td><td class="id"><a href="#"><code>bw-hkbm</code></a></td><td>Per-step "still applies" reasons for a check from an earlier commit</td><td class="st"><span class="badge"><svg class="ic quiet"><use href="#i-open"/></svg>Open</span></td></tr>
+              <tr><td class="kind muted">Discovered from this</td><td class="id"><a href="#"><code>bw-nnnp</code></a></td><td>Handoff summary and note headlines written by the agent</td><td class="st"><span class="badge"><svg class="ic quiet"><use href="#i-open"/></svg>Open</span></td></tr>
+              <tr><td class="kind muted">Discovered from this</td><td class="id"><a href="#"><code>bw-rmvk</code></a></td><td>A step table for each earlier attempt</td><td class="st"><span class="badge"><svg class="ic quiet"><use href="#i-open"/></svg>Open</span></td></tr>
+            </table></div></details>
+      </div>
+    </section>
+
+    <!-- 5. The record: history and settings, each one line until opened. -->
+    <section class="group" aria-labelledby="g-rec">
+      <h2 id="g-rec">Record <span>history and settings</span></h2>
+      <div class="rows">
+        <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-note"/></svg>
+          <span class="row-title">Comments</span><span class="row-sum" data-in="new">None</span><span class="row-sum" data-in="pending merged rejected"><b>1</b>, George, Dec 29 <span class="invented">(invented)</span></span></summary>
+          <div class="row-body">
+            <p class="comment" data-in="pending merged rejected"><span class="who">George</span><span class="muted">Dec 29, 11:02 AM</span><br>Keep the rating optional. <span class="invented">(invented)</span></p>
+            <label class="vh" for="f-comment">Add a comment</label><textarea id="f-comment" rows="2" placeholder="Add a comment. Comments cannot be edited or deleted later."></textarea>
+            <p><button>Add comment</button></p></div></details>
+        <details class="row" data-in="pending merged rejected"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-run"/></svg>
+          <span class="row-title">Activity</span><span class="row-sum"><b>2 sessions</b>, 2 checks (1 failed, then passed)<span data-in="merged">, merged</span><span data-in="pending rejected">, not merged yet</span></span></summary>
+          <div class="row-body"><p class="muted">The timeline and the runs list the page has today, in one place: each session, check and merge in order, with its log.</p></div></details>
+        <details class="row" data-in="pending merged rejected"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-run"/></svg>
+          <span class="row-title">Cost</span><span class="row-sum"><b>$6.20</b> at API rates<span class="sep">·</span>4.1M tokens<span class="sep">·</span>1.4× the usual feature <span class="invented">(invented)</span></span></summary>
+          <div class="row-body"><p class="muted">Today's Costs and Why sections: the bill, the comparison with similar beads, the per-call breakdown, Explain the cost.</p></div></details>
+        <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-gate"/></svg>
+          <span class="row-title">Gates</span><span class="row-sum">The project's rules apply. Nothing is changed for this bead alone.</span></summary>
+          <div class="row-body"><dl class="kv"><dt>Merge</dt><dd>The user decides before merging (the default rule)</dd></dl>
+            <p><button>Gates for this bead…</button></p></div></details>
+        <details class="row" data-in="pending merged rejected"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic status quiet"><use href="#i-info"/></svg>
+          <span class="row-title">Other metadata</span><span class="row-sum">4 values Beadweaver does not show elsewhere</span></summary>
+          <div class="row-body"><dl class="kv"><dt><code>dispatch_session</code></dt><dd>d2504519-484e-44cc-ad31-54e4d1b56d16</dd><dt><code>outcome</code></dt><dd>done</dd></dl></div></details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="savebar"><button class="primary" id="save2">Save</button><span class="save-state" id="save-state2"></span></div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  function setState(s) {
+    document.body.dataset.state = s;
+    // A select's shown option follows the state.
+    const st = document.getElementById('f-status');
+    [...st.options].forEach((o) => { if (o.dataset.in && o.dataset.in.split(' ').includes(s)) { st.value = o.value; } });
+    document.getElementById('f-notes').value = s === 'new' ? '' : 'Reconciler 2026-12-29T22:18:37.663Z: verify-handoff - dispatch-verifying with no verify in flight in this window';
+  }
+  const state = params.get('state') || 'new', theme = params.get('theme') || 'dark';
+  document.querySelector(`input[name=state][value=${state}]`).checked = true;
+  document.querySelector(`input[name=theme][value=${theme}]`).checked = true;
+  document.body.dataset.theme = theme;
+  setState(state);
+  if (params.get('open')) document.querySelectorAll(params.get('open')).forEach((d) => { d.open = true; });
+  document.querySelectorAll('input[name=state]').forEach((r) => r.addEventListener('change', () => setState(r.value)));
+  document.querySelectorAll('input[name=theme]').forEach((r) => r.addEventListener('change', () => { document.body.dataset.theme = r.value; }));
+
+  // Unsaved changes: Save wakes up and names the fields that changed.
+  const changed = new Set();
+  function showDirty() {
+    const text = changed.size ? 'Unsaved: ' + [...changed].join(', ') : 'No unsaved changes';
+    document.getElementById('save-state').textContent = text;
+    document.getElementById('save-state2').textContent = text;
+    document.getElementById('save').disabled = changed.size === 0;
+    document.getElementById('discard').hidden = changed.size === 0;
+    if (changed.size) { document.body.dataset.dirty = ''; } else { delete document.body.dataset.dirty; }
+  }
+  const mark = (e) => { const n = e.target.dataset && e.target.dataset.name; if (n) { changed.add(n); showDirty(); } };
+  document.addEventListener('input', mark);
+  document.addEventListener('change', mark);
+  ['save', 'save2', 'discard'].forEach((id) => document.getElementById(id).addEventListener('click', () => { changed.clear(); showDirty(); }));
+  if (params.get('dirty')) { params.get('dirty').split(',').forEach((n) => changed.add(n)); showDirty(); }
+</script>
+</body>
+</html>

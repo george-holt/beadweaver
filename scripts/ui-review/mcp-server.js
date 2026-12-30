@@ -57,6 +57,18 @@ const SCREENS = {
     expect: 'Runs',
     about: 'The bead panel, with every run Beadweaver started for the bead in one list: Merge gate and After merge, each with its steps, log and the AI review\'s findings.',
   },
+  // bw-sjkr: the whole bead page. Each fixture (fixtures/beadPage.js) names the bead to open (`openArgs`).
+  'bead-page': {
+    open: 'bead-page',
+    command: 'beadweaver.openBead',
+    viewType: 'beadweaver.bead',
+    target: 'webview',
+    captureSelector: undefined,
+    spec: 'docs/design/bd-ui.md',
+    defaultFixture: 'bead-page-not-started',
+    expect: 'Description',
+    about: 'The bead page: a bead card, the result when there is one, what is asked, relations and the record.',
+  },
   // bw-xyyk: the Merge form (the decision screen of a Ready to merge bead), at its Checks section.
   'merge-form': {
     open: 'merge-form',

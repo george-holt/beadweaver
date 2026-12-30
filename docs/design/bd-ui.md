@@ -77,12 +77,42 @@ long-text field starts at its own height for its typical content (description 14
 criteria 11em, design 8em, notes 6em) and, until the user drags it, grows or shrinks to fit its
 text up to 60% of the panel, then scrolls; inputs and selects are at least 28px and labels at body
 size (bw-yzwf.13). That growth writes the same inline height a drag does, so the page remembers
-each height it set and saves only one that differs: a drag. Save,
-Reload and Create replace the page directly. See
+each height it set and saves only one that differs: a drag. A box inside a folded row is sized when
+the row is opened. Save, Discard, Reload and Create replace the page directly. See
 [decisions.md](../decisions.md#the-bead-panel-is-a-single-editable-form-and-posts-messages-2026-10-17-bw-yzwf11)
-for the trust-boundary reversal this required, and the bead's own worth. Read-only context below
-the form is unchanged: Children/Dependents (`IssueBackend.dependents`, split by `parent-child`),
-Comments, the dispatch Handoff/Verify/Bill sections and other metadata.
+for the trust-boundary reversal this required, and the bead's own worth.
+
+**The bead page's layout (bw-sjkr)** *(built)*, after the mockup in
+[drafts/bead-page/mockup.html](../drafts/bead-page/mockup.html). Every editable field is still an input
+at once; the page is in five parts.
+
+1. **Bead card**: id with Copy, state badge, title, created/started/updated, type, priority, status,
+   assignee, value, flywheel, size, Epic, labels as chips with suggestions, then Save, which is
+   disabled until a field differs from what the page was drawn with, the names of the changed fields,
+   Discard, Reload and Delete…. On a wide editor the card is a left column that stays in view; on a
+   narrow one a bar with Save is fixed to the bottom while there are unsaved changes.
+2. **Result**, only when the bead has a handoff, read-only. *Ready to merge* and *Stuck* show one
+   summary line (criteria met, latest check, files changed), the agent's summary and a button that
+   opens the Merge or decision screen; Merge, Reject and Accept and defer are only there. *Merged*
+   shows who and when, the commit, approved `[review]` criteria, deferred criteria with their
+   follow-up beads, an override of failed checks with its reason, rating and note (each only when
+   recorded), then folded rows for criteria, handoff, checks, files changed and run details.
+   *Sent back* (a `review_rejection` newer than the handoff) shows the reason, who and when, and Show
+   Session. Any other handed-back bead shows the summary and the first three rows.
+3. **What is asked**: Description and Acceptance criteria open; Design and Notes one folded row each.
+4. **Relations**: Depends on (kind in plain words, id, title, state) and Points here (children and
+   dependents). The epic is the Epic field only, not also a dependency row.
+5. **Record**: Comments, Activity (timeline and runs), Cost, Gates and Other metadata, one folded row
+   each with a summary. Activity, Cost and Other metadata are absent when there is nothing to show.
+
+Times are shown in the user's local time zone in short form
+([shortTime.ts](../../src/views/shortTime.ts)).
+
+Why the Result rows are drawn by the Merge screen's own row renderers (`resultRowsOf`,
+[decisionHtml.ts](../../src/views/decisionHtml.ts)): two renderers for the same evidence drifted, and
+the bead page's flat handoff tables were the stale one. Why two pages and not one tabbed page: the
+Merge screen is where the user decides, and a second place with those buttons would need the same
+guards. The handoff that was sent back is not kept, so the page shows only the reason.
 
 Labels in the cockpit (bw-mxvu) *(built)*. The store mixes the labels a person chose with labels the
 dispatcher or kit owns, and changing the latter by hand changes dispatch behaviour. One rule in code,
@@ -95,7 +125,7 @@ confirm: the old editor let a person add or remove `dispatch-*` after a confirm,
 exactly the hand-edit that desynchronises the dispatcher; the cockpit has verbs for those states
 (Hold, Sling), so the label editor no longer offers them and `IssueActions.setLabels`
 refuses to add one.
-- **Display.** The bead panel header shows the bead's user labels as chips; the Issues list has a
+- **Display.** The bead panel's card shows the bead's user labels as chips; the Issues list has a
   Labels column of chips (sortable like the other columns). The sidebar tree is unchanged.
 - **Filter and search.** The Issues list toolbar has a *Filter by label…* pick (each user label with
   its bead count); chosen labels show as removable chips beside a *Clear labels* button, and a bead

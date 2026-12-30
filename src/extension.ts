@@ -763,8 +763,37 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       issue,
     );
   };
+  // The git reads a result takes, on the Merge screen and on the bead page's Result group (bw-sjkr).
+  const resultReads = {
+    // bw-xyyk: the branch's tip now, so a check that tested another tip reads stale. A branch that is gone reads as unknown.
+    branchTip: async (branch: string) => {
+      const folder = beadsFolder()?.uri.fsPath;
+      const r = folder ? await runGit(folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]) : undefined;
+      return r && r.code === 0 ? r.stdout.trim() || undefined : undefined;
+    },
+    filesChanged: async (input: { branch?: string; mergedCommit?: string }) => {
+      const root = beadsFolder()?.uri.fsPath;
+      return root === undefined
+        ? { kind: 'unavailable' as const, reason: 'no folder is open' }
+        : filesChanged(runGit, root, { ...input, mainRef: recordedTarget(root) ?? (await resolveMainRefAsync(root)) });
+    },
+  };
   const openBead = (id: string) =>
-    BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps, testRuns: beadTestRuns, runs: beadRunsRead, editBeadGates: (beadId) => editBeadGatesFlow(gatesEnv(), beadId) }, stateOf, (mentioned) => resolveBead(store, mentioned));
+    BeadPanel.show(id, getBackend, stateChanged.event, {
+      backend: issueActionsBackend,
+      refresh,
+      why: whyDeps,
+      testRuns: beadTestRuns,
+      runs: beadRunsRead,
+      editBeadGates: (beadId) => editBeadGatesFlow(gatesEnv(), beadId),
+      result: {
+        ...resultReads,
+        openDecision: (beadId) => void openDecision(beadId),
+        showSession: (beadId) => actions.showSession(beadId),
+        repoRoot: () => beadsFolder()?.uri.fsPath,
+        mainFiles: () => mainFiles(),
+      },
+    }, stateOf, (mentioned) => resolveBead(store, mentioned));
   const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
@@ -2282,18 +2311,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           const folder = beadsFolder()?.uri.fsPath;
           return folder ? runsDir(folder) : undefined;
         },
-        // bw-xyyk: the branch's tip now, so a check that tested another tip reads stale. A branch that is gone reads as unknown.
-        branchTip: async (branch) => {
-          const folder = beadsFolder()?.uri.fsPath;
-          const r = folder ? await runGit(folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]) : undefined;
-          return r && r.code === 0 ? r.stdout.trim() || undefined : undefined;
-        },
-        filesChanged: async (input) => {
-          const root = beadsFolder()?.uri.fsPath;
-          return root === undefined
-            ? { kind: 'unavailable', reason: 'no folder is open' }
-            : filesChanged(runGit, root, { ...input, mainRef: recordedTarget(root) ?? (await resolveMainRefAsync(root)) });
-        },
+        ...resultReads,
       },
       stateChanged.event,
     );

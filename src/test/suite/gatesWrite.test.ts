@@ -9,6 +9,7 @@ import { projectSettingsPath } from '../../settings/projectSettings';
 import { FakeIssueBackend } from '../fakes/fakeBackend';
 import { renderGateEditor } from '../../views/gatesHtml';
 import { renderBeadPanel } from '../../views/beadPanelHtml';
+import { shortTime } from '../../views/shortTime';
 
 /** bw-uvke.6: editing gates from the Gates page: local and global written and read back, a team edit as a bead, a per-bead override. */
 const human = (mode: GateEntry['mode']): GateEntry[] => [{ type: 'human', mode }];
@@ -198,7 +199,7 @@ suite('gates: bead override', () => {
     const issue = await backend.show('bw-x');
     const html = renderBeadPanel({ kind: 'bead', issue, comments: [], dependents: [], testRuns: [], knownLabels: [] } as never, 'n');
     assert.ok(html.includes('id="btn-bead-gates"') && html.includes('Gates for this bead…') && html.includes("type: 'editBeadGates'"));
-    assert.ok(html.includes('by george at 2026-11-07T10:00:00.000Z'), 'who and when');
+    assert.ok(html.includes(`by george at ${shortTime('2026-11-07T10:00:00.000Z')}`), 'who and when');
   });
 
   test('a bead override below a team lock is refused', async () => {

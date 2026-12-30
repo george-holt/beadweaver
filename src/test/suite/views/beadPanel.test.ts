@@ -91,6 +91,27 @@ suite('BeadPanel', () => {
     assert.ok(await settledAt(() => p.panel.webview.html.includes('Read 2'), true));
   });
 
+  test('Open Merge screen and Show Session act on this tab’s bead, whatever id the page posts (bw-sjkr)', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    const opened: string[] = [];
+    const sessions: string[] = [];
+    const p = show('bw-9', backendOf(async (id) => issue(id, { labels: ['dispatch-needs-merge'], metadata: { outcome: 'done', summary: 's' } })), ev.event, {
+      ...noopActionsDeps,
+      result: {
+        openDecision: (id) => void opened.push(id),
+        showSession: async (id) => {
+          sessions.push(id);
+          return { shown: true, resumed: false };
+        },
+      },
+    });
+    await sleep(80);
+    assert.ok(p.panel.webview.html.includes('id="btn-open-decision"'));
+    await p.handleMessage({ type: 'openDecision', id: 'bw-other' });
+    await p.handleMessage({ type: 'showSession', id: 'bw-other' });
+    assert.deepStrictEqual([opened, sessions], [['bw-9'], ['bw-9']]);
+  });
+
   test('a failing read or a missing backend renders a message', async () => {
     const ev = new vscode.EventEmitter<void>();
     const failing = show('bw-8', backendOf(async () => { throw new BackendError('no-workspace', 'x'); }), ev.event);
@@ -199,11 +220,11 @@ suite('BeadPanel', () => {
     let n = 0;
     const p = show('bw-edit', backendOf(async (id) => issue(id, { title: `Read ${++n}` })), ev.event);
     await sleep(60);
-    assert.ok(p.panel.webview.html.includes('value="Read 1"'));
+    assert.ok(p.panel.webview.html.includes('>Read 1</textarea>'));
     await p.handleMessage({ type: 'editing', editing: true });
     ev.fire();
     await sleep(60);
-    assert.ok(p.panel.webview.html.includes('value="Read 1"'), 'the form still shows what the user had open, not the newer read');
+    assert.ok(p.panel.webview.html.includes('>Read 1</textarea>'), 'the form still shows what the user had open, not the newer read');
   });
 });
 
@@ -260,7 +281,7 @@ suite('BeadPanel: a background change event redraws only when the bead changed (
     ev.fire();
     await sleep(80);
     assert.strictEqual(w.htmlSets(), 1);
-    assert.ok(p.panel.webview.html.includes('value="After"'));
+    assert.ok(p.panel.webview.html.includes('>After</textarea>'));
   });
 
   test('AC2: a change only in what the page shows beyond the fields (a new comment) still re-renders', async () => {
@@ -552,7 +573,7 @@ suite('BeadPanel: explain cost (bw-uzkw.4)', () => {
   });
 
   test('explain cost AC2: the bead panel launches exactly one session and refreshes to the explanation when the metadata appears', async () => {
-    const bead = issue('bw-e1');
+    const bead = issue('bw-e1', { metadata: { claude_session_id: 'sess-a' } });
     const { why, calls } = fakeWhy();
     const ev = new vscode.EventEmitter<void>();
     const p = show('bw-e1', backendOf(async () => bead), ev.event, { ...noopActionsDeps, why });

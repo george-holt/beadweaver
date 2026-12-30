@@ -50,7 +50,8 @@ export function fieldsOf(issue: Issue): BeadFormFields {
     notes: issue.notes ?? '',
     labels: userLabels(issue.labels), // system labels are not the form's to show or edit (bw-mxvu)
     parent: issue.parent ?? '',
-    dependencies: issue.dependencies.map((d) => ({ ...d })),
+    // The epic is the Parent field, not also a dependency row (bw-sjkr); both sides of the save's diff leave it out.
+    dependencies: issue.dependencies.filter((d) => !(d.type === 'parent-child' && d.dependsOnId === issue.parent)).map((d) => ({ ...d })),
   };
 }
 

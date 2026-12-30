@@ -88,7 +88,7 @@ class Page {
     if (beadId) {
       form.attrs['data-bead-id'] = unesc(beadId[1]);
     }
-    this.el('bf-title').value = unesc(/id="bf-title" value="([^"]*)"/.exec(html)![1]);
+    this.el('bf-title').value = unesc(/<textarea id="bf-title"[^>]*>([^<]*)<\/textarea>/.exec(html)![1]);
     for (const m of html.matchAll(/data-dep-id value="([^"]*)"/g)) {
       const row = new El();
       row.attrs['data-dep-row'] = '';

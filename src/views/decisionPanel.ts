@@ -98,7 +98,7 @@ const isMerged = (issue: Issue): boolean => typeof issue.metadata?.[META_MERGED_
  * working tree may have any branch out; the checkout is only the fallback when no main ref can be read), the bead's
  * worktree before.
  */
-function evidenceSource(issue: Issue, repoRoot: string | undefined, main: MainFiles | undefined): EvidenceSource | undefined {
+export function evidenceSource(issue: Issue, repoRoot: string | undefined, main: MainFiles | undefined): EvidenceSource | undefined {
   const worktree = issue.metadata?.git_worktree_path;
   const recorded = typeof worktree === 'string' && worktree.trim() !== '' ? worktree : undefined;
   const primary: EvidenceSource | undefined = isMerged(issue)

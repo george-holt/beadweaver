@@ -4,6 +4,7 @@ import type { CapacityCost } from '../../../dispatch/capacityCost';
 import { CostTimeline,CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import type { ChangedFile, FilesChanged } from '../../../dispatch/filesChanged';
 import { DecisionData, DecisionPanelState, decisionScript, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
+import { shortTime } from '../../../views/shortTime';
 import { decisionOf } from '../../../dispatch/verify';
 import type { RunRecord } from '../../../dispatch/runRecord';
 import { dateTime } from '../../../views/mergeChecksModel';
@@ -240,7 +241,7 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     const verify = JSON.stringify({ passed: false, checks: [{ name: 'rerun', ok: false, detail: '`npm test` exit 1' }] });
     const verify_override = JSON.stringify({ checks: ['rerun'], reason: 'red on <main> too', by: 'george', at: '2026-10-23T12:00:00.000Z' });
     const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-o', { metadata: { verify, verify_override } }), demoMedia: [] }, undefined);
-    assert.match(html, /Overridden at Merge:<\/strong> rerun <span class="muted">\(george, 2026-10-23T12:00:00.000Z\)<\/span>/);
+    assert.ok(html.includes(`Overridden at Merge:</strong> rerun <span class="muted">(george, ${shortTime('2026-10-23T12:00:00.000Z')})</span>`));
     assert.ok(html.includes('red on &lt;main&gt; too'), 'the reason, escaped');
     const plain = renderDecisionPanel({ kind: 'ready', issue: issue('bw-p', { metadata: { verify } }), demoMedia: [] }, undefined);
     assert.ok(!plain.includes('Overridden at Merge'));

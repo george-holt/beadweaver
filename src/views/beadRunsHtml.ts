@@ -129,9 +129,11 @@ export const RUNS_STYLE = `
 export const RUNS_SCRIPT = `
 (function () {
   var tree = document.getElementById('runs-tree');
+  // The list sits in the folded Activity row: open what folds around it before scrolling to it.
+  function unfold(el) { for (var p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS') { p.open = true; } } }
   if (!tree) {
     var bare = document.getElementById('${RUNS_ANCHOR}');
-    var scrollBare = function () { if (bare) { bare.scrollIntoView(); } };
+    var scrollBare = function () { if (bare) { unfold(bare); bare.scrollIntoView(); } };
     window.addEventListener('message', function (e) { if (e.data && e.data.type === 'showRuns') { scrollBare(); } });
     if (bare && bare.getAttribute('data-focus') === '1') { scrollBare(); }
     return;
@@ -194,7 +196,7 @@ export const RUNS_SCRIPT = `
   });
   function showRuns() {
     var h = document.getElementById('${RUNS_ANCHOR}');
-    if (h) { h.scrollIntoView(); var first = layout()[0]; if (first) { focusEl(first); } }
+    if (h) { unfold(h); h.scrollIntoView(); var first = layout()[0]; if (first) { focusEl(first); } }
   }
   window.addEventListener('message', function (e) {
     if (e.data && e.data.type === 'showRuns') { showRuns(); }
