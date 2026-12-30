@@ -156,6 +156,24 @@ test('no samples in the window or no launches is a gap, not a pass', () => {
   assert.ok(metrics.every((m) => m.gap));
 });
 
+test('bw-erfe AC2: with no sample written in 24 hours, the session-start alert says so', () => {
+  const { spawnSync } = require('node:child_process');
+  const home = tmpDir();
+  try {
+    const alert = () => spawnSync(process.execPath, [path.join(__dirname, 'session-alert.js')], { encoding: 'utf8', env: { ...process.env, BEADWEAVER_HOME: home } });
+    const absent = alert();
+    assert.strictEqual(absent.status, 0, absent.stderr);
+    if (process.platform !== 'win32') return assert.strictEqual(absent.stdout, '', 'no collector off Windows, nothing to report');
+    assert.match(absent.stdout, /^NO HOST SAMPLES in the last 24 hours \(none on record\)/);
+    const at = new Date().toISOString();
+    fs.mkdirSync(path.join(home, 'metrics', 'host'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'metrics', 'host', `${at.slice(0, 10)}.jsonl`), JSON.stringify(SAMPLE(at, 8)) + '\n');
+    assert.strictEqual(alert().stdout, '');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('readSamples reads every day file in order and skips a torn last line', () => {
   const dir = tmpDir();
   try {

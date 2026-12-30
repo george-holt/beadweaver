@@ -25,6 +25,7 @@ import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { createEventLoopRecorder, EventLoopRecorder } from './metrics/eventLoop';
 import { createFreezeProfiler, FreezeProfiler } from './metrics/freezeProfiler';
+import { startHostCollector } from './metrics/hostCollector';
 import { CommandStallMonitor, setCommandStallMonitor } from './metrics/commandStalls';
 import { doltTarget, probeDisk, probeDolt } from './metrics/stallProbes';
 import { Admission } from './dispatch/admission';
@@ -803,6 +804,10 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // A CPU profile kept for every freeze over 3 s, sampled all along (bw-fyuk, bw-axfv, src/metrics/freezeProfiler.ts).
   freezeProfiler = createFreezeProfiler({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance: hostInstance, onError: (line) => output.warn(line) });
   freezeProfiler.start();
+  // Memory, CPU and process samples of this machine every 15 s (bw-erfe, src/metrics/hostCollector.ts).
+  context.subscriptions.push(
+    startHostCollector({ enabled: context.extensionMode === vscode.ExtensionMode.Production, workspace: hostInstance.workspace, home: beadweaverHome(), onError: (line) => output.warn(line) }),
+  );
   // A stall that holds up bd and git at once records what it could have been waiting on (bw-gsgx, src/metrics/commandStalls.ts).
   if (context.extensionMode === vscode.ExtensionMode.Production) {
     commandStalls = new CommandStallMonitor({

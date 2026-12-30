@@ -168,7 +168,7 @@ function report(samples, { tz, label = 'the samples given' } = {}) {
   const lines = [`Load by kind of work, ${label} (times in ${tz || 'this machine\'s zone'})`];
   const t = totals(samples);
   if (!t.samples) {
-    lines.push(samples.length ? `  ${samples.length} sample(s), none with by-kind figures (taken before bw-ykfx, or the first after a restart): nothing to split.` : '  no machine samples in this range (is the collector running? npm run metrics:host:install).');
+    lines.push(samples.length ? `  ${samples.length} sample(s), none with by-kind figures (taken before bw-ykfx, or the first after a restart): nothing to split.` : '  no machine samples in this range (the Beadweaver extension collects them while a window on this repository is open).');
     return lines.join('\n') + '\n';
   }
   const spanS = t.spanMs / 1000;

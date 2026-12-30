@@ -573,9 +573,10 @@ transcript:
   is `null` and named in the sample's `gaps`, never a zero.
 - [scripts/metrics/host-collector.js](../../scripts/metrics/host-collector.js) — a sample every 15 s
   into `~/.beadweaver/metrics/host/YYYY-MM-DD.jsonl` (UTC day; `BEADWEAVER_HOME` or `--home`
-  override), deleting day files older than 14 days. `npm run metrics:host:install` /
-  `metrics:host:uninstall` add or remove a per-user Scheduled Task (`-- --dry-run` prints the
-  `schtasks` command and changes nothing).
+  override), deleting day files older than 14 days. The extension runs it inside its own host
+  ([src/metrics/hostCollector.ts](../../src/metrics/hostCollector.ts), bw-erfe): on Windows, in a
+  production build, in a window whose open folder has `scripts/metrics/host.js`. Run by hand,
+  `node scripts/metrics/host-collector.js --duration <s>` collects once.
 - [scripts/metrics/host.js](../../scripts/metrics/host.js) (`npm run metrics:host`) — launch
   latency and a summary of 30 lines or fewer; feeds `host.available_memory_min_mb` (lowest available
   memory over the last 24h of samples) and `host.launch_p95_s` (p95 launch latency over 14 days)
@@ -589,13 +590,18 @@ collector runs one long-lived PowerShell that prints a line per interval, and re
 dies. The loop checks its parent collector's pid each pass, so killing the collector outright
 (uninstall does) never leaves the loop running alone.
 
-**Why a MINUTE trigger and a .vbs.** An `ONLOGON` trigger needs admin rights; `/SC MINUTE /MO 5`
-with no `/RU` runs as the current user while they are logged on and does not. Each fire that finds
-a live collector (an OS-owned lock, `scripts/os-lock.js`, freed the moment a killed collector dies) exits at once, so the task is a restart after logon or a crash,
-not a second sampler. It starts the collector through `wscript.exe` and a `.vbs` written next to
-the samples (window style 0), so no console window opens. Install points the task at the **main
-checkout's** copy of the script and refuses if that copy is missing — a bead worktree's copy is
-deleted when the worktree is retired.
+**Why inside the extension, and no Scheduled Task (bw-erfe).** Beadweaver's background work stays
+inside Beadweaver's own runtime: nothing is added to the user's machine to keep it going. The first
+design installed a per-user Scheduled Task with a manual command (`metrics:host:install`); nothing
+ran that command or noticed it had not been run, so two months later this machine had no sample at
+all. One collector runs per machine, held by an OS-owned lock (`scripts/os-lock.js`); every other
+window asks again each minute and takes over when the holder closes. The cost: no samples while no
+window on such a folder is open, which is when no launch of its beads can happen from the cockpit.
+
+**Silence is reported.** The session-start hook
+([session-alert.js](../../scripts/metrics/session-alert.js)) prints `NO HOST SAMPLES` on Windows
+when no sample is younger than 24 hours. A gap never reaches `breaches.json`, so without this line
+nothing said the collector was absent.
 
 **Launch latency** runs from the moment a session was started for a bead to the first timestamped
 line of a transcript in that bead's worktree project folder (`~/.claude/projects/<repo

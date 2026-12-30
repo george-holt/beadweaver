@@ -73,6 +73,7 @@ const ALLOWED_LOADED: Record<string, { calls: number; reason: string }> = {
   'kit/hooks/lib/main-branch.js': { calls: 1, reason: 'the synchronous lookup the hooks and command line tools use; the extension calls the Async variants, except findMainRef (AC1 above)' },
   'kit/scripts/run-measure.js': { calls: 3, reason: 'not run in the host: it measures real runs for the test runners; the host logs through appendUnmeasuredRun' },
   'scripts/kit/install.js': { calls: 2, reason: 'not run in the host: reached only through seed-bw-demo.js; the merge queue runs the installer as a child process' },
+  'scripts/metrics/host-sample.js': { calls: 1, reason: 'not run in the host: the one-off `node host-sample.js` command line; the collector the host runs spawns its PowerShell asynchronously' },
   'scripts/launcher/build.js': { calls: 1, reason: 'not run in the host: buildLauncher is the command line\'s and the tests\'; prepareWindows uses buildLauncherAsync' },
   'scripts/quarantine.js': { calls: 1, reason: 'not run in the host: beadStatuses serves the test runners\' closed-bead check; appendRun only reads the list' },
   'scripts/seed-bw-demo.js': { calls: 1, reason: 'not run in the host: a demo seeder, reached only through quarantine.js\'s closed-bead check' },

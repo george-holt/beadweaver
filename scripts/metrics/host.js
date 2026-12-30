@@ -237,7 +237,7 @@ function alertMetrics({ samples, launches: ls, now = new Date() }) {
   const lat = ls.filter((l) => Date.parse(l.startAt) >= latSince).map((l) => l.latencyMs);
   const p95 = percentile(lat, 95);
   return [
-    { key: 'host.available_memory_min_mb', label: 'min available memory (MB)', window: `last ${MEMORY_HOURS}h`, value: avail.length ? Math.round(Math.min(...avail) / MB) : null, gap: avail.length ? null : `no machine samples in the last ${MEMORY_HOURS}h (is the collector running? npm run metrics:host:install)` },
+    { key: 'host.available_memory_min_mb', label: 'min available memory (MB)', window: `last ${MEMORY_HOURS}h`, value: avail.length ? Math.round(Math.min(...avail) / MB) : null, gap: avail.length ? null : `no machine samples in the last ${MEMORY_HOURS}h (the Beadweaver extension collects them while a window on this repository is open)` },
     { key: 'host.launch_p95_s', label: 'p95 launch latency (s)', window: `last ${LATENCY_DAYS}d`, value: p95 === null ? null : Math.round(p95 / 100) / 10, gap: p95 === null ? `no launches in the last ${LATENCY_DAYS} days` : null },
   ];
 }
@@ -267,7 +267,7 @@ function summary({ samples, launches: ls, now = new Date(), thresholds = {} }) {
     const slotted = samples.filter((s) => Array.isArray(s.testSlots));
     lines.push(slotted.length ? `  test slots held: max ${Math.max(...slotted.map((s) => s.testSlots.length))} at once` : '  test slots held: gap (no sample read the slot directory)');
   } else {
-    lines.push('machine samples: none (npm run metrics:host:install starts the collector)');
+    lines.push('machine samples: none (the Beadweaver extension collects them while a window on this repository is open)');
   }
 
   const latSince = now.getTime() - LATENCY_DAYS * 86_400_000;

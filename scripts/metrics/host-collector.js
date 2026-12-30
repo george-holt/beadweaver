@@ -7,30 +7,29 @@
  * and no command line is ever recorded.
  *
  *   node scripts/metrics/host-collector.js [--home <dir>] [--slots <dir>] [--interval <s>] [--duration <s>]
- *   npm run metrics:host:install [-- --dry-run]     per-user Scheduled Task, no admin rights
- *   npm run metrics:host:uninstall [-- --dry-run]   removes it and stops a running collector
+ *
+ * The extension runs it inside its own host (src/metrics/hostCollector.ts, `keepCollecting`), so it
+ * lives exactly as long as a window does. It installs nothing on the machine -- no Scheduled Task,
+ * service or login item (bw-erfe): Beadweaver's background work stays inside Beadweaver's runtime.
+ * The CLI above is for a one-off run by hand.
  *
  * One long-lived PowerShell process prints a sample per interval (host-sample.js psScript), so
  * sampling pays PowerShell's start-up once, not every 15 s; if it dies it is restarted.
  *
  * At most one collector runs per host directory (an OS-owned lock, scripts/os-lock.js: freed the
- * moment its holder exits, however it exits). The Scheduled Task fires every 5 minutes -- an ONLOGON trigger needs admin rights,
- * a MINUTE one does not -- and a fire that finds a live collector exits at once, so the task is a
- * restart-after-logon/crash, not a second sampler. It starts the collector through wscript.exe
- * and a small .vbs written next to the samples, so no console window opens on the desktop.
+ * moment its holder exits, however it exits); every other window waits and takes over.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const osLock = require('../os-lock.js');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { defaultHome } = require('./frame.js');
 const hostSample = require('./host-sample.js');
 
 const INTERVAL_SECONDS = 15;
 const RETENTION_DAYS = 14;
-const TASK_NAME = 'Beadweaver host metrics';
-const TASK_EVERY_MINUTES = 5;
+const RETRY_MS = 60_000;
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 function hostDir(home = defaultHome()) {
@@ -107,13 +106,14 @@ async function runningCollector(dir) {
 // The sampling loop.
 // ---------------------------------------------------------------------------
 
-/** Runs the collector until `durationSeconds` pass (forever when unset), resolving with the number
- * of samples written. `spawnPs(script) -> ChildProcess` is injectable: a test hands it a fake that
+/** Runs the collector until `signal` aborts or `durationSeconds` pass (forever when neither),
+ * resolving with the number of samples written. `spawnPs(script) -> ChildProcess` is injectable: a test hands it a fake that
  * prints canned lines, and checks the script asks for `intervalSeconds`. */
 function collect({
   dir,
   intervalSeconds = INTERVAL_SECONDS,
   durationSeconds,
+  signal,
   slotDir = null,
   spawnPs = spawnPowerShell,
   now = () => new Date(),
@@ -124,6 +124,7 @@ function collect({
     const state = {};
     const load = { prev: null, atMs: 0 }; // the process table the last sample saw, for the by-kind deltas (bw-ykfx)
     let written = 0;
+    let ownCpuUs = 0;
     let child = null;
     let stopped = false;
     let restartTimer = null;
@@ -151,14 +152,17 @@ function collect({
           const at = now();
           // Who holds a slot is asked of the holders (bw-skzw), so a sample waits for the answer; samples stay in order.
           pending = pending.then(async () => {
-            const sample = hostSample.parseSample(line, { now: at, slots: await hostSample.slotHolders(slotDir, heldSlots), load });
+            const slots = await hostSample.slotHolders(slotDir, heldSlots);
+            // The collector's own cost, next to PowerShell's (bw-ykfx): only the cpu spent handling samples, a running
+            // total, since the process is usually the extension host, whose other work is not the sampler's (bw-erfe).
+            const before = process.cpuUsage();
+            const sample = hostSample.parseSample(line, { now: at, slots, load });
             if (!sample) return;
-            if (sample.sampler) { // the collector's own cost: this process's cpu next to PowerShell's (bw-ykfx)
-              const u = process.cpuUsage();
-              sample.sampler.nodeCpuMs = Math.round((u.user + u.system) / 1000);
-            }
+            if (sample.sampler) sample.sampler.nodeCpuMs = Math.round(ownCpuUs / 1000);
             record(dir, sample, state);
             written++;
+            const used = process.cpuUsage(before);
+            ownCpuUs += used.user + used.system;
           }).catch((e) => log(`host-collector: a sample was not written (${e.message})`));
         }
       });
@@ -169,98 +173,40 @@ function collect({
         restartTimer = setTimeout(start, intervalSeconds * 1000);
       });
     };
+    if (signal?.aborted) return stop();
+    signal?.addEventListener('abort', stop, { once: true });
     start();
     if (durationSeconds) setTimeout(stop, durationSeconds * 1000);
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
   });
+}
+
+/** Collects into `dir` for as long as `signal` is not aborted: while another process holds the lock, asks again every
+ * `retryMs`, so closing the collecting window hands the job to another open one. Other options go to `collect`. */
+async function keepCollecting({ dir, signal, retryMs = RETRY_MS, slotDir = hostSample.defaultSlotDir(), ...options }) {
+  while (!signal.aborted) {
+    const lock = await takeLock(dir);
+    if (lock.taken) {
+      try {
+        await collect({ dir, signal, slotDir, ...options });
+      } finally {
+        await lock.release();
+      }
+      return;
+    }
+    await new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, retryMs);
+      signal.addEventListener('abort', done, { once: true });
+    });
+  }
 }
 
 function spawnPowerShell(script) {
   return spawn('powershell.exe', hostSample.psArgs(script), { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
-}
-
-// ---------------------------------------------------------------------------
-// Scheduled Task install / uninstall.
-// ---------------------------------------------------------------------------
-
-/** The .vbs the task runs: starts the collector hidden (window style 0) and returns at once. */
-function launcherVbs({ nodePath, collectorPath, home, slotDir }) {
-  const q = (s) => `""${s}""`;
-  const cmd = [q(nodePath), q(collectorPath), '--home', q(home), ...(slotDir ? ['--slots', q(slotDir)] : [])].join(' ');
-  return `' Written by host-collector.js --install (bw-jbnb.11): starts the host metrics collector with no window.\r\nCreateObject("WScript.Shell").Run "${cmd}", 0, False\r\n`;
-}
-
-function vbsPath(home) {
-  return path.join(hostDir(home), 'run-collector.vbs');
-}
-
-/** The schtasks argv for `action` ('install' | 'uninstall'). No /RU: the task runs as the current
- * user, only while they are logged on, which needs no admin rights. */
-function schtasksArgs(action, { home } = {}) {
-  if (action === 'uninstall') return ['/Delete', '/TN', TASK_NAME, '/F'];
-  return ['/Create', '/TN', TASK_NAME, '/SC', 'MINUTE', '/MO', String(TASK_EVERY_MINUTES), '/TR', `wscript.exe "${vbsPath(home)}"`, '/F'];
-}
-
-/** A printable form of the schtasks command, for --dry-run. */
-function commandLine(args) {
-  return ['schtasks', ...args.map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' ');
-}
-
-/** The main checkout's root: the task must point at a script that outlives this bead's worktree. */
-function mainRepoRoot(cwd = __dirname) {
-  const r = spawnSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', windowsHide: true });
-  if (r.status !== 0) return null;
-  return path.dirname(r.stdout.trim());
-}
-
-/** Installs or uninstalls the task. `dryRun` prints what would run and changes nothing. Returns an
- * exit code. `run(args) -> {status, stdout, stderr}` is injectable. */
-async function manageTask(action, { dryRun = false, home = defaultHome(), repoRoot = mainRepoRoot(), slotDir = hostSample.defaultSlotDir(), nodePath = process.execPath, run = runSchtasks, out = console.log, err = console.error, running = runningCollector } = {}) {
-  const args = schtasksArgs(action, { home });
-  if (action === 'install') {
-    const collectorPath = repoRoot ? path.join(repoRoot, 'scripts', 'metrics', 'host-collector.js') : null;
-    const launcher = vbsPath(home);
-    if (dryRun) {
-      out(`would write ${launcher}:`);
-      out(launcherVbs({ nodePath, collectorPath: collectorPath || '<main checkout>/scripts/metrics/host-collector.js', home, slotDir }).trimEnd());
-      out(commandLine(args));
-      return 0;
-    }
-    if (!collectorPath || !fs.existsSync(collectorPath)) {
-      err(`host-collector: ${collectorPath || 'the main checkout'} not found -- install from a checkout whose main branch has this script, so the task does not point into a bead worktree that will be retired`);
-      return 1;
-    }
-    fs.mkdirSync(path.dirname(launcher), { recursive: true });
-    fs.writeFileSync(launcher, launcherVbs({ nodePath, collectorPath, home, slotDir }));
-  } else if (dryRun) {
-    out(commandLine(args));
-    const pid = await running(hostDir(home));
-    if (pid) out(`would stop the running collector (pid ${pid})`);
-    return 0;
-  }
-  const r = run(args);
-  if (r.status !== 0) {
-    err(`schtasks ${args[0]} failed (exit ${r.status}): ${(r.stderr || r.stdout || '').trim()}`);
-    return r.status || 1;
-  }
-  out((r.stdout || '').trim() || `${commandLine(args)}: done`);
-  if (action === 'uninstall') {
-    const pid = await running(hostDir(home));
-    if (pid) {
-      try {
-        process.kill(pid);
-        out(`stopped the running collector (pid ${pid})`);
-      } catch (e) {
-        err(`could not stop the running collector (pid ${pid}): ${e.message}`);
-      }
-    }
-  }
-  return 0;
-}
-
-function runSchtasks(args) {
-  return spawnSync('schtasks', args, { encoding: 'utf8', windowsHide: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -274,9 +220,6 @@ function opt(argv, name) {
 
 async function main(argv) {
   const home = opt(argv, '--home') || defaultHome();
-  const dryRun = argv.includes('--dry-run');
-  if (argv.includes('--install')) return manageTask('install', { dryRun, home });
-  if (argv.includes('--uninstall')) return manageTask('uninstall', { dryRun, home });
   const dir = hostDir(home);
   const lock = await takeLock(dir);
   if (!lock.taken) {
@@ -284,8 +227,12 @@ async function main(argv) {
     return 0;
   }
   const slotsArg = opt(argv, '--slots');
+  const abort = new AbortController();
+  process.once('SIGINT', () => abort.abort());
+  process.once('SIGTERM', () => abort.abort());
   const written = await collect({
     dir,
+    signal: abort.signal,
     intervalSeconds: Number(opt(argv, '--interval')) || INTERVAL_SECONDS,
     durationSeconds: Number(opt(argv, '--duration')) || undefined,
     slotDir: slotsArg !== undefined ? slotsArg : hostSample.defaultSlotDir(),
@@ -302,7 +249,6 @@ if (require.main === module) {
 module.exports = {
   INTERVAL_SECONDS,
   RETENTION_DAYS,
-  TASK_NAME,
   hostDir,
   dayFile,
   prune,
@@ -310,9 +256,6 @@ module.exports = {
   takeLock,
   runningCollector,
   collect,
-  launcherVbs,
-  schtasksArgs,
-  commandLine,
-  manageTask,
+  keepCollecting,
   main,
 };

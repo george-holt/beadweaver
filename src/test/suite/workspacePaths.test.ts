@@ -113,6 +113,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'metrics/freezeProfiler.ts', paths: ['metrics/freeze-profiles'], kind: 'shipped', why: HOME },
   { file: 'metrics/gitNetwork.ts', paths: ['.beadweaver', 'metrics/git-network'], kind: 'shipped', why: HOME },
   { file: 'metrics/guardFriction.ts', paths: ['metrics/last-run.json', 'metrics/guard-friction-report.txt', 'metrics'], kind: 'shipped', why: HOME },
+  { file: 'metrics/hostCollector.ts', paths: ['scripts/metrics/host.js'], kind: 'opt-in', why: 'an existence check: the host collector samples only for a workspace that has the host report to read the samples; a customer repo has none and nothing runs' },
   { file: 'metrics/guardFriction.ts', paths: ['scripts/metrics'], kind: 'opt-in', why: 'the guard-friction check runs only when `guards.js` and `friction-file.js` exist in the workspace (`hasScripts` in guardFriction.ts); a customer repo has neither and the check never starts' },
   { file: 'metrics/guardFriction.ts', paths: ['.claude/projects'], kind: 'opt-in', why: 'Claude Code\'s transcript folders under the user\'s home, read for the friction report; absent means no transcripts' },
   { file: 'settings/machineSettings.ts', paths: ['machine.json'], kind: 'shipped', why: HOME },

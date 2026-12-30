@@ -7,14 +7,79 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { writeBreaches } = require('./alerts.js');
-const { ageWords, activeBreachLines, run } = require('./session-alert.js');
+const { ageWords, activeBreachLines, hostSampleLines, run } = require('./session-alert.js');
 
+function writeSamples(home, ...stamps) {
+  const dir = path.join(home, 'metrics', 'host');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const at of stamps) fs.appendFileSync(path.join(dir, `${at.slice(0, 10)}.jsonl`), JSON.stringify({ at }) + '\n');
+}
+
+/** A home where the host collector is current, so only breaches are printed. */
 function tmpHome() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'bw-session-alert-home-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-session-alert-home-'));
+  writeSamples(home, new Date().toISOString());
+  return home;
 }
 function rmHome(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
+
+// --- bw-erfe AC2: no host sample in 24 hours is said at session start. -----------------------------
+
+const NOW = Date.parse('2026-10-19T12:00:00.000Z');
+
+function withEmptyHome(fn) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-session-alert-empty-'));
+  try {
+    fn(home);
+  } finally {
+    rmHome(home);
+  }
+}
+
+test('hostSampleLines: a home with no samples at all says so', () => {
+  withEmptyHome((home) => {
+    const lines = hostSampleLines(home, NOW, 'win32');
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^NO HOST SAMPLES in the last 24 hours \(none on record\)/);
+  });
+});
+
+test('hostSampleLines: a newest sample older than 24 hours is named with its age', () => {
+  withEmptyHome((home) => {
+    writeSamples(home, '2026-10-16T09:00:00.000Z', '2026-10-17T11:00:00.000Z');
+    fs.appendFileSync(path.join(home, 'metrics', 'host', '2026-10-17.jsonl'), '{"at":"2026-10-1'); // a torn last line
+    assert.match(hostSampleLines(home, NOW, 'win32')[0], /\(last one 2 days ago\)/);
+  });
+});
+
+test('hostSampleLines: a sample within 24 hours says nothing', () => {
+  withEmptyHome((home) => {
+    writeSamples(home, '2026-10-18T12:30:00.000Z');
+    assert.deepEqual(hostSampleLines(home, NOW, 'win32'), []);
+  });
+});
+
+test('hostSampleLines: says nothing off Windows, where no collector runs', () => {
+  withEmptyHome((home) => assert.deepEqual(hostSampleLines(home, NOW, 'linux'), []));
+});
+
+test('run: prints the missing-samples line beside the breaches', () => {
+  withEmptyHome((home) => {
+    writeBreaches(home, '2026-10-19T11:00:00.000Z', [{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]);
+    const printed = [];
+    const orig = console.log;
+    console.log = (line) => printed.push(line);
+    try {
+      run(home, NOW, 'win32');
+    } finally {
+      console.log = orig;
+    }
+    assert.equal(printed.length, 2);
+    assert.match(printed[1], /^NO HOST SAMPLES/);
+  });
+});
 
 // --- ageWords -------------------------------------------------------------------------------------
 
@@ -100,16 +165,16 @@ test('run: prints each active breach line to stdout', () => {
   const home = tmpHome();
   try {
     writeBreaches(home, '2026-10-19T11:00:00.000Z', [{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]);
-    const now = Date.parse('2026-10-19T12:00:00.000Z');
     const printed = [];
     const orig = console.log;
     console.log = (line) => printed.push(line);
     try {
-      run(home, now);
+      run(home, Date.now()); // the home's host sample is stamped now
     } finally {
       console.log = orig;
     }
-    assert.deepEqual(printed, ['BREACH ai.land_rate: 40 (threshold >= 70) (1 hour ago)']);
+    assert.equal(printed.length, 1);
+    assert.match(printed[0], /^BREACH ai\.land_rate: 40 \(threshold >= 70\) \(\d+ days ago\)$/);
   } finally {
     rmHome(home);
   }
