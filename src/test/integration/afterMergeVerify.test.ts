@@ -125,10 +125,19 @@ suite('After-merge criteria pass verify and show on the Merge review panel (bw-u
 
   test('AC2: the bead page handoff lists them under its own heading beside "Awaiting the user’s review"', () => {
     const html = renderBeadPanel({ kind: 'bead', issue: bead(CRITERIA, EVIDENCE) });
-    const review = html.indexOf("Awaiting the user's review");
-    const after = html.indexOf('After merge, the user will need to');
-    assert.ok(review >= 0 && after >= 0 && review !== after);
-    assert.match(html.slice(after), /Reinstall the VSIX; the badge shows in the status bar/);
-    assert.ok(!html.slice(after, html.indexOf('</table>', after)).includes('screenshot shows the badge'));
+    /** One list, from its heading to its end; fails when the page has no such heading. */
+    const listUnder = (heading: string): string => {
+      const start = html.indexOf(`<h3>${heading}</h3>`);
+      assert.ok(start >= 0, `the "${heading}" heading is missing`);
+      return html.slice(start, html.indexOf('</ul>', start));
+    };
+    const review = listUnder('Awaiting the user’s review');
+    assert.match(review, /screenshot shows the badge/);
+    assert.match(review, /judge docs\/demos\/bw-am\//);
+    assert.ok(!review.includes('reinstall the extension'), 'an [after-merge] criterion is not listed for review');
+    const after = listUnder('After merge, the user will need to');
+    assert.match(after, /reinstall the extension from the VSIX/);
+    assert.match(after, /Reinstall the VSIX; the badge shows in the status bar/);
+    assert.ok(!after.includes('screenshot shows the badge'), 'a [review] criterion is not listed under After merge');
   });
 });

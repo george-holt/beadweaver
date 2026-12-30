@@ -934,17 +934,39 @@ function filesChangedSection(issue: Issue, files: DecisionData['files']): string
   }
 }
 
-/** The [after-merge] criteria under their own heading (bw-uvke.18), apart from the [review] cards: what a human does once the queue has merged. */
-function afterMergeSection(rows: CriterionRow[], paths: PathChecks): string {
-  const mine = rows.filter((r) => r.afterMerge);
-  if (mine.length === 0) {
-    return '';
-  }
+const AFTER_MERGE_TITLE = 'After merge, the user will need to';
+
+/** The [after-merge] criteria with their steps as a list; '' when the bead has none. */
+function afterMergeList(rows: CriterionRow[], paths: PathChecks): string {
   const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
-  const items = mine
+  const items = rows
+    .filter((r) => r.afterMerge)
     .map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${r.afterMergeNote ? linked(r.afterMergeNote) : '<span class="muted">no step recorded.</span>'}</li>`)
     .join('');
-  return section('After merge, the user will need to', `<ul class="after-merge">${items}</ul>`);
+  return items ? `<ul class="after-merge">${items}</ul>` : '';
+}
+
+/** The [after-merge] criteria under their own heading (bw-uvke.18), apart from the [review] cards: what a human does once the queue has merged. */
+function afterMergeSection(rows: CriterionRow[], paths: PathChecks): string {
+  const list = afterMergeList(rows, paths);
+  return list && section(AFTER_MERGE_TITLE, list);
+}
+
+/**
+ * What is still the user's to do, for the bead page (bw-wetd), which shows it without opening a row: the [review]
+ * criteria with what to judge, then the after-merge steps, each under its own heading and only when it has any.
+ */
+function userListsOf(rows: CriterionRow[], paths: PathChecks): string {
+  const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
+  const review = rows
+    .filter((r) => r.review)
+    .map((r) => `<li>#${esc(r.n)} ${esc(splitCriterion(r.text, true).claim)}${r.reviewNote ? `: ${linked(r.reviewNote)}` : ''}</li>`)
+    .join('');
+  const after = afterMergeList(rows, paths);
+  return [
+    review ? `<h3>Awaiting the user’s review</h3><ul>${review}</ul>` : '',
+    after ? `<h3>${AFTER_MERGE_TITLE}</h3>${after}` : '',
+  ].join('');
 }
 
 /** Rev-4 state words (design handoff README, "State → icon + word"): the decision screen shows
@@ -1394,6 +1416,8 @@ ${afterMergeSection(rows, paths)}`,
     /** "N of M acceptance criteria met", the latest check in words and the files changed, for a one-line summary. */
     words: { criteria: criteriaWords(rows), checks: esc(checks.words), files: filesWords(state.files) },
     reviewNumbers: rows.filter((r) => r.review).map((r) => r.n),
+    /** The [review] criteria and the after-merge steps as two headed lists; '' when there are neither. */
+    userLists: userListsOf(rows, paths),
     /** The agent's own summary as paragraphs; '' when it wrote none. */
     agentSummary: handoff?.summary ? notesParagraphs(handoff.summary, paths.exists, paths.folderExists) : '',
   };

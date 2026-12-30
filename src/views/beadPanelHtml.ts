@@ -521,7 +521,7 @@ function resultGroup(state: BeadState, resolve: MentionResolver, now: number): s
       ? `<p class="muted">${review.length === 1 ? 'Criterion' : 'Criteria'} ${review.join(', ')} ${review.length === 1 ? 'is' : 'are'} for the user to review. Merge and Reject are on the Merge screen.</p>`
       : '';
     card = `${headline(ic(tone as 'warn' | 'fail', tone), `<strong>${kind === 'ready' ? 'Ready to merge.' : 'Stuck.'}</strong> ${[rows.words.criteria, rows.words.checks, rows.words.files].map((w) => w.replace(/\.$/, '')).join('. ')}.`, open(kind === 'ready' ? 'Open Merge screen' : 'Open decision screen'))}
-${summary}${note}`;
+${summary}${rows.userLists}${note}`;
   } else if (kind === 'sent-back') {
     const r = recordOf(issue.metadata?.[META_REVIEW_REJECTION]);
     const when = [textOf(r.at) ? shortTime(textOf(r.at), now) : '', textOf(r.by) ? `by ${textOf(r.by)}` : ''].filter(Boolean).join(', ');
@@ -562,7 +562,7 @@ ${summary}
 ${folded([foldResultRow(rows.criteria), foldResultRow(handoffRow), foldResultRow(rows.checks), foldResultRow(rows.files), foldResultRow(rows.run)])}`;
   } else {
     card = `${headline(ic('note', 'quiet'), '<strong>Handed back by the agent.</strong>')}
-${summary}
+${summary}${rows.userLists}
 ${folded([foldResultRow(rows.criteria), foldResultRow(handoffRow), foldResultRow(rows.checks)])}`;
   }
   return `<section class="group"><h2 class="group-title">Result<span class="group-hint">${RESULT_HINTS[kind]}</span></h2>

@@ -93,12 +93,15 @@ at once; the page is in five parts.
    narrow one a bar with Save is fixed to the bottom while there are unsaved changes.
 2. **Result**, only when the bead has a handoff, read-only. *Ready to merge* and *Stuck* show one
    summary line (criteria met, latest check, files changed), the agent's summary and a button that
-   opens the Merge or decision screen; Merge, Reject and Accept and defer are only there. *Merged*
+   opens the Merge or decision screen; Merge, Reject and Accept and defer are only there. Between
+   the summary and the end of the card they list the `[review]` criteria under "Awaiting the user’s
+   review" and the after-merge steps under "After merge, the user will need to", so neither needs a
+   screen or a row opened. *Merged*
    shows who and when, the commit, approved `[review]` criteria, deferred criteria with their
    follow-up beads, an override of failed checks with its reason, rating and note (each only when
    recorded), then folded rows for criteria, handoff, checks, files changed and run details.
    *Sent back* (a `review_rejection` newer than the handoff) shows the reason, who and when, and Show
-   Session. Any other handed-back bead shows the summary and the first three rows.
+   Session. Any other handed-back bead shows the summary, the same two lists and the first three rows.
 3. **What is asked**: Description and Acceptance criteria open; Design and Notes one folded row each.
 4. **Relations**: Depends on (kind in plain words, id, title, state) and Points here (children and
    dependents). The epic is the Epic field only, not also a dependency row.
