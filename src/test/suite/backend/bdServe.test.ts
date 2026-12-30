@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { BdRunner } from '../../../backend/bdBackend';
-import { BdServeSupervisor, READY_PATH, ServeHttp, ServeProcess, ServeUnavailable, serveRunner } from '../../../backend/bdServe';
+import { BdServeSupervisor, netstatListener, READY_PATH,ServeHttp, ServeProcess, ServeUnavailable, serveRunner } from '../../../backend/bdServe';
 
 /** A fake serve: a table of `METHOD path` -> response, a log of requests, and a switch that makes it unreachable. */
 function fakeServe(root: string) {
@@ -172,6 +172,178 @@ suite('bd serve supervisor and router (bw-bjfw)', () => {
     assert.deepStrictEqual(JSON.parse(fake.bodies[2]), { author: 'actor-x', text: 'multi\nline' });
     assert.strictEqual(cliCalls.length, 0);
     sup.stop();
+  });
+
+  /**
+   * bw-rzdq: a serve that answers but cannot reach its database (the Dolt server restarted on another port), with its
+   * db-proxy. Stopping the serve's process is what frees the port; only a fresh spawn answers again.
+   */
+  function staleServe(opts: { readable?: boolean; proxyListens?: boolean; stale?: boolean; cooldownMs?: number } = {}) {
+    const fake = fakeServe(root);
+    const state = { stale: opts.stale ?? true, spawned: 0, now: 0 };
+    const killed: number[] = [];
+    const listeners = new Map<number, number>([[47999, 100]]);
+    if (opts.proxyListens ?? true) {
+      listeners.set(5000, 200);
+    }
+    fs.mkdirSync(path.join(root, '.beads', 'dolt'));
+    fs.writeFileSync(path.join(root, '.beads', 'dolt', 'proxy.pid'), JSON.stringify({ pid: 200, port: 5000, kind: 'db-proxy' }));
+    const http: ServeHttp = async (method, port, p, body, ms) => {
+      if (!listeners.has(47999)) {
+        throw new ServeUnavailable('connect ECONNREFUSED', false);
+      }
+      if (state.stale && p !== '/v0/beads/context') {
+        fake.seen.push(`${method} ${p}`);
+        return { status: 503, body: '{"code":"db_unavailable"}' };
+      }
+      return fake.http(method, port, p, body, ms);
+    };
+    const sup = new BdServeSupervisor(root, {
+      port: 47999,
+      http,
+      spawner: () => {
+        state.spawned++;
+        state.stale = false;
+        listeners.set(47999, 101);
+        return fake.spawner();
+      },
+      storeReadable: async () => opts.readable ?? true,
+      processes: {
+        listenerPid: async (port) => listeners.get(port),
+        kill: async (pid) => {
+          killed.push(pid);
+          for (const [port, owner] of listeners) {
+            if (owner === pid) {
+              listeners.delete(port);
+            }
+          }
+        },
+      },
+      probeAttempts: 3,
+      probeIntervalMs: 1,
+      restartCooldownMs: opts.cooldownMs ?? 1000,
+      now: () => state.now,
+    });
+    return { sup, fake, state, killed, listeners };
+  }
+
+  test('bw-rzdq: a serve that cannot reach its database while bd can is stopped with its proxy and replaced', async () => {
+    const { sup, state, killed } = staleServe();
+    await sup.start();
+    assert.deepStrictEqual(killed, [200, 100]);
+    assert.strictEqual(state.spawned, 1);
+    assert.strictEqual(sup.up, true);
+  });
+
+  test('bw-rzdq: when bd cannot read the store either, nothing is stopped', async () => {
+    const { sup, state, killed } = staleServe({ readable: false });
+    await sup.start();
+    assert.deepStrictEqual(killed, []);
+    assert.strictEqual(state.spawned, 0);
+    assert.strictEqual(sup.up, false);
+  });
+
+  test('bw-rzdq: a proxy record whose process does not listen on its port is left alone', async () => {
+    const { sup, killed } = staleServe({ proxyListens: false });
+    await sup.start();
+    assert.deepStrictEqual(killed, [100]);
+    assert.strictEqual(sup.up, true);
+  });
+
+  test('bw-rzdq: a serve that goes stale while up answers 503 once, the CLI takes that call, and the serve is replaced', async () => {
+    const { sup, fake, state, killed } = staleServe({ stale: false });
+    await sup.start();
+    assert.strictEqual(sup.up, true);
+    state.stale = true;
+    state.now = 5000;
+    fake.routes.set('GET /v0/beads/issues/bw-1', { status: 200, body: '{"id":"bw-1"}' });
+    const run = serveRunner(sup, cli, () => true, async () => 'a');
+    assert.deepStrictEqual(JSON.parse((await run(['show', 'bw-1', '--json'], root)).stdout), ['cli']);
+    assert.strictEqual(sup.up, false, 'no later call goes to the stale serve');
+    await sup.start();
+    assert.deepStrictEqual(killed, [200, 100]);
+    assert.strictEqual(sup.up, true);
+  });
+
+  test('bw-rzdq: a serve that could not come up is not spawned again by every later call within the cooldown', async () => {
+    let spawned = 0;
+    let now = 0;
+    const fake = fakeServe(root);
+    fake.state.down = true;
+    const sup = new BdServeSupervisor(root, { port: 47999, http: fake.http, spawner: () => (spawned++, fake.spawner()), probeAttempts: 1, probeIntervalMs: 1, restartCooldownMs: 1000, now: () => now });
+    await sup.start();
+    await sup.start();
+    await sup.start();
+    assert.strictEqual(spawned, 1);
+    now = 1000;
+    await sup.start();
+    assert.strictEqual(spawned, 2);
+    sup.stop();
+  });
+
+  test('bw-rzdq: a leftover proxy that keeps a fresh serve from starting is stopped and serve started once more', async () => {
+    const fake = fakeServe(root);
+    fake.state.down = true;
+    const killed: number[] = [];
+    let spawned = 0;
+    fs.mkdirSync(path.join(root, '.beads', 'dolt'));
+    fs.writeFileSync(path.join(root, '.beads', 'dolt', 'proxy.pid'), JSON.stringify({ pid: 200, port: 5000, kind: 'db-proxy' }));
+    const sup = new BdServeSupervisor(root, {
+      port: 47999,
+      http: fake.http,
+      // The first spawn exits at once ("proxy ... fronts upstream"); once the proxy is gone the second one serves.
+      spawner: () => {
+        const first = ++spawned === 1;
+        fake.state.down = first;
+        return { kill: () => undefined, onExit: (cb) => void (first && cb()) };
+      },
+      storeReadable: async () => true,
+      processes: { listenerPid: async (port) => (port === 5000 && killed.length === 0 ? 200 : undefined), kill: async (pid) => void killed.push(pid) },
+      probeAttempts: 3,
+      probeIntervalMs: 1,
+    });
+    await sup.start();
+    assert.deepStrictEqual(killed, [200]);
+    assert.strictEqual(spawned, 2);
+    assert.strictEqual(sup.up, true);
+    sup.stop();
+  });
+
+  test('bw-rzdq: a spawn that loses the port to another window adopts that serve and stops nothing', async () => {
+    const fake = fakeServe(root);
+    let spawned = 0;
+    let probes = 0;
+    const killed: number[] = [];
+    // Nothing answers until well after our own spawn has exited: the other window's serve is still starting.
+    const http: ServeHttp = async (method, port, p, body, ms) => {
+      fake.state.down = spawned === 0 || ++probes < 3;
+      return fake.http(method, port, p, body, ms);
+    };
+    const sup = new BdServeSupervisor(root, {
+      port: 47999,
+      http,
+      spawner: () => (spawned++, { kill: () => undefined, onExit: (cb) => cb() }),
+      storeReadable: async () => true,
+      processes: { listenerPid: async () => undefined, kill: async (pid) => void killed.push(pid) },
+      probeAttempts: 5,
+      probeIntervalMs: 1,
+    });
+    await sup.start();
+    assert.strictEqual(sup.up, true);
+    assert.strictEqual(spawned, 1);
+    assert.deepStrictEqual(killed, []);
+    sup.stop();
+  });
+
+  test('bw-rzdq: the listener of a port is read from netstat by its foreign address, whatever language the state is in', () => {
+    const out = [
+      '  Proto  Local Address          Foreign Address        State           PID',
+      '  TCP    127.0.0.1:47841        127.0.0.1:50000        HERGESTELLT     11',
+      '  TCP    127.0.0.1:478410       0.0.0.0:0              ABHÖREN         12',
+      '  TCP    127.0.0.1:47841        0.0.0.0:0              ABHÖREN         57196',
+    ].join('\r\n');
+    assert.strictEqual(netstatListener(out, 47841), 57196);
+    assert.strictEqual(netstatListener(out, 4784), undefined);
   });
 
   test('a serve error status leaves the error to the CLI; a write that may have been delivered is not repeated', async () => {
