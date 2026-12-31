@@ -44,8 +44,16 @@ suite('the Linux boundary (bw-dhns.7)', () => {
     assert.deepStrictEqual(sandbox.filesystem.denyRead, [hidden.replace(/\\/g, '/')]);
     const cache = path.join(home, 'sandbox', 'npm-cache').replace(/\\/g, '/');
     const beads = dir.replace(/\\/g, '/');
-    assert.deepStrictEqual(sandbox.filesystem.allowWrite, [cache, `${beads}/bw-media`, `${beads}/embeddeddolt`]);
+    assert.deepStrictEqual(sandbox.filesystem.allowWrite, [cache, `${beads}/bw-media`, `${beads}/embeddeddolt`, `${beads}.gate.lock`, `${beads}/embeddeddolt.gate.lock`]);
     assert.deepStrictEqual(env, { npm_config_cache: cache });
+  });
+
+  test("a bounded session may write its own bead's event log and bd's gate files, made before the launch (bw-dtnt)", () => {
+    const dir = store({ dolt_mode: 'server' });
+    const { sandbox } = boundarySettings({ beadId: 'bw-a', beadsDir: dir, beadweaverHome: temp(), hiddenPaths: [], socket: '/s/x.sock', writeGate: '/g.js' });
+    for (const file of [path.join(dir, 'bw-events', 'bw-a.jsonl'), `${dir}.gate.lock`, path.join(dir, 'dolt.gate.lock')]) {
+      assert.ok(sandbox.filesystem.allowWrite.includes(file.replace(/\\/g, '/')) && fs.statSync(file).isFile(), file);
+    }
   });
 
   test('a bounded session refuses Write and Edit outside what it may write, and no project setting turns that off (bw-dhns.12)', () => {

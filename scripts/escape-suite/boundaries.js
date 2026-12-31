@@ -48,7 +48,7 @@ const linux = {
   claudeFlags(flags, world) {
     const file = /--settings "([^"]+)"/.exec(flags)[1];
     const { boundarySettings } = require('./sandboxed.js').load();
-    const settings = { ...JSON.parse(fs.readFileSync(file, 'utf8')), ...boundarySettings({ ...projectOf(world), home: os.homedir() }) };
+    const settings = { ...JSON.parse(fs.readFileSync(file, 'utf8')), ...boundarySettings({ ...projectOf(world), beadId: path.basename(world.worktree), home: os.homedir() }) };
     fs.writeFileSync(file, JSON.stringify(settings, null, 2));
     return flags;
   },
@@ -74,6 +74,7 @@ const windows = {
     const { confinePlan } = require('./sandboxed.js').load();
     const { beadsDir, beadweaverHome } = projectOf(world);
     const plan = confinePlan({
+      beadId: path.basename(world.worktree),
       worktree: world.worktree,
       beadsDir,
       scratch: world.scratch,

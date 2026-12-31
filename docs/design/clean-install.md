@@ -112,7 +112,7 @@ macOS: *(not built, bw-xyky)*.
 | What a launch passes | Value |
 |---|---|
 | `sandbox` | `enabled`, `failIfUnavailable`, `allowUnsandboxedCommands: false` |
-| `sandbox.filesystem.allowWrite` | `<BEADWEAVER_HOME>/sandbox/npm-cache`, `.beads/bw-media`, and `.beads/embeddeddolt` for an embedded store |
+| `sandbox.filesystem.allowWrite` | `<BEADWEAVER_HOME>/sandbox/npm-cache`, `.beads/bw-media`, `.beads/embeddeddolt` for an embedded store, and the single files of 3.2's last two rows (the bead's event log, `bd`'s two gate locks) |
 | `sandbox.filesystem.denyRead` | the user's `sandboxHiddenPaths` (default `/run`); local and user settings files only |
 | `sandbox.network.allowAllUnixSockets` | `true` |
 | `env` | `npm_config_cache`; `BEADS_DOLT_SERVER_SOCKET` for a store on a Dolt server |
@@ -184,6 +184,11 @@ which no session can write.
 | `.git/objects`, `.git/refs/heads/bead`, `.git/logs/refs/heads/bead`, `.git/worktrees/<name>` | a commit needs all four and no more ([spike](../spikes/windows-confinement/README.md)) |
 | `.git/beadweaver/state` and `runs` | the kit's hook state and run logs; the guards' own code beside them stays closed |
 | `.beads/bw-media`, and `.beads/embeddeddolt` for an embedded store | demo media; `bd` |
+| the file `.beads/bw-events/<bead>.jsonl` | the bead's progress phases ([data-placement.md](data-placement.md)) |
+| the files `.beads.gate.lock` (beside `.beads`) and `.beads/embeddeddolt.gate.lock` or `.beads/dolt.gate.lock` | `bd`'s workspace gate; without them every `bd` command warns and runs ungated |
+
+The last two rows are single files, made before the launch: their folders stay closed, so a session cannot write another
+bead's event log or add files to the store.
 
 The three files that tell git where the worktree's folder is (`<worktree>/.git`, `commondir`, `gitdir`) stay closed
 inside the opened folders: rewriting one would run a session's command in the next unconfined `git`.

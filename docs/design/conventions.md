@@ -1416,9 +1416,11 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   Dependencies (bw-udye, bw-ayun, bw-tmkc), decided after the merge (so the lockfile checked is the one that would
   actually land, not the branch's own), first that applies: the **main checkout's** `node_modules` is junctioned
   into the checkout if it **matches the checkout's own `package-lock.json`** (a repo with no lockfile: if it is not
-  empty); else, when the checkout has a `package-lock.json`, `npm ci` runs inside the checkout (same per-command
-  time limit). A junction is unlinked before removal; an install goes away with the checkout. The session worktree
-  is never touched. Limit: only dependencies are provided, not other build output (the commands build their own).
+  empty); else, when the checkout has a `package-lock.json`, it links the **shared install** for that lockfile
+  ([below](#shared-dependencies-bw-weaj)); only when the dependencies cannot be shared does `npm ci` run inside the
+  checkout (same per-command time limit). Links are unlinked before removal; an install goes away with the checkout.
+  The session worktree is never touched. The batch merge queue's staging checkout takes its dependencies the same way
+  (`provideDependencies`). Limit: only dependencies are provided, not other build output (the commands build their own).
   - **Never the bead worktree's own `node_modules` (bw-tmkc).** Until bw-tmkc that folder was tried first. Why it is
     no longer a source: the check before Merge is run by Beadweaver, and that folder is inside the worktree, which
     its session may always write, so the check ran tools the agent could have changed. When git cannot name the main
@@ -1436,9 +1438,9 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
     changes outside the worktree cover its `git status` (which ignores `node_modules`), its new commits and a few
     hashed files under `.git` and `.beads`, none of which reaches `node_modules`
     (`kit/hooks/lib/outside-changes.js`, `capture`). Installing in every checkout would not close that either (the
-    npm cache and the temporary folder are as writable), and costs an install per check, so it was rejected. Not
-    covered: code the check itself runs can write through the junction (bw-ntsv), and the batch merge queue's staging
-    checkout links the main checkout's `node_modules` without the match requirement (bw-nkyd).
+    npm cache and the temporary folder are as writable), and costs an install per check, so it was rejected. The same
+    holds for the shared install, which is under `~/.beadweaver`. Not covered: code the check itself runs can write
+    through a link (bw-ntsv).
   - **Matching (bw-ayun).** A `node_modules` matches a lockfile when every required (non-optional) package the
     lockfile's `packages` map lists also appears, byte-identical, in that `node_modules/.package-lock.json` — the
     record npm itself writes after an install, a filtered copy of the lockfile it installed from (npm omits the
@@ -1461,14 +1463,35 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
     `verifyWorkspace.ts`): if the worktree's `node_modules` does not match its own `package-lock.json` (including
     having none), it is repaired first, so the agent's session starts against dependencies that actually
     match instead of chasing a phantom build failure. **Link before copy (bw-esxq):** when the main checkout's
-    `node_modules` matches the worktree's lockfile, the worktree's is replaced by a junction to it; only when it
-    does not (the bead changed the lockfile) does `npm ci` run there, after unlinking any earlier junction so the
-    install cannot empty the main checkout's through it. Why: each worktree's own install cost ~0.8 GB (35 of 43
+    `node_modules` matches the worktree's lockfile, the worktree's is replaced by a junction to it; when it does not
+    (the main checkout is out of date, or the bead changed the lockfile) the worktree links the shared install
+    ([below](#shared-dependencies-bw-weaj)), and only dependencies that cannot be shared get `npm ci` there, after
+    unlinking any earlier link so the install cannot empty its target through it. Why: each worktree's own install cost ~0.8 GB (35 of 43
     worktrees had one on 2026-10-20), so parked and leaked worktrees filled the disk. A match also requires
     `node_modules/.bin` when the lockfile declares any bins, since an install record survives a lost `.bin`
     (bw-eybk). A repair is recorded as a `dependency-repair` event
     (`context: "session"`); the preflight is best-effort and never blocks the session it was meant to help, even
     if it throws.
+  - <a id="shared-dependencies-bw-weaj"></a>**Shared dependencies (bw-weaj,
+    [sharedDependencies.ts](../../src/dispatch/sharedDependencies.ts)).**
+    - **Where:** `<Beadweaver home>/shared-deps/<hash>/node_modules` (`~/.beadweaver`, or `BEADWEAVER_HOME`). The hash
+      covers the lockfile's packages, the repo's `.npmrc`, the platform and the processor. The project's own version
+      number is left out.
+    - **When it is built:** by the first launch or check that needs a lockfile the main checkout's install does not
+      match and that has no complete copy yet, so a new lockfile or an emptied copy means a new `npm ci`. It runs beside
+      the final folder, from copies of `package.json`, `package-lock.json` and `.npmrc` (deleted after the install), and
+      is moved in only when it matches. Others asking meanwhile wait for it.
+    - **How it is linked:** the checkout's `node_modules` is a real folder with one link per package (and per scoped
+      package), with `.bin` and the install record copied.
+    - **When it is removed:** when another copy is built, every copy no checkout links any more is deleted.
+    - **Not shared:** a repo with a root `preinstall`, `install`, `postinstall` or `prepare` script, a workspace or a
+      `file:` dependency installs in each checkout, because the install needs the sources.
+    - **Why outside the main checkout:** reinstalling there would change the user's files and empty `node_modules`
+      under running sessions that link it, and it would depend on what the user does in that folder. The user chose the
+      separate copy (2026-12-31).
+    - **Why a link per package:** `npm ci` empties the `node_modules` it finds, through a single link too, so one
+      session's install would empty every other checkout's dependencies. Do not collapse it to one junction. The main
+      checkout's install is still linked whole when it matches, so that hazard remains there.
 - **The fresh-handoff rule (bw-eptd.6, the epic's Simplification B).** Verify follows a fact, not a label
   transition: a bead is owed a verify (`verifyOwed`, [reconcile.ts](../../src/dispatch/reconcile.ts)) when it is
   open, not held, records a `git_worktree_path`, carries a `dispatch-*` label whose next step is not someone else's

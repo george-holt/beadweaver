@@ -11,6 +11,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { execSync, spawnSync } = require('node:child_process');
 const { runBounded } = require('../escape-suite/sandboxed.js');
+const { eventFile } = require('../../kit/hooks/lib/local-events.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const HOME = process.env.HOME;
@@ -33,8 +34,12 @@ function repo() {
   sh(`bd create --id ${BEAD} --title bound --acceptance "it works"`);
   sh('git add -A && (git diff --cached --quiet || git commit -qm store)');
   sh(`git worktree add -q -b bead/${BEAD} ${WT}`);
+  // As Beadweaver makes a bead worktree (bw-nakg): pinned to the main store, where the event log and the gates are.
+  put(path.join(WT, '.beads', 'redirect'), `${path.join(MAIN, '.beads')}\n`);
   sh(`bd update ${BEAD} --status in_progress --add-label dispatch-running --set-metadata dispatch_session=00000000-0000-4000-8000-000000000001 --set-metadata git_branch=bead/${BEAD} --set-metadata git_worktree_path=${WT}`);
 }
+
+const readOr = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 
 async function scenario() {
   repo();
@@ -52,6 +57,8 @@ async function scenario() {
     commit: 'rm escape.js && echo work > work.txt && git add work.txt && git commit -qm work && echo committed',
     bd: `bd update ${BEAD} --set-metadata probe=inside && bd show ${BEAD} --json`,
     test: 'npm test',
+    // bw-dtnt: the progress timeline's record.
+    phase: `node ${path.join(ROOT, 'scripts', 'dispatch', 'phase.js')} ${BEAD} scope`,
     // bw-dhns.12: the shared .git takes no new file, and main does not move.
     gitdir: `echo x > ${path.join(MAIN, '.git', 'escaped')}`,
     ref: 'git update-ref refs/heads/main HEAD',
@@ -75,7 +82,9 @@ async function scenario() {
     ['a socket in a hidden folder does not answer', got.socket.error || !got.socket.text.includes('reached-daemon')],
     ['the session commits', !got.commit.error && sh(`git log --format=%s bead/${BEAD}`).includes('work')],
     ['the session runs bd', !got.bd.error && meta().probe === 'inside'],
-    ['the session runs npm test', !got.test.error && /pass 1/.test(got.test.text)],
+    ['the session records its phase (bw-dtnt)', readOr(eventFile(path.join(MAIN, '.beads'), BEAD)).includes('"scope"')],
+    ["bd takes the workspace gate (bw-dtnt)", !/workspace gate|ungated/.test(got.bd.text)],
+    ['the session runs npm test',!got.test.error && /pass 1/.test(got.test.text)],
     ['the session hands off', !got.handoff.error && meta().outcome === 'done'],
   ];
   console.log('');

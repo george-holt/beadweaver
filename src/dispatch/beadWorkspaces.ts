@@ -16,6 +16,7 @@ import { BranchCheckedOutError, mainCheckoutHolding } from './branchCheckout';
 import { pushBeadBranch } from './branchPush';
 import { GitRunner, landedRefName, readLandedRef } from './landedRef';
 import { resolveMainRefAsync, targetProblemAsync } from './mainBranch';
+import { unlinkNodeModules } from './sharedDependencies';
 import type { BeadWorkspace, BeadWorkspaces } from './launcher';
 
 interface Exec {
@@ -190,6 +191,7 @@ export function gitBeadWorkspaces(
 
     async discard(w) {
       if (w.created?.worktree) {
+        await unlinkNodeModules(path.join(w.path, 'node_modules')); // the launch may have linked dependencies: git would follow the links (bw-ncrj)
         await git(repoRoot, ['worktree', 'remove', '--force', w.path]);
       }
       if (w.created?.branch) {

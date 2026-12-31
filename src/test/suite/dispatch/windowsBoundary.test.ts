@@ -36,6 +36,7 @@ function repo() {
 }
 
 const opening = (r: ReturnType<typeof repo>) => ({
+  beadId: 'bw-a',
   worktree: r.worktree,
   beadsDir: r.beadsDir,
   scratch: path.join(r.home, 'sandbox', 'tmp', 'bw-a'),
@@ -63,6 +64,11 @@ suite('the Windows boundary (bw-dhns.6)', () => {
     for (const closed of [r.main, git, path.join(git, 'hooks'), path.join(git, 'beadweaver'), path.join(git, 'refs', 'heads'), r.beadsDir, r.home, path.join(r.home, 'sandbox')]) {
       assert.ok(!write.includes(path.resolve(closed)), closed);
     }
+    // bw-dtnt: single files in folders that stay closed, made before the launch.
+    for (const file of [path.join(r.beadsDir, 'bw-events', 'bw-a.jsonl'), `${r.beadsDir}.gate.lock`, path.join(r.beadsDir, 'embeddeddolt.gate.lock')]) {
+      assert.ok(write.includes(path.resolve(file)) && fs.statSync(file).isFile(), file);
+    }
+    assert.ok(!write.includes(path.resolve(r.beadsDir, 'bw-events')), "no other bead's event log");
     const after = (flag: string) => lines.filter((_, i) => lines[i - 1] === flag);
     assert.deepStrictEqual(after('--protect'), [path.join(r.worktree, '.git'), path.join(r.admin, 'commondir'), path.join(r.admin, 'gitdir')].map((p) => path.resolve(p)));
     const env = Object.fromEntries(after('--env').map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]));
