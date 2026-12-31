@@ -6,7 +6,7 @@ import * as path from 'path';
 import { Issue } from '../../backend/types';
 import { Launcher, LauncherBackend, SessionTerminals } from '../../dispatch/launcher';
 import { InstallDependencies, sharedDependenciesDir } from '../../dispatch/sharedDependencies';
-import { ensureWorktreeDependencies, unlinkCheckoutLinks } from '../../dispatch/verifyWorkspace';
+import { ensureWorktreeDependencies, provideDependencies, unlinkCheckoutLinks } from '../../dispatch/verifyWorkspace';
 import { ActionLatency, LatencySample } from '../../metrics/actionLatency';
 import { FakeIssueBackend } from '../fakes/fakeBackend';
 
@@ -18,6 +18,7 @@ suite('shared dependencies (bw-weaj, real git)', () => {
   let repo: string;
   let home: string;
   let installs: number;
+  const before = process.env.BEADWEAVER_HOME;
 
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', windowsHide: true });
   const write = (p: string, text: string) => {
@@ -175,6 +176,24 @@ suite('shared dependencies (bw-weaj, real git)', () => {
     assert.strictEqual(result.repaired, true);
     assert.strictEqual(installs, 2);
     assertSharedIntact();
+  });
+
+  test("a check's checkout links the shared copy, not the main checkout's stale install", async () => {
+    process.env.BEADWEAVER_HOME = home;
+    try {
+      const first = worktree('bw-a');
+      const second = worktree('bw-b');
+      assert.match((await provideDependencies(first, repo, 60_000, install))?.detail ?? '', /installed and linked the shared install/);
+      assert.match((await provideDependencies(second, repo, 60_000, install))?.detail ?? '', /; linked the shared install/);
+      assert.strictEqual(installs, 1);
+      assert.strictEqual(read(path.join(second, 'node_modules'), 'dep7'), "module.exports = '2.0.0';\n");
+    } finally {
+      if (before === undefined) {
+        delete process.env.BEADWEAVER_HOME;
+      } else {
+        process.env.BEADWEAVER_HOME = before;
+      }
+    }
   });
 
   test('a repo with a root install script installs in the worktree, as before', async () => {

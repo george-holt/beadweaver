@@ -229,7 +229,8 @@ async function linkPackages(copy: string, nm: string): Promise<void> {
 async function addUser(copy: string, checkout: string): Promise<void> {
   const users = path.join(copy, 'users');
   await fs.mkdir(users, { recursive: true });
-  await fs.writeFile(path.join(users, createHash('sha256').update(checkout).digest('hex').slice(0, 16)), checkout);
+  const name = createHash('sha256').update(checkout).digest('hex').slice(0, 16);
+  await fs.writeFile(path.join(users, name), checkout);
 }
 
 /** A staging folder older than this was left by a host that died. */
