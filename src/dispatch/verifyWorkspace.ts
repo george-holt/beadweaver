@@ -21,6 +21,7 @@ import { traceAsync } from '../metrics/trace';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
 import { bootstrapLandedRef } from './landedRef';
+import { InstallDependencies, linkSharedDependencies, LockfileJson, nodeModulesMatchesLockfile, readJsonFile, sharedCopyIntact, unlinkIfLink, unlinkNodeModules } from './sharedDependencies';
 import { resolveMainRefAsync } from './mainBranch';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
 import { markWaiting, transition } from './lifecycle';
@@ -241,9 +242,8 @@ async function killOrphanedChildren(dir: string): Promise<void> {
  * main checkout's `node_modules` empty (bw-dzgy; the kit's own retire path guards the same case, bw-ncrj).
  */
 export async function unlinkCheckoutLinks(dir: string): Promise<void> {
-  for (const name of ['node_modules', '.vscode-test']) {
-    await unlinkIfLink(path.join(dir, name)).catch(() => false);
-  }
+  await unlinkNodeModules(path.join(dir, 'node_modules')).catch(() => undefined);
+  await unlinkIfLink(path.join(dir, '.vscode-test')).catch(() => false);
 }
 
 /**
@@ -513,85 +513,6 @@ async function candidateTops(worktree: string): Promise<string[]> {
 }
 
 /**
- * The first non-empty `node_modules` among the worktree's top level and the repo's main checkout.
- * Also used by the batch merge queue (bw-bqxx) to link dependencies into its staging checkout.
- */
-export async function dependencyDir(worktree: string): Promise<string | undefined> {
-  for (const top of await candidateTops(worktree)) {
-    try {
-      const nm = await fs.realpath(path.join(top, 'node_modules'));
-      // An empty directory is "not installed", not a source to link (an empty one is the main checkout's state in this repo).
-      if ((await fs.readdir(nm)).length > 0) {
-        return nm;
-      }
-    } catch {
-      // not here
-    }
-  }
-  return undefined;
-}
-
-interface LockfileJson {
-  packages?: Record<string, unknown>;
-}
-
-async function readJsonFile(p: string): Promise<LockfileJson | undefined> {
-  try {
-    return JSON.parse(await fs.readFile(p, 'utf8'));
-  } catch {
-    return undefined;
-  }
-}
-
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
-    return false;
-  }
-  const ak = Object.keys(a);
-  const bk = Object.keys(b);
-  return ak.length === bk.length && ak.every((k) => deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
-}
-
-/**
- * Whether `nmDir` (a `node_modules` directory) was installed from `lockfile` (bw-ayun): every required (non-optional)
- * package `lockfile.packages` lists also appears, unchanged, in `nmDir/.package-lock.json` — the record npm itself
- * writes after an install, a filtered copy of the lockfile it installed from. An optional package's absence proves
- * nothing (npm skips the ones its platform does not need); the root `""` entry is metadata, not a dependency.
- */
-async function nodeModulesMatchesLockfile(nmDir: string, lockfile: LockfileJson): Promise<boolean> {
-  const installed = await readJsonFile(path.join(nmDir, '.package-lock.json'));
-  if (!installed?.packages || !lockfile.packages) {
-    return false;
-  }
-  let declaresBins = false;
-  for (const [key, entry] of Object.entries(lockfile.packages)) {
-    if (key === '') {
-      continue;
-    }
-    if (entry && typeof entry === 'object' && (entry as { optional?: boolean }).optional === true) {
-      continue;
-    }
-    if (!deepEqual(installed.packages[key], entry)) {
-      return false;
-    }
-    declaresBins ||= !!entry && typeof entry === 'object' && 'bin' in entry;
-  }
-  // bw-eybk: an install whose .bin was lost cannot run npm scripts, whatever its install record says.
-  return !declaresBins || (await isDirectory(path.join(nmDir, '.bin')));
-}
-
-async function isDirectory(p: string): Promise<boolean> {
-  try {
-    return (await fs.stat(p)).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-/**
  * The `node_modules` a check's temporary checkout links (bw-tmkc): the main checkout's only, never a bead worktree's own,
  * which its session can write and which Windows may have marked Low integrity (a program in it then cannot write to the
  * checkout). With a `lockfile` it must match it (bw-ayun); without one it must be non-empty. `undefined`: nothing to link.
@@ -630,24 +551,44 @@ async function matchingMainDependencyDir(worktree: string, lockfile: LockfileJso
   return undefined;
 }
 
-/** Removes `nm` if it is a link (the link only, never its target); true when it was one. */
-async function unlinkIfLink(nm: string): Promise<boolean> {
-  try {
-    if (!(await fs.lstat(nm)).isSymbolicLink()) {
-      return false;
-    }
-  } catch {
-    return false;
-  }
-  await fs.rmdir(nm).catch(() => fs.unlink(nm));
-  return true;
+/** Removes a worktree's own `node_modules`: links are unlinked (targets untouched), a real install is deleted. */
+async function removeNodeModules(nm: string): Promise<void> {
+  await unlinkNodeModules(nm);
+  await withoutAsar(() => fs.rm(nm, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 }
 
-/** Removes a worktree's own `node_modules`, whether a link (unlinked, target untouched) or a real install. */
-async function removeNodeModules(nm: string): Promise<void> {
-  if (!(await unlinkIfLink(nm))) {
-    await withoutAsar(() => fs.rm(nm, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+const npmCi = (timeoutMs: number): InstallDependencies => (dir) => runCommand('npm ci', dir, timeoutMs);
+
+/**
+ * Gives a temporary checkout its dependencies (bw-weaj): a link to the main checkout's `node_modules` when that matches
+ * its lockfile, else the shared copy, else an install of its own. `undefined` when the checkout was only linked to the
+ * main checkout's, or has nothing to install; else what was done, for the caller's record.
+ */
+export async function provideDependencies(
+  checkout: string,
+  repo: string,
+  timeoutMs: number,
+  install: InstallDependencies = npmCi(timeoutMs),
+): Promise<{ ok: boolean; detail: string } | undefined> {
+  const lockfile = await readJsonFile(path.join(checkout, 'package-lock.json'));
+  const source = await checkDependencyDir(repo, lockfile);
+  if (source !== undefined) {
+    // could not link: the commands must provide what they need
+    await fs.symlink(source, path.join(checkout, 'node_modules'), 'junction').catch(() => undefined);
+    return undefined;
   }
+  if (!lockfile) {
+    return undefined;
+  }
+  const stale = "the main checkout's node_modules did not match package-lock.json";
+  const shared = await linkSharedDependencies(checkout, lockfile, beadweaverHome(), install);
+  if (shared.linked) {
+    return { ok: true, detail: `${stale}; ${shared.installed ? 'installed and linked' : 'linked'} the shared install` };
+  }
+  const { exitCode, output } = await install(checkout);
+  return exitCode === 0
+    ? { ok: true, detail: `${stale}; ran npm ci in the refinery checkout` }
+    : { ok: false, detail: `${stale}; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
 }
 
 function tailOf(output: string, max = 2000): string {
@@ -773,36 +714,51 @@ export interface DependencyRepairResult {
 }
 
 /**
- * Ensures `worktree`'s own `node_modules` matches its own `package-lock.json`, running `npm ci` there if not
+ * Ensures `worktree`'s own `node_modules` matches its own `package-lock.json`, installing if not
  * (bw-ayun): a worktree whose `bd-claim` created it before `main` gained a dependency — or that has none installed
  * at all — is repaired before its session starts, instead of producing a build failure nobody can see. A repo with
  * no lockfile has nothing to check.
  *
  * bw-esxq: when the main checkout's `node_modules` matches the worktree's lockfile, the worktree gets a junction to
- * it rather than its own ~0.8 GB install; only a lockfile main's install does not match gets `npm ci`. A link left
- * from an earlier preflight is unlinked before `npm ci`, which would otherwise empty main's `node_modules` through it.
+ * it rather than its own ~0.8 GB install. Else it links the shared copy for its lockfile (bw-weaj), installed by the
+ * first that needs it; only dependencies that cannot be shared get `npm ci` in the worktree. A link left from an
+ * earlier preflight is unlinked before `npm ci`, which would otherwise empty its target through it.
  */
-export async function ensureWorktreeDependencies(worktree: string, timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<DependencyRepairResult> {
+export async function ensureWorktreeDependencies(
+  worktree: string,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  shared: { home?: string; install?: InstallDependencies } = {},
+): Promise<DependencyRepairResult> {
   const lockfile = await readJsonFile(path.join(worktree, 'package-lock.json'));
   if (!lockfile) {
     return { repaired: false, ok: true };
   }
   const own = path.join(worktree, 'node_modules');
-  if (await nodeModulesMatchesLockfile(own, lockfile)) {
+  if ((await nodeModulesMatchesLockfile(own, lockfile)) && (await sharedCopyIntact(own, lockfile))) {
     return { repaired: false, ok: true };
   }
-  const shared = await matchingMainDependencyDir(worktree, lockfile);
-  if (shared !== undefined) {
+  const install = shared.install ?? npmCi(timeoutMs);
+  const main = await matchingMainDependencyDir(worktree, lockfile);
+  if (main !== undefined) {
     try {
       await removeNodeModules(own);
-      await fs.symlink(shared, own, 'junction');
-      return { repaired: true, ok: true, detail: `node_modules did not match package-lock.json; linked the main checkout's node_modules (${shared})` };
+      await fs.symlink(main, own, 'junction');
+      return { repaired: true, ok: true, detail: `node_modules did not match package-lock.json; linked the main checkout's node_modules (${main})` };
     } catch {
-      // could not replace or link (a locked file, say): install a copy instead
+      // could not replace or link (a locked file, say): the shared copy or an install instead
     }
   }
-  await unlinkIfLink(own);
-  const { exitCode, output } = await runCommand('npm ci', worktree, timeoutMs);
+  try {
+    await removeNodeModules(own);
+    const link = await linkSharedDependencies(worktree, lockfile, shared.home ?? beadweaverHome(), install);
+    if (link.linked) {
+      return { repaired: true, ok: true, detail: `node_modules did not match package-lock.json; ${link.installed ? 'installed and linked' : 'linked'} the shared install (${link.copy})` };
+    }
+  } catch {
+    // could not remove or share: install in the worktree
+  }
+  await unlinkNodeModules(own);
+  const { exitCode, output } = await install(worktree);
   return exitCode === 0
     ? { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }
     : { repaired: true, ok: false, detail: `node_modules did not match package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
@@ -854,24 +810,13 @@ export async function runInCleanCheckout(
   const { signal } = options;
   const startedAt = Date.now();
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-baseline-'));
-  let linked = false;
   let checkoutError: string | undefined;
   try {
     await git(repo, ['worktree', 'add', '--detach', dir, sha]);
-    const lockfile = await readJsonFile(path.join(dir, 'package-lock.json'));
-    const source = await checkDependencyDir(repo, lockfile);
-    if (source !== undefined) {
-      try {
-        await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
-        linked = true;
-      } catch {
-        // could not link: the commands must provide what they need
-      }
-    } else if (lockfile) {
+    await provideDependencies(dir, repo, timeoutMs, (at) => {
       run?.plan(['npm ci', ...commands]); // bw-gtzc: the install is the run's first step
-      const install = (onOutput?: (chunk: string) => void) => runCommand('npm ci', dir, timeoutMs, {}, undefined, signal, onOutput);
-      await inRun('npm ci', install);
-    }
+      return inRun('npm ci', (onOutput) => runCommand('npm ci', at, timeoutMs, {}, undefined, signal, onOutput));
+    });
     if (run && !run.record.planned) {
       run.plan(commands);
     }
@@ -922,9 +867,7 @@ export async function runInCleanCheckout(
     if (dirForRuns) {
       await pruneRunsQuietly(dirForRuns);
     }
-    if (linked) {
-      await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => {}));
-    }
+    await unlinkCheckoutLinks(dir);
     await exec('git', ['worktree', 'remove', '--force', dir], repo).catch(() => undefined);
     await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     await exec('git', ['worktree', 'prune'], repo).catch(() => undefined);
@@ -1139,26 +1082,9 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       await git(dir, [...GIT_IDENTITY, 'commit', '-q', '--no-edit', '-m', `Merge ${head.slice(0, 12)} onto ${onto.slice(0, 12)} (verify)`]);
     }
     verifiedTree = (await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim();
-    // The fresh checkout has no dependencies (bw-udye). In order: link the main checkout's node_modules if it
-    // matches the checkout's own lockfile (now merged onto the ref), else `npm ci` into the checkout itself when the
-    // repo has a lockfile (bw-ayun: an install that does not match the lockfile is not a source to link — it would
-    // make the rerun fail on a stale dependency, not the code under test). The bead worktree's own node_modules is
-    // never linked (bw-tmkc): its session can write it. Both leave the session worktree untouched.
-    const lockfile = await readJsonFile(path.join(dir, 'package-lock.json'));
-    const source = await checkDependencyDir(worktree, lockfile);
-    if (source !== undefined) {
-      try {
-        await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
-      } catch {
-        // could not link: the commands must provide what they need
-      }
-    } else if (lockfile) {
-      const { exitCode, output } = await runCommand('npm ci', dir, timeoutMs);
-      depsRepair =
-        exitCode === 0
-          ? { ok: true, detail: "the main checkout's node_modules did not match package-lock.json; ran npm ci in the refinery checkout" }
-          : { ok: false, detail: `the main checkout's node_modules did not match package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
-    }
+    // The fresh checkout has no dependencies (bw-udye): they are matched against its own lockfile (now merged onto the
+    // ref, bw-ayun). The bead worktree's own node_modules is never linked (bw-tmkc): its session can write it.
+    depsRepair = await provideDependencies(dir, worktree, timeoutMs);
     return { ok: true };
   }
 

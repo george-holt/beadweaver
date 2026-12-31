@@ -29,7 +29,7 @@ import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
-import { dependencyDir, GIT_IDENTITY, runCommand, runsDir, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
+import { GIT_IDENTITY, provideDependencies,runCommand, runsDir, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 import { pruneRunsQuietly, RunHandle } from './runRecord';
 import type { LandStrategy } from '../settings/settingsLayers';
 import { isSpecPage, resolveConflictedText } from './specPageMerge';
@@ -1044,18 +1044,8 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
     },
 
     async run(commands, env, timeoutMs) {
-      const source = await dependencyDir(dir);
-      let linked = false;
-      if (source !== undefined) {
-        try {
-          await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
-          linked = true;
-        } catch {
-          // commands must provide what they need
-        }
-      } else if (await exists(path.join(dir, 'package-lock.json'))) {
-        await runCommand('npm ci', dir, timeoutMs).catch(() => undefined);
-      }
+      // bw-weaj, bw-nkyd: matched against the batch's own lockfile; a failed install shows as the commands failing
+      await provideDependencies(dir, repo, timeoutMs).catch(() => undefined);
       const runs: { command: string; exitCode: number }[] = [];
       // bw-tbws: the batch's once-per-batch check keeps a record and its full log like every other run.
       const keep = await runsDir(repo).catch(() => undefined);
@@ -1080,9 +1070,7 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
         if (keep) {
           await pruneRunsQuietly(keep);
         }
-      }
-      if (linked) {
-        await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => undefined));
+        await unlinkCheckoutLinks(dir); // the next squash cleans the checkout: never through a link
       }
       return runs;
     },
