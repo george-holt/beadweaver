@@ -189,11 +189,34 @@ The three files that tell git where the worktree's folder is (`<worktree>/.git`,
 inside the opened folders: rewriting one would run a session's command in the next unconfined `git`.
 
 **What differs from an unbounded session.**
-- **One sign-in of its own.** The first confined session asks to sign in (a notification says so); the others share it.
-  Beadweaver reads transcripts and session files from both config folders.
+- **One sign-in of its own, made before the first session (bw-rjhq).** A Sling (or Sling epic) that would start a
+  confined session while the confined config folder holds no sign-in, and the environment carries none
+  (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`), first asks **Sign in** or Cancel, then runs Claude Code's own
+  `claude auth login` on that folder in a terminal named "Beadweaver: sign in to Claude Code". The bead starts when
+  `.credentials.json` appears there; the terminal is then closed. Cancel, or a sign-in that ends without one, starts
+  nothing and writes nothing to the bead (refusal `not-signed-in`). It happens before the bead is claimed or queued,
+  so a bead the wait queue starts later is signed in already, and outside the launch queue, so no other bead waits
+  behind it; slings made meanwhile share the one sign-in. The sign-in runs unconfined, so its browser opens as usual; the
+  sign-in file it writes becomes writable to the sessions (a token refresh) when the next launch labels the folder
+  Low, which Windows passes on to files already in it (checked with `icacls` on a file made before its folder was
+  labelled). Beadweaver never copies the user's own sign-in: two copies of a refreshing
+  token can sign each other out. The others share it. Beadweaver reads transcripts and session files from both
+  config folders. *Why before, not inside, the session*: the first confined session on a computer used to stop at
+  Claude Code's theme and sign-in screens in a hidden terminal while its bead showed Running.
+- **No setup screens (bw-rjhq).** A config folder Claude Code has never run in opens on its first-run setup (theme,
+  then sign-in). `hasCompletedOnboarding: true` in that folder's `.claude.json` is the one value that skips it (a
+  `theme` in `settings.json` does not; found with [first-run.js](../../scripts/hermetic-run/first-run.js)), and the
+  launch writes it once the folder holds a sign-in, keeping the rest of the file. Not before: setup is also where
+  Claude Code signs the user in, and without a sign-in the session's first turn only answers "Not logged in". It is
+  Claude Code's own key, not a documented one, and no documented flag, setting or variable skips setup (`IS_DEMO`
+  does, with other effects), so a Claude Code update may show a screen again; the hermetic run's `first-run` stage
+  fails when it does. A session that is stuck at one anyway is bw-jaqs. *(Not covered: a sign-in carried only by the
+  environment, where setup is left as it is.)*
 - **A private copy of Git** (`<BEADWEAVER_HOME>/sandbox/git`, about 280 MB, made at the first launch): Git Bash does not
   start at Low from the installed one.
-- A folder the user trusts in Claude Code is trusted for confined sessions too.
+- A repo the user trusts in Claude Code is trusted for confined sessions too: the main checkout's root, which is what
+  Claude Code looks up for a worktree, is recorded in the confined config under both spellings of its drive letter
+  ([conventions.md](conventions.md) "Folder trust").
 - A download or a log into the main checkout (`.vscode-test`, `test-results`) is refused.
 - A `sessionCommand` of the user's is confined only when it starts `claude ` and keeps `{permissions}`.
 
@@ -780,6 +803,7 @@ Result of 2026-12-12 (VS Code 1.150.0, Windows, VSIX 0.1.0, the Claude sign-in c
 | handoff | ok | the stand-in committed and the staged handoff script (from the extension's own storage, not the repo) wrote the handoff; the bead went to `dispatch-verifying` |
 | verify | ok | the branch was pushed to origin and `node check.js` passed on it; the bead reached `dispatch-needs-merge` |
 | merge | ok, with two observations | `beadweaver.mergeBead` closed the bead; `origin/master` held `hello.txt` and equalled `merged_commit`. See "What Merge did to the user's own repo" below |
+| first-run *(added bw-rjhq; result of 2026-12-31, Claude Code 2.1.x)* | ok | a real `claude.exe` in a linked worktree, on a config folder it had never run in: unprepared, it stopped at the theme screen (the control); prepared by `carryTrust` and `markOnboarded`, it showed no trust prompt and no setup screen and started its first turn, from `C:\…` and from `c:\…` alike. Run signed out, so that turn said "Not logged in" |
 | real-session | **not run** | a real signed-in Claude Code session working a bead; it needs a person. `--open` leaves the window, `--record real-session=ok\|fail:<note>` writes the result |
 
 What the stand-in is and is not: `beadweaver.lite.sessionCommand` ([package.json](../../package.json)) replaces the Claude command, so

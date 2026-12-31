@@ -360,6 +360,17 @@ async function main() {
     lib.applyFlow(report, flow, crash);
   }
 
+  // first-run (bw-rjhq): what a real Claude Code shows on a config folder prepared as the extension prepares the confined
+  // sessions' one. The functions are this checkout's compiled ones (out/), the same source the VSIX was bundled from.
+  try {
+    sh('npm', ['run', 'compile:tests'], { cwd: ROOT });
+    const product = require(path.join(ROOT, 'out', 'dispatch', 'folderTrust.js'));
+    const r = await require('./first-run.js').firstRunStage({ base: tmp, env, product });
+    lib.setStage(report, 'first-run', r.status, r.note);
+  } catch (e) {
+    lib.setStage(report, 'first-run', 'fail', String(e.message).split('\n').slice(0, 3).join(' | '));
+  }
+
   if (args.open && report.stages.activate.status === 'ok') {
     // The stand-in is for the automated run only: the window a person opens runs the real session.
     const settingsFile = path.join(userDataDir, 'User', 'settings.json');

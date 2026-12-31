@@ -1024,15 +1024,35 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 - **Folder trust (bw-znky).** A `claude` TUI started in a folder it does not trust stops at "Is this a project you
   trust?" before it writes any session file, so the bead would look Running with nothing running. A fresh sling
   therefore checks first (`src/dispatch/folderTrust.ts`, `Launcher.launch`, after the worktree exists and before the
-  claim): the worktree path is trusted when it or any ancestor has `projects[<path>].hasTrustDialogAccepted: true` in
-  Claude Code's state file (`<CLAUDE_CONFIG_DIR>/.claude.json`, else `~/.claude.json`). Trusted: launch as before,
-  no question. Untrusted: a modal asks **Trust this folder** or Cancel. Trust writes exactly that folder (rest of the
-  file kept, read back) and launches; Cancel or dismissing launches nothing, writes no trust and leaves the bead open
-  with the worktree this call created removed (refusal `untrusted`). Beadweaver never records trust without that
-  choice, never runs a session in an untrusted folder, and does not detect the prompt after launch. A state file that
-  is not JSON is never overwritten: the launch is refused. A custom `beadweaver.lite.sessionCommand` is not `claude`,
-  so it is not checked. *(Not covered: queue starts and relaunch of a lost session, which still start without the
-  check.)*
+  claim) against Claude Code's state file (`<CLAUDE_CONFIG_DIR>/.claude.json`, else `~/.claude.json`), whose
+  `projects[<path>].hasTrustDialogAccepted: true` entries are its trust.
+  **How Claude Code resolves trust for a worktree (bw-rjhq).** Inside a git repository the entry it looks up is the
+  repository's root, and for a linked worktree that is the **main checkout's root**, not the worktree's own path
+  (its [permissions page](https://code.claude.com/docs/en/permissions.md), "Project allow rules and workspace
+  trust": "as it does for saved rules"); its dialog there reads "Trust this repository?" and names the main checkout.
+  A trusted folder *above* the repository does not count: the dialog appears again. Outside a repository a trusted
+  folder covers the folders below it. The path is matched **exactly**, with forward slashes, so `c:/repo` does not
+  answer for `C:/repo`, and the spelling it looks up is the one of the folder it was started in. Established by
+  starting a real Claude Code 2.1.x in a worktree on a new config folder
+  ([first-run.js](../../scripts/hermetic-run/first-run.js)): trust for the main root in the start folder's spelling
+  started the session; the other drive-letter case, or only a parent folder, stopped at the dialog. An entry for the
+  worktree's own path in the exact spelling also started it; Beadweaver does not rely on that.
+  So `trustRoot` finds that root (reading the worktree's `.git` file and `commondir`), `isFolderTrusted` asks whether
+  the user trusted *it* (in a repository, nothing above it counts), and `trustFolder` records it under **both
+  spellings of the drive letter**, since the start folder's spelling is the shell's to choose. Trusted: launch as
+  before, no question; a root trusted under one spelling gets the other added without a question, being the same
+  folder. Untrusted: a modal asks **Trust this folder** or Cancel, naming the main checkout. Trust writes that root
+  (rest of the file kept, read back) and launches; Cancel or dismissing launches nothing, writes no trust and leaves
+  the bead open with the worktree this call created removed (refusal `untrusted`). Beadweaver never records trust
+  without that choice, never runs a session in an untrusted folder, and does not detect the prompt after launch. A
+  state file that is not JSON is never overwritten: the launch is refused. A custom `beadweaver.lite.sessionCommand`
+  is not `claude`, so it is not checked. The confined sessions on Windows keep their own state file, and `carryTrust`
+  takes the user's trust for the root there by the same rules
+  ([clean-install.md](clean-install.md#32-the-os-boundary-on-windows-bw-dhns6)). *Why not the worktree path, as
+  before bw-rjhq*: the first confined session of the 2026-12-30 hermetic run had a trusted entry for its worktree,
+  spelled `c:/…`, and stopped at the dialog for `C:/…/foreign-repo`. *(Not covered: queue starts and relaunch of a
+  lost session, which still start without the check; a path that differs from Claude Code's in more than the drive
+  letter's case, for instance through a junction.)*
 - **A bead branch checked out in the main checkout (bw-axzc.3).** If the user checks out `bead/<id>` in the main
   checkout, git refuses a second worktree for it and refuses to delete it. Three places detect that and say it plainly,
   `bead/<id> is checked out in <main checkout>; switch it to another branch, or use Open bead worktree`, never git's
