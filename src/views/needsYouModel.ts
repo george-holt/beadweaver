@@ -33,6 +33,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'runner-offline',
   'ended-no-handoff',
   'stalled',
+  'session-startup',
   'session-waiting',
   'session-stopped',
   'over-spend',
@@ -63,7 +64,8 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: NEEDS_USER },
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or Show Session, relaunch, or set it aside', icon: 'debug-disconnect', color: NEEDS_USER },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: NEEDS_USER },
-  'session-waiting': { label: 'Needs the user', hint: 'Its session is waiting at its prompt for the user: Show Session brings its terminal forward', icon: 'bell', color: NEEDS_USER },
+  'session-startup': { label: 'Stopped at start-up', hint: 'Its session has not started its first turn: something on its terminal holds it, such as a setup or permission question. Show Session brings it forward', icon: 'warning', color: NEEDS_USER },
+  'session-waiting': { label: 'Needs the user',hint: 'Its session is waiting at its prompt for the user: Show Session brings its terminal forward', icon: 'bell', color: NEEDS_USER },
   'session-stopped': { label: 'Session stopped, waiting for the user', hint: 'Its session went idle without writing a handoff, and a dispatched session gets one prompt, so only the user continues it: Show Session brings it forward, or relaunch or set it aside', icon: 'bell', color: NEEDS_USER },
   'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past a multiple of what similar beads cost (beadweaver.cost.runawayMultiple), or past beadweaver.lite.spendAlertUsd when it is billed in real money. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: NEEDS_USER },
   'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: NEEDS_USER },
@@ -89,7 +91,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work, or that cost money while nobody looks (bw-jbnb.8). */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'criteria-unmet', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting', 'session-stopped'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'criteria-unmet', 'needs-input', 'awaiting-merge', 'session-dead', 'session-startup', 'session-waiting', 'session-stopped'];
 
 /**
  * The Active Beads pane's Waiting on you sub-groups (bw-nzzt.1; Ready to merge joined them, bw-eptd.7): by what the
@@ -102,6 +104,7 @@ export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | unde
   'needs-input': 'answer',
   blocked: 'answer',
   'criteria-unmet': 'answer',
+  'session-startup': 'answer',
   'session-waiting': 'answer',
   'session-stopped': 'answer',
   stalled: 'checkOnIt',
@@ -259,6 +262,15 @@ function pendingDescription(baseDescription: string, p: Icon, pending: PendingVi
 
 const usd = (n: number): string => `$${n.toFixed(2)}`;
 
+/** Whole minutes, then hours and minutes: `5m`, `2h 10m`. */
+function sinceText(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** The kinds answered in the session's terminal, which wear a waiting session's verbs (Show Session first). */
+const SESSION_KINDS: readonly NeedsYouKind[] = ['session-startup', 'session-waiting', 'session-stopped'];
+
 /** The row's short note for a runaway alert (bw-jbnb.8): the amount spent, or how long without a commit. */
 function runawayText(a: RunawayAlert): string {
   return a.kind === 'over-spend' ? (a.extraUsage ? 'extra usage started' : `${usd(a.usd)} spent`) : `no commit for ${a.minutes}m`;
@@ -285,14 +297,17 @@ const flatWord = (kind: NeedsYouKind): string => PRESENTATION[kind].label.replac
  */
 function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingView, flat = false): NeedsYouChild {
   // bw-eptd.3: a Waiting-on-you row shows its own reason's word and icon, whatever group it is in; Ready to merge is one (bw-eptd.7).
-  const reasonOf = waitingOnYouReasonOf(item);
+  // bw-jaqs: a bead stopped at start-up is not at a wait, whatever reason its labels still carry.
+  const reasonOf = entry.kind === 'session-startup' ? undefined : waitingOnYouReasonOf(item);
   const reason = reasonOf !== undefined ? WAITING_REASON_PRESENTATION[reasonOf] : undefined;
   const p = reason ? { ...PRESENTATION[entry.kind], icon: reason.icon } : PRESENTATION[entry.kind];
   const failedLike = FAILED_LIKE_KINDS.includes(entry.kind);
   const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
   const runaway = item.runaway?.kind === entry.kind ? item.runaway : undefined;
   const note =
-    entry.kind === 'review' && (item.afterMergeSteps ?? []).length > 0
+    entry.kind === 'session-startup'
+      ? ` · has not started its first turn (${sinceText(item.stuckAtStartupMs ?? 0)})`
+      : entry.kind === 'review' && (item.afterMergeSteps ?? []).length > 0
       ? ` · ${item.afterMergeSteps!.join('; ')}`
       : entry.kind === 'review' && item.gateReview
         ? ` · ${REVIEW_AFTER_NOTE}`
@@ -313,7 +328,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
       : entry.kind === 'ended-no-handoff' && item.state === 'in-session'
         ? 'needsyou.ended-no-handoff-in-session'
         : // A stopped session is offered the verbs of a waiting one (Show Session first): package.json's menus key on `session-waiting`.
-          `needsyou.${entry.kind === 'session-stopped' ? 'session-waiting' : entry.kind}`;
+          `needsyou.${SESSION_KINDS.includes(entry.kind) ? 'session-waiting' : entry.kind}`;
   const word = reason ? ` · ${waitingWordOf(item) ?? `Needs the user · ${reason.word}`}` : '';
   const steps = entry.kind === 'review' ? (item.afterMergeSteps ?? []) : [];
   const stepsText = steps.length > 0 ? `\nAfter merge, the user will need to:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : '';
@@ -557,6 +572,9 @@ export function newNeedsYou(prev: readonly NeedsYouEntry[] | undefined, next: re
 }
 
 export function notificationText(entry: NeedsYouEntry, title: string): string {
+  if (entry.kind === 'session-startup') {
+    return `${entry.id} is stopped at start-up: it has not started its first turn`;
+  }
   if (entry.kind === 'session-waiting') {
     return `${entry.id} is waiting on the user`;
   }
@@ -571,5 +589,5 @@ export const SHOW_SESSION_ACTION = 'Show Session';
 
 /** The buttons a Needs-you notification offers: Show session for a session waiting on the human, none otherwise. */
 export function notificationActions(entry: NeedsYouEntry): string[] {
-  return entry.kind === 'session-waiting' || entry.kind === 'session-stopped' ? [SHOW_SESSION_ACTION] : [];
+  return SESSION_KINDS.includes(entry.kind) ? [SHOW_SESSION_ACTION] : [];
 }

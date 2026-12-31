@@ -765,7 +765,8 @@ built from a variable at run time is not seen.
 
 **Hermetic run** *(built)*: `npm run check:hermetic` ([docs/testing.md](../testing.md) "Hermetic run in a foreign repo").
 Result of 2026-12-12 (VS Code 1.150.0, Windows, VSIX 0.1.0, the Claude sign-in copied into the fake home). Every stage but
-`real-session` is driven by the script, with a stand-in for the Claude Code session (below):
+`real-session` is driven by the script, with a stand-in for the Claude Code session (below). The `real-session` row is from the
+run of 2026-12-30, which needed a person ([The real session](#the-real-session-2026-12-30)):
 
 | stage | result | what it showed |
 |---|---|---|
@@ -780,12 +781,36 @@ Result of 2026-12-12 (VS Code 1.150.0, Windows, VSIX 0.1.0, the Claude sign-in c
 | handoff | ok | the stand-in committed and the staged handoff script (from the extension's own storage, not the repo) wrote the handoff; the bead went to `dispatch-verifying` |
 | verify | ok | the branch was pushed to origin and `node check.js` passed on it; the bead reached `dispatch-needs-merge` |
 | merge | ok, with two observations | `beadweaver.mergeBead` closed the bead; `origin/master` held `hello.txt` and equalled `merged_commit`. See "What Merge did to the user's own repo" below |
-| real-session | **not run** | a real signed-in Claude Code session working a bead; it needs a person. `--open` leaves the window, `--record real-session=ok\|fail:<note>` writes the result |
+| real-session | ok (2026-12-30, VSIX 0.1.0 from main at `87384e80e`) | a real signed-in Claude Code session, confined by the Windows boundary, worked a bead to a handoff that verify passed and the user merged. It needs a person: `--open` leaves the window, `--record real-session=ok\|fail:<note>` writes the result |
 
 What the stand-in is and is not: `beadweaver.lite.sessionCommand` ([package.json](../../package.json)) replaces the Claude command, so
 Sling, the worktree, the terminal, the shipped handoff script, the push, verify, Ready to merge and Merge are the shipped extension,
 unchanged. It cannot show that a real session follows the `bw-dispatch` command file, or that the permission flags let it
 finish; `real-session` is that, and stays manual.
+
+### The real session (2026-12-30)
+
+VSIX 0.1.0 packaged from main at `87384e80e`, Windows, times Pacific. Bead `foreign-repo-df5` in the isolated repo:
+
+- Slung at 22:36. Session `e44fbd4b`, confined by the Windows boundary, ran from the installed dispatch command.
+- It asked the user one question, wrote a test that failed and then passed, committed `0bd8639` and ran the shipped
+  `handoff.js`, which wrote the handoff and read it back at 22:40.
+- Verify passed five checks: handoff, acceptance, outside-changes, merge, and a rerun of `node check.js` (exit 0).
+- The user pressed Merge. `origin/master` at `b0ad443` held `hello-world.md` and equalled `merged_commit`. The bead closed at
+  22:44. The user recorded `real-session=ok`.
+
+An earlier bead of the same run, `foreign-repo-6dv`, needed no change and its session ended with no handoff.
+
+What the run found:
+
+| found | bead |
+|---|---|
+| the first confined session on a machine stops at Claude Code's setup screens and a trust prompt | bw-rjhq |
+| a session's question leaves its bead showing Running | bw-ptue |
+| a confined session cannot record its progress phases or take the bd workspace gate | bw-dtnt |
+| a bead that needs no change cannot be handed off | bw-mnwm |
+| local `master` is left behind origin after Merge (seen again) | bw-dehq |
+| the session loaded the real home's `~/.claude/CLAUDE.md`, since the isolated folder sits in the temp folder under that home, so this run did not isolate it | no bead |
 
 **Why three windows.** A window launched for extension tests (`--extensionTestsPath`) keeps its storage in memory and throws on
 every dialog (`DialogService: refused to show dialog in tests`), and the first Sling of an installation opens a modal ("Before

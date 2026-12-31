@@ -191,6 +191,8 @@ export class DispatchStore {
     private readonly runSteps: () => Promise<ReadonlyMap<string, string>> | ReadonlyMap<string, string> = () => new Map(),
     /** How many of the agent's own runs are going, by bead id (bw-dnek, `liveAgentRuns`), read fresh each refresh. Absent means none. */
     private readonly sessionRuns: () => ReadonlyMap<string, number> = () => new Map(),
+    /** `StartupWatch.current()` (bw-jaqs): when each bead's session that has not started its first turn was launched. */
+    private readonly startups: () => Promise<ReadonlyMap<string, number>> = async () => new Map(),
   ) {
     this.subscription = source.onDidChange(() => void this.refresh('issues changed'));
     sessions.onDidChange(() => void this.refresh('sessions changed'));
@@ -283,6 +285,8 @@ export class DispatchStore {
       // A running suite is polled on the same short timer as events: the file changes without any bd or session signal.
       const runSteps = await Promise.resolve(this.runSteps()).catch((): ReadonlyMap<string, string> => new Map());
       const sessionRuns = this.sessionRuns();
+      // A process table that cannot be read costs only this signal, never the refresh.
+      const stuckStarts = await this.startups().catch((): ReadonlyMap<string, number> => new Map());
       // An agent's run going changes no bd or session signal either: its record file does, so the word is polled while one runs (bw-dnek).
       liveEvents = eventIds.length > 0 || testProgress.size > 0 || runSteps.size > 0 || sessionRuns.size > 0;
       const events = eventIds.length > 0 ? await traceAsync('store read events', 'store', { beads: eventIds.length }, () => this.loadEvents(eventIds, new Map(issues.map((i) => [i.id, i.commentCount])))) : undefined;
@@ -293,6 +297,7 @@ export class DispatchStore {
         workingSessions: files.working,
         waitingSessions: files.waiting,
         stoppedSessions: files.stopped,
+        stuckStarts,
         terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []),
         sessionShown: files.shown,
         stalledIds: this.stalledIds(),

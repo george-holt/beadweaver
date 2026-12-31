@@ -908,6 +908,7 @@
               "stale",
               "gate-label",
               "label-conflict",
+              "session-startup",
               "session-waiting"
             ]
           },
@@ -921,6 +922,7 @@
             "needs-input",
             "awaiting-merge",
             "session-dead",
+            "session-startup",
             "session-waiting"
           ],
           "description": "Which kinds of Needs-you entry raise a notification when a bead newly joins them. An empty list turns notifications off; the badge and the Needs-you tree always show everything."
