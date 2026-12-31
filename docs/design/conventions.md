@@ -2516,7 +2516,8 @@ store, and dropped after 30 days.
 | Home folder | the files directly in it (without shell histories, `.claude.json*` and `ntuser.*`) |
 
 **Left out.** Commits the merge queue landed (reachable from `refs/beadweaver/main`) that the main
-checkout took in meanwhile. The worktree of a bead whose own session ran meanwhile: it has a baseline
+checkout took in meanwhile, including a file that was untracked or modified at the baseline and that such a commit
+left tracked and clean (bw-jhbt); edited or deleted afterwards, it is listed. The worktree of a bead whose own session ran meanwhile: it has a baseline
 taken, or ended, since this one, or its session is running now; that bead is named. A clean worktree
 that was removed. Beadweaver's own temporary checkouts.
 

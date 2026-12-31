@@ -187,11 +187,13 @@ async function capture({ worktree, home, claudeDir, beadweaverHome }) {
 async function movedCommits(before, after) {
   /** @type {Record<string, { sha: string, files: string[], rewound?: boolean }[]>} */
   const commits = {};
+  // Names as `status -z` gives them, not octal-escaped, so the two can be matched.
+  const plain = ['-c', 'core.quotepath=false'];
   for (const [dir, was] of Object.entries(before.checkouts)) {
     const now = after.checkouts[dir];
     if (!now || now.head === was.head) continue;
     try {
-      const out = await git(dir, ['log', '--format=%x01%H', '--name-only', '--no-renames', '--cc', `${was.head}..${now.head}`]);
+      const out = await git(dir, [...plain, 'log','--format=%x01%H', '--name-only', '--no-renames', '--cc', `${was.head}..${now.head}`]);
       commits[dir] = out
         .split('\x01')
         .filter((b) => b.trim() !== '')
@@ -200,7 +202,7 @@ async function movedCommits(before, after) {
           return { sha, files };
         });
       if (commits[dir].length === 0) {
-        const files = (await git(dir, ['diff', '--name-only', '--no-renames', was.head, now.head])).split(/\r?\n/).filter(Boolean);
+        const files = (await git(dir, [...plain, 'diff','--name-only', '--no-renames', was.head, now.head])).split(/\r?\n/).filter(Boolean);
         commits[dir] = [{ sha: now.head, files, rewound: true }];
       }
     } catch {
@@ -249,8 +251,12 @@ function compare(before, after, { commits = {}, landed = new Set(), live = [] } 
       if (Object.keys(was.status).length > 0) found.add(`${dir}/`);
       continue;
     }
+    // A landed commit can make an untracked or modified file tracked and clean: it has no status entry any more
+    // (bw-jhbt). Anything written over it since shows as an entry, or as a commit that is not landed.
+    const settled = new Set((commits[dir] ?? []).filter((c) => landed.has(c.sha)).flatMap((c) => c.files));
     for (const rel of new Set([...Object.keys(was.status), ...Object.keys(now.status)])) {
-      if (was.status[rel] !== now.status[rel]) add(path.join(dir, rel));
+      if (was.status[rel] === now.status[rel] || (now.status[rel] === undefined && settled.has(rel))) continue;
+      add(path.join(dir, rel));
     }
     for (const c of commits[dir] ?? []) {
       if (!landed.has(c.sha)) for (const rel of c.files) add(path.join(dir, rel));

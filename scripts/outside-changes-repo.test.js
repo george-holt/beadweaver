@@ -87,6 +87,39 @@ test('a landed commit the main checkout took during the session is not listed, a
   assert.deepEqual((await w.changes()).paths, [path.join(w.main, 'stray.js')]);
 });
 
+/** Commits everything in the main checkout as the merge queue would have landed it. */
+function land(w) {
+  w.git(['add', '-A']);
+  w.git(['commit', '-q', '-m', 'landed by the queue']);
+  w.git(['update-ref', 'refs/beadweaver/main', 'HEAD']);
+}
+
+test('a file untracked or modified at the baseline that a landed commit makes tracked and clean is not listed (bw-jhbt)', async (t) => {
+  const w = world(t);
+  put(path.join(w.main, 'draft.html'), 'draft\n');
+  put(path.join(w.main, 'docs', 'café.md'), 'draft\n');
+  put(path.join(w.main, 'app.js'), 'two\n');
+  await w.record('mine', w.mine);
+  land(w);
+  assert.deepEqual((await w.changes()).paths, []);
+});
+
+test('such a file changed by anything but a landed commit is still listed (bw-jhbt)', async (t) => {
+  const w = world(t);
+  const names = ['edited.txt', 'deleted.txt', 'differs.txt', 'removed-untracked.txt', 'recommitted.txt'];
+  for (const name of names) put(path.join(w.main, name), 'draft\n');
+  await w.record('mine', w.mine);
+  fs.rmSync(path.join(w.main, 'removed-untracked.txt'));
+  put(path.join(w.main, 'differs.txt'), 'landed\n');
+  land(w);
+  put(path.join(w.main, 'edited.txt'), 'edited\n');
+  fs.rmSync(path.join(w.main, 'deleted.txt'));
+  put(path.join(w.main, 'differs.txt'), 'draft\n');
+  put(path.join(w.main, 'recommitted.txt'), 'local\n');
+  w.git(['commit', '-q', '-m', 'not landed', '--', 'recommitted.txt']);
+  assert.deepEqual((await w.changes()).paths, names.map((n) => path.join(w.main, n)).sort());
+});
+
 test('the Claude config surface of a fake home is listed, transcripts and projects never', async (t) => {
   const w = world(t);
   const claude = path.join(w.home, '.claude');
