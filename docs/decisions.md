@@ -1346,6 +1346,15 @@ users enough that list price should lead.
 **Applies to.** `src/settings/settingsLayers.ts`, `src/dispatch/verify.ts`, `src/dispatch/launcher.ts`.
 **Revisit if.** Beadweaver can attribute a write to a process.
 
+## Unwatched recordings: Merge asks by default and waits only when the user sets it (2026-12-31, bw-czcn)
+
+**Rule.** When a bead has recorded criteria the user has not watched, Merge asks (Merge anyway or Cancel) and records a Merge anyway; Merge is disabled only under the user's own Wait setting, and Reject is never held.
+**Why.** The user chose a setting with the values Off, Ask and Wait, default Ask, on 2026-12-31, in line with the user's principle of 2026-12-03 that Beadweaver never interferes with the user's judgement (bw-azps). A setting that reads like a simple on/off invites the next change to collapse it to one.
+**Rejected.** Off and Wait only: a hard block whose only way through is to change a setting. Ask only: the user asked for blocking to be available. Wait as the default: it holds Merge for a user who never asked for it. No code mechanism replaces this entry: the enum shows the three values but not why Ask is the default or why Wait must stay opt-in.
+**Kind.** outside constraint
+**Applies to.** The decision page and the Merge action (`src/views/decisionHtml.ts`, `src/dispatch/actions.ts`), the setting in `package.json` (bw-czcn.7); the same reasoning turned bw-rabb's "Merge needs every [review] criterion ticked" into Merge anyway or Cancel.
+**Revisit if.** Users on Ask routinely press Merge anyway without watching, so the question has stopped informing the decision.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

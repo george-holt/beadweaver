@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decision page mockup: review by criterion, with a before and after recording (bw-fmty)</title>
+<style>
+  /* Stand-ins for the variables VS Code gives a webview, as in mockup.html beside this file. */
+  body[data-theme="dark"] {
+    --vscode-editor-background: #1f1f1f; --vscode-sideBar-background: #181818; --vscode-editorWidget-background: #252526;
+    --vscode-foreground: #cccccc; --vscode-descriptionForeground: #9d9d9d;
+    --vscode-panel-border: #2b2b2b; --vscode-widget-border: #3c3c3c;
+    --vscode-textLink-foreground: #4daafc; --vscode-focusBorder: #0078d4;
+    --vscode-testing-iconPassed: #73c991; --vscode-testing-iconFailed: #f14c4c;
+    --vscode-errorForeground: #f85149; --vscode-editorWarning-foreground: #cca700;
+    --vscode-button-background: #0078d4; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #026ec1;
+    --vscode-button-secondaryBackground: #313131; --vscode-button-secondaryForeground: #cccccc; --vscode-button-secondaryHoverBackground: #3c3c3c;
+    --vscode-button-border: transparent;
+    --vscode-badge-background: #3a3a3a; --vscode-badge-foreground: #f8f8f8;
+    --vscode-list-hoverBackground: #2a2d2e; --vscode-list-activeSelectionBackground: #04395e; --vscode-textCodeBlock-background: #2b2b2b;
+    --vscode-inputValidation-warningBackground: #352a05; --vscode-inputValidation-warningBorder: #b89500;
+    --vscode-input-background: #313131; --vscode-input-foreground: #cccccc; --vscode-input-border: #3c3c3c;
+    --vscode-charts-blue: #3794ff;
+    --vscode-contrastBorder: transparent;
+  }
+  body[data-theme="light"] {
+    --vscode-editor-background: #ffffff; --vscode-sideBar-background: #f8f8f8; --vscode-editorWidget-background: #f8f8f8;
+    --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #6a6a6a;
+    --vscode-panel-border: #e5e5e5; --vscode-widget-border: #d4d4d4;
+    --vscode-textLink-foreground: #005fb8; --vscode-focusBorder: #005fb8;
+    --vscode-testing-iconPassed: #388a34; --vscode-testing-iconFailed: #d32f2f;
+    --vscode-errorForeground: #a1260d; --vscode-editorWarning-foreground: #9a6700;
+    --vscode-button-background: #005fb8; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #0258a8;
+    --vscode-button-secondaryBackground: #e5e5e5; --vscode-button-secondaryForeground: #3b3b3b; --vscode-button-secondaryHoverBackground: #cccccc;
+    --vscode-button-border: transparent;
+    --vscode-badge-background: #e0e0e0; --vscode-badge-foreground: #3b3b3b;
+    --vscode-list-hoverBackground: #f2f2f2; --vscode-list-activeSelectionBackground: #e8f1fb; --vscode-textCodeBlock-background: #ececec;
+    --vscode-inputValidation-warningBackground: #f6f5d2; --vscode-inputValidation-warningBorder: #b89500;
+    --vscode-input-background: #ffffff; --vscode-input-foreground: #3b3b3b; --vscode-input-border: #cecece;
+    --vscode-charts-blue: #1a85ff;
+    --vscode-contrastBorder: transparent;
+  }
+  body[data-theme="hc"] {
+    --vscode-editor-background: #000000; --vscode-sideBar-background: #000000; --vscode-editorWidget-background: #000000;
+    --vscode-foreground: #ffffff; --vscode-descriptionForeground: #e0e0e0;
+    --vscode-panel-border: #6fc3df; --vscode-widget-border: #6fc3df;
+    --vscode-textLink-foreground: #21a6ff; --vscode-focusBorder: #f38518;
+    --vscode-testing-iconPassed: #89d185; --vscode-testing-iconFailed: #f48771;
+    --vscode-errorForeground: #f48771; --vscode-editorWarning-foreground: #ffd866;
+    --vscode-button-background: #000000; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #000000;
+    --vscode-button-secondaryBackground: #000000; --vscode-button-secondaryForeground: #ffffff; --vscode-button-secondaryHoverBackground: #000000;
+    --vscode-button-border: #6fc3df;
+    --vscode-badge-background: #000000; --vscode-badge-foreground: #ffffff;
+    --vscode-list-hoverBackground: #000000; --vscode-list-activeSelectionBackground: #000000; --vscode-textCodeBlock-background: #000000;
+    --vscode-inputValidation-warningBackground: #000000; --vscode-inputValidation-warningBorder: #ffd866;
+    --vscode-input-background: #000000; --vscode-input-foreground: #ffffff; --vscode-input-border: #6fc3df;
+    --vscode-charts-blue: #3794ff;
+    --vscode-contrastBorder: #6fc3df;
+  }
+
+  /* ---------- Page (same tokens as mockup.html) ---------- */
+  body { --pass: var(--vscode-testing-iconPassed); --fail: var(--vscode-testing-iconFailed); --warn: var(--vscode-editorWarning-foreground);
+          --muted: var(--vscode-descriptionForeground); --line: var(--vscode-widget-border); --hair: var(--vscode-panel-border); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--vscode-editor-background); color: var(--vscode-foreground); font: 13px/1.5 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  a { color: var(--vscode-textLink-foreground); }
+  :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  code { font: 12px Consolas, "Cascadia Mono", monospace; background: var(--vscode-textCodeBlock-background); padding: 1px 5px; border-radius: 3px; }
+  kbd { font: 11px Consolas, "Cascadia Mono", monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; }
+  .muted { color: var(--muted); }
+  .ic { width: 16px; height: 16px; flex: none; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.pass { color: var(--pass); } .ic.fail { color: var(--fail); } .ic.warn { color: var(--warn); } .ic.quiet { color: var(--muted); }
+  .ic.solid { fill: currentColor; stroke: none; }
+
+  .mock-bar { border-bottom: 1px solid var(--line); padding: 6px 24px; color: var(--muted); display: flex; gap: 6px 20px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .mock-bar label { color: var(--vscode-foreground); cursor: pointer; margin-right: 10px; }
+  .invented { color: var(--warn); font-size: 11px; }
+
+  main { padding: 24px; display: grid; gap: 24px; grid-template-columns: minmax(0, 1100px); }
+  @media (min-width: 1240px) {
+    /* The review may grow to hold two recordings side by side (2 x 940px); the rows under it keep a readable width. */
+    main { grid-template-columns: minmax(340px, 400px) minmax(0, 1900px); align-items: start; }
+    .detail > .group + .group { max-width: 1100px; }
+    .decision { position: sticky; top: 24px; }
+  }
+
+  /* ---------- Decision card (unchanged from mockup.html, one verdict line added) ---------- */
+  .decision { background: var(--vscode-editorWidget-background); border: 1px solid var(--line); border-left: 3px solid var(--pass); border-radius: 6px; }
+  .decision.flagged { border-left-color: var(--fail); }
+  .decision > * { padding-left: 20px; padding-right: 20px; }
+  .head { padding-top: 16px; padding-bottom: 14px; }
+  .crumb { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .crumb code { background: none; padding: 0; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); border: 1px solid var(--vscode-contrastBorder); border-radius: 10px; padding: 0 8px 0 5px; font-size: 11px; line-height: 18px; }
+  .badge .ic { width: 13px; height: 13px; vertical-align: 0; }
+  h1 { font-size: 16px; line-height: 1.35; font-weight: 600; margin: 0 0 10px; }
+  .summary { margin: 0; }
+  .verdict { list-style: none; margin: 0; padding-top: 4px; padding-bottom: 4px; border-top: 1px solid var(--hair); }
+  .verdict li { margin: 0 -8px; }
+  .verdict a { display: flex; gap: 8px; align-items: flex-start; padding: 5px 8px; border-radius: 4px; color: inherit; text-decoration: none; }
+  .verdict a:hover { background: var(--vscode-list-hoverBackground); }
+  .verdict .ic { margin-top: 2px; }
+  .verdict strong { font-weight: 600; }
+  .before-merging { background: var(--vscode-inputValidation-warningBackground); border-top: 1px solid var(--vscode-inputValidation-warningBorder); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder); padding-top: 10px; padding-bottom: 12px; }
+  .before-merging h2 { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; margin: 0 0 6px; }
+  .before-merging dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .before-merging dt { color: var(--muted); }
+  .before-merging dd { margin: 0; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 14px; padding-bottom: 6px; }
+  .actions-note { padding-bottom: 14px; margin: 0; font-size: 12px; color: var(--muted); }
+  button { font: inherit; padding: 4px 14px; border-radius: 3px; border: 1px solid var(--vscode-button-border); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); cursor: pointer; }
+  button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+  button.primary:hover { background: var(--vscode-button-hoverBackground); }
+  button:disabled { opacity: .45; cursor: default; }
+
+  /* ---------- Groups of rows ---------- */
+  .detail { display: grid; gap: 24px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .group h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px 2px; }
+  .group h2 span { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 8px; }
+  .rows { border: 1px solid var(--line); border-radius: 6px; background: var(--vscode-sideBar-background); }
+  .rows > * + * { border-top: 1px solid var(--hair); }
+  details.row > summary { cursor: pointer; padding: 9px 14px 9px 10px; display: flex; gap: 8px; align-items: flex-start; list-style: none; border-radius: 5px; }
+  details > summary::-webkit-details-marker { display: none; }
+  details.row > summary:hover, details.sub > summary:hover { background: var(--vscode-list-hoverBackground); }
+  summary > .chev { color: var(--muted); margin-top: 2px; }
+  details[open] > summary > .chev { transform: rotate(90deg); }
+  .row-title { font-weight: 600; width: 148px; flex: none; }
+  .row-sum { color: var(--muted); min-width: 0; }
+  .row-body { padding: 4px 14px 14px 58px; }
+  .row-body p { margin: 6px 0; }
+  details.sub > summary { cursor: pointer; padding: 5px 6px; display: flex; gap: 6px; align-items: flex-start; list-style: none; border-radius: 4px; }
+  .sub-body { padding: 2px 0 8px 50px; }
+  ul.plain { margin: 4px 0; padding-left: 18px; }
+  .crit-n { color: var(--muted); width: 22px; flex: none; }
+
+  /* ---------- The review: player, chapters, criteria ---------- */
+  .review { border: 1px solid var(--line); border-radius: 6px; background: var(--vscode-sideBar-background); overflow: hidden; }
+  .review:fullscreen, .review.fill { position: fixed; inset: 0; z-index: 20; border-radius: 0; overflow: auto; display: flex; flex-direction: column; }
+  .review.fill .screen { flex: 1; }
+
+  .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--hair); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; background: transparent; color: var(--vscode-foreground); padding: 3px 14px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--vscode-button-background); color: var(--vscode-button-foreground); font-weight: 600; }
+  body[data-theme="hc"] .seg button[aria-pressed="true"] { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+  .toolbar .grow { flex: 1; }
+  .toolbar select { font: inherit; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); border-radius: 3px; padding: 2px 4px; }
+  .scale-note { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .scale-note.small { color: var(--warn); }
+  button.icon { padding: 3px 7px; display: inline-flex; align-items: center; gap: 6px; }
+
+  /* The recording keeps its own colours whatever the page theme: it is footage. */
+  .screen { background: #0d0d0d; overflow: hidden; display: flex; gap: 2px; justify-content: center; align-items: center; padding: 0; min-height: 120px; }
+  .screen.stacked { flex-direction: column; }
+  .pane { position: relative; overflow: hidden; flex: none; }
+  .pane .stage { transform-origin: 0 0; }
+  .pane .which { position: absolute; left: 10px; bottom: 8px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: #fff; background: #000a; border: 1px solid #fff5; border-radius: 3px; padding: 1px 8px; }
+  .pane .which span { font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 6px; opacity: .8; }
+
+  .stage { position: relative; width: 940px; height: 300px; background: #1f1f1f; color: #cccccc; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  .lane { position: absolute; left: 20px; top: 18px; height: 264px; background: #181818; border: 1px solid #3c3c3c; border-radius: 6px; overflow: hidden; }
+  .lane-head { position: relative; height: 40px; border-bottom: 1px solid #2b2b2b; display: flex; gap: 8px; align-items: center; padding: 0 10px; white-space: nowrap; }
+  .lane-head > * { flex: none; }
+  .grip { width: 14px; height: 16px; background: radial-gradient(circle, #6a6a6a 1.2px, transparent 1.6px) 0 0 / 7px 6px; opacity: .8; }
+  .fold { width: 14px; color: #ccc; font-size: 12px; text-align: center; }
+  .chip { font: 12px Consolas, "Cascadia Mono", monospace; font-weight: 600; background: #2b2b2b; border: 1px solid #3c3c3c; border-radius: 4px; padding: 1px 7px; }
+  .lane-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .done { color: #9d9d9d; position: relative; }
+  .gbar { display: flex; gap: 2px; height: 9px; position: relative; }
+  .gbar i { flex: 1; border-radius: 1.5px; background: #8a8a8a; }
+  .gbar i.d { background: #c8c8c8; } .gbar i.n { background: #d18616; } .gbar i.r { background: #73c991; }
+  .legend { display: flex; gap: 12px; color: #9d9d9d; font-size: 12px; }
+  .legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: #8a8a8a; }
+  .legend .d::before { background: #c8c8c8; } .legend .n::before { background: #d18616; } .legend .r::before { background: #73c991; }
+  .legend.wrapped { position: absolute; left: 20px; top: 31px; z-index: 2; }
+  .more { margin-left: auto; width: 22px; text-align: center; color: #ccc; letter-spacing: 1px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; align-content: flex-start; }
+  .card { width: 414px; height: 56px; border: 1px solid #3c3c3c; border-radius: 5px; background: #252526; padding: 8px 10px; }
+  .card b { font: 11px Consolas, monospace; color: #9d9d9d; font-weight: 400; }
+  .card div { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cursor { position: absolute; top: 140px; width: 22px; height: 18px; margin-left: -11px; color: #fff; font-size: 17px; line-height: 18px; text-align: center; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; }
+  .edge { position: absolute; top: 18px; height: 264px; width: 2px; margin-left: -1px; background: #0078d4; opacity: 0; }
+
+  /* Transport and chapter timeline */
+  .transport { display: flex; gap: 10px; align-items: center; padding: 8px 12px 4px; }
+  .time { font-size: 12px; color: var(--muted); width: 82px; }
+  .timeline { position: relative; flex: 1; display: flex; gap: 3px; height: 30px; cursor: pointer; }
+  .chap { position: relative; border: 1px solid var(--line); border-radius: 3px; background: var(--vscode-editor-background); overflow: hidden; padding: 0; text-align: left; color: var(--vscode-foreground); font-size: 12px; }
+  .chap:hover { background: var(--vscode-list-hoverBackground); }
+  .chap .fillbar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--vscode-charts-blue); opacity: .22; pointer-events: none; }
+  .chap .lbl { position: relative; display: flex; gap: 5px; align-items: center; padding: 0 8px; height: 100%; white-space: nowrap; pointer-events: none; }
+  .chap.current { border-color: var(--vscode-focusBorder); }
+  .playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--vscode-foreground); pointer-events: none; }
+  .hint { padding: 0 12px 8px; font-size: 12px; color: var(--muted); }
+
+  /* Criteria shown in the recording */
+  .crit { display: grid; grid-template-columns: 30px 26px 1fr auto; gap: 2px 8px; align-items: start; padding: 10px 14px 10px 10px; border-top: 1px solid var(--hair); }
+  .crit.current { background: var(--vscode-list-activeSelectionBackground); }
+  body[data-theme="hc"] .crit.current { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .crit .play { padding: 2px 6px; margin-top: -1px; }
+  .crit .n { color: var(--muted); }
+  .crit .text { min-width: 0; }
+  .crit .look { color: var(--muted); margin-top: 2px; }
+  .crit .meta { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .crit .seen { display: inline-flex; gap: 4px; align-items: center; }
+  .crit .seen .ic { width: 13px; height: 13px; vertical-align: -2px; }
+  .crit .judge { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .crit .judge button[aria-pressed="true"].ok { background: transparent; border-color: var(--pass); color: var(--pass); font-weight: 600; }
+  .crit .judge button[aria-pressed="true"].bad { background: transparent; border-color: var(--fail); color: var(--vscode-errorForeground); font-weight: 600; }
+  .crit .flag { grid-column: 3 / 5; margin-top: 6px; display: flex; gap: 8px; align-items: center; }
+  .crit .flag[hidden] { display: none; }
+  /* Filling the editor: the recording, the timeline and the one criterion being watched. */
+  .review.fill .crit:not(.current), .review.fill .subhead, .review.fill .others, .review.fill .hint { display: none; }
+  .crit .flag input { flex: 1; font: inherit; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); border-radius: 3px; padding: 3px 8px; }
+  .subhead { padding: 8px 14px 6px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--hair); display: flex; gap: 8px; align-items: center; }
+  .subhead b { color: var(--vscode-foreground); font-weight: 600; }
+  .others { padding: 2px 8px 8px 8px; }
+
+  .notes { max-width: 1100px; margin: 0 24px 40px; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); }
+  .notes h2 { font-size: 12px; color: var(--vscode-foreground); margin: 0 0 4px; }
+  .notes ul { margin: 0; padding-left: 18px; }
+</style>
+</head>
+<body data-theme="dark">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pass" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.2 8.2l2 2 3.7-4"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2 14.4 13.4H1.6z"/><path d="M8 6.4v3.4M8 11.5v.2"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3" stroke-dasharray="2.4 2.2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.8 10.2 8 6 12.2"/></symbol>
+  <symbol id="i-files" viewBox="0 0 16 16"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/></symbol>
+  <symbol id="i-note" viewBox="0 0 16 16"><path d="M2.5 3h11v8h-6l-3 2.6V11h-2z"/></symbol>
+  <symbol id="i-run" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 4.5V8l2.4 1.6"/></symbol>
+  <symbol id="i-film" viewBox="0 0 16 16"><rect x="1.8" y="3" width="12.4" height="10" rx="1.2"/><path d="M6.6 6v4l3.4-2z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M4.5 2.8v10.4L13 8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></symbol>
+</svg>
+
+<div class="mock-bar">
+  <strong>Mockup, not the product.</strong>
+  <span>The bead, its criteria and its evidence are real (bw-fmty). <span class="invented">The recording is drawn by this page; chapter times, the "what to look for" lines and the check totals are invented.</span></span>
+  <span>Recording:
+    <label><input type="radio" name="pair" value="both" checked> Before and after</label>
+    <label><input type="radio" name="pair" value="after"> After only (a new screen)</label></span>
+  <span>Setting, Merge waits until every recorded criterion is watched:
+    <label><input type="radio" name="block" value="off" checked> Off</label>
+    <label><input type="radio" name="block" value="on"> On</label></span>
+  <span>Theme:
+    <label><input type="radio" name="theme" value="dark" checked> Dark</label>
+    <label><input type="radio" name="theme" value="light"> Light</label>
+    <label><input type="radio" name="theme" value="hc"> High contrast</label></span>
+</div>
+
+<main>
+  <section class="decision" id="decision" aria-label="Decision">
+    <div class="head">
+      <div class="crumb"><code>bw-fmty</code><span>P2</span><span class="badge"><svg class="ic pass"><use href="#i-pass"/></svg>Ready to merge</span></div>
+      <h1>Graph view: in a narrow epic lane the header's 'N / M done' text is drawn over the per-bead bar, and the epic title disappears</h1>
+      <p class="summary">A lane one card wide (about 460px) is narrower than the header's fixed parts. A narrow header now drops legend entries first, then narrows the bar; the title keeps 12 characters.</p>
+    </div>
+    <ul class="verdict">
+      <li><a href="#review" id="v-rec"></a></li>
+      <li><a href="#review"><svg class="ic pass"><use href="#i-pass"/></svg><span><strong>5 of 5</strong> acceptance criteria met, by the agent's account</span></a></li>
+      <li><a href="#checks"><svg class="ic pass"><use href="#i-pass"/></svg><span><strong>Checks passed</strong> on the latest commit</span></a></li>
+      <li><a href="#files"><svg class="ic quiet"><use href="#i-files"/></svg><span><strong>5 files</strong> changed, <span style="color:var(--pass)">+157</span> <span style="color:var(--vscode-errorForeground)">−4</span></span></a></li>
+    </ul>
+    <div class="before-merging">
+      <h2><svg class="ic warn"><use href="#i-warn"/></svg>Before merging</h2>
+      <dl>
+        <dt>Not covered</dt><dd>The full real-window check suite (only the new check ran, by name), and the kit and integration tiers.</dd>
+        <dt>Decided alone</dt><dd>What a narrow header drops, and in which order. The rule is in the spec page.</dd>
+      </dl>
+    </div>
+    <div class="actions">
+      <button class="primary" id="merge">Merge</button>
+      <button id="reject">Reject with reason…</button>
+    </div>
+    <p class="actions-note" id="actions-note"></p>
+  </section>
+
+  <div class="detail">
+    <section class="group" aria-labelledby="g-review">
+      <h2 id="g-review">For review <span>watch each criterion before and after, then say whether it looks right</span></h2>
+
+      <div class="review" id="review">
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="Which recording">
+            <button id="b-before" aria-pressed="false">Before</button>
+            <button id="b-after" aria-pressed="true">After</button>
+          </div>
+          <label class="muted">Compare
+            <select id="mode">
+              <option value="side">Both at once</option>
+              <option value="switch">Switch between them</option>
+              <option value="sequence">Play before, then after</option>
+            </select></label>
+          <span class="grow"></span>
+          <span class="scale-note" id="scale-note"></span>
+          <button class="icon" id="fill" title="Fill the editor (F)"><svg class="ic"><use href="#i-expand"/></svg><span id="fill-label">Fill the editor</span></button>
+        </div>
+
+        <div class="screen" id="screen"></div>
+
+        <div class="transport">
+          <button class="icon" id="playpause" title="Play or pause (Space)"><svg class="ic solid"><use id="pp-icon" href="#i-play"/></svg></button>
+          <span class="time" id="time"></span>
+          <div class="timeline" id="timeline"><div class="playhead" id="playhead"></div></div>
+        </div>
+        <div class="hint"><kbd>Space</kbd> play or pause <kbd>B</kbd> switch before and after at the same moment <kbd>←</kbd> <kbd>→</kbd> previous or next criterion <kbd>F</kbd> fill the editor</div>
+
+        <div class="subhead"><svg class="ic quiet"><use href="#i-film"/></svg><span><b>Shown in the recording</b>: 3 criteria, 24 seconds</span></div>
+        <div id="crits"></div>
+
+        <div class="subhead"><svg class="ic quiet"><use href="#i-note"/></svg><span><b>Not shown in the recording</b>: 2 criteria, checked another way</span></div>
+        <div class="others">
+          <details class="sub"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic pass"><use href="#i-pass"/></svg><span class="crit-n">#1</span><span>The close reason states the cause.</span></summary>
+            <div class="sub-body"><p class="muted">Checked by: path:line citations in the close reason.</p>
+              <ul class="plain">
+                <li>The title row had flex: 1 (basis 0) and min-width: 0, <a href="#">webview/dispatch/depGraph.css:135</a>.</li>
+                <li>Its fixed children do not shrink: .group-done is flex: none and nowrap, <a href="#">webview/dispatch/depGraph.css:322-328</a>.</li>
+                <li>The slot strip's .strip sets flex-wrap: wrap, <a href="#">webview/dispatch/dispatch.css:265-267</a>, and the header carries the same class.</li>
+              </ul></div></details>
+          <details class="sub"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic pass"><use href="#i-pass"/></svg><span class="crit-n">#5</span><span>A test that fails before the fix covers the narrow header.</span></summary>
+            <div class="sub-body"><p class="muted">Checked by: the test's red and green runs.</p>
+              <ul class="plain">
+                <li>Before the fix: <code>BW_CAPTURE_GREP=bw-fmty npm run demo:webview-checks</code>, exit 1, 1 failing.</li>
+                <li>After the fix: the same command, exit 0, 1 passing, 5 properties asserted.</li>
+              </ul></div></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Also for review <span>as on the page today</span></h2>
+      <div class="rows">
+        <details class="row" id="handoff"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic quiet"><use href="#i-note"/></svg><span class="row-title">Handoff</span><span class="row-sum">What was found · What the agent decided without asking · Also found · Not run</span></summary>
+          <div class="row-body"><p>The user's screenshot of bw-kkqa is a one-card lane (about 460px), narrower than the header's fixed parts (about 511px). The bead's suspected cause was right, and a rendered page showed a second one: a class-name collision with the slot strip's wrap rule.</p></div></details>
+        <details class="row" id="checks"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic pass"><use href="#i-pass"/></svg><span class="row-title">Checks</span><span class="row-sum">Passed on the latest commit</span></summary>
+          <div class="row-body"><p class="muted">The step table, as today.</p></div></details>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Supporting detail <span>the diff and what the run cost</span></h2>
+      <div class="rows">
+        <details class="row" id="files"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic quiet"><use href="#i-files"/></svg><span class="row-title">Files changed</span><span class="row-sum">5 files, +157 −4</span></summary>
+          <div class="row-body"><p class="muted">The file table, as today.</p></div></details>
+        <details class="row"><summary><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic quiet"><use href="#i-run"/></svg><span class="row-title">Run details</span><span class="row-sum">As today</span></summary>
+          <div class="row-body"><p class="muted">Cost, tokens and time, as today.</p></div></details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<section class="notes">
+  <h2>What this mockup assumes</h2>
+  <ul>
+    <li>The capture script runs once on the commit the branch started from and once on the bead branch, and writes one recording each plus a chapter list: criterion number, start and end time.</li>
+    <li>The recording is of the panel that changed, at the size it is shown here (940 × 300), not the whole window. The label at the top right says what scale it is drawn at.</li>
+    <li>"What to look for" is the criterion's existing <code>review</code> note. "Seen" is set when a chapter has played to its end in that recording.</li>
+    <li>"Not right" keeps the moment and the recording it was pressed on, and the note becomes the start of the reject reason.</li>
+    <li>A setting decides whether Merge waits until every recorded criterion has been watched to the end, in both recordings. Off: the line under the buttons only says how many are left. On: Merge is disabled until then; Reject never waits.</li>
+    <li>The recording is one clip per criterion, in criterion order, so the timeline and the list read the same way.</li>
+    <li>Both at once is the default way to compare: side by side when both fit at the size they were recorded, otherwise before above after, whichever shows them larger. An "after only" recording has nothing to compare with.</li>
+  </ul>
+</section>
+
+<script>
+  // ---------- The drawn recording ----------
+  // One scene, drawn from (variant, time). 'before' models the bug bw-fmty fixed; 'after' follows the rule its spec page states.
+  const W = 940, H = 300, TOTAL = 24;
+  const CHAPTERS = [
+    { n: 4, start: 18, end: 24, text: "A wide lane's header looks as it did.",
+      look: 'The done count, the bar, the legend and the More Actions button are in the same places in both recordings.' },
+    { n: 3, start: 6, end: 18, text: 'What does not fit in a narrow header is shortened or left out by a written rule.',
+      look: 'While the lane narrows: legend entries leave one at a time, the last one first. Then the bar narrows. The title keeps 12 characters.' },
+    { n: 2, start: 0, end: 6, text: 'In a Graph lane one card wide, nothing in the epic header is drawn over anything else.',
+      look: 'At one card wide: the title, "2 / 8 done" and the bar can each be read, and nothing sits on top of the first card.' },
+  ].sort((a, b) => a.n - b.n);
+  const BEADS = [['demo-eng.1', 'Greeting templates per locale'], ['demo-eng.2', 'Pick a greeting by time of day'], ['demo-eng.3', 'Greeting preview in settings'],
+                 ['demo-eng.4', 'Fallback when a locale is missing'], ['demo-eng.5', 'Cache rendered greetings'], ['demo-eng.6', 'Greeting A/B flag']];
+  const LEGEND = [['d', '2 done'], ['n', '1 needs the user'], ['r', '1 ready'], ['w', '4 waiting on other beads']];
+  const ease = x => x < .5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x);
+  // One clip per criterion, in criterion order: #2 a lane one card wide, #3 a wide lane dragged down to it, #4 a wide lane.
+  const laneWidth = t => t < 6 ? 460 : t >= 18 ? 900 : t <= 7 ? 900 : t >= 17 ? 460 : 900 - 440 * ease((t - 7) / 10);
+
+  function buildStage() {
+    const s = document.createElement('div');
+    s.className = 'stage';
+    s.innerHTML = `<div class="lane"><div class="lane-head">
+        <span class="grip"></span><span class="fold">⌄</span><span class="chip">demo-eng</span>
+        <span class="lane-title">Greeting engine</span><span class="done">2 / 8 done</span>
+        <span class="gbar"><i class="d"></i><i class="d"></i><i class="n"></i><i class="r"></i><i></i><i></i><i></i><i></i></span>
+        <span class="legend">${LEGEND.map(([c, l]) => `<span class="${c}">${l}</span>`).join('')}</span>
+        <span class="more">···</span></div>
+      <div class="cards">${BEADS.map(([id, title]) => `<div class="card"><b>${id}</b><div>${title}</div></div>`).join('')}</div></div>
+      <div class="edge"></div><div class="cursor">↔</div>`;
+    return s;
+  }
+
+  let M = null; // natural widths of the header's parts, measured once
+  function measure(stage) {
+    const q = sel => stage.querySelector(sel);
+    const lane = q('.lane'); lane.style.width = '1400px';
+    const w = el => el.getBoundingClientRect().width / (stage.getBoundingClientRect().width / W);
+    M = { fixed: 20 + w(q('.grip')) + w(q('.fold')) + w(q('.chip')) + w(q('.done')) + w(q('.more')) + 8 * 5,
+          title: w(q('.lane-title')), entries: [...stage.querySelectorAll('.legend span')].map(w) };
+  }
+
+  function draw(stage, variant, t) {
+    if (!M) measure(stage);
+    const q = sel => stage.querySelector(sel);
+    const lw = laneWidth(t), free = lw - M.fixed; // what is left for title, bar and legend
+    const title = q('.lane-title'), done = q('.done'), bar = q('.gbar'), legend = q('.legend'), entries = [...legend.children];
+    q('.lane').style.width = lw + 'px';
+    const legendW = k => k === 0 ? 0 : M.entries.slice(0, k).reduce((a, b) => a + b, 0) + 12 * (k - 1) + 8;
+    const TITLE_MIN = 104; // about 12 characters
+    legend.classList.remove('wrapped'); done.style.left = ''; done.style.zIndex = '';
+    if (variant === 'after') {
+      let k = 4;
+      while (k > 0 && TITLE_MIN + 8 + 120 + legendW(k) > free) k--;
+      const barW = k > 0 ? 120 : Math.max(40, Math.min(120, free - TITLE_MIN - 8));
+      entries.forEach((e, i) => { e.style.display = i < k ? '' : 'none'; });
+      legend.style.display = k ? '' : 'none';
+      bar.style.width = barW + 'px';
+      title.style.width = Math.min(M.title, Math.max(TITLE_MIN, free - 8 - barW - legendW(k))) + 'px';
+    } else {
+      // The bug: the legend never drops an entry, it wraps under the header at 20px and lands on the first card;
+      // the title shrinks to nothing; then "2 / 8 done" slides under the bar.
+      entries.forEach(e => { e.style.display = ''; });
+      legend.style.display = '';
+      bar.style.width = '120px';
+      const wraps = M.title + 8 + 120 + legendW(4) > free;
+      legend.classList.toggle('wrapped', wraps);
+      // Up to 100px stands for the real header's wider fixed parts (about 511px in all), so the drawn bug shows at the
+      // width it did. None of it applies to the wide lane, which must look the same in both recordings.
+      const extra = 100 * Math.max(0, Math.min(1, (860 - lw) / 160));
+      const forTitle = free - extra - 8 - 120 - (wraps ? 0 : legendW(4));
+      title.style.width = Math.max(0, Math.min(M.title, forTitle)) + 'px';
+      if (forTitle < 0) { done.style.left = Math.min(70, -forTitle) + 'px'; done.style.zIndex = 1; }
+    }
+    const dragging = t > 6.3 && t < 17.6;
+    const cur = q('.cursor'), edge = q('.edge');
+    cur.style.left = edge.style.left = (20 + lw) + 'px';
+    cur.style.opacity = dragging ? 1 : 0;
+    edge.style.opacity = dragging && t > 7 && t < 17 ? 1 : 0;
+  }
+
+  // ---------- The player ----------
+  const $ = id => document.getElementById(id);
+  const ic = (name, cls = '') => `<svg class="ic ${cls}"><use href="#i-${name}"/></svg>`;
+  const clock = s => `0:${String(Math.floor(s)).padStart(2, '0')}`;
+  const st = { t: 0, playing: false, variant: 'after', mode: 'side', pair: 'both', block: false, seqPhase: 'before',
+               seen: CHAPTERS.map(() => ({ before: false, after: false })), verdict: CHAPTERS.map(() => null), flagAt: CHAPTERS.map(() => null) };
+  const chapterAt = t => Math.max(0, CHAPTERS.findIndex(c => t < c.end) === -1 ? CHAPTERS.length - 1 : CHAPTERS.findIndex(c => t < c.end));
+  const shown = () => st.pair === 'after' ? ['after'] : st.mode === 'side' ? ['before', 'after'] : [st.variant];
+  const WHERE = { before: 'main, where the branch started', after: 'the bead branch' };
+
+  let panes = [];
+  function buildScreen() {
+    const screen = $('screen');
+    screen.innerHTML = '';
+    panes = shown().map(v => {
+      const pane = document.createElement('div');
+      pane.className = 'pane';
+      const stage = buildStage();
+      pane.append(stage);
+      pane.insertAdjacentHTML('beforeend', `<div class="which">${v}<span>${WHERE[v]}</span></div>`);
+      screen.append(pane);
+      return { v, pane, stage };
+    });
+    layout();
+  }
+  function layout() {
+    const screen = $('screen'), n = panes.length;
+    for (const p of panes) p.pane.style.width = p.pane.style.height = '0'; // so the panes do not hold the screen open while it is measured
+    screen.classList.remove('stacked');
+    const fill = $('review').classList.contains('fill'), sw = screen.clientWidth, sh = screen.clientHeight;
+    // Scale for a given arrangement: the page never enlarges a recording, filling the editor may go up to 200%.
+    const fit = (cols, rows) => Math.min(fill ? 2 : 1, (sw - 2 * (cols - 1)) / cols / W, fill ? Math.max(.2, (sh - 2 * (rows - 1)) / rows / H) : Infinity);
+    // Two recordings go side by side when that shows them at least as large as one above the other; otherwise they are stacked.
+    const stacked = n === 2 && fit(1, 2) > fit(2, 1);
+    screen.classList.toggle('stacked', stacked);
+    const scale = n === 1 ? fit(1, 1) : stacked ? fit(1, 2) : fit(2, 1);
+    for (const p of panes) {
+      p.pane.style.width = W * scale + 'px'; p.pane.style.height = H * scale + 'px';
+      p.stage.style.transform = `scale(${scale})`;
+    }
+    const pct = Math.round(scale * 100), note = $('scale-note');
+    note.textContent = (pct === 100 ? 'Shown at the size it was recorded' : `Shown at ${pct}% of the size it was recorded`) + (n === 2 ? (stacked ? ', before above after' : ', side by side') : '');
+    note.classList.toggle('small', pct < 80);
+    render();
+  }
+
+  function buildTimeline() {
+    const tl = $('timeline');
+    CHAPTERS.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.className = 'chap'; b.style.flex = String(c.end - c.start); b.dataset.i = i;
+      b.title = `#${c.n} ${c.text}`;
+      b.innerHTML = `<span class="fillbar"></span><span class="lbl"></span>`;
+      tl.append(b);
+    });
+    tl.addEventListener('click', e => {
+      const r = tl.getBoundingClientRect();
+      seek(Math.max(0, Math.min(TOTAL, (e.clientX - r.left) / r.width * TOTAL)));
+    });
+  }
+  function buildCriteria() {
+    $('crits').innerHTML = CHAPTERS.map((c, i) => `<div class="crit" data-i="${i}">
+      <button class="play icon" data-play="${i}" title="Play this criterion">${ic('play', 'solid')}</button>
+      <span class="n">#${c.n}</span>
+      <div class="text"><div>${c.text}</div><div class="look">Look for: ${c.look}</div>
+        <div class="meta"><span>${clock(c.start)} to ${clock(c.end)}</span><span class="seen" data-seen="before"></span><span class="seen" data-seen="after"></span></div></div>
+      <div class="judge"><button class="ok" data-ok="${i}" aria-pressed="false">Looks right</button><button class="bad" data-bad="${i}" aria-pressed="false">Not right…</button></div>
+      <div class="flag" hidden><span class="muted"></span><input placeholder="What is wrong at this moment? This starts the reject reason."></div>
+    </div>`).join('');
+    $('crits').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.play) playChapter(+b.dataset.play);
+      if (b.dataset.ok) { const i = +b.dataset.ok; st.verdict[i] = st.verdict[i] === 'ok' ? null : 'ok'; renderState(); }
+      if (b.dataset.bad) {
+        const i = +b.dataset.bad;
+        st.verdict[i] = st.verdict[i] === 'bad' ? null : 'bad';
+        if (st.verdict[i] === 'bad') { st.playing = false; const inChapter = chapterAt(st.t) === i; st.flagAt[i] = { t: inChapter ? st.t : CHAPTERS[i].start, v: shown().at(-1) }; }
+        renderState();
+        if (st.verdict[i] === 'bad') document.querySelector(`.crit[data-i="${i}"] input`).focus();
+      }
+    });
+  }
+
+  function seek(t) { st.t = t; st.seqPhase = 'before'; if (st.mode === 'sequence' && st.pair === 'both') st.variant = 'before', buildScreen(); render(); }
+  function playChapter(i) {
+    st.t = CHAPTERS[i].start; st.seqPhase = 'before';
+    if (st.mode === 'sequence' && st.pair === 'both' && st.variant !== 'before') { st.variant = 'before'; buildScreen(); }
+    st.playing = true; renderState();
+  }
+  function setVariant(v) {
+    if (st.pair === 'after') return;
+    if (st.mode === 'side') { st.mode = 'switch'; $('mode').value = 'switch'; }
+    st.variant = v; buildScreen(); renderState();
+  }
+
+  let last = performance.now();
+  function tick(now) {
+    const dt = Math.min(.1, (now - last) / 1000); last = now;
+    if (st.playing) {
+      const i = chapterAt(st.t), c = CHAPTERS[i];
+      st.t += dt;
+      if (st.t >= c.end) {
+        for (const v of shown()) st.seen[i][v] = true;
+        if (st.mode === 'sequence' && st.pair === 'both' && st.seqPhase === 'before') {
+          st.seqPhase = 'after'; st.variant = 'after'; st.t = c.start; buildScreen();
+        } else if (st.mode === 'sequence' && st.pair === 'both') {
+          st.seqPhase = 'before';
+          if (i === CHAPTERS.length - 1) { st.t = TOTAL; st.playing = false; } else { st.variant = 'before'; buildScreen(); }
+        } else if (st.t >= TOTAL) { st.t = TOTAL; st.playing = false; }
+        renderState();
+      }
+      render();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function render() {
+    for (const p of panes) draw(p.stage, p.v, Math.min(st.t, TOTAL - .001));
+    const cur = chapterAt(Math.min(st.t, TOTAL - .001));
+    $('playhead').style.left = (st.t / TOTAL * 100) + '%';
+    $('time').textContent = `${clock(st.t)} / ${clock(TOTAL)}`;
+    document.querySelectorAll('.chap').forEach((b, i) => {
+      const c = CHAPTERS[i];
+      b.classList.toggle('current', i === cur);
+      b.querySelector('.fillbar').style.width = Math.max(0, Math.min(1, (st.t - c.start) / (c.end - c.start))) * 100 + '%';
+    });
+    document.querySelectorAll('.crit').forEach((r, i) => r.classList.toggle('current', i === cur));
+    $('pp-icon').setAttribute('href', st.playing ? '#i-pause' : '#i-play');
+  }
+
+  const statusOf = i => st.verdict[i] === 'ok' ? ['pass', 'pass'] : st.verdict[i] === 'bad' ? ['fail', 'fail'] : ['todo', 'quiet'];
+  function renderState() {
+    $('b-before').setAttribute('aria-pressed', String(st.pair === 'both' && st.mode !== 'side' && st.variant === 'before'));
+    $('b-after').setAttribute('aria-pressed', String(st.mode !== 'side' && (st.variant === 'after' || st.pair === 'after')));
+    $('b-before').disabled = st.pair === 'after';
+    $('b-before').title = st.pair === 'after' ? 'This screen is new in this bead: there is nothing to show before it.' : '';
+    $('mode').disabled = st.pair === 'after';
+    const need = st.pair === 'after' ? ['after'] : ['before', 'after'];
+    document.querySelectorAll('.chap').forEach((b, i) => {
+      const [icon, cls] = statusOf(i);
+      b.querySelector('.lbl').innerHTML = `${ic(icon, cls)}#${CHAPTERS[i].n}`;
+    });
+    document.querySelectorAll('.crit').forEach((r, i) => {
+      r.querySelectorAll('.seen').forEach(s => {
+        const v = s.dataset.seen;
+        s.hidden = !need.includes(v);
+        s.innerHTML = st.seen[i][v] ? `${ic('pass', 'pass')}${v} seen` : `${ic('todo', 'quiet')}${v} not seen yet`;
+      });
+      r.querySelector('.ok').setAttribute('aria-pressed', String(st.verdict[i] === 'ok'));
+      r.querySelector('.bad').setAttribute('aria-pressed', String(st.verdict[i] === 'bad'));
+      const flag = r.querySelector('.flag');
+      flag.hidden = st.verdict[i] !== 'bad';
+      if (st.flagAt[i]) flag.querySelector('span').textContent = `At ${clock(st.flagAt[i].t)}, ${st.flagAt[i].v}:`;
+    });
+    const ok = st.verdict.filter(v => v === 'ok').length, bad = st.verdict.filter(v => v === 'bad').length, left = CHAPTERS.length - ok - bad;
+    const unseen = st.seen.filter(s => need.some(v => !s[v])).length;
+    $('decision').classList.toggle('flagged', bad > 0);
+    $('v-rec').innerHTML = bad
+      ? `${ic('fail', 'fail')}<span><strong>${bad} of 3</strong> recorded criteria marked not right by the user</span>`
+      : left === 0 ? `${ic('pass', 'pass')}<span><strong>3 of 3</strong> recorded criteria look right to the user</span>`
+      : `${ic('film', 'quiet')}<span><strong>${ok} of 3</strong> recorded criteria reviewed by the user</span>`;
+    $('merge').classList.toggle('primary', bad === 0);
+    const waits = st.block && unseen > 0;
+    $('merge').disabled = waits;
+    $('merge').title = waits ? 'A setting makes Merge wait until every recorded criterion has been watched to the end.' : '';
+    $('reject').classList.toggle('primary', bad > 0);
+    $('actions-note').textContent = bad ? 'Reject starts with the note on each criterion marked not right.'
+      : waits ? `Merge waits for the recording: ${unseen} of 3 recorded criteria not watched to the end yet.`
+      : unseen ? `${unseen} of 3 recorded criteria not watched to the end yet. Merge does not wait for them.`
+      : left ? `All 3 watched. ${left} not marked yet.` : '';
+    render();
+  }
+
+  // ---------- Wiring ----------
+  $('b-before').addEventListener('click', () => setVariant('before'));
+  $('b-after').addEventListener('click', () => setVariant('after'));
+  $('mode').addEventListener('change', e => { st.mode = e.target.value; st.seqPhase = 'before'; if (st.mode === 'sequence') st.variant = 'before'; buildScreen(); renderState(); });
+  $('playpause').addEventListener('click', () => { if (st.t >= TOTAL) seek(0); st.playing = !st.playing; render(); });
+  const toggleFill = () => { const on = $('review').classList.toggle('fill'); $('fill-label').textContent = on ? 'Back to the page' : 'Fill the editor'; layout(); };
+  $('fill').addEventListener('click', toggleFill);
+  window.addEventListener('resize', layout);
+  document.addEventListener('keydown', e => {
+    if (e.target.matches?.('input, select')) return;
+    const i = chapterAt(Math.min(st.t, TOTAL - .001));
+    if (e.key === ' ') { e.preventDefault(); $('playpause').click(); }
+    else if (e.key.toLowerCase() === 'b') setVariant(st.variant === 'before' ? 'after' : 'before');
+    else if (e.key.toLowerCase() === 'f') toggleFill();
+    else if (e.key === 'Escape' && $('review').classList.contains('fill')) toggleFill();
+    else if (e.key === 'ArrowRight') seek(CHAPTERS[Math.min(CHAPTERS.length - 1, i + 1)].start);
+    else if (e.key === 'ArrowLeft') seek(CHAPTERS[st.t - CHAPTERS[i].start > 1 ? i : Math.max(0, i - 1)].start);
+  });
+  document.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => { document.body.dataset.theme = r.value; }));
+  document.querySelectorAll('input[name=block]').forEach(r => r.addEventListener('change', () => { st.block = r.value === 'on'; renderState(); }));
+  document.querySelectorAll('input[name=pair]').forEach(r => r.addEventListener('change', () => {
+    st.pair = r.value; if (st.pair === 'after') { st.variant = 'after'; st.mode = 'switch'; $('mode').value = 'switch'; }
+    buildScreen(); renderState();
+  }));
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('theme')) { document.body.dataset.theme = params.get('theme'); document.querySelector(`input[name=theme][value=${params.get('theme')}]`).checked = true; }
+  if (params.get('mode')) { st.mode = params.get('mode'); $('mode').value = st.mode; }
+  if (params.get('v')) st.variant = params.get('v');
+  if (params.get('t')) st.t = +params.get('t');
+  buildTimeline(); buildCriteria(); buildScreen(); renderState();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>
