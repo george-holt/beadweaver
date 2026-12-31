@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { claudeConfigDir, useConfinedConfigDir } from '../../../dispatch/claudeConfigDir';
 import { nodeSessionFiles } from '../../../dispatch/claudeSessionFiles';
-import { carryTrust, isFolderTrusted, trustFolder } from '../../../dispatch/folderTrust';
+import { carryTrust, ensureFolderTrusted, isFolderTrusted, markOnboarded, trustFolder, trustRoot } from '../../../dispatch/folderTrust';
 import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 import { projectDirs, transcriptPath } from '../../../dispatch/sessionTranscript';
 import { confinedConfigDir, confinePlan, gitRootOf, privateGit, readLaunchError, WindowsBoundary } from '../../../dispatch/windowsBoundary';
@@ -193,6 +193,151 @@ suite('the Windows boundary (bw-dhns.6)', () => {
     carryTrust('C:/repo/w', from, to);
     carryTrust('C:/other', from, to);
     assert.deepStrictEqual([isFolderTrusted('C:/repo/w', to), isFolderTrusted('C:/other', to)], [true, false]);
+  });
+
+  const fwd = (p: string) => p.replace(/\\/g, '/');
+  const trustedKeys = (file: string) =>
+    Object.entries((JSON.parse(fs.readFileSync(file, 'utf8')) as { projects?: Record<string, { hasTrustDialogAccepted?: boolean }> }).projects ?? {})
+      .filter(([, v]) => v.hasTrustDialogAccepted === true)
+      .map(([k]) => k);
+
+  test("bw-rjhq: Claude Code keys a worktree's trust on the main checkout's root, and that is what is found", () => {
+    const r = repo();
+    assert.deepStrictEqual(trustRoot(r.worktree), { path: r.main, repo: true });
+    assert.deepStrictEqual(trustRoot(path.join(r.worktree, 'src')), { path: r.main, repo: true }, 'from a folder inside the worktree');
+    put(path.join(r.root, 'plain', 'x.txt'));
+    assert.deepStrictEqual(trustRoot(path.join(r.root, 'plain')), { path: path.join(r.root, 'plain'), repo: false });
+    fs.mkdirSync(path.join(r.root, 'clone', '.git'), { recursive: true });
+    assert.deepStrictEqual(trustRoot(path.join(r.root, 'clone')), { path: path.join(r.root, 'clone'), repo: true });
+  });
+
+  test("bw-rjhq AC1: a repo the user trusts has its main checkout's root recorded as trusted in the confined config", () => {
+    const r = repo();
+    const from = path.join(temp(), '.claude.json');
+    const to = path.join(temp(), '.claude.json');
+    fs.writeFileSync(from, JSON.stringify({ projects: { [fwd(r.main)]: { hasTrustDialogAccepted: true } } }));
+    carryTrust(r.worktree, from, to);
+    const keys = trustedKeys(to);
+    assert.ok(keys.includes(fwd(r.main)), `${fwd(r.main)} in ${JSON.stringify(keys)}`);
+    assert.ok(!keys.includes(fwd(r.worktree)), 'the worktree path is not what Claude Code looks up');
+    assert.ok(isFolderTrusted(r.worktree, to));
+  });
+
+  test('bw-rjhq: trust is recorded under both spellings of the drive letter, since Claude Code matches the path exactly', () => {
+    const to = path.join(temp(), '.claude.json');
+    trustFolder('c:\\Repo\\App\\', to);
+    assert.deepStrictEqual(trustedKeys(to).sort(), ['C:/Repo/App', 'c:/Repo/App']);
+    trustFolder('/home/u/app', to);
+    assert.ok(trustedKeys(to).includes('/home/u/app'));
+  });
+
+  test('bw-rjhq: a trusted folder above a repository does not make the repository trusted, as Claude Code asks there again', () => {
+    const r = repo();
+    const from = path.join(temp(), '.claude.json');
+    const to = path.join(temp(), '.claude.json');
+    trustFolder(r.root, from);
+    assert.strictEqual(isFolderTrusted(r.worktree, from), false);
+    carryTrust(r.worktree, from, to);
+    assert.strictEqual(fs.existsSync(to), false, 'nothing is carried');
+    put(path.join(r.root, 'plain', 'deep', 'x.txt'));
+    assert.strictEqual(isFolderTrusted(path.join(r.root, 'plain', 'deep'), from), true, 'outside a repository a trusted folder covers what is below it');
+  });
+
+  test('bw-rjhq: a root the user trusted under one spelling is completed to both without asking, and an untrusted one asks for the root', async () => {
+    const r = repo();
+    const file = path.join(temp(), '.claude.json');
+    const asked: string[] = [];
+    const ask = async (dir: string) => {
+      asked.push(dir);
+      return 'trust' as const;
+    };
+    assert.deepStrictEqual(await ensureFolderTrusted(r.worktree, file, ask), { ok: true });
+    assert.deepStrictEqual(asked, [r.main], 'the question names the main checkout, which is what gets trusted');
+    assert.ok(trustedKeys(file).includes(fwd(r.main)));
+    const swapped = fwd(r.main).replace(/^[A-Za-z]:/, (d) => (d === d.toUpperCase() ? d.toLowerCase() : d.toUpperCase()));
+    fs.writeFileSync(file, JSON.stringify({ projects: { [swapped]: { hasTrustDialogAccepted: true, keep: 1 } } }));
+    assert.deepStrictEqual(await ensureFolderTrusted(r.worktree, file, ask), { ok: true });
+    assert.strictEqual(asked.length, 1, 'no second question');
+    assert.ok(trustedKeys(file).includes(fwd(r.main)) && trustedKeys(file).includes(swapped));
+  });
+
+  test('bw-rjhq: setup is marked done in the confined config only once it holds a sign-in, keeping what Claude Code wrote there', async () => {
+    const { r, boundary } = await bounded();
+    await boundary.unavailable();
+    const state = path.join(confinedConfigDir(r.home), '.claude.json');
+    boundary.command('bw-a', start, r.worktree, false);
+    assert.ok(!fs.existsSync(state) || JSON.parse(fs.readFileSync(state, 'utf8')).hasCompletedOnboarding === undefined, 'not signed in: the setup screens are where Claude Code signs the user in');
+    put(path.join(confinedConfigDir(r.home), '.credentials.json'), '{}');
+    put(state, JSON.stringify({ firstStartTime: 'x', projects: {} }));
+    boundary.command('bw-a', start, r.worktree, false);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(state, 'utf8')), { firstStartTime: 'x', projects: {}, hasCompletedOnboarding: true });
+    markOnboarded(state);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(state, 'utf8')), { firstStartTime: 'x', projects: {}, hasCompletedOnboarding: true });
+  });
+
+  suite('bw-rjhq: sign-in before the first confined session', () => {
+    const withSignIn = async (answer: boolean, during: (configDir: string, end: () => void) => void) => {
+      const r = repo();
+      const opened: { claude: string; env: Record<string, string> }[] = [];
+      let closed = 0;
+      let asked = 0;
+      const boundary = new WindowsBoundary(() => ({ beadsDir: r.beadsDir, beadweaverHome: r.home, hiddenPaths: [], writeGate: '' }), {
+        platform: 'win32',
+        prepare: async () => ({ launcher: put(path.join(r.home, 'bin', 'confine.exe')), gitRoot: path.join(r.home, 'sandbox', 'git', 'k'), claude: 'C:\\n\\claude.exe' }),
+        shell: () => 'pwsh.exe',
+        env: {},
+        signIn: {
+          pollMs: 5,
+          ask: async () => {
+            asked++;
+            return answer;
+          },
+          open: (claude, env) => {
+            opened.push({ claude, env });
+            let end!: () => void;
+            const ended = new Promise<void>((done) => (end = done));
+            during(env.CLAUDE_CONFIG_DIR, end);
+            return { ended, close: () => closed++ };
+          },
+        },
+      });
+      return { r, boundary, opened, counts: () => ({ asked, closed }) };
+    };
+
+    test('nothing is asked before the launcher is ready, or once the confined config holds a sign-in', async () => {
+      const s = await withSignIn(true, () => assert.fail('no terminal'));
+      assert.deepStrictEqual(await s.boundary.signIn(), { ok: true }, 'not ready: the session is not confined');
+      await s.boundary.unavailable();
+      put(path.join(confinedConfigDir(s.r.home), '.credentials.json'), '{}');
+      assert.deepStrictEqual(await s.boundary.signIn(), { ok: true });
+      assert.strictEqual(s.counts().asked, 0);
+    });
+
+    test("the sign-in runs Claude Code's own on the confined config folder, and the launch goes on when its sign-in file appears", async () => {
+      const s = await withSignIn(true, (configDir) => setTimeout(() => put(path.join(configDir, '.credentials.json'), '{}'), 20));
+      await s.boundary.unavailable();
+      assert.deepStrictEqual(await s.boundary.signIn(), { ok: true });
+      assert.deepStrictEqual(s.opened, [{ claude: 'C:\\n\\claude.exe', env: { CLAUDE_CONFIG_DIR: confinedConfigDir(s.r.home) } }]);
+      assert.deepStrictEqual(s.counts(), { asked: 1, closed: 1 });
+    });
+
+    test('Cancel opens nothing, and a sign-in that ends without one starts no session', async () => {
+      const cancelled = await withSignIn(false, () => assert.fail('no terminal'));
+      await cancelled.boundary.unavailable();
+      const no = await cancelled.boundary.signIn();
+      assert.ok(!no.ok && /not signed in/i.test(no.message), JSON.stringify(no));
+      const gaveUp = await withSignIn(true, (_dir, end) => setTimeout(end, 10));
+      await gaveUp.boundary.unavailable();
+      const ended = await gaveUp.boundary.signIn();
+      assert.ok(!ended.ok && /no session was started/.test(ended.message), JSON.stringify(ended));
+    });
+
+    test('two slings at once share one sign-in', async () => {
+      const s = await withSignIn(true, (configDir) => setTimeout(() => put(path.join(configDir, '.credentials.json'), '{}'), 20));
+      await s.boundary.unavailable();
+      assert.deepStrictEqual(await Promise.all([s.boundary.signIn(), s.boundary.signIn()]), [{ ok: true }, { ok: true }]);
+      assert.strictEqual(s.opened.length, 1);
+    });
   });
 
   test('the registry types the bounded line into the terminal it opens', () => {

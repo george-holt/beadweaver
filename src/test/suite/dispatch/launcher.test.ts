@@ -2287,6 +2287,65 @@ suite('Launcher: bead branch checked out in the main checkout (bw-axzc.3)', () =
   });
 });
 
+/** bw-rjhq: a bounded session with no sign-in of its own would stop at Claude Code's setup screens while its bead shows Running. */
+suite('Launcher: sign-in before a bounded session (bw-rjhq)', () => {
+  const build = (signIn: () => Promise<{ ok: true } | { ok: false; message: string }>, o: { why?: string; off?: boolean; sessionCommand?: string } = {}) => {
+    const backend = new FakeBackend([bead('bw-a'), bead('bw-b')]);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => o.sessionCommand, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+      off: () => o.off === true,
+      onUnavailable: () => 'detectOnly',
+      whyUnavailable: async () => o.why,
+      name: 'windows',
+      signIn,
+    });
+    return { backend, terminals, launcher };
+  };
+  const refused = async () => ({ ok: false as const, message: 'Claude Code is not signed in for Beadweaver sessions' });
+
+  test('no sign-in: Sling starts nothing and writes nothing, and says why', async () => {
+    const { backend, terminals, launcher } = build(refused);
+    const r = await launcher.launch('bw-a');
+    assert.strictEqual(reason(r), 'not-signed-in');
+    assert.match(message(r), /not signed in/);
+    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('no sign-in: Sling epic queues nothing', async () => {
+    const { backend, launcher } = build(refused);
+    const r = await launcher.enqueueMany(['bw-a', 'bw-b'], backend.beads);
+    assert.deepStrictEqual(r.enqueued, []);
+    assert.deepStrictEqual(r.refused.map((x) => x.reason), ['not-signed-in', 'not-signed-in']);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('signed in: the launch goes on, and a second bead does not wait behind the first one\'s sign-in', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    let calls = 0;
+    const { terminals, launcher } = build(async () => {
+      if (calls++ === 0) {
+        await gate;
+      }
+      return { ok: true };
+    });
+    const first = launcher.launch('bw-a');
+    assert.deepStrictEqual(await launcher.launch('bw-b'), { launched: true });
+    release();
+    assert.deepStrictEqual(await first, { launched: true });
+    assert.strictEqual(terminals.opened.length, 2);
+  });
+
+  test('a session that will not be bounded is not asked to sign in', async () => {
+    const never = async () => assert.fail('not asked');
+    for (const o of [{ why: 'no boundary here' }, { off: true }, { sessionCommand: 'my-agent {id}' }]) {
+      const { launcher } = build(never, o);
+      assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true }, JSON.stringify(o));
+    }
+  });
+});
+
 /** Folder trust (bw-znky): the real check against an isolated state file, never the real ~/.claude.json. */
 suite('Launcher.launch folder trust', () => {
   const WORKTREE = 'C:/repo/.beads/worktrees/bw-a';

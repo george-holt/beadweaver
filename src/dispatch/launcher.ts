@@ -99,7 +99,7 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string): Promise<string | void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted' | 'handoff-script-missing' | 'no-verification' | 'no-boundary';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted' | 'handoff-script-missing' | 'no-verification' | 'no-boundary' | 'not-signed-in';
 export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed' | 'handoff-script-missing' | 'no-verification' | 'no-boundary';
 
 /** Asked before a session starts (bw-dhns.11): what the user's setting says, and why the OS boundary cannot be set up (undefined: it can). */
@@ -112,6 +112,11 @@ export interface BoundaryGate {
   name: string | (() => string);
   /** Whether a `sessionCommand` of the user's still runs inside it; default: it keeps the launch flags. */
   carries?(override: string): boolean;
+  /**
+   * What a session under it needs of the user before any can start (bw-rjhq: on Windows, a sign-in of its own); asked
+   * only when the session will be bounded. Not ok: nothing is started or written, and `message` says why.
+   */
+  signIn?(): Promise<{ ok: true } | { ok: false; message: string }>;
 }
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
@@ -230,11 +235,28 @@ export class Launcher {
 
   /** The `session_boundary` entry (bw-dhns.7): what bounds the session started now. A `sessionCommand` without the launch flags has none. */
   private async boundaryEntry(): Promise<Record<string, string>> {
+    const name = (await this.bounded()) ? this.boundary.name : DETECTION_ONLY;
+    return { [META_SESSION_BOUNDARY]: typeof name === 'function' ? name() : name };
+  }
+
+  /** Whether a session started now runs under the OS boundary. */
+  private async bounded(): Promise<boolean> {
     const override = this.sessionCommand();
     const carried = override === undefined || (this.boundary.carries?.(override) ?? override.includes('{permissions}'));
-    const bounded = carried && !this.boundary.off?.() && (await this.boundary.whyUnavailable()) === undefined;
-    const name = bounded ? this.boundary.name : DETECTION_ONLY;
-    return { [META_SESSION_BOUNDARY]: typeof name === 'function' ? name() : name };
+    return carried && !this.boundary.off?.() && (await this.boundary.whyUnavailable()) === undefined;
+  }
+
+  /**
+   * Why no session may start for want of the sign-in a bounded session needs (bw-rjhq); the user is asked to sign in
+   * here. Before any sling is queued or claimed, so a bead the wait queue starts later is signed in already, and outside
+   * the launch queue, so no other bead waits behind a sign-in.
+   */
+  private async signInMissing(): Promise<string | undefined> {
+    if (this.boundary.signIn === undefined || !(await this.bounded())) {
+      return undefined;
+    }
+    const signedIn = await this.boundary.signIn();
+    return signedIn.ok ? undefined : signedIn.message;
   }
 
   /** Why no session may start for want of an OS boundary: it cannot be set up and the user's `onNoBoundary` is `refuse`. */
@@ -287,6 +309,10 @@ export class Launcher {
    */
   async launch(id: string, context: SlingContext = {}, onProgress?: (phase: string) => void, opts: LaunchOptions = {}): Promise<LaunchResult> {
     safeId(id);
+    const noSignIn = await this.signInMissing();
+    if (noSignIn !== undefined) {
+      return refuse('not-signed-in', noSignIn);
+    }
     const blocking = this.busyWith;
     if (blocking !== undefined && blocking !== id) {
       onProgress?.(`Waiting for ${blocking}`);
@@ -473,6 +499,10 @@ export class Launcher {
     const noBoundary = await this.boundaryMissing();
     if (noBoundary !== undefined) {
       return refuseAll('no-boundary', noBoundary);
+    }
+    const noSignIn = await this.signInMissing();
+    if (noSignIn !== undefined) {
+      return refuseAll('not-signed-in', noSignIn);
     }
     const blocking = (await this.configCheck()).filter((f) => f.severity === 'blocks');
     if (blocking.length > 0) {

@@ -1070,6 +1070,34 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     shell: () => vscode.env.shell,
     carryTrust: (cwd, configDir) => carryTrust(cwd, claudeJsonPath(), path.join(configDir, '.claude.json')),
     run: (launcher, args) => void cp.execFile(launcher, args, { windowsHide: true }, () => {}),
+    // bw-rjhq: the sign-in of the confined sessions happens before the first one starts, not inside it.
+    signIn: {
+      ask: async () => {
+        const SIGN_IN = 'Sign in';
+        const pick = await vscode.window.showInformationMessage(
+          'Sign in to Claude Code for Beadweaver sessions',
+          {
+            modal: true,
+            detail: `On Windows a bead's session can write only in its worktree, so Beadweaver's sessions keep a Claude Code sign-in of their own (${confinedConfigDir(beadweaverHome())}), separate from the user's. Beadweaver opens a terminal that runs Claude Code's sign-in, once for this computer; the bead starts when it is done. Cancel starts nothing.`,
+          },
+          SIGN_IN,
+        );
+        return pick === SIGN_IN;
+      },
+      open: (claude, env) => {
+        const terminal = vscode.window.createTerminal({ name: 'Beadweaver: sign in to Claude Code', shellPath: claude, shellArgs: ['auth', 'login'], env, isTransient: true });
+        terminal.show();
+        const ended = new Promise<void>((resolve) => {
+          const sub = vscode.window.onDidCloseTerminal((closed) => {
+            if (closed === terminal) {
+              sub.dispose();
+              resolve();
+            }
+          });
+        });
+        return { ended, close: () => terminal.dispose() };
+      },
+    },
   });
   if (process.platform === 'win32') {
     useConfinedConfigDir(confinedConfigDir(beadweaverHome()));
@@ -1409,7 +1437,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
         off: () => currentProjectSettings().sessionBoundary === 'off',
         onUnavailable: () => currentProjectSettings().onNoBoundary,
         ...(process.platform === 'win32'
-          ? { whyUnavailable: () => windowsBoundary.unavailable(), name: WINDOWS_BOUNDARY, carries: (override: string) => override.includes('{permissions}') && wrappable(override) }
+          ? { whyUnavailable: () => windowsBoundary.unavailable(), name: WINDOWS_BOUNDARY, carries: (override: string) => override.includes('{permissions}') && wrappable(override), signIn: () => windowsBoundary.signIn() }
           : { whyUnavailable: () => boundary.unavailable(), name: () => boundary.recordedName() }),
       }) : undefined);
   };
