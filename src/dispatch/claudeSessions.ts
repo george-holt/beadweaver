@@ -19,6 +19,8 @@ export interface ClaudeSession {
   cwd: string;
   /** Unset when the file has none, or one this build does not know. */
   status?: ClaudeStatus;
+  /** With `waiting`, the kind of dialog open on screen (`input needed`, `permission prompt`, ...); unset when the file has none. */
+  waitingFor?: string;
   /**
    * When the reader first saw this session `idle` in an unbroken run (ms since epoch). Set by `ClaudeSessionReader`,
    * never by the file: Claude's file carries no timestamp for a status change (bw-dxyw).
@@ -45,8 +47,15 @@ export function parseSessionFile(text: string): ClaudeSession | undefined {
     return undefined;
   }
   const status = typeof o.status === 'string' && STATUSES.includes(o.status) ? (o.status as ClaudeStatus) : undefined;
-  return { pid: o.pid, sessionId: o.sessionId, cwd: o.cwd, status };
+  return { pid: o.pid, sessionId: o.sessionId, cwd: o.cwd, status, ...(typeof o.waitingFor === 'string' ? { waitingFor: o.waitingFor } : {}) };
 }
+
+/**
+ * `waitingFor` values that mean a tool call is put to the user right now. Claude Code writes that call's transcript row
+ * only once it is answered, unless a PreToolUse hook made it write sooner (2.1.358, bw-ptue), so the transcript cannot
+ * overrule these.
+ */
+const ASKING: readonly string[] = ['input needed', 'permission prompt', 'sandbox request', 'worker request'];
 
 /** The sessions directory and the process table. */
 export interface SessionFiles {
@@ -163,7 +172,7 @@ export function attributeSessions(
       if (s.status === 'busy' || s.status === 'shell') {
         working.add(bead.id);
       } else if (s.status === 'waiting') {
-        if (asked?.(s) === false) {
+        if (!ASKING.includes(s.waitingFor ?? '') && asked?.(s) === false) {
           stopped.add(bead.id);
           deadTurn.add(bead.id);
         } else {
