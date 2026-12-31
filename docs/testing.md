@@ -186,7 +186,7 @@ a Claude Code update: the behavior it rests on is Claude Code's, and no fake sho
 suite. It copies the sign-in into the run's temp config folder and removes it with the folder.
 
 **Hermetic run in a foreign repo (bw-xyye).** `npm run check:hermetic`
-([scripts/hermetic-run/run.js](../scripts/hermetic-run/run.js)) builds the VSIX (or takes `--vsix <file>`), then runs eleven
+([scripts/hermetic-run/run.js](../scripts/hermetic-run/run.js)) builds the VSIX (or takes `--vsix <file>`), then runs twelve
 stages itself and reports each (`ok`, `fail`, `skipped` when an earlier stage failed, `pending`): `vsix`; `isolation` (a fake home holding only a copy of the Claude
 sign-in `.credentials.json`, no variable or `PATH` entry naming this checkout, the main checkout or the real user's
 `.claude`/`.beads`/`.gitconfig`/`AppData\Roaming`, `TEMP` inside the run); `repo` (`git init -b master`, a commit, a bare origin
@@ -202,7 +202,15 @@ command; the repo stays unchanged) and `create-bead` (the Create form opens; a b
 the workspace's agent-sling pipe (the same handler as the Sling verb, which answers with the cockpit's own refusal reason), and
 the run watches `bd` for `sling` (claimed, worktree made), `handoff` (the staged handoff script ran) and `verify` (pushed,
 checked, Ready to merge); it is stopped by its pid afterwards; (3) a probe window runs `merge` (`beadweaver.mergeBead`; the bead
-must close with `merged_commit` equal to `origin/master`, which must hold the change). The one thing replaced is the Claude Code
+must close with `merged_commit` equal to `origin/master`, which must hold the change). Last, `first-run` (bw-rjhq,
+[first-run.js](../scripts/hermetic-run/first-run.js)): a **real** `claude.exe` under a pseudo-terminal, in a linked worktree of a
+new repo, on a config folder it has never run in. A control session on an unprepared folder must stop at a screen (else the
+stage could not see one); then the folder is prepared with the extension's own functions (`carryTrust` from a user config that
+trusts the main checkout, `markOnboarded`; this checkout's compiled `out/`), and a session started from each spelling of the
+drive letter must show no trust prompt and no setup screen and start its first turn. It answers no screen and is given no
+sign-in, so the turn it reaches says "Not logged in"; a signed-in first session is `real-session`. The same script run by hand
+(`node scripts/hermetic-run/first-run.js --state … --trust main|worktree|parent`) shows what Claude Code does with a given
+state. The one thing replaced in the flow is the Claude Code
 session: `beadweaver.lite.sessionCommand` runs a stand-in agent (`scripts/hermetic-run/agent/standin.js`) that commits a file and
 runs the handoff script, so everything the extension does around a session is the shipped code, and nothing here says whether a
 real session follows the command file. That is `real-session`, the only manual stage: `--open` leaves a window with the real
@@ -211,7 +219,7 @@ observed of the user's own repo (for instance files in the squash that are not t
 `%LOCALAPPDATA%\Beadweaver\hermetic-run`
 (`BW_HERMETIC_RUN_DIR` moves it), outside the repo. It takes a test slot, like the other window checks, and about three minutes
 on a built VSIX. The
-helpers are unit-tested without VS Code (`node --test scripts/hermetic-run/lib.test.js`). Results are recorded in
+helpers are unit-tested without VS Code (`node --test scripts/hermetic-run/lib.test.js`, `first-run.test.js`). Results are recorded in
 [design/clean-install.md](design/clean-install.md#9-hermetic-run-in-a-foreign-repo-bw-xyye), which also says why it runs in
 isolated directories rather than Windows Sandbox.
 

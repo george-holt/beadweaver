@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { adminDirOf, BoundaryProject, serverOf, sessionFiles } from './boundary';
 import { resolveClaudeExecutableAsync } from './claudeExecutable';
+import { markOnboarded } from './folderTrust';
 
 /** The `session_boundary` value of a session started under the launcher. */
 export const WINDOWS_BOUNDARY = 'windows';
@@ -192,7 +193,31 @@ export interface WindowsDeps {
   carryTrust?: (cwd: string, configDir: string) => void;
   /** Takes folders back from Low (`confine --close`). */
   run?: (launcher: string, args: string[]) => void;
+  /** How the user signs Claude Code in for the confined sessions (bw-rjhq); without it no launch waits for a sign-in. */
+  signIn?: SignInDeps;
+  /** Where a sign-in the environment carries is looked for; default: this process's. */
+  env?: NodeJS.ProcessEnv;
 }
+
+/** A terminal running Claude Code's own sign-in. */
+export interface SignInTerminal {
+  /** Settles when the program has ended, however it did. */
+  ended: Promise<void>;
+  close(): void;
+}
+
+export interface SignInDeps {
+  /** Asks the user whether to sign in now; false starts nothing. */
+  ask(): Promise<boolean>;
+  /** Runs `<claude> auth login` in a terminal the user sees, with `env` added to its environment. */
+  open(claude: string, env: Record<string, string>): SignInTerminal;
+  /** How often the sign-in file is looked for while the terminal is open. */
+  pollMs?: number;
+}
+
+export type SignInResult = { ok: true } | { ok: false; message: string };
+
+const NOT_SIGNED_IN = 'Claude Code is not signed in for Beadweaver sessions, which keep a sign-in of their own on Windows';
 
 /** The boundary of the open project on a Windows computer: whether it can be set up, and what a launch runs. */
 export class WindowsBoundary {
@@ -234,6 +259,48 @@ export class WindowsBoundary {
     return this.preparing;
   }
 
+  private signingIn: Promise<SignInResult> | undefined;
+
+  /**
+   * Before a session that will be confined (bw-rjhq): ok when the confined config folder holds a sign-in, or the
+   * environment carries one. Otherwise the user is asked, Claude Code's own sign-in runs on that folder in a terminal,
+   * and this settles when its sign-in file appears (ok) or the terminal ends without one (not ok: nothing is started).
+   * A first session with no sign-in would stop at Claude Code's setup screens while its bead shows Running. Slings made
+   * meanwhile share the one sign-in.
+   */
+  signIn(): Promise<SignInResult> {
+    const p = this.project();
+    const prepared = this.prepared;
+    const how = this.deps.signIn;
+    const signedIn = () => p !== undefined && confinedSignedIn(p.beadweaverHome, this.deps.env);
+    if (!this.windows || !p || p.off || !prepared || !how || signedIn()) {
+      return Promise.resolve({ ok: true });
+    }
+    const home = p.beadweaverHome;
+    this.signingIn ??= (async (): Promise<SignInResult> => {
+      if (!(await how.ask())) {
+        return { ok: false, message: `${NOT_SIGNED_IN}. Sign-in was cancelled, so no session was started.` };
+      }
+      const configDir = confinedConfigDir(home);
+      fs.mkdirSync(configDir, { recursive: true });
+      const terminal = how.open(prepared.claude, { CLAUDE_CONFIG_DIR: configDir });
+      let ended = false;
+      void terminal.ended.then(
+        () => (ended = true),
+        () => (ended = true),
+      );
+      while (!ended && !signedIn()) {
+        await new Promise((r) => setTimeout(r, how.pollMs ?? 500));
+      }
+      if (!signedIn()) {
+        return { ok: false, message: `${NOT_SIGNED_IN}. The sign-in ended without one, so no session was started. Sling again to sign in.` };
+      }
+      terminal.close();
+      return { ok: true };
+    })().finally(() => (this.signingIn = undefined));
+    return this.signingIn;
+  }
+
   /**
    * The line a bead's terminal runs for `command`. `recorded`: the bead already says `windows` (a resume), so it is
    * never started unbounded. A resume of any other bead stays unbounded, since its transcript is in the user's own
@@ -262,6 +329,15 @@ export class WindowsBoundary {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${plan.lines.join('\n')}\n`);
       this.deps.carryTrust?.(cwd, configDir);
+      // bw-rjhq: a config folder Claude Code has never run in opens on its setup screens, with the bead showing Running.
+      // Those screens are also where it signs the user in, so they are skipped only once the folder holds a sign-in.
+      if (fs.existsSync(path.join(configDir, '.credentials.json'))) {
+        try {
+          markOnboarded(path.join(configDir, '.claude.json'));
+        } catch {
+          // Claude Code shows its setup
+        }
+      }
       this.open.set(beadId, plan.write);
       return confinedLine(command, this.prepared.launcher, file, this.prepared.claude, shellKind(this.deps.shell()));
     } catch (e) {

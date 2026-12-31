@@ -5,8 +5,13 @@
  * an untrusted folder and never records trust without that explicit choice. No `vscode` import: the question is a port.
  *
  * Trust lives in Claude Code's global state file, `<CLAUDE_CONFIG_DIR>/.claude.json` when that variable is set, else
- * `~/.claude.json`: `projects[<path>].hasTrustDialogAccepted`. A folder is trusted when it or any ancestor has that
- * flag true (Claude Code walks up the same way).
+ * `~/.claude.json`: `projects[<path>].hasTrustDialogAccepted`.
+ *
+ * How Claude Code resolves it (bw-rjhq; its permissions page, and `scripts/hermetic-run/first-run.js` against 2.1.x):
+ * inside a git repository the key is the repository's root, and for a linked worktree the MAIN CHECKOUT's root. A
+ * trusted folder above the repository does not count: Claude Code asks again. Outside a repository a trusted folder
+ * covers what is below it. The key is matched exactly, so `c:/repo` does not answer for `C:/repo`, and the spelling
+ * Claude Code sees is its start folder's: trust is therefore written under both spellings of the drive letter.
  */
 
 import * as fs from 'fs';
@@ -47,23 +52,95 @@ function readState(file: string): ProjectsFile {
   return parsed as ProjectsFile;
 }
 
-/** Whether `cwd`, or an ancestor of it, is trusted in the state file at `file`. An unreadable file counts as not trusted. */
-export function isFolderTrusted(cwd: string, file: string): boolean {
+/** Written whole to a temp file and renamed over it. */
+function writeState(file: string, state: ProjectsFile): void {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+/**
+ * The folder Claude Code keys `cwd`'s trust on: the main checkout's root for a linked worktree, the repository's root
+ * for any other checkout (a submodule or a clone is its own), and `cwd` itself outside a repository.
+ */
+export function trustRoot(cwd: string): { path: string; repo: boolean } {
+  for (let dir = path.resolve(cwd); ; ) {
+    const dotGit = path.join(dir, '.git');
+    let stat: fs.Stats | undefined;
+    try {
+      stat = fs.statSync(dotGit);
+    } catch {
+      stat = undefined;
+    }
+    if (stat?.isDirectory()) {
+      return { path: dir, repo: true };
+    }
+    if (stat?.isFile()) {
+      return { path: mainCheckoutOf(dir, dotGit) ?? dir, repo: true };
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      return { path: cwd, repo: false };
+    }
+    dir = parent;
+  }
+}
+
+/** The main checkout a linked worktree's `.git` file leads to; undefined for any other `.git` file (a submodule's). */
+function mainCheckoutOf(worktree: string, dotGit: string): string | undefined {
+  try {
+    const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotGit, 'utf8'))?.[1];
+    const admin = gitdir === undefined ? undefined : path.resolve(worktree, gitdir);
+    if (admin === undefined || path.basename(path.dirname(admin)) !== 'worktrees') {
+      return undefined;
+    }
+    let common = path.dirname(path.dirname(admin));
+    try {
+      common = path.resolve(admin, fs.readFileSync(path.join(admin, 'commondir'), 'utf8').trim());
+    } catch {
+      // git's own layout: <common>/worktrees/<name>
+    }
+    return path.basename(common) === '.git' ? path.dirname(common) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The keys Claude Code may look `dir` up under: forward slashes, and a drive letter in both cases. */
+function spellings(dir: string): string[] {
+  let out = dir.replace(/\\/g, '/');
+  while (out.length > 1 && out.endsWith('/') && !/^[A-Za-z]:\/$/.test(out)) {
+    out = out.slice(0, -1);
+  }
+  return /^[A-Za-z]:/.test(out) ? [out[0].toUpperCase() + out.slice(1), out[0].toLowerCase() + out.slice(1)] : [out];
+}
+
+function trustedKeys(file: string): string[] {
   let state: ProjectsFile;
   try {
     state = readState(file);
   } catch {
-    return false;
+    return [];
   }
   const projects = state.projects;
   if (typeof projects !== 'object' || projects === null) {
-    return false;
+    return [];
   }
-  const trusted = new Set<string>();
-  for (const [key, value] of Object.entries(projects)) {
-    if (value && typeof value === 'object' && value.hasTrustDialogAccepted === true) {
-      trusted.add(normalize(key));
-    }
+  return Object.entries(projects)
+    .filter(([, value]) => value && typeof value === 'object' && value.hasTrustDialogAccepted === true)
+    .map(([key]) => key);
+}
+
+/**
+ * Whether the user has trusted `cwd` in the state file at `file`, by Claude Code's own rule (see the head of this file):
+ * in a repository only its root's entry counts, outside one the folder's or an ancestor's. The spelling is not compared
+ * here (`trustFolder` writes the ones Claude Code matches). An unreadable file counts as not trusted.
+ */
+export function isFolderTrusted(cwd: string, file: string): boolean {
+  const trusted = new Set(trustedKeys(file).map((key) => normalize(key)));
+  const root = trustRoot(cwd);
+  if (root.repo) {
+    return trusted.has(normalize(root.path));
   }
   let dir = normalize(cwd);
   for (;;) {
@@ -78,17 +155,25 @@ export function isFolderTrusted(cwd: string, file: string): boolean {
   }
 }
 
-/** Record trust for exactly `cwd`, keeping everything else in the file. Written whole to a temp file and renamed over it. */
+/** Whether every spelling Claude Code may look `cwd`'s root up under is recorded as trusted. */
+function recordedExactly(cwd: string, file: string): boolean {
+  const keys = new Set(trustedKeys(file));
+  return spellings(trustRoot(cwd).path).every((key) => keys.has(key));
+}
+
+/**
+ * Record trust for the folder Claude Code keys `cwd` on (`trustRoot`), under each spelling it may look up, keeping
+ * everything else in the file.
+ */
 export function trustFolder(cwd: string, file: string): void {
   const state = readState(file);
   const projects = typeof state.projects === 'object' && state.projects !== null ? state.projects : {};
-  const key = Object.keys(projects).find((k) => normalize(k) === normalize(cwd)) ?? cwd.replace(/\\/g, '/');
-  projects[key] = { ...projects[key], hasTrustDialogAccepted: true };
+  for (const key of spellings(trustRoot(cwd).path)) {
+    projects[key] = { ...projects[key], hasTrustDialogAccepted: true };
+  }
   state.projects = projects;
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-  fs.renameSync(tmp, file);
-  if (!isFolderTrusted(cwd, file)) {
+  writeState(file, state);
+  if (!recordedExactly(cwd, file)) {
     throw new Error(`trust for ${cwd} did not read back from ${file}`);
   }
 }
@@ -99,7 +184,7 @@ export function trustFolder(cwd: string, file: string): void {
  */
 export function carryTrust(cwd: string, from: string, to: string): void {
   try {
-    if (isFolderTrusted(cwd, from) && !isFolderTrusted(cwd, to)) {
+    if (isFolderTrusted(cwd, from) && !recordedExactly(cwd, to)) {
       trustFolder(cwd, to);
     }
   } catch {
@@ -107,24 +192,50 @@ export function carryTrust(cwd: string, from: string, to: string): void {
   }
 }
 
+/**
+ * Marks Claude Code's first-run setup done in the state file at `file` (bw-rjhq), keeping everything else: without it
+ * a config folder Claude Code has never run in opens on the theme and sign-in screens. `hasCompletedOnboarding` is the
+ * one value that decides it (a `theme` setting does not; `scripts/hermetic-run/first-run.js`). It is Claude Code's own
+ * key, not a documented one. Setup is also where Claude Code signs the user in, so the caller marks it only for a config
+ * folder that already holds a sign-in.
+ */
+export function markOnboarded(file: string): void {
+  const state = readState(file);
+  if (state.hasCompletedOnboarding !== true) {
+    state.hasCompletedOnboarding = true;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeState(file, state);
+  }
+}
+
 export type TrustChoice = 'trust' | 'cancel';
 export type FolderTrustResult = { ok: true } | { ok: false; message: string };
 
 /**
- * Trusted: ok, no question. Untrusted: `ask` the human; Trust records it (read back) and is ok, anything else (Cancel,
- * a dismissed dialog) is not ok and writes nothing.
+ * Trusted: ok, no question. Untrusted: `ask` the human about the folder that would be trusted (`trustRoot`: the main
+ * checkout for a worktree); Trust records it (read back) and is ok, anything else (Cancel, a dismissed dialog) is not ok
+ * and writes nothing. A repository root the user trusted under another spelling of its drive letter is the same folder:
+ * the missing spelling is added without a question, since Claude Code would otherwise ask in the session.
  */
 export async function ensureFolderTrusted(cwd: string, file: string, ask: (cwd: string) => Promise<TrustChoice | undefined>): Promise<FolderTrustResult> {
+  const root = trustRoot(cwd);
   if (isFolderTrusted(cwd, file)) {
+    if (root.repo && !recordedExactly(cwd, file)) {
+      try {
+        trustFolder(cwd, file);
+      } catch {
+        // Claude Code asks
+      }
+    }
     return { ok: true };
   }
-  if ((await ask(cwd)) !== 'trust') {
-    return { ok: false, message: `Claude Code does not trust ${cwd}, and trust was not given, so no session was started` };
+  if ((await ask(root.path)) !== 'trust') {
+    return { ok: false, message: `Claude Code does not trust ${root.path}, and trust was not given, so no session was started` };
   }
   try {
     trustFolder(cwd, file);
   } catch (e) {
-    return { ok: false, message: `Could not record trust for ${cwd} in ${file}: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, message: `Could not record trust for ${root.path} in ${file}: ${e instanceof Error ? e.message : String(e)}` };
   }
   return { ok: true };
 }

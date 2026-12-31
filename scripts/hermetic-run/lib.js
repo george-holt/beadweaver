@@ -28,11 +28,12 @@ const STAGES = [
   { id: 'handoff', what: 'the stand-in agent commits and writes its handoff through the extension\'s staged handoff script', needs: ['code'] },
   { id: 'verify', what: 'the extension verifies the handoff and the bead reaches Ready to merge', needs: ['code'] },
   { id: 'merge', what: 'Merge squash-merges onto master, pushes to origin and closes the bead', needs: ['code'] },
+  { id: 'first-run', what: 'a real Claude Code, started in a bead worktree on a config folder it has never run in and that Beadweaver prepared, shows no trust prompt and no setup screen and starts its first turn', needs: ['claude'] },
   { id: 'real-session', what: 'a real signed-in Claude Code session works a bead from Sling to handoff', needs: ['code', 'claude', 'credentials'] },
 ];
 
 /** The stages the script drives on its own; `real-session` alone is done in the opened window (`--open`) and recorded with `--record`. */
-const AUTOMATED = ['vsix', 'isolation', 'repo', 'install', 'activate', 'setup', 'create-bead', 'sling', 'handoff', 'verify', 'merge'];
+const AUTOMATED = ['vsix', 'isolation', 'repo', 'install', 'activate', 'setup', 'create-bead', 'sling', 'handoff', 'verify', 'merge', 'first-run'];
 
 /** The flow the probe drives inside the window, in order: a stage that fails leaves every later one unreached. */
 const FLOW = ['setup', 'create-bead', 'sling', 'handoff', 'verify', 'merge'];
