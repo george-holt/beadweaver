@@ -14,6 +14,7 @@ const ALLOWED: Record<string, string> = {
   'dispatch/capacityHistory.ts': 'a bounded capacity-history file the dispatcher rewrites itself',
   'dispatch/claudeSessionFiles.ts': 'Claude Code\'s small per-process session files',
   'dispatch/commandShadow.ts': 'a command file, a few KB',
+  'dispatch/demoRecording.ts': 'a recording\'s chapters.json: one short entry per acceptance criterion (bw-czcn.2)',
   'dispatch/folderTrust.ts': 'one small settings file',
   'dispatch/installCommands.ts': 'the kit\'s own command files, copied at install',
   'dispatch/keptRate.ts': 'kept-rate.json: two numbers per period, rewritten only when a new rate is learned (bw-erbt)',

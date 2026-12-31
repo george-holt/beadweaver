@@ -1357,6 +1357,35 @@ recorder. `user-facing` is a convention read only by the dispatch contract text,
 eligibility gate or a `dispatch-*` label: it carries no enforcement, unlike those (`CONTRACT`
 stays 5 — this adds an instruction, not a handoff field).
 
+**A bead's recording (bw-czcn.2).** Inside the bead's media folder, a `recording/` directory holds
+a before and after pair with one chapter per recorded criterion, read by `readRecording`
+(`src/dispatch/demoRecording.ts`). *(Nothing writes or shows one yet: not built.)*
+
+| File | Holds |
+|---|---|
+| `recording/after.mp4` | the bead branch; required |
+| `recording/before.mp4` | the commit the branch started from; optional |
+| `recording/chapters.json` | the recorded size and the chapters; required |
+
+```json
+{ "width": 940, "height": 300,
+  "chapters": [ { "criterion": 1, "start": 0, "end": 6, "before": true },
+                { "criterion": 3, "start": 6, "end": 9.5, "before": false } ] }
+```
+
+- `width` and `height` are the recorded size in pixels, the same for both files.
+- `criterion` is the 1-based criterion number, as `criteriaOf` counts it. A criterion with no
+  chapter is not recorded.
+- `start` and `end` are seconds, and apply to both files: the two play in step on one timeline.
+- `before` says whether the before recording shows this criterion. An after-only recording has
+  no `before.mp4` and `false` on every chapter.
+- Chapters are listed in criterion order, one per criterion, each ending after it starts. One may
+  start where the previous ends; they do not overlap.
+
+The reader returns `none` (no recording files), `recording`, or `invalid` with everything that is
+wrong. A rejected recording is not lost: `demoMediaOf` lists its mp4 files either way, so they show
+as plain demo media.
+
 **A `done` claim is the branch alone** (as `gt done`): run from the bead's worktree, `handoff.js`
 refuses `outcome: done` while `git status --porcelain` is non-empty (naming the files) or the
 branch has no commits beyond its merge base with `main`. `blocked` and `needs-input` are unaffected.
