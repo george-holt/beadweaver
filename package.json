@@ -1874,6 +1874,7 @@
     "check:escape": "node scripts/escape-suite/run.js",
     "check:clean-windows": "node scripts/clean-windows/run.js",
     "check:hermetic": "node scripts/hermetic-run/run.js",
+    "check:question-waiting": "npm run compile:tests && node scripts/launcher/question-waiting.js",
     "check:package-activation": "node scripts/check-package-activation/run.js",
     "check:main-health": "node scripts/dispatch/check-main-health.js",
     "check:tree-media": "node scripts/check-tree-media.js",

@@ -129,6 +129,19 @@ suite('attributeSessions', () => {
     }
   });
 
+  test('bw-ptue: a session with a question or permission prompt open is waiting though its transcript does not hold the call yet', () => {
+    const issues = [bead('bw-p', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 's-p' } })];
+    for (const waitingFor of ['input needed', 'permission prompt', 'sandbox request', 'worker request']) {
+      const file = parseSessionFile(JSON.stringify({ pid: 1, sessionId: 's-p', cwd: '/w', status: 'waiting', waitingFor }));
+      const r = attributeSessions([file!], issues, { now: 1 }, () => false);
+      assert.deepStrictEqual([...r.waiting], ['bw-p'], waitingFor);
+      assert.deepStrictEqual([...r.stopped, ...r.deadTurn], [], waitingFor);
+    }
+    // A dialog that is no question to the user's answer keeps the transcript's verdict (bw-tagp).
+    const other = attributeSessions([session({ sessionId: 's-p', status: 'waiting', waitingFor: 'dialog open' })], issues, { now: 1 }, () => false);
+    assert.deepStrictEqual([...other.deadTurn], ['bw-p']);
+  });
+
   test('matches by cwd to git_worktree_path, ignoring case, slash direction and a trailing slash', () => {
     const issues = [bead('bw-w', { status: 'in_progress', metadata: { git_worktree_path: '~/source/beadweaver/.beads/worktrees/bw-w' } })];
     const r = attributeSessions([session({ cwd: '~\\source\\beadweaver\\.beads\\worktrees\\bw-w\\', status: 'waiting' })], issues);
