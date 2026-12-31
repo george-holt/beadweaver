@@ -705,6 +705,16 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
+    // Close (No Change) (bw-mnwm): on a Needs You row whose session found nothing to change; one click, no prompt.
+    reg('closeNoChangeBead', async (arg?: BeadArg) => {
+      const id = idOf(arg);
+      if (id) {
+        await run('Not closed:', id, async () => {
+          const r = await actions.closeNoChange(id);
+          return r.closed ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
     // Done / Didn't work… (bw-uvke.20): the two answers to a Needs You Review row. Neither returns the bead to the dispatch queue.
     reg('reviewDoneBead', async (arg?: BeadArg) => {
       const id = idOf(arg);

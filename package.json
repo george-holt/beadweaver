@@ -254,6 +254,11 @@
         "icon": "$(check-all)"
       },
       {
+        "command": "beadweaver.closeNoChangeBead",
+        "title": "Beadweaver: Close (No Change)",
+        "icon": "$(check)"
+      },
+      {
         "command": "beadweaver.reviewDidntWorkBead",
         "title": "Beadweaver: Didn’t work…",
         "icon": "$(bug)"
@@ -902,6 +907,7 @@
               "failed",
               "blocked",
               "needs-input",
+              "no-change",
               "awaiting-merge",
               "merged-unverified",
               "session-dead",
@@ -919,6 +925,7 @@
             "failed",
             "blocked",
             "needs-input",
+            "no-change",
             "awaiting-merge",
             "session-dead",
             "session-waiting"
@@ -1453,7 +1460,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "view == beadweaver.activeBeads && (viewItem =~ /^needsyou.(session-lost|runner-offline|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|blocked|criteria-unmet|awaiting-merge|session-dead);/ || viewItem =~ /^session.yours(-manual)?;/ || viewItem =~ /needsyou\\./ && viewItem =~ /;stopped=1;/)",
+          "when": "view == beadweaver.activeBeads && (viewItem =~ /^needsyou.(session-lost|runner-offline|ended-no-handoff|ended-no-handoff-retrying|needs-input|no-change|failed|blocked|criteria-unmet|awaiting-merge|session-dead);/ || viewItem =~ /^session.yours(-manual)?;/ || viewItem =~ /needsyou\\./ && viewItem =~ /;stopped=1;/)",
           "group": "inline@3"
         },
         {
@@ -1474,6 +1481,16 @@
         {
           "command": "beadweaver.approveLaunchBead",
           "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.launch-approval/",
+          "group": "1_state@1"
+        },
+        {
+          "command": "beadweaver.closeNoChangeBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.no-change/",
+          "group": "inline@2"
+        },
+        {
+          "command": "beadweaver.closeNoChangeBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.no-change/",
           "group": "1_state@1"
         },
         {
@@ -1743,7 +1760,7 @@
         },
         {
           "command": "beadweaver.showSessionBead",
-          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.(needs-input|failed|blocked|criteria-unmet|session-waiting);/",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.(needs-input|no-change|failed|blocked|criteria-unmet|session-waiting);/",
           "group": "inline@1"
         },
         {

@@ -2222,6 +2222,13 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     },
     // bw-eptd.2: Set aside… ends the session that stayed alive after its handoff.
     closeSession: (id) => terminals.stop(id),
+    // bw-mnwm: Close (No Change) refuses a branch that has gained work since the handoff.
+    branchUnmerged: async (bead) => {
+      const git = queueGitFor(beadsFolder()?.uri.fsPath ?? '.');
+      const recorded = bead.metadata?.git_branch;
+      const branch = typeof recorded === 'string' && recorded !== '' ? recorded : `bead/${bead.id}`;
+      return (await git.branchExists(branch)) && (await git.branchMergedTip(branch)) === undefined;
+    },
     // bw-skty: with `githubCi` on, Merge is queued only when GitHub CI on the bead branch's tip is green; off (the default), never asked.
     mergeCiGate: async (bead) => {
       // bw-fqhc: a GitHub CI job the project requires at Merge (a `bead.merge-gate` validation naming a job) is checked on its own,

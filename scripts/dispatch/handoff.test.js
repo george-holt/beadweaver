@@ -464,8 +464,8 @@ const amgood = (extra = {}, outcome = 'done') => good({
   ac_evidence: [good().ac_evidence[0], { criterion: 2, met: true, evidence: 'merge-path test passes', after_merge: 'open VS Code after the merge; the bead worktree folder is gone', ...extra }],
 });
 
-test('contract is 7 and after-merge criteria are numbered like review ones (bw-jjmt AC3)', () => {
-  assert.strictEqual(CONTRACT_NOW, 7);
+test('contract is 8 and after-merge criteria are numbered like review ones (bw-jjmt AC3)', () => {
+  assert.strictEqual(CONTRACT_NOW, 8);
   assert.deepStrictEqual(afterMergeCriteriaOf(AMAC), [2]);
   assert.deepStrictEqual(afterMergeCriteriaOf('- [after-merge] a\n* b\n3) [After-Merge]c'), [1, 3]);
   assert.deepStrictEqual(afterMergeCriteriaOf('a [after-merge] b'), [], 'only at the start');
@@ -584,6 +584,79 @@ else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const
     assert.ok(!fs.existsSync(store), 'nothing is written on a rejection');
     const accepted = run([{ test: 'breathing background', reason: 'replaced by a static accent' }]);
     assert.strictEqual(accepted.status, 0, accepted.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Contract 8 (bw-mnwm): a bead that needs no change hands off `no-change` with its reason: no commits, no per-criterion evidence.
+const noChange = (over = {}) => ({ outcome: 'no-change', summary: 'Already fixed on main by 87384e80e.', handoff: 'Ran the repro on main: it passes.', tests_touched: [], ac_evidence: [], ...over });
+
+test('no-change needs a reason and no criterion evidence; it refuses a decision, evidence or touched tests (bw-mnwm AC1)', () => {
+  assert.deepStrictEqual(validateHandoff(noChange(), AC), []);
+  assert.ok(validateHandoff(noChange({ summary: ' ' }), AC).some((e) => /summary/.test(e)));
+  assert.ok(validateHandoff(noChange({ decision: DECISION }), AC).some((e) => /decision may not be present/.test(e)));
+  assert.ok(validateHandoff(noChange({ ac_evidence: good().ac_evidence }), AC).some((e) => /ac_evidence must be empty/.test(e)));
+  assert.ok(validateHandoff(noChange({ tests_touched: [{ test: 'a', reason: 'b' }] }), AC).some((e) => /tests_touched must be empty/.test(e)));
+});
+
+test('main takes a no-change handoff with no commits beyond main and refuses one with commits or a dirty worktree (bw-mnwm AC1)', () => {
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ho-nochange-'));
+  try {
+    const repo = path.join(dir, 'repo');
+    fs.mkdirSync(repo);
+    const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, 'a'), '1');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('checkout', '-q', '-b', 'bead/x');
+    const store = path.join(dir, 'store.json');
+    // An earlier blocked handoff left its decision on the bead: a no-change one must not leave it to be read as its own.
+    fs.writeFileSync(store, JSON.stringify({ labels: ['dispatch-running'], metadata: { decision: '{}', question: 'old?' } }));
+    const fakeBd = path.join(dir, 'fakebd.js');
+    fs.writeFileSync(fakeBd, `
+const fs = require('fs'); const f = ${JSON.stringify(store)}; const a = process.argv.slice(2);
+const st = JSON.parse(fs.readFileSync(f, 'utf8'));
+if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one', labels: st.labels, metadata: st.metadata }])); }
+else {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); st.metadata[k] = v.join('='); }
+    if (a[i] === '--unset-metadata') delete st.metadata[a[i + 1]];
+    if (a[i] === '--add-label') st.labels.push(a[i + 1]);
+    if (a[i] === '--remove-label') st.labels = st.labels.filter((l) => l !== a[i + 1]);
+  }
+  fs.writeFileSync(f, JSON.stringify(st));
+}
+`);
+    const hf = path.join(dir, 'h.json');
+    fs.writeFileSync(hf, JSON.stringify(noChange()));
+    const run = () => spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { cwd: repo, encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd } });
+    const read = () => JSON.parse(fs.readFileSync(store, 'utf8'));
+
+    fs.writeFileSync(path.join(repo, 'loose'), 'x');
+    const dirty = run();
+    assert.strictEqual(dirty.status, 1);
+    assert.match(dirty.stderr, /no-change requires a clean worktree/);
+    git('add', '.');
+    git('commit', '-q', '-m', 'work');
+    const committed = run();
+    assert.strictEqual(committed.status, 1);
+    assert.match(committed.stderr, /no-change requires a branch with no commits beyond main/);
+    assert.strictEqual(read().metadata.outcome, undefined, 'nothing written on a rejection');
+
+    git('reset', '-q', '--hard', 'main');
+    const ok = run();
+    assert.strictEqual(ok.status, 0, ok.stderr);
+    assert.strictEqual(read().metadata.outcome, 'no-change');
+    assert.strictEqual(read().metadata.summary, noChange().summary);
+    assert.strictEqual(read().metadata.decision, undefined);
+    assert.strictEqual(read().metadata.question, undefined);
+    assert.deepStrictEqual(read().labels, ['dispatch-verifying']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -42,7 +42,7 @@ export interface RetryDeps {
   hasTranscript?: TranscriptCheck;
 }
 
-export type RetryRefusal = 'not-failed' | 'never-started' | 'handoff-blocked' | 'handoff-needs-input' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
+export type RetryRefusal = 'not-failed' | 'never-started' | 'handoff-blocked' | 'handoff-needs-input' | 'handoff-no-change' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
 /** `via`: the failure went into the live session (`message`), or a hidden terminal resumed the ended one (`resume`). */
 export type RetryOutcome = { retried: true; attempt: number; via: 'message' | 'resume' } | { retried: false; reason: RetryRefusal; message: string };
 
@@ -85,8 +85,9 @@ interface RetryPlan {
 /** Whether a failed verify of `id` can go back to its session (handoff, budget, session, worktree), and with what prompt. */
 function planRetry(id: string, meta: Record<string, unknown>, deps: RetryDeps): RetryPlan | RetryOutcome {
   const outcome = text(meta.outcome);
-  if (outcome === 'blocked' || outcome === 'needs-input') {
-    return refuse(outcome === 'blocked' ? 'handoff-blocked' : 'handoff-needs-input', `${id}'s session reported ${outcome}: that goes to the user, not back to the session`);
+  if (outcome === 'blocked' || outcome === 'needs-input' || outcome === 'no-change') {
+    const why = outcome === 'blocked' ? 'handoff-blocked' : outcome === 'needs-input' ? 'handoff-needs-input' : 'handoff-no-change';
+    return refuse(why, `${id}'s session reported ${outcome}: that goes to the user, not back to the session`);
   }
   const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
   const budget = deps.retries();

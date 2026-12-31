@@ -794,6 +794,7 @@ export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: str
   permission: { word: 'Permission', icon: 'shield' },
   'ai-review': { word: 'AI review found a problem', icon: 'comment-discussion' },
   'loop-stopped': { word: 'Validation loop stopped', icon: 'debug-stop' },
+  'no-change': { word: 'No change needed', icon: 'circle-slash' },
   'ready-to-merge': { word: 'Ready to merge', icon: 'git-merge' },
 };
 
@@ -895,6 +896,8 @@ export interface DispatchItem {
    * bead whose live session R8 moved to `dispatch-waiting` (always `question`); unset otherwise.
    */
   waitingReason?: WaitingReason;
+  /** The session's reason a `no-change` bead needs no change (bw-mnwm): its handoff summary. */
+  noChangeReason?: string;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session` or `retrying`. */
   working: boolean;
   /**
@@ -1153,7 +1156,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'criteria-unmet' | 'needs-input' | 'awaiting-merge' | 'review' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'criteria-unmet' | 'needs-input' | 'no-change' | 'awaiting-merge' | 'review' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
 
 export interface NeedsYouEntry {
   id: string;
@@ -1230,6 +1233,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'blocked',
   'criteria-unmet',
   'needs-input',
+  'no-change',
   'awaiting-merge',
   'review',
   'merged-unverified',
@@ -1449,6 +1453,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(why !== undefined ? { why } : {}),
       blocked,
       ...(waitingReason !== undefined ? { waitingReason } : {}),
+      ...(waitingReason === 'no-change' ? { noChangeReason: asText(i.metadata?.summary) ?? '' } : {}),
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
@@ -1971,7 +1976,10 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       // Well-formed `outcome: blocked` is a human decision point, not a crash: its own kind (bw-fdpq), same `dispatch-failed` label.
       // A handoff that failed its acceptance criteria is its own kind too (bw-derz), not a verify, merge or session failure.
       out.push({ id: i.id, kind: i.blocked ? 'blocked' : i.waitingReason === 'criteria-unmet' ? 'criteria-unmet' : 'failed' });
-    } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'review' || i.state === 'cleanup-pending') {
+    } else if (i.state === 'needs-input' && i.waitingReason === 'no-change') {
+      // bw-mnwm: its own kind, so the row offers Close (No Change).
+      out.push({ id: i.id, kind: 'no-change' });
+    } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'needs-input' ||i.state === 'awaiting-merge' || i.state === 'review' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.sessionWaiting) {
       // bw-eptd.2: the live (hidden) session is waiting on the human; ahead of stalled, since that is why it went quiet.

@@ -3,7 +3,7 @@ description: Work one dispatched bead to a handoff, in human merge mode (never m
 argument-hint: <bead-id> [handoff-script-path]
 ---
 
-<!-- bw-handoff-contract: 7 -->
+<!-- bw-handoff-contract: 8 -->
 You were launched by the Beadweaver dispatcher to work bead **$0** and only that bead. Your arguments are `<bead-id> <handoff-script>`: `$0` is the
 bead id and `$1`, when present, is the absolute path of the handoff script shipped with the extension.
 Contract: `docs/design/conventions.md` (handoff metadata, verify, merge mode `human`). The
@@ -104,6 +104,13 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   **retag** the criterion (`[review]` or `[after-merge]`) or **approve a rewrite** of it into
   something automatable, one option each, and names the criterion. Write the other criteria's
   evidence as usual. `needs-input` lands in `dispatch-waiting`, not `dispatch-failed`.
+- **A bead that needs no change (bw-mnwm).** Already fixed on main, a duplicate, a deliberate no-op, or a premise the
+  code shows is wrong so that nothing is left to do: hand off outcome `no-change`. Do not ask how to finish, do not run
+  `bd close`, and do not make an empty commit. `summary` is the reason the user reads in Needs You (one or two sentences
+  naming the evidence: the commit, the other bead, the file and line), `handoff` is what was checked, `tests_touched` and
+  `ac_evidence` are `[]`, and there is no `decision`. The worktree is clean and the branch has no commits beyond `main`.
+  The user closes the bead from there with **Close (No Change)**, or brings the session back to disagree. Ask first only
+  when whether a change is needed is itself the user's choice.
 - **A question back is not a go-ahead (bw-gevr).** A reply that asks something, or does not choose
   one of the options you offered, is not a go-ahead: answer what it asks (lay out the options and
   their consequences if that is what it wants), ask your question again, and wait. Never pick an
@@ -211,7 +218,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    one commit beyond `main`. `handoff.js` refuses a `done` handoff otherwise (run it from the
    worktree).
 3. **Write the handoff** (report `handoff` -- see "Report your phase" above) once the work is
-   done: `outcome` is `done`. A question never ends the session ("Ask at your prompt" above). Write a JSON file in your scratchpad (or anywhere; `handoff.js` ignores the handoff file itself when judging the worktree clean), then:
+   done: `outcome` is `done`, or `no-change` for a bead that needs none ("A bead that needs no change" above; the
+   fields below then follow that rule). A question never ends the session ("Ask at your prompt" above). Write a JSON file in your scratchpad (or anywhere; `handoff.js` ignores the handoff file itself when judging the worktree clean), then:
 
    ```
    node $1 $0 <file.json>

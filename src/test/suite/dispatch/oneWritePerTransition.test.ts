@@ -142,6 +142,7 @@ suite('one write per transition (bw-kmvu)', () => {
   test('handoff: scripts/dispatch/handoff.js sets its metadata and labels in one bd update', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../../../scripts/dispatch/handoff.js'), 'utf8');
     assert.strictEqual((src.match(/run\(\['update'/g) ?? []).length, 1);
-    assert.match(src, /run\(\['update', id, \.\.\.metadataArgs\(handoff\), \.\.\.demoArgs, \.\.\.labelArgs\(bead\.labels\)\]\)/); // demoArgs: bw-vbsy.1's demo_media key, in the same single update
+    // demoArgs: bw-vbsy.1's demo_media key; unset: bw-mnwm's stale ask on a no-change handoff. All in the same single update.
+    assert.match(src, /run\(\['update', id, \.\.\.metadataArgs\(handoff\), \.\.\.unset\.flatMap\(\(k\) => \['--unset-metadata', k\]\), \.\.\.demoArgs, \.\.\.labelArgs\(bead\.labels\)\]\)/);
   });
 });

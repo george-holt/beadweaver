@@ -66,7 +66,7 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     // The new exception must not reintroduce "hand off `needs-input`" as a way to ask.
     assert.doesNotMatch(text, /hand off `(needs-input|blocked)`/);
     // The contract marker still equals the handoff script's CONTRACT.
-    assert.match(text, /<!-- bw-handoff-contract: 7 -->/);
+    assert.match(text, /<!-- bw-handoff-contract: 8 -->/);
   });
 
   test('file edits go through Edit/Write only, overriding auto mode; the claim guard refuses shell edits (bw-dfys.3 AC1)', () => {
