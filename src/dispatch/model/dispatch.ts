@@ -229,6 +229,11 @@ export interface DispatchSnapshot {
    * these with no handoff since its last start/send joins Needs You as `session-stopped`. Absent means none.
    */
   stoppedSessions?: ReadonlySet<string>;
+  /**
+   * Beads whose live session has written no status file a minute after its launch (bw-jaqs, `StartupWatch`), by id, with
+   * the launch time (ms since epoch). Such a bead joins Needs You as `session-startup`. Absent means none.
+   */
+  stuckStarts?: ReadonlyMap<string, number>;
   /** Ids with a registered `bead ‹id›` terminal that has not ended (bw-zfkb.5): Attach is offered only to these. Absent means none. */
   terminalSessions?: ReadonlySet<string>;
   /** Ids whose own `dispatch_session` is running in some terminal or VS Code Claude window (bw-mzcx): Connect is disabled for these. Absent means none. */
@@ -500,6 +505,8 @@ export interface GroupFacts {
   /** A live session waiting on the user (bw-eptd.2), or stopped without a handoff (bw-dxyw). */
   sessionWaiting?: boolean;
   sessionStopped?: boolean;
+  /** A live session that has not started its first turn a minute after launch (bw-jaqs), whatever the bead's state. */
+  stuckAtStartup?: boolean;
   /** An in-session bead over its spend limit (bw-jbnb.8): money is being spent past a limit the user set. */
   overSpend?: boolean;
   /** A merged bead whose cleanup the reconciler will retry on its own: its work landed, so Done (bw-hbeg). */
@@ -511,6 +518,7 @@ function movedToNeedsYou(f: GroupFacts): boolean {
   return (
     f.mergedUnverified === true ||
     f.endedNoHandoff === true ||
+    f.stuckAtStartup === true ||
     (f.state === 'in-session' && (f.sessionWaiting === true || f.sessionStopped === true || f.overSpend === true)) ||
     (f.state === 'yours' && f.sessionDead === true)
   );
@@ -528,7 +536,7 @@ export function stateGroupOf(f: GroupFacts): StateGroup {
 }
 
 /** The facts of a built item, for {@link stateGroupOf}. */
-function factsOf(i: Pick<DispatchItem, 'state' | 'mergedUnverified' | 'endedNoHandoff' | 'sessionDead'> & Partial<Pick<DispatchItem, 'sessionWaiting' | 'sessionStopped' | 'runaway' | 'cleanupRetryable'>>): GroupFacts {
+function factsOf(i: GroupedItem): GroupFacts {
   return {
     state: i.state,
     mergedUnverified: i.mergedUnverified,
@@ -536,6 +544,7 @@ function factsOf(i: Pick<DispatchItem, 'state' | 'mergedUnverified' | 'endedNoHa
     sessionDead: i.sessionDead,
     sessionWaiting: i.sessionWaiting,
     sessionStopped: i.sessionStopped,
+    stuckAtStartup: i.stuckAtStartupMs !== undefined,
     overSpend: i.runaway?.kind === 'over-spend',
     cleanupRetryable: i.cleanupRetryable,
   };
@@ -617,7 +626,7 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
 };
 
 /** The item fields {@link stateGroupOf} reads. */
-type GroupedItem = Pick<DispatchItem, 'state' | 'mergedUnverified' | 'endedNoHandoff' | 'sessionDead'> & Partial<Pick<DispatchItem, 'sessionWaiting' | 'sessionStopped' | 'runaway' | 'cleanupRetryable'>>;
+type GroupedItem = Pick<DispatchItem, 'state' | 'mergedUnverified' | 'endedNoHandoff' | 'sessionDead'> & Partial<Pick<DispatchItem, 'sessionWaiting' | 'sessionStopped' | 'stuckAtStartupMs' | 'runaway' | 'cleanupRetryable'>>;
 
 /**
  * The item's Active Beads node: its table row's `node` (`STATE_TABLE`), or `needsYou` when a definite signal moved it
@@ -910,6 +919,8 @@ export interface DispatchItem {
    * session gets one prompt, so nothing continues it but the human: Needs You's `session-stopped`. Only ever true for `in-session`.
    */
   sessionStopped?: boolean;
+  /** Its live session has not started its first turn (bw-jaqs): how long since launch (ms). Needs You's `session-startup`. */
+  stuckAtStartupMs?: number;
   /**
    * The session activity tail (bw-jzjz.1), from the transcript watched for this bead: the latest
    * tool call's verb (Editing/Reading/Running/Searching, or the tool's own name) and target. Set
@@ -1153,7 +1164,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'criteria-unmet' | 'needs-input' | 'awaiting-merge' | 'review' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'criteria-unmet' | 'needs-input' | 'awaiting-merge' | 'review' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-startup' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
 
 export interface NeedsYouEntry {
   id: string;
@@ -1222,6 +1233,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'runner-offline',
   'ended-no-handoff',
   'stalled',
+  'session-startup',
   'session-waiting',
   'session-stopped',
   'over-spend',
@@ -1427,7 +1439,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const sessionWaiting = state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined);
     // bw-dxyw: idle past the grace, still in-session, and no handoff newer than the last start/send (every send restamps dispatch_started_at).
     const sessionStopped = state === 'in-session' && !sessionWaiting && (snapshot.stoppedSessions?.has(i.id) ?? false) && !handedOffSinceStart(i.metadata);
-    const { attention, group } = attentionGroupOf({ state, overSpend: runaway?.kind === 'over-spend', mergedUnverified, endedNoHandoff, sessionDead, sessionWaiting, sessionStopped });
+    const stuckSince = i.status === 'closed' ? undefined : snapshot.stuckStarts?.get(i.id);
+    const stuckAtStartupMs = stuckSince === undefined ? undefined : Math.max(0, snapshot.now - stuckSince);
+    const { attention, group } = attentionGroupOf({ state, overSpend: runaway?.kind === 'over-spend', mergedUnverified, endedNoHandoff, sessionDead, sessionWaiting, sessionStopped, stuckAtStartup: stuckAtStartupMs !== undefined });
     const verifyStep = state === 'verifying' && snapshot.events ? verifyStepOf(i.metadata, events ?? [], prefs.verifyCommands) : undefined;
     const fixing = state === 'in-session' ? fixingOf(i.metadata, events ?? [], prefs) : undefined;
     const scored = scoreOf(i, epicOf(i), g.unblockCount, ageDays);
@@ -1455,6 +1469,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(snapshot.workingSessions?.has(i.id) ? { sessionBusy: true as const } : {}),
       sessionWaiting,
       ...(sessionStopped ? { sessionStopped: true } : {}),
+      ...(stuckAtStartupMs !== undefined ? { stuckAtStartupMs } : {}),
       ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
       ...(activity?.recentActions !== undefined ? { recentActions: activity.recentActions } : {}),
       ...(excerpt !== undefined ? { descriptionExcerpt: excerpt } : {}),
@@ -1965,6 +1980,9 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
     // Merged, unverified takes priority: whatever label state the bead is otherwise in, the merge is the thing to act on.
     if (i.mergedUnverified) {
       out.push({ id: i.id, kind: 'merged-unverified' });
+    } else if (i.stuckAtStartupMs !== undefined) {
+      // bw-jaqs: ahead of every state and session kind; nothing else about the bead can move until the launch does.
+      out.push({ id: i.id, kind: 'session-startup' });
     } else if (i.endedNoHandoff) {
       out.push({ id: i.id, kind: 'ended-no-handoff' });
     } else if (i.state === 'failed') {

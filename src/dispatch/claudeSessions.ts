@@ -48,12 +48,24 @@ export function parseSessionFile(text: string): ClaudeSession | undefined {
   return { pid: o.pid, sessionId: o.sessionId, cwd: o.cwd, status };
 }
 
+/** A `<pid>.<hash>.key` file, which Claude Code writes at launch. Its content is a secret and is never read. */
+export interface LaunchKey {
+  pid: number;
+  /** The file's mtime (ms since epoch): when the process was launched. */
+  writtenAt: number;
+}
+
 /** The sessions directory and the process table. */
 export interface SessionFiles {
   /** Every file in the directory; throws when it cannot be read. */
   read(): Array<{ name: string; text: string }>;
+  /** Every launch key file, by name and mtime only. Absent: no session is ever seen as stuck at start-up. */
+  keys?(): LaunchKey[];
   isAlive(pid: number): boolean;
 }
+
+/** How long a launched process may go without a status file before it counts as stopped at start-up (bw-jaqs). */
+export const STARTUP_GRACE_MS = 60_000;
 
 export class ClaudeSessionReader {
   private current: ClaudeSession[] = [];
@@ -77,20 +89,36 @@ export class ClaudeSessionReader {
     return this.current;
   }
 
-  /** Re-read the directory; fires onDidChange when the live set or a status differs from last time. */
+  private launches: LaunchKey[] = [];
+
+  /**
+   * Live processes that wrote a launch key and, `STARTUP_GRACE_MS` on, still no status file (bw-jaqs): held on their
+   * terminal before their first turn. As of the last `refresh`; which bead each belongs to is `StartupWatch`'s.
+   */
+  unstarted(): readonly LaunchKey[] {
+    return this.launches;
+  }
+
+  /**
+   * Re-read the directory; fires onDidChange when the live set or a status differs from last time, and once a minute
+   * while a launch is stuck, so the age a row shows stays true.
+   */
   refresh(): void {
     let found: ClaudeSession[] = [];
+    let launches: LaunchKey[] = [];
+    const at = this.now();
     try {
-      found = this.files
-        .read()
-        .filter((f) => f.name.endsWith('.json'))
-        .map((f) => parseSessionFile(f.text))
-        .filter((s): s is ClaudeSession => s !== undefined && this.files.isAlive(s.pid));
+      const files = this.files.read().filter((f) => f.name.endsWith('.json'));
+      // By file name, so a status file this build cannot parse still counts as written.
+      const written = new Set(files.map((f) => f.name));
+      found = files.map((f) => parseSessionFile(f.text)).filter((s): s is ClaudeSession => s !== undefined && this.files.isAlive(s.pid));
+      launches = (this.files.keys?.() ?? []).filter((k) => !written.has(`${k.pid}.json`) && at - k.writtenAt >= STARTUP_GRACE_MS && this.files.isAlive(k.pid));
     } catch {
       found = [];
+      launches = [];
     }
+    this.launches = launches.sort((a, b) => a.pid - b.pid);
     found.sort((a, b) => a.pid - b.pid);
-    const at = this.now();
     const seen = new Set<string>();
     for (const s of found) {
       if (s.status === 'idle') {
@@ -105,7 +133,8 @@ export class ClaudeSessionReader {
         this.idle.delete(id);
       }
     }
-    const signature = JSON.stringify(found);
+    const ages = this.launches.map((k) => `${k.pid}:${Math.floor((at - k.writtenAt) / 60_000)}`);
+    const signature = ages.length === 0 ? JSON.stringify(found) : JSON.stringify([found, ages]);
     this.current = found;
     if (signature !== this.signature) {
       this.signature = signature;

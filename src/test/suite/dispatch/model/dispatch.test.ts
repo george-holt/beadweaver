@@ -1789,7 +1789,7 @@ suite('deriveDispatch: rank tie-breaks and Needs You order (bw-jztx.5)', () => {
 
   test('every Needs You kind, in NEEDS_YOU_ORDER, whatever the ids say', () => {
     const KINDS = [
-      'session-lost', 'runner-offline', 'ended-no-handoff', 'stalled', 'session-waiting', 'over-spend', 'no-commit', 'failed', 'blocked',
+      'session-lost', 'runner-offline', 'ended-no-handoff', 'stalled', 'session-startup', 'session-waiting', 'over-spend', 'no-commit', 'failed', 'blocked',
       'needs-input', 'awaiting-merge', 'merged-unverified', 'cleanup-pending', 'session-dead', 'stale', 'queue-stale', 'gate-label', 'label-conflict',
     ];
     // Ids run against the expected order, so falling back to id order anywhere shows.
@@ -1800,6 +1800,7 @@ suite('deriveDispatch: rank tie-breaks and Needs You order (bw-jztx.5)', () => {
       held('runner-offline', [], { metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } }),
       held('ended-no-handoff', ['dispatch-retrying']),
       held('stalled', ['dispatch-running']),
+      held('session-startup', ['dispatch-running']),
       held('session-waiting', ['dispatch-running']),
       held('over-spend', ['dispatch-running']),
       held('no-commit', ['dispatch-running']),
@@ -1815,13 +1816,14 @@ suite('deriveDispatch: rank tie-breaks and Needs You order (bw-jztx.5)', () => {
       bead(id('gate-label'), { labels: ['needs-design'] }),
       held('label-conflict', ['dispatch-queued', 'dispatch-merging']),
     ];
-    const live = ['stalled', 'session-waiting', 'over-spend', 'no-commit'].map(id);
+    const live = ['stalled', 'session-startup', 'session-waiting', 'over-spend', 'no-commit'].map(id);
     const m = deriveDispatch(
       {
         issues,
         liveSessions: new Set(live),
         stalledIds: new Set([id('stalled')]),
         waitingSessions: new Set([id('session-waiting')]),
+        stuckStarts: new Map([[id('session-startup'), NOW - 120_000]]),
         runaway: new Map([
           [id('over-spend'), { kind: 'over-spend' as const, usd: 5, limitUsd: 2 }],
           [id('no-commit'), { kind: 'no-commit' as const, minutes: 90, limitMinutes: 60 }],

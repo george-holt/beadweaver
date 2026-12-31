@@ -278,6 +278,17 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   today: no sidebar tree row carries Show/Hide session yet (the notification and the palette reach
   them from anywhere). Contract:
   [conventions.md](conventions.md#session-visibility-show-session-hide-session-bw-eptd2).
+- **Stopped at start-up (built, bw-jaqs).** Claude Code writes `sessions/‹pid›.‹hash›.key` at launch and
+  `sessions/‹pid›.json` only once the session is running, so a live process with a key and no status file a
+  minute on (`STARTUP_GRACE_MS`) is held on its terminal before its first turn: a setup screen, a trust prompt,
+  a question from a new Claude Code version. Its bead joins Needs you as **Stopped at start-up**
+  (`session-startup`, first move *Answer*, notified by default, **Show Session**), whatever its state, and
+  the row says it has not started its first turn and for how long. A key file names only a process id, so
+  `StartupWatch` (`src/dispatch/startupStuck.ts`) gives it to the bead whose `bead ‹id›` terminal shell is
+  an ancestor of that process; one launched under a session that has started is that session's own child and
+  is ignored. The process table is listed once per such launch, not per poll. The key file's content is a
+  secret and is never read, and its mtime is the launch time. After a window reload that lost the terminal
+  there is nothing to match, so no row.
 - **Hand back** (lite, no pack) **was replaced by bw-rdcs.9**: it reopened the bead (bw-yrru), so a bead the user
   did not want could be slung again. Now *Hand back to system* returns a taken-over bead to the dispatcher and
   verifies it, and *Set aside…* makes the user choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead

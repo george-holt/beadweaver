@@ -128,6 +128,7 @@ import { AskAnswerer, AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { SlingProgressBroadcaster } from './dispatch/slingProgress';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
+import { StartupWatch } from './dispatch/startupStuck';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { claudeSessionsDir, useConfinedConfigDir } from './dispatch/claudeConfigDir';
 import { transcriptOnDisk } from './dispatch/sessionTranscriptOnDisk';
@@ -162,7 +163,7 @@ import { WaitQueue } from './dispatch/waitQueue';
 import { liveSessionIds } from './dispatch/slots';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
-import { commitChangedFiles, ensureWorktreeDependencies,gitVerifyWorkspace, runInCleanCheckout, runsDir } from './dispatch/verifyWorkspace';
+import { commitChangedFiles, ensureWorktreeDependencies,gitVerifyWorkspace, processTable, runInCleanCheckout, runsDir } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { FullPass, knownFailureTitles, passCategoriesOf } from './dispatch/fullPass';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
@@ -1419,6 +1420,8 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
   const claudeSessions = new ClaudeSessionReader(nodeSessionFiles(claudeSessionsDir(), ...(process.platform === 'win32' ? [claudeSessionsDir(confinedConfigDir(beadweaverHome()))] : [])));
   claudeSessions.refresh();
+  // bw-jaqs: which bead a launch that never wrote a status file belongs to.
+  const startupWatch = new StartupWatch({ unstarted: () => claudeSessions.unstarted(), started: () => claudeSessions.sessions(), shells: () => terminals.shellPids(), parents: processTable });
   const claudePoll = setInterval(() => claudeSessions.refresh(), 2000);
   context.subscriptions.push({ dispose: () => clearInterval(claudePoll) });
   // Capacity (window/week rate-limit utilization, bw-hjrn.1): independent of any bead's session, via the Agent
@@ -1820,6 +1823,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       }
       return liveAgentRuns(agentRunsDir);
     },
+    () => startupWatch.current(),
   );
   // bw-szyr.2: the queued rows say "waiting for headroom" the moment admission starts or stops holding starts back.
   context.subscriptions.push(admission.onWaitingChange(() => void store.refresh('headroom changed')));
