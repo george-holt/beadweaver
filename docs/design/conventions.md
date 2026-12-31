@@ -1262,6 +1262,23 @@ Written to the bead by the session's last step, for every outcome:
 | `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code (a `check` field when the criterion names a command), that shows it met — or `not met` with why. A `[review]` criterion's entry also carries `review` (contract 5); an `[after-merge]` criterion's entry carries `after_merge` (contract 7, bw-jjmt: the step a user does once the queue has merged and what they should see), and `after_merge` on any other criterion is refused. An agent may write either tag into a bead with no confirmation (bw-xgfc: the person reviews it at the end); an untagged criterion that reads as manual is denied (kit `bd-create-guard`, rule `untagged-manual-criterion`). *(The Review state that holds a merged `[after-merge]` bead is not built.)* |
 | `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/archive/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
 
+### A bead that needs no change (bw-mnwm)
+
+A bug already fixed on main, a duplicate, a deliberate no-op and a wrong premise all end with nothing to commit, and
+`handoff.js` refuses `done` without a commit. Such a bead **has no handoff**: its dispatched session closes it itself,
+as its last step, with `bd close <id> --reason "No change needed: <the evidence>"`
+([bw-dispatch.md](../../.claude/commands/bw-dispatch.md) "A bead that needs no change"), and the
+[Close gate](gates.md#the-close-gate-bw-kcwr) decides who approves. By default the user is shown the close request,
+which carries the session's reason and what the close leaves behind, and approves or declines it; with the gate set to
+`automatic` a close that leaves nothing behind runs at once. Declined, the bead stays open and the session asks the user
+what they want instead. A branch with any commit beyond main is not this case: it is handed off `done`. The closed
+bead's empty worktree and branch are removed by the reconciler ([Reconcile](#reconcile-lite-bw-rzuv1), R3b).
+
+**Why not a handoff outcome.** A fourth outcome (`no-change`, with its own waiting reason and a close verb in Needs You)
+was built and withdrawn in this bead: the Close gate already gave the user the same sign-off, and the option of none,
+without a contract change. What it gave up: a close request lives in the session, so if the session dies before the user
+answers, the finding is not on the bead and the bead reads as ended without a handoff.
+
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
 `/bw-dispatch` command, `.claude/commands/bw-dispatch.md`), or, for a manual `/bead` session, by the kit's
 `bd-submit.js` ([Submit](#submit-bw-rdcs19-bw-rdcs20-bw-eptd6)); both validate with

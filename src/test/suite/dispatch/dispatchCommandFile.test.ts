@@ -69,6 +69,22 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /<!-- bw-handoff-contract: 7 -->/);
   });
 
+  test('a bead that needs no change is closed by its session with the finding as the reason, through the Close gate (bw-mnwm)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    // The hermetic run's session (bw-xyye criterion 5) found nothing to commit, asked how to finish and ended with no handoff.
+    const rule = /\*\*A bead that needs no change \(bw-mnwm\)\.\*\*[\s\S]*?(?=\n- \*\*)/.exec(text)?.[0] ?? '';
+    assert.match(rule, /Already fixed on main, a duplicate, a deliberate no-op, or a premise/);
+    assert.match(rule, /Do not ask how to finish and do not make an empty commit/);
+    assert.match(rule, /`bd close \$0 --reason "No change needed: /);
+    assert.match(rule, /clean worktree and no commits\s+beyond `main`/);
+    assert.match(rule, /Close gate/);
+    assert.match(rule, /Declined, the bead stays open/);
+    assert.match(rule, /committed anything[^.]*hand off `done`/);
+    // The blanket rules no longer contradict it: the close ban names the exception, and `bd close` is not listed as denied.
+    assert.match(text, /The one exception is your own bead when it needs no change/);
+    assert.doesNotMatch(text, /`git push`, `git merge`, `bd close` denied/);
+  });
+
   test('file edits go through Edit/Write only, overriding auto mode; the claim guard refuses shell edits (bw-dfys.3 AC1)', () => {
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /\*\*File edits go through Edit\/Write only\.\*\*/);

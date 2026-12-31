@@ -13,8 +13,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
 - **Never** merge, close, push, or edit any other bead. The user merges; the dispatcher detects
   the merge and closes the bead. Do not run `bd close`, `bd-merge.js`, `git push`, or `git merge`.
+  The one exception is your own bead when it needs no change ("A bead that needs no change" below).
 - These prohibitions are also enforced, not only asked: the launcher starts you with launch-scoped
-  permission rules (`src/dispatch/permissions.ts`: `git push`, `git merge`, `bd close` denied,
+  permission rules (`src/dispatch/permissions.ts`: `git push` and `git merge` denied, `bd close`
+  put to the user unless the project's Close gate is automatic,
   edits only inside this worktree). Anything not listed below **asks the user** in your terminal
   (Beadweaver shows the bead as Waiting on the user): it waits for the user, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the user), do not look for a way
   around it: stop and ask the user at your prompt (see "Ask at your prompt" below) with a question
@@ -104,6 +106,15 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   **retag** the criterion (`[review]` or `[after-merge]`) or **approve a rewrite** of it into
   something automatable, one option each, and names the criterion. Write the other criteria's
   evidence as usual. `needs-input` lands in `dispatch-waiting`, not `dispatch-failed`.
+- **A bead that needs no change (bw-mnwm).** Already fixed on main, a duplicate, a deliberate no-op, or a premise the
+  code shows is wrong so that nothing is left to do: there is no commit, so there is no handoff (`handoff.js` refuses
+  `done` without one). Do not ask how to finish and do not make an empty commit. With a clean worktree and no commits
+  beyond `main`, close the bead yourself, as the session's last step, with the finding as the reason:
+  `bd close $0 --reason "No change needed: <one or two sentences naming the evidence: the commit, the other bead, the file and line>"`.
+  The Close gate (`docs/design/gates.md`) decides who approves: by default the user is shown the request with that reason
+  and approves or declines it; with the gate set to automatic it closes at once. Declined, the bead stays open: ask the
+  user at your prompt what they want instead. If you committed anything, this rule does not apply: hand off `done`. Ask
+  first only when whether a change is needed is itself the user's choice.
 - **A question back is not a go-ahead (bw-gevr).** A reply that asks something, or does not choose
   one of the options you offered, is not a go-ahead: answer what it asks (lay out the options and
   their consequences if that is what it wants), ask your question again, and wait. Never pick an
