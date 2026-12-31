@@ -61,9 +61,14 @@ function writeState(file: string, state: ProjectsFile): void {
 
 /**
  * The folder Claude Code keys `cwd`'s trust on: the main checkout's root for a linked worktree, the repository's root
- * for any other checkout (a submodule or a clone is its own), and `cwd` itself outside a repository.
+ * for any other checkout (a submodule or a clone is its own), and `cwd` itself outside a repository. A path that is not
+ * absolute on this OS (a `C:/` path on Linux) is not looked up: resolved, it would borrow the trust of whatever
+ * repository the process runs in.
  */
 export function trustRoot(cwd: string): { path: string; repo: boolean } {
+  if (!path.isAbsolute(cwd)) {
+    return { path: cwd, repo: false };
+  }
   for (let dir = path.resolve(cwd); ; ) {
     const dotGit = path.join(dir, '.git');
     let stat: fs.Stats | undefined;

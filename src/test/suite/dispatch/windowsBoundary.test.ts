@@ -229,6 +229,18 @@ suite('the Windows boundary (bw-dhns.6)', () => {
     assert.ok(isFolderTrusted(r.worktree, to));
   });
 
+  test("bw-fir83: a path that is not absolute here is taken as given, not looked up under the process's own folder", () => {
+    // 'C:/repo' is such a path on Linux, where resolving it would land in whatever repository the process runs in.
+    const r = repo();
+    const before = process.cwd();
+    process.chdir(r.main);
+    try {
+      assert.deepStrictEqual(trustRoot('elsewhere/app'), { path: 'elsewhere/app', repo: false });
+    } finally {
+      process.chdir(before);
+    }
+  });
+
   test('bw-rjhq: trust is recorded under both spellings of the drive letter, since Claude Code matches the path exactly', () => {
     const to = path.join(temp(), '.claude.json');
     trustFolder('c:\\Repo\\App\\', to);
