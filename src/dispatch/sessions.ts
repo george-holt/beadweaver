@@ -268,6 +268,16 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     return this.byBead.has(beadId) && !this.ended.has(beadId);
   }
 
+  /** The shell pid recorded for each live session terminal (bw-jaqs); a bead with none recorded is left out. */
+  shellPids(): Map<string, number> {
+    return new Map(
+      this.liveSessions().flatMap((id): [string, number][] => {
+        const pid = this.pids?.get(id);
+        return pid === undefined ? [] : [[id, pid]];
+      }),
+    );
+  }
+
   dispose(): void {
     this.subscriptions.forEach((s) => s.dispose());
   }

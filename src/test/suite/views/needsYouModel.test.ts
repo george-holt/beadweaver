@@ -311,7 +311,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'criteria-unmet', 'ended-no-handoff', 'failed', 'needs-input', 'no-commit', 'over-spend', 'runner-offline', 'session-dead', 'session-lost', 'session-stopped', 'session-waiting']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'criteria-unmet', 'ended-no-handoff', 'failed', 'needs-input', 'no-commit', 'over-spend', 'runner-offline', 'session-dead', 'session-lost', 'session-startup', 'session-stopped', 'session-waiting']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 

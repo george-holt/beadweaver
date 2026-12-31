@@ -726,9 +726,12 @@ is attributed to its bead (`attributeSessions`'s `waiting` set). An `in-session`
 `session-waiting` (*Waiting on you*, first move *Answer*, the Active Beads *Needs you* node rather than *Working*), and
 raises one notification, "`<id>` is waiting on you", with a **Show session** button (`notificationActions`;
 `session-waiting` is in `beadweaver.notifications.notifyOn`'s default). It is not raised again while it stays waiting.
-**Risk carried from the spike:** the spike could not confirm when a real `claude` writes `waiting` rather than `idle`
-(its (b) was confounded by the transcript anomaly), so this signal is wired but its real-world trigger is unverified;
-bw-eptd.3 (Waiting on you) owns settling it before building `waiting_reason` on it.
+The file's `waitingFor` names the dialog open on screen. A `waiting` session whose transcript ends on the user's row
+asked nothing (its turn died mid-request, bw-tagp) and counts as stopped, **except** where `waitingFor` is `input needed`,
+`permission prompt`, `sandbox request` or `worker request`: those are waiting whatever the transcript holds (bw-ptue).
+**Why.** Claude Code (2.1.358) writes a pending AskUserQuestion call to the transcript only once it is answered, unless a
+PreToolUse hook matching it made it write sooner. This repo has such hooks and a freshly set-up repo may not, so there
+a question left the bead showing Running. `npm run check:question-waiting` proves the behavior against a real session.
 
 **Lifetime.** The handoff no longer ends the session ([Verify](#verify)): it stays alive, hidden, through Verifying
 and Ready to merge, and is closed when the merge queue lands the bead or Set aside… sets it aside. A live session —

@@ -391,11 +391,15 @@ function killTreeAndWait(pid: number): Promise<void> {
 }
 
 /** Every process's parent, by pid (Windows: PowerShell's CIM; the extension host has no cheaper way to walk a tree whose root may be gone). */
-function processTable(): Promise<Map<number, number>> {
+export function processTable(): Promise<Map<number, number>> {
+  const [file, args] =
+    process.platform === 'win32'
+      ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }']]
+      : ['ps', ['-A', '-o', 'pid=,ppid=']];
   return new Promise((resolve, reject) => {
     execFile(
-      'powershell',
-      ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'],
+      file as string,
+      args as string[],
       { windowsHide: true, maxBuffer: MAX_BUFFER },
       (err, stdout) => {
         if (err) {
@@ -404,7 +408,7 @@ function processTable(): Promise<Map<number, number>> {
         }
         const table = new Map<number, number>();
         for (const line of stdout.split(/\r?\n/)) {
-          const m = /^(\d+) (\d+)$/.exec(line.trim());
+          const m = /^(\d+)\s+(\d+)$/.exec(line.trim());
           if (m) {
             table.set(Number(m[1]), Number(m[2]));
           }
