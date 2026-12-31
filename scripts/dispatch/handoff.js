@@ -7,7 +7,7 @@
  *
  * Usage:  node scripts/dispatch/handoff.js <bead-id> <handoff.json | ->
  *
- * The JSON is an object with: outcome (done|blocked|needs-input|no-change), summary, handoff, tests_touched
+ * The JSON is an object with: outcome (done|blocked|needs-input), summary, handoff, tests_touched
  * ([{test, reason}], may be empty), ac_evidence ([{criterion, met, evidence}]), and decision
  * (required when outcome is blocked or needs-input, refused when done -- see CONTRACT 6 below;
  * question is an optional legacy field). `criterion` is the 1-based number of the acceptance criterion;
@@ -40,9 +40,6 @@
  * bw-xncg.1 (no CONTRACT change: nothing a session sends moved): the same write moves the bead to dispatch-verifying,
  * replacing its dispatch-* label, unless it is held or the queues or cleanup own it (lib/handoff.js labelChange); the
  * labels are read back with the keys.
- * CONTRACT 8 (bw-mnwm): outcome no-change, for a bead that needs no change (already fixed, a duplicate, a wrong premise):
- * summary is the reason the user reads, tests_touched and ac_evidence are empty, decision is refused, and the worktree is
- * clean with no commits beyond main.
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 
@@ -136,10 +133,10 @@ function main(argv, io = {}) {
     stderr.write(`Rejected, nothing written to ${id}:\n${errs.map((e) => `  - ${e}`).join('\n')}\n`);
     return 1;
   }
-  if (handoff.outcome === 'done' || handoff.outcome === 'no-change') {
+  if (handoff.outcome === 'done') {
     let berrs;
     try {
-      berrs = branchErrors(handoff.outcome, inspect(process.cwd(), undefined, src === '-' ? undefined : src));
+      berrs = branchErrors('done', inspect(process.cwd(), undefined, src === '-' ? undefined : src));
     } catch (e) {
       berrs = [`cannot inspect the branch: ${e.message}`];
     }
@@ -147,8 +144,6 @@ function main(argv, io = {}) {
       stderr.write(`Rejected, nothing written to ${id}:\n${berrs.map((e) => `  - ${e}`).join('\n')}\n`);
       return 1;
     }
-  }
-  if (handoff.outcome === 'done') {
     // bw-kakc: the same test-integrity verdict verify will give, before anything is written.
     let ierrs = [];
     try {
@@ -168,9 +163,7 @@ function main(argv, io = {}) {
   // bw-vbsy.1: the demo's path is evidence too: recorded when the shared folder holds files.
   const demo = demoMediaPath(id, io.cwd || process.cwd());
   const demoArgs = demo ? ['--set-metadata', `${DEMO_MEDIA_KEY}=${demo}`] : [];
-  // bw-mnwm: an earlier blocked handoff's ask is not this one's, and no-change writes none over it.
-  const unset = handoff.outcome === 'no-change' ? ['decision', 'question'].filter((k) => handoff[k] === undefined && bead.metadata?.[k] !== undefined) : [];
-  run(['update', id, ...metadataArgs(handoff), ...unset.flatMap((k) => ['--unset-metadata', k]), ...demoArgs, ...labelArgs(bead.labels)]);
+  run(['update', id, ...metadataArgs(handoff), ...demoArgs, ...labelArgs(bead.labels)]);
   const after = JSON.parse(run(['show', id, '--json']))[0];
   const written = after.metadata || {};
   const missing = [...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT, ...(demo ? [DEMO_MEDIA_KEY] : [])].filter((k) => written[k] === undefined);

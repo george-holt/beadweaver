@@ -64,7 +64,7 @@ export const META_WAITING_REASON = 'waiting_reason';
  * session can be sent back, Retry), and the decision form shows the unmet criteria and the agent's evidence.
  * `loop-stopped` (bw-tfwx.9): the agent's validation loop spent its failed rounds or hit the same cause again; `failure_reason` says which.
  */
-export const WAITING_REASONS = ['question','blocked', 'checks-failed', 'criteria-unmet', 'conflict', 'permission', 'ai-review', 'loop-stopped', 'no-change'] as const;
+export const WAITING_REASONS = ['question','blocked', 'checks-failed', 'criteria-unmet', 'conflict', 'permission', 'ai-review', 'loop-stopped'] as const;
 export type WaitingReason = (typeof WAITING_REASONS)[number];
 /** Read only, for beads labelled before bw-eptd.3: the model shows them as `dispatch-waiting` and the reconciler migrates them. Never written. */
 export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';
@@ -200,16 +200,15 @@ export function waitingLabelOf(issue: { labels?: readonly string[] }): string | 
 }
 
 /**
- * The reasons that are not a failure: the session asked, was refused a permission, or found nothing to change
- * (`no-change`, bw-mnwm: the user reads why and closes the bead) -- the old `dispatch-needs-input` family. Every other
- * reason is a failure the session can also be sent back to fix (the old `dispatch-failed` family: Retry, the verify
- * and session logs).
+ * The reasons a human answers in words (the session asked, or asked for a permission it was refused): the old
+ * `dispatch-needs-input` family. Every other reason is a failure the session can also be sent back to fix (the old
+ * `dispatch-failed` family: Retry, the verify and session logs).
  */
 export function isAnswerReason(reason: WaitingReason | undefined): boolean {
-  return reason === 'question' || reason === 'permission' || reason === 'no-change';
+  return reason === 'question' || reason === 'permission';
 }
 
-/** Waiting on the human for a failure (`blocked`, `checks-failed`, `conflict`), not a question or a finding. */
+/** Waiting on the human for a failure (`blocked`, `checks-failed`, `conflict`), not a question. */
 export function isFailureWait(issue: { labels?: readonly string[]; metadata?: Record<string, unknown> }): boolean {
   const reason = waitingReasonOf(issue);
   return reason !== undefined && !isAnswerReason(reason);

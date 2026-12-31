@@ -238,11 +238,7 @@ export interface ActionsDeps {
    * has a green GitHub CI run. Absent, or answering `offered`, changes nothing (the default).
    */
   mergeCiGate?: (bead: Issue) => Promise<MergeCiVerdict>;
-  /** Whether the bead's branch has commits main does not have (bw-mnwm): Close (No Change) refuses then. Absent: not checked. */
-  branchUnmerged?: (bead: Issue) => Promise<boolean>;
 }
-
-export type CloseNoChangeResult = { closed: true } | { closed: false; reason: 'not-no-change' | 'has-commits'; message: string };
 
 /** What the decision's option or Discuss sends (bw-beyk): never "Continue in this worktree", which would let it act at once. */
 export function decisionPickPrompt(option: string): string {
@@ -687,38 +683,6 @@ export class DispatchActions {
     this.deps.refresh();
     await this.stamp(id, 'review-didnt-work', prompted);
     return { filed: true, bugId: bug.id };
-  }
-
-  /**
-   * Close (No Change) (bw-mnwm): the session found nothing to change and said why. One action, no prompt: closes the bead
-   * with that reason, drops its dispatch label and ends its session. Refused unless the bead still waits with reason
-   * `no-change`, and when its branch has since gained commits main does not have. The empty worktree and branch go to the
-   * reconciler, as for any close that bypasses the queue.
-   */
-  async closeNoChange(id: string): Promise<CloseNoChangeResult> {
-    const { backend } = this.deps;
-    const prompted = this.promptedNow(id);
-    const before = await backend.show(id);
-    if (before.status === 'closed' || waitingReasonOf(before) !== 'no-change') {
-      return { closed: false, reason: 'not-no-change', message: `${id} is not waiting with "no change needed"` };
-    }
-    if (await this.deps.branchUnmerged?.(before)) {
-      return { closed: false, reason: 'has-commits', message: `${id}'s branch has commits that are not on main, so it is not a no-change bead; Show Session to hand the work off` };
-    }
-    const summary = typeof before.metadata?.summary === 'string' ? before.metadata.summary.trim() : '';
-    await backend.close(id, `No change needed: ${summary}`);
-    await dropDispatchLabels(backend, id, (before.labels ?? []).filter(isDispatchLabel));
-    if (before.metadata?.[META_WAITING_REASON] !== undefined) {
-      await backend.unsetMetadata(id, META_WAITING_REASON);
-    }
-    await this.deps.closeSession?.(id).catch(() => undefined);
-    this.deps.refresh();
-    const after = await backend.show(id);
-    if (after.status !== 'closed' || (after.labels ?? []).some(isDispatchLabel)) {
-      throw new BackendError('bad-output', `${id} still reads ${after.status} with [${(after.labels ?? []).join(', ')}] after Close (No Change)`);
-    }
-    await this.stamp(id, 'close-no-change', prompted);
-    return { closed: true };
   }
 
   /** Close a Review bead and clear its `dispatch-review` label; its worktree and branch go to the reconciler, as for any close that bypasses the queue's `finish()` (bw-ftbk). */

@@ -37,7 +37,6 @@ export const NO_PENDING_YET: readonly string[] = [
   'beadweaver.dismissRunawayBead',
   'beadweaver.approveLaunchBead',
   'beadweaver.reviewDoneBead',
-  'beadweaver.closeNoChangeBead',
   'beadweaver.reviewDidntWorkBead',
   'beadweaver.forgetCleanup',
   'beadweaver.revertBead',

@@ -20,9 +20,8 @@ const {
   DISPATCH_LABEL_PREFIX,
 } = require('./dispatch-labels');
 
-const CONTRACT = 8;
-/** `no-change` (contract 8, bw-mnwm): the bead needs no change (already fixed, a duplicate, a wrong premise); `summary` says why. */
-const OUTCOMES = ['done', 'blocked', 'needs-input', 'no-change'];
+const CONTRACT = 7;
+const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const HANDOFF_AT = 'handoff_at';
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence', 'decision'];
 
@@ -183,8 +182,8 @@ function validateHandoff(h, acceptanceCriteria) {
   // contract 6 (bw-bmtp.1): the human's ask is now the structured `decision`, never free-text
   // `question` alone -- `question` stays a valid, optional legacy field so an older stored
   // handoff still reads back, but a new blocked or needs-input write needs `decision`.
-  if (h.outcome === 'done' || h.outcome === 'no-change') {
-    if (h.decision !== undefined) errs.push(`decision may not be present when outcome is ${h.outcome}`);
+  if (h.outcome === 'done') {
+    if (h.decision !== undefined) errs.push('decision may not be present when outcome is done');
   } else {
     if (h.decision === undefined) errs.push('decision is required when outcome is blocked or needs-input');
     else errs.push(...decisionErrors(h.decision, 'decision'));
@@ -198,14 +197,6 @@ function validateHandoff(h, acceptanceCriteria) {
         errs.push(`tests_touched[${i}] needs a non-empty test and reason`);
       }
     });
-  }
-
-  // No change was made, so there is nothing to give evidence for and no test was touched. Both stay present and empty, so
-  // the write replaces what an earlier handoff left on the bead.
-  if (h.outcome === 'no-change') {
-    if (Array.isArray(h.tests_touched) && h.tests_touched.length > 0) errs.push('tests_touched must be empty when outcome is no-change');
-    if (!Array.isArray(h.ac_evidence) || h.ac_evidence.length > 0) errs.push('ac_evidence must be empty when outcome is no-change: the reason goes in summary and handoff');
-    return errs;
   }
 
   const criteria = criteriaOf(acceptanceCriteria);
@@ -260,18 +251,15 @@ function validateHandoff(h, acceptanceCriteria) {
   return errs;
 }
 
-/** Problems with the branch state that make a `done` or `no-change` claim untrustworthy; none for other outcomes. */
+/** Problems with the branch state that make a `done` claim untrustworthy; none for other outcomes. */
 function branchErrors(outcome, state) {
-  if (outcome !== 'done' && outcome !== 'no-change') return [];
+  if (outcome !== 'done') return [];
   const errs = [];
   const files = state.porcelain.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (files.length > 0) {
-    const fix = outcome === 'done' ? 'commit everything first' : 'discard them, or hand off done with a commit';
-    errs.push(`${outcome} requires a clean worktree; ${fix}. Uncommitted or untracked: ${files.map((l) => l.slice(3)).join(', ')}`);
+    errs.push(`done requires a clean worktree; commit everything first. Uncommitted or untracked: ${files.map((l) => l.slice(3)).join(', ')}`);
   }
-  if (outcome === 'no-change') {
-    if (state.ahead > 0) errs.push('no-change requires a branch with no commits beyond main; work that was committed is handed off done');
-  } else if (state.ahead === 0) {
+  if (state.ahead === 0) {
     errs.push('done requires the branch to have commits beyond its merge base with main; it has no commits');
   }
   return errs;

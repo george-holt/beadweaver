@@ -41,7 +41,6 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'blocked',
   'criteria-unmet',
   'needs-input',
-  'no-change',
   'awaiting-merge',
   'review',
   'merged-unverified',
@@ -75,8 +74,6 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   // bw-derz: the handoff came back and failed its acceptance criteria; the decision form shows the unmet ones with the agent's evidence.
   'criteria-unmet': { label: 'Needs the user · Acceptance criteria not met', hint: "The session handed off but did not meet its acceptance criteria: View Decision shows the unmet criteria and the agent's evidence, Show Session to send it back", icon: 'checklist', color: NEEDS_USER },
   'needs-input': { label: 'Needs the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: NEEDS_USER },
-  // bw-mnwm: a finding, not a failure; the row carries the session's own reason.
-  'no-change': { label: 'Needs the user · No change needed', hint: "The session found nothing to change: Close (No Change) closes the bead with its reason, Show Session to disagree", icon: 'circle-slash', color: NEEDS_USER },
   'awaiting-merge': { label: 'Needs the user · Ready to merge', hint: 'Verified, waiting for the user to merge it; Show Session to change something first', icon: 'git-merge', color: NEEDS_USER },
   // bw-uvke.20: landed on main, kept open for its [after-merge] steps. "Review" here is this state; it is not the [review] criterion tag.
   review: { label: 'Review', hint: 'Merged to main. Do the after-merge steps below, then Done if it worked, or Didn’t work… to note what failed and file a bug', icon: 'eye', color: NEEDS_USER },
@@ -92,7 +89,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work, or that cost money while nobody looks (bw-jbnb.8). */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'criteria-unmet', 'needs-input', 'no-change', 'awaiting-merge', 'session-dead', 'session-waiting', 'session-stopped'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'criteria-unmet', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting', 'session-stopped'];
 
 /**
  * The Active Beads pane's Waiting on you sub-groups (bw-nzzt.1; Ready to merge joined them, bw-eptd.7): by what the
@@ -103,7 +100,6 @@ export type NeedsYouFirstMove = 'answer' | 'merge' | 'checkOnIt' | 'tidyUp';
 
 export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | undefined> = {
   'needs-input': 'answer',
-  'no-change': 'answer',
   blocked: 'answer',
   'criteria-unmet': 'answer',
   'session-waiting': 'answer',
@@ -300,9 +296,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
       ? ` · ${item.afterMergeSteps!.join('; ')}`
       : entry.kind === 'review' && item.gateReview
         ? ` · ${REVIEW_AFTER_NOTE}`
-        : entry.kind === 'no-change'
-          ? ` · ${item.noChangeReason}`
-          : entry.kind === 'gate-label'
+        : entry.kind === 'gate-label'
       ? ` · ${item.gateLabels.join(', ')}`
       : entry.kind === 'label-conflict'
         ? ` · ${(item.labelConflict ?? []).join(', ')}`
@@ -336,7 +330,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
     description,
     // A failed or blocked bead says what is known: why (the verify reason, or the handoff's own summary when
     // blocked, which names the exit status when there was no handoff) and where the output is.
-    tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'no-change' ? `\nReason: ${item.noChangeReason}` : ''}${stepsText}${gateText}${entry.kind === 'label-conflict' ? `
+    tooltip: `${item.id}: ${item.title}\n${hint}${stepsText}${gateText}${entry.kind === 'label-conflict' ? `
 Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'billing-mismatch' && item.billingMismatch ? `\n${item.billingMismatch.cause}.` : ''}${runaway ? `\n${runawayDetail(runaway)}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
       failedLike && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }${failedLike && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,

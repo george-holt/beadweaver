@@ -42,7 +42,7 @@ Every view that groups beads — Needs the user, the Dispatch panel's Now tab, t
 slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../../src/dispatch/model/dispatch.ts)):
 **Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on the user** with a reason (`question`, `blocked`,
 `checks-failed`, `criteria-unmet`, `conflict`, `permission`, `loop-stopped` (the agent's validation loop spent its failed rounds or hit
-the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), `no-change` (the session found nothing to change, [No change](#a-bead-that-needs-no-change-bw-mnwm)), or `ready-to-merge` for a `dispatch-needs-merge` bead;
+the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), or `ready-to-merge` for a `dispatch-needs-merge` bead;
 `waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-the-user reason offers the same five verbs from the one
 `VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current
@@ -532,8 +532,7 @@ evidence, so the failure is the work's own, not a test's, a merge's or a session
 `verify.ts` ranks `conflict` over `criteria-unmet` over `checks-failed` when several checks fail, and the Merge override
 is not offered for it, since only `checks-failed` has failed checks to override),
 `conflict`, `permission` and `ai-review` (the Merge gate's AI review found a finding at its `holdAt`, bw-uvke.10, with the
-review itself in `ai_review {findings, cost, at}`, [gates](gates.md)) and `no-change` (the session handed off that the bead
-needs none, [No change](#a-bead-that-needs-no-change-bw-mnwm)); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
+review itself in `ai_review {findings, cost, at}`, [gates](gates.md)); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
 branch reached `main` without having been `dispatch-needs-merge` (ignored for display while the bead is
 `dispatch-submitted`, `-verifying`, `-needs-merge` or `-merging`: the queue's own step shows instead, bw-wjdd). `question` is the handoff key
 above. The user's answer to a `question` is appended to the bead's notes (and resumes the session, [Resume and connect](#resume-and-connect-bw-rdcs8)).
@@ -1057,7 +1056,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   into the workspace (*Install Commands*), so it can be stale: both it and the script carry a contract version
   (`bw-handoff-contract: N` marker, `CONTRACT = N`), kept equal by a test, and a differing installed copy is
   already offered for overwrite. Command arguments are numbered from `$0` in Claude Code (`/cmd a b`: `$0`=a, `$1`=b),
-  so the command file reads the bead id as `$0` and the script path as `$1` (contract 2, bw-awzr; contract 3 adds `attempt` on unmet criteria and the pre-allowed/asking command lists, bw-cemq; contract 4 adds `check` on met command criteria, bw-phxb.9; contract 8 adds the `no-change` outcome, bw-mnwm). `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
+  so the command file reads the bead id as `$0` and the script path as `$1` (contract 2, bw-awzr; contract 3 adds `attempt` on unmet criteria and the pre-allowed/asking command lists, bw-cemq; contract 4 adds `check` on met command criteria, bw-phxb.9). `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
 - **Sling record** (bw-zywh.3): after the session starts, the launch writes metadata `dispatch_sling`
   and reads it back. A refused launch, or one whose session failed to start, writes none. Format:
   `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.
@@ -1231,7 +1230,7 @@ Written to the bead by the session's last step, for every outcome:
 
 | key | content |
 |---|---|
-| `outcome` | `done`, `no-change` ([below](#a-bead-that-needs-no-change-bw-mnwm)), or (legacy) `blocked` / `needs-input`. `handoff.js` still accepts and verify still routes the latter two, but a dispatched session no longer ends with either: it asks at its prompt and waits, and hands off once, `done` ([bw-dispatch.md](../../.claude/commands/bw-dispatch.md) "Ask at your prompt", bw-eptd.3) |
+| `outcome` | `done`, or (legacy) `blocked` / `needs-input`. `handoff.js` still accepts and verify still routes the latter two, but a dispatched session no longer ends with either: it asks at its prompt and waits, and hands off once, `done` ([bw-dispatch.md](../../.claude/commands/bw-dispatch.md) "Ask at your prompt", bw-eptd.3) |
 | `summary` | what was built, a few sentences |
 | `question` | optional free text; a legacy field kept so an older stored handoff still reads back. No longer required for `needs-input` — the user's ask is `decision.ask` (contract 6), and verify reads `decision.ask` as the question when `question` is empty (bw-jbnb.1) |
 | `decision` | **required** when `outcome` is `blocked` or `needs-input`, **refused** when `outcome` is `done` (contract 6, bw-bmtp.1). The ask a user reads and the options they can pick, never a free-text engineering log: `{"ask": "...", "options": [{"label": "...", "consequence": "..."}, ...], "recommendation": {"option": "...", "why": "..."}, "if_unanswered": "..."}` — `ask` at most 30 words; 2-4 `options`, each `label` at most 6 words and `consequence` at most 25 words; `recommendation.option` must name one of the options' own `label`s and `why` is at most 25 words; `if_unanswered` is optional free text |
@@ -1242,26 +1241,20 @@ Written to the bead by the session's last step, for every outcome:
 
 ### A bead that needs no change (bw-mnwm)
 
-*(Built: `kit/hooks/lib/handoff.js`, `verify.ts` `unfinished`, `DispatchActions.closeNoChange`; tests
-`scripts/dispatch/handoff.test.js` and `src/test/suite/dispatch/noChange.test.ts`.)*
+A bug already fixed on main, a duplicate, a deliberate no-op and a wrong premise all end with nothing to commit, and
+`handoff.js` refuses `done` without a commit. Such a bead **has no handoff**: its dispatched session closes it itself,
+as its last step, with `bd close <id> --reason "No change needed: <the evidence>"`
+([bw-dispatch.md](../../.claude/commands/bw-dispatch.md) "A bead that needs no change"), and the
+[Close gate](gates.md#the-close-gate-bw-kcwr) decides who approves. By default the user is shown the close request,
+which carries the session's reason and what the close leaves behind, and approves or declines it; with the gate set to
+`automatic` a close that leaves nothing behind runs at once. Declined, the bead stays open and the session asks the user
+what they want instead. A branch with any commit beyond main is not this case: it is handed off `done`. The closed
+bead's empty worktree and branch are removed by the reconciler ([Reconcile](#reconcile-lite-bw-rzuv1), R3b).
 
-A bug already fixed on main, a duplicate, a deliberate no-op and a wrong premise all end with nothing to commit. The
-dispatched session says so with outcome `no-change` (**contract 8**) instead of ending with no handoff:
-
-- **Handoff.** `summary` is the reason the user reads, `handoff` what was checked, `tests_touched` and `ac_evidence` are
-  present and empty, `decision` is refused. `handoff.js` refuses it unless the worktree is clean and the branch has no
-  commits beyond main; committed work is handed off `done`. A `decision` or `question` left by an earlier handoff is unset.
-  Manual `/bead` sessions do not use it (Submit takes only `done`): a bead with no branch commits closes directly there.
-- **Verify.** No check runs, nothing is merged or sent back to the session, and no `failure_reason` is written: the bead
-  goes from Running to Waiting on the user, `waiting_reason: no-change`. It is a finding, not a failure.
-- **Needs You.** A **No change needed** row carrying the session's reason, with **Close (No Change)**, Show Session (to
-  disagree; the next handoff is verified as usual) and Set aside.
-- **Close (No Change).** One click, no prompt: closes the bead with `No change needed: <summary>`, drops the dispatch
-  label and ends the session. Refused when the branch has since gained commits main does not have. The empty worktree
-  and branch are removed by the reconciler, as for any close outside the queue.
-
-**Why a fourth outcome** rather than `done` with no commits: `done` keeps meaning "there is work to verify and merge",
-so verify and the merge queue never meet an empty branch.
+**Why not a handoff outcome.** A fourth outcome (`no-change`, with its own waiting reason and a close verb in Needs You)
+was built and withdrawn in this bead: the Close gate already gave the user the same sign-off, and the option of none,
+without a contract change. What it gave up: a close request lives in the session, so if the session dies before the user
+answers, the finding is not on the bead and the bead reads as ended without a handoff.
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
 `/bw-dispatch` command, `.claude/commands/bw-dispatch.md`), or, for a manual `/bead` session, by the kit's

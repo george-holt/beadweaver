@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { isAnswerReason, WAITING_REASONS } from '../../../dispatch/conventions';
+import { WAITING_REASONS } from '../../../dispatch/conventions';
 import { CheckResult, VerifyBackend, VerifyWorkspace, checkSummary, decisionOf, onlyConflicts, verifyBead } from '../../../dispatch/verify';
 
 /**
@@ -125,7 +125,7 @@ suite('decisionOf (bw-jztx.9)', () => {
   });
 
   test('every waiting reason that is a failure gets a decision whose recommendation is one of its options', () => {
-    for (const reason of WAITING_REASONS.filter((x) => !isAnswerReason(x))) {
+    for (const reason of WAITING_REASONS.filter((x) => x !== 'question' && x !== 'permission')) {
       for (const retries of [undefined, '0', '1', '2']) {
         const d = decisionOf(waiting(reason), retries === undefined ? {} : { dispatch_retry_count: retries });
         assert.ok(d, `${reason}/${retries}`);

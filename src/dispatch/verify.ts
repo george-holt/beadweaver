@@ -406,7 +406,7 @@ export function verifiedTreeOf(raw: unknown): string | undefined {
   return typeof tree === 'string' && tree.trim() !== '' ? tree.trim() : undefined;
 }
 
-const OUTCOMES = ['done', 'blocked', 'needs-input', 'no-change'];
+const OUTCOMES = ['done', 'blocked', 'needs-input'];
 
 /**
  * Same rule as kit/hooks/lib/handoff.js `criteriaOf` (what scripts/dispatch/handoff.js uses): non-blank lines, list
@@ -1133,10 +1133,6 @@ function unfinished(read: ReadHandoff): VerifyResult {
     detail = `session asked: ${read.handoff.question}`;
   } else if (read.handoff.outcome === 'needs-input') {
     detail = 'outcome needs-input but no question was given';
-  } else if (read.handoff.outcome === 'no-change') {
-    // Contract 8 (bw-mnwm): nothing was changed, so there is nothing to check; the user reads why and closes it.
-    waitingReason = 'no-change';
-    detail = `no change needed: ${read.handoff.summary}`;
   } else if (read.handoff.outcome === 'blocked') {
     waitingReason = 'blocked';
     blocked = true;
