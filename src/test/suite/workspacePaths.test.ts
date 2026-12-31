@@ -43,7 +43,7 @@ export const ALLOWED: readonly Allowed[] = [
   { file: 'backend/bdBackend.ts', paths: ['.claude/kit/config.json'], kind: 'opt-in', why: 'read only to learn whether the repo opted into the `bw-` id format; absent means bd\'s own ids are kept' },
   { file: 'backend/bdBackend.ts', paths: ['graph.json', 'metadata.json', 'value.txt', 'editor.cjs'], kind: 'shipped', why: 'files the extension writes inside its own mkdtemp scratch folder under os.tmpdir() and removes' },
   { file: 'backend/bdBackend.ts', paths: ['.beads'], kind: 'shipped', why: BEADS },
-  { file: 'backend/bdServe.ts', paths: ['.beads'], kind: 'shipped', why: BEADS },
+  { file: 'backend/bdServe.ts', paths: ['.beads', 'dolt/proxy.pid'], kind: 'shipped', why: `${BEADS}; \`dolt/proxy.pid\` is bd's own record of its db-proxy, read to stop a proxy that lost its database (bw-rzdq)` },
   { file: 'backend/cityStore.ts', paths: ['supervisor.toml'], kind: 'opt-in', why: 'Gas City home, read only when the Gas City engine is selected' },
   { file: 'backend/repositoryPath.ts', paths: ['stores/.beads'], kind: 'shipped', why: HOME },
   { file: 'backend/snapshotFile.ts', paths: ['.beads'], kind: 'shipped', why: BEADS },

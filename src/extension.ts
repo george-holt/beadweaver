@@ -625,6 +625,13 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       const sup = new BdServeSupervisor(root, {
         port: vscode.workspace.getConfiguration('beadweaver.lite').get<number>('bdServePort', 47841),
         env: workspaceEnv(root, context.secrets),
+        // bw-rzdq: a serve that has lost its database is replaced, but only while the CLI can still read the store.
+        storeReadable: async () =>
+          execBd(['list', '--json', '--limit', '1'], root, undefined, await workspaceEnv(root, context.secrets)()).then(
+            () => true,
+            () => false,
+          ),
+        log: (line) => output.info(line),
       });
       entry = { sup, run: serveRunner(sup, execBd, bdServeEnabled, cliActor(root)) };
       serves.set(root, entry);

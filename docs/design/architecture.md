@@ -377,6 +377,15 @@ answered from the snapshot, so the views still reach the bead store only through
 - **Comments of many beads come from one `bd export`** (bw-pytc, `IssueBackend.storeCommentsByBead`): each
   process start blocks the extension host, so a read covering every recent bead never starts one per bead. It
   returns store comments only, not the local event log.
+- **A `bd serve` that lost its database is replaced** (bw-rzdq, [bdServe.ts](../../src/backend/bdServe.ts),
+  `beadweaver.lite.useBdServe`): after the Dolt server restarts on another port, a serve started before it answers
+  503 `db_unavailable` for good, its db-proxy still pointing at the old port, and no new serve starts while that proxy
+  lives. Every call then spawns `bd` (about 250 ms each), and every screen slows together. When the workspace's serve
+  says 503 while the per-call CLI reads the store, Beadweaver stops the serve and its proxy, even ones another window
+  started, and starts a fresh one. If the CLI cannot read either, nothing is stopped. A proxy is stopped only when the
+  process its record names listens on the recorded port. A serve that is down is retried at most once per cooldown
+  (30 s), since a start attempt blocks the host. Finding the serve's process needs `netstat` (Windows) or `lsof`
+  (elsewhere); without it nothing is stopped and the CLI is used.
 - **Not on the snapshot:** launch, takeover and verify read and write through a fresh `BdBackend`,
   because they act on the result. `bd list` hides closed beads, so `show` of a bead the snapshot
   lacks falls back to `bd show`.

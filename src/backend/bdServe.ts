@@ -92,6 +92,46 @@ export const spawnServe: ServeSpawner = (port, cwd, env) => {
   };
 };
 
+/** How a stale serve and its db-proxy are found and stopped. */
+export interface ServeProcesses {
+  /** The pid listening on a loopback port; undefined when nothing does, or it cannot be found. */
+  listenerPid(port: number): Promise<number | undefined>;
+  kill(pid: number): Promise<void>;
+}
+
+/** The pid listening on `port` in `netstat -ano` output. A listener is told by its foreign address: the state word is translated. */
+export function netstatListener(out: string, port: number): number | undefined {
+  for (const line of out.split('\n')) {
+    const [proto, local, foreign, ...rest] = line.trim().split(/\s+/);
+    if (proto === 'TCP' && local?.endsWith(`:${port}`) && (foreign === '0.0.0.0:0' || foreign === '[::]:0')) {
+      return Number(rest[rest.length - 1]) || undefined;
+    }
+  }
+  return undefined;
+}
+
+const output = (file: string, args: string[]): Promise<string> =>
+  new Promise((resolve) => execFile(file, args, { windowsHide: true, timeout: 10_000 }, (_e, out) => resolve(String(out ?? ''))));
+
+/** netstat / taskkill on Windows, lsof / SIGKILL elsewhere (no lsof: no pid, so nothing is stopped). */
+export const osProcesses: ServeProcesses = {
+  listenerPid: async (port) =>
+    process.platform === 'win32'
+      ? netstatListener(await output('netstat', ['-ano', '-p', 'TCP']), port)
+      : Number((await output('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'])).split('\n')[0]) || undefined,
+  kill: async (pid) => {
+    if (process.platform === 'win32') {
+      await output('taskkill', ['/pid', String(pid), '/T', '/F']);
+    } else {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+    }
+  },
+};
+
 export interface ServeOptions {
   port: number;
   env?: EnvProvider;
@@ -102,10 +142,17 @@ export interface ServeOptions {
   probeIntervalMs?: number;
   /** Per-request timeout. */
   requestTimeoutMs?: number;
-  /** The least time between two restarts of a serve that went down. */
+  /** The least time between two starts of a serve that is down. */
   restartCooldownMs?: number;
   now?: () => number;
+  /** Whether the per-call CLI reads the store right now. Omitted: no serve or proxy is ever stopped to repair one. */
+  storeReadable?: () => Promise<boolean>;
+  processes?: ServeProcesses;
+  log?: (line: string) => void;
 }
+
+/** `ready`: this workspace's serve answers. `stale`: it is this workspace's, but says its database is unavailable. */
+type Probe = 'ready' | 'stale' | 'absent';
 
 const same = (a: string, b: string) => path.resolve(a).replace(/[\\/]+$/, '').toLowerCase() === path.resolve(b).replace(/[\\/]+$/, '').toLowerCase();
 
@@ -133,9 +180,12 @@ export class BdServeSupervisor {
     return this.opts.port;
   }
 
-  /** Starts serve in the background when it is not up; resolves when it is up or has failed to come up. Idempotent. */
+  /**
+   * Starts serve in the background when it is not up; resolves when it is up or has failed to come up. Idempotent. Every
+   * bd call asks for this, so a serve that is down is tried at most once per cooldown: a spawn blocks the host (bw-rzdq).
+   */
   start(): Promise<void> {
-    if (this.state === 'up') {
+    if (this.state === 'up' || (this.state === 'down' && this.sinceStart() < (this.opts.restartCooldownMs ?? 30_000))) {
       return Promise.resolve();
     }
     this.starting ??= this.bringUp().finally(() => {
@@ -150,10 +200,11 @@ export class BdServeSupervisor {
       return;
     }
     this.state = 'down';
-    const now = (this.opts.now ?? Date.now)();
-    if (now - this.startedAt >= (this.opts.restartCooldownMs ?? 30_000)) {
-      void this.start();
-    }
+    void this.start();
+  }
+
+  private sinceStart(): number {
+    return (this.opts.now ?? Date.now)() - this.startedAt;
   }
 
   stop(): void {
@@ -168,7 +219,11 @@ export class BdServeSupervisor {
       throw new ServeUnavailable('bd serve is not up', false);
     }
     try {
-      return await (this.opts.http ?? httpServe)(method, this.opts.port, `${BASE}${urlPath}`, body === undefined ? undefined : JSON.stringify(body), this.opts.requestTimeoutMs ?? 30_000);
+      const r = await (this.opts.http ?? httpServe)(method, this.opts.port, `${BASE}${urlPath}`, body === undefined ? undefined : JSON.stringify(body), this.opts.requestTimeoutMs ?? 30_000);
+      if (r.status === 503) {
+        this.noteDown(); // serve is up and its database is not: bringUp sorts out which of the two is broken
+      }
+      return r;
     } catch (e) {
       this.noteDown();
       throw e;
@@ -178,11 +233,100 @@ export class BdServeSupervisor {
   private async bringUp(): Promise<void> {
     this.state = 'starting';
     this.startedAt = (this.opts.now ?? Date.now)();
-    // Another window (or a leftover of ours) may already serve this workspace on the port: adopt it, never kill it.
-    if (await this.probe()) {
+    // Another window (or a leftover of ours) may already serve this workspace on the port: adopt it. It is stopped only
+    // when it cannot reach its database while bd can (bw-rzdq).
+    const found = await this.probe();
+    if (found === 'ready') {
       this.state = 'up';
       return;
     }
+    if (found === 'stale' && !(await this.stopStale())) {
+      this.giveUp();
+      return;
+    }
+    if (await this.spawnReady()) {
+      return;
+    }
+    if (!this.isStopped() && (await this.opts.storeReadable?.())) {
+      // Another window may be starting one on this port right now (stopping its serve makes it do so): adopt that one.
+      if (await this.awaitReady()) {
+        return;
+      }
+      // Else a db-proxy left behind by a serve that is gone keeps every new serve from starting while the Dolt port differs.
+      const processes = this.opts.processes ?? osProcesses;
+      if ((await processes.listenerPid(this.opts.port)) === undefined && (await this.stopProxy()) && (await this.spawnReady())) {
+        return;
+      }
+    }
+    this.giveUp();
+  }
+
+  /** Waits as long as a spawn of our own would for a ready serve to answer on the port; true when one did. */
+  private async awaitReady(): Promise<boolean> {
+    for (let i = 0; i < (this.opts.probeAttempts ?? 60) && !this.isStopped(); i++) {
+      if ((await this.probe()) === 'ready') {
+        this.state = 'up';
+        return true;
+      }
+      await new Promise((r) => setTimeout(r, this.opts.probeIntervalMs ?? 250));
+    }
+    return false;
+  }
+
+  private giveUp(): void {
+    if (!this.isStopped()) {
+      this.state = 'down';
+    }
+  }
+
+  /**
+   * Stops this workspace's stale serve and its db-proxy; false when that would not help (bd cannot read the store either)
+   * or the serve's process cannot be found. The proxy holds the Dolt server's old port and no new serve starts beside it.
+   */
+  private async stopStale(): Promise<boolean> {
+    if (!(await this.opts.storeReadable?.())) {
+      return false;
+    }
+    // A second look after a pause: the database may have been away for a moment, or another window repaired it.
+    await new Promise((r) => setTimeout(r, this.opts.probeIntervalMs ?? 250));
+    const again = await this.probe();
+    if (again !== 'stale') {
+      return true;
+    }
+    const processes = this.opts.processes ?? osProcesses;
+    const pid = await processes.listenerPid(this.opts.port);
+    if (pid === undefined) {
+      return false;
+    }
+    this.opts.log?.(`bd serve on port ${this.opts.port} cannot reach its database while bd can: stopping it and its db-proxy to start a fresh one`);
+    await this.stopProxy();
+    await processes.kill(pid);
+    this.proc = undefined;
+    return true;
+  }
+
+  /** Stops the workspace's db-proxy, only if the pid its record names is the one listening on the recorded port (a pid is reused). */
+  private async stopProxy(): Promise<boolean> {
+    const processes = this.opts.processes ?? osProcesses;
+    try {
+      const file = path.join(await this.beadsDir(), 'dolt', 'proxy.pid');
+      const record = JSON.parse(fs.readFileSync(file, 'utf8')) as { pid?: number; port?: number; kind?: string };
+      if (record.kind !== 'db-proxy' || !record.pid || !record.port || (await processes.listenerPid(record.port)) !== record.pid) {
+        return false;
+      }
+      await processes.kill(record.pid);
+      return true;
+    } catch {
+      return false; // no record, no proxy
+    }
+  }
+
+  private async beadsDir(): Promise<string> {
+    return ((await this.opts.env?.()) ?? {}).BEADS_DIR ?? path.join(this.root, '.beads');
+  }
+
+  /** Spawns a serve and waits for it to be ready; false when it exited or never became ready (it is then stopped). */
+  private async spawnReady(): Promise<boolean> {
     const env = (await this.opts.env?.()) ?? {};
     let exited = false;
     const proc = (this.opts.spawner ?? spawnServe)(this.opts.port, this.root, env);
@@ -193,9 +337,9 @@ export class BdServeSupervisor {
     const attempts = this.opts.probeAttempts ?? 60;
     for (let i = 0; i < attempts; i++) {
       if (this.isStopped()) {
-        return;
+        return true;
       }
-      if (await this.probe()) {
+      if ((await this.probe()) === 'ready') {
         this.state = 'up';
         proc.onExit(() => {
           if (this.state === 'up') {
@@ -205,7 +349,7 @@ export class BdServeSupervisor {
         if (exited) {
           this.noteDown();
         }
-        return;
+        return true;
       }
       if (exited) {
         break;
@@ -214,9 +358,7 @@ export class BdServeSupervisor {
     }
     this.proc = undefined;
     proc.kill();
-    if (!this.isStopped()) {
-      this.state = 'down';
-    }
+    return false;
   }
 
   /** `stop()` may run while `bringUp` awaits; a method call keeps the compiler from narrowing `state` across those awaits. */
@@ -224,24 +366,29 @@ export class BdServeSupervisor {
     return this.state === 'stopped';
   }
 
-  /** Ready (the probe query answers 200) and serving *this* workspace: a port held by another project must not be used. */
-  private async probe(): Promise<boolean> {
+  /**
+   * Ready (the probe query answers 200) and serving *this* workspace: a port held by another project must not be used,
+   * or stopped. `/context` answers without the database.
+   */
+  private async probe(): Promise<Probe> {
     const h = this.opts.http ?? httpServe;
     try {
       const ready = await h('GET', this.opts.port, READY_PATH, undefined, 5_000);
-      if (ready.status !== 200) {
-        return false;
+      if (ready.status !== 200 && ready.status !== 503) {
+        return 'absent';
       }
       const ctx = await h('GET', this.opts.port, `${BASE}/context`, undefined, 5_000);
       if (ctx.status !== 200) {
-        return false;
+        return 'absent';
       }
       const c = JSON.parse(ctx.body) as { beads_dir?: string; repo_root?: string };
-      const env = (await this.opts.env?.()) ?? {};
-      const mine = env.BEADS_DIR ?? path.join(this.root, '.beads');
-      return typeof c.beads_dir === 'string' && same(c.beads_dir, mine) && fs.existsSync(mine);
+      const mine = await this.beadsDir();
+      if (typeof c.beads_dir !== 'string' || !same(c.beads_dir, mine) || !fs.existsSync(mine)) {
+        return 'absent';
+      }
+      return ready.status === 200 ? 'ready' : 'stale';
     } catch {
-      return false;
+      return 'absent';
     }
   }
 }
