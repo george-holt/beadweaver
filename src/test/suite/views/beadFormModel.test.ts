@@ -56,6 +56,14 @@ suite('beadFormModel', () => {
   suite('planBeadSave', () => {
     const baseline = fieldsOf(issue());
 
+    test('an id no listed bead has is still planned as parent and dependency, for the host and bd to check (bw-vpta)', () => {
+      const submitted = { ...baseline, parent: 'bw-none', dependencies: [{ dependsOnId: 'bw-gone', type: 'blocks' }] };
+      assert.deepStrictEqual(planBeadSave(baseline, baseline, submitted).writes, [
+        { field: 'parent', value: 'bw-none' },
+        { field: 'dependencies', add: [{ dependsOnId: 'bw-gone', type: 'blocks' }], remove: [] },
+      ]);
+    });
+
     test('no writes when submitted equals baseline', () => {
       const plan = planBeadSave(baseline, baseline, baseline);
       assert.deepStrictEqual(plan.writes, []);

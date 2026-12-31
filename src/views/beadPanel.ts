@@ -40,7 +40,7 @@ export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
  */
 export const BEAD_PANEL_MESSAGES: readonly string[] = [
   'confirmResult', 'editing', 'renderAnswer', 'explainCost', 'openCause', 'openRunLog', 'editBeadGates', 'reload', 'save', 'delete', 'addComment',
-  'copyId', 'openDecision', 'showSession', 'openFile', 'revealPath', 'copyPath',
+  'copyId', 'openDecision', 'showSession', 'openFile', 'revealPath', 'copyPath', 'lookupBeads',
 ];
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.svg': 'image', '.mp4': 'video' };
@@ -487,6 +487,12 @@ export class BeadPanel {
     }
     if (m.type === 'renderAnswer') {
       this.handleRenderAnswer(m as { seq?: unknown; ok?: unknown });
+      return;
+    }
+    if (m.type === 'lookupBeads') {
+      // What the Epic field and the add-dependency row match what is typed against (bw-vpta); a failed read offers none.
+      const all = await this.everyBead().catch((): readonly Issue[] => []);
+      this.post({ type: 'beads', beads: all.map(({ id, title, status, issueType }) => ({ id, title, status, issueType })) });
       return;
     }
     if (this.mode.kind === 'edit' && (m.type === 'explainCost' || m.type === 'openCause')) {

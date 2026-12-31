@@ -139,7 +139,7 @@ suite('bead form and ask form writes are timed (bw-pupa)', () => {
   });
 
   const forms: Array<[string, readonly string[], Readonly<Record<string, MessageLatency>>, readonly LatencyExemption[], string[]]> = [
-    ['bead form', BEAD_PANEL_MESSAGES, BEAD_PANEL_LATENCY, BEAD_PANEL_LATENCY_EXEMPT, ['beadForm.ts', 'beadPanelHtml.ts']],
+    ['bead form', BEAD_PANEL_MESSAGES, BEAD_PANEL_LATENCY, BEAD_PANEL_LATENCY_EXEMPT, ['beadForm.ts', 'beadLookupScript.ts', 'beadPanelHtml.ts']],
     ['ask form', ASK_FORM_MESSAGES, ASK_FORM_LATENCY, ASK_FORM_LATENCY_EXEMPT, ['askFormHtml.ts']],
   ];
   for (const [name, messages, definitions, exempt, pages] of forms) {

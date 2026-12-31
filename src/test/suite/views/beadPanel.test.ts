@@ -80,6 +80,44 @@ suite('BeadPanel', () => {
     assert.strictEqual(await settledAt(() => tabs().length, 2), 2);
   });
 
+  test('lookupBeads answers with id, title, state and type of every bead, and the page does not hold them (bw-vpta)', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    const why = { ...fakeWhy().why, readings: () => [], listIssues: async () => [issue('bw-ep1', { issueType: 'epic', title: 'Only in the lookup' })] };
+    const p = show('bw-lk', backendOf(async (id) => issue(id)), ev.event, { ...noopActionsDeps, why });
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('Title bw-lk'), true));
+    const sent: unknown[] = [];
+    (p.panel.webview as unknown as { postMessage: (m: unknown) => Promise<boolean> }).postMessage = async (m) => (sent.push(m), true);
+    await p.handleMessage({ type: 'lookupBeads' });
+    assert.ok(await settledAt(() => sent.length, 1));
+    assert.deepStrictEqual((sent[0] as { beads: unknown }).beads, [{ id: 'bw-ep1', title: 'Only in the lookup', status: 'open', issueType: 'epic' }]);
+    assert.ok(!p.panel.webview.html.includes('Only in the lookup'));
+  });
+
+  test('Save of a chosen epic and dependency writes the parent and the dependency; an id bd does not know is shown as its error (bw-vpta)', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    const { backend, calls } = recordingActionsBackend();
+    const actions: IssueActionsBackend = {
+      ...backend,
+      addDependency: async (id, on, type) => {
+        if (on === 'bw-none') {
+          throw new BackendError('command-failed', `bd dep add failed: no issue found: ${on}`);
+        }
+        await backend.addDependency(id, on, type);
+      },
+    };
+    const p = show('bw-sv', backendOf(async (id) => issue(id)), ev.event, { backend: actions, refresh: () => {} });
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('Title bw-sv'), true));
+    const sent: { type?: string; failures?: { message: string }[] }[] = [];
+    (p.panel.webview as unknown as { postMessage: (m: never) => Promise<boolean> }).postMessage = async (m) => (sent.push(m), true);
+    const fields = { title: 'Title bw-sv', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: 'bw-ep1', dependencies: [{ dependsOnId: 'bw-dep1', type: 'blocks' }] };
+    await p.handleMessage({ type: 'save', id: 'bw-sv', mode: 'edit', fields });
+    assert.deepStrictEqual(calls, [['setParent', 'bw-sv', 'bw-ep1'], ['addDependency', 'bw-sv', 'bw-dep1', 'blocks']]);
+    await p.handleMessage({ type: 'save', id: 'bw-sv', mode: 'edit', fields: { ...fields, parent: '', dependencies: [{ dependsOnId: 'bw-none', type: 'blocks' }] } });
+    const result = () => sent.filter((m) => m.type === 'saveResult').at(-1);
+    assert.ok(await settledAt(() => (result()?.failures ?? []).length, 1));
+    assert.match(result()!.failures![0].message, /no issue found: bw-none/);
+  });
+
   test('renders the bead and re-reads on a change event', async () => {
     const ev = new vscode.EventEmitter<void>();
     let n = 0;

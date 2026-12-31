@@ -180,6 +180,7 @@ export const BEAD_PANEL_LATENCY_EXEMPT: readonly LatencyExemption[] = [
   { command: 'openFile', reason: 'opens a file or a diff for reading; changes no bead' },
   { command: 'revealPath', reason: 'shows a path in the file manager; changes no bead' },
   { command: 'copyPath', reason: 'copies a path to the clipboard; changes no bead' },
+  { command: 'lookupBeads', reason: 'reads the bead list for the Epic and dependency fields; changes no bead' },
 ];
 
 /** The ask form's one message: the answer handed to the session, after any follow-up bead a Scope ask creates. */

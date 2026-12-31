@@ -13,6 +13,7 @@
 
 import { JudgmentKey } from '../dispatch/conventions';
 import { BeadFormFields } from './beadFormModel';
+import { LOOKUP_STYLE, lookupAttrs, lookupList, lookupScript } from './beadLookupScript';
 import { foldRow, group, ic } from './decisionHtml';
 import { esc } from './html';
 
@@ -123,10 +124,10 @@ ${Object.entries(TEXTAREA_HEIGHTS).map(([id, h]) => `  #${id} { min-height: ${h}
   table.dep-rows td:first-child, table.dep-rows td.dep-id, table.dep-rows td:last-child { width: 1%; white-space: nowrap; }
   table.dep-rows td:last-child { padding-right: 0; }
   .bead-form table.dep-rows select { min-width: 150px; }
-  .rel-add { display: flex; gap: 8px; margin-top: 8px; }
+  .rel-add { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
   .bead-form .rel-add select { flex: none; width: 160px; }
-  .bead-form .rel-add input[type="text"] { flex: 1; min-width: 0; }
-  .rel-add button { flex: none; white-space: nowrap; }
+  .rel-add .lookup { flex: 1; }
+  .rel-add button { flex: none; white-space: nowrap; }${LOOKUP_STYLE}
   #bead-form-banner { padding: 8px 10px; border-radius: var(--r-menu-item); display: none; }
   #bead-form-banner.info { background: var(--vscode-inputValidation-infoBackground); border: 1px solid var(--vscode-inputValidation-infoBorder); }
   #bead-form-banner.error { background: var(--vscode-inputValidation-errorBackground); border: 1px solid var(--vscode-inputValidation-errorBorder); }
@@ -164,7 +165,8 @@ function dependsOnRow(fields: BeadFormFields, parts: BeadPageParts): string {
   const summary = n === 0 ? 'Nothing' : `<strong>${n} ${n === 1 ? 'bead' : 'beads'}</strong>`;
   const body = `<table class="dep-rows" id="bf-dependencies">${fields.dependencies.map((d, i) => depRow(d, i, parts)).join('')}</table>
 <div class="rel-add"><select id="bf-new-dep-type" aria-label="Kind of new dependency">${DEPENDENCY_TYPES.map((t) => option(t, word(DEPENDENCY_WORDS, t), 'blocks')).join('')}</select>
-<input type="text" id="bf-new-dep-id" placeholder="Id of the bead to depend on" aria-label="Id of the bead to depend on">
+<div class="lookup"><input type="text" id="bf-new-dep-id" placeholder="Id or title of the bead to depend on" aria-label="Id or title of the bead to depend on"${lookupAttrs('bf-new-dep-id')}>
+${lookupList('bf-new-dep-id', 'Matching beads')}</div>
 <button type="button" class="btn btn-secondary" id="bf-add-dep">Add dependency</button></div>`;
   return foldRow('depends', 'Depends on', ic('note', 'quiet'), summary, body, true);
 }
@@ -239,7 +241,7 @@ ${parts.dates ?? ''}</header>
 <div><label for="bf-status">Status</label><select id="bf-status">${optionsWith(STATUSES, fields.status).map((s) => option(s, word(STATUS_WORDS, s), fields.status)).join('')}</select></div>
 <div><label for="bf-assignee">Assignee</label><input type="text" id="bf-assignee" value="${esc(fields.assignee)}" placeholder="Unassigned"></div>
 ${edit ? `<h3>Ranking</h3><div id="bf-judgment">${JUDGMENT_FIELDS.map((f) => judgmentField(f, fields[f.key], inherited[f.key])).join('')}</div>` : ''}
-<div class="wide"><label for="bf-parent">Epic</label><input type="text" id="bf-parent" value="${esc(parentValue)}"${parentLocked ? ' disabled' : ''} placeholder="No epic. Type an id."></div>
+<div class="wide lookup"><label for="bf-parent">Epic</label><input type="text" id="bf-parent" value="${esc(parentValue)}"${parentLocked ? ' disabled' : ''} placeholder="No epic. Type an id or a title."${lookupAttrs('bf-parent')}>${lookupList('bf-parent', 'Matching epics')}</div>
 <div class="wide"><label for="bf-labels">Labels (comma-separated)</label><div class="label-chips" id="bf-label-chips">${chips}</div><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" placeholder="Add a label" title="The user's own labels only: the dispatcher's labels (dispatch-*, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
 </div>
 <div class="card-actions">${save}${edit ? '<span class="save-state" id="bf-save-state">No unsaved changes</span><span class="more"><button type="button" class="btn btn-secondary" id="bf-discard" hidden>Discard</button><button type="button" class="btn btn-secondary" id="bf-reload">Reload</button><button type="button" class="btn btn-danger" id="bf-delete">Delete…</button></span>' : ''}</div>
@@ -488,6 +490,9 @@ export const FORM_SCRIPT = `
     textareaIds.forEach((tid) => { const el = byId(tid); if (el) { observer.observe(el); } });
   }
 
+${lookupScript(STATUS_WORDS)}
+  const showBeads = setUpLookups();
+
   function save() {
     hideBanner();
     vscode.postMessage({ type: 'save', id, mode, fields: gather() });
@@ -531,7 +536,9 @@ export const FORM_SCRIPT = `
   window.addEventListener('message', (event) => {
     const msg = event.data;
     if (!msg || typeof msg !== 'object') { return; }
-    if (msg.type === 'confirm') {
+    if (msg.type === 'beads') {
+      showBeads(msg.beads || []);
+    } else if (msg.type === 'confirm') {
       showBanner('info', escapeHtml(msg.message) +
         '<div class="confirm-actions"><button type="button" class="btn btn-primary" id="bf-confirm-yes">' + escapeHtml(msg.actionLabel) +
         '</button> <button type="button" class="btn btn-secondary" id="bf-confirm-no">Cancel</button></div>');

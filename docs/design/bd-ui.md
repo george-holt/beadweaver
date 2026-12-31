@@ -108,6 +108,14 @@ at once; the page is in five parts.
 5. **Record**: Comments, Activity (timeline and runs), Cost, Gates and Other metadata, one folded row
    each with a summary. Activity, Cost and Other metadata are absent when there is nothing to show.
 
+**Finding a bead to link (bw-vpta)** *(built)*. The Epic field and the add-dependency row take part of
+a title or of an id and list the matching beads with id, title and state, open ones first, eight at
+most; the Epic field lists epics only. The keys are the arrows, Enter and Escape. Choosing one puts its
+id in the field, and Save checks that id like any typed one, so a full id that is not listed still
+works. Why the page asks the host for the beads when a field is focused instead of being drawn with
+them: a page holding every bead's title would be redrawn, or flagged as changed elsewhere, whenever any
+bead changed.
+
 Times are shown in the user's local time zone in short form
 ([shortTime.ts](../../src/views/shortTime.ts)).
 
