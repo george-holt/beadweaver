@@ -983,6 +983,12 @@ function decisionsApprovedSection(issue: Issue): string {
   return section(mergeConfirmText(titles.length), `<ul class="decisions">${titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`);
 }
 
+/** bw-kzdz: the rating row is secondary to the buttons; its scores move to the next line together. */
+const RATING_STYLE = `
+  #dx-rating-row { font-size: 0.9em; }
+  .dx-scores { white-space: nowrap; }
+`;
+
 function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string {
   if (kind === 'failed') {
     // bw-eptd.7: Show Session replaces Retry and Send back -- the session comes forward and the human says what to change there.
@@ -998,7 +1004,7 @@ function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string 
   const ratingLabels = [1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="dx-rating" value="${n}"> ${n}</label>`).join(' ');
   return section(
     'Decide',
-    `<p id="dx-rating-row">Experience rating (optional, one click, never blocks Merge): ${ratingLabels}</p>
+    `<p id="dx-rating-row">Engineering experience rating: <span class="dx-scores">${ratingLabels}</span></p>
 <textarea id="dx-note" data-reveal hidden placeholder="Note on this merge (optional)"></textarea>
 <textarea id="reason" data-reveal hidden placeholder="Reason (required)"></textarea>
 <p>
@@ -1493,7 +1499,7 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${nonce ? `default-src 'none'; img-src https: data: vscode-resource:; media-src https: data: vscode-resource:; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`}">
 <title>${esc(title)}</title>
-<style>${STYLE}</style></head>
+<style>${STYLE}${RATING_STYLE}</style></head>
 <body>
 ${content}
 ${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${decisionScript(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}</script>` : ''}

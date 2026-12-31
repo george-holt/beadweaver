@@ -434,6 +434,30 @@ suite('decisionHtml form controls (bw-nkns): themed, no white boxes in dark mode
   });
 });
 
+suite('merge screen rating row (bw-kzdz): short label, smaller text, scores wrap as one group', () => {
+  const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-t'), demoMedia: [] }, undefined);
+  const row = /<p id="dx-rating-row">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? '';
+
+  test("the row reads 'Engineering experience rating:' without the old bracketed note", () => {
+    assert.ok(row.startsWith('Engineering experience rating: <'), row);
+    assert.ok(!html.includes('never blocks Merge'), 'old note gone');
+  });
+
+  test('the row is set in a size relative to the body text, not in fixed pixels', () => {
+    const size = /font-size:\s*([^;]+)/.exec(ruleFor(html, '#dx-rating-row'))?.[1].trim() ?? '';
+    const relative = /^(0?\.\d+)em$/.exec(size);
+    assert.ok(relative, `relative size: ${size}`);
+  });
+
+  test('one no-wrap element holds all five scores, each radio with its number', () => {
+    const group = /<span class="dx-scores">([\s\S]*)<\/span>$/.exec(row)?.[1] ?? '';
+    for (const n of [1, 2, 3, 4, 5]) {
+      assert.ok(group.includes(`<label><input type="radio" name="dx-rating" value="${n}"> ${n}</label>`), `score ${n}: ${row}`);
+    }
+    assert.ok(/white-space:\s*nowrap/.test(ruleFor(html, '.dx-scores')), 'group does not wrap');
+  });
+});
+
 suite('decisionHtml file links (bw-tqme): evidence paths open the file', () => {
   const EXISTING = new Set(['docs/demos/bw-l/shot.png', 'src/test/suite/views/decisionHtml.test.ts']);
   const exists = (rel: string) => EXISTING.has(rel);

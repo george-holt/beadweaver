@@ -246,7 +246,9 @@ A 1-5 rating and a free-text note, asked on the decision screen's *Merge* button
 ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts),
 [src/views/decisionPanel.ts](../../src/views/decisionPanel.ts)) — the same screen for a manual
 `/bead` session (reached via Submit) and a dispatched one, so the signal is not biased toward
-either path. Picking a rating is one click (a row of five radio buttons, not a dropdown) and is
+either path. The row reads **Engineering experience rating:**, in text slightly smaller than the
+card's body; when it has to wrap, the five scores move to the new line together (bw-kzdz).
+Picking a rating is one click (a row of five radio buttons, not a dropdown) and is
 never required: leaving it blank merges exactly as before. `DispatchActions.merge`
 ([src/dispatch/actions.ts](../../src/dispatch/actions.ts)) writes metadata `dx_rating` (the
 chosen 1-5 integer, as a string) and `dx_note` (the note, trimmed) only when a rating was given,
