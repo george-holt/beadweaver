@@ -33,6 +33,12 @@ function syncBookkeeping(claudeDir, file) {
   return name === '.staging' || (inside.length === 0 && (name === '.last-complete-round' || /^manifest\.json\.tmp(\.\w+)?$/.test(name)));
 }
 
+/**
+ * Claude Code deletes what its skill sync moved to `skills/.trash/` once it is old enough, from whichever session gets
+ * there (bw-ahbh). Nothing there is loaded, so a removal is let through; a new or changed file there is still listed.
+ */
+const removedFromTrash = (claudeDir, file, after) => !(file in after.files) && within(path.join(claudeDir, 'skills', '.trash'), file);
+
 /** Where the machine keeps things. Every field can be handed in, so a test never touches the real home. */
 function places(env = process.env, home = os.homedir()) {
   return {
@@ -264,7 +270,9 @@ async function changesSince(before, at, live = []) {
   const after = await capture({ worktree: before.own, ...at });
   const commits = await movedCommits(before, after);
   // A baseline recorded before a file counted as bookkeeping still holds it, which would read as removed.
-  const files = Object.fromEntries(Object.entries(before.files).filter(([file]) => !syncBookkeeping(at.claudeDir, file)));
+  const files = Object.fromEntries(
+    Object.entries(before.files).filter(([file]) => !syncBookkeeping(at.claudeDir, file) && !removedFromTrash(at.claudeDir, file, after)),
+  );
   return compare({ ...before, files }, after, { commits, landed: await landedCommits(before.repo, commits), live });
 }
 

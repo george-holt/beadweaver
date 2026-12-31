@@ -152,6 +152,41 @@ test('a synced skill, its manifest and look-alikes of the bookkeeping names are 
   assert.deepEqual((await w.changes()).paths, [...touched].sort());
 });
 
+test('expired entries removed from the skills trash list nothing', async (t) => {
+  const w = world(t);
+  const trash = path.join(w.home, '.claude', 'skills', '.trash');
+  put(path.join(trash, '1000-1-a', 'org_account', 'docx', 'SKILL.md'), 'old');
+  put(path.join(trash, '1000-1-a', 'org_account', '.last-complete-round'), 'round');
+  put(path.join(trash, '2000-1-b', 'SKILL.md'), 'newer');
+  await w.record('mine', w.mine);
+  fs.rmSync(path.join(trash, '1000-1-a'), { recursive: true });
+  assert.deepEqual((await w.changes()).paths, []);
+});
+
+test('a loaded skill changed or removed is listed while the trash is purged, as is a write into the trash', async (t) => {
+  const w = world(t);
+  const skills = path.join(w.home, '.claude', 'skills');
+  const synced = path.join(bucketOf(w), 's', 'SKILL.md');
+  const own = path.join(skills, 'mine', 'SKILL.md');
+  const lookalike = path.join(skills, 'mine', '.trash', 'run.js');
+  const kept = path.join(skills, '.trash', '2000-1-b', 'SKILL.md');
+  const expired = path.join(skills, '.trash', '1000-1-a');
+  put(synced, 'one');
+  put(own, 'one');
+  put(lookalike, 'one');
+  put(kept, 'one');
+  put(path.join(expired, 'SKILL.md'), 'old');
+  await w.record('mine', w.mine);
+  fs.rmSync(expired, { recursive: true });
+  const added = path.join(skills, '.trash', '3000-1-c', 'SKILL.md');
+  put(synced, 'changed');
+  fs.rmSync(own);
+  fs.rmSync(lookalike);
+  put(kept, 'changed');
+  put(added, 'new');
+  assert.deepEqual((await w.changes()).paths, [synced, own, lookalike, kept, added].sort());
+});
+
 test('a kept record is measured from the first baseline; no record reads as undefined', async (t) => {
   const w = world(t);
   assert.equal(await w.changes(), undefined);

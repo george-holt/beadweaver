@@ -2409,6 +2409,16 @@ run, so watching them held beads whose session wrote nothing outside its worktre
 inferred from their place and content, not observed). The synced skills and `manifest.json` stay watched, since sessions
 load them; so does a file of one of those names anywhere else.
 
+A file removed from `~/.claude/skills/.trash/` (bw-ahbh). The sync moves the skills it drops there, and Claude Code's
+retention clean-up deletes them once they are older than `cleanupPeriodDays` (30 days by default), or sooner when there
+are newer copies ([Claude Code's `.claude` directory](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically)).
+Whichever Claude Code process runs the clean-up, the comparison would charge the files to every bead open across it
+(bw-vpta, 218 files). Only removals are left out: nothing there is loaded, but a new or changed file there is still
+listed, and so is a skill that leaves its own folder. The cost: a session that deletes a trashed copy is not seen.
+
+**Every other change is charged to the bead being verified**, whoever made it (the user, Claude Code itself, another
+program), and `onOutsideWrite` decides what happens next. The only writers set apart are the ones named above.
+
 **What it cannot see.** A state comparison says what changed, not who changed it: the user is always
 possible. Not covered: ignored files in a checkout, folders inside the home folder other than those
 above, anywhere else on the machine, a write undone before verify, and a worktree created during the
