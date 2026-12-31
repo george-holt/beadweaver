@@ -178,6 +178,13 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | the **installed extension works in a repo that is not Beadweaver's**: only the built VSIX, a fake home, a fresh `master` repo | end-to-end; all but a real Claude Code session | `npm run check:hermetic` (`-- --open` leaves the window for the one manual stage, `-- --record real-session=ok\|fail[:note]`, `-- --status`) | temp `--extensions-dir`, `--user-data-dir`, HOME/USERPROFILE/APPDATA/CLAUDE_CONFIG_DIR/TEMP; `git init -b master`, `bd init`, a bare origin; no PATH entry or variable under this checkout |
 | no production code builds a path under the workspace or home that is not reviewed | unit | `npm test` (`src/test/suite/workspacePaths.test.ts`, allowlist in that file) | reads `src/` text, no process |
 
+**A real question shows as waiting (bw-ptue).** `npm run check:question-waiting`
+([scripts/launcher/question-waiting.js](../scripts/launcher/question-waiting.js), Windows, a signed-in `claude`) starts a
+real Haiku session under the Windows boundary in a temp repo with no hooks, has it ask a question, and passes when the
+bead would move to `dispatch-waiting` within a minute. Run it after a change to how a session's state is read, and after
+a Claude Code update: the behavior it rests on is Claude Code's, and no fake shows it. It costs a few cents and is in no
+suite. It copies the sign-in into the run's temp config folder and removes it with the folder.
+
 **Hermetic run in a foreign repo (bw-xyye).** `npm run check:hermetic`
 ([scripts/hermetic-run/run.js](../scripts/hermetic-run/run.js)) builds the VSIX (or takes `--vsix <file>`), then runs eleven
 stages itself and reports each (`ok`, `fail`, `skipped` when an earlier stage failed, `pending`): `vsix`; `isolation` (a fake home holding only a copy of the Claude
