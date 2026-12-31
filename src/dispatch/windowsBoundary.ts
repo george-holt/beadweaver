@@ -8,7 +8,7 @@ import { execFile } from 'child_process';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { adminDirOf, BoundaryProject, serverOf } from './boundary';
+import { adminDirOf, BoundaryProject, serverOf, sessionFiles } from './boundary';
 import { resolveClaudeExecutableAsync } from './claudeExecutable';
 
 /** The `session_boundary` value of a session started under the launcher. */
@@ -35,6 +35,8 @@ export async function readLaunchError(beadweaverHome: string, beadId: string): P
 }
 
 export interface Opening {
+  /** The session's bead: the only event log it may write. */
+  beadId: string;
   /** The bead's worktree. */
   worktree: string;
   /** The store's `.beads` folder: the main checkout's, or a Stealth repo's outside one. */
@@ -55,6 +57,7 @@ export function confinePlan(o: Opening): { lines: string[]; write: string[] } {
   const admin = adminDirOf(o.worktree);
   const git = path.dirname(path.dirname(admin));
   const inGit = (...parts: string[]) => path.join(git, ...parts);
+  const embedded = !serverOf(o.beadsDir);
   const made = [
     o.scratch,
     o.configDir,
@@ -67,12 +70,12 @@ export function confinePlan(o: Opening): { lines: string[]; write: string[] } {
     inGit('beadweaver', 'state'),
     inGit('beadweaver', 'runs'),
     path.join(o.beadsDir, 'bw-media'),
-    ...(serverOf(o.beadsDir) ? [] : [path.join(o.beadsDir, 'embeddeddolt')]),
+    ...(embedded ? [path.join(o.beadsDir, 'embeddeddolt')] : []),
   ];
   for (const dir of made) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  const write = [o.worktree, admin, ...made].map((p) => path.resolve(p));
+  const write = [o.worktree, admin, ...made, ...sessionFiles(o.beadsDir, o.beadId, embedded)].map((p) => path.resolve(p));
   const protect = [path.join(o.worktree, '.git'), path.join(admin, 'commondir'), path.join(admin, 'gitdir')];
   const env = {
     TEMP: o.scratch,
@@ -253,7 +256,7 @@ export class WindowsBoundary {
       }
       const configDir = confinedConfigDir(p.beadweaverHome);
       const sandbox = path.join(p.beadweaverHome, 'sandbox');
-      const plan = confinePlan({ worktree: cwd, beadsDir: p.beadsDir, scratch: path.join(sandbox, 'tmp', beadId), configDir, npmCache: path.join(sandbox, 'npm-cache'), gitRoot: this.prepared.gitRoot });
+      const plan = confinePlan({ beadId, worktree: cwd, beadsDir: p.beadsDir, scratch: path.join(sandbox, 'tmp', beadId), configDir, npmCache: path.join(sandbox, 'npm-cache'), gitRoot: this.prepared.gitRoot });
       // Beside the launcher, where no confined session can write it.
       const file = planFile(path.dirname(this.prepared.launcher), beadId);
       fs.mkdirSync(path.dirname(file), { recursive: true });

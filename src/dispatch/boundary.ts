@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
+import { writer } from '../backend/journal';
 
 /** The `session_boundary` values: what bounds a session's writes. */
 export const LINUX_BOUNDARY = 'linux';
@@ -207,7 +208,27 @@ export class SocketRelay {
   }
 }
 
+/**
+ * The single files in the store a bounded session may write, their folders staying closed (bw-dtnt): its bead's event
+ * log, where its phases go, and bd's workspace gates, one beside the store folder and one beside its data folder.
+ * Creates them, since both boundaries open only what is there.
+ */
+export function sessionFiles(beadsDir: string, beadId: string | undefined, embedded: boolean): string[] {
+  const files = [
+    ...(beadId === undefined ? [] : [writer.eventFile(beadsDir, beadId)]),
+    `${path.resolve(beadsDir)}.gate.lock`,
+    path.join(beadsDir, `${embedded ? 'embeddeddolt' : 'dolt'}.gate.lock`),
+  ];
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.closeSync(fs.openSync(file, 'a'));
+  }
+  return files;
+}
+
 export interface BoundaryInputs {
+  /** The session's bead: the only event log it may write. */
+  beadId?: string;
   /** The store's `.beads` folder: the main checkout's, or a Stealth repo's outside one. */
   beadsDir: string;
   beadweaverHome: string;
@@ -243,10 +264,12 @@ const slash = (p: string): string => p.replace(/\\/g, '/');
 export function boundarySettings(o: BoundaryInputs): BoundarySettings {
   const home = o.home ?? os.homedir();
   const cache = path.join(o.beadweaverHome, 'sandbox', 'npm-cache');
-  const writable = [cache, path.join(o.beadsDir, 'bw-media'), ...(serverOf(o.beadsDir, home) ? [] : [path.join(o.beadsDir, 'embeddeddolt')])];
-  for (const dir of writable) {
+  const embedded = !serverOf(o.beadsDir, home);
+  const folders = [cache, path.join(o.beadsDir, 'bw-media'), ...(embedded ? [path.join(o.beadsDir, 'embeddeddolt')] : [])];
+  for (const dir of folders) {
     fs.mkdirSync(dir, { recursive: true });
   }
+  const writable = [...folders, ...sessionFiles(o.beadsDir, o.beadId, embedded)];
   const hidden = o.hiddenPaths
     .map((p) => (p === '~' || p.startsWith('~/') ? path.join(home, p.slice(2)) : p))
     .filter((p) => path.isAbsolute(p) && fs.existsSync(p));
@@ -361,18 +384,18 @@ export class LinuxBoundary {
    * it is bounded (a resume), so it is never started unbounded; a missing program then stops it (`failIfUnavailable`).
    * Switched off, only a `resume` of such a bead is still bounded: a resume keeps what its session started with.
    */
-  settings(recorded = false, resume = false): BoundarySettings | undefined {
+  settings(recorded = false, resume = false, beadId?: string): BoundarySettings | undefined {
     const p = this.project();
     if (this.platform !== 'linux' || !p || !this.bounded(p, recorded, resume)) {
       return undefined;
     }
     const server = serverOf(p.beadsDir);
     if (!server) {
-      return boundarySettings(p);
+      return boundarySettings({ ...p, beadId });
     }
     const relay = this.relayFor(p, server);
     void relay.ensure();
-    return boundarySettings({ ...p, socket: relay.socketPath });
+    return boundarySettings({ ...p, beadId, socket: relay.socketPath });
   }
 
   /**

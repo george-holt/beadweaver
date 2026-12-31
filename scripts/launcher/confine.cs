@@ -2,11 +2,12 @@
 // process it starts, everywhere but in the folders given. build.js compiles it on the user's machine (C# 5: the
 // compiler Windows includes). Why Low integrity, and what it does not stop: docs/spikes/windows-confinement/README.md.
 //
-//   confine.exe [--write <dir>]... [--protect <file>]... [--env <NAME=value>]... [--path <dir>]... -- <program> [args...]
+//   confine.exe [--write <path>]... [--protect <file>]... [--env <NAME=value>]... [--path <dir>]... -- <program> [args...]
 //   confine.exe --plan <file> -- <program> [args...]
-//   confine.exe --close <dir>...
+//   confine.exe --close <path>...
 //
-// --write    the command may write here. The folder stays open to any Low process until --close.
+// --write    the command may write here: a folder, or one file in a folder that stays closed. It stays open to any Low
+//            process until --close.
 // --protect  a file in an opened folder the command may not change, rename or delete (git's pointer files).
 // --env      a variable of the command's environment (bw-dhns.6: TEMP and the caches, redirected into opened folders).
 // --path     a folder put first on the command's PATH.
@@ -59,11 +60,11 @@ static class Confine
         try {
             if (args.Length > 0 && args[0] == "--close") {
                 var closing = new List<string>();
-                for (int i = 1; i < args.Length; i++) closing.Add(RealPath(args[i], true));
+                for (int i = 1; i < args.Length; i++) closing.Add(RealPath(args[i], !File.Exists(args[i])));
                 // every folder is tried: one that cannot be changed must not leave the others open
                 var left = new List<string>();
                 foreach (var dir in closing) {
-                    string failure = Icacls(dir, "/setintegritylevel", "(OI)(CI)M");
+                    string failure = Icacls(dir, "/setintegritylevel", Inherited(dir) + "M");
                     if (failure != null) left.Add(failure);
                 }
                 Require(left.Count == 0 ? null : string.Join("; ", left));
@@ -86,7 +87,7 @@ static class Confine
             for (; at < args.Length && args[at] != "--"; at += 2) {
                 var into = args[at] == "--write" ? write : args[at] == "--protect" ? protect : args[at] == "--env" ? env : args[at] == "--path" ? first : null;
                 if (into == null || at + 1 >= args.Length) throw new Exception("unknown argument " + args[at]);
-                into.Add(into == env || into == first ? args[at + 1] : RealPath(args[at + 1], into == write));
+                into.Add(into == env || into == first ? args[at + 1] : RealPath(args[at + 1], into == write && !File.Exists(args[at + 1])));
             }
             if (at + 1 >= args.Length) throw new Exception("no command: expected -- <program> [args...]");
 
@@ -151,13 +152,16 @@ static class Confine
         return full;
     }
 
-    // null when the folder is open to Low processes, else what icacls said
+    // What a folder's entry passes down to its contents; a file has none.
+    static string Inherited(string path) { return Directory.Exists(path) ? "(OI)(CI)" : ""; }
+
+    // null when the folder or file is open to Low processes, else what icacls said
     static string Open(string dir, string me)
     {
-        if (Icacls(dir, "/setintegritylevel", "(OI)(CI)L") == null) return null;
+        if (Icacls(dir, "/setintegritylevel", Inherited(dir) + "L") == null) return null;
         // Labelling needs full control, and on a second drive the user often holds Modify only. A user who owns the
         // folder can grant it without admin rights; on another account's folder both are refused.
-        return Icacls(dir, "/grant", me + ":(OI)(CI)F") ?? Icacls(dir, "/setintegritylevel", "(OI)(CI)L");
+        return Icacls(dir, "/grant", me + ":" + Inherited(dir) + "F") ?? Icacls(dir, "/setintegritylevel", Inherited(dir) + "L");
     }
 
     // null when it worked, else what icacls said

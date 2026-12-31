@@ -50,7 +50,7 @@ async function runBounded({ cwd, env = process.env, project, configDir, commands
   if (why !== undefined) throw new Error(`no boundary: ${why}`);
   fs.mkdirSync(configDir, { recursive: true });
   const settings = path.join(configDir, 'isolation.json');
-  fs.writeFileSync(settings, isolationSettingsJson(os.homedir(), undefined, boundary.settings()));
+  fs.writeFileSync(settings, isolationSettingsJson(os.homedir(), undefined, boundary.settings(false, false, path.basename(cwd))));
   const flags = liteSessionFlags({ verifyCommands: [], allowedCommands: [], isolationSettings: settings })
     .replace('--permission-mode auto', '--permission-mode default')
     .replace('--allowedTools ', '--allowedTools "Bash" "Read" "Write" "Edit" ');

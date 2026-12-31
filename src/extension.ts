@@ -1095,7 +1095,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       verifyCommands: verifyCommands(),
       handoffScript: shippedHandoffScript(),
       allowedCommands: allowedCommands(),
-      isolationSettings: isolationSettingsFile(boundary.settings(isLinuxBoundary(bound), resume)),
+      isolationSettings: isolationSettingsFile(boundary.settings(isLinuxBoundary(bound), resume, beadId)),
       boundary: typeof bound === 'string' ? bound : undefined,
       pluginDir: pluginDir(),
       // The Close gate (bw-kcwr): read fresh at each launch, so editing it on the Gates page applies to the next session.

@@ -123,6 +123,17 @@ test('--close takes the folder back, the files a confined command made in it too
   assert.deepEqual(probed([], 'write', made, fresh), [`${made} EPERM`, `${fresh} EPERM`]);
 });
 
+test('one file opens in a folder that stays closed, and --close takes it back (bw-dtnt)', { skip }, () => {
+  const closed = dir('f', 'closed');
+  const file = path.join(closed, 'log');
+  const beside = path.join(closed, 'beside');
+  fs.writeFileSync(file, '');
+  fs.writeFileSync(beside, '');
+  assert.deepEqual(probed(['--write', file], 'write', file, beside, path.join(closed, 'new')), [`${file} ok`, `${beside} EPERM`, `${path.join(closed, 'new')} EPERM`]);
+  assert.equal(confine(['--close', file]).status, 0);
+  assert.deepEqual(probed([], 'write', file), [`${file} EPERM`]);
+});
+
 test('a folder the user may only modify (a second drive) is opened all the same', { skip }, () => {
   const inside = dir('m', 'inside');
   const me = `${process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\` : ''}${os.userInfo().username}`;
