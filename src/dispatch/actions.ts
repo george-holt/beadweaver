@@ -57,6 +57,7 @@ import { releaseHold as rederiveReleaseHold } from './reconcile';
 import { recheckOutcome, verifyNowDecision } from './verifyNow';
 import type { VerifyNowFacts } from './verifyNow';
 import { criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
+import { priorFailureOf, rerunSpec, type RerunChoice, type RerunPlan, type RerunSpec } from './rerunFailed';
 import { BeadEvent } from './events';
 import { afterMergeStepsOf, DispatchItem, DispatchModel, EpicSummary, sessionPresenceOf } from './model/dispatch';
 import { epicHumanOnlyIds, epicSlingIds } from './epicSling';
@@ -132,6 +133,11 @@ export interface ActionsUi {
    * to gate at all).
    */
   confirmDispatchPolicy?(message: string): Promise<boolean>;
+  /**
+   * Verify now after a failed verify (bw-xbtm): shows what failed, the earlier passes, the suggestion and its reason, and
+   * resolves to the user's choice; undefined when cancelled, and then nothing runs.
+   */
+  chooseRerun?(beadId: string, plan: RerunPlan): Promise<RerunChoice | undefined>;
 }
 
 /** Approve launch's outcome (bw-uvke.12). */
@@ -179,7 +185,12 @@ export interface ActionsDeps {
    * Verify now on a bead waiting on you or ready to merge (bw-eptd.7): re-check its current handoff and branch, with no
    * retry and no session (`SessionEndChain.recheck`). Absent: such a bead is verified through `verify` instead.
    */
-  recheck?: (id: string) => Promise<void>;
+  recheck?: (id: string, rerun?: RerunSpec) => Promise<void>;
+  /**
+   * What re-running only what failed would do for `id` (bw-xbtm, `planRerun`); undefined when its last verify has nothing
+   * to reuse or narrow. Absent: Verify now runs everything.
+   */
+  planRerun?: (id: string) => Promise<RerunPlan | undefined>;
   /** Who approves at Merge, recorded as `review_approval.by`; defaults to the OS user. */
   reviewer?: () => string;
   /** Called after a write, so the views re-read. */
@@ -271,7 +282,7 @@ export type AcceptAndDeferResult =
  */
 export type VerifyNowResult =
   | { verified: true; message?: string }
-  | { verified: false; reason: 'session-working' | 'session-resumed' | 'nothing-to-verify'; message: string };
+  | { verified: false; reason: 'session-working' | 'session-resumed' | 'nothing-to-verify' | 'cancelled'; message: string };
 export type SetAsideResult =
   | { setAside: true; kind: 'later' | 'never' }
   | { setAside: false; reason: 'not-held' | 'system-owned' | 'session-live' | 'reason-required' | 'cancelled'; message: string };
@@ -886,10 +897,22 @@ export class DispatchActions {
         return { verified: false, reason: 'nothing-to-verify', message: d.reason };
       case 'recheck': {
         // Without a re-check wired, such a bead is verified through `verify` instead (`recheck`'s own contract).
-        const run = this.deps.recheck ?? this.deps.verify;
+        const run: (id: string, rerun?: RerunSpec) => Promise<void> = this.deps.recheck ?? this.deps.verify;
+        // bw-xbtm: after a failed verify the user chooses what runs again, before anything starts.
+        let spec: RerunSpec | undefined;
+        const { planRerun, ui } = this.deps;
+        const prior = priorFailureOf(before.metadata?.[META_VERIFY]);
+        const plan = prior && planRerun && ui.chooseRerun ? await planRerun(id) : undefined;
+        if (prior && plan) {
+          const choice = await ui.chooseRerun!(id, plan);
+          if (!choice) {
+            return { verified: false, reason: 'cancelled', message: 'Verify now cancelled' };
+          }
+          spec = rerunSpec(plan, prior, choice);
+        }
         await this.stamp(id, 'verify-now', prompted);
         try {
-          await run(id);
+          await (spec ? run(id, spec) : run(id));
         } finally {
           this.deps.refresh();
         }

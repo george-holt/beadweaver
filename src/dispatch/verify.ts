@@ -42,6 +42,7 @@ import type { OutsideChanges } from './outsideChanges';
 import type { OutsideReaction } from '../settings/projectSettings';
 import type { RemovalJudge } from './removalJudge';
 import { decideReuse, describeReuse, type ReusedValidation, type ValidationReuse } from './validationReuse';
+import type { EarlierPass, RerunSpec } from './rerunFailed';
 
 /**
  * Path filters for gate commands (bw-zgdn): a command named here runs only when the bead's diff touches one of its
@@ -89,8 +90,14 @@ export interface VerifyWorkspace {
    * checkout has no selector, and the rerun runs the gate commands alone, as before.
    */
   selectTests?(changed: string[]): Promise<TestSelection | undefined>;
-  /** Run a shell command in the worktree. */
-  run(command: string): Promise<{ exitCode: number; output: string; reused?: true }>;
+  /**
+   * Run a shell command in the worktree. `onlyTests` (bw-xbtm): run just these failing tests where the command's runner
+   * accepts a test list, else the whole command; `narrowed` says the list was honoured. `failingTests` are the names this
+   * run's own runner logged.
+   */
+  run(command: string, opts?: { onlyTests?: readonly string[] }): Promise<{ exitCode: number; output: string; reused?: true; narrowed?: true; failingTests?: string[] }>;
+  /** The files that differ between any of `trees` and what `prepare` would test now (bw-xbtm); undefined when that cannot be read. */
+  changedSince?(trees: readonly string[]): Promise<string[] | undefined>;
   /** Tells the run's record which commands it will run, in order (bw-gtzc), so the steps still to come are listed. Absent: only the commands that have started are. */
   plan?(commands: readonly string[]): Promise<void>;
   /**
@@ -180,6 +187,8 @@ export interface VerifyOptions {
   skipRerunBecause?: string;
   /** `queueRerun: never` could not apply (bw-unfy.2): why it acts as `whenChanged`, prefixed to the rerun check's detail. */
   rerunNote?: string;
+  /** Re-run only what failed (bw-xbtm): earlier passes to reuse and the failed tests to narrow to. Absent: every command runs. */
+  rerun?: RerunSpec;
   /** The cockpit event log (bw-ajwn.3): a `step` started/ended pair per check, so the bead's timeline shows an
    * observed entry for each one. Undefined: checks run exactly as before, nothing recorded. */
   events?: EventSink;
@@ -216,8 +225,14 @@ export interface CommandRun {
   failing?: number;
   /** How long the command took to run (bw-ajwn.3). */
   durationMs?: number;
-  /** Not run: an earlier, interrupted verify already passed it on this same merged tree (bw-vrxh). */
+  /** Not run: an earlier, interrupted verify already passed it on this same merged tree (bw-vrxh), or see `reusedFrom`. */
   reused?: true;
+  /** Not run (bw-xbtm): the user's re-run reused this earlier pass, with its log. */
+  reusedFrom?: EarlierPass;
+  /** Only the previously failing tests ran (bw-xbtm), so this is not a pass of the whole command. */
+  narrowed?: true;
+  /** A failed run's failing test names, as its runner logged them (bw-xbtm). */
+  failingTests?: string[];
 }
 
 export interface CheckResult {
@@ -229,7 +244,7 @@ export interface CheckResult {
   holdForUser?: true;
   ok: boolean;
   detail: string;
-  /** `ci` only: the failed job's log, which a bead sent back to its session is told the path of. */
+  /** `ci`: the failed job's log, which a bead sent back to its session is told the path of. `rerun` (bw-xbtm): its commands' log. */
   logPath?: string;
   /** `ci` only: GitHub could not answer (gh missing or signed out, no run started, the run was cancelled): nothing the session could fix, so verify does not send it back. */
   ciUnavailable?: true;
@@ -344,6 +359,8 @@ export interface VerifyResult {
   /** The tree the rerun passed on (bw-unfy.1, `VerifyWorkspace.mergedTree`); absent when the rerun did not run and pass
    * (skipped, overridden, failed) or the workspace cannot name a tree. The merge queue reads it back from `verify`. */
   verifiedTree?: string;
+  /** The merged tree the rerun's commands ran on, pass or fail (bw-xbtm): what a later re-run compares against. */
+  testedTree?: string;
   /** The verify could not start (bw-xncg.2: no worktree, or its workspace failing to open): nothing was checked, so
    * there is nothing to send back to the session. Absent for every verify that ran. */
   notStarted?: true;
@@ -837,7 +854,15 @@ function describeRun(r: CommandRun, output: string): string {
   const c = [r.passing !== undefined ? `${r.passing} passing` : '', r.failing !== undefined ? `${r.failing} failing` : '']
     .filter(Boolean)
     .join(', ');
-  const base = `\`${r.command}\` exit ${r.exitCode}${c ? ` (${c})` : ''}${r.reused ? ' (reused: passed on this same merged tree in an interrupted run)' : ''}`;
+  const from = r.reusedFrom;
+  const how = from
+    ? ` (reused: passed ${from.at}${from.logPath ? `, log ${from.logPath}` : ''})`
+    : r.reused
+      ? ' (reused: passed on this same merged tree in an interrupted run)'
+      : r.narrowed
+        ? ' (only the previously failed tests ran)'
+        : '';
+  const base = `\`${r.command}\` exit ${r.exitCode}${c ? ` (${c})` : ''}${how}`;
   return r.exitCode === 0 ? base : `${base}\n${tailOf(output)}`;
 }
 
@@ -852,7 +877,7 @@ export const NO_VERIFY_COMMANDS_DETAIL =
   'no build/test commands configured: nothing to rerun, so nothing is verified. The user sets them in ' +
   "this project's settings file, ~/.beadweaver/projects/<name>-<code>/settings.json (run \"Beadweaver: Open Project Settings\"), then re-verifies";
 
-async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], now: () => number, commandPaths?: CommandPaths): Promise<CheckResult> {
+async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], now: () => number, commandPaths?: CommandPaths, spec?: RerunSpec): Promise<CheckResult> {
   if (configured.length === 0) {
     return {
       name: 'rerun',
@@ -874,19 +899,25 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   const pairs: { run: CommandRun; output: string }[] = [];
   const runAll = async (list: readonly string[]): Promise<void> => {
     for (const command of list) {
+      const earlier = spec?.reuse[command];
+      if (earlier) {
+        pairs.push({ run: { command, exitCode: 0, reused: true, reusedFrom: earlier }, output: '' });
+        continue;
+      }
       const startedAt = now();
       let exitCode: number;
       let output = '';
-      let reused = false;
+      let extra: Pick<CommandRun, 'reused' | 'narrowed' | 'failingTests'> = {};
       try {
-        const r = await ws.run(command);
+        const onlyTests = spec?.onlyTests[command];
+        const r = await (onlyTests ? ws.run(command, { onlyTests }) : ws.run(command));
         ({ exitCode, output } = r);
-        reused = r.reused === true;
+        extra = { ...(r.reused ? { reused: true as const } : {}), ...(r.narrowed ? { narrowed: true as const } : {}), ...(exitCode !== 0 && r.failingTests?.length ? { failingTests: r.failingTests } : {}) };
       } catch (e) {
         exitCode = -1;
         output = e instanceof Error ? e.message : String(e);
       }
-      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...runnerCounts(output), ...(reused ? { reused: true as const } : {}) }, output });
+      pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...runnerCounts(output), ...extra }, output });
     }
   };
   await ws.plan?.(commands).catch(() => undefined);
@@ -1173,7 +1204,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
                   // The dependency install failed, not the configured commands: nothing was run to blame on the code.
                   return { name: 'rerun', ok: false, detail: `${note}dependency install failed: ${repair.detail}` };
                 }
-                const rerun = await checkRerun(ws, reuse ? reuse.remaining : opts.commands, now, opts.commandPaths);
+                const rerun = await checkRerun(ws, reuse ? reuse.remaining : opts.commands, now, opts.commandPaths, opts.rerun);
                 const reusedNote = reuse && reuse.reused.length > 0 ? `reused, already passed on this code: ${describeReuse(reuse.reused)}; ` : '';
                 return {
                   ...rerun,
@@ -1209,10 +1240,17 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     const ciLog = failed.find((c) => c.name === 'ci')?.logPath;
     // The tree the commands actually ran and passed on (bw-unfy.1): never one the rerun skipped, overrode or only trivially passed.
     const rerun = checks.find((c) => c.name === 'rerun');
-    const verifiedTree = mergedTree !== undefined && rerun?.ok && !rerun.skipped && !rerun.warning && (rerun.runs?.length ?? 0) > 0 ? mergedTree : undefined;
+    if (rerun?.runs && logPath) {
+      rerun.logPath = logPath;
+    }
+    const testedTree = (rerun?.runs?.length ?? 0) > 0 ? mergedTree : undefined;
+    // bw-xbtm: a pass reused from other code, or a command that ran only its failed tests, is not this tree tested: the
+    // merge queue's re-check stays the backstop.
+    const partial = rerun?.runs?.some((r) => r.narrowed || (r.reusedFrom && r.reusedFrom.tree !== mergedTree)) === true;
+    const verifiedTree = testedTree !== undefined && rerun?.ok && !rerun.skipped && !rerun.warning && !partial ? testedTree : undefined;
     result =
       failed.length === 0
-        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(awaitingAfterMerge.length > 0 ? { awaiting_after_merge: awaitingAfterMerge } : {}), ...(logPath ? { logPath } : {}), ...(verifiedTree ? { verifiedTree } : {}) }
+        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(awaitingAfterMerge.length > 0 ? { awaiting_after_merge: awaitingAfterMerge } : {}), ...(logPath ? { logPath } : {}), ...(verifiedTree ? { verifiedTree } : {}), ...(testedTree ? { testedTree } : {}) }
         : {
             passed: false,
             label: LABEL_WAITING,
@@ -1222,6 +1260,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
             // A failed GitHub CI run's own log is the one the session is told to read (bw-tfwx.11).
             ...(ciLog ?? logPath ? { logPath: ciLog ?? logPath } : {}),
             ...(failed.some((c) => c.left) ? { leftWhileWaiting: true as const } : {}),
+            ...(testedTree ? { testedTree } : {}),
           };
   }
   return result;

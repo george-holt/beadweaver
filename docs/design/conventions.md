@@ -2098,6 +2098,30 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
   picker, so the menu, the tooltip, the notification and the session's prompt never disagree. The bead first planned case
   4 for bw-apqe (`dispatch-waiting`, its handoff 27 s older than its retry session); bw-eptd.7 landed first with a
   no-session re-check for every waiting bead, and the user chose (2026-10-26) to keep that and explain its result.
+- <a id="re-running-only-what-failed-bw-xbtm"></a>**Re-running only what failed (bw-xbtm).** When Verify now re-checks a
+  bead whose last verify failed and ran at least one command (`priorFailureOf`, `src/dispatch/rerunFailed.ts`), a
+  multi-select picker comes first; cancelling it runs nothing. When the code has moved, a dialog with the suggestion
+  and its whole reason comes before the picker (a picker and a notification cut text at one line).
+  - **What it offers.** One item per command that passed, ticked when it is suggested to run again; an unticked one is
+    reused, not run, and shows as *reused* with when it passed and its log. Failed commands always run. One more item,
+    ticked, narrows a failed command to the tests that failed. The other checks (handoff, evidence, merge, integrity,
+    media, a required GitHub CI run) run every time.
+  - **The suggestion.** With neither the branch nor the target moved since (the merged tree is the same), nothing is
+    suggested to run again. Otherwise a read-only agent (`rerunAdvisor.ts`, `claude -p` in the worktree) is given the
+    files that changed and picks what to run again, with its reason. An agent that cannot answer, or a change that cannot
+    be read, suggests every pass. It is a judgement the user can overrule, not a rule.
+  - **Running only the failed tests** needs a test runner that reads `BW_TEST_GREP` (a regular expression of test names)
+    and logs its run, with `filter.grep`, to the shared test-run log. The command is run with it; a pass counts only when
+    at least as many passes were logged as tests asked for, and otherwise the whole command runs again, so a runner that
+    takes no list, or matched nothing, never passes having run nothing. A command that logs no failing test names runs
+    in full.
+  - **The backstop stays.** A result that reused a pass from other code, or ran only some of a command's tests, records
+    no `verifiedTree`, so the merge queue's re-check runs the commands before landing.
+  - Pass: Ready to merge. Fail: Waiting on the user with the new failure; no session is started, as for any re-check.
+
+  Why: one failed test out of 703 cost a second 20-minute verify (bw-ahbh, 2026-12-30). The user chose (2026-12-30) to
+  narrow to the failed tests where the runner allows it, and to leave which earlier passes still count to an agent's
+  suggestion that the user decides.
 - **The merge queue is driven from the tick (bw-rzuv.4).** A `dispatch-merging` bead whose pass threw (`error`
   outcome) keeps its label, and the snapshot only changes when the bead data does, so the 60 s tick calls
   `MergeQueue.process(snapshot)` whenever any non-closed bead is `dispatch-merging`. The queue serialises itself

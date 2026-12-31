@@ -46,6 +46,7 @@ import { agentCloseReader } from './gates/closeGate';
 import { mergeGateReader } from './gates/mergeGate';
 import { worktreeReviewer } from './dispatch/aiReviewRun';
 import { worktreeRemovalJudge } from './dispatch/removalJudge';
+import { worktreeRerunAdvisor } from './dispatch/rerunAdvisor';
 import { checkEligibility } from './dispatch/eligibility';
 import { launchApprovalRows, timedOutActionRows, type NeedsYouChild } from './views/needsYouModel';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
@@ -2196,7 +2197,9 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     verifyFacts: (id) => store.verifyFactsOf(id),
     verify: endSession,
     // bw-eptd.7: Verify now on a bead waiting on you or ready to merge re-checks it as it stands, with no session.
-    recheck: (id) => sessionEndChain.recheck(id),
+    recheck: (id, rerun) => sessionEndChain.recheck(id, rerun),
+    // bw-xbtm: after a failed verify, what Verify now could reuse and what an agent suggests running again.
+    planRerun: (id) => sessionEndChain.planRerun(id, worktreeRerunAdvisor()),
     events,
     refresh,
     epicBaseline: () => store.epicBaselineMap(),

@@ -12,7 +12,8 @@ import * as fs from 'fs';
 import { Issue, IssueBackend, MessageResult } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { accumulateUsage, usageFromTranscript, type DispatchUsage } from './capacity';
-import { isDispatchLabel, isHeld, LABEL_RETRYING, LABEL_RUNNING, LABEL_WAITING, META_BILLING_MODE, META_DISPATCH_USAGE, META_EXIT_CODE, META_FAILURE_REASON, META_PLAN_SHARE, META_SESSION_LOG } from './conventions';
+import { isDispatchLabel, isHeld, LABEL_RETRYING, LABEL_RUNNING, LABEL_WAITING, META_BILLING_MODE, META_DISPATCH_USAGE, META_EXIT_CODE, META_FAILURE_REASON, META_PLAN_SHARE, META_SESSION_LOG, META_VERIFY } from './conventions';
+import { planRerun, priorFailureOf, type RerunAdvisor, type RerunPlan, type RerunSpec } from './rerunFailed';
 import { StoredPlanShare, totalTokens } from './capacityCost';
 import { boundReason, type EventSink } from './events';
 import { markWaiting } from './lifecycle';
@@ -210,7 +211,7 @@ export class SessionEndChain {
    * (`recheckBead`). No session is started or typed into, pass or fail: a failure lands Waiting on you, and Show Session is
    * how the human takes it back to the session. Shares the session end's in-flight guard, so the two never overlap.
    */
-  recheck = (id: string): Promise<void> =>
+  recheck = (id: string, rerun?: RerunSpec): Promise<void> =>
     this.guard
       .run(id, async () => {
         const backend = this.deps.backend();
@@ -218,7 +219,7 @@ export class SessionEndChain {
           return;
         }
         try {
-          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.(), this.deps.validationReuse?.(), this.deps.requiredCi?.());
+          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), this.deps.stealth?.() === true, this.deps.mergeGate?.(), this.deps.judgeRemoval?.(), this.deps.validationReuse?.(), this.deps.requiredCi?.(), rerun);
           if (r) {
             if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question') {
               await this.deps.events.record(id, { kind: 'state', to: 'failed' });
@@ -237,6 +238,17 @@ export class SessionEndChain {
         }
       })
       .then(() => undefined);
+
+  /** What Verify now could re-run after `id`'s failed verify (bw-xbtm); undefined when there is nothing to reuse or narrow. */
+  planRerun = async (id: string, advisor: RerunAdvisor): Promise<RerunPlan | undefined> => {
+    const issue = await this.deps.backend()?.show(id);
+    const prior = issue && priorFailureOf(issue.metadata?.[META_VERIFY]);
+    const ws = issue && this.workspaceFor(issue);
+    if (!prior || !ws) {
+      return undefined;
+    }
+    return planRerun(prior, ws, advisor, { beadId: id, cwd: String(issue.metadata?.git_worktree_path) });
+  };
 
   private readonly workspaceFor = (issue: Issue): VerifyWorkspace | undefined => {
     const ws = (this.deps.workspaceFor ?? ((i: Issue) => workspaceFor(i, this.deps.mediaFolders)))(issue);

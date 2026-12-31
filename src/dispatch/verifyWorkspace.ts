@@ -702,6 +702,46 @@ export async function readFailingTests(cwd: string, commit: string): Promise<str
   return latestByCommand.size === 0 ? undefined : [...latestByCommand.values()].flatMap((v) => v.failingTests);
 }
 
+/** What the runners logged for one command's run (bw-xbtm). */
+export interface LoggedRun {
+  passed: number;
+  /** A runner honoured `BW_TEST_GREP`. */
+  narrowed: boolean;
+  failingTests: string[];
+}
+
+/** The shared test-run log's lines for `commit` written at or after `since` (bw-xbtm). */
+export async function readRunsSince(cwd: string, commit: string, since: string): Promise<LoggedRun> {
+  const out: LoggedRun = { passed: 0, narrowed: false, failingTests: [] };
+  const text = await fs.readFile(testLog.sharedLogFile(cwd), 'utf8').catch(() => '');
+  for (const line of text.split('\n')) {
+    let r: Record<string, unknown>;
+    try {
+      r = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (r.commit !== commit || typeof r.at !== 'string' || r.at < since) {
+      continue;
+    }
+    out.passed += typeof r.passed === 'number' ? r.passed : 0;
+    out.narrowed ||= r.scope === 'narrowed' && typeof (r.filter as { grep?: unknown } | undefined)?.grep === 'string';
+    if (Array.isArray(r.failingTests)) {
+      out.failingTests.push(...r.failingTests.filter((t): t is string => typeof t === 'string'));
+    }
+  }
+  return out;
+}
+
+/** The longest test list passed to a runner: it travels in the environment and on a command line. */
+const MAX_GREP = 6000;
+
+/** A pattern matching exactly these test names, for `BW_TEST_GREP` (bw-xbtm); undefined when there are none or too many. */
+export function testGrep(names: readonly string[] | undefined): string | undefined {
+  const grep = (names ?? []).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return grep === '' || grep.length > MAX_GREP ? undefined : grep;
+}
+
 /**
  * `<git-common-dir>/beadweaver/verify-logs/<id>` (bw-fgum): where a verify run's rerun-command output is kept,
  * outside the disposable refinery checkout, so a failure survives it. Forward-slashed so the path round-trips
@@ -1050,6 +1090,23 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     }
   }
 
+  /** The commit the branch is merged onto: the local land's own base when given, else the integration ref, else `mainRef`. */
+  async function resolveOnto(cwd: string, baseRef: string | undefined): Promise<string> {
+    const fixed = baseRef !== undefined ? await exec('git', ['rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`], cwd) : undefined;
+    if (fixed !== undefined && fixed.code === 0 && fixed.stdout.trim() !== '') {
+      return fixed.stdout.trim(); // bw-unfa: the local land's own base, read once, so verify and landing name the same tip
+    }
+    try {
+      const boot = await bootstrapLandedRef(async (at, args) => {
+        const r = await exec('git', args, at);
+        return { code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() };
+      }, cwd, mainRef);
+      return boot.sha;
+    } catch {
+      return mainRef;
+    }
+  }
+
   async function make(): Promise<Prepared> {
     const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
     await removeStaleCheckouts(tmpDir, worktree, options);
@@ -1061,22 +1118,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     // bw-mjzh.2: the base is the integration ref (what a land squashes onto), a local read once bootstrapped, so a
     // land that has not reached origin yet is on it. The bootstrap's one fetch failing falls back to local `mainRef`.
     mainRef ||= await resolveMainRefAsync(worktree);
-    let onto = mainRef;
     const baseRef = typeof options.baseRef === 'function' ? await options.baseRef() : options.baseRef;
-    const fixed = baseRef !== undefined ? await exec('git', ['rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`], dir) : undefined;
-    if (fixed !== undefined && fixed.code === 0 && fixed.stdout.trim() !== '') {
-      onto = fixed.stdout.trim(); // bw-unfa: the local land's own base, read once, so verify and landing name the same tip
-    } else {
-      try {
-        const boot = await bootstrapLandedRef(async (cwd, args) => {
-          const r = await exec('git', args, cwd);
-          return { code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() };
-        }, dir, mainRef);
-        onto = boot.sha;
-      } catch {
-        // keep local mainRef
-      }
-    }
+    const onto = await resolveOnto(dir, baseRef);
     mergedOnto = onto;
     // bw-mjzh.6 (design 4.8): the branch is merged onto the ref, never rebased -- `merge --no-ff <head>` on a checkout of
     // the ref is the identical tree a squash land of the branch onto it produces (same two parents, same three-way
@@ -1306,7 +1349,27 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       (await runRecord(await root()))?.plan(commands);
     },
 
-    async run(command) {
+    /** bw-xbtm: `changed files` against what `prepare` would test, from a tree merge alone (no checkout). */
+    async changedSince(trees) {
+      mainRef ||= await resolveMainRefAsync(worktree);
+      const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
+      const baseRef = typeof options.baseRef === 'function' ? await options.baseRef() : options.baseRef;
+      const onto = await resolveOnto(worktree, baseRef);
+      const merged = await exec('git', ['merge-tree', '--write-tree', onto, head], worktree);
+      if (merged.code !== 0) {
+        return undefined;
+      }
+      const tree = merged.stdout.trim().split(/\r?\n/)[0];
+      const files = new Set<string>();
+      for (const old of trees) {
+        for (const f of (await git(worktree, ['diff', '--name-only', '--no-renames', '-z', old, tree])).split('\0').filter(Boolean)) {
+          files.add(f);
+        }
+      }
+      return [...files].sort();
+    },
+
+    async run(command, runOpts) {
       const start = Date.now();
       const limit = options.timeoutMs !== undefined ? timeoutMs : timeoutForCommand(command);
       const cwd = await root();
@@ -1325,15 +1388,28 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       // times the command's own runners would have queued) never counts against its limit; a hang while holding still does.
       const slot = await takeTestSlot(command, worktree, runEnv);
       let result: { exitCode: number; output: string };
+      let logged: LoggedRun = { passed: 0, narrowed: false, failingTests: [] };
       try {
         const record = await runRecord(cwd);
-        const go = (onOutput?: (chunk: string) => void) => runCommand(command, cwd, limit, { ...runEnv, ...slot?.env }, tracker, undefined, onOutput);
-        result = await (record ? record.command(command, go) : go());
+        const once = async (extra: Record<string, string>): Promise<void> => {
+          const since = new Date().toISOString();
+          const go = (onOutput?: (chunk: string) => void) => runCommand(command, cwd, limit, { ...runEnv, ...slot?.env, ...extra }, tracker, undefined, onOutput);
+          result = await (record ? record.command(command, go) : go());
+          logged = await readRunsSince(cwd, (await git(cwd, ['rev-parse', 'HEAD'])).trim(), since);
+        };
+        const grep = testGrep(runOpts?.onlyTests);
+        await once(grep ? { BW_TEST_GREP: grep } : ({} as Record<string, string>));
+        // bw-xbtm: a narrowed pass counts only when the runner logged at least as many passes as tests asked for. A runner
+        // that logs nothing, or whose names did not match, would otherwise pass having run nothing.
+        if (grep && result!.exitCode === 0 && logged.passed < runOpts!.onlyTests!.length) {
+          await once({});
+        }
       } finally {
         slot?.release();
       }
+      result = { ...result!, ...(logged.narrowed ? { narrowed: true as const } : {}), ...(logged.failingTests.length > 0 ? { failingTests: logged.failingTests } : {}) };
       await logRun(command, result, Date.now() - start);
-      if (result.exitCode === 0 && file !== undefined && verifiedTree !== undefined) {
+      if (result.exitCode === 0 && !logged.narrowed && file !== undefined && verifiedTree !== undefined) {
         try {
           const ledger = await readLedger(file);
           const passed = ledger.tree === verifiedTree ? ledger.passed : {};
@@ -1427,13 +1503,14 @@ export async function recheckBead(
   judgeRemoval?: VerifyOptions['judgeRemoval'],
   reuseValidations?: VerifyOptions['reuseValidations'],
   requiredCi?: VerifyOptions['requiredCi'],
+  rerun?: VerifyOptions['rerun'],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
   if (issue.status === 'closed' || isHeld(issue) || !(waitingLabelOf(issue) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim, undefined, undefined, stealth, mergeGate, judgeRemoval, reuseValidations, requiredCi);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, undefined, undefined, stealth, mergeGate, judgeRemoval, reuseValidations, requiredCi, rerun);
 }
 
 /**
@@ -1498,6 +1575,7 @@ async function runVerify(
   judgeRemoval?: VerifyOptions['judgeRemoval'],
   reuseValidations?: VerifyOptions['reuseValidations'],
   requiredCi?: VerifyOptions['requiredCi'],
+  rerun?: VerifyOptions['rerun'],
 ): Promise<VerifyResult> {
   const id = issue.id;
   const labels = issue.labels ?? [];
@@ -1530,7 +1608,7 @@ async function runVerify(
     }
     try {
       // `events` reaches the checks too (bw-ajwn.9): each records a step pair, the Timeline's observed verify entries.
-      result = await verifyBead(id, backend, ws, { commands, events, ...(stealth ? { stealth } : {}), ...(mergeGate ? { mergeGate } : {}), ...(judgeRemoval ? { judgeRemoval } : {}), ...(reuseValidations ? { reuseValidations } : {}), ...(requiredCi ? { requiredCi } : {}), ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
+      result = await verifyBead(id, backend, ws, { commands, events, ...(stealth ? { stealth } : {}), ...(mergeGate ? { mergeGate } : {}), ...(judgeRemoval ? { judgeRemoval } : {}), ...(reuseValidations ? { reuseValidations } : {}), ...(requiredCi ? { requiredCi } : {}), ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}), ...(rerun ? { rerun } : {}) });
     } catch (err) {
       // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
       // dependency install that threw). A result that landed and failed to read back is not this: the bead has left

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { BatchSlingResult, DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
+import type { RerunChoice, RerunPlan } from '../dispatch/rerunFailed';
 import {
   LABEL_CLEANUP_PENDING,
   LABEL_MERGING,
@@ -620,6 +621,10 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         id,
         async () => {
           const r = await actions.verifyNow(id);
+          if (!r.verified && r.reason === 'cancelled') {
+            pendingActions.cancel(id);
+            return { ok: true };
+          }
           if (!r.verified) {
             pendingActions.fail(id, r.message);
             const buttons = r.reason === 'session-working' ? [SHOW_SESSION_ACTION] : [];
@@ -1015,6 +1020,39 @@ export const vscodeActionsUi = {
       { title: `Resolve label conflict: ${beadId}`, placeHolder: 'Which label is correct? The others are removed', ignoreFocusOut: true },
     );
     return chosen?.label;
+  },
+  async chooseRerun(beadId: string, plan: RerunPlan): Promise<RerunChoice | undefined> {
+    const narrow = plan.failingTests.length > 0;
+    // Nothing to choose: no earlier pass and no failed test to narrow to.
+    if (plan.passes.length === 0 && !narrow) {
+      return { runAgain: [], onlyFailedTests: false };
+    }
+    const items = [
+      ...plan.passes.map((p) => ({ label: `Run again: ${p.command}`, detail: `passed ${p.at ? new Date(p.at).toLocaleString() : 'earlier'}; left unticked, that pass is reused`, picked: p.runAgain, command: p.command })),
+      ...(narrow
+        ? [{ label: 'Only the failed tests, where the test runner allows it', detail: `${plan.failingTests.length} failed: ${plan.failingTests.slice(0, 3).join('; ')}`, picked: true, command: undefined }]
+        : []),
+    ];
+    // The picker and notifications cut text at one line, so the suggestion's reason is read in a dialog, which wraps it.
+    if (plan.moved) {
+      const again = plan.passes.filter((p) => p.runAgain).map((p) => p.command);
+      const next = 'Choose what to run…';
+      const answer = await vscode.window.showInformationMessage(
+        `${beadId}: the code changed since verify failed`,
+        { modal: true, detail: `Suggested to run again: ${again.join(', ') || 'none of the earlier passes'}.\n\nWhy: ${plan.reason}` },
+        next,
+      );
+      if (answer !== next) {
+        return undefined;
+      }
+    }
+    const chosen = await vscode.window.showQuickPick(items, {
+      canPickMany: true,
+      title: `Verify ${beadId} again: ${plan.failed.length > 0 ? `re-runs ${plan.failed.join(', ')}` : 'every command passed'}`,
+      placeHolder: plan.moved ? 'Ticked: suggested to run again' : `Unchanged: ${plan.reason}`,
+      ignoreFocusOut: true,
+    });
+    return chosen && { runAgain: chosen.flatMap((c) => (c.command !== undefined ? [c.command] : [])), onlyFailedTests: chosen.some((c) => c.command === undefined) };
   },
   async chooseSetAside(beadId: string): Promise<SetAsideChoice | undefined> {
     const pickedKind = await vscode.window.showQuickPick(
