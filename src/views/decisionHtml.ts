@@ -23,6 +23,7 @@ import { mediaGoneHtml, mediaPathsIn } from './mediaGone';
 import { usd } from './money';
 import { shortTimesIn } from './shortTime';
 import { CHANGED_BANNER, PAGE_STATE_SCRIPT, PAGE_STATE_STYLE, PageState, pageStateBlock } from './pageState';
+import { isRecordingFile, RECORDING_SCRIPT, recordingPlayerHtml, recordingStyle, ReviewRecording } from './recordingReviewHtml';
 
 /** One piece of demo media, already resolved to a webview-servable URI by the panel (fs access stays out of this pure module). */
 export interface DecisionDemoItem {
@@ -41,6 +42,8 @@ export interface DecisionData {
   /** The bead's epic, when it has one; its `customerValueOf` is the fallback for the bead's own. */
   epic?: Issue;
   demoMedia: DecisionDemoItem[];
+  /** The bead's before and after recording (bw-czcn.5): For review opens with its player. Undefined: the page has none. */
+  recording?: ReviewRecording;
   /** The bead's demo media was removed by the age setting (bw-vbsy.3): the Demo section says it is no longer kept. */
   mediaPruned?: boolean;
   /** One per session the bead ever ran (bw-uzkw.2), for the Why section; undefined when nothing has read them yet. */
@@ -360,10 +363,10 @@ export function foldRow(id: string, title: string, icon: string, summary: string
 }
 /** A section that is always shown in full (it exists only when it has something to say), as one row of its group. */
 const staticRow = (html: string): string => (html.trim() === '' ? '' : `<div class="row-static">${html}</div>`);
-/** A group of rows under a small heading that says what the rows are for. */
-export const group = (title: string, hint: string, rows: string[]): string =>
+/** A group of rows under a small heading that says what the rows are for; `lead` is a block of its own above the rows. */
+export const group = (title: string, hint: string, rows: string[], lead = ''): string =>
   `<section class="group"><h2 class="group-title">${esc(title)}<span class="group-hint">${esc(hint)}</span></h2>
-<div class="rows">${rows.filter((r) => r.trim() !== '').join('\n')}</div></section>`;
+${lead}<div class="rows">${rows.filter((r) => r.trim() !== '').join('\n')}</div></section>`;
 
 interface CriterionRow {
   n: number;
@@ -417,14 +420,19 @@ interface PathChecks {
 }
 
 /** Demo media under `docs/demos/<id>/` (rel is relative to that folder); those a criterion shows inline are left out (bw-msxj.14). */
-function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks, mediaPruned = false, read?: ReadState): string {
+function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks, mediaPruned = false, read?: ReadState, played = false): string {
   if (read !== undefined) {
     return section('Demo', readMarker('demo', read));
   }
   if (demoMedia.length > 0) {
     const claimed = new Set(rows.flatMap((r) => r.media.map(slashed)));
     const full = (m: DecisionDemoItem): string => `${m.dir ?? `docs/demos/${id}`}/${slashed(m.rel)}`;
-    const unclaimed = demoMedia.filter((m) => !claimed.has(full(m)));
+    // The player at the top already shows the recording (bw-czcn.5).
+    const others = demoMedia.filter((m) => !(played && isRecordingFile(full(m), id)));
+    if (others.length === 0) {
+      return '';
+    }
+    const unclaimed = others.filter((m) => !claimed.has(full(m)));
     return section(
       'Demo',
       unclaimed.length > 0 ? unclaimed.map((m) => mediaTag(m) + mediaPath(full(m))).join('') : empty('Every demo file is shown under the criterion it evidences.'),
@@ -823,10 +831,14 @@ export function splitCriterion(text: string, review: boolean): { claim: string; 
 /** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
 function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[]): string {
-  const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
-  const body = rows
-    .map((r) => {
-      const checkbox = kind === 'ready' && r.review ? `<label><input type="checkbox" class="unsat" data-n="${r.n}"> unsatisfied</label>` : '';
+  const body = rows.map((r) => criterionCard(issue, r, kind, paths, runs, mediaFor, gateRuns)).join('\n');
+  return section('Acceptance criteria', body);
+}
+
+/** One criterion's card. `noteShownApart`: the review note is the player's "Look for" line (bw-czcn.5), not repeated here. */
+function criterionCard(issue: Issue, r: CriterionRow, kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[], noteShownApart = false): string {
+      const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
+      const checkbox =kind === 'ready' && r.review ? `<label><input type="checkbox" class="unsat" data-n="${r.n}"> unsatisfied</label>` : '';
       const evidence = r.points
         ? `<ul class="points">${r.points.map((p) => `<li>${linked(p)}</li>`).join('')}</ul>`
         : r.evidence
@@ -846,11 +858,33 @@ function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind,
       const checkedBy = parts.checkedBy !== undefined ? `<p class="ac-checked muted"><small>Checked by: ${esc(parts.checkedBy)}</small></p>` : '';
       return `<details class="ac-card${r.review ? ' review-row' : ''}" id="crit-${esc(r.n)}"${open ? ' open' : ''}>
 <summary class="ac-head">${ic('chev', 'chev')}${icon}<span class="ac-n">#${esc(r.n)}${r.review ? ' [review]' : ''}</span><span class="ac-text">${esc(parts.claim)}</span>${statusHtml(r)}</summary>
-<div class="ac-body">${checkedBy}${judge}${unsat}${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs, gateRuns, issue.id)}${mediaHtml(r.media, mediaFor)}</div>
+<div class="ac-body">${checkedBy}${judge}${unsat}${evidence}${r.reviewNote && !noteShownApart ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs, gateRuns, issue.id)}${mediaHtml(r.media, mediaFor)}</div>
 </details><!-- /ac-card -->`;
-    })
-    .join('\n');
-  return section('Acceptance criteria', body);
+}
+
+/**
+ * For review's first block when the bead has a recording (bw-czcn.5): the player, the recorded criteria in criterion
+ * order, then the ones with no clip as they are listed without a recording.
+ */
+function reviewBlock(state: DecisionData, recording: ReviewRecording, rows: CriterionRow[], paths: PathChecks, runs: CommandRun[]): string {
+  const clipped = new Set(recording.chapters.map((c) => c.criterion));
+  const recorded = rows
+    .filter((r) => clipped.has(r.n))
+    .map((r) => {
+      const shown = { ...r, media: r.media.filter((m) => !isRecordingFile(m, state.issue.id)) };
+      return {
+        n: r.n,
+        card: criterionCard(state.issue, shown, state.kind, paths, runs, state.mediaFor, state.runs, true),
+        ...(r.reviewNote ? { lookFor: evidenceHtml(r.reviewNote, paths.exists, paths.folderExists) } : {}),
+      };
+    });
+  const others = rows.filter((r) => !clipped.has(r.n));
+  const rest = others.length > 0 ? headless(criteriaSection(state.issue, others, state.kind, paths, runs, state.mediaFor, state.runs)) : '';
+  const below = `${rest ? `<h3>Not in the recording</h3>${rest}` : ''}${afterMergeSection(rows, paths)}`;
+  return `<div class="review-block" id="row-criteria">
+${recordingPlayerHtml(recording, recorded)}
+${below ? `<div class="rv-others">${below}</div>` : ''}
+</div>`;
 }
 
 /** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
@@ -1455,14 +1489,17 @@ function decisionContent(state: DecisionData, customerValue: string | undefined)
     actionsSection(state.kind, rows.some((r) => r.review)),
   ];
   const result = resultRowsOf(state, customerValue);
+  const player = state.recording ? reviewBlock(state, state.recording, rows, paths, verifyRunsOf(checks.checks)) : '';
   const forReview = [
-    `<div class="row-static" id="row-criteria">${criteriaSection(state.issue, rows, state.kind, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs)}
+    player
+      ? ''
+      : `<div class="row-static" id="row-criteria">${criteriaSection(state.issue, rows, state.kind, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs)}
 ${afterMergeSection(rows, paths)}</div>`,
     staticRow(outsideSection(state.issue)),
     foldResultRow(result.handoff),
     foldResultRow(result.checks, checks.status !== 'pass'),
     staticRow(aiReviewSection(state.issue)),
-    staticRow(demoSection(state.issue.id, state.demoMedia, rows, paths, state.mediaPruned, state.pending?.demo)),
+    staticRow(demoSection(state.issue.id, state.demoMedia, rows, paths, state.mediaPruned, state.pending?.demo, player !== '')),
   ];
   const supporting = [
     foldResultRow(result.files, conflictsOf(state.files).length > 0),
@@ -1476,7 +1513,7 @@ ${ICON_DEFS}
 ${block.filter((s) => s !== '').join('\n')}
 </section>
 <div class="detail">
-${group('For review', 'what was asked, what the agent reports, what the checks show', forReview)}
+${group('For review', 'what was asked, what the agent reports, what the checks show', forReview, player)}
 ${group('Supporting detail', 'the diff and what the run cost', supporting)}
 </div>
 </main>`;
@@ -1499,9 +1536,9 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${nonce ? `default-src 'none'; img-src https: data: vscode-resource:; media-src https: data: vscode-resource:; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`}">
 <title>${esc(title)}</title>
-<style>${STYLE}${RATING_STYLE}</style></head>
+<style>${STYLE}${RATING_STYLE}${state.kind !== 'message' && state.recording ? recordingStyle(state.recording.width) : ''}</style></head>
 <body>
 ${content}
-${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${decisionScript(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}</script>` : ''}
+${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${decisionScript(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}${state.recording ? RECORDING_SCRIPT : ''}</script>` : ''}
 </body></html>`;
 }

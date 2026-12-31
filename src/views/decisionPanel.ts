@@ -30,6 +30,7 @@ import { PendingActions } from '../dispatch/pendingActions';
 import { listRuns } from '../dispatch/runRecord';
 import { openRunLog } from './runLogDocument';
 import { DecisionDemoItem, DecisionPanelState, DecisionRead, ReadState, renderDecisionPanel } from './decisionHtml';
+import { reviewRecordingOf, ReviewRecording } from './recordingReviewHtml';
 import { CapacityCost } from '../dispatch/capacityCost';
 import { RunRecord } from '../dispatch/runRecord';
 import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, folderSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
@@ -277,6 +278,13 @@ export class DecisionPanel {
     });
   }
 
+  /** The bead's before and after recording (bw-czcn.5), from its media folder only; undefined when there is none. */
+  private recordingFor(issue: Issue): ReviewRecording | undefined {
+    const recorded = issue.metadata?.git_worktree_path;
+    const base = this.deps.repoRoot?.() ?? (typeof recorded === 'string' && recorded.trim() !== '' ? recorded : undefined);
+    return base === undefined ? undefined : reviewRecordingOf(base, issue.id, issue.acceptanceCriteria, (file) => this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString());
+  }
+
   /** A criterion's media path (bw-msxj.14) as a webview URI, only for an image or video file strictly inside `source`. */
   private evidenceMedia(source: EvidenceSource, rel: string): DecisionDemoItem | undefined {
     const kind = MEDIA_KIND[path.extname(rel).toLowerCase()];
@@ -319,7 +327,7 @@ export class DecisionPanel {
         // The slower reads (bw-jgxh): everything the bead's own row already says is drawn at once, and each of these
         // fills its own place when it lands, or says why it could not be read. A change event (`background`) has the
         // page already shown and waits for them instead, so a redraw never flickers back to a marker.
-        const data: { epic?: Issue; demoMedia: DecisionDemoItem[]; mediaPruned: boolean; runs: RunRecord[]; capacityCost?: CapacityCost } = { demoMedia: [], mediaPruned: false, runs: [] };
+        const data: { epic?: Issue; demoMedia: DecisionDemoItem[]; recording?: ReviewRecording; mediaPruned: boolean; runs: RunRecord[]; capacityCost?: CapacityCost } ={ demoMedia: [], mediaPruned: false, runs: [] };
         const pending: Partial<Record<DecisionRead, ReadState>> = {};
         const reads: Promise<void>[] = [];
         const start = <T>(key: DecisionRead, read: () => Promise<T>, apply: (value: T) => void): void => {
@@ -342,6 +350,7 @@ export class DecisionPanel {
         }
         start('demo', () => this.demoMediaFor(issue), (demoMedia) => {
           data.demoMedia = demoMedia;
+          data.recording = this.recordingFor(issue);
           data.mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
         });
         const runsDir = this.deps.runsDir;
@@ -361,7 +370,7 @@ export class DecisionPanel {
         compose = (): DecisionPanelState => {
           customerValue = customerValueFor(issue, data.epic);
           return {
-            kind, issue, epic: data.epic, demoMedia: data.demoMedia, runs: data.runs, ...(branchTip ? { branchTip } : {}), ...(data.mediaPruned ? { mediaPruned: true } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), ...(data.capacityCost ? { capacityCost: data.capacityCost } : {}), readings: this.why.readings(), pending: { ...pending },
+            kind, issue, epic: data.epic, demoMedia: data.demoMedia, ...(data.recording ? { recording: data.recording } : {}), runs: data.runs,...(branchTip ? { branchTip } : {}), ...(data.mediaPruned ? { mediaPruned: true } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), ...(data.capacityCost ? { capacityCost: data.capacityCost } : {}), readings: this.why.readings(), pending: { ...pending },
           };
         };
         const composeNow = compose;

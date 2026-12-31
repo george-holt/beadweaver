@@ -1831,6 +1831,26 @@ the editable record (status, labels, notes, fields), not a decision surface, for
 a manual `/bead` session carried to Ready to merge via Submit: `DecisionPanel`'s own fresh read
 (`IssueBackend.show`) and its `git_worktree_path`-keyed demo media (`demoMediaFor`) do not distinguish the two.
 
+### Review by recording (bw-czcn.5)
+
+*(Built. Nothing writes a recording yet; comparing one at a time, fill the editor and the keys are not built.)*
+A bead with a recording ([conventions "A bead's recording"](conventions.md#handoff-metadata)) opens **For review**
+with a player (`recordingReviewHtml.ts`):
+
+- Both recordings, driven from the after one, so they play in step. An after-only recording shows one and says there is
+  no before. A chapter the before recording does not show says so over that pane.
+- **Arrangement.** Side by side when both fit at the recorded size, otherwise before above after. Neither is ever drawn
+  larger than recorded. A line above states the scale and the arrangement.
+- A timeline with one chapter per recorded criterion, then those criteria in criterion order: each its usual card, a
+  play button that takes both recordings to its clip, and the review note as **Look for**. The one being played is
+  highlighted. Criteria with no clip follow under *Not in the recording*, as they are listed without a recording.
+- **Width.** The review may grow to hold two recordings side by side; the rows under it stay 900px. The decision card
+  stays beside it only where that costs the recording no size, and otherwise goes above it.
+- The recording files are not listed again under Demo or on a card. A bead with no recording, or one the reader
+  rejects, shows the page without a player.
+
+`npm run demo:decision-recording` checks it in a real window at 1600 and 2600 wide.
+
 ### Pending actions (bw-xuhh, generalized to every state-changing verb by bw-tjvp)
 
 **Why.** A sling often shows nothing in the pane for several seconds: the launcher re-reads `bd ready`/`bd

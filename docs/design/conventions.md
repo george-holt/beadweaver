@@ -1359,7 +1359,8 @@ stays 5 — this adds an instruction, not a handoff field).
 
 **A bead's recording (bw-czcn.2).** Inside the bead's media folder, a `recording/` directory holds
 a before and after pair with one chapter per recorded criterion, read by `readRecording`
-(`src/dispatch/demoRecording.ts`). *(Nothing writes or shows one yet: not built.)*
+(`src/dispatch/demoRecording.ts`) and played at the top of the decision page's For review
+([dispatch-views](dispatch-views.md#review-by-recording-bw-czcn5)). *(Nothing writes one yet: not built.)*
 
 | File | Holds |
 |---|---|
