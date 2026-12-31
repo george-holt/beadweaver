@@ -196,7 +196,11 @@ const FOCUS_PROBE = (doc, isWebview) => `(() => {
   return { inWebview, where, tag: e.tagName.toLowerCase(), role: implicit(e), name: name(e) };
 })()`;
 
-async function openWindow({ log = () => {} } = {}) {
+/**
+ * `workspace` opens that folder, left in place, in place of a fresh seeded one; it must pass assertIsolated.
+ * `launchArgs` are added to VS Code's command line.
+ */
+async function openWindow({ log = () => {}, workspace, launchArgs = [] } = {}) {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
   assertBuilt(ROOT); // a bare "Cannot find module '…/cdp.js'" says nothing about what to run (bw-bknu)
   const cachePath = resolveVscodeTestCache({ repoRoot: ROOT });
@@ -205,9 +209,10 @@ async function openWindow({ log = () => {} } = {}) {
   const started = Date.now();
   const stage = (what) => log(`[${((Date.now() - started) / 1000).toFixed(1)} s] ${what}`);
   stage('building the isolated workspace');
-  const run = await createDemoRun({ label: 'ui-review' });
+  const run = await createDemoRun({ demo: workspace, label: 'ui-review' });
   stage(`workspace ready, debug port ${run.port}`);
-  const runId = path.basename(path.dirname(run.demo)).replace(/^bw-demo-/, '');
+  // The run's own scratch folder, unique also when the workspace was given.
+  const runId = path.basename(path.dirname(run.profile));
   const home = tempWorkspace('bw-ui-review-home-');
   const teardown = () => {
     killAll(processesFor(run.profile));
@@ -233,7 +238,7 @@ async function openWindow({ log = () => {} } = {}) {
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
       // test-electron otherwise adds --extensions-dir=<cwd>/.vscode-test/extensions (runTest.ts, bw-yjqx): the cwd is
       // wherever Claude Desktop started the server, so keep the extensions in this run's own folder.
-      launchArgs: [run.demo, '--user-data-dir', run.profile, `--extensions-dir=${path.join(path.dirname(run.profile), 'extensions')}`, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
+      launchArgs: [run.demo, '--user-data-dir', run.profile, `--extensions-dir=${path.join(path.dirname(run.profile), 'extensions')}`, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust', ...launchArgs],
       extensionTestsEnv: {
         BW_DEMO_SCRIPT: 'uiReviewAgent.js',
         // index.ts would refuse to start over any toast; this VS Code raises its own ("agentHostManagement timed out")
@@ -316,6 +321,9 @@ async function openWindow({ log = () => {} } = {}) {
         await sleep(150);
       }
     };
+
+    // The largest visible webview element, in the workbench page's coordinates: the panel on screen.
+    const webviewRect = (wb) => wb.evaluate(`(() => { const v = [...document.querySelectorAll('iframe.webview')].map((f) => f.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).sort((a, b) => b.width * b.height - a.width * a.height)[0]; return v ? { x: v.x, y: v.y, width: v.width, height: v.height } : null; })()`);
 
     const api = {
       run,
@@ -493,6 +501,20 @@ async function openWindow({ log = () => {} } = {}) {
           focus = describeFocus({ error: e.message });
         }
         return { png, window: win, tiles, scrollHeight, snapshot: `# focus\n${focus}\n\n# accessibility tree\n${tree}\n\n# visible text\n${text}\n` };
+      },
+
+      clearNotifications: () => send('executeCommand', { command: 'notifications.clearAll' }),
+
+      /** { panel: its rect (undefined when no webview is visible), window: the workbench's size }. */
+      async measure() {
+        const wb = await cdp.workbench();
+        return { panel: (await webviewRect(wb)) ?? undefined, window: await wb.evaluate('({ width: innerWidth, height: innerHeight })') };
+      },
+
+      /** A PNG of `rect` of the workbench page, one image pixel per CSS pixel at device scale 1. */
+      async frame(rect) {
+        const wb = await cdp.workbench();
+        return Buffer.from((await wb.call('Page.captureScreenshot', { format: 'png', clip: { ...rect, scale: 1 } })).data, 'base64');
       },
 
       mark: () => messages.length,

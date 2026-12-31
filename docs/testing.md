@@ -2190,6 +2190,36 @@ validate. ffmpeg is found on PATH or at the WinGet Links location; if neither ru
 [demos/unattended-verification/README.md](demos/unattended-verification/README.md). bw-demo's untracked
 `.vscode/settings.json` is moved aside for the run (workspace settings would override the demo's profile).
 
+## Recording a bead's change, one clip per criterion (`npm run demo:record`, bw-czcn.3)
+
+`npm run demo:record -- <bead-id> <script> [--workspace <dir>]` (`scripts/demo/record.js`) writes the bead's after
+recording and chapter list ([format](design/conventions.md#handoff-metadata), "A bead's recording"),
+so a bead needs no capture script of its own. It needs ffmpeg and stops without it (no GIF fallback). The script is a
+JS module:
+
+```js
+module.exports = {
+  panel: { open: 'gates' },               // a screen of scripts/ui-review/window.js or a command id; args, expect optional
+  setup: async ({ workspace, home }) => {}, // optional: seed the isolated workspace before the panel opens
+  criteria: [{ criterion: 1, steps: [{ click: '#some-button' }, { wait: 500 }] }],
+};
+```
+
+- A step is one of the review window's: `{ command, args }`, `{ key }`, `{ click: selector }`, `{ eval: expression }`
+  (`document_` is the panel's document; the result is printed) or `{ wait: ms }`. The screen is left 0.7 s after a step
+  and 1.2 s at the end of a clip. A failing step stops the run, naming the criterion and step, and nothing is written.
+- Clips run in criterion order whatever order the script lists them in, and each starts where the one before left the
+  panel.
+- The recording is the largest visible webview alone, at device scale 1: one pixel of video per CSS pixel. An odd side
+  loses its last pixel (H.264).
+- The window is the [UI review window](#ui-review-window-and-its-mcp-server-bw-uhav-bw-hfum)'s, on a fresh temp
+  workspace. `--workspace` opens a prepared one instead; `bw-demo`, a repo root, `~/.claude`, the live bead store and
+  anything outside the temp folder are refused.
+- Writing a new `after.mp4` removes an earlier `before.mp4`, whose chapter times it would not share.
+
+Test: `npm run compile && npm run compile:tests`, then `node --test scripts/demo/record.test.js`. It opens a real
+window (about 90 s). Under `npm run test:scripts` the two recording tests are skipped and only the refusals run.
+
 ## Demo recordings and their captions
 
 Every `npm run demo:*` runner builds `recording.mp4` through one shared module,

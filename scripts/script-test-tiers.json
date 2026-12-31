@@ -164,6 +164,7 @@
     "scripts/demo/promo/harness.test.js",
     "scripts/demo/promo/realtime-recorder.test.js",
     "scripts/demo/promo/run-hooks.test.js",
+    "scripts/demo/record.test.js",
     "scripts/demo/recorder-captions.test.js",
     "scripts/demo/recorder.test.js",
     "scripts/demo/runnerSetup.test.js",

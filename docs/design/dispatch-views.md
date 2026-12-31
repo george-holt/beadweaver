@@ -1833,7 +1833,7 @@ a manual `/bead` session carried to Ready to merge via Submit: `DecisionPanel`'s
 
 ### Review by recording (bw-czcn.5)
 
-*(Built. Nothing writes a recording yet; comparing one at a time, fill the editor and the keys are not built.)*
+*(Built. `npm run demo:record` writes the after recording; comparing one at a time, fill the editor and the keys are not built.)*
 A bead with a recording ([conventions "A bead's recording"](conventions.md#handoff-metadata)) opens **For review**
 with a player (`recordingReviewHtml.ts`):
 

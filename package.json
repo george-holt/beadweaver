@@ -1871,6 +1871,7 @@
     "demo:narrate": "node scripts/demo/run-narrate.js",
     "demo:guide-read": "node scripts/demo/guide-read.js",
     "demo:decisions-kit": "node scripts/demo/run-decisions-kit-demo.js",
+    "demo:record": "npm run compile && npm run compile:tests && node scripts/demo/record.js",
     "check:clean-install": "node scripts/clean-install/run.js",
     "check:escape": "node scripts/escape-suite/run.js",
     "check:clean-windows": "node scripts/clean-windows/run.js",
