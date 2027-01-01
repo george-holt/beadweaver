@@ -198,9 +198,10 @@ const FOCUS_PROBE = (doc, isWebview) => `(() => {
 
 /**
  * `workspace` opens that folder, left in place, in place of a fresh seeded one; it must pass assertIsolated.
- * `launchArgs` are added to VS Code's command line.
+ * `launchArgs` are added to VS Code's command line. `extensionRoot` is the folder of the extension the window runs, built
+ * already; the harness that drives it is always this repo's.
  */
-async function openWindow({ log = () => {}, workspace, launchArgs = [] } = {}) {
+async function openWindow({ log = () => {}, workspace, launchArgs = [], extensionRoot = ROOT } = {}) {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
   assertBuilt(ROOT); // a bare "Cannot find module '…/cdp.js'" says nothing about what to run (bw-bknu)
   const cachePath = resolveVscodeTestCache({ repoRoot: ROOT });
@@ -234,7 +235,7 @@ async function openWindow({ log = () => {}, workspace, launchArgs = [] } = {}) {
     const { runTests } = require('@vscode/test-electron');
     const finished = runTests({
       vscodeExecutablePath: await ensureVSCode().catch((e) => { throw explainDownloadError(e, cachePath); }),
-      extensionDevelopmentPath: ROOT,
+      extensionDevelopmentPath: extensionRoot,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
       // test-electron otherwise adds --extensions-dir=<cwd>/.vscode-test/extensions (runTest.ts, bw-yjqx): the cwd is
       // wherever Claude Desktop started the server, so keep the extensions in this run's own folder.

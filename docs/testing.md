@@ -2193,7 +2193,7 @@ validate. ffmpeg is found on PATH or at the WinGet Links location; if neither ru
 ## Recording a bead's change, one clip per criterion (`npm run demo:record`, bw-czcn.3)
 
 `npm run demo:record -- <bead-id> <script> [--workspace <dir>]` (`scripts/demo/record.js`) writes the bead's after
-recording and chapter list ([format](design/conventions.md#handoff-metadata), "A bead's recording"),
+and before recordings and chapter list ([format](design/conventions.md#handoff-metadata), "A bead's recording"),
 so a bead needs no capture script of its own. It needs ffmpeg and stops without it (no GIF fallback). The script is a
 JS module:
 
@@ -2207,7 +2207,8 @@ module.exports = {
 
 - A step is one of the review window's: `{ command, args }`, `{ key }`, `{ click: selector }`, `{ eval: expression }`
   (`document_` is the panel's document; the result is printed) or `{ wait: ms }`. The screen is left 0.7 s after a step
-  and 1.2 s at the end of a clip. A failing step stops the run, naming the criterion and step, and nothing is written.
+  and 1.2 s at the end of a clip. A step that fails on the bead branch stops the run, naming the criterion and step, and
+  nothing is written.
 - Clips run in criterion order whatever order the script lists them in, and each starts where the one before left the
   panel.
 - The recording is the largest visible webview alone, at device scale 1: one pixel of video per CSS pixel. An odd side
@@ -2215,10 +2216,23 @@ module.exports = {
 - The window is the [UI review window](#ui-review-window-and-its-mcp-server-bw-uhav-bw-hfum)'s, on a fresh temp
   workspace. `--workspace` opens a prepared one instead; `bw-demo`, a repo root, `~/.claude`, the live bead store and
   anything outside the temp folder are refused.
-- Writing a new `after.mp4` removes an earlier `before.mp4`, whose chapter times it would not share.
+- The extension recorded is the one in the checkout the command runs in (a `package.json` with `engines.vscode`); the
+  tooling that drives the window is always the running repo's, so the starting commit need not have it.
+- **The before recording.** After the after run, the same script runs on the commit the branch started from: the merge
+  base of HEAD with `refs/beadweaver/main` or `main`, whichever is newer. A chapter is as long as the longer of its two
+  clips, the shorter one holding its last picture. `--workspace` is copied first, so the before run starts from the
+  workspace as given.
+- A criterion whose step fails on the starting commit gets `before: false` and the others still record. When the panel
+  or `setup` fails there, or no criterion can run, only `after.mp4` is written. A starting commit that does not build
+  fails the run.
+- The starting commit is built in a temporary worktree (`scripts/demo/at-start.js`, `atStartingCommit`, for any capture
+  command): `node_modules` is linked from the checkout, or installed when `package-lock.json` differs, then
+  `npm run compile`. The worktree is removed whether the run passed or failed; a killed process leaves it, in the temp
+  folder, for `git worktree prune`.
 
-Test: `npm run compile && npm run compile:tests`, then `node --test scripts/demo/record.test.js`. It opens a real
-window (about 90 s). Under `npm run test:scripts` the two recording tests are skipped and only the refusals run.
+Test: `npm run compile && npm run compile:tests`, then `node --test scripts/demo/record.test.js`. It opens real
+windows (about 2 minutes). Under `npm run test:scripts` the recording tests are skipped; the refusals and the starting
+commit helper run.
 
 ## Demo recordings and their captions
 

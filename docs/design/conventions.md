@@ -1361,9 +1361,9 @@ stays 5 — this adds an instruction, not a handoff field).
 a before and after pair with one chapter per recorded criterion, read by `readRecording`
 (`src/dispatch/demoRecording.ts`) and played at the top of the decision page's For review
 ([dispatch-views](dispatch-views.md#review-by-recording-bw-czcn5)). `npm run demo:record` writes the
-after recording and the list
-([testing](../testing.md#recording-a-beads-change-one-clip-per-criterion-npm-run-demorecord-bw-czcn3), bw-czcn.3).
-*(Nothing writes `before.mp4` yet: not built.)*
+two recordings and the list
+([testing](../testing.md#recording-a-beads-change-one-clip-per-criterion-npm-run-demorecord-bw-czcn3), bw-czcn.3,
+bw-czcn.4).
 
 | File | Holds |
 |---|---|

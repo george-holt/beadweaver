@@ -113,6 +113,157 @@ describe('the command refuses a workspace that is not isolated', () => {
   });
 });
 
+// A sample branch: a small extension whose panel is red and says "Old" on main, and green with one more button on the
+// bead branch. So what each recording shows is told apart by its colour.
+const PAGE = (colour, extra) => `const vscode = require('vscode');
+exports.activate = (context) => {
+  context.subscriptions.push(vscode.commands.registerCommand('sample.show', () => {
+    const panel = vscode.window.createWebviewPanel('sample', 'Sample', vscode.ViewColumn.One, {});
+    panel.webview.html = '<body style="background:${colour}"><h1>Sample</h1>${extra}</body>';
+  }));
+};
+`;
+const MANIFEST = (scripts) => JSON.stringify({
+  name: 'sample', publisher: 'sample', version: '0.0.1', engines: { vscode: '^1.90.0' }, main: './extension.js',
+  contributes: { commands: [{ command: 'sample.show', title: 'Show sample' }] },
+  ...(scripts ? { scripts } : {}),
+});
+const CHANGE_SCRIPT = `module.exports = {
+  panel: { open: 'sample.show', expect: 'Sample' },
+  criteria: [
+    { criterion: 1, steps: [{ wait: 500 }] },
+    { criterion: 2, steps: [{ click: '#new-button' }, { wait: 500 }] },
+  ],
+};
+`;
+
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { encoding: 'utf8' });
+const worktrees = (dir) => git(dir, 'worktree', 'list').trim();
+const leftovers = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('bw-start-'));
+
+/** `main` holds `start`'s files, the checked-out bead branch adds `branch`'s on top. Both are { path: content }. */
+function branchRepo(start, branch) {
+  const dir = tempWorkspace('bw-record-test-');
+  const commit = (files, message) => {
+    for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), content);
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', message);
+  };
+  execFileSync('git', ['init', '-q', '-b', 'main', dir]);
+  commit(start, 'start');
+  git(dir, 'checkout', '-q', '-b', 'bead/bw-rcrd');
+  commit(branch, 'change');
+  return dir;
+}
+
+describe('the starting commit helper', () => {
+  const made = [];
+  const repoOf = (...a) => made[made.push(branchRepo(...a)) - 1];
+  after(() => made.forEach(removeTempWorkspace));
+  const { startingCommit, atStartingCommit } = require('./at-start.js');
+
+  test('the starting commit is where the branch left main, also after main was merged back into it', () => {
+    const repo = repoOf({ 'a.txt': '1' }, { 'b.txt': '2' });
+    assert.equal(startingCommit(repo), git(repo, 'rev-parse', 'main').trim());
+    git(repo, 'checkout', '-q', 'main');
+    fs.writeFileSync(path.join(repo, 'c.txt'), '3');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'main moved');
+    git(repo, 'update-ref', 'refs/beadweaver/main', 'HEAD');
+    git(repo, 'checkout', '-q', 'bead/bw-rcrd');
+    git(repo, 'merge', '-q', '--no-edit', 'refs/beadweaver/main');
+    // Local main left behind: the landed tree is the newer answer.
+    git(repo, 'branch', '-f', 'main', 'main~1');
+    assert.equal(startingCommit(repo), git(repo, 'rev-parse', 'refs/beadweaver/main').trim());
+  });
+
+  test('AC3: the worktree is gone after the work passed and after it threw, and linked packages are left alone', async () => {
+    const repo = repoOf({ 'a.txt': '1', '.gitignore': 'node_modules\n' }, { 'b.txt': '2' });
+    fs.mkdirSync(path.join(repo, 'node_modules'));
+    fs.writeFileSync(path.join(repo, 'node_modules', 'kept.txt'), 'kept');
+    const before = worktrees(repo);
+    const temp = leftovers();
+    let seen;
+    await atStartingCommit(repo, ({ dir }) => {
+      seen = [fs.existsSync(path.join(dir, 'a.txt')), fs.existsSync(path.join(dir, 'b.txt')), fs.existsSync(path.join(dir, 'node_modules', 'kept.txt'))];
+      assert.notEqual(worktrees(repo), before);
+    });
+    assert.deepEqual(seen, [true, false, true]);
+    assert.equal(worktrees(repo), before);
+    await assert.rejects(atStartingCommit(repo, () => { throw new Error('boom'); }), /boom/);
+    assert.equal(worktrees(repo), before);
+    assert.deepEqual(leftovers(), temp);
+    assert.ok(fs.existsSync(path.join(repo, 'node_modules', 'kept.txt')));
+  });
+});
+
+/** The average colour of one frame of `file`, as [r, g, b]. */
+const colourAt = (file, seconds) => [...execFileSync(findTool('ffmpeg'), ['-v', 'error', '-ss', String(seconds), '-i', file, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])];
+
+describe('a recording of a branch with a visible change', { skip: cannotRecord() }, () => {
+  let repo;
+  let run;
+  let worktreesBefore;
+  let tempBefore;
+  before(() => {
+    repo = branchRepo(
+      { '.gitignore': '.beads\n', 'package.json': MANIFEST(), 'extension.js': PAGE('rgb(200,0,0)', ''), 'sample.js': CHANGE_SCRIPT },
+      { 'extension.js': PAGE('rgb(0,160,0)', '<button id="new-button">New</button>') },
+    );
+    worktreesBefore = worktrees(repo);
+    tempBefore = leftovers();
+    run = record(repo, []);
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+  }, { timeout: 10 * 60_000 });
+  after(() => repo && removeTempWorkspace(repo));
+  const media = (name) => path.join(repo, '.beads', 'bw-media', ID, 'recording', name);
+  const read = () => require(path.join(ROOT, 'out', 'dispatch', 'demoRecording.js')).readRecording(repo, ID, CRITERIA);
+
+  test('AC1: a before recording of the starting commit, with the same chapters as the after one', () => {
+    const { kind, recording } = read();
+    assert.equal(kind, 'recording', JSON.stringify(read()));
+    assert.equal(recording.before, 'recording/before.mp4');
+    const end = recording.chapters.at(-1).end;
+    for (const name of ['before.mp4', 'after.mp4']) {
+      const { duration } = probeMedia(findTool('ffprobe'), media(name)).video;
+      assert.ok(Math.abs(duration - end) < 0.11, `${name} is ${duration}s, the last chapter ends at ${end}s`);
+    }
+    const at = recording.chapters[0].end - 0.5;
+    const [was, is] = [colourAt(media('before.mp4'), at), colourAt(media('after.mp4'), at)];
+    assert.ok(was[0] > 120 && was[1] < 60, `the before frame is not red: ${was}`);
+    assert.ok(is[1] > 90 && is[0] < 60, `the after frame is not green: ${is}`);
+  });
+
+  test('AC2: a criterion whose steps fail only on the starting commit has no before; the other records', () => {
+    assert.deepEqual(read().recording.chapters.map((c) => [c.criterion, c.before]), [[1, true], [2, false]]);
+    assert.match(run.stdout, /criterion 2: no before: .*new-button/);
+  });
+
+  test('AC3: no worktree or temp folder is left after a run that passed', () => {
+    assert.equal(worktrees(repo), worktreesBefore);
+    assert.deepEqual(leftovers(), tempBefore);
+  });
+});
+
+test('AC3: no worktree is left after a run that failed on the starting commit', { skip: cannotRecord(), timeout: 10 * 60_000 }, () => {
+  const repo = branchRepo(
+    { '.gitignore': '.beads\n', 'package.json': MANIFEST({ compile: 'node missing.js' }), 'extension.js': PAGE('red', ''), 'sample.js': CHANGE_SCRIPT },
+    { 'package.json': MANIFEST(), 'extension.js': PAGE('green', '<button id="new-button">New</button>') },
+  );
+  try {
+    const worktreesBefore = worktrees(repo);
+    const tempBefore = leftovers();
+    const r = record(repo, []);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /building the starting commit/);
+    assert.equal(worktrees(repo), worktreesBefore);
+    assert.deepEqual(leftovers(), tempBefore);
+    assert.ok(!fs.existsSync(path.join(repo, '.beads')), 'nothing is written');
+  } finally {
+    removeTempWorkspace(repo);
+  }
+});
+
 test('AC4: without ffmpeg the command stops, says ffmpeg is needed and writes nothing', () => {
   const repo = sampleRepo();
   const empty = tempWorkspace('bw-record-nopath-');
