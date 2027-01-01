@@ -29,6 +29,23 @@ suite('planSelection (bw-qhkb.5): the commands and the sentence a handoff check 
     );
   });
 
+  test('bw-rhme: a selection too large for one command becomes several per tier, each file in exactly one of them', () => {
+    const kit = Array.from({ length: 60 }, (_, i) => `kit/test/test-${i}.js`);
+    const integration = Array.from({ length: 80 }, (_, i) => `src/test/integration/f${i}.test.ts`);
+    const p = planSelection({
+      everything: false,
+      everythingBecause: [],
+      selected: [...kit.map((f) => row('kit', f)), ...integration.map((f) => row('integration', f))],
+      counts: { host: 0, integration: 80, kit: 60, tooling: 0 },
+    });
+    for (const [tier, files] of [['kit', kit], ['integration', integration]] as const) {
+      const commands = p.commands.filter((c) => c.startsWith(`node scripts/run-selected.js ${tier} `));
+      assert.ok(commands.length > 1, `${tier} is split`);
+      assert.deepStrictEqual(commands.flatMap((c) => c.split(' ').slice(3)).sort(), [...files].sort());
+    }
+    assert.match(p.detail, /integration 80 of 80 \(.*\) in \d commands/);
+  });
+
   test('bw-vrcp AC1/AC2: a change that cannot be placed plans no command, and the detail says integration tests did not run and why', () => {
     const p = planSelection({ everything: true, everythingBecause: ['package.json: not placeable'], selected: [], counts });
     assert.deepStrictEqual(p.commands, []);

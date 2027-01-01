@@ -111,7 +111,7 @@ Before the handoff, a session (a dispatched `/bw-dispatch` or a manual `/bead`) 
 for what it changed; no category is required. What each costs: unit (`npm test`) runs in seconds; kit (`npm run test:kit`) takes
 about 11 minutes; a full `npm run test:integration` takes about 8 minutes and holds the project's one test slot for that
 long, so every other session's and the merge gate's tests wait behind it. Narrowing is cheaper:
-`BW_TEST_GREP='<name>' npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`),
+`BW_TEST_GREP='<name>' npm run test:integration`, one [shard](#the-integration-and-kit-suites-in-shards-bw-rhme), a single kit file (`node kit/test/test-<name>.js`),
 `node --test <file>`, the one `npm run demo:*` script that drives the change. Whatever the session ran, the Merge gate
 runs Build and tests on the bead before it lands, and Scheduled checks (the
 [interval and post-merge runs](#test-tiers)) cover the full tiers. Why: required tests belong where they are enforced, at
@@ -626,6 +626,29 @@ kills a command at a limit chosen by its tier (`timeoutForCommand`), not one 600
 
 An explicit `timeoutMs` option still applies to every command (tests use it). Verify runs in the installed extension, so
 the new limits take effect only once merged and the extension reloaded.
+
+### The integration and kit suites in shards (bw-rhme)
+
+Each of the two suites also runs as three smaller commands, each well inside its limit, so a timeout points at a third of
+the suite:
+
+| Suite | Commands | The whole suite in one command |
+|---|---|---|
+| integration (git-bd) | `npm run test:integration:1`, `:2`, `:3` | `npm run test:integration` |
+| kit | `npm run test:kit:1`, `:2`, `:3` | `npm run test:kit` |
+
+- **Which files:** [scripts/test-shards.js](../scripts/test-shards.js) lists every test file of the suite and
+  [scripts/shard-balance.js](../scripts/shard-balance.js) deals them out, heaviest first onto the lightest shard, by
+  measured seconds per file (`WEIGHTS`). A new test file needs no entry: it counts as an average file. To see a shard's
+  files, read the `run-selected` line it prints first.
+- **Every file is in exactly one shard:** `node --test scripts/test-shards.test.js` compares the union of the shards with
+  the files the whole-suite command runs, and `package.json` with the shard count (it runs with `npm test`).
+- **A shard is an ordinary narrowed run** (`run-selected.js <tier> <files>`): it takes a test slot, and its run log line
+  is the suite's command with `scope: narrowed`. `BW_NO_CACHE=1` forces a real integration run.
+- **Verify** splits a selection the same way: a few files stay one command, a large one (any `kit/` change selects all of
+  kit) becomes up to three per suite, each with the suite's command limit.
+- **Use the shards** wherever a suite is configured as a command of its own (a validation, `gateCommands`,
+  `intervalCommands`). CI still runs `npm run test:kit` in one job.
 
 Use `node kit/test/<file>.js` directly to run one file in isolation (bypassing concurrency and the
 `SERIAL_ONLY` exemptions entirely), or `npm run test:linux` for the Docker-based concurrent path.
@@ -1446,7 +1469,8 @@ Verify at handoff and the merge queue's re-check are the same `checkRerun` ([ver
 do this. First the project's gate commands run (here `npm run compile` and `npm test`: the unit tier, no VS Code window). Then,
 only when all of them passed, `VerifyWorkspace.selectTests` asks [scripts/select-tests.js](../scripts/select-tests.js) which
 host, git-bd, kit and tooling tests the changed files reach, and [testSelection.ts](../src/dispatch/testSelection.ts) turns the
-answer into one `node scripts/run-selected.js <tier> <files...>` command per tier that has any
+answer into one `node scripts/run-selected.js <tier> <files...>` command per tier that has any (up to three for a large
+integration or kit selection, [shards](#the-integration-and-kit-suites-in-shards-bw-rhme))
 ([run-selected.js](../scripts/run-selected.js): host narrows the VS Code run with `BW_TEST_FILES`, integration and tooling use
 `BW_INTEGRATION_FILES` and `BW_SCRIPT_TEST_FILES`, kit runs one process per file, pooled by `kit/test/run-all.js` as `npm run test:kit` is). The selector is only asked in a checkout that
 has `scripts/select-tests.js`; any other project's rerun runs its gate commands alone.
