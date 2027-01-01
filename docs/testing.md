@@ -624,6 +624,11 @@ kills a command at a limit chosen by its tier (`timeoutForCommand`), not one 600
 | integration (`npm run test:integration`, `test:integration-host`, `run-selected.js integration\|host`) | 20 min | 485, 547 and 599 s in verify logs, once cut off before its summary; 2x the worst passing run |
 | everything else (compile, unit, scripts) | 10 min | unchanged; none of them has come near it |
 
+**Two runs at once (bw-sxng)**: waiting for a test slot is not timed (bw-asvn), but two runs holding slots side by side slow
+each other. A slot-taking command that had another slot holder beside it when it started, or when it reached its limit, gets
+twice the limit. A command killed with no test seen failing leaves the bead `timed-out`, not failed
+([conventions](design/conventions.md)).
+
 An explicit `timeoutMs` option still applies to every command (tests use it). Verify runs in the installed extension, so
 the new limits take effect only once merged and the extension reloaded.
 

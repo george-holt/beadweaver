@@ -42,7 +42,8 @@ Every view that groups beads — Needs the user, the Dispatch panel's Now tab, t
 slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../../src/dispatch/model/dispatch.ts)):
 **Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on the user** with a reason (`question`, `blocked`,
 `checks-failed`, `criteria-unmet`, `conflict`, `permission`, `loop-stopped` (the agent's validation loop spent its failed rounds or hit
-the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), or `ready-to-merge` for a `dispatch-needs-merge` bead;
+the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), `timed-out` (the checks ran past their time limit with
+no test seen failing, bw-sxng), or `ready-to-merge` for a `dispatch-needs-merge` bead;
 `waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-the-user reason offers the same five verbs from the one
 `VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current
@@ -530,7 +531,12 @@ label, whenever they move the bead to any other label (bw-xncg.3); the reasons a
 `criteria-unmet` (bw-derz: the handoff came back and verify's `acceptance` check failed, a criterion unmet or without usable
 evidence, so the failure is the work's own, not a test's, a merge's or a session's; `waitingReasonOfFailedChecks` in
 `verify.ts` ranks `conflict` over `criteria-unmet` over `checks-failed` when several checks fail, and the Merge override
-is not offered for it, since only `checks-failed` has failed checks to override),
+is not offered for it, since only `checks-failed` and `timed-out` have failed checks to override), `timed-out`
+(bw-sxng: every failed command was killed by its time limit and none had shown a failing test, `killedOnlyByTimeout` in
+`verify.ts`. It is not sent back to the session and spends no retry; **Verify now** or **Merge** runs the checks again, and
+the batch merge queue does not bisect it. Mocha's numbered failure lines are not read as a failing test, because fixture
+tests print them in passing runs, so a mocha run killed after a failure but before its summary also reads as timed out, and
+the rerun then shows the failure),
 `conflict`, `permission` and `ai-review` (the Merge gate's AI review found a finding at its `holdAt`, bw-uvke.10, with the
 review itself in `ai_review {findings, cost, at}`, [gates](gates.md)); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
 branch reached `main` without having been `dispatch-needs-merge` (ignored for display while the bead is

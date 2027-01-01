@@ -302,6 +302,18 @@ export function killedByTimeout(output: string): boolean {
   return /command timed out after \d+ ms and was killed\s*$/.test(output);
 }
 
+/**
+ * Killed by the timeout with no test seen failing first (bw-sxng): only this says nothing about the work. A failure is
+ * read from the runner's summary count or the kit runner's `FAIL <file>` line; mocha's numbered failure lines are not
+ * read, since fixture tests print them in passing runs.
+ */
+export function killedOnlyByTimeout(output: string): boolean {
+  return killedByTimeout(output) && !runnerCounts(output).failing && !/^FAIL\s+test-\S+\.js\s/m.test(output);
+}
+
+/** A failed check that is only the machine running out of time: waits as `timed-out`, never sent back to the session. */
+export const TIMED_OUT_PREFIX = 'timed out: the checks ran past their time limit and no test had failed, so nothing is known to be wrong with the work; Verify now runs them again.';
+
 const CHECK_LABEL: Record<CheckResult['name'], string> = {
   handoff: 'handoff',
   acceptance: 'evidence',
@@ -627,8 +639,16 @@ export function decisionOf(issue: Issue, meta: Record<string, unknown>): Decisio
       detail,
     };
   }
+  if (reason === 'timed-out') {
+    return {
+      ask: `The checks for ${issue.id} ran out of time. Verify now runs them again.`,
+      options: [DISCUSS_OPTION],
+      recommendation: { option: 'Discuss', why: 'No test had failed, so there is nothing for the session to fix; Discuss only if it keeps timing out.' },
+      detail,
+    };
+  }
   if (reason !== undefined) {
-    const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
+    const spent =Number(text(meta[META_RETRY_COUNT]) || '0');
     const retryUnused = Number.isFinite(spent) && spent <= 0;
     return {
       // bw-derz: unmet criteria are the work's own failure, so the ask says so; `detail` already lists them with the agent's evidence.
@@ -943,7 +963,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   }
   const failed = pairs.filter((p) => p.run.exitCode !== 0);
   const slotContention = failed.length > 0 && failed.every((p) => neverGotTestSlot(p.output));
-  const timedOut = failed.length > 0 && !slotContention && failed.every((p) => killedByTimeout(p.output));
+  const timedOut = failed.length > 0 && !slotContention && failed.every((p) => killedOnlyByTimeout(p.output) && !p.run.failingTests?.length);
   const failingTests = failed.length > 0 && !slotContention && !timedOut ? await ws.failingTests?.() : undefined;
   return {
     name: 'rerun',
@@ -1255,7 +1275,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
             passed: false,
             label: LABEL_WAITING,
             waitingReason: waitingReasonOfFailedChecks(failed),
-            reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '),
+            reason: `${waitingReasonOfFailedChecks(failed) === 'timed-out' ? `${TIMED_OUT_PREFIX} ` : ''}${failed.map((c) => `${c.name}: ${c.detail}`).join(' | ')}`,
             checks,
             // A failed GitHub CI run's own log is the one the session is told to read (bw-tfwx.11).
             ...(ciLog ?? logPath ? { logPath: ciLog ?? logPath } : {}),
@@ -1269,12 +1289,16 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
 /**
  * Why a failed set of checks makes the bead wait (bw-eptd.3, bw-derz): a branch that does not merge onto the ref is a
  * `conflict`; otherwise a failed `acceptance` check -- a criterion unmet, or without usable evidence -- is
- * `criteria-unmet`, the work's own failure; anything else (tests, integrity, handoff, start) is `checks-failed`.
+ * `criteria-unmet`, the work's own failure; a rerun that only ran out of time, and nothing else, is `timed-out`
+ * (bw-sxng); anything else (tests, integrity, handoff, start) is `checks-failed`.
  * One classifier for `checkBead` and the Merge override's re-derivation (`withOverride`), so they cannot disagree.
  */
-export function waitingReasonOfFailedChecks(failed: readonly Pick<CheckResult, 'name'>[]): WaitingReason {
+export function waitingReasonOfFailedChecks(failed: readonly Pick<CheckResult, 'name' | 'timedOut'>[]): WaitingReason {
   if (failed.some((c) => c.name === 'merge')) {
     return 'conflict';
+  }
+  if (failed.length > 0 && failed.every((c) => c.timedOut)) {
+    return 'timed-out';
   }
   return failed.some((c) => c.name === 'acceptance') ? 'criteria-unmet' : 'checks-failed';
 }
@@ -1345,8 +1369,8 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   let sentBack = false;
   let sendBackError: unknown;
   // GitHub that could not answer (bw-tfwx.11) is nothing the session can fix: it waits on the user instead.
-  // Nor is a bead the user's setting holds for them (bw-dhns.11).
-  if (failure && !conflict && opts.sendBack && !result.checks.some((c) => c.ciUnavailable || c.holdForUser)) {
+  // Nor is a bead the user's setting holds for them (bw-dhns.11), nor a check that only ran out of time (bw-sxng).
+  if (failure && !conflict && result.waitingReason !== 'timed-out' && opts.sendBack &&!result.checks.some((c) => c.ciUnavailable || c.holdForUser)) {
     try {
       await flush();
       sentBack = await opts.sendBack(result);

@@ -339,15 +339,18 @@ const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VER
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
 export type SortByScoreResult = { ok: true; sorted: string[] } | { ok: false; message: string };
 
-const epicSeedItem = (e: EpicSummary): SeedItem => ({ id: e.id, rank: e.stackRank, priority: e.priority, score: e.score ?? 0 });
+/** The waits that have failed checks to override (bw-eptd.4); `timed-out` was `checks-failed` before bw-sxng. */
+const OVERRIDABLE_REASONS: readonly (string | undefined)[] = ['checks-failed', 'timed-out'];
+
+const epicSeedItem =(e: EpicSummary): SeedItem => ({ id: e.id, rank: e.stackRank, priority: e.priority, score: e.score ?? 0 });
 const beadSeedItem = (i: DispatchItem): SeedItem => ({ id: i.id, rank: i.stackRank, priority: i.effectivePriority, score: i.score?.score ?? 0, tie: ageTie(i.ageDays) });
 
 /**
  * The failed checks of `issue`'s verify record that Merge with override may name (bw-eptd.4): `[]` unless the bead waits
- * with `checks-failed`, and never `handoff` or `merge` (`OVERRIDABLE_CHECKS`).
+ * with `checks-failed` or `timed-out`, and never `handoff` or `merge` (`OVERRIDABLE_CHECKS`).
  */
 export function overridableFailedChecks(issue: Issue): string[] {
-  if (waitingReasonOf(issue) !== 'checks-failed') {
+  if (!OVERRIDABLE_REASONS.includes(waitingReasonOf(issue))) {
     return [];
   }
   let checks: unknown;
@@ -841,7 +844,7 @@ export class DispatchActions {
     const prompted = this.promptedNow(id);
     const before = await backend.show(id);
     const from = waitingLabelOf(before);
-    if (from === undefined || waitingReasonOf(before) !== 'checks-failed') {
+    if (from === undefined || !OVERRIDABLE_REASONS.includes(waitingReasonOf(before))) {
       return { queued: false, reason: 'not-checks-failed', message: `${id} is not waiting on failed checks, so there is nothing to override` };
     }
     const checks = [...new Set(opts.checks)];
