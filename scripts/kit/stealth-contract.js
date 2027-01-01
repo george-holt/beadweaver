@@ -2,20 +2,24 @@
 /**
  * The Stealth variant of the /bw-dispatch contract (bw-dfsv.4, docs/design/stealth.md), derived from the shipped
  * `.claude/commands/bw-dispatch.md` so the two cannot drift: in a Stealth repo nothing of ours may reach the branch,
- * so the decision-log and `docs/demos/<bead-id>/` instructions are replaced by "evidence goes on the bead", and a
- * commit-message rule is added. build-plugin.js ships the result as `bw-dispatch-stealth.md`.
+ * so the `docs/demos/<bead-id>/` instructions are replaced by "evidence goes on the bead", the decision-log rule is
+ * restated for the team's own log with no bead ids, and a commit-message rule is added. build-plugin.js ships the
+ * result as `bw-dispatch-stealth.md`.
  */
 
-const DECISIONS_START = '- **Decisions.**';
+const DECISIONS_START = '- **Decisions:';
 const DEMO_START = '- **Demo evidence for a `user-facing` bead.**';
 
 const PHASE_SCRIPT_IN_REPO = 'node .claude/kit/scripts/bw-phase.js';
 const PHASE_SCRIPT_IN_PLUGIN = 'node "${CLAUDE_PLUGIN_ROOT}/scripts/bw-phase.js"';
 
-const DECISIONS = `- **Decisions.** If this bead meets a candidate decision (it binds future work, and its reason is not
-  recoverable from the code), ask at your prompt: the question states the candidate decision, and the
-  options are accepting it versus the alternative(s). Write nothing about it into the repo; the answer goes
-  in the handoff.`;
+const DECISIONS = `- **Decisions: the user decides, agent drafts, Merge approves.** When this bead's acceptance criteria or
+  description name a decision-log entry to write or amend, write it without asking, in the team's own
+  decision log and its style. For a candidate decision the bead did not name (it binds future work, and its
+  reason is not recoverable from the code), ask at your prompt first (the question states the candidate
+  decision, and the options are accepting it versus the alternative(s)) and, once answered, write the entry
+  in that log; where the repo has none, the answer goes in the handoff only. Either way, name it in the
+  handoff for review at Merge: it is not settled until merged. Never put a bead id in an entry.`;
 
 const EVIDENCE = `- **Stealth: nothing of ours reaches this branch.** The team must see an ordinary change. Never put a bead
   id in a commit message or a code comment, and never commit anything under \`.beads/\` or Beadweaver's own

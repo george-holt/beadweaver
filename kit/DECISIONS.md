@@ -88,10 +88,16 @@ About 15 lines:
 
 ## Who writes
 
+Deciding and writing are separate: **the user decides, agent drafts, Merge approves.** Agent may
+always draft an entry; deciding stays with the user; and an entry counts as approved only once
+merged, so agent never treats its own unmerged entry as settled.
+
 - `/plan-epic` writes the epic's decisions; the epic's close reconciles them.
-- A **child bead** that meets a candidate decision **stops and asks** (dispatch: hand off
-  `needs-input`) instead of writing one.
-- A **standalone bead** (no epic) may write one, flagged for user review.
+- An entry a bead's acceptance criteria or description **name** is already decided: agent writes or
+  amends it without asking, and names it in the handoff (or close reason) for review at Merge.
+- A candidate decision the bead did **not** name is the user's to make, in a child bead and a
+  standalone one alike: agent asks first and, once answered, writes the entry itself and names it
+  the same way.
 
 ## Worked examples
 

@@ -162,10 +162,13 @@ field is criterion 1.
    **backgrounded** Bash call right after the Claim step succeeds, or let the
    first real edit trigger it and retry once. Either way, do all
    implementation work in that worktree, never in the main checkout.
-   **Decisions.** The criteria for a central decision are in `.claude/kit/DECISIONS.md`. If this
-   bead meets a candidate decision, stop and ask the user instead of writing an entry; a
-   standalone bead (no epic) may write one, flagged for user review. Everything else goes in
-   the close reason.
+   **Decisions: the user decides, agent drafts, Merge approves.** The criteria for a central
+   decision and the entry format are in `.claude/kit/DECISIONS.md`. When this bead's acceptance
+   criteria or description name a decision-log entry to write or amend, write it without asking:
+   that decision is already made. For a candidate decision the bead did not name, ask the user
+   first and, once answered, write the entry yourself. Either way, name it in the handoff (or, where
+   this repo's ending has no handoff, the close reason) for review at Merge: the entry is not
+   settled until merged. Everything else goes in the close reason.
    **Who reads a blocked message, a needs-input ask, or a Submit handoff's `decision`.** An
    engineer with no time for your details. Lead with the bottom line and your recommendation,
    then what it means for the product's users, then the options with their consequences;

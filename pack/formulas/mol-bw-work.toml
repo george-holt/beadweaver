@@ -57,8 +57,12 @@ set or clear one again, and you never run `gc bd close` on `$WORK_BEAD_ID`.
   `blocked` with the contradiction quoted.
 - No acceptance criteria on the bead -> hand off `needs-input` asking for them;
   do not guess.
-- Never write a decision-log entry. Put anything that looks like a candidate
-  decision in the handoff's `question` (outcome `needs-input`) instead.
+- **Decisions: the user decides, agent drafts, Merge approves.** When the
+  bead's acceptance criteria or description name a decision-log entry to write
+  or amend, write it without asking. For a candidate decision the bead did not
+  name, ask first: put it in the handoff's `question` (outcome `needs-input`);
+  once answered, write the entry yourself. Either way, name it in the handoff
+  for review at Merge: it is not settled until merged.
 
 **Steps:**
 
