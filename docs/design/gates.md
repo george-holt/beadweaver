@@ -154,7 +154,9 @@ launch permission rules, kit hook, or prose only); **configured today** (the set
 
 ## The Gates page (read-only)
 
-*(Built by bw-uvke.1.)* `Beadweaver: Show Gates` (`beadweaver.showGates`) opens a webview of the path of a bead that
+*(Built by bw-uvke.1.)* `Beadweaver: Show Gates` (`beadweaver.showGates`) is run from the Command Palette, from the
+settings icon in the Dispatch view's title bar, or from the … menu of any Beadweaver sidebar view *(the icon and menu:
+bw-spud.7)*. It opens a webview of the path of a bead that
 ships code, today: a vertical timeline of eight stages (Plan, Launch, Session, Verify, Ready to merge, Merge,
 Done, Closed). Each stage carries its checkpoints (C1-C10 from "Today", every one on exactly one stage, in the
 model and its test; the numbers are not shown on screen) and a plain sentence on what is checked, then the gate
