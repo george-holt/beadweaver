@@ -142,7 +142,9 @@ suite('shared dependencies (bw-weaj, real git)', () => {
   test('AC3: a recursive remove that does not unlink first leaves the shared copy as it was', async () => {
     const wt = worktree('bw-a');
     await repair(wt);
-    fs.rmSync(wt, { recursive: true, force: true });
+    // The asynchronous remove, as every remover in src/ uses on a checkout: it unlinks a junction. `fs.rmSync` is not
+    // that: in VS Code's runtime (Node 24.22.3, Electron 43.8.13) it deletes the files behind each link (bw-veipw).
+    await fs.promises.rm(wt, { recursive: true, force: true });
     git('worktree', 'prune');
     assertSharedIntact();
   });

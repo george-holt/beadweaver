@@ -99,7 +99,7 @@ export async function unlinkIfLink(p: string): Promise<boolean> {
 /**
  * Removes every link a checkout's `node_modules` keeps to packages elsewhere: the directory itself when it is one link,
  * else each package's (and each scoped package's) link. Run before anything that may follow links removes the checkout
- * (`git worktree remove` does, on Windows: bw-ncrj).
+ * (`git worktree remove` does, on Windows: bw-ncrj; so does a recursive `fs.rmSync` in VS Code's runtime: bw-veipw).
  */
 export async function unlinkNodeModules(nm: string): Promise<void> {
   if (await unlinkIfLink(nm)) {

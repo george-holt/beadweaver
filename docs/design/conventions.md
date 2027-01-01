@@ -1537,6 +1537,11 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
     - **How it is linked:** the checkout's `node_modules` is a real folder with one link per package (and per scoped
       package), with `.bin` and the install record copied.
     - **When it is removed:** when another copy is built, every copy no checkout links any more is deleted.
+    - **Removing a checkout that links it:** unlink first (`unlinkCheckoutLinks`), then remove with the asynchronous
+      `fs.rm`. Never `fs.rmSync` with `recursive` on a checkout: in VS Code's runtime (Node 24.22.3, Electron 43.8.13)
+      it deletes the files behind each link, so the shared copy is emptied for every checkout; under Node 22 and with
+      the asynchronous `fs.rm` in both, the link alone goes. `git worktree remove` follows links on Windows too
+      (bw-ncrj). Measured 2027-01-01 (bw-veipw), after this made `main` red on GitHub CI for a day.
     - **Not shared:** a repo with a root `preinstall`, `install`, `postinstall` or `prepare` script, a workspace or a
       `file:` dependency installs in each checkout, because the install needs the sources.
     - **Why outside the main checkout:** reinstalling there would change the user's files and empty `node_modules`
