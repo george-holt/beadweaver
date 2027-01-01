@@ -29,7 +29,9 @@ suite("folder trust in a real bead worktree (bw-rjhq)", function () {
   let worktree: string;
 
   setup(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-trustgit-'));
+    // The real path: macOS's temp folder is a link (/var -> /private/var), and git records a worktree's main checkout
+    // by its real path, so a key written under the link's spelling is not the key the worktree resolves to (bw-co8ie).
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-trustgit-')));
     main = path.join(root, 'main');
     fs.mkdirSync(main);
     git(main, 'init', '-q', '-b', 'main');
