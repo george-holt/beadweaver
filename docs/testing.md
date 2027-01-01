@@ -1288,6 +1288,10 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   `TEMP`/`TMP`/`TMPDIR` at one `bw-kit-run-*` folder and removes it when the run ends, since most kit test files
   never remove their own sandboxes (`rid-*`, `no-progress-*`, `bd-ws-test-*` had piled up by the hundred). Test:
   `node kit/test/test-run-all-log.js`.
+- **Kit tests run with bd's usage metrics off** (bw-esdf): `run-all.js` starts each file with `DO_NOT_TRACK=1`, and
+  `kit/test/prepared-store.js` sets it for a file run on its own. Why: bd's detached `bd send-metrics` keeps the
+  sandbox as its working directory for 10-20 s, so on Windows the sandbox cannot be removed (`EBUSY`). Test:
+  `node kit/test/test-no-telemetry.js`.
 - **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and a kit or script test run directly
   (`node kit/test/<file>`, `node --test <file>`) is outside both the sealed temp and the kit runner's. For what those
   leave there is the sweep:
