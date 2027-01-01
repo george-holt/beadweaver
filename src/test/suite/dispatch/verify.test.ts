@@ -543,6 +543,17 @@ suite('verifyBead', () => {
     assert.deepStrictEqual(runnerCounts('no summary here: 4 failing by hand'), {}, 'a stray phrase is not a summary');
   });
 
+  // bw-ubpg: a run with a mocha half and a node:test half reports both, and none of the fixture summaries between them.
+  test('a run\'s counts are its own mocha and node:test totals: the bw-vbsy.13 log excerpt with reporter fixtures', () => {
+    const excerpt = fs.readFileSync(path.resolve(__dirname, '../../../../src/test/fixtures/verify-log-reporter-fixtures.log'), 'utf8');
+    assert.deepStrictEqual(runnerCounts(excerpt), { passing: 4839 + 752, failing: 0 });
+    // the run's own mocha failures count beside a clean node half, and each timestamped run in one command adds up
+    const failed = '[  24.6s]   40 passing (24s)\n[  24.6s]   3 failing\nℹ pass 752\nℹ fail 0\n';
+    assert.deepStrictEqual(runnerCounts(failed), { passing: 792, failing: 3 });
+    const twice = '[   2.0s]   10 passing (2s)\n[   2.0s]   1 failing\n[  33.0s]   15 passing (33s)\n';
+    assert.deepStrictEqual(runnerCounts(twice), { passing: 25, failing: 1 });
+  });
+
   test('rerun: commands run in order, pass counts recorded; no configured commands fails rather than passing unverified', async () => {
     const ran: string[] = [];
     const runs = { 'npm test': { exitCode: 0, output: '  44 passing (2s)\n' } };

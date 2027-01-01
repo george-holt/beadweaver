@@ -804,23 +804,26 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
  * "N passing" in the output: a test of the extest reporter prints a fake failing spec ("1 failing") inside the log
  * of the run that tests it, and those lines are fixture output, not results.
  *
- * Two summaries are read, each only where the runner prints it. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP
- * `# pass N`), summed over the `node --test` processes a command starts; when present they are the whole answer.
- * Mocha: the *last* `N passing` line at the start of a line and the `N failing` line that follows it before any other
- * `passing` line (mocha prints failing right after passing; nothing means 0 failing is not printed, so it stays undefined).
+ * Summaries are read only where a runner prints them. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP `# pass N`),
+ * summed over the `node --test` processes a command starts. Mocha under our TimingReporter (bw-ubpg): every line of the
+ * run's own summary starts `[  N.Ns]`, which a fixture spec's output does not, so those are summed, and added to node's.
+ * With neither, mocha's *last* `N passing` line at the start of a line and the `N failing` line that follows it before any
+ * other `passing` line (mocha prints failing right after passing; 0 failing is not printed, so it stays undefined).
  */
 export function runnerCounts(output: string): { passing?: number; failing?: number } {
   const lines = output.split(/\r?\n/);
-  const node = { passing: undefined as number | undefined, failing: undefined as number | undefined };
+  const own: { passing?: number; failing?: number } = {};
   for (const line of lines) {
-    const m = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
-    if (m) {
-      const key = m[1] === 'pass' ? 'passing' : 'failing';
-      node[key] = (node[key] ?? 0) + Number(m[2]);
+    const node = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
+    const mocha = /^\[\s*\d+\.\ds\]\s+(\d+)\s+(passing|failing)\b/.exec(line);
+    const count = node ? Number(node[2]) : mocha ? Number(mocha[1]) : undefined;
+    if (count !== undefined) {
+      const key = node?.[1] === 'pass' || mocha?.[2] === 'passing' ? 'passing' : 'failing';
+      own[key] = (own[key] ?? 0) + count;
     }
   }
-  if (node.passing !== undefined || node.failing !== undefined) {
-    return { ...(node.passing !== undefined ? { passing: node.passing } : {}), ...(node.failing !== undefined ? { failing: node.failing } : {}) };
+  if (own.passing !== undefined || own.failing !== undefined) {
+    return own;
   }
   const found: { passing?: number; failing?: number } = {};
   let last = -1;

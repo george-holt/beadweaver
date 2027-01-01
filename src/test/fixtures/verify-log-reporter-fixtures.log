@@ -1,0 +1,69 @@
+[  24.4s]     √ conventions.md names the on-screen words beside the internal names
+
+[  24.4s]   the extension writes nothing under ~/.claude or CLAUDE_CONFIG_DIR (clean install isolation, bw-jmec, bw-tvqe.15)
+[  24.4s]     √ no write call's destination argument references os.homedir() or CLAUDE_CONFIG_DIR
+
+
+[  24.6s]   4839 passing (24s)
+
+
+[  24.6s] == Timing summary ==
+[  24.6s] Time to first test: 0.2s
+...
+✔ classifyExtest: a throw before extest ran (template download, staging) is a setup failure (0.1185ms)
+✔ classifyExtest: a non-zero exit with no failure reported still fails the run (0.0934ms)
+✔ templateCodeVersion: the VS Code version the template holds, read from its archive name (2.5411ms)
+✔ pinCodeVersion: setup-and-run is pinned to the template version unless the caller chose one (0.2592ms)
+
+
+  Graph
+    √ passes
+    1) fails
+    - pending, no body
+
+
+  1 passing (1ms)
+  1 pending
+  1 failing
+
+  1) Graph
+       fails:
+     Error: age stamp not amber yet
+second line
+      at Context.<anonymous> (C:\Users\user\AppData\Local\Temp\bw-sealed-JgDTN5\tmp\bw-extest-reporter-hDepBs\spec.js:4:35)
+      at process.processImmediate (node:internal/timers:485:21)
+
+
+
+✔ extest-results-reporter writes counts and each failing test's full title and first error line (18.345ms)
+
+
+  1) "before all" hook: rootBefore in "{root}"
+
+  0 passing (1ms)
+  1 failing
+
+  1) "before all" hook: rootBefore in "{root}":
+     Error: unable to connect to renderer
+      at Context.rootBefore (scripts\demo\run-extest.test.js:111:26)
+      at process.processImmediate (node:internal/timers:485:21)
+
+
+
+✔ extest-results-reporter marks a root "before all" failure as a root hook, which classifies as setup (17.3169ms)
+✔ splitReport cuts report.js output at the lines it prints between its parts (bw-jqem) (0.9141ms)
+✔ latestWeekBlocks keeps only the most recent week's frame rows (0.2251ms)
+✔ splitReport refuses output missing a part rather than writing a wrong section (0.2552ms)
+✔ slowestPhaseOf reads the slowest phase off the by-action line (1.3832ms)
+...
+✔ the focus probe says focus is outside the webview when the captured document lacks it (0.1364ms)
+✔ pipe name carries the run id (0.1113ms)
+✔ a workspace with a sessionCommand override is refused, naming the file (9.6098ms)
+✔ no settings file, or one without the override, passes (6.1639ms)
+ℹ tests 752
+ℹ suites 0
+ℹ pass 752
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
