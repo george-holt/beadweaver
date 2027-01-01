@@ -532,6 +532,12 @@ export const MERGE_FIX_TOTAL_FACTOR = 3;
  */
 export const META_REVIEW_APPROVAL = 'review_approval';
 
+/**
+ * metadata key holding a "Merge anyway" under `beadweaver.review.unwatchedRecording` = ask (bw-czcn.7): a JSON string
+ * `{"criteria":[N...],"by":"...","at":"<iso>"}` naming the recorded criteria the user had not watched.
+ */
+export const META_MERGE_UNWATCHED = 'merge_unwatched';
+
 /** The criterion numbers a `review_approval` value approves; [] for absent or unreadable text (nothing is approved). */
 export function approvedReviewCriteria(raw: unknown): number[] {
   let v = raw;

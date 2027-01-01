@@ -91,9 +91,25 @@ function load(opts: { afterOnly?: boolean; state?: unknown } = {}) {
   const videos = panes.map((p) => p.found.video[0] as Video);
   const chapters = CHAPTERS.map((c, i) => {
     const el = new El('BUTTON');
-    Object.assign(el.attrs, { 'data-chapter': String(i), 'data-start': String(c.start), 'data-end': String(c.end), 'data-before': String(c.before && !opts.afterOnly) });
+    Object.assign(el.attrs, { 'data-chapter': String(i), 'data-criterion': String(i + 1), 'data-start': String(c.start), 'data-end': String(c.end), 'data-before': String(c.before && !opts.afterOnly) });
     return el;
   });
+  // bw-czcn.7: each criterion's "seen" marks, the line under the buttons and the buttons a Wait setting disables.
+  const items = CHAPTERS.map((c, i) => {
+    const item = new El();
+    item.attrs['data-chapter'] = String(i);
+    for (const which of c.before && !opts.afterOnly ? ['before', 'after'] : ['after']) {
+      const chip = new El('SPAN');
+      Object.assign(chip.attrs, { 'data-seen': which, 'data-on': 'false' });
+      item.found[`.seen[data-seen="${which}"]`] = [chip];
+      (item.found['.seen'] ??= []).push(chip);
+    }
+    return item;
+  });
+  const line = new El('P');
+  Object.assign(line.attrs, { 'data-text': '{n} of 3 not watched.', 'data-wait': 'true' });
+  const merge = new El('BUTTON');
+  merge.disabled = true;
   const player = new El();
   Object.assign(player.attrs, { 'data-width': '940', 'data-height': '300' });
   const named = Object.fromEntries(
@@ -109,8 +125,12 @@ function load(opts: { afterOnly?: boolean; state?: unknown } = {}) {
   Object.assign(document, { body: new El('BODY') });
   document.found['.rv-player'] = [player];
   document.found['.review-block'] = [block];
+  document.found['.rv-item'] = items;
+  document.found['#watch-line'] = [line];
+  document.found['#btn-merge'] = [merge];
   const window = { scrollY: 0, scrollTo: () => {} };
-  const vscode = { getState: () => state, setState: (s: unknown) => void (state = s), postMessage: () => {} };
+  const posted: Array<{ type: string; criterion: number; which: string }> = [];
+  const vscode = { getState: () => state, setState: (s: unknown) => void (state = s), postMessage: (m: { type: string; criterion: number; which: string }) => void posted.push(m) };
   class ResizeObserver {
     observe(): void {}
   }
@@ -124,6 +144,11 @@ function load(opts: { afterOnly?: boolean; state?: unknown } = {}) {
     after: videos[videos.length - 1],
     block,
     el,
+    line,
+    merge,
+    chip: (chapter: number, which: string) => items[chapter].found[`.seen[data-seen="${which}"]`][0],
+    /** The "watched" messages posted, as `<criterion> <recording>`. */
+    watched: () => posted.filter((m) => m.type === 'watched').map((m) => `${m.criterion} ${m.which}`),
     state: () => state as Record<string, unknown>,
     /** Which recordings are on screen. */
     shown: () => panes.filter((p) => !p.hidden).map((p) => p.attrs['data-which']),
@@ -303,5 +328,94 @@ suite('recording player: one at a time, before then after, fill the editor (bw-c
     const page = load();
     page.key('b');
     assert.deepStrictEqual(load({ state: page.state() }).shown(), ['before']);
+  });
+});
+
+suite('merge waits: what the player counts as watched (bw-czcn.7)', () => {
+  const run = (page: ReturnType<typeof load>, ...times: number[]) => times.forEach((t) => page.playTo(t));
+
+  test('a clip played to its end is seen in each recording on screen, once', () => {
+    const page = load();
+    page.key(' ');
+    run(page, 2, 3.9, 3.95);
+    assert.deepStrictEqual(page.watched(), ['1 before', '1 after']);
+    assert.strictEqual(page.chip(0, 'before').textContent, '✓ before seen');
+    assert.strictEqual(page.chip(0, 'after').attrs['data-on'], 'true');
+    assert.strictEqual(page.chip(1, 'after').attrs['data-on'], 'false');
+  });
+
+  test('playing on without a break sees the next clip too', () => {
+    const page = load();
+    page.key(' ');
+    run(page, 3.9, 6, 9);
+    assert.deepStrictEqual(page.watched(), ['1 before', '1 after', '2 before', '2 after']);
+  });
+
+  test('jumping near the end of a clip does not count it', () => {
+    const page = load();
+    page.key(' ');
+    page.key('ArrowRight');
+    page.key('ArrowRight');
+    page.after.currentTime = 11.9;
+    run(page, 11.95);
+    assert.deepStrictEqual(page.watched(), ['3 after'], 'from its start to its end is the whole clip');
+    // A redraw puts the page back near the end of the first clip: the same jump.
+    const restored = load({ state: { recordingAt: 3.5 } });
+    restored.after.fire('loadedmetadata');
+    restored.key(' ');
+    run(restored, 3.9);
+    assert.deepStrictEqual(restored.watched(), []);
+  });
+
+  test('only the recording on screen is seen, and a switch in the middle of a clip sees neither', () => {
+    const one = load();
+    one.key('b');
+    one.key(' ');
+    run(one, 3.9);
+    assert.deepStrictEqual(one.watched(), ['1 before']);
+    const half = load();
+    half.key('b');
+    half.key(' ');
+    run(half, 2);
+    half.key('b');
+    run(half, 3.9);
+    assert.deepStrictEqual(half.watched(), []);
+  });
+
+  test('an after-only clip is never seen in before', () => {
+    const page = load();
+    page.key('ArrowRight');
+    page.key('ArrowRight');
+    page.key(' ');
+    run(page, 11.9);
+    assert.deepStrictEqual(page.watched(), ['3 after']);
+  });
+
+  test('nothing is seen while paused', () => {
+    const page = load();
+    run(page, 2, 3.9);
+    assert.deepStrictEqual(page.watched(), []);
+  });
+
+  test('Before, then after sees the clip in before and then in after', () => {
+    const page = load();
+    page.el('.rv-mode').value = 'sequence';
+    page.el('.rv-mode').fire('change');
+    page.key(' ');
+    run(page, 3.98);
+    assert.deepStrictEqual(page.watched(), ['1 before']);
+    run(page, 3.98);
+    assert.deepStrictEqual(page.watched(), ['1 before', '1 after']);
+  });
+
+  test('the count under the buttons goes down, and Merge is enabled at none', () => {
+    const page = load();
+    page.key(' ');
+    run(page, 3.9);
+    assert.strictEqual(page.line.textContent, '2 of 3 not watched.');
+    assert.strictEqual(page.merge.disabled, true);
+    run(page, 8.9, 11.9);
+    assert.strictEqual(page.line.hidden, true);
+    assert.strictEqual(page.merge.disabled, false);
   });
 });

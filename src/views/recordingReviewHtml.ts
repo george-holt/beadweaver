@@ -8,6 +8,7 @@
 import * as path from 'path';
 import { demoDirOf, demoRelDir } from '../dispatch/demoMedia';
 import { readRecording, RECORDING_AFTER, RECORDING_BEFORE, RecordingChapter } from '../dispatch/demoRecording';
+import { RecordingSide, SeenMap } from '../dispatch/recordingWatch';
 import { esc } from './html';
 
 /** A recording as the page plays it: each file already a URI the webview may load. */
@@ -50,8 +51,21 @@ export interface RecordedCriterion {
 
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** The player, then the recorded criteria in the order of the chapters, each with its play button. */
-export function recordingPlayerHtml(rec: ReviewRecording, criteria: readonly RecordedCriterion[]): string {
+/** A recorded criterion's "seen" marks (bw-czcn.7): one for each recording that shows it. The page script updates them. */
+function seenMarks(chapter: RecordingChapter, seen: SeenMap): string {
+  const sides: RecordingSide[] = chapter.before ? ['before', 'after'] : ['after'];
+  const marks = sides.map((which) => {
+    const on = seen[chapter.criterion]?.[which] === true;
+    return `<span class="seen" data-seen="${which}" data-on="${on}">${on ? `✓ ${which} seen` : `○ ${which} not seen yet`}</span>`;
+  });
+  return `<p class="rv-seen muted">${marks.join(' ')}</p>`;
+}
+
+/**
+ * The player, then the recorded criteria in the order of the chapters, each with its play button. `seen` (bw-czcn.7) adds
+ * each one's marks; without it nothing is kept and none is shown.
+ */
+export function recordingPlayerHtml(rec: ReviewRecording, criteria: readonly RecordedCriterion[], seen?: SeenMap): string {
   const total = Math.max(...rec.chapters.map((c) => c.end));
   const pct = (s: number): string => `${((100 * s) / total).toFixed(3)}%`;
   const pane = (which: 'before' | 'after', uri: string): string =>
@@ -59,7 +73,7 @@ export function recordingPlayerHtml(rec: ReviewRecording, criteria: readonly Rec
   const chapters = rec.chapters
     .map(
       (c, i) =>
-        `<button type="button" class="rv-chap" data-chapter="${i}" data-start="${c.start}" data-end="${c.end}" data-before="${c.before}" style="left:${pct(c.start)};width:${pct(c.end - c.start)}" title="Criterion ${c.criterion}, ${clock(c.start)} to ${clock(c.end)}">#${c.criterion}</button>`,
+        `<button type="button" class="rv-chap" data-chapter="${i}" data-criterion="${c.criterion}" data-start="${c.start}" data-end="${c.end}"data-before="${c.before}" style="left:${pct(c.start)};width:${pct(c.end - c.start)}" title="Criterion ${c.criterion}, ${clock(c.start)} to ${clock(c.end)}">#${c.criterion}</button>`,
     )
     .join('');
   const byNumber = new Map(criteria.map((c) => [c.n, c]));
@@ -69,7 +83,7 @@ export function recordingPlayerHtml(rec: ReviewRecording, criteria: readonly Rec
       if (!c) {
         return '';
       }
-      return `<div class="rv-item" data-chapter="${i}"><button type="button" class="btn-secondary rv-play" data-chapter="${i}" aria-label="Play criterion ${c.n}" title="Play this criterion">▶</button><div class="rv-crit">${c.card}${c.lookFor ? `<p class="rv-look"><strong>Look for:</strong> ${c.lookFor}</p>` : ''}<p class="rv-time muted">${clock(chapter.start)} to ${clock(chapter.end)}</p></div></div>`;
+      return `<div class="rv-item" data-chapter="${i}"><button type="button" class="btn-secondary rv-play" data-chapter="${i}" aria-label="Play criterion ${c.n}" title="Play this criterion">▶</button><div class="rv-crit">${c.card}${c.lookFor ? `<p class="rv-look"><strong>Look for:</strong> ${c.lookFor}</p>` : ''}<p class="rv-time muted">${clock(chapter.start)} to ${clock(chapter.end)}</p>${seen ? seenMarks(chapter, seen) : ''}</div></div>`;
     })
     .join('\n');
   const none = rec.before === undefined ? ' disabled title="There is no before recording to compare with."' : '';
@@ -152,7 +166,9 @@ export function recordingStyle(width: number): string {
   .rv-play { margin: 4px 0 0; padding: 2px 8px; }
   .rv-crit { flex: 1; min-width: 0; }
   .rv-crit .ac-card { margin: 0; }
-  .rv-look, .rv-time { margin: 2px 0 2px 28px; }
+  .rv-look, .rv-time, .rv-seen { margin: 2px 0 2px 28px; }
+  .rv-seen .seen { margin-right: 12px; white-space: nowrap; }
+  .rv-seen .seen[data-on="true"] { color: var(--vscode-testing-iconPassed, inherit); }
   .rv-others { border-top: 1px solid var(--bw-hair); padding: 8px 14px 10px 34px; }
   .rv-others h3 { margin: 0 0 4px; }
 `;
@@ -224,9 +240,48 @@ export const RECORDING_SCRIPT = `
     }
     label();
   };
+  // What was watched (bw-czcn.7): for each pane, the moment from which it has been on screen without a jump. A clip is
+  // seen in a recording once that moment is at or before its start and playback has reached its end.
+  const since = panes.map(() => null);
+  const line = document.querySelector('#watch-line');
+  // The Wait setting: Merge and Accept and defer stay disabled while anything is unwatched; Reject never is.
+  const tally = () => {
+    if (!line) { return; }
+    const left = items.filter((item) => Array.from(item.querySelectorAll('.seen')).some((m) => m.getAttribute('data-on') !== 'true')).length;
+    const waits = left > 0 && line.getAttribute('data-wait') === 'true';
+    line.textContent = left > 0 ? line.getAttribute('data-text').replace('{n}', String(left)) : '';
+    line.hidden = left === 0;
+    ['#btn-merge', '#btn-defer'].forEach((id) => {
+      const button = document.querySelector(id);
+      if (button) { button.disabled = waits; if (!waits) { button.title = ''; } }
+    });
+  };
+  const mark = (i, which) => {
+    const item = items.find((el) => Number(el.getAttribute('data-chapter')) === i);
+    const chip = item && item.querySelector('.seen[data-seen="' + which + '"]');
+    if (!chip || chip.getAttribute('data-on') === 'true') { return; }
+    chip.setAttribute('data-on', 'true');
+    chip.textContent = '✓ ' + which + ' seen';
+    vscode.postMessage({ type: 'watched', criterion: Number(chapters[i].getAttribute('data-criterion')), which });
+    tally();
+  };
+  const watched = () => {
+    if ((after.paused && !after.ended) || document.hidden) { return; }
+    const t = after.ended ? total : after.currentTime;
+    panes.forEach((p, k) => {
+      if (since[k] === null) { return; }
+      const which = p.getAttribute('data-which');
+      chapters.forEach((c, i) => {
+        if (since[k] <= startOf(i) + 0.5 && t >= endOf(i) - 0.3 && (which === 'after' || c.getAttribute('data-before') === 'true')) { mark(i, which); }
+      });
+    });
+  };
   const arrange = () => {
     const shown = visible();
-    panes.forEach((p) => { p.hidden = !shown.includes(p); });
+    panes.forEach((p, k) => {
+      p.hidden = !shown.includes(p);
+      since[k] = p.hidden ? null : since[k] ?? after.currentTime;
+    });
     Object.keys(buttons).forEach((which) => buttons[which].setAttribute('aria-pressed', String(mode !== 'side' && side === which)));
     select.value = mode;
     keep({ recordingMode: mode, recordingShown: side });
@@ -247,7 +302,10 @@ export const RECORDING_SCRIPT = `
     player.querySelector('.rv-clock').textContent = clock(t) + ' / ' + clock(total);
     toggle.textContent = after.paused ? 'Play' : 'Pause';
   };
-  const moveTo = (t) => { videos.forEach((v) => { v.currentTime = t; }); };
+  const moveTo = (t) => {
+    videos.forEach((v) => { v.currentTime = t; });
+    panes.forEach((p, k) => { since[k] = p.hidden ? null : t; });
+  };
   // The user choosing a moment: in the sequence that starts the clip holding it again, from before.
   const seek = (t) => {
     moveTo(t);
@@ -277,6 +335,7 @@ export const RECORDING_SCRIPT = `
     play();
   };
   const frame = () => {
+    watched();
     advance();
     videos.forEach((v) => { if (v !== after && !v.ended && Math.abs(v.currentTime - after.currentTime) > 0.1) { v.currentTime = after.currentTime; } });
     draw();
@@ -313,7 +372,7 @@ export const RECORDING_SCRIPT = `
   };
   after.addEventListener('play', () => requestAnimationFrame(frame));
   // A hidden page gets no animation frames, and a clip that ends the recording stops it: both still move the sequence on.
-  ['timeupdate', 'ended'].forEach((type) => after.addEventListener(type, advance));
+  ['timeupdate', 'ended'].forEach((type) => after.addEventListener(type, () => { watched(); advance(); }));
   ['pause', 'seeked', 'ended'].forEach((type) => after.addEventListener(type, draw));
   after.addEventListener('pause', () => { videos.forEach((v) => v.pause()); keep({ recordingAt: after.currentTime }); });
   toggle.addEventListener('click', togglePlay);

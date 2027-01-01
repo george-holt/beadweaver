@@ -803,6 +803,21 @@
           "minimum": 1,
           "description": "Days a held bead whose session is not live (session lost, needs input, failed, ready to merge, yours) may sit untouched before it is marked stale."
         },
+        "beadweaver.review.unwatchedRecording": {
+          "type": "string",
+          "enum": [
+            "off",
+            "ask",
+            "wait"
+          ],
+          "enumDescriptions": [
+            "The decision page only counts the recorded criteria not watched to the end.",
+            "Merge says how many recorded criteria are not watched to the end and offers Merge anyway or Cancel. A Merge anyway is recorded on the bead.",
+            "Merge is disabled until every recorded criterion has been watched to the end. Reject is never held."
+          ],
+          "default": "ask",
+          "description": "What Merge does when a bead has recorded criteria that have not been watched to the end. Under ask and wait, the sidebar's Merge opens the decision page for such a bead."
+        },
         "beadweaver.demoMedia.maxAgeDays": {
           "type": "integer",
           "minimum": 0,

@@ -1863,6 +1863,30 @@ with a player (`recordingReviewHtml.ts`):
 `npm run demo:decision-recording` checks it in a real window at 1600 and 2600 wide; `recordingKeys.test.ts` checks the
 keys and the sequence by running the page script.
 
+### Unwatched recordings (bw-czcn.7)
+
+Each recorded criterion shows **before seen** and **after seen** (`recordingWatch.ts`); a criterion the before recording
+does not show needs only *after seen*. A mark is set when the criterion's clip has played to its end in that recording,
+on screen and without a jump from its start: seeking near the end, a hidden pane (Switch, or the other half of the
+sequence) and a hidden page count for nothing. What was watched is kept in VS Code workspace state for the bead and its
+branch tip, so a new commit on the branch clears it. It is not a bead field: it is one user's viewing on one machine.
+
+`beadweaver.review.unwatchedRecording` says what Merge does while a recorded criterion is unwatched
+([why Ask is the default](../decisions.md#unwatched-recordings-merge-asks-by-default-and-waits-only-when-the-user-sets-it-2026-12-31-bw-czcn)):
+
+| Value | Decision page | Merge, Merge with override, Accept and defer |
+|---|---|---|
+| `off` | A line under the buttons counts the unwatched | Nothing else happens |
+| `ask` (default) | The same line, saying Merge will ask | Asks: **Merge anyway** or Cancel. Merge anyway writes `merge_unwatched {criteria, by, at}` on the bead |
+| `wait` | Merge and Accept and defer are disabled and say why | Refused |
+
+Reject is never held. Under `ask` and `wait` the sidebar's **Merge** on a bead with unwatched recorded criteria opens
+the decision page instead. One exception, the user's (2026-12-31): under `ask`, a bead that is not ready to merge (failed
+checks, or a failed landing) stays in the sidebar, which asks **Merge anyway** or Cancel after any override prompts,
+because that bead's page has no Merge button and opening it would hold the bead as `wait` does. The action layer holds the line (`DispatchActions`), so the page's disabled button is not the
+only thing that does. The page marks and counts in place and the host does not redraw for it, which would stop the
+recording being played.
+
 ### Pending actions (bw-xuhh, generalized to every state-changing verb by bw-tjvp)
 
 **Why.** A sling often shows nothing in the pane for several seconds: the launcher re-reads `bd ready`/`bd

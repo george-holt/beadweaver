@@ -159,6 +159,7 @@ import { CHECKS_POLL_SECONDS, DEFAULT_CHECKS_TIMEOUT_MINUTES, ghChecksHost, type
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { acquireQueueSlot } from './dispatch/queueSlot';
 import { ghPrHost } from './dispatch/prLanding';
+import { RecordingWatch, unwatchedSettingOf } from './dispatch/recordingWatch';
 import { WaitQueue } from './dispatch/waitQueue';
 import { liveSessionIds } from './dispatch/slots';
 import { MergeWatch } from './dispatch/mergeWatcher';
@@ -2228,7 +2229,17 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
   // bw-cgns: dispatch's permission policy (git push/merge and bd close always refused; a fixed allowlist
   // runs without asking; everything else asks) is disclosed once per installation, not silently assumed.
   const DISPATCH_POLICY_ACK_KEY = 'beadweaver.dispatchPolicyAcknowledged';
+  // bw-czcn.7: what the user has watched of each bead's recording, and what Merge does about the rest.
+  const recordingWatch = new RecordingWatch({
+    setting: () => unwatchedSettingOf(vscode.workspace.getConfiguration('beadweaver').get('review.unwatchedRecording')),
+    memento: context.workspaceState,
+    tip: resultReads.branchTip,
+    repoRoot: () => beadsFolder()?.uri.fsPath,
+  });
+  // A change of the setting redraws an open decision page.
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => void (e.affectsConfiguration('beadweaver.review') && stateChanged.fire())));
   const actions = new DispatchActions({
+    recordingWatch,
     launcher,
     backend: freshBackend(),
     ui: vscodeActionsUi,
@@ -2346,6 +2357,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           refresh();
         },
         pending: pendingActions,
+        watch: recordingWatch,
         repoRoot: () => beadsFolder()?.uri.fsPath,
         mainFiles,
         why: whyDeps,

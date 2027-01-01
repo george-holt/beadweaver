@@ -31,6 +31,7 @@ import { listRuns } from '../dispatch/runRecord';
 import { openRunLog } from './runLogDocument';
 import { DecisionDemoItem, DecisionPanelState, DecisionRead, ReadState, renderDecisionPanel } from './decisionHtml';
 import { reviewRecordingOf, ReviewRecording } from './recordingReviewHtml';
+import { RecordingWatch, UnwatchedSetting } from '../dispatch/recordingWatch';
 import { CapacityCost } from '../dispatch/capacityCost';
 import { RunRecord } from '../dispatch/runRecord';
 import { checkoutSource, drawWithEvidence, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, folderSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
@@ -88,6 +89,8 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   branchTip?: (branch: string) => Promise<string | undefined>;
   /** Opens a run's log in the read-only tab at a line (`openRunLog`); defaults to the real one. */
   openRunLog?: (logPath: string, line?: number) => Promise<void>;
+  /** What the user has watched of a bead's recording (bw-czcn.7). Absent: nothing is kept, shown or held. */
+  watch?: Pick<RecordingWatch, 'state' | 'seen' | 'mark'>;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.svg': 'image', '.mp4': 'video' };
@@ -117,7 +120,7 @@ export function evidenceSource(issue: Issue, repoRoot: string | undefined, main:
  */
 export const DECISION_MESSAGES = [
   'pageState', 'reload', 'explainCost', 'openCause', 'openFile', 'openRunLog', 'revealPath', 'copyPath',
-  'merge', 'reject', 'acceptAndDefer', 'showSession', 'setAside', 'decisionPick', 'decisionDiscuss', 'decisionDetail',
+  'merge', 'reject', 'acceptAndDefer', 'showSession', 'setAside', 'decisionPick', 'decisionDiscuss', 'decisionDetail', 'watched',
 ] as const;
 
 /** The refusal prefix each action reports, reused for a thrown error (bw-stnt). */
@@ -158,6 +161,8 @@ export class DecisionPanel {
   private shownContent: string | undefined;
   /** What the page last reported it holds (pageState.ts): drives "touched" and is embedded in a redraw as the restore fallback. */
   private pageState: PageState | undefined;
+  /** The bead and branch tip the page's recording was drawn for (bw-czcn.7): a "watched" message counts for these. */
+  private watching: { issue: Issue; tip: string } | undefined;
   /** The Files changed read (bw-xjhp.6): `loading` until the first git read settles; kept across background redraws. */
   private files: FilesChanged | { kind: 'loading' } | undefined;
   private filesSeq = 0;
@@ -327,7 +332,7 @@ export class DecisionPanel {
         // The slower reads (bw-jgxh): everything the bead's own row already says is drawn at once, and each of these
         // fills its own place when it lands, or says why it could not be read. A change event (`background`) has the
         // page already shown and waits for them instead, so a redraw never flickers back to a marker.
-        const data: { epic?: Issue; demoMedia: DecisionDemoItem[]; recording?: ReviewRecording; mediaPruned: boolean; runs: RunRecord[]; capacityCost?: CapacityCost } ={ demoMedia: [], mediaPruned: false, runs: [] };
+        const data: { epic?: Issue; demoMedia: DecisionDemoItem[]; recording?: ReviewRecording; tip?: string; mode?: UnwatchedSetting; mediaPruned: boolean; runs: RunRecord[]; capacityCost?: CapacityCost } = { demoMedia: [], mediaPruned: false, runs: [] };
         const pending: Partial<Record<DecisionRead, ReadState>> = {};
         const reads: Promise<void>[] = [];
         const start = <T>(key: DecisionRead, read: () => Promise<T>, apply: (value: T) => void): void => {
@@ -348,9 +353,17 @@ export class DecisionPanel {
           const parent = issue.parent;
           start('epic', () => reader.show(parent), (epic) => (data.epic = epic));
         }
-        start('demo', () => this.demoMediaFor(issue), (demoMedia) => {
+        const readDemo = async () => {
+          const demoMedia = await this.demoMediaFor(issue);
+          const recording = this.recordingFor(issue);
+          return { demoMedia, recording, watch: recording ? await this.deps.watch?.state(issue) : undefined };
+        };
+        start('demo', readDemo, ({ demoMedia, recording, watch }) => {
           data.demoMedia = demoMedia;
-          data.recording = this.recordingFor(issue);
+          data.recording = recording;
+          data.tip = watch?.tip;
+          data.mode = watch?.mode;
+          this.watching = watch ? { issue, tip: watch.tip } : undefined;
           data.mediaPruned = demoMedia.length === 0 && repoRoot !== undefined && mediaWasPruned(readLocalEvents(repoRoot, issue.id).map((c) => c.text));
         });
         const runsDir = this.deps.runsDir;
@@ -370,7 +383,7 @@ export class DecisionPanel {
         compose = (): DecisionPanelState => {
           customerValue = customerValueFor(issue, data.epic);
           return {
-            kind, issue, epic: data.epic, demoMedia: data.demoMedia, ...(data.recording ? { recording: data.recording } : {}), runs: data.runs,...(branchTip ? { branchTip } : {}), ...(data.mediaPruned ? { mediaPruned: true } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), ...(data.capacityCost ? { capacityCost: data.capacityCost } : {}), readings: this.why.readings(), pending: { ...pending },
+            kind, issue, epic: data.epic, demoMedia: data.demoMedia, ...(data.recording ? { recording: data.recording } : {}), ...(data.mode !== undefined && data.tip !== undefined && this.deps.watch ? { watch: { mode: data.mode, tip: data.tip, seen: this.deps.watch.seen(issue.id, data.tip) } } : {}), runs: data.runs,...(branchTip ? { branchTip } : {}), ...(data.mediaPruned ? { mediaPruned: true } : {}), ...(actionFailure ? { actionFailure } : {}), fileExists, folderExists, mediaFor, decision: this.decision, ...(this.files ? { files: this.files } : {}), ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue), ...(data.capacityCost ? { capacityCost: data.capacityCost } : {}), readings: this.why.readings(), pending: { ...pending },
           };
         };
         const composeNow = compose;
@@ -407,11 +420,17 @@ export class DecisionPanel {
     let { state, customerValue } = getState();
     // The draw may ask for temp copies of main's files that are not on disk yet: they are made off the host thread, then it draws again (bw-qmry).
     let content: string;
+    // What was watched is left out of the comparison (bw-czcn.7): the page marks it in place, and a redraw would stop the
+    // recording it is playing. The branch tip stays in, so a new commit does redraw the marks away.
+    const compared = (): string => {
+      const s = state.kind !== 'message' && state.watch ? { ...state, watch: { ...state.watch, seen: {} } } : state;
+      return renderDecisionPanel(s, customerValue) + (s.kind !== 'message' && s.watch ? s.watch.tip : '');
+    };
     try {
-      content = await drawWithEvidence(this.fileRoot, () => renderDecisionPanel(state, customerValue));
+      content = await drawWithEvidence(this.fileRoot, compared);
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
-      content = renderDecisionPanel(state, customerValue);
+      content = compared();
     }
     if (seq !== this.renderSeq || drawSeq !== this.drawSeq || DecisionPanel.open.get(this.id) !== this) {
       return;
@@ -462,6 +481,14 @@ export class DecisionPanel {
     if (m && m.type === 'reload') {
       this.readFiles();
       await this.render();
+      return;
+    }
+    if (m && m.type === 'watched') {
+      // A clip played to its end (bw-czcn.7): kept, and no redraw, since the page has marked it and is still playing.
+      const { criterion, which } = m as { criterion?: unknown; which?: unknown };
+      if (this.watching && typeof criterion === 'number' && Number.isInteger(criterion) && (which === 'before' || which === 'after')) {
+        await this.deps.watch?.mark(this.watching.issue, this.watching.tip, criterion, which);
+      }
       return;
     }
     const reason = typeof m?.reason === 'string' ? m.reason : '';
@@ -515,6 +542,10 @@ export class DecisionPanel {
             this.panel.dispose();
             return;
           }
+          if (r.reason === 'cancelled') {
+            this.pendingActions.cancel(this.id); // the user's own Cancel is not a failed action
+            break;
+          }
           this.pendingActions.fail(this.id, r.message);
           this.deps.report(`Not merged: ${r.message}`);
           break;
@@ -537,7 +568,9 @@ export class DecisionPanel {
             this.panel.dispose();
             return;
           }
-          this.deps.report(`Not queued: ${r.message}`);
+          if (r.reason !== 'cancelled') {
+            this.deps.report(`Not queued: ${r.message}`);
+          }
           break;
         }
         case 'showSession': {

@@ -16,6 +16,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../backend/types';
 import { DecisionActions, DecisionPanel } from '../../views/decisionPanel';
+import { RecordingWatch, UnwatchedSetting } from '../../dispatch/recordingWatch';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { encode } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'recorder.js')) as {
@@ -185,6 +186,40 @@ const refuse = async () => {
 };
 const noActions = { merge: refuse, reject: refuse, acceptAndDefer: refuse, showSession: refuse, setAside: refuse } as unknown as DecisionActions;
 
+// ---------------------------------------------------------------------------------------------------- what was watched (bw-czcn.7)
+
+let mode: UnwatchedSetting = 'ask';
+const changes = new vscode.EventEmitter<void>();
+const kept = new Map<string, unknown>();
+const watch = new RecordingWatch({
+  setting: () => mode,
+  memento: { get: <T>(key: string) => kept.get(key) as T | undefined, update: async (key, value) => void kept.set(key, value) },
+  tip: async () => undefined,
+  repoRoot: () => REPO,
+});
+
+interface Marks {
+  marks: string[];
+  line: string;
+  mergeDisabled: boolean;
+  rejectDisabled: boolean;
+}
+
+const marks = (): Promise<Marks> =>
+  inPanel<Marks>(
+    'rv-player',
+    `const line = d.querySelector('#watch-line');
+    return {
+      marks: [...d.querySelectorAll('.rv-item .seen')].map((m) => m.textContent),
+      line: line.hidden ? '' : line.textContent,
+      mergeDisabled: d.querySelector('#btn-merge').disabled,
+      rejectDisabled: d.querySelector('#btn-reject').disabled,
+    };`,
+  );
+
+const NOT = (which: string) => `○ ${which} not seen yet`;
+const SEEN = (which: string) => `✓ ${which} seen`;
+
 // ---------------------------------------------------------------------------------------------------- the readback
 
 interface Player {
@@ -240,8 +275,8 @@ const choose = (mode: string): Promise<boolean> =>
 
 const steps: Array<{ title: string; name: string; readback: unknown }> = [];
 
-async function shot(title: string, name: string, readback: unknown): Promise<void> {
-  await inPanel('rv-player', `d.querySelector('.review-block').scrollIntoView({ block: 'start' }); return true;`);
+async function shot(title: string, name: string, readback: unknown, at = '.review-block'): Promise<void> {
+  await inPanel('rv-player', `d.querySelector(${JSON.stringify(at)}).scrollIntoView({ block: 'start' }); return true;`);
   await sleep(800);
   const { data } = await workbench.send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(data, 'base64'));
@@ -260,14 +295,14 @@ suite('bw-czcn.5: the decision page opens For review with the before and after r
     await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
     await resize(1600, 1100);
     await record();
-    DecisionPanel.show(ID, { backend: { show: async () => bead() }, actions: noActions, report: () => undefined, repoRoot: () => REPO }, new vscode.EventEmitter<void>().event);
+    DecisionPanel.show(ID, { backend: { show: async () => bead() }, actions: noActions, report: () => undefined, repoRoot: () => REPO, watch }, changes.event);
     await sleep(5000);
   });
 
   suiteTeardown(() => {
     workbench?.close();
     const md = [
-      '# bw-czcn.5 and bw-czcn.6: review a change by watching it',
+      '# bw-czcn.5, bw-czcn.6 and bw-czcn.7: review a change by watching it',
       '',
       'Captured by `npm run demo:decision-recording`: the real `DecisionPanel` in a downloaded VS Code, on a fixture bead whose media folder holds a before and after recording made by the same run.',
       '',
@@ -293,6 +328,42 @@ suite('bw-czcn.5: the decision page opens For review with the before and after r
     const playing = await player();
     assert.ok(playing.panes.every((x, i) => x.time > start.panes[i].time + 0.5), `times ${start.panes.map((x) => x.time)} then ${playing.panes.map((x) => x.time)}`);
     await click('.rv-toggle');
+  });
+
+  test('a criterion is marked seen when its clip has played to the end in each recording', async () => {
+    const start = await marks();
+    assert.deepStrictEqual(start.marks, [NOT('before'), NOT('after'), NOT('before'), NOT('after')]);
+    await click('.rv-play[data-chapter="0"]');
+    await sleep(2000);
+    assert.deepStrictEqual((await marks()).marks, start.marks, 'nothing is marked part way through a clip');
+    await sleep(2800);
+    await click('.rv-toggle');
+    const seen = await marks();
+    assert.deepStrictEqual(seen.marks, [SEEN('before'), SEEN('after'), NOT('before'), NOT('after')]);
+    assert.strictEqual(seen.line, '1 of 2 recorded criteria not watched to the end yet. Merge will ask first.');
+    assert.deepStrictEqual(watch.seen(ID, ''), { 1: { before: true, after: true } }, 'the host kept it');
+    await shot('Criterion 1 played to its end: before seen and after seen', 'seen-marks', seen);
+  });
+
+  test('under Wait, Merge is disabled until every recorded criterion has been watched', async () => {
+    mode = 'wait';
+    changes.fire();
+    await sleep(4000);
+    const held = await marks();
+    assert.strictEqual(held.mergeDisabled, true);
+    assert.strictEqual(held.rejectDisabled, false);
+    assert.strictEqual(held.line, 'Merge waits for the recording: 1 of 2 recorded criteria not watched to the end yet.');
+    await shot('Wait: Merge is disabled and says why', 'wait-held', held, 'body');
+    await click('.rv-play[data-chapter="1"]');
+    await sleep(5500);
+    const open = await marks();
+    assert.deepStrictEqual(open.marks, [SEEN('before'), SEEN('after'), SEEN('before'), SEEN('after')]);
+    assert.strictEqual(open.line, '');
+    assert.strictEqual(open.mergeDisabled, false);
+    await shot('Wait: everything watched, Merge is enabled', 'wait-open', open, 'body');
+    mode = 'ask';
+    changes.fire();
+    await sleep(2000);
   });
 
   test("a criterion's play button moves both recordings to its clip", async () => {

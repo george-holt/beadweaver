@@ -156,6 +156,7 @@ export const DECISION_LATENCY_EXEMPT: readonly LatencyExemption[] = [
   { command: 'revealPath', reason: 'reveals an evidence path; changes no bead' },
   { command: 'copyPath', reason: 'writes a path to the clipboard; no view changes, so there is no result to wait for' },
   { command: 'decisionDetail', reason: 'records an event when the detail is opened; the page has already opened it' },
+  { command: 'watched', reason: 'the page reporting that a clip played to its end; it has already marked it' },
 ];
 
 /** The bead form's writes (bw-pupa); delete records under the command that does the same. */

@@ -45,6 +45,9 @@ const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 class SlowMerge {
   release: ((r: { queued: boolean; message?: string }) => void) | undefined;
   calls = 0;
+  async mergeOpensDecision(): Promise<boolean> {
+    return false;
+  }
   async overridableChecks(): Promise<string[]> {
     return [];
   }

@@ -24,6 +24,7 @@ import { usd } from './money';
 import { shortTimesIn } from './shortTime';
 import { CHANGED_BANNER, PAGE_STATE_SCRIPT, PAGE_STATE_STYLE, PageState, pageStateBlock } from './pageState';
 import { isRecordingFile, RECORDING_SCRIPT, recordingPlayerHtml, recordingStyle, ReviewRecording } from './recordingReviewHtml';
+import { recordedCount, unwatchedCriteria, WatchState } from '../dispatch/recordingWatch';
 
 /** One piece of demo media, already resolved to a webview-servable URI by the panel (fs access stays out of this pure module). */
 export interface DecisionDemoItem {
@@ -44,6 +45,8 @@ export interface DecisionData {
   demoMedia: DecisionDemoItem[];
   /** The bead's before and after recording (bw-czcn.5): For review opens with its player. Undefined: the page has none. */
   recording?: ReviewRecording;
+  /** What the user has watched of it and what Merge does about the rest (bw-czcn.7). Undefined: nothing is kept, shown or held. */
+  watch?: WatchState;
   /** The bead's demo media was removed by the age setting (bw-vbsy.3): the Demo section says it is no longer kept. */
   mediaPruned?: boolean;
   /** One per session the bead ever ran (bw-uzkw.2), for the Why section; undefined when nothing has read them yet. */
@@ -882,7 +885,7 @@ function reviewBlock(state: DecisionData, recording: ReviewRecording, rows: Crit
   const rest = others.length > 0 ? headless(criteriaSection(state.issue, others, state.kind, paths, runs, state.mediaFor, state.runs)) : '';
   const below = `${rest ? `<h3>Not in the recording</h3>${rest}` : ''}${afterMergeSection(rows, paths)}`;
   return `<div class="review-block" id="row-criteria">
-${recordingPlayerHtml(recording, recorded)}
+${recordingPlayerHtml(recording, recorded, state.watch?.seen)}
 ${below ? `<div class="rv-others">${below}</div>` : ''}
 </div>`;
 }
@@ -1023,7 +1026,26 @@ const RATING_STYLE = `
   .dx-scores { white-space: nowrap; }
 `;
 
-function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string {
+/**
+ * The line under the buttons about recorded criteria not watched to the end (bw-czcn.7), and whether the Wait setting
+ * holds Merge for them. The page script counts down in place from `data-text`, so watching never redraws the page.
+ */
+function watchLine(recording: ReviewRecording | undefined, watch: WatchState | undefined): { html: string; held: string } {
+  if (!recording || !watch) {
+    return { html: '', held: '' };
+  }
+  const total = recording.chapters.length;
+  const left = unwatchedCriteria(recording.chapters, watch.seen).length;
+  const count = (n: number | string): string => `${recordedCount(n, total)} not watched to the end yet.`;
+  const words = (n: number | string): string =>
+    watch.mode === 'wait' ? `Merge waits for the recording: ${count(n)}` : watch.mode === 'ask' ? `${count(n)} Merge will ask first.` : count(n);
+  return {
+    html: `<p id="watch-line" class="muted" data-wait="${watch.mode === 'wait'}" data-text="${esc(words('{n}'))}"${left === 0 ? ' hidden' : ''}>${left === 0 ? '' : esc(words(left))}</p>`,
+    held: watch.mode === 'wait' && left > 0 ? words(left) : '',
+  };
+}
+
+function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean, watch: { html: string; held: string }): string {
   if (kind === 'failed') {
     // bw-eptd.7: Show Session replaces Retry and Send back -- the session comes forward and the human says what to change there.
     return section(
@@ -1036,16 +1058,18 @@ function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string 
     );
   }
   const ratingLabels = [1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="dx-rating" value="${n}"> ${n}</label>`).join(' ');
+  const held = watch.held ? ` disabled title="${esc(watch.held)}"` : '';
   return section(
     'Decide',
     `<p id="dx-rating-row">Engineering experience rating: <span class="dx-scores">${ratingLabels}</span></p>
 <textarea id="dx-note" data-reveal hidden placeholder="Note on this merge (optional)"></textarea>
 <textarea id="reason" data-reveal hidden placeholder="Reason (required)"></textarea>
 <p>
-<button id="btn-merge" class="btn-primary">Merge</button>
+<button id="btn-merge" class="btn-primary"${held}>Merge</button>
 <button id="btn-reject" class="btn-secondary">Reject with reason...</button>
-${hasReviewCriteria ? '<button id="btn-defer" class="btn-secondary">Accept and defer</button>' : ''}
+${hasReviewCriteria ? `<button id="btn-defer" class="btn-secondary"${held}>Accept and defer</button>` : ''}
 </p>
+${watch.html}
 <p id="hint" class="muted"></p>`,
   );
 }
@@ -1486,7 +1510,7 @@ function decisionContent(state: DecisionData, customerValue: string | undefined)
     verdictLines(rows, checks, state.files),
     flagsBlock(state.kind, flags),
     state.kind === 'ready' ? decisionsApprovedSection(state.issue) : '',
-    actionsSection(state.kind, rows.some((r) => r.review)),
+    actionsSection(state.kind, rows.some((r) => r.review), watchLine(state.recording, state.watch)),
   ];
   const result = resultRowsOf(state, customerValue);
   const player = state.recording ? reviewBlock(state, state.recording, rows, paths, verifyRunsOf(checks.checks)) : '';

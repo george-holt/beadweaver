@@ -9,6 +9,7 @@ import * as os from 'os';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
 import { traceAsync } from '../metrics/trace';
 import type { MergeCiVerdict } from './ciGate';
+import { recordedCount, RecordingWatch, UnwatchedSetting, unwatchedCriteria } from './recordingWatch';
 import { recordHumanNote, SEND_BACK_HEADING } from './humanNotes';
 import {
   customerValueFor,
@@ -33,6 +34,7 @@ import {
   META_FAILURE_REASON,
   META_HANDOFF_AT,
   META_HOLD_AT,
+  META_MERGE_UNWATCHED,
   META_MERGED_COMMIT,
   META_MERGED_UNVERIFIED,
   META_REVIEW_APPROVAL,
@@ -133,6 +135,8 @@ export interface ActionsUi {
    * to gate at all).
    */
   confirmDispatchPolicy?(message: string): Promise<boolean>;
+  /** Merge under the Ask setting (bw-czcn.7): `count` of `total` recorded criteria are unwatched. True is Merge anyway; absent or false is Cancel. */
+  confirmMergeUnwatched?(beadId: string, count: number, total: number): Promise<boolean>;
   /**
    * Verify now after a failed verify (bw-xbtm): shows what failed, the earlier passes, the suggestion and its reason, and
    * resolves to the user's choice; undefined when cancelled, and then nothing runs.
@@ -238,7 +242,15 @@ export interface ActionsDeps {
    * has a green GitHub CI run. Absent, or answering `offered`, changes nothing (the default).
    */
   mergeCiGate?: (bead: Issue) => Promise<MergeCiVerdict>;
+  /**
+   * What the user has not watched of a bead's recording (bw-czcn.7, `recordingWatch.ts`): every Merge verb here asks or
+   * waits on it, as the setting says. Absent: nothing is held.
+   */
+  recordingWatch?: Pick<RecordingWatch, 'setting' | 'state' | 'chapters'>;
 }
+
+/** Why a Merge verb did not queue for the recording's sake: `cancelled` is the user's own Cancel, `unwatched` the Wait setting. */
+export type UnwatchedRefusal = { queued: false; reason: 'unwatched' | 'cancelled'; message: string };
 
 /** What the decision's option or Discuss sends (bw-beyk): never "Continue in this worktree", which would let it act at once. */
 export function decisionPickPrompt(option: string): string {
@@ -265,16 +277,18 @@ export type SlingLaunchResult = LaunchResult | PolicyDeclinedResult;
 export type SlingResult = SlingLaunchResult | { launched: false; reason: 'none-eligible'; message: string };
 /** One bead's outcome in a batch sling: the launcher's own result, `error` when it threw, or `human-only` for a child Sling epic skipped (bw-jbnb.9). */
 export type BatchSlingResult = { id: string } & (SlingLaunchResult | { launched: false; reason: 'error' | 'human-only'; message: string });
-export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready' | 'ci-not-green'; message: string };
+export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready' | 'ci-not-green'; message: string } | UnwatchedRefusal;
 /** Merge with override (bw-eptd.4): every refusal writes nothing. */
 export type MergeOverrideResult =
   | { queued: true }
-  | { queued: false; reason: 'not-checks-failed' | 'checks-required' | 'reason-required' | 'not-failed-check'; message: string };
+  | { queued: false; reason: 'not-checks-failed' | 'checks-required' | 'reason-required' | 'not-failed-check'; message: string }
+  | UnwatchedRefusal;
 /** Reject with reason… (bw-jmqz.5; then Show Session, bw-eptd.7): `shown` says whether the session came forward afterwards. */
 export type RejectResult = { rejected: true; shown: boolean; message?: string } | { rejected: false; reason: 'empty-text' | 'not-ready'; message: string };
 export type AcceptAndDeferResult =
   | { queued: true; followUpId: string }
-  | { queued: false; reason: 'reason-required' | 'no-criteria' | 'not-ready'; message: string };
+  | { queued: false; reason: 'reason-required' | 'no-criteria' | 'not-ready'; message: string }
+  | UnwatchedRefusal;
 /**
  * Verify now (bw-eptd.11): `verified` ran a verify or a re-check; a re-check's `message` says how it came out
  * (`recheckOutcome`). Otherwise `session-working` left a live session alone, `session-resumed` brought one with nothing to
@@ -592,9 +606,72 @@ export class DispatchActions {
     if (ci && !ci.offered) {
       return { queued: false, reason: 'ci-not-green', message: `${id} was not queued: ${ci.message}` };
     }
+    const watched = await this.unwatchedGate(before);
+    if ('queued' in watched) {
+      return watched;
+    }
+    await this.recordMergeAnyway(id, watched.anyway);
     await this.enqueue(id, before, from, opts);
     await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
     return { queued: true };
+  }
+
+  /** The recorded criteria of `bead` still unwatched while the setting cares; empty when it is Off or nothing is held. */
+  private async unwatchedOf(bead: Issue): Promise<{ mode: UnwatchedSetting; criteria: number[]; total: number }> {
+    const watch = this.deps.recordingWatch;
+    const chapters = watch?.chapters(bead) ?? [];
+    if (!watch || chapters.length === 0) {
+      return { mode: 'off', criteria: [], total: 0 };
+    }
+    const state = await watch.state(bead);
+    return { mode: state.mode, criteria: state.mode === 'off' ? [] : unwatchedCriteria(chapters, state.seen), total: chapters.length };
+  }
+
+  /**
+   * Whether the sidebar's Merge opens the decision page for `id` instead of merging (bw-czcn.7): Ask or Wait, with
+   * something unwatched. Not under Ask for a bead that is not ready to merge: its page has no Merge button, so opening it
+   * would hold the bead as Wait does. The sidebar's own verb asks Merge anyway instead.
+   */
+  async mergeOpensDecision(id: string): Promise<boolean> {
+    const watch = this.deps.recordingWatch;
+    if (!watch || watch.setting() === 'off') {
+      return false; // no bead read: the sidebar's Merge costs nothing more than it did
+    }
+    const bead = await this.deps.backend.show(id);
+    const { mode, criteria } = await this.unwatchedOf(bead);
+    return criteria.length > 0 && (mode === 'wait' || (bead.labels ?? []).includes(LABEL_NEEDS_MERGE));
+  }
+
+  /**
+   * What the unwatched setting says to a Merge verb, before it writes anything (bw-czcn.7): Wait refuses, Ask asks the
+   * user and on Merge anyway returns the criteria to record, Off and a watched bead pass.
+   */
+  private async unwatchedGate(bead: Issue): Promise<UnwatchedRefusal | { anyway: number[] }> {
+    const { mode, criteria, total } = await this.unwatchedOf(bead);
+    if (criteria.length === 0) {
+      return { anyway: [] };
+    }
+    const count = `${recordedCount(criteria.length, total)} not watched to the end`;
+    if (mode === 'wait') {
+      return { queued: false, reason: 'unwatched', message: `${bead.id} was not queued: Merge waits for the recording, and ${count}` };
+    }
+    if (!(await this.deps.ui.confirmMergeUnwatched?.(bead.id, criteria.length, total))) {
+      return { queued: false, reason: 'cancelled', message: `${bead.id} was not queued: ${count}` };
+    }
+    return { anyway: criteria };
+  }
+
+  /** A Merge anyway, written on the bead and read back before it is queued; nothing to write when `criteria` is empty. */
+  private async recordMergeAnyway(id: string, criteria: readonly number[]): Promise<void> {
+    if (criteria.length === 0) {
+      return;
+    }
+    const { backend } = this.deps;
+    const value = JSON.stringify({ criteria, by: this.deps.reviewer?.() ?? os.userInfo().username, at: new Date().toISOString() });
+    await backend.setMetadata(id, META_MERGE_UNWATCHED, value);
+    if (!(await backend.show(id)).metadata?.[META_MERGE_UNWATCHED]) {
+      throw new BackendError('bad-output', `${id} has no ${META_MERGE_UNWATCHED} when read back after Merge anyway, so it was not queued`);
+    }
   }
 
   /**
@@ -730,8 +807,13 @@ export class DispatchActions {
     if (unknown.length > 0) {
       return { queued: false, reason: 'not-failed-check', message: `${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not a failed check of ${id} that can be overridden (${failed.join(', ') || 'none'})` };
     }
+    const watched = await this.unwatchedGate(before);
+    if ('queued' in watched) {
+      return watched;
+    }
+    await this.recordMergeAnyway(id, watched.anyway);
     const by = this.deps.reviewer?.() ?? os.userInfo().username;
-    await backend.setMetadata(id, META_VERIFY_OVERRIDE, JSON.stringify({ checks, reason, by, at: new Date().toISOString() }));
+    await backend.setMetadata(id, META_VERIFY_OVERRIDE,JSON.stringify({ checks, reason, by, at: new Date().toISOString() }));
     const stored = verifyOverrideOf((await backend.show(id)).metadata?.[META_VERIFY_OVERRIDE]);
     if (!stored || stored.reason !== reason || checks.some((c) => !stored.checks.includes(c))) {
       throw new BackendError('bad-output', `${id} has no ${META_VERIFY_OVERRIDE} naming ${checks.join(', ')} when read back after Merge, so it was not queued`);
@@ -838,6 +920,12 @@ export class DispatchActions {
     if (deferred.length === 0) {
       return { queued: false, reason: 'no-criteria', message: `${id} has no [review] criteria marked unsatisfied to defer` };
     }
+    // Accept and defer queues the merge too (bw-czcn.7), so the recording holds it the same way; before the follow-up exists.
+    const watched = await this.unwatchedGate(before);
+    if ('queued' in watched) {
+      return watched;
+    }
+    await this.recordMergeAnyway(id, watched.anyway);
     const criteriaText = criteriaOf(before.acceptanceCriteria);
     const epic = before.parent ? await backend.show(before.parent).catch(() => undefined) : undefined;
     const follow = await createFollowUp(backend, {

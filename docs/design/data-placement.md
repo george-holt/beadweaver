@@ -76,7 +76,7 @@ pack reads the first two).
 `outcome`, `summary`, `question`, `decision`, `tests_touched`, `handoff`, `ac_evidence`, `handoff_at` (the handoff; the
 pack reads them).
 
-`verify`, `failure_reason`, `verify_override`, `review_approval`, `review_rejection`, `review_done`, `review_failed`,
+`verify`, `failure_reason`, `verify_override`, `review_approval`, `merge_unwatched`, `review_rejection`, `review_done`, `review_failed`,
 `ai_review`, `gate_approval`, `gate_decision`, `gate_override` (verify, review and approval: the user's recorded
 judgments and the check result).
 

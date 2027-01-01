@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { BatchSlingResult, DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import type { RerunChoice, RerunPlan } from '../dispatch/rerunFailed';
+import { recordedCount } from '../dispatch/recordingWatch';
 import {
   LABEL_CLEANUP_PENDING,
   LABEL_MERGING,
@@ -383,6 +384,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     });
   };
 
+  /** What a Merge verb's result means to `runPending`: the user's own Cancel at Merge anyway (bw-czcn.7) clears the mark and is not a failure. */
+  const mergeOutcome = (id: string, r: Awaited<ReturnType<DispatchActions['merge']>> | Awaited<ReturnType<DispatchActions['mergeOverride']>>): { ok: boolean; message?: string } => {
+    if (!r.queued && r.reason === 'cancelled') {
+      pendingActions.cancel(id);
+      return { ok: true };
+    }
+    return r.queued ? { ok: true } : { ok: false, message: r.message };
+  };
+
   /** `run`, timed (bw-pjwd.5): the clock starts here, and ends `failed` once the failure has been shown. */
   const timedState = async (action: Exclude<StateAction, 'sling' | 'startSession'>, what: string, id: string, act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> => {
     const timed: StateSample | undefined = deps.stateLatency?.begin(action, id);
@@ -747,6 +757,13 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (!pendingActions.start(id, 'merge')) {
         return;
       }
+      // bw-czcn.7: under Ask or Wait, a bead with recorded criteria not watched goes to its decision page instead. A read
+      // that fails falls through: the Merge action holds the same line and reports why.
+      if (await actions.mergeOpensDecision(id).catch(() => false)) {
+        pendingActions.cancel(id);
+        deps.openDecision(id);
+        return;
+      }
       // Merge with override (bw-eptd.4): on a bead waiting with checks-failed, which failed checks to override and why.
       const failed = await actions.overridableChecks(id).catch(() => [] as string[]);
       if (failed.length > 0) {
@@ -767,8 +784,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           return;
         }
         await runPending('merge', 'Not merged:', id, async () => {
-          const r = await actions.mergeOverride(id, { checks: chosen.map((c) => c.label), reason });
-          return r.queued ? { ok: true } : { ok: false, message: r.message };
+          return mergeOutcome(id, await actions.mergeOverride(id, { checks: chosen.map((c) => c.label), reason }));
         });
         return;
       }
@@ -776,10 +792,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         'merge',
         'Not merged:',
         id,
-        async () => {
-          const r = await actions.merge(id);
-          return r.queued ? { ok: true } : { ok: false, message: r.message };
-        },
+        async () => mergeOutcome(id, await actions.merge(id)),
         true,
       );
     }),
@@ -1116,6 +1129,11 @@ export const vscodeActionsUi = {
     return picked === 'Confirm';
   },
   /** Shown once, before this installation's first dispatch (bw-cgns): `message` is the full disclosure; a modal keeps it from being dismissed as a passing toast. */
+  /** Merge under the Ask setting (bw-czcn.7): the modal's own Cancel is Cancel. */
+  async confirmMergeUnwatched(beadId: string, count: number, total: number): Promise<boolean> {
+    const pick = await vscode.window.showWarningMessage(`${beadId}: ${recordedCount(count, total)} not watched to the end. Merge anyway?`, { modal: true }, 'Merge anyway');
+    return pick === 'Merge anyway';
+  },
   async confirmDispatchPolicy(message: string): Promise<boolean> {
     const pick = await vscode.window.showWarningMessage('Before Beadweaver starts its first AI session', { modal: true, detail: message }, 'Continue');
     return pick === 'Continue';

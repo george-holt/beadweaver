@@ -66,6 +66,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   failure_reason: bead('why a bead waits on a failure; Needs You shows it'),
   verify_override: bead('the user\'s override of failed checks'),
   review_approval: bead('the user\'s approval of [review] criteria; the merge gate refuses without it'),
+  merge_unwatched: bead('the user\'s Merge anyway over recorded criteria not watched'),
   review_rejection: bead('the user\'s rejection, recorded before the session resumes'),
   review_done: bead('the after-merge outcome'),
   review_failed: bead('the after-merge outcome'),
