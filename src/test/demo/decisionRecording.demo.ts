@@ -5,7 +5,9 @@
  * itself in `before` and fixed in `after`. The real DecisionPanel then opens a fixture bead whose media folder (inside
  * the isolated demo workspace) holds that recording. At 1600 and 2600 wide it reads back, from the webview's own DOM,
  * how large each recording is drawn and how they are arranged, that both play, and that a criterion's play button moves
- * both. Writes screenshots and README.md to BW_DEMO_OUT.
+ * both. bw-czcn.6: it then reads the moment before and after switching Before and After, watches "Play before, then
+ * after" play one clip twice, and compares the scale label on the page and with Fill the editor. Writes screenshots and
+ * README.md to BW_DEMO_OUT.
  */
 
 import * as assert from 'assert';
@@ -202,6 +204,40 @@ const PLAYER = `
 const player = (): Promise<Player> => inPanel<Player>('rv-player', PLAYER);
 const click = (selector: string): Promise<boolean> => inPanel('rv-player', `d.querySelector(${JSON.stringify(selector)}).click(); return true;`);
 
+interface Watched {
+  label: string;
+  shown: string[];
+  time: number;
+  times: number[];
+  paused: boolean;
+  criteria: number;
+  others: boolean;
+  covers: boolean;
+}
+
+const watched = (): Promise<Watched> =>
+  inPanel<Watched>(
+    'rv-player',
+    `const all = (s) => [...d.querySelectorAll(s)];
+    const visible = (el) => el.getClientRects().length > 0;
+    const videos = all('.rv-pane video');
+    const after = videos[videos.length - 1];
+    const w = d.documentElement.clientWidth, h = d.documentElement.clientHeight;
+    return {
+      label: d.querySelector('.rv-label').textContent,
+      shown: all('.rv-pane').filter(visible).map((p) => p.dataset.which),
+      time: after.currentTime,
+      times: videos.map((v) => v.currentTime),
+      paused: after.paused,
+      criteria: all('.rv-item').filter(visible).length,
+      others: all('.rv-others, .rv-hint').some(visible),
+      covers: [[5, 5], [w - 5, 5], [5, h - 5], [w - 5, h - 5], [w / 2, h / 2]].every(([x, y]) => !!d.elementFromPoint(x, y)?.closest('.review-block')),
+    };`,
+  );
+
+const choose = (mode: string): Promise<boolean> =>
+  inPanel('rv-player', `const s = d.querySelector('.rv-mode'); s.value = ${JSON.stringify(mode)}; s.dispatchEvent(new d.defaultView.Event('change', { bubbles: true })); return true;`);
+
 const steps: Array<{ title: string; name: string; readback: unknown }> = [];
 
 async function shot(title: string, name: string, readback: unknown): Promise<void> {
@@ -231,7 +267,7 @@ suite('bw-czcn.5: the decision page opens For review with the before and after r
   suiteTeardown(() => {
     workbench?.close();
     const md = [
-      '# bw-czcn.5: review a change by watching it',
+      '# bw-czcn.5 and bw-czcn.6: review a change by watching it',
       '',
       'Captured by `npm run demo:decision-recording`: the real `DecisionPanel` in a downloaded VS Code, on a fixture bead whose media folder holds a before and after recording made by the same run.',
       '',
@@ -271,6 +307,64 @@ suite('bw-czcn.5: the decision page opens For review with the before and after r
         await shot("A criterion's play button: both recordings at its clip", 'criterion-3', await player());
       }
     }
+  });
+
+  test('switching between Before and After keeps the moment in the clip', async () => {
+    await click('.rv-play[data-chapter="1"]');
+    await sleep(1500);
+    await click('.rv-toggle');
+    await sleep(500);
+    const moment = await watched();
+    assert.ok(moment.time > 4.5 && moment.time < 8, `paused at ${moment.time}`);
+    for (const [which, name] of [['before', 'switch-before'], ['after', 'switch-after'], ['before', 'switch-back']]) {
+      await click(`.rv-${which}`);
+      await sleep(600);
+      const now = await watched();
+      assert.deepStrictEqual(now.shown, [which]);
+      assert.ok(now.times.every((t) => Math.abs(t - moment.time) < 0.1), `${which}: times ${now.times}, was ${moment.time}`);
+      await shot(`Switched to ${which} at the same moment`, name, now);
+    }
+  });
+
+  test('"Play before, then after" plays the clip from before, then the same clip from after', async () => {
+    await choose('sequence');
+    await click('.rv-play[data-chapter="1"]');
+    const samples: Array<{ shown: string; time: number; paused: boolean }> = [];
+    for (let i = 0; i < 48; i++) {
+      await sleep(250);
+      const now = await watched();
+      samples.push({ shown: now.shown.join('+'), time: now.time, paused: now.paused });
+      if (now.paused) {
+        break;
+      }
+    }
+    const playing = samples.filter((s) => !s.paused);
+    const order = playing.map((s) => s.shown).filter((s, i, all) => s !== all[i - 1]);
+    assert.deepStrictEqual(order, ['before', 'after'], JSON.stringify(samples));
+    for (const which of ['before', 'after']) {
+      const clip = playing.filter((s) => s.shown === which).map((s) => s.time);
+      assert.ok(clip.every((t) => t >= 4 && t <= 8), `${which}: ${clip}`);
+      assert.ok(clip[0] < 5 && clip[clip.length - 1] > 7, `${which} is not the whole clip: ${clip}`);
+    }
+    assert.ok(samples[samples.length - 1].paused, 'the sequence stops after the last clip');
+    await shot('Before, then after: the sequence has played', 'sequence', samples);
+    await choose('side');
+  });
+
+  test('Fill the editor shows only the recording, timeline and criterion watched, and larger', async () => {
+    const page = await watched();
+    await click('.rv-fill-button');
+    await sleep(1200);
+    const filled = await watched();
+    await shot('Fill the editor', 'fill', { page, filled });
+    const scale = (label: string): number => (label.startsWith('Shown at the size') ? 100 : Number(/Shown at (\d+)%/.exec(label)?.[1]));
+    assert.ok(scale(filled.label) > scale(page.label), `page: ${page.label}; filled: ${filled.label}`);
+    assert.strictEqual(filled.criteria, 1);
+    assert.strictEqual(filled.others, false, 'the other criteria and the keys line are hidden');
+    assert.strictEqual(filled.covers, true, 'nothing else of the page shows');
+    await inPanel('rv-player', `d.body.dispatchEvent(new d.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;`);
+    await sleep(1000);
+    assert.strictEqual((await watched()).label, page.label, 'Escape returns to the page');
   });
 
   test('at 2600 wide the two are side by side at the size they were recorded', async () => {

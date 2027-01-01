@@ -2,7 +2,7 @@
 'use strict';
 
 /*
- * The decision page's before and after player in a real extension host (bw-czcn.5).
+ * The decision page's before and after player in a real extension host (bw-czcn.5, bw-czcn.6).
  *
  *   npm run demo:decision-recording     (compiles first; a fresh isolated bw-demo by default; a path argument targets that one, --keep keeps the fresh one, --out <dir> sets the output)
  *
@@ -27,7 +27,7 @@ async function main() {
   const args = parseRunArgs(process.argv.slice(2));
   const run = await createDemoRun({ demo: args.demo, keep: args.keep, label: 'demo:decision-recording' });
   assertNoSessionCommandOverride(run.demo);
-  const out = args.out ?? path.join(ensureMediaDir('bw-czcn.5'), 'screenshots');
+  const out = args.out ?? path.join(ensureMediaDir('bw-czcn.6'), 'screenshots');
 
   fs.mkdirSync(path.join(run.profile, 'User'), { recursive: true });
   fs.writeFileSync(

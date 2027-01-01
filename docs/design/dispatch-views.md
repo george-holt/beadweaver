@@ -1833,14 +1833,25 @@ a manual `/bead` session carried to Ready to merge via Submit: `DecisionPanel`'s
 
 ### Review by recording (bw-czcn.5)
 
-*(Built. `npm run demo:record` writes both recordings; comparing one at a time, fill the editor and the keys are not built.)*
+*(Built. `npm run demo:record` writes both recordings.)*
 A bead with a recording ([conventions "A bead's recording"](conventions.md#handoff-metadata)) opens **For review**
 with a player (`recordingReviewHtml.ts`):
 
 - Both recordings, driven from the after one, so they play in step. An after-only recording shows one and says there is
   no before. A chapter the before recording does not show says so over that pane.
-- **Arrangement.** Side by side when both fit at the recorded size, otherwise before above after. Neither is ever drawn
-  larger than recorded. A line above states the scale and the arrangement.
+- **Arrangement.** Side by side when both fit at the recorded size, otherwise before above after. On the page neither is
+  ever drawn larger than recorded. A line above states the scale and the arrangement.
+- **Compare** (bw-czcn.6): *Both at once* (the default), *Switch between them*, or *Play before, then after*. **Before**
+  and **After** show one in place of the other (choosing either moves to *Switch*) and keep the moment. The sequence
+  plays each criterion's clip from before and then the same clip from after, going on to the last one; a clip the before
+  recording does not show plays from after only. Why both recordings always play in step, even the hidden one: switching
+  then only hides a pane, so the moment cannot drift. An after-only recording has these controls disabled.
+- **Fill the editor** shows only the toolbar, the recording, the timeline and the criterion being watched, and may draw
+  the recording at up to twice its recorded size.
+- **Keys**, listed under the timeline: Space play or pause, B switch at the same moment, left and right arrow to the
+  previous or next criterion (left goes to the start of this one first), F fill the editor, Escape back to the page.
+  They do nothing while the focus is in a field (input, select, textarea) or with Ctrl, Alt or Meta; Space on a button,
+  link or section heading outside the review keeps its usual meaning, so keyboard use of the page is not taken over.
 - A timeline with one chapter per recorded criterion, then those criteria in criterion order: each its usual card, a
   play button that takes both recordings to its clip, and the review note as **Look for**. The one being played is
   highlighted. Criteria with no clip follow under *Not in the recording*, as they are listed without a recording.
@@ -1849,7 +1860,8 @@ with a player (`recordingReviewHtml.ts`):
 - The recording files are not listed again under Demo or on a card. A bead with no recording, or one the reader
   rejects, shows the page without a player.
 
-`npm run demo:decision-recording` checks it in a real window at 1600 and 2600 wide.
+`npm run demo:decision-recording` checks it in a real window at 1600 and 2600 wide; `recordingKeys.test.ts` checks the
+keys and the sequence by running the page script.
 
 ### Pending actions (bw-xuhh, generalized to every state-changing verb by bw-tjvp)
 
