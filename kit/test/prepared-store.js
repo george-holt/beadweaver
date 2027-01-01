@@ -27,6 +27,11 @@ const path = require('path');
 
 const { runBd } = require(path.join(__dirname, '..', 'hooks', 'lib', 'bd-common'));
 
+// bw-esdf: a test run on its own (not through run-all.js) that makes its bd store here also has bd's usage metrics off.
+// Otherwise bd's detached `bd send-metrics` keeps the sandbox as its cwd and the test cannot remove it at the end (EBUSY
+// on Windows). bd reads an empty DO_NOT_TRACK as ON, so the value is always set to '1'.
+process.env.DO_NOT_TRACK = '1';
+
 /* Flags whose store is not a self-contained directory under cwd: always the real init. */
 const NOT_COPYABLE_FLAGS = ['--server', '--external', '--stealth', '--contributor', '--team', '--shared-server'];
 

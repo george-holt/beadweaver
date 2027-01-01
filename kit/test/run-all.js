@@ -142,7 +142,10 @@ function loadQuarantine() {
 function runFile(f, { dir = testDir, timeoutMs = FILE_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
     const fileStart = Date.now();
-    const child = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // bw-esdf: bd's usage-metrics flusher is a detached `bd send-metrics` that keeps the command's cwd (a test's sandbox)
+    // as its working directory for 10-20 s, so on Windows the sandbox cannot be removed (EBUSY). DO_NOT_TRACK=1 turns it off.
+    const env = { ...process.env, DO_NOT_TRACK: '1' };
+    const child = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'], env });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
