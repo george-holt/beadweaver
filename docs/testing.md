@@ -645,6 +645,8 @@ the suite:
   the files the whole-suite command runs, and `package.json` with the shard count (it runs with `npm test`).
 - **A shard is an ordinary narrowed run** (`run-selected.js <tier> <files>`): it takes a test slot, and its run log line
   is the suite's command with `scope: narrowed`. `BW_NO_CACHE=1` forces a real integration run.
+- **One integration shard at a time in a checkout:** each builds first, and the build empties `out/`, so a second one
+  started meanwhile makes the first fail with `Cannot find module ... out/test/...`.
 - **Verify** splits a selection the same way: a few files stay one command, a large one (any `kit/` change selects all of
   kit) becomes up to three per suite, each with the suite's command limit.
 - **Use the shards** wherever a suite is configured as a command of its own (a validation, `gateCommands`,
