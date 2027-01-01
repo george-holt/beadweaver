@@ -452,6 +452,40 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.ok(fs.existsSync(path.join(dir, 'dirty.ts')), 'session worktree was touched');
   });
 
+  test('test integrity (bw-ajvf): tests main added after the branch point are not read as removed; one the branch deletes still is', async () => {
+    const { integrityProblems } = require('../../../kit/hooks/lib/test-integrity.js') as {
+      integrityProblems(input: { changed: { path: string; status: string }[]; added: { path: string; text: string }[]; removed: { path: string; text: string }[]; touched: { test: string; reason: string }[] }): string[];
+    };
+    const problems = async (): Promise<string[]> => {
+      const ws = gitVerifyWorkspace(dir);
+      try {
+        return integrityProblems({ changed: await ws.changedFiles(), added: await ws.addedLines(), removed: await ws.removedLines!(), touched: [] });
+      } finally {
+        await ws.dispose!();
+      }
+    };
+    git('checkout', '-q', 'main');
+    const spacer = '\n//\n//\n//\n//\n//\n//\n//\n'; // keeps the two sides' edits in separate hunks, so they merge
+    write('a.test.ts', `test('base rule', () => {});${spacer}`);
+    commit('base test');
+    git('checkout', '-q', '-B', 'bead/bw-x');
+    write('feature.ts', 'feature\n');
+    commit('bead work');
+    git('checkout', '-q', 'main');
+    write('a.test.ts', `test('base rule', () => {});${spacer}test('main added', () => {});\n`);
+    write('b.test.ts', "test('also main', () => {});\n");
+    commit('main moves on again');
+    git('checkout', '-q', 'bead/bw-x');
+
+    assert.deepStrictEqual(await problems(), []);
+
+    write('a.test.ts', spacer);
+    commit('drop the test');
+    const found = await problems();
+    assert.ok(found.some((p) => /"base rule" removed without a tests_touched entry/.test(p)), found.join('\n'));
+    assert.ok(!found.some((p) => /main added|also main/.test(p)), found.join('\n'));
+  });
+
   test('checkLanded (bw-fpmn): a squash with the verified tree passes, kept after dispose; a commit with another tree, or no prepare at all, does not', async () => {
     const ws = gitVerifyWorkspace(dir);
     const before = await ws.checkLanded!('HEAD');

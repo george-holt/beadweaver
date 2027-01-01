@@ -172,6 +172,41 @@ if (require('fs').existsSync(SCRIPT)) {
     assert.strictEqual(r.status, 1);
     assert.match(r.stderr, /dispatch-verifying/);
   });
+
+  // bw-ajvf: main gains tests after the branch point; the branch is recreated from a main that has one test of its own.
+  const behindMain = (branchWork) => (dir, git) => {
+    const fs = require('fs');
+    const write = (f, text) => fs.writeFileSync(path.join(dir, f), text);
+    const commit = (msg) => {
+      git('add', '-A');
+      git('commit', '-q', '-m', msg);
+    };
+    git('checkout', '-q', 'main');
+    write('a.test.js', "test('base rule', () => {});\n");
+    commit('base test');
+    git('checkout', '-q', '-B', 'bead/x');
+    branchWork(write);
+    commit('branch work');
+    git('checkout', '-q', 'main');
+    write('a.test.js', "test('base rule', () => {});\ntest('main added', () => {});\n");
+    write('b.test.js', "test('also main', () => {});\n");
+    commit('main moves on');
+    git('checkout', '-q', 'bead/x');
+  };
+
+  test('scripts/dispatch/handoff.js: a done handoff for a branch behind main that changes no tests exits 0 (bw-ajvf)', () => {
+    const r = runHandoffScript(SCRIPT, ['dispatch-running'], DONE, {}, behindMain((write) => write('src.js', 'y\n')));
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.strictEqual(r.metadata.outcome, 'done');
+  });
+
+  test('scripts/dispatch/handoff.js: a branch behind main that deletes a test is rejected, naming only that test (bw-ajvf)', () => {
+    const r = runHandoffScript(SCRIPT, ['dispatch-running'], DONE, {}, behindMain((write) => write('a.test.js', '')));
+    assert.strictEqual(r.status, 1, r.stdout);
+    assert.match(r.stderr, /"base rule" removed without a tests_touched entry/);
+    assert.doesNotMatch(r.stderr, /main added|also main/);
+    assert.strictEqual(r.writes, 0);
+  });
 }
 
 test('criteriaOf (bw-xmqt): inline numbering splits, version numbers and plain paragraphs do not', () => {

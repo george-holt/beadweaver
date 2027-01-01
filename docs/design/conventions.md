@@ -1449,7 +1449,7 @@ Built: `verifyBead(id, backend, workspace, {commands})` in `src/dispatch/verify.
 and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `VerifyWorkspace`
 (`gitVerifyWorkspace`) and the trigger (`verifyFinishedSession`, wired in `src/extension.ts`).
 
-- Adapter: "against the base" is `git merge-base HEAD main` in the refinery checkout, so only
+- Adapter: "against the base" is `git merge-base HEAD <integration ref>` in the refinery checkout, so only
   committed work counts (uncommitted edits and untracked files in the session's worktree are not
   seen) and `main` moving on does not show up as the session's change. `run` executes each
   command through the shell in that checkout with a 10-minute limit (the kit tier 30, the integration tier 20, bw-uwqd); on timeout the whole
@@ -1618,8 +1618,11 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `kit/hooks/lib/test-integrity.js` (bw-kakc), is run by verify and, on a `done` handoff, by
   `handoff.js` before it writes anything, so the session sees the verdict (rule and an example entry
   in the message) first; `bd-claim.js` warns a removal/replacement bead which tests mention what it names.
-  The change is read against the **merge-base** of the branch and main (`readChange`, bw-ksjc), so a test
-  main added after the branch point is never read as removed by the bead. A **revert the merge queue makes**
+  **Diff base (bw-ksjc, bw-ajvf):** never main's tip as a tree, so a test main added after the branch point is
+  never read as removed by the bead. `handoff.js` (`readChange`) diffs the worktree against the **merge-base** of
+  `HEAD` and the main branch, or the later merge-base with `refs/beadweaver/main` when the branch has taken that
+  ref by a merge. Verify diffs its [refinery checkout](#verify) (the branch merged onto the integration ref)
+  against that checkout's merge-base with the ref, which is the ref commit it merged onto. A **revert the merge queue makes**
   (`autoRevert.ts`) writes `tests_touched` itself: each test file and test name the reverted commit added
   (`RevertGit.addedTests`), reason `reverted with <bead>`, so it passes without anyone editing it. The judge
   below is wired into every verify entry point: the session-end verify, Verify now, the merge queue's
