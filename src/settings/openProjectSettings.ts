@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { projectName, projectSettingsPath } from './projectSettings';
+import { projectName, projectSettingsPath, writeSettingsFile } from './projectSettings';
 
 export interface OpenProjectSettingsDeps {
   /** `beadweaverHome()`, or a fixture directory. */
@@ -24,7 +24,7 @@ export async function openProjectSettings(deps: OpenProjectSettingsDeps): Promis
   const file = projectSettingsPath(deps.home, projectName(deps.workspace));
   if (!fs.existsSync(file)) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, '{}\n', { flag: 'wx' });
+    writeSettingsFile(file, '{}\n', 'wx');
   }
   await deps.open(file);
   return file;

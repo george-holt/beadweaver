@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { resolveMainBranch } = require('../../kit/hooks/lib/main-branch.js');
+const { recordingWrites } = require('../../kit/hooks/lib/outside-changes.js');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('../temp-workspace.js');
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -269,15 +270,18 @@ function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_M
  * Installs the kit of the promoted checkout `dir` into `repoDir` (`scripts/kit/install.js <repo> --kit
  * <dir>/kit`, so the files and the VERSION stamp come from the promoted commit, not the working tree).
  * Never throws: returns `{ok, ...}` for tool.json. A commit with no kit installer or no kit/ is `skipped`
- * (an older commit, or a fixture), which counts as ok.
+ * (an older commit, or a fixture), which counts as ok. What the installer writes is noted under `home`, so no
+ * running bead is held for it (bw-hsaj); its own `--check` names the files beforehand.
  */
-function installKitFrom(dir, repoDir, timeoutMs) {
+function installKitFrom(dir, repoDir, timeoutMs, home = defaultHome()) {
   const installer = path.join(dir, 'scripts', 'kit', 'install.js');
   const kitDir = path.join(dir, 'kit');
   if (!fs.existsSync(installer) || !fs.existsSync(kitDir)) {
     return { ok: true, skipped: 'this commit has no kit/ or scripts/kit/install.js' };
   }
-  const r = run(`"${process.execPath}" "${installer}" "${repoDir}" --kit "${kitDir}"`, dir, timeoutMs);
+  const install = `"${process.execPath}" "${installer}" "${repoDir}" --kit "${kitDir}"`;
+  const files = [...run(`${install} --check`, dir, timeoutMs).output.matchAll(/^drift: (.+?)\r?$/gm)].map((m) => path.resolve(repoDir, m[1]));
+  const r = recordingWrites({ beadweaverHome: home, files, checkout: repoDir }, () => run(install, dir, timeoutMs));
   if (r.exitCode !== 0) {
     return { ok: false, exit: r.exitCode, error: r.output.trim() };
   }
@@ -352,7 +356,7 @@ function promoteTo(
     }
     verifyInstalled(extensionsDir, pkg, sha, { timeoutMs: verifyTimeoutMs, pollMs: verifyPollMs });
     // bw-pqyd: the kit in `repoDir` follows the same commit, so a guard or policy change takes effect on promote.
-    const kit = installKitFrom(dir, repoDir, timeoutMs);
+    const kit = installKitFrom(dir, repoDir, timeoutMs, home);
     if (cityDir) {
       pinPack(cityDir, sha, { gcCommand, timeoutMs });
     }
@@ -393,6 +397,7 @@ module.exports = {
   computeBuildVersion,
   extensionId,
   promoteTo,
+  installKitFrom,
   rollback,
   findVsix,
   cityTomlPath,

@@ -2558,6 +2558,21 @@ Whichever Claude Code process runs the clean-up, the comparison would charge the
 (bw-vpta, 218 files). Only removals are left out: nothing there is loaded, but a new or changed file there is still
 listed, and so is a skill that leaves its own folder. The cost: a session that deletes a trashed copy is not seen.
 
+**Beadweaver's own writes (bw-hsaj).** Two writers note each file's state before and after in
+`<BEADWEAVER_HOME>/own-writes.jsonl`, and a difference those notes lead through, step by step from the baseline, is
+not listed:
+
+- `npm run promote`, for the files its kit install writes (the installer's `--check` names them);
+- the extension, for every settings file it writes (settings pages and commands) and every save of a project's
+  `settings.json` in the VS Code editor.
+
+Only notes made since the baseline count. A write by anyone else breaks the chain, so a later Beadweaver write over it
+does not hide it: the file stays listed. Not noted, so still listed: `set-gate-commands` and any other script (a session
+can run it), an edit of a settings file in another editor, and `node scripts/kit/install.js` run by hand. Why notes
+rather than leaving the paths out: a session can write both files, and left out, its change of the gate commands or the
+Merge gate would not be seen. The notes are no barrier against a session that means to forge them, like the baseline
+itself (below).
+
 **Every other change is charged to the bead being verified**, whoever made it (the user, Claude Code itself, another
 program), and `onOutsideWrite` decides what happens next. The only writers set apart are the ones named above.
 

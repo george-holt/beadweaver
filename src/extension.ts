@@ -79,6 +79,7 @@ import { readVerifyClaim } from './dispatch/verifyClaimFile';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
+import { recordOwnSettingsWrites } from './settings/ownWrites';
 import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
 import { adoptProject, findAdoptableProjects, migrateLegacyProjectFile, migrateLegacyStore, recordProjectLocation } from './settings/projectFolder';
 import { activateDisabled, registerDisableCommands } from './disabledMode';
@@ -596,6 +597,12 @@ function takeInProjectSettings(): void {
  * the merge queue, catch-up fetches, validations, the setup page, kit installs and sessions start. It gets no API (`undefined`).
  */
 export function activate(context: vscode.ExtensionContext): BeadweaverApi | undefined {
+  // bw-hsaj: before anything writes a setting, so no running bead is held for Beadweaver's own write.
+  const saves = recordOwnSettingsWrites(beadweaverHome);
+  context.subscriptions.push(
+    vscode.workspace.onWillSaveTextDocument((e) => saves.willSave(e.document.uri.fsPath)),
+    vscode.workspace.onDidSaveTextDocument((d) => saves.didSave(d.uri.fsPath)),
+  );
   registerDisableCommands(context);
   return activateOrDisabled(
     { home: beadweaverHome(), workspace: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath },

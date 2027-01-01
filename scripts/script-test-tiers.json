@@ -180,6 +180,7 @@
     "scripts/dispatch/target-branch.test.js",
     "scripts/dispatch/write-gate.test.js",
     "scripts/dolt-stragglers.test.js",
+    "scripts/escape-suite/own-writes.test.js",
     "scripts/escape-suite/run.test.js",
     "scripts/outside-changes-repo.test.js",
     "scripts/filter-bead-store.test.js",

@@ -16,7 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { IssueBackend, Issue } from '../backend/types';
-import { projectSettingsPath } from '../settings/projectSettings';
+import { projectSettingsPath, writeSettingsFile } from '../settings/projectSettings';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
 import { beadGateOverride, effectiveGates } from './readPolicy';
 import { entryProblem, layerName, loopFieldProblem, LOOP_FIELD_WORDS, LOOP_FIELDS, modeProblem, strictness, GATE_NAMES, type GateLoop, type LoopField, type GateEntry, type GateMode, type GateName, type GateSettings, type GateValue } from './policy';
@@ -156,7 +156,7 @@ export function writeAreasLayer(source: ReadSettingsInput, layer: 'global' | 'lo
 
 function writeLayerFile(file: string, change: (cur: Record<string, unknown>) => Record<string, unknown>, same: (back: Record<string, unknown>) => boolean, what: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(change(readLooseFile(file)), null, 2) + '\n');
+  writeSettingsFile(file, JSON.stringify(change(readLooseFile(file)), null, 2) + '\n');
   if (!same(readLooseFile(file))) { throw new Error(`${what} did not read back as written`); }
 }
 

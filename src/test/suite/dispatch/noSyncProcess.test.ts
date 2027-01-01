@@ -71,6 +71,7 @@ suite('no synchronous process call in the cockpit (bw-qmry)', () => {
  */
 const ALLOWED_LOADED: Record<string, { calls: number; reason: string }> = {
   'kit/hooks/lib/main-branch.js': { calls: 1, reason: 'the synchronous lookup the hooks and command line tools use; the extension calls the Async variants, except findMainRef (AC1 above)' },
+  'kit/hooks/lib/outside-changes.js': { calls: 1, reason: 'not run in the host: stateNow asks git only when a checkout is named, which only `npm run promote` does' },
   'kit/scripts/run-measure.js': { calls: 3, reason: 'not run in the host: it measures real runs for the test runners; the host logs through appendUnmeasuredRun' },
   'scripts/kit/install.js': { calls: 2, reason: 'not run in the host: reached only through seed-bw-demo.js; the merge queue runs the installer as a child process' },
   'scripts/metrics/host-sample.js': { calls: 1, reason: 'not run in the host: the one-off `node host-sample.js` command line; the collector the host runs spawns its PowerShell asynchronously' },

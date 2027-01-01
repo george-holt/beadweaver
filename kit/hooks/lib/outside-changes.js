@@ -8,8 +8,9 @@
  *
  *   node outside-changes.js record <bead> <worktree> [session]
  */
-const { execFile } = require('node:child_process');
+const { execFile, execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
+const sync = require('node:fs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -80,6 +81,121 @@ async function signature(file, edit) {
   } catch {
     return 'gone';
   }
+}
+
+/*
+ * Beadweaver's own writes (bw-hsaj). The writer notes each file's state before and after; a difference those notes lead
+ * through, step by step from the baseline, is not the session's. Only Beadweaver's processes record: the extension for
+ * settings files, `npm run promote` for the kit. Never a script a session runs (set-gate-commands), or it would clear itself.
+ * A change by anyone else breaks the chain, so a later recorded write over it does not hide it.
+ */
+const writesFile = (beadweaverHome) => path.join(beadweaverHome, 'own-writes.jsonl');
+
+/** `signature`, without waiting: the writers are synchronous. */
+function signatureNow(file) {
+  try {
+    const st = sync.statSync(file);
+    if (st.isDirectory()) return 'dir';
+    return st.size > HASH_LIMIT ? `${st.size}:${st.mtimeMs}` : hash(sync.readFileSync(file));
+  } catch {
+    return 'gone';
+  }
+}
+
+/** One spelling per file, whichever way the writer and the comparison name it. */
+function fileKey(file) {
+  let dir = path.dirname(file);
+  try {
+    dir = sync.realpathSync.native(dir);
+  } catch {
+    /* not there: as given */
+  }
+  const key = path.join(dir, path.basename(file));
+  return process.platform === 'win32' ? key.toLowerCase() : key;
+}
+
+/** In a checkout, a file git calls unchanged is `clean`: a baseline holds no content for it. */
+function stateNow(file, checkout) {
+  if (checkout) {
+    try {
+      const args = ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', file];
+      if (execFileSync('git', args, { cwd: checkout, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }) === '') return 'clean';
+    } catch {
+      /* not a checkout: by content */
+    }
+  }
+  return signatureNow(file);
+}
+
+/**
+ * Call before writing `files`, and what it returns after. `checkout`: the repo the files are in, if any. A note that
+ * cannot be written fails nothing: the change is then listed.
+ * @param {{ beadweaverHome: string, files: string[], checkout?: string }} what
+ * @returns {() => void}
+ */
+function beginWrite({ beadweaverHome, files, checkout }) {
+  const before = files.map((file) => stateNow(file, checkout));
+  return () => {
+    const at = Date.now();
+    const notes = files
+      .map((file, i) => ({ at, file: fileKey(file), from: before[i], to: stateNow(file, checkout) }))
+      .filter((n) => n.from !== n.to);
+    try {
+      if (notes.length > 0) {
+        sync.mkdirSync(beadweaverHome, { recursive: true });
+        sync.appendFileSync(writesFile(beadweaverHome), notes.map((n) => `${JSON.stringify(n)}\n`).join(''));
+      }
+    } catch {
+      /* see above */
+    }
+  };
+}
+
+/**
+ * `beginWrite` around `write`.
+ * @template T
+ * @param {{ beadweaverHome: string, files: string[], checkout?: string }} what
+ * @param {() => T} write
+ * @returns {T}
+ */
+function recordingWrites(what, write) {
+  const done = beginWrite(what);
+  try {
+    return write();
+  } finally {
+    done();
+  }
+}
+
+async function readWrites(beadweaverHome) {
+  let text = '';
+  try {
+    text = await fs.readFile(writesFile(beadweaverHome), 'utf8');
+  } catch {
+    return [];
+  }
+  return text.split('\n').flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Whether the writes noted since `since` take `file` from state `from` to state `to`. */
+function ownWrites(writes, since) {
+  return (file, from, to) => {
+    const key = fileKey(file);
+    let state = from;
+    let took = false;
+    for (const w of writes) {
+      if (w.file !== key || w.at < since || w.from !== state) continue;
+      state = w.to;
+      took = true;
+    }
+    return took && state === to;
+  };
 }
 
 /**
@@ -232,12 +348,12 @@ async function landedCommits(repo, commits) {
 /**
  * The paths that differ between two captures, absolute; a folder ends in '/'. Pure. `commits`: what each moved checkout
  * gained; `landed`: the commits the merge queue landed, which explain their own changes; `live`: worktrees whose own
- * session ran meanwhile, left out.
+ * session ran meanwhile, left out; `wrote`: Beadweaver's own writes account for that change (`ownWrites`).
  * @param {any} before
  * @param {any} after
- * @param {{ commits?: Record<string, { sha: string, files: string[] }[]>, landed?: Set<string>, live?: string[] }} [explained]
+ * @param {{ commits?: Record<string, { sha: string, files: string[] }[]>, landed?: Set<string>, live?: string[], wrote?: (file: string, from: string, to: string) => boolean }} [explained]
  */
-function compare(before, after, { commits = {}, landed = new Set(), live = [] } = {}) {
+function compare(before, after, { commits = {}, landed = new Set(), live = [], wrote = () => false } = {}) {
   const found = new Set();
   const skipped = (p) => live.some((dir) => within(dir, p));
   const add = (p) => {
@@ -256,6 +372,8 @@ function compare(before, after, { commits = {}, landed = new Set(), live = [] } 
     const settled = new Set((commits[dir] ?? []).filter((c) => landed.has(c.sha)).flatMap((c) => c.files));
     for (const rel of new Set([...Object.keys(was.status), ...Object.keys(now.status)])) {
       if (was.status[rel] === now.status[rel] || (now.status[rel] === undefined && settled.has(rel))) continue;
+      // An entry is `XY:signature`; none means unchanged against HEAD.
+      if (wrote(path.join(dir, rel), was.status[rel]?.slice(3) ?? 'clean', now.status[rel]?.slice(3) ?? 'clean')) continue;
       add(path.join(dir, rel));
     }
     for (const c of commits[dir] ?? []) {
@@ -263,7 +381,8 @@ function compare(before, after, { commits = {}, landed = new Set(), live = [] } 
     }
   }
   for (const file of new Set([...Object.keys(before.files), ...Object.keys(after.files)])) {
-    if ((before.files[file] ?? 'gone') !== (after.files[file] ?? 'gone')) add(file);
+    const [from, to] = [before.files[file] ?? 'gone', after.files[file] ?? 'gone'];
+    if (from !== to && !wrote(file, from, to)) add(file);
   }
   return [...found].sort();
 }
@@ -271,15 +390,17 @@ function compare(before, after, { commits = {}, landed = new Set(), live = [] } 
 /**
  * `capture` again and compare: the paths written since `before`.
  * @param {string[]} [live]
+ * @param {number} [since] when the baseline was taken: only Beadweaver's writes from then on count
  */
-async function changesSince(before, at, live = []) {
+async function changesSince(before, at, live = [], since = 0) {
   const after = await capture({ worktree: before.own, ...at });
   const commits = await movedCommits(before, after);
   // A baseline recorded before a file counted as bookkeeping still holds it, which would read as removed.
   const files = Object.fromEntries(
     Object.entries(before.files).filter(([file]) => !syncBookkeeping(at.claudeDir, file) && !removedFromTrash(at.claudeDir, file, after)),
   );
-  return compare({ ...before, files }, after, { commits, landed: await landedCommits(before.repo, commits), live });
+  const wrote = ownWrites(await readWrites(at.beadweaverHome), since);
+  return compare({ ...before, files }, after, { commits, landed: await landedCommits(before.repo, commits), live, wrote });
 }
 
 const repoKey = (repo) => hash(process.platform === 'win32' ? repo.toLowerCase() : repo).slice(0, 12);
@@ -311,6 +432,14 @@ async function recordBaseline({ bead, worktree, session, keep = false, now = Dat
   const state = await capture({ worktree, ...where });
   await writeJson(file, { bead, session, startedAt, state });
   await prune(path.dirname(file), startedAt - KEEP_MS);
+  await pruneWrites(where.beadweaverHome, startedAt - KEEP_MS);
+}
+
+/** Notes older than any baseline still kept are dead weight. */
+async function pruneWrites(beadweaverHome, olderThan) {
+  const writes = await readWrites(beadweaverHome);
+  if (!writes.some((w) => w.at < olderThan)) return;
+  await fs.writeFile(writesFile(beadweaverHome), writes.filter((w) => w.at >= olderThan).map((w) => `${JSON.stringify(w)}\n`).join(''));
 }
 
 /** A record is most of a megabyte on a real machine; a bead still unmerged after this long is compared no more. */
@@ -339,12 +468,12 @@ async function outsideChanges({ bead, worktree, isLive = neverLive, now = Date.n
   const others = (await Promise.all(names.filter((n) => n.endsWith('.json')).map((n) => readJson(path.join(folder, n))))).filter(
     (r) => r && r.bead !== bead && (r.startedAt >= mine.startedAt || (r.endedAt ?? 0) >= mine.startedAt || isLive(r.bead, r.session)),
   );
-  const paths = await changesSince(mine.state, where, others.map((r) => r.state.own));
+  const paths = await changesSince(mine.state, where, others.map((r) => r.state.own), mine.startedAt);
   await writeJson(file, { ...mine, endedAt: now() });
   return { since: new Date(mine.startedAt).toISOString(), paths, others: others.map((r) => r.bead).sort() };
 }
 
-module.exports = { places, capture, compare, changesSince, recordBaseline, outsideChanges };
+module.exports = { places, capture, compare, changesSince, recordBaseline, outsideChanges, beginWrite, recordingWrites };
 
 if (require.main === module) {
   const [verb, bead, worktree, session] = process.argv.slice(2);

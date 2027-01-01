@@ -341,8 +341,18 @@ export function projectSettingsGeneration(): number {
   return settingsGeneration;
 }
 
-function writeSettingsFile(dest: string, text: string): void {
-  fs.writeFileSync(dest, text);
+type WriteNote = (file: string, write: () => void) => void;
+const unnoted: WriteNote = (_file, write) => write();
+let noteWrite = unnoted;
+
+/** Has every settings write noted (ownWrites.ts, the extension only); `undefined` stops. */
+export function noteSettingsWrites(note: WriteNote | undefined): void {
+  noteWrite = note ?? unnoted;
+}
+
+/** The one way a settings file is written; `flag` as `fs.writeFileSync` takes it. */
+export function writeSettingsFile(dest: string, text: string, flag = 'w'): void {
+  noteWrite(dest, () => fs.writeFileSync(dest, text, { flag }));
   settingsGeneration += 1;
 }
 

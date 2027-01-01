@@ -20,7 +20,15 @@ export interface OutsidePlaces {
   beadweaverHome: string;
 }
 
+interface Writes {
+  beadweaverHome: string;
+  files: string[];
+}
+
 interface Kit {
+  /** Notes Beadweaver's own write of `files` (bw-hsaj), so no session is charged with it. Call what it returns afterwards. */
+  beginWrite(what: Writes): () => void;
+  recordingWrites<T>(what: Writes, write: () => T): T;
   recordBaseline(opts: OutsidePlaces & { bead: string; worktree: string; session?: string; keep?: boolean }): Promise<void>;
   outsideChanges(opts: OutsidePlaces & { bead: string; worktree: string; isLive?: (bead: string, session?: string) => boolean }): Promise<OutsideChanges | undefined>;
 }
