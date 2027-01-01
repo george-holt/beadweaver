@@ -11,6 +11,16 @@ import { parseReviewOutput, reviewPrompt, type AiReviewRecord, type Severity } f
 
 export const REVIEW_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)'];
 
+/**
+ * The argv of a read-only `claude -p` with its prompt on stdin. Each tool list is one comma-separated value: claude exits 1
+ * when several values follow --allowedTools and it was given no prompt argument (bw-tfde). A shell (cmd.exe) gets the
+ * value quoted, or it splits `Bash(git diff:*)` at the space.
+ */
+export function readOnlyClaudeArgs(before: string[], shell: boolean): string[] {
+  const list = (tools: string[]): string => (shell ? `"${tools.join(',')}"` : tools.join(','));
+  return [...before, '-p', '--output-format', 'json', '--allowedTools', list(REVIEW_TOOLS), '--disallowedTools', list(['Edit', 'Write', 'NotebookEdit'])];
+}
+
 export interface ExecResult {
   code: number | null;
   stdout: string;
@@ -66,10 +76,10 @@ export async function runAiReview(run: AiReviewRun): Promise<AiReviewRecord> {
   const at = (): string => (run.now?.() ?? new Date()).toISOString();
   const fail = (error: string): AiReviewRecord => ({ ...base, findings: [], cost: 0, at: at(), error });
   const command = run.command ?? 'claude';
-  const args = [...(run.args ?? []), '-p', '--output-format', 'json', '--allowedTools', ...REVIEW_TOOLS, '--disallowedTools', 'Edit', 'Write', 'NotebookEdit'];
   try {
     // `claude` is a .cmd shim on Windows, which only a shell starts.
     const shell = run.command === undefined && process.platform === 'win32';
+    const args = readOnlyClaudeArgs(run.args ?? [], shell);
     const done = await (run.exec ?? spawnExec)(command, args, { cwd: run.cwd, input: reviewPrompt(run.effort), env: run.env, timeoutMs: run.timeoutMs ?? DEFAULT_TIMEOUT_MS, shell });
     if (done.code !== 0) {
       return fail(`${command} exited ${done.code}: ${done.stderr.trim().split(/\r?\n/)[0] ?? ''}`);

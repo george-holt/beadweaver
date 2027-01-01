@@ -4,7 +4,7 @@
  * and an agent that errors, times out or answers unreadably leaves every earlier pass suggested (`planRerun`).
  */
 
-import { REVIEW_TOOLS, spawnExec, type ReviewExec } from './aiReviewRun';
+import { readOnlyClaudeArgs, spawnExec, type ReviewExec } from './aiReviewRun';
 import type { RerunAdviceRequest, RerunAdvisor } from './rerunFailed';
 
 const MAX_FILES = 300;
@@ -61,8 +61,8 @@ export interface RerunAdvisorRun {
 export function worktreeRerunAdvisor(opts: RerunAdvisorRun = {}): RerunAdvisor {
   return async (req) => {
     const command = opts.command ?? 'claude';
-    const args = [...(opts.args ?? []), '-p', '--output-format', 'json', '--allowedTools', ...REVIEW_TOOLS, '--disallowedTools', 'Edit', 'Write', 'NotebookEdit'];
     const shell = opts.command === undefined && process.platform === 'win32';
+    const args = readOnlyClaudeArgs(opts.args ?? [], shell);
     const done = await (opts.exec ?? spawnExec)(command, args, { cwd: req.cwd, input: rerunPrompt(req), timeoutMs: opts.timeoutMs ?? 120_000, shell });
     if (done.code !== 0) {
       throw new Error(`${command} exited ${done.code}: ${done.stderr.trim().split(/\r?\n/)[0] ?? ''}`);
