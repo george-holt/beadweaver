@@ -552,7 +552,8 @@
       },
       {
         "command": "beadweaver.showGates",
-        "title": "Beadweaver: Show Gates"
+        "title": "Beadweaver: Show Gates",
+        "icon": "$(settings)"
       },
       {
         "command": "beadweaver.selectRepository",
@@ -1198,6 +1199,16 @@
           "command": "beadweaver.openDispatch",
           "when": "view =~ /^beadweaver\\./",
           "group": "views@1"
+        },
+        {
+          "command": "beadweaver.showGates",
+          "when": "view == beadweaver.dispatchStrip",
+          "group": "navigation@1"
+        },
+        {
+          "command": "beadweaver.showGates",
+          "when": "view =~ /^beadweaver\\./",
+          "group": "views@2"
         },
         {
           "command": "beadweaver.openIssuesList",
