@@ -188,6 +188,9 @@ async function runPool(fileList, concurrency, { dir = testDir, timeoutMs = FILE_
       // A test file's "REPORT " lines are its output for the reader, printed whether it passed or not.
       const report = r.stdout.split('\n').filter((l) => l.startsWith('REPORT '));
       if (report.length) line += `\n${report.map((l) => l.slice('REPORT '.length).trimEnd()).join('\n')}`;
+      // bw-esdf: a passing file's sandbox it could not remove is in the run's log too, not only its last line.
+      const cleanup = (r.stdout + r.stderr).split('\n').filter((l) => l.startsWith('(cleanup)'));
+      if (cleanup.length) line += `\n${cleanup.map((l) => l.trimEnd()).join('\n')}`;
       log(line);
     }
   }

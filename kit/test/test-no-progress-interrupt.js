@@ -86,6 +86,7 @@ async function main() {
   assert.strictEqual(stored.stepIndex, SEED.stepIndex, 'killed mid-sleep: saveSession must never have run');
   assert.strictEqual(stored.totalWaitMs, SEED.totalWaitMs, 'killed mid-sleep: the state must be exactly what was seeded, not incremented');
 
+  fs.rmSync(stateDir, { recursive: true, force: true });
   console.log('PASS: a real, spawned hook instance held a 32s sleep for at least 2s, then a mid-sleep kill left no leftover process and no partial state write');
   console.log('\n1/1 assertions passed');
   process.exit(0);
