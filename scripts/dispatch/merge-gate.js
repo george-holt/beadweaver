@@ -87,13 +87,20 @@ function targetIds(command) {
   return [...new Set(ids)];
 }
 
-/** Criterion numbers a `review_approval` value (JSON string or object) approves; none when absent or unreadable. */
+/**
+ * Criterion numbers a `review_approval` value (JSON string or object) lets a merge go past: marked Looks right
+ * (`criteria`), Merged anyway (`anyway`) or deferred (`deferred`'s keys), as src/dispatch/conventions.ts
+ * coveredReviewCriteria (bw-rabb). None when absent or unreadable.
+ */
 function approvedCriteria(raw) {
   let v = raw;
   if (typeof v === 'string') {
     try { v = JSON.parse(v); } catch { return []; }
   }
-  return v && Array.isArray(v.criteria) ? v.criteria.filter(Number.isInteger) : [];
+  if (!v || typeof v !== 'object') return [];
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const deferred = v.deferred && typeof v.deferred === 'object' ? Object.keys(v.deferred).map(Number) : [];
+  return [...list(v.criteria), ...list(v.anyway), ...deferred].filter(Number.isInteger);
 }
 
 /** A dispatched bead whose verify passed still needs its [review] criteria approved at Merge (bw-puwb.1). */

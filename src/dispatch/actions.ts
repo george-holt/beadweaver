@@ -138,10 +138,34 @@ export interface ActionsUi {
   /** Merge under the Ask setting (bw-czcn.7): `count` of `total` recorded criteria are unwatched. True is Merge anyway; absent or false is Cancel. */
   confirmMergeUnwatched?(beadId: string, count: number, total: number): Promise<boolean>;
   /**
+   * Merge with criteria not marked Looks right (bw-rabb): names them, and under Ask says what is unwatched too, so there
+   * is one question. True is Merge anyway; absent or false is Cancel.
+   */
+  confirmMergeUnmarked?(beadId: string, criteria: readonly UnmarkedCriterion[], unwatched?: string): Promise<boolean>;
+  /**
    * Verify now after a failed verify (bw-xbtm): shows what failed, the earlier passes, the suggestion and its reason, and
    * resolves to the user's choice; undefined when cancelled, and then nothing runs.
    */
   chooseRerun?(beadId: string, plan: RerunPlan): Promise<RerunChoice | undefined>;
+}
+
+/** What the user marked on the decision page (bw-rabb), by criterion number; absent from every other Merge. */
+export interface CriterionMarks {
+  approved?: readonly number[];
+  notRight?: readonly number[];
+}
+
+/** A criterion Merge asks about: a [review] one not marked Looks right, or any marked Not right. */
+export interface UnmarkedCriterion {
+  n: number;
+  text: string;
+  notRight: boolean;
+}
+
+/** What Merge writes about the [review] criteria (`review_approval`, less who and when). */
+interface ReviewApproval {
+  criteria: number[];
+  anyway?: number[];
 }
 
 /** Approve launch's outcome (bw-uvke.12). */
@@ -592,7 +616,7 @@ export class DispatchActions {
    * `opts.rating` (bw-gmcr), when given by the decision screen's Merge button, writes `dx_rating`/`dx_note` before
    * the bead is queued; skipping it (the common case, since the rating is never required) writes neither.
    */
-  async merge(id: string, opts: { review?: boolean; rating?: number; note?: string } = {}): Promise<MergeResult> {
+  async merge(id: string, opts: { review?: boolean; rating?: number; note?: string } & CriterionMarks = {}): Promise<MergeResult> {
     const { backend } = this.deps;
     const prompted = this.promptedNow(id);
     const before = await backend.show(id);
@@ -606,12 +630,12 @@ export class DispatchActions {
     if (ci && !ci.offered) {
       return { queued: false, reason: 'ci-not-green', message: `${id} was not queued: ${ci.message}` };
     }
-    const watched = await this.unwatchedGate(before);
-    if ('queued' in watched) {
-      return watched;
+    const gate = await this.mergeGate(before, from, opts);
+    if ('queued' in gate) {
+      return gate;
     }
-    await this.recordMergeAnyway(id, watched.anyway);
-    await this.enqueue(id, before, from, opts);
+    await this.recordMergeAnyway(id, gate.unwatched);
+    await this.enqueue(id, before, from, { ...opts, approval: gate.approval });
     await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
     return { queued: true };
   }
@@ -643,22 +667,48 @@ export class DispatchActions {
   }
 
   /**
-   * What the unwatched setting says to a Merge verb, before it writes anything (bw-czcn.7): Wait refuses, Ask asks the
-   * user and on Merge anyway returns the criteria to record, Off and a watched bead pass.
+   * Everything a Merge verb asks before it writes anything. Wait refuses while the recording is unwatched (bw-czcn.7).
+   * Otherwise one question covers what is not marked Looks right (bw-rabb) and, under Ask, what is unwatched; Cancel
+   * writes nothing. Never a refusal of the user's own judgement: Merge anyway always goes through, and is recorded.
+   * `approval` is the `review_approval` to write, absent when there is nothing to write or a record to keep; `deferred`
+   * are the criteria Accept and defer moves to a follow-up bead.
    */
-  private async unwatchedGate(bead: Issue): Promise<UnwatchedRefusal | { anyway: number[] }> {
-    const { mode, criteria, total } = await this.unwatchedOf(bead);
-    if (criteria.length === 0) {
-      return { anyway: [] };
-    }
-    const count = `${recordedCount(criteria.length, total)} not watched to the end`;
-    if (mode === 'wait') {
+  private async mergeGate(
+    bead: Issue,
+    from: string,
+    marks: CriterionMarks,
+    deferred: readonly number[] = [],
+  ): Promise<UnwatchedRefusal | { unwatched: number[]; approval?: ReviewApproval }> {
+    const { mode, criteria: unwatched, total } = await this.unwatchedOf(bead);
+    const count = unwatched.length > 0 ? `${recordedCount(unwatched.length, total)} not watched to the end` : undefined;
+    if (count !== undefined && mode === 'wait') {
       return { queued: false, reason: 'unwatched', message: `${bead.id} was not queued: Merge waits for the recording, and ${count}` };
     }
-    if (!(await this.deps.ui.confirmMergeUnwatched?.(bead.id, criteria.length, total))) {
+    const texts = criteriaOf(bead.acceptanceCriteria);
+    const review = reviewCriteriaOf(bead.acceptanceCriteria);
+    const notRight = (marks.notRight ?? []).filter((n) => !deferred.includes(n));
+    const approved = review.filter((n) => marks.approved?.includes(n) && !notRight.includes(n) && !deferred.includes(n));
+    // A bead queued again after its landing failed keeps what the user already decided: its page has no Merge button.
+    const kept = from !== LABEL_NEEDS_MERGE && review.length > 0 && unapprovedReviewCriteria(review, bead.metadata?.[META_REVIEW_APPROVAL]).length === 0;
+    const open: UnmarkedCriterion[] = texts.flatMap((text, i) => {
+      const n = i + 1;
+      const isNotRight = notRight.includes(n);
+      if (kept || !(isNotRight || (review.includes(n) && !approved.includes(n) && !deferred.includes(n)))) {
+        return [];
+      }
+      const claim = text.replace(/^\s*\[review\]\s*/i, '').split(/\s+(?:Checked by:|Yes if|No if)\s/)[0].trim();
+      return [{ n, text: claim, notRight: isNotRight }];
+    });
+    const named = open.map((c) => c.n);
+    if (named.length > 0) {
+      if (!(await this.deps.ui.confirmMergeUnmarked?.(bead.id, open, count))) {
+        return { queued: false, reason: 'cancelled', message: `${bead.id} was not queued: ${named.map((n) => `#${n}`).join(', ')} not marked Looks right` };
+      }
+    } else if (count !== undefined && !(await this.deps.ui.confirmMergeUnwatched?.(bead.id, unwatched.length, total))) {
       return { queued: false, reason: 'cancelled', message: `${bead.id} was not queued: ${count}` };
     }
-    return { anyway: criteria };
+    const nothing = review.length === 0 && named.length === 0;
+    return { unwatched, ...(kept || nothing ? {} : { approval: { criteria: approved, ...(named.length > 0 ? { anyway: named } : {}) } }) };
   }
 
   /** A Merge anyway, written on the bead and read back before it is queued; nothing to write when `criteria` is empty. */
@@ -807,18 +857,18 @@ export class DispatchActions {
     if (unknown.length > 0) {
       return { queued: false, reason: 'not-failed-check', message: `${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not a failed check of ${id} that can be overridden (${failed.join(', ') || 'none'})` };
     }
-    const watched = await this.unwatchedGate(before);
-    if ('queued' in watched) {
-      return watched;
+    const gate = await this.mergeGate(before, from, {});
+    if ('queued' in gate) {
+      return gate;
     }
-    await this.recordMergeAnyway(id, watched.anyway);
+    await this.recordMergeAnyway(id, gate.unwatched);
     const by = this.deps.reviewer?.() ?? os.userInfo().username;
     await backend.setMetadata(id, META_VERIFY_OVERRIDE,JSON.stringify({ checks, reason, by, at: new Date().toISOString() }));
     const stored = verifyOverrideOf((await backend.show(id)).metadata?.[META_VERIFY_OVERRIDE]);
     if (!stored || stored.reason !== reason || checks.some((c) => !stored.checks.includes(c))) {
       throw new BackendError('bad-output', `${id} has no ${META_VERIFY_OVERRIDE} naming ${checks.join(', ')} when read back after Merge, so it was not queued`);
     }
-    await this.enqueue(id, before, from, opts);
+    await this.enqueue(id, before, from, { ...opts, approval: gate.approval });
     await this.stamp(id, 'merge-override', prompted);
     return { queued: true };
   }
@@ -827,15 +877,14 @@ export class DispatchActions {
    * Merge's own writes, shared with Merge with override: the [review] approval and the optional rating, each read back,
    * then `dispatch-merging` replacing `from` in one write, read back. Throws on any read-back mismatch.
    */
-  private async enqueue(id: string, before: Issue, from: string, opts: { rating?: number; note?: string }): Promise<void> {
+  private async enqueue(id: string, before: Issue, from: string, opts: { rating?: number; note?: string; approval?: ReviewApproval }): Promise<void> {
     const { backend } = this.deps;
-    // Merge doubles as approval of the [review] criteria (bw-puwb.1): record it first, so a queued bead is never unapproved.
-    const review = reviewCriteriaOf(before.acceptanceCriteria);
-    if (review.length > 0) {
+    // What Merge says about the [review] criteria (bw-puwb.1, bw-rabb) is recorded first, so a queued bead is never uncovered.
+    if (opts.approval) {
       const by = this.deps.reviewer?.() ?? os.userInfo().username;
-      await backend.setMetadata(id, META_REVIEW_APPROVAL, JSON.stringify({ criteria: review, by, at: new Date().toISOString() }));
+      await backend.setMetadata(id, META_REVIEW_APPROVAL, JSON.stringify({ ...opts.approval, by, at: new Date().toISOString() }));
       const stored = (await backend.show(id)).metadata?.[META_REVIEW_APPROVAL];
-      if (unapprovedReviewCriteria(review, stored).length > 0) {
+      if (stored === undefined || unapprovedReviewCriteria(reviewCriteriaOf(before.acceptanceCriteria), stored).length > 0) {
         throw new BackendError('bad-output', `${id} has no ${META_REVIEW_APPROVAL} covering its [review] criteria when read back after Merge, so it was not queued`);
       }
     }
@@ -897,14 +946,14 @@ export class DispatchActions {
 
   /**
    * Accept and defer… (the decision screen, bw-jmqz.5): the human marks one or more of the bead's
-   * [review] criteria unsatisfied rather than waiving them. One follow-up bead (`followUp.ts`) is
-   * created under the same epic, covering all of them; `review_approval` then lists every [review]
-   * criterion (Merge still approves them all) plus `deferred`, mapping each deferred criterion
-   * number to the new bead's id. Queuing for merge then follows the same add-before-remove,
-   * read-back-or-throw shape as `merge`. A reason is required; a bead with no matching [review]
+   * [review] or recorded criteria Not right rather than waiving them. One follow-up bead (`followUp.ts`) is
+   * created under the same epic, covering all of them; `review_approval` then lists the criteria marked
+   * Looks right (bw-rabb) plus `deferred`, mapping each deferred criterion number to the new bead's id.
+   * A [review] criterion that is neither is asked about as at Merge. Queuing for merge then follows the same
+   * add-before-remove, read-back-or-throw shape as `merge`. A reason is required; a bead with no matching
    * criterion to defer is refused before anything is written.
    */
-  async acceptAndDefer(id: string, deferredCriteria: readonly number[], reason: string): Promise<AcceptAndDeferResult> {
+  async acceptAndDefer(id: string, deferredCriteria: readonly number[], reason: string, marks: CriterionMarks = {}): Promise<AcceptAndDeferResult> {
     const { backend } = this.deps;
     const prompted = this.promptedNow(id);
     const trimmed = reason.trim();
@@ -916,16 +965,17 @@ export class DispatchActions {
       return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge, so nothing was deferred` };
     }
     const review = reviewCriteriaOf(before.acceptanceCriteria);
-    const deferred = [...new Set(deferredCriteria)].filter((n) => review.includes(n));
+    const recorded = (this.deps.recordingWatch?.chapters(before) ?? []).map((c) => c.criterion);
+    const deferred = [...new Set(deferredCriteria)].filter((n) => review.includes(n) || recorded.includes(n));
     if (deferred.length === 0) {
-      return { queued: false, reason: 'no-criteria', message: `${id} has no [review] criteria marked unsatisfied to defer` };
+      return { queued: false, reason: 'no-criteria', message: `${id} has no criteria marked Not right to defer` };
     }
-    // Accept and defer queues the merge too (bw-czcn.7), so the recording holds it the same way; before the follow-up exists.
-    const watched = await this.unwatchedGate(before);
-    if ('queued' in watched) {
-      return watched;
+    // Accept and defer queues the merge too (bw-czcn.7), so it is held and asked about the same way; before the follow-up exists.
+    const gate = await this.mergeGate(before, LABEL_NEEDS_MERGE, marks, deferred);
+    if ('queued' in gate) {
+      return gate;
     }
-    await this.recordMergeAnyway(id, watched.anyway);
+    await this.recordMergeAnyway(id, gate.unwatched);
     const criteriaText = criteriaOf(before.acceptanceCriteria);
     const epic = before.parent ? await backend.show(before.parent).catch(() => undefined) : undefined;
     const follow = await createFollowUp(backend, {
@@ -942,7 +992,7 @@ export class DispatchActions {
     for (const n of deferred) {
       deferredMap[String(n)] = follow.id;
     }
-    await backend.setMetadata(id, META_REVIEW_APPROVAL, JSON.stringify({ criteria: review, by, at, deferred: deferredMap }));
+    await backend.setMetadata(id, META_REVIEW_APPROVAL, JSON.stringify({ criteria: [], ...gate.approval, by, at, deferred: deferredMap }));
     const storedApproval = (await backend.show(id)).metadata?.[META_REVIEW_APPROVAL];
     if (unapprovedReviewCriteria(review, storedApproval).length > 0) {
       throw new BackendError(

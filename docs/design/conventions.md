@@ -1744,10 +1744,16 @@ shows capacity only and carries no bead entities), offered in **Ready to merge**
 | *Merge* (`mergeBead`) | At once: `DispatchActions.merge` re-reads the bead, requires `dispatch-needs-merge`, adds `dispatch-merging`, then removes `dispatch-needs-merge` (never unlabelled), reads back. The [merge queue](#merge-queue-bw-rdcs6) does the rest. |
 | *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens the Merge screen (bw-btfj). The bead panel shows the same handoff read-only, in the Merge screen's own rows, under *Result* ([bd-ui](bd-ui.md), bw-sjkr). A `[review]` criterion ([bw-puwb](../decisions/archive/process.md)) is marked for the user's review with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Reject with reason...** (the decline; *Send back...* is gone, bw-eptd.7): it asks for a reason and calls `DispatchActions.reject`, which records a note and a `review_rejection` event and brings the session forward with the reason ([Gone](#resume-and-connect-bw-rdcs8)); dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
 
-**Merge approves the `[review]` criteria (bw-puwb.1).** Both verbs go through `DispatchActions.merge`. For a bead with `[review]` criteria
-it writes metadata `review_approval` (a JSON string `{"criteria":[N...],"by":"<user>","at":"<iso>"}`, the numbers of its `[review]`
-criteria) **before** adding `dispatch-merging`, reads it back, and throws without queueing if it is not there. A bead with none writes nothing.
-The key is the user's alone: the merge queue and the merge gate require it ([Merge queue](#merge-queue-bw-rdcs6), [Merge mode](#merge-mode)).
+**Merge approves only what the user marked Looks right (bw-puwb.1, bw-rabb).** Both verbs go through `DispatchActions.merge`, and the
+marks come from the [Merge screen](#decision-screen-bw-jmqz5); the sidebar's *Merge* carries none. It writes metadata `review_approval`
+(a JSON string `{"criteria":[N...],"anyway":[N...],"by":"<user>","at":"<iso>"}`) **before** adding `dispatch-merging`, reads it back, and
+throws without queueing if it does not cover every `[review]` criterion. `criteria` are the `[review]` criteria marked Looks right;
+`anyway` (absent when empty) are the ones the user merged without that mark, and any criterion they marked Not right. With either, Merge
+first names them and offers **Merge anyway** or Cancel; Cancel writes nothing. Under the unwatched-recording setting `ask`, that one
+question says what is unwatched too. It is never a refusal: Beadweaver does not overrule the user's judgement (bw-azps). A bead with no
+`[review]` criterion and nothing marked Not right writes nothing. A bead queued again after its landing failed keeps the record it has.
+The key is the user's alone: the merge queue and the merge gate require every `[review]` criterion to be in `criteria`, `anyway` or
+`deferred` (`coveredReviewCriteria`; [Merge queue](#merge-queue-bw-rdcs6), [Merge mode](#merge-mode)).
 
 The queue picks up `dispatch-merging` (not `dispatch-queued`, which is "waiting for a session slot"). Both verbs refuse a bead
 that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was rejected or already queued.
@@ -1821,8 +1827,8 @@ with verify's rerun of the same command beside it, and the entry's `media` inlin
 command runs table (verify's runs), the **Costs** block (`billOf`; headed Costs, not Bill, on every screen that shows it, bw-xjhp.4, with a small *Explain the cost* control on its heading until an explanation is stored), and the per-call numbers (cumulative cost, model and thinking split,
 top tool calls by context added, turns per tool). The statistics sit below the decision on purpose: a decision does not
 need scrolling past them. A
-Ready-to-merge bead offers *Merge* (one confirm when no `[review]` criterion is ticked "unsatisfied" on the page), *Reject with
-reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed bead offers *Show Session* (primary) and
+Ready-to-merge bead offers *Merge*, *Reject with
+reason…* and, when it has `[review]` or recorded criteria, *Accept and defer*; a Failed bead offers *Show Session* (primary) and
 *Set aside…*, never *Merge* (bw-eptd.7 removed *Retry* and *Send back…*: the failure goes into the bead's own session). A Ready-to-merge bead's *Merge* also carries an optional experience rating (bw-gmcr): five radio
 buttons (one click, never a dropdown) plus a note field, both optional and never a reason to block *Merge*; `DecisionPanel`
 passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `rating`/`note` opts.
@@ -1833,6 +1839,13 @@ hidden until a rating is picked. Both are `data-reveal` textareas; the page-stat
 [pageState.ts](../../src/views/pageState.ts)) keeps a revealed field, empty or not, across a redraw. Tests: the `reason field`
 and `merge note` suites in `decisionHtml.test.ts`.
 
+- **Looks right / Not right** (bw-rabb) sit under every `[review]` criterion and every recorded one on a Ready-to-merge bead; a
+  second click takes a mark back. The decision block says how many the user has marked, and **Reject** is the main button instead of
+  **Merge** while one is Not right. **Not right** on a recorded criterion pauses the recording and shows the moment and which recording
+  was on screen ("At 0:07, before"; both on screen counts as after), and opens a note. The notes are the start of the Reject reason,
+  with what the user typed kept after them; a reason the user has edited inside the notes is left as it is. Marks, moments and notes are
+  page state, so they survive a redraw; a new commit on the bead branch drops the marks and keeps the typed notes. A bead that failed
+  has no marks. The bead page is read-only and shows none.
 - **Agent text reads as paragraphs with quiet links** (bw-xjhp.5): Summary and Handoff are one paragraph per line in the
   page's font (a leading `Label:` set apart), not a preformatted block; a path in agent-written text is a plain link with no
   buttons, and a folder is a link that reveals it in File Explorer. Media and other evidence paths keep both buttons
@@ -1871,13 +1884,13 @@ and `merge note` suites in `decisionHtml.test.ts`.
   1500 characters like every prompt. It is longer than `MAX_TYPED`, so a live session is ended and resumed with it; a
   session that cannot be resumed (a custom `sessionCommand`) has it typed into its live terminal instead, where it may sit
   unsent. Refused before anything is written: an empty reason, or a bead no longer `dispatch-needs-merge`.
-- **Accept and defer** (`DispatchActions.acceptAndDefer`) is for when the user marks one or more `[review]` criteria
-  unsatisfied rather than waiving them: one follow-up bead ([src/dispatch/followUp.ts](../../src/dispatch/followUp.ts)) is
+- **Accept and defer** (`DispatchActions.acceptAndDefer`) is for when the user marks one or more `[review]` or recorded criteria
+  Not right rather than waiving them: one follow-up bead ([src/dispatch/followUp.ts](../../src/dispatch/followUp.ts)) is
   created under the bead's own epic, carrying the epic's customer value (falling back to the bead's own) and "Deferred from
-  `<id>` at Merge: `<reason>`" plus the deferred criteria's text. `review_approval` then lists **every** `[review]` criterion
-  (Merge still approves them all) plus `deferred`, mapping each deferred criterion number to the new bead's id; the bead is
-  then queued exactly like *Merge*. A reason is required, and a bead with no matching `[review]` criterion to defer is refused,
-  writing nothing either way.
+  `<id>` at Merge: `<reason>`" plus the deferred criteria's text. `review_approval` then lists the criteria marked Looks
+  right plus `deferred`, mapping each deferred criterion number to the new bead's id; a `[review]` criterion that is neither is
+  asked about as at *Merge*. The bead is then queued exactly like *Merge*. A reason is required, and a bead with no matching
+  criterion to defer is refused, writing nothing either way.
 
 This amends "One gate, two runners" (bw-nqdy): the decision screen shows every check result (a deterministic check failing
 still blocks *Merge* being offered at all — relaxing that is a lifecycle setting, not a screen change); *Accept and defer*
@@ -2575,7 +2588,7 @@ no branch work -- no `git_branch` recorded, or a branch with nothing beyond main
 (`noBranchWork`) -- has nothing to verify or merge, so it closes directly. It gates the mechanism, not the `auto` setting: a user merging by hand is
 unaffected, and a bead never dispatched is not gated. It fails open when the bead cannot be read.
 
-The gate also denies `bd close` for a dispatched bead whose `[review]` criteria are not all in its `review_approval`
+The gate also denies `bd close` for a dispatched bead whose `[review]` criteria are not all covered by its `review_approval`
 metadata ([Merge verbs](#merge-verbs-bw-rdcs10), bw-puwb.1), even after verify passed, so an agent cannot land around the user's approval.
 
 All three modes use the same labels; switching changes behaviour, not data.
@@ -2598,7 +2611,7 @@ the same `process()` call is never looked at again even if a trailing snapshot s
 otherwise a fresh re-check would (correctly, but confusingly) call an already-merged bead "no longer queued" and
 the extension would show that right after the toast saying it merged ([decision](../decisions/archive/product.md#a-trailing-merge-queue-pass-never-re-reports-a-bead-it-already-finished-2026-10-11-bw-hfhc)). For each:
 
-0. **`[review]` approval.** A bead whose `[review]` criteria are not all listed in `review_approval` (the Merge verbs record it)
+0. **`[review]` approval.** A bead whose `[review]` criteria are not all covered by `review_approval` (the Merge verbs record it)
    goes straight to `dispatch-waiting` (`checks-failed`) with a `failure_reason` naming the unapproved criteria; nothing is squashed. This
    covers a bead labelled `dispatch-merging` by any other route.
 

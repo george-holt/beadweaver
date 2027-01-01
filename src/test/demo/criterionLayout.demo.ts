@@ -101,16 +101,16 @@ interface Readback {
   checked: string[];
   yesIf: string[];
   noIf: string[];
-  checkboxInJudgeRow: boolean;
+  verdictButtons: string[];
 }
 
 const READBACK = `
   return {
     claims: [...d.querySelectorAll('.ac-text')].map((e) => e.innerText),
-    checked: [...d.querySelectorAll('.ac-checked')].map((e) => e.innerText),
+    checked: [...d.querySelectorAll('.ac-checked')].map((e) => e.textContent), // a met criterion's card is folded
     yesIf: [...d.querySelectorAll('.yes-if')].map((e) => e.innerText),
     noIf: [...d.querySelectorAll('.no-if')].map((e) => e.innerText),
-    checkboxInJudgeRow: !!d.querySelector('.ac-judge input.unsat'),
+    verdictButtons: [...d.querySelectorAll('.vd button')].map((b) => b.innerText),
   };`;
 
 suite('bw-cwtp.6: the Merge screen leads with the claim and shows a review question beside its checkbox', function () {
@@ -123,7 +123,7 @@ suite('bw-cwtp.6: the Merge screen leads with the claim and shows a review quest
     await sleep(3000);
   });
 
-  test('claim, Checked by beneath, and Yes if / No if beside the checkbox', async () => {
+  test('claim, Checked by beneath, Yes if / No if, and Looks right / Not right below', async () => {
     const bead = fixtureBead();
     DecisionPanel.show(ID, { backend: { show: async () => bead }, actions: noActions, report: () => undefined }, new vscode.EventEmitter<void>().event);
     await sleep(4000);
@@ -132,7 +132,7 @@ suite('bw-cwtp.6: the Merge screen leads with the claim and shows a review quest
     assert.deepStrictEqual(readback.checked, ['Checked by: a decisionHtml unit test.']);
     assert.strictEqual(readback.yesIf.length, 1);
     assert.strictEqual(readback.noIf.length, 1);
-    assert.ok(readback.checkboxInJudgeRow, 'checkbox shares the Yes if / No if row');
+    assert.deepStrictEqual(readback.verdictButtons, ['Looks right', 'Not right'], 'the [review] criterion has both buttons');
     assert.ok(readback.claims.includes('An older criterion with no check named looks as it always did.'));
     await inPanel('ac-card', `[...d.querySelectorAll('h2')].find((h) => h.textContent === 'Acceptance criteria').scrollIntoView(); return true;`);
     await sleep(800);
@@ -149,7 +149,7 @@ suite('bw-cwtp.6: the Merge screen leads with the claim and shows a review quest
       [
         '# bw-cwtp.6: the Merge screen leads with the claim',
         '',
-        'Captured by `npm run demo:criterion-layout`: the real `DecisionPanel` in VS Code on a fixture bead. Criterion 1 is a plain claim with a smaller "Checked by" beneath; criterion 2 is a [review] question with Yes if and No if beside its checkbox; criterion 3 has no Checked by and renders as before. Webview DOM read back:',
+        'Captured by `npm run demo:criterion-layout`: the real `DecisionPanel` in VS Code on a fixture bead. Criterion 1 is a plain claim with a smaller "Checked by" beneath; criterion 2 is a [review] question with Yes if and No if, and Looks right and Not right below; criterion 3 has no Checked by and renders as before. Webview DOM read back:',
         '',
         '```',
         JSON.stringify(readback, null, 2),

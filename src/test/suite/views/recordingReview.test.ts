@@ -75,10 +75,10 @@ suite('recording review: the decision page opens For review with the recording (
     assert.match(others, /docs updated/);
   });
 
-  test('every criterion keeps one card, and a recorded [review] one keeps its unsatisfied box', () => {
+  test('every criterion keeps one card, and a recorded [review] one has its Looks right and Not right', () => {
     const html = markup(page({ recording: RECORDING }));
     assert.deepStrictEqual(cardNumbers(html).sort(), [1, 2, 3, 4]);
-    assert.match(html, /class="unsat" data-n="3"/);
+    assert.match(html, /id="vd-okb-3"/);
   });
 
   test('an after-only recording shows one recording and says there is no before', () => {

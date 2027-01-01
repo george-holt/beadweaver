@@ -15,7 +15,7 @@ import { ActionClock, DECISION_LATENCY, timedMessage } from '../metrics/catalogu
 import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
-import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
+import { AcceptAndDeferResult, CriterionMarks, DecisionSendResult,MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoDirOf, demoMediaOf, demoRelDir, mediaWasPruned, sharedDemoMediaOf } from '../dispatch/demoMedia';
 import { readLocalEvents } from '../backend/localEvents';
@@ -44,9 +44,9 @@ export const DECISION_PANEL_VIEW_TYPE = 'beadweaver.decision';
 
 /** What the decision screen's buttons call; a subset of `DispatchActions` kept narrow for testing. */
 export interface DecisionActions {
-  merge(id: string, opts?: { review?: boolean; rating?: number; note?: string }): Promise<MergeResult>;
+  merge(id: string, opts?: { review?: boolean; rating?: number; note?: string } & CriterionMarks): Promise<MergeResult>;
   reject(id: string, reason: string): Promise<RejectResult>;
-  acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
+  acceptAndDefer(id: string, deferred: readonly number[], reason: string, marks?: CriterionMarks): Promise<AcceptAndDeferResult>;
   showSession(id: string): Promise<ShowSessionResult>;
   setAside(id: string, onConfirmed?: () => boolean): Promise<SetAsideResult>;
   /** The decision's option (bw-beyk): Talk, then the choice typed into the session with "waits for the human's reply before acting". */
@@ -492,7 +492,11 @@ export class DecisionPanel {
       return;
     }
     const reason = typeof m?.reason === 'string' ? m.reason : '';
-    const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
+    const numbers = (raw: unknown): number[] => (Array.isArray(raw) ? raw.filter((n): n is number => Number.isInteger(n)) : []);
+    const deferred = numbers(m?.deferred);
+    // What the user marked on the page (bw-rabb); a message without marks is a Merge with nothing marked.
+    const { approved, notRight } = (message ?? {}) as { approved?: unknown; notRight?: unknown };
+    const marks: CriterionMarks = { ...(Array.isArray(approved) ? { approved: numbers(approved) } : {}), ...(Array.isArray(notRight) ? { notRight: numbers(notRight) } : {}) };
     if (m && (m.type === 'explainCost' || m.type === 'openCause')) {
       await this.why.handle(this.id, m as { type?: unknown; index?: unknown }, () => this.deps.backend.show(this.id));
       if (m.type === 'explainCost') {
@@ -536,7 +540,7 @@ export class DecisionPanel {
           // The rating is optional (bw-gmcr): a skipped radio leaves `m.rating` out of the posted message entirely.
           const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
           const note = typeof m?.note === 'string' ? m.note : '';
-          const r = await this.timed('merge', () => this.deps.actions.merge(this.id, { review: true, rating, note }), (x) => (x.queued ? undefined : x.message));
+          const r = await this.timed('merge', () => this.deps.actions.merge(this.id, { review: true, rating, note, ...marks }),(x) => (x.queued ? undefined : x.message));
           if (r.queued) {
             this.deps.report(`${this.id} queued for merge.`);
             this.panel.dispose();
@@ -562,7 +566,7 @@ export class DecisionPanel {
           break;
         }
         case 'acceptAndDefer': {
-          const r = await this.timed('acceptAndDefer', () => this.deps.actions.acceptAndDefer(this.id, deferred, reason), (x) => (x.queued ? undefined : x.message));
+          const r = await this.timed('acceptAndDefer', () => this.deps.actions.acceptAndDefer(this.id, deferred, reason, marks),(x) => (x.queued ? undefined : x.message));
           if (r.queued) {
             this.deps.report(`${this.id} queued for merge; follow-up ${r.followUpId} created.`);
             this.panel.dispose();

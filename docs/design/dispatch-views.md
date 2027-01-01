@@ -1754,7 +1754,7 @@ actions section, not the evidence sections, is what tells them apart.
 
 **Why a refresh keeps your place (bw-mysd.1).** The screen used to replace its whole page on every change event, and
 change events fire on every store refresh, including an agent's transcript writes: each redraw, with a real `bd show`,
-wiped the merge note, reason, rating, ticked "unsatisfied" boxes, an open Technical detail and the scroll, and a refused
+wiped the merge note, reason, rating, ticked boxes, an open Technical detail and the scroll, and a refused
 Merge's own re-render did the same. The rule: *a background re-render never costs the user anything.*
 `DecisionPanel.render({background: true})` (1) reads through the snapshot backend (`deps.snapshot`), not `bd show`;
 (2) draws nothing when the page equals the one shown (`renderDecisionPanel` without nonce, as `BeadPanel.contentOf`,
@@ -1862,6 +1862,19 @@ with a player (`recordingReviewHtml.ts`):
 
 `npm run demo:decision-recording` checks it in a real window at 1600 and 2600 wide; `recordingKeys.test.ts` checks the
 keys and the sequence by running the page script.
+
+### Looks right and Not right (bw-rabb)
+
+Every `[review]` criterion and every recorded one has the two buttons, in the recorded list and in the criteria list. What
+they record, and what Merge does about the rest, is in [conventions "Decision screen"](conventions.md#decision-screen-bw-jmqz5)
+and ["Merge verbs"](conventions.md#merge-verbs-bw-rdcs10).
+
+- **Why.** The old "unsatisfied" checkbox read an unticked box as approval, so pressing Merge without looking approved
+  everything. Now approval is a press on **Looks right**, and a Not right keeps where in the recording the user saw it.
+- **Where the marks live.** Each mark is a hidden checkbox and each moment and note a field, so the page's redraw
+  restore keeps them without a second mechanism. The checkboxes are named by the branch tip, which is what drops a mark
+  made on an earlier commit.
+- Space on either button presses it rather than playing the recording.
 
 ### Unwatched recordings (bw-czcn.7)
 

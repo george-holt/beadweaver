@@ -27,7 +27,7 @@ async function main() {
   const args = parseRunArgs(process.argv.slice(2));
   const run = await createDemoRun({ demo: args.demo, keep: args.keep, label: 'demo:decision-recording' });
   assertNoSessionCommandOverride(run.demo);
-  const out = args.out ?? path.join(ensureMediaDir('bw-czcn.7'), 'screenshots');
+  const out = args.out ?? path.join(ensureMediaDir('bw-rabb'), 'screenshots');
 
   fs.mkdirSync(path.join(run.profile, 'User'), { recursive: true });
   fs.writeFileSync(

@@ -400,10 +400,10 @@ suite('decisionHtml form controls (bw-nkns): themed, no white boxes in dark mode
     undefined,
   );
 
-  test('the decision screen renders the Note and Reason textareas, rating radios and the unsatisfied checkbox', () => {
+  test('the decision screen renders the Note and Reason textareas, rating radios and the Not right button', () => {
     assert.ok(html.includes('id="dx-note"') && html.includes('id="reason"'), 'both textareas');
     assert.ok(html.includes('type="radio" name="dx-rating"'), 'rating radios');
-    assert.ok(html.includes('type="checkbox" class="unsat"'), 'unsatisfied checkbox');
+    assert.ok(html.includes('id="vd-badb-1"'), 'Not right');
   });
 
   test('textareas take background, color and border from --vscode-input-* (AC1, AC3)', () => {
@@ -806,13 +806,14 @@ suite('decision screen criterion layout (bw-cwtp.6)', () => {
     assert.ok(html.indexOf('ac-text">A user') < html.indexOf('ac-checked muted'), 'claim before check');
   });
 
-  test('AC2: a [review] criterion shows its question, Yes if and No if beside the checkbox', () => {
+  test('AC2: a [review] criterion shows its question, Yes if and No if, with the two buttons below', () => {
     const html = render('1. [review] Does the layout read well? Yes if the claim leads. No if the check leads.');
     assert.ok(html.includes('<span class="ac-text">Does the layout read well?</span>'), 'question');
     assert.ok(html.includes('<strong>Yes if</strong> the claim leads.'), 'yes if');
     assert.ok(html.includes('<strong>No if</strong> the check leads.'), 'no if');
     const judge = /<div class="ac-judge">[\s\S]*?<!-- \/ac-card -->/.exec(html)?.[0] ?? '';
-    assert.ok(judge.includes('Yes if') && judge.includes('class="unsat"'), 'yes/no and checkbox share one row');
+    assert.ok(judge.includes('Yes if') && judge.includes('No if'), 'yes and no in the judge row');
+    assert.ok(html.indexOf('id="vd-okb-1"') > html.indexOf('class="ac-judge"'), 'the buttons follow the question');
   });
 
   test('AC3: a criterion with no Checked by renders as one text, as before', () => {
@@ -946,7 +947,7 @@ suite('reason field (bw-xjhp.2): hidden until Reject with reason or Accept and d
     p.fire(p.els['btn-reject'], 'click');
     assert.deepStrictEqual(p.sent, [{ type: 'reject', reason: 'wrong approach' }]);
     p.fire(p.els['btn-defer'], 'click');
-    assert.deepStrictEqual(p.sent[1], { type: 'acceptAndDefer', deferred: [], reason: 'wrong approach' });
+    assert.deepStrictEqual(p.sent[1], { type: 'acceptAndDefer', deferred: [], approved: [], notRight: [], reason: 'wrong approach' });
   });
 
   test('a redraw keeps a revealed Reason field and its text (pageState)', () => {
@@ -981,7 +982,7 @@ suite('merge note (bw-xjhp.2): hidden until an experience rating is picked', () 
   test('Merge works with neither a rating nor a note', () => {
     const p = stubPage(html, ['reason', 'dx-note', 'hint', 'btn-reject', 'btn-merge'], true);
     p.fire(p.els['btn-merge'], 'click');
-    assert.deepStrictEqual(p.sent, [{ type: 'merge', note: '' }]);
+    assert.deepStrictEqual(p.sent, [{ type: 'merge', note: '', approved: [], notRight: [] }]);
   });
 });
 

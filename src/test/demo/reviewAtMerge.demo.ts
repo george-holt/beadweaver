@@ -269,6 +269,7 @@ suite('[review] criteria are judged at Merge demo', function () {
     );
     readback(`${APPROVE}: the decision screen's [review] row`, 'decision screen, .review-row card', shown.review);
     readback(`${APPROVE}: the decision screen's Checks line`, 'decision screen, Checks', shown.checks);
+    await click(APPROVE, 'vd-okb-2'); // Looks right (bw-rabb): without it Merge asks, in a modal a script cannot press
     await click(APPROVE, 'btn-merge');
     await until(`${APPROVE} closed`, async () => (await show(APPROVE)).status === 'closed', 240_000);
     const s = await show(APPROVE);

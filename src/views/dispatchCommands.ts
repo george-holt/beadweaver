@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { BatchSlingResult, DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
+import { BatchSlingResult, DEFER_UNTIL, DispatchActions, SetAsideChoice, UnmarkedCriterion } from '../dispatch/actions';
 import type { RerunChoice, RerunPlan } from '../dispatch/rerunFailed';
 import { recordedCount } from '../dispatch/recordingWatch';
 import {
@@ -1132,6 +1132,14 @@ export const vscodeActionsUi = {
   /** Merge under the Ask setting (bw-czcn.7): the modal's own Cancel is Cancel. */
   async confirmMergeUnwatched(beadId: string, count: number, total: number): Promise<boolean> {
     const pick = await vscode.window.showWarningMessage(`${beadId}: ${recordedCount(count, total)} not watched to the end. Merge anyway?`, { modal: true }, 'Merge anyway');
+    return pick === 'Merge anyway';
+  },
+  /** Merge with criteria not marked Looks right (bw-rabb): names them; the modal's own Cancel is Cancel. */
+  async confirmMergeUnmarked(beadId: string, criteria: readonly UnmarkedCriterion[], unwatched?: string): Promise<boolean> {
+    const lines = criteria.map((c) => `#${c.n}${c.notRight ? ' (marked Not right)' : ''}: ${c.text}`);
+    const detail = [...lines, ...(unwatched ? ['', `${unwatched}.`] : [])].join('\n');
+    const named = criteria.map((c) => `#${c.n}`).join(', ');
+    const pick = await vscode.window.showWarningMessage(`${beadId}: the user has not marked ${named} Looks right. Merge anyway?`, { modal: true, detail }, 'Merge anyway');
     return pick === 'Merge anyway';
   },
   async confirmDispatchPolicy(message: string): Promise<boolean> {

@@ -47,6 +47,8 @@ export interface RecordedCriterion {
   card: string;
   /** Already HTML. */
   lookFor?: string;
+  /** Looks right and Not right (bw-rabb), last under the criterion; HTML. */
+  controls?: string;
 }
 
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -83,7 +85,7 @@ export function recordingPlayerHtml(rec: ReviewRecording, criteria: readonly Rec
       if (!c) {
         return '';
       }
-      return `<div class="rv-item" data-chapter="${i}"><button type="button" class="btn-secondary rv-play" data-chapter="${i}" aria-label="Play criterion ${c.n}" title="Play this criterion">▶</button><div class="rv-crit">${c.card}${c.lookFor ? `<p class="rv-look"><strong>Look for:</strong> ${c.lookFor}</p>` : ''}<p class="rv-time muted">${clock(chapter.start)} to ${clock(chapter.end)}</p>${seen ? seenMarks(chapter, seen) : ''}</div></div>`;
+      return `<div class="rv-item" data-chapter="${i}"><button type="button" class="btn-secondary rv-play" data-chapter="${i}" aria-label="Play criterion ${c.n}" title="Play this criterion">▶</button><div class="rv-crit">${c.card}${c.lookFor ? `<p class="rv-look"><strong>Look for:</strong> ${c.lookFor}</p>` : ''}<p class="rv-time muted">${clock(chapter.start)} to ${clock(chapter.end)}</p>${seen ? seenMarks(chapter, seen) : ''}${c.controls ?? ''}</div></div>`;
     })
     .join('\n');
   const none = rec.before === undefined ? ' disabled title="There is no before recording to compare with."' : '';
@@ -370,6 +372,17 @@ export const RECORDING_SCRIPT = `
     layout();
     if (!on) { window.scrollTo(0, pageScroll); }
   };
+  // Not right on a recorded criterion (bw-rabb): pause, and say the moment and the recording on screen. The moment is
+  // the one shown when the criterion's clip is, else the clip's start.
+  window.bwMoment = (criterion) => {
+    const i = chapters.findIndex((c) => Number(c.getAttribute('data-criterion')) === criterion);
+    if (i < 0) { return undefined; }
+    const shown = visible();
+    const which = shown[shown.length - 1].getAttribute('data-which');
+    const t = chapterAt(after.currentTime) === i ? after.currentTime : startOf(i);
+    pause();
+    return { t, which: chapters[i].getAttribute('data-before') === 'true' ? which : 'after' };
+  };
   after.addEventListener('play', () => requestAnimationFrame(frame));
   // A hidden page gets no animation frames, and a clip that ends the recording stops it: both still move the sequence on.
   ['timeupdate', 'ended'].forEach((type) => after.addEventListener(type, () => { watched(); advance(); }));
@@ -396,8 +409,8 @@ export const RECORDING_SCRIPT = `
     const t = after.currentTime;
     const i = chapterAt(t);
     if (key === ' ') {
-      // A button, link or section heading outside the player keeps its own Space.
-      if (on.closest && on.closest('button, a, summary') && !on.closest('.review-block')) { return; }
+      // A button, link or section heading outside the player keeps its own Space, and so do Looks right and Not right.
+      if (on.closest && on.closest('button, a, summary') && (!on.closest('.review-block') || on.closest('.vd'))) { return; }
       togglePlay();
     } else if (key === 'b') {
       show(visible().length === 1 && side === 'before' ? 'after' : 'before');

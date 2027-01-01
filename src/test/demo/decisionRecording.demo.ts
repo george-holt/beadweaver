@@ -302,7 +302,7 @@ suite('bw-czcn.5: the decision page opens For review with the before and after r
   suiteTeardown(() => {
     workbench?.close();
     const md = [
-      '# bw-czcn.5, bw-czcn.6 and bw-czcn.7: review a change by watching it',
+      '# bw-czcn.5, bw-czcn.6, bw-czcn.7 and bw-rabb: review a change by watching it',
       '',
       'Captured by `npm run demo:decision-recording`: the real `DecisionPanel` in a downloaded VS Code, on a fixture bead whose media folder holds a before and after recording made by the same run.',
       '',
@@ -436,6 +436,46 @@ suite('bw-czcn.5: the decision page opens For review with the before and after r
     await inPanel('rv-player', `d.body.dispatchEvent(new d.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;`);
     await sleep(1000);
     assert.strictEqual((await watched()).label, page.label, 'Escape returns to the page');
+  });
+
+  test('Not right on a recorded criterion pauses, keeps the moment and recording, and its note opens the Reject reason (bw-rabb)', async () => {
+    await click('.rv-play[data-chapter="1"]');
+    await sleep(1500);
+    const marked = await inPanel<{ paused: boolean; time: number; flag: string; count: string; reason: string; reasonShown: boolean; mainButton: string }>(
+      'rv-player',
+      `d.querySelector('#vd-badb-3').click();
+      const after = [...d.querySelectorAll('.rv-pane video')].pop();
+      const note = d.querySelector('#vnote-3');
+      note.value = 'the count still touches the title';
+      note.dispatchEvent(new d.defaultView.Event('input', { bubbles: true }));
+      const reason = d.querySelector('#reason');
+      return { paused: after.paused, time: after.currentTime, flag: d.querySelector('#vd-flag-3').textContent, count: d.querySelector('#vd-count').textContent,
+        reason: reason.value, reasonShown: !reason.hidden, mainButton: d.querySelector('#btn-reject').classList.contains('btn-primary') ? 'Reject' : 'Merge' };`,
+    );
+    assert.strictEqual(marked.paused, true, 'the recording is paused');
+    assert.ok(marked.time > 4 && marked.time < 8, `paused inside the clip, at ${marked.time}`);
+    assert.match(marked.flag, /^At 0:0[4-7], after$/, 'both are shown, so the after one');
+    assert.strictEqual(marked.count, 'The user has marked 1 of 2 criteria, 1 not right.');
+    assert.strictEqual(marked.reason, `#3 (${marked.flag}): the count still touches the title\n`);
+    assert.strictEqual(marked.reasonShown, true);
+    assert.strictEqual(marked.mainButton, 'Reject');
+    await shot('Not right on a recorded criterion: paused, with the moment and a note', 'not-right', marked, '.rv-item.current');
+    await shot('The note opens the Reject reason, and Reject is the main button', 'not-right-reason', marked, '#vd-count');
+
+    await click('.rv-before');
+    await sleep(600);
+    await click('#vd-badb-3'); // take it back, then mark again with only Before on screen
+    await click('#vd-badb-3');
+    await sleep(600);
+    const before = await inPanel<string>('rv-player', `return d.querySelector('#vd-flag-3').textContent;`);
+    assert.match(before, /, before$/);
+
+    await click('#bw-reload'); // the panel draws the page afresh
+    await sleep(4000);
+    const kept =await inPanel<string[]>('rv-player', `return [d.querySelector('#vd-badb-3').getAttribute('aria-pressed'), d.querySelector('#vd-flag-3').textContent, d.querySelector('#vnote-3').value];`);
+    assert.deepStrictEqual(kept, ['true', before, 'the count still touches the title'], 'the mark, moment and note survive the page being drawn again');
+    await click('#vd-badb-3');
+    await choose('side'); // the next test reads the two side by side
   });
 
   test('at 2600 wide the two are side by side at the size they were recorded', async () => {

@@ -246,7 +246,13 @@ export const ROW_STYLE = `
   .ac-head { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: var(--r-bar, 4px); }
   .ac-head .ic { margin-top: 1px; }
   .ac-body { padding: 0 6px 8px 54px; }
-  .ac-unsat { margin: 4px 0; }
+  /* bw-rabb: Looks right / Not right under a criterion, outside its fold so a closed one can still be marked. */
+  .vd { margin: 2px 0 8px 28px; }
+  .vd-buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .vd button { margin: 0; }
+  .vd button[aria-pressed="true"] { background: var(--vscode-button-background); color: var(--vscode-button-foreground); outline: 1px solid var(--vscode-contrastActiveBorder, transparent); }
+  .vd button[data-mark="ok"][aria-pressed="true"]::before { content: "✓ "; }
+  .vd button[data-mark="bad"][aria-pressed="true"]::before { content: "✕ "; }
   .ac-n { color: var(--vscode-descriptionForeground); }
   .ac-text { flex: 1; font-weight: var(--fw-semibold); }
   .ac-checked { margin: 2px 0 4px 28px; }
@@ -831,17 +837,37 @@ export function splitCriterion(text: string, review: boolean): { claim: string; 
   return { claim: text };
 }
 
-/** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
- * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
-function criteriaSection(issue: Issue, rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[]): string {
-  const body = rows.map((r) => criterionCard(issue, r, kind, paths, runs, mediaFor, gateRuns)).join('\n');
+/** A criterion's controls under its card (bw-rabb); '' for one the user does not mark. Only the decision screen passes it. */
+type Controls = (n: number) => string;
+
+/** The numbers the user marks at Merge: every [review] criterion and every recorded one. A bead that failed has none. */
+function markableOf(state: DecisionData, rows: CriterionRow[]): Set<number> {
+  const recorded = new Set(state.recording?.chapters.map((c) => c.criterion));
+  return new Set(state.kind === 'ready' ? rows.filter((r) => r.review || recorded.has(r.n)).map((r) => r.n) : []);
+}
+
+/**
+ * Looks right and Not right on one criterion (bw-rabb). The mark is held in the hidden boxes, the moment and note in
+ * the fields, so pageState.ts keeps them across a redraw. The boxes are named by the branch tip: a mark made on an
+ * earlier commit is dropped, while the typed note stays.
+ */
+function verdictControls(n: number, tip: string): string {
+  const box = (which: 'ok' | 'bad'): string => `<input type="checkbox" hidden id="vd-${which}-${n}" name="vd-${which}-${esc(tip.slice(0, 12))}" data-n="${n}">`;
+  const button = (which: 'ok' | 'bad', text: string): string =>
+    `<button type="button" class="btn-secondary" data-mark="${which}" id="vd-${which}b-${n}" aria-pressed="false" aria-label="${text}: criterion ${n}">${text}</button>`;
+  return `<div class="vd" data-n="${n}">${box('ok')}${box('bad')}<div class="vd-buttons">${button('ok', 'Looks right')}${button('bad', 'Not right')}<span class="vd-flag muted" id="vd-flag-${n}"></span></div>
+<input type="text" hidden id="vat-${n}"><textarea id="vnote-${n}" data-reveal hidden placeholder="What is not right? This opens the reject reason."></textarea></div>`;
+}
+
+/** Every criterion as its own card (bw-msxj.14), [review] ones first. */
+function criteriaSection(issue: Issue, rows: CriterionRow[], paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[], controls?: Controls): string {
+  const body = rows.map((r) => `${criterionCard(issue, r, paths, runs, mediaFor, gateRuns)}${controls?.(r.n) ?? ''}`).join('\n');
   return section('Acceptance criteria', body);
 }
 
 /** One criterion's card. `noteShownApart`: the review note is the player's "Look for" line (bw-czcn.5), not repeated here. */
-function criterionCard(issue: Issue, r: CriterionRow, kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[], noteShownApart = false): string {
+function criterionCard(issue: Issue, r: CriterionRow, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor'], gateRuns?: readonly RunRecord[], noteShownApart = false): string {
       const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
-      const checkbox =kind === 'ready' && r.review ? `<label><input type="checkbox" class="unsat" data-n="${r.n}"> unsatisfied</label>` : '';
       const evidence = r.points
         ? `<ul class="points">${r.points.map((p) => `<li>${linked(p)}</li>`).join('')}</ul>`
         : r.evidence
@@ -850,18 +876,16 @@ function criterionCard(issue: Issue, r: CriterionRow, kind: DecisionKind, paths:
       const parts = splitCriterion(r.text, r.review);
       const judge =
         parts.yesIf !== undefined || parts.noIf !== undefined
-          ? `<div class="ac-judge"><div class="ac-yesno">${parts.yesIf !== undefined ? `<p class="yes-if"><strong>Yes if</strong> ${esc(parts.yesIf)}</p>` : ''}${parts.noIf !== undefined ? `<p class="no-if"><strong>No if</strong> ${esc(parts.noIf)}</p>` : ''}</div>${checkbox}</div>`
+          ? `<div class="ac-judge"><div class="ac-yesno">${parts.yesIf !== undefined ? `<p class="yes-if"><strong>Yes if</strong> ${esc(parts.yesIf)}</p>` : ''}${parts.noIf !== undefined ? `<p class="no-if"><strong>No if</strong> ${esc(parts.noIf)}</p>` : ''}</div></div>`
           : '';
       // bw-dckx: the line with the criterion's text and status is always visible; the evidence folds under it, and is
       // already unfolded where the user has something to judge: not met, no evidence, or a [review] criterion.
       const open = r.met !== true || r.review;
       const icon = r.met === undefined ? statusIcon('warn') : !r.met ? statusIcon('fail') : r.review ? ic('info', 'warn') : statusIcon('pass');
-      // The unsatisfied box sits in the body, never in the summary line, where a click would also fold the criterion.
-      const unsat = judge || !checkbox ? '' : `<p class="ac-unsat">${checkbox}</p>`;
       const checkedBy = parts.checkedBy !== undefined ? `<p class="ac-checked muted"><small>Checked by: ${esc(parts.checkedBy)}</small></p>` : '';
       return `<details class="ac-card${r.review ? ' review-row' : ''}" id="crit-${esc(r.n)}"${open ? ' open' : ''}>
 <summary class="ac-head">${ic('chev', 'chev')}${icon}<span class="ac-n">#${esc(r.n)}${r.review ? ' [review]' : ''}</span><span class="ac-text">${esc(parts.claim)}</span>${statusHtml(r)}</summary>
-<div class="ac-body">${checkedBy}${judge}${unsat}${evidence}${r.reviewNote && !noteShownApart ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs, gateRuns, issue.id)}${mediaHtml(r.media, mediaFor)}</div>
+<div class="ac-body">${checkedBy}${judge}${evidence}${r.reviewNote && !noteShownApart ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs, gateRuns, issue.id)}${mediaHtml(r.media, mediaFor)}</div>
 </details><!-- /ac-card -->`;
 }
 
@@ -869,7 +893,7 @@ function criterionCard(issue: Issue, r: CriterionRow, kind: DecisionKind, paths:
  * For review's first block when the bead has a recording (bw-czcn.5): the player, the recorded criteria in criterion
  * order, then the ones with no clip as they are listed without a recording.
  */
-function reviewBlock(state: DecisionData, recording: ReviewRecording, rows: CriterionRow[], paths: PathChecks, runs: CommandRun[]): string {
+function reviewBlock(state: DecisionData, recording: ReviewRecording, rows: CriterionRow[], paths: PathChecks, runs: CommandRun[], controls: Controls): string {
   const clipped = new Set(recording.chapters.map((c) => c.criterion));
   const recorded = rows
     .filter((r) => clipped.has(r.n))
@@ -877,12 +901,13 @@ function reviewBlock(state: DecisionData, recording: ReviewRecording, rows: Crit
       const shown = { ...r, media: r.media.filter((m) => !isRecordingFile(m, state.issue.id)) };
       return {
         n: r.n,
-        card: criterionCard(state.issue, shown, state.kind, paths, runs, state.mediaFor, state.runs, true),
+        card: criterionCard(state.issue, shown, paths, runs, state.mediaFor, state.runs, true),
+        controls: controls(r.n),
         ...(r.reviewNote ? { lookFor: evidenceHtml(r.reviewNote, paths.exists, paths.folderExists) } : {}),
       };
     });
   const others = rows.filter((r) => !clipped.has(r.n));
-  const rest = others.length > 0 ? headless(criteriaSection(state.issue, others, state.kind, paths, runs, state.mediaFor, state.runs)) : '';
+  const rest = others.length > 0 ? headless(criteriaSection(state.issue, others, paths, runs, state.mediaFor, state.runs, controls)) : '';
   const below = `${rest ? `<h3>Not in the recording</h3>${rest}` : ''}${afterMergeSection(rows, paths)}`;
   return `<div class="review-block" id="row-criteria">
 ${recordingPlayerHtml(recording, recorded, state.watch?.seen)}
@@ -1045,7 +1070,7 @@ function watchLine(recording: ReviewRecording | undefined, watch: WatchState | u
   };
 }
 
-function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean, watch: { html: string; held: string }): string {
+function actionsSection(kind: DecisionKind, markable: number, watch: { html: string; held: string }): string {
   if (kind === 'failed') {
     // bw-eptd.7: Show Session replaces Retry and Send back -- the session comes forward and the human says what to change there.
     return section(
@@ -1064,10 +1089,11 @@ function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean, watch: {
     `<p id="dx-rating-row">Engineering experience rating: <span class="dx-scores">${ratingLabels}</span></p>
 <textarea id="dx-note" data-reveal hidden placeholder="Note on this merge (optional)"></textarea>
 <textarea id="reason" data-reveal hidden placeholder="Reason (required)"></textarea>
+${markable > 0 ? `<p id="vd-count" class="muted">The user has marked 0 of ${markable} ${markable === 1 ? 'criterion' : 'criteria'}.</p>` : ''}
 <p>
 <button id="btn-merge" class="btn-primary"${held}>Merge</button>
 <button id="btn-reject" class="btn-secondary">Reject with reason...</button>
-${hasReviewCriteria ? `<button id="btn-defer" class="btn-secondary"${held}>Accept and defer</button>` : ''}
+${markable > 0 ? `<button id="btn-defer" class="btn-secondary"${held}>Accept and defer</button>` : ''}
 </p>
 ${watch.html}
 <p id="hint" class="muted"></p>`,
@@ -1156,8 +1182,79 @@ document.addEventListener('click', (e) => {
 });
 `;
 
-/** Page-script wiring (nonce-tagged): Merge is one confirm when nothing is marked unsatisfied (bw-jmqz.5) --
- * a [review] checkbox ticked steers the human to Accept and defer instead of posting a plain merge. */
+/**
+ * Looks right and Not right (bw-rabb): a second click takes a mark back. The count, which button is the main one and the
+ * notes at the head of the Reject reason follow the marks. It runs after pageState.ts has restored the boxes and fields.
+ * `window.bwMoment` is the recording player's: it pauses and says where it was.
+ */
+export const VERDICT_SCRIPT = `
+(() => {
+  const ns = Array.from(document.querySelectorAll('.vd')).map((el) => Number(el.getAttribute('data-n'))).sort((a, b) => a - b);
+  if (ns.length === 0) { return; }
+  const get = (prefix, n) => document.getElementById(prefix + n);
+  const reason = document.getElementById('reason');
+  // The notes of the criteria marked Not right, as the start of the reason; what the user typed stays after them.
+  const compose = () => ns.filter((n) => get('vd-bad-', n).checked).map((n) => {
+    const note = get('vnote-', n).value.trim();
+    const at = get('vat-', n).value;
+    return note ? '#' + n + (at ? ' (' + at + ')' : '') + ': ' + note + '\\n' : '';
+  }).join('');
+  let block = compose();
+  const sync = () => {
+    const next = compose();
+    if (reason && reason.value.startsWith(block)) {
+      reason.value = next + reason.value.slice(block.length);
+      if (next) { reason.hidden = false; }
+    }
+    block = next;
+  };
+  const draw = () => {
+    let marked = 0;
+    let notRight = 0;
+    ns.forEach((n) => {
+      const ok = get('vd-ok-', n).checked;
+      const bad = get('vd-bad-', n).checked;
+      marked += ok || bad ? 1 : 0;
+      notRight += bad ? 1 : 0;
+      get('vd-okb-', n).setAttribute('aria-pressed', String(ok));
+      get('vd-badb-', n).setAttribute('aria-pressed', String(bad));
+      get('vd-flag-', n).textContent = bad ? get('vat-', n).value : '';
+      get('vnote-', n).hidden = !bad;
+    });
+    const count = document.getElementById('vd-count');
+    if (count) { count.textContent = 'The user has marked ' + marked + ' of ' + ns.length + (ns.length === 1 ? ' criterion' : ' criteria') + (notRight ? ', ' + notRight + ' not right' : '') + '.'; }
+    [['btn-reject', notRight > 0], ['btn-merge', notRight === 0]].forEach(([id, main]) => {
+      const button = document.getElementById(id);
+      if (button) { button.classList.toggle('btn-primary', main); button.classList.toggle('btn-secondary', !main); }
+    });
+  };
+  ns.forEach((n) => {
+    const ok = get('vd-ok-', n);
+    const bad = get('vd-bad-', n);
+    get('vd-okb-', n).addEventListener('click', () => {
+      ok.checked = !ok.checked;
+      if (ok.checked) { bad.checked = false; }
+      sync();
+      draw();
+    });
+    get('vd-badb-', n).addEventListener('click', () => {
+      bad.checked = !bad.checked;
+      if (bad.checked) {
+        ok.checked = false;
+        const m = window.bwMoment && window.bwMoment(n);
+        get('vat-', n).value = m ? 'At ' + Math.floor(m.t / 60) + ':' + String(Math.floor(m.t % 60)).padStart(2, '0') + ', ' + m.which : '';
+      }
+      sync();
+      draw();
+      if (bad.checked) { get('vnote-', n).focus(); }
+    });
+    get('vnote-', n).addEventListener('input', sync);
+  });
+  draw();
+})();
+`;
+
+/** Page-script wiring (nonce-tagged): Merge posts what is marked (bw-rabb) and the host asks about the rest. */
 export function decisionScript(kind: DecisionKind): string {
   if (kind === 'failed') {
     return `
@@ -1167,16 +1264,12 @@ ${DECISION_SCRIPT}${OPEN_LOG_SCRIPT}${JUMP_SCRIPT}`;
   }
   return `
 const reasonOf = () => (document.getElementById('reason') || {}).value || '';
-const unsatisfied = () => Array.from(document.querySelectorAll('.unsat:checked')).map((el) => Number(el.getAttribute('data-n')));
+const markedAs = (which) => Array.from(document.querySelectorAll('.vd')).map((el) => Number(el.getAttribute('data-n')))
+  .filter((n) => document.getElementById('vd-' + which + '-' + n).checked).sort((a, b) => a - b);
+const marks = () => ({ approved: markedAs('ok'), notRight: markedAs('bad') });
 document.getElementById('btn-merge')?.addEventListener('click', () => {
-  const marked = unsatisfied();
-  if (marked.length > 0) {
-    const hint = document.getElementById('hint');
-    if (hint) { hint.textContent = 'Criteria are marked unsatisfied: use Accept and defer instead of Merge.'; }
-    return;
-  }
   const checkedRating = document.querySelector('input[name="dx-rating"]:checked');
-  const msg = { type: 'merge', note: (document.getElementById('dx-note') || {}).value || '' };
+  const msg = { type: 'merge', note: (document.getElementById('dx-note') || {}).value || '', ...marks() };
   if (checkedRating) { msg.rating = Number(checkedRating.value); }
   vscode.postMessage(msg);
 });
@@ -1200,7 +1293,7 @@ const withReason = (send) => () => {
   send();
 };
 document.getElementById('btn-reject')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'reject', reason: reasonOf() })));
-document.getElementById('btn-defer')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'acceptAndDefer', deferred: unsatisfied(), reason: reasonOf() })));
+document.getElementById('btn-defer')?.addEventListener('click', withReason(() => vscode.postMessage({ type: 'acceptAndDefer', deferred: markedAs('bad'), ...marks(), reason: reasonOf() })));
 ${RUN_LINK_SCRIPT}${OPEN_LOG_SCRIPT}${JUMP_SCRIPT}`;
 }
 
@@ -1451,7 +1544,7 @@ export function resultRowsOf(state: DecisionData, customerValue: string | undefi
     title: 'Acceptance criteria',
     icon: rows.length === 0 ? ic('info', 'quiet') : statusIcon(criteriaStatus(rows)),
     summary: `${criteriaWords(rows)}${approved > 0 ? `, ${approved} for the user’s review` : ''}`,
-    body: `${headless(criteriaSection(state.issue, rows, state.kind, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs))}
+    body: `${headless(criteriaSection(state.issue, rows, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs))}
 ${afterMergeSection(rows, paths)}`,
   };
   const handoffRow: ResultRow = {
@@ -1499,6 +1592,8 @@ function decisionContent(state: DecisionData, customerValue: string | undefined)
   const checks = readChecks(state);
   const summary = readHandoff(state.issue)?.summary;
   const flags = flagsOf(state, rows, checks, paths);
+  const markable = markableOf(state, rows);
+  const controls: Controls = (n) => (markable.has(n) ? verdictControls(n, state.branchTip ?? '') : '');
   // The block's own state, shown on its edge: a failed check or an unmet criterion, else anything flagged, else clear.
   const cardState: Status = checks.status === 'fail' || rows.some((r) => r.met === false) ? 'fail' : flags.length > 0 ? 'warn' : 'pass';
   const block = [
@@ -1510,14 +1605,14 @@ function decisionContent(state: DecisionData, customerValue: string | undefined)
     verdictLines(rows, checks, state.files),
     flagsBlock(state.kind, flags),
     state.kind === 'ready' ? decisionsApprovedSection(state.issue) : '',
-    actionsSection(state.kind, rows.some((r) => r.review), watchLine(state.recording, state.watch)),
+    actionsSection(state.kind, markable.size, watchLine(state.recording, state.watch)),
   ];
   const result = resultRowsOf(state, customerValue);
-  const player = state.recording ? reviewBlock(state, state.recording, rows, paths, verifyRunsOf(checks.checks)) : '';
+  const player = state.recording ? reviewBlock(state, state.recording, rows, paths, verifyRunsOf(checks.checks), controls) : '';
   const forReview = [
     player
       ? ''
-      : `<div class="row-static" id="row-criteria">${criteriaSection(state.issue, rows, state.kind, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs)}
+      : `<div class="row-static" id="row-criteria">${criteriaSection(state.issue, rows, paths, verifyRunsOf(checks.checks), state.mediaFor, state.runs, controls)}
 ${afterMergeSection(rows, paths)}</div>`,
     staticRow(outsideSection(state.issue)),
     foldResultRow(result.handoff),
@@ -1563,6 +1658,6 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
 <style>${STYLE}${RATING_STYLE}${state.kind !== 'message' && state.recording ? recordingStyle(state.recording.width) : ''}</style></head>
 <body>
 ${content}
-${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${decisionScript(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}${state.recording ? RECORDING_SCRIPT : ''}</script>` : ''}
+${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${decisionScript(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}${state.recording ? RECORDING_SCRIPT : ''}${state.kind === 'ready' ? VERDICT_SCRIPT : ''}</script>` : ''}
 </body></html>`;
 }

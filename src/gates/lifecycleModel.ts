@@ -115,8 +115,9 @@ export function reviewCriteriaHistory(beads: readonly { metadata?: Record<string
       rejections += rejection.criteria.length;
     }
     if (approval) {
-      for (const n of approval.criteria) {
-        if (Object.prototype.hasOwnProperty.call(approval.deferred, String(n))) {
+      // A deferred criterion is no longer in `criteria` (bw-rabb); an `anyway` one was merged unjudged and counts for neither.
+      for (const n of new Set([...approval.criteria.map(String), ...Object.keys(approval.deferred)])) {
+        if (Object.prototype.hasOwnProperty.call(approval.deferred, n)) {
           rejections++;
         } else {
           approvals++;

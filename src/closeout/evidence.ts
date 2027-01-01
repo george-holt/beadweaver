@@ -15,7 +15,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { approvedReviewCriteria, META_MERGED_COMMIT, META_REVIEW_APPROVAL } from '../dispatch/conventions';
+import { coveredReviewCriteria, META_MERGED_COMMIT, META_REVIEW_APPROVAL } from '../dispatch/conventions';
 import { demoMediaOf, demoRelDir, isDemoMedia, sharedDemoMediaOf } from '../dispatch/demoMedia';
 import { MainFiles } from '../dispatch/mainFiles';
 import { criteriaOf } from '../dispatch/verify';
@@ -178,8 +178,8 @@ function followUpRef(source: BeadSource, id: string, fromBead: string, criterion
 
 function deferredOf(source: BeadSource, child: RawBead): FollowUpRef[] {
   const approval = parseJson(child.metadata?.[META_REVIEW_APPROVAL]) as { deferred?: unknown } | undefined;
-  // Read only when the value is a well-formed approval at all (approvedReviewCriteria is the shared parser).
-  if (!approval || approvedReviewCriteria(approval).length === 0 || !approval.deferred || typeof approval.deferred !== 'object') {
+  // Read only when the value is a well-formed approval at all (coveredReviewCriteria is the shared parser).
+  if (!approval || coveredReviewCriteria(approval).length === 0 ||!approval.deferred || typeof approval.deferred !== 'object') {
     return [];
   }
   return Object.entries(approval.deferred as Record<string, unknown>)

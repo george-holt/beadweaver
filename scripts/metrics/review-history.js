@@ -21,8 +21,8 @@
  * text is then trimmed and case-folded, so one criterion judged on several beads is one row.
  *
  * Counting: each entry judges every criterion it lists. A rejection is a rejection; an approval is an
- * approval, except a criterion in its `deferred` map, which the human marked unsatisfied (a rejection, with
- * the deferral as its reason). One verdict per criterion text: "never varied (n>=3)" (every judgment the
+ * approval, and a criterion in its `deferred` map, which the human marked Not right, is a rejection (with
+ * the deferral as its reason). Its `anyway` list (merged without a mark) is not a judgment. One verdict per criterion text: "never varied (n>=3)" (every judgment the
  * same, at least 3), "varied" (both kinds, whatever n), else "too few". An index past the end of the
  * criteria, or a bead with no acceptance_criteria, is counted as unresolved, never guessed.
  */
@@ -84,7 +84,8 @@ function buildHistory(beads) {
     if (rejection) judge(bead, rejection, 'reject', rejection.at, rejection.reason);
     if (approval) {
       const deferred = approval.deferred || {};
-      for (const n of approval.criteria) {
+      // A deferred criterion is no longer in `criteria` (bw-rabb); an `anyway` one was merged unjudged and counts for neither.
+      for (const n of new Set([...approval.criteria, ...Object.keys(deferred).map(Number)])) {
         const isDeferred = Object.prototype.hasOwnProperty.call(deferred, String(n));
         judge(bead, { criteria: [n] }, isDeferred ? 'reject' : 'approve', approval.at, isDeferred ? `deferred to ${deferred[n]}` : undefined);
       }

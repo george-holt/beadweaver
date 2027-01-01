@@ -697,7 +697,7 @@ suite('DispatchActions', () => {
 
   test('Merge on a bead with [review] criteria records review_approval {criteria, by, at} before dispatch-merging and reads it back (bw-puwb.1)', async () => {
     const { backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. it works\n2. [review] looks right\n3. [review] reads well' }));
-    assert.deepStrictEqual(await actions.merge('bw-m'), { queued: true });
+    assert.deepStrictEqual(await actions.merge('bw-m', { approved: [2, 3] }), { queued: true });
     assert.deepStrictEqual(backend.writes, ['meta review_approval', 'add dispatch-merging', 'remove dispatch-needs-merge']);
     const rec = JSON.parse(String(backend.issue.metadata?.review_approval));
     assert.deepStrictEqual(rec.criteria, [2, 3]);
@@ -715,7 +715,7 @@ suite('DispatchActions', () => {
   test('a review_approval write that does not show on read-back stops Merge before dispatch-merging (bw-puwb.1)', async () => {
     const { backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. [review] x' }));
     backend.setMetadata = async () => void backend.writes.push('meta review_approval');
-    await assert.rejects(actions.merge('bw-m'), /review_approval/);
+    await assert.rejects(actions.merge('bw-m', { approved: [1] }), /review_approval/);
     assert.ok(!backend.writes.includes('add dispatch-merging'));
   });
 
@@ -918,10 +918,10 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('Accept-and-defer with no [review] criteria marked unsatisfied is refused, writing nothing', async () => {
+  test('Accept-and-defer with no criteria marked Not right is refused, writing nothing', async () => {
     const { backend, actions } = make(bead('bw-m', REVIEW_READY));
     const r = await actions.acceptAndDefer('bw-m', [], 'skip it');
-    assert.deepStrictEqual(r, { queued: false, reason: 'no-criteria', message: 'bw-m has no [review] criteria marked unsatisfied to defer' });
+    assert.deepStrictEqual(r, { queued: false, reason: 'no-criteria', message: 'bw-m has no criteria marked Not right to defer' });
     assert.deepStrictEqual(backend.writes, []);
   });
 
@@ -934,11 +934,11 @@ suite('DispatchActions', () => {
 
   test(
     'Accept-and-defer creates a follow-up under the same epic, carrying the customer value and "Deferred from <id> at Merge: <reason>"; ' +
-      'review_approval lists all [review] criteria with the deferred map; the bead is queued (bw-jmqz.5)',
+      'review_approval lists the criteria marked Looks right with the deferred map; the bead is queued (bw-jmqz.5, bw-rabb)',
     async () => {
       const { backend, actions } = make(bead('bw-m', REVIEW_READY));
       backend.seed(bead('bw-epic', { issueType: 'epic', description: 'Customer value: Faster merges.\n\nSome epic body.' }));
-      const r = await actions.acceptAndDefer('bw-m', [2], 'needs a second pass');
+      const r = await actions.acceptAndDefer('bw-m', [2], 'needs a second pass', { approved: [3] });
       assert.ok(r.queued, JSON.stringify(r));
       const followUpId = (r as { followUpId: string }).followUpId;
       const follow = await backend.show(followUpId);
@@ -946,7 +946,7 @@ suite('DispatchActions', () => {
       assert.ok(follow.description?.includes('Customer value: Faster merges.'));
       assert.ok(follow.description?.includes('Deferred from bw-m at Merge: needs a second pass'));
       const rec = JSON.parse(String(backend.issue.metadata?.review_approval));
-      assert.deepStrictEqual(rec.criteria, [2, 3]);
+      assert.deepStrictEqual(rec.criteria, [3]);
       assert.deepStrictEqual(rec.deferred, { '2': followUpId });
       assert.ok(typeof rec.by === 'string' && rec.by !== '');
       assert.deepStrictEqual(backend.writes, ['meta review_approval', 'add dispatch-merging', 'remove dispatch-needs-merge']);
@@ -958,7 +958,7 @@ suite('DispatchActions', () => {
     const { backend, actions } = make(bead('bw-m', REVIEW_READY));
     backend.seed(bead('bw-epic', { issueType: 'epic' }));
     backend.setMetadata = async () => void backend.writes.push('meta review_approval');
-    await assert.rejects(actions.acceptAndDefer('bw-m', [2], 'x'), /review_approval/);
+    await assert.rejects(actions.acceptAndDefer('bw-m', [2], 'x', { approved: [3] }), /review_approval/);
     assert.ok(!backend.writes.includes('add dispatch-merging'));
   });
 
@@ -966,7 +966,7 @@ suite('DispatchActions', () => {
     const { backend, actions } = make(bead('bw-m', REVIEW_READY));
     backend.seed(bead('bw-epic', { issueType: 'epic' }));
     backend.ignore = 'label';
-    await assert.rejects(actions.acceptAndDefer('bw-m', [2], 'x'), /bw-m is not queued for merge when read back after Accept and defer/);
+    await assert.rejects(actions.acceptAndDefer('bw-m', [2], 'x', { approved: [3] }), /bw-m is not queued for merge when read back after Accept and defer/);
   });
 
   test('the defer date the prompt accepts is empty, an ISO date or +N<d|h|w>, nothing a shell could misread', () => {

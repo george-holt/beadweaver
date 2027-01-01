@@ -190,7 +190,7 @@ suite('bw-gswv: form controls follow the dark theme', function () {
     p.dispose();
   });
 
-  test('the decision screen: rating radios, the unsatisfied checkbox and the note fields (bw-nkns, now from the shared rule)', async () => {
+  test('the decision screen: rating radios and the note fields (bw-nkns, now from the shared rule)', async () => {
     const p = panel('Merge bw-demo?', renderDecisionPanel({ kind: 'ready', issue: issue({ acceptanceCriteria: '1. [review] the flag reads well' }), demoMedia: [] }, undefined));
     await shot(
       'The decision screen',

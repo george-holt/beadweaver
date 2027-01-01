@@ -271,7 +271,8 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     evidence.decisionButtons = buttons;
     evidence.decisionScreen = screen;
     await sleep(RECORD ? 6000 : 100); // pause on all three
-    const press = () => inWebview<boolean>(decisionScreen, `(() => { document.getElementById('btn-merge').click(); return true; })()`);
+    // Looks right first (bw-rabb): an unmarked [review] criterion makes Merge ask, in a modal a script cannot press.
+    const press = () => inWebview<boolean>(decisionScreen, `(() => { document.querySelectorAll('[data-mark="ok"][aria-pressed="false"]').forEach((b) => b.click()); document.getElementById('btn-merge').click(); return true; })()`);
     await clicks.around({ webview: decisionScreen, element: `document.getElementById('btn-merge')` }, 'Merge', press);
     // The panel replaces its page on every store change, so a click can land on a page being swapped out: press again,
     // unlogged, until the bead is queued, and count the presses as evidence.

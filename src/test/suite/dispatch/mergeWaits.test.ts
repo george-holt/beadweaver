@@ -39,6 +39,8 @@ suite('merge waits for the recording (bw-czcn.7)', () => {
   let asked: Array<[string, number, number]>;
   let answer: boolean;
   let actions: DispatchActions;
+  /** The one question a Merge asks when a [review] criterion is unmarked (bw-rabb): the numbers and the unwatched words. */
+  let unmarked: Array<[number[], string | undefined]>;
 
   const current = async (): Promise<Issue> => backend.show(ID);
   const labels = async (): Promise<string[]> => (await current()).labels ?? [];
@@ -63,7 +65,11 @@ suite('merge waits for the recording (bw-czcn.7)', () => {
     backend = new FakeIssueBackend();
     backend.seed(issue());
     watch = new RecordingWatch({ setting: () => setting, memento: memento(), tip: async () => tip, repoRoot: () => root });
-    const ui = { confirmMergeUnwatched: async (id: string, n: number, of: number) => (asked.push([id, n, of]), answer) } as unknown as ActionsUi;
+    unmarked = [];
+    const ui = {
+      confirmMergeUnwatched: async (id: string, n: number, of: number) => (asked.push([id, n, of]), answer),
+      confirmMergeUnmarked: async (_id: string, criteria: Array<{ n: number }>, unwatched?: string) => (unmarked.push([criteria.map((c) => c.n), unwatched]), answer),
+    } as unknown as ActionsUi;
     actions = new DispatchActions({
       launcher: { showSession: async () => ({ shown: true, resumed: false }) } as never,
       backend: backend as unknown as ActionsBackend,
@@ -115,14 +121,14 @@ suite('merge waits for the recording (bw-czcn.7)', () => {
     assert.strictEqual(line(html), '1 of 2 recorded criteria not watched to the end yet.');
     assert.ok(!button(html, 'btn-merge').includes('disabled'));
     assert.strictEqual(await actions.mergeOpensDecision(ID), false);
-    assert.deepStrictEqual(await actions.merge(ID), { queued: true });
+    assert.deepStrictEqual(await actions.merge(ID, { approved: [2] }), { queued: true });
     assert.deepStrictEqual(asked, []);
     assert.strictEqual((await current()).metadata?.[META_MERGE_UNWATCHED], undefined);
   });
 
   test('Ask: Merge says how many are unwatched, and Cancel leaves the bead as it was', async () => {
     answer = false;
-    const got = await actions.merge(ID);
+    const got = await actions.merge(ID, { approved: [2] });
     assert.deepStrictEqual(asked, [[ID, 2, 2]]);
     assert.strictEqual(got.queued, false);
     assert.strictEqual(!got.queued && got.reason, 'cancelled');
@@ -133,7 +139,7 @@ suite('merge waits for the recording (bw-czcn.7)', () => {
 
   test('Ask: a Merge anyway is recorded on the bead', async () => {
     await see(2, 'after');
-    assert.deepStrictEqual(await actions.merge(ID), { queued: true });
+    assert.deepStrictEqual(await actions.merge(ID, { approved: [2] }), { queued: true });
     const record = JSON.parse(String((await current()).metadata?.[META_MERGE_UNWATCHED]));
     assert.deepStrictEqual(record.criteria, [1]);
     assert.strictEqual(record.by, 'sam');
@@ -153,7 +159,7 @@ suite('merge waits for the recording (bw-czcn.7)', () => {
 
   test('Ask: nothing is asked once everything was watched', async () => {
     await seeAll();
-    assert.deepStrictEqual(await actions.merge(ID), { queued: true });
+    assert.deepStrictEqual(await actions.merge(ID, { approved: [2] }), { queued: true });
     assert.deepStrictEqual(asked, []);
   });
 
@@ -185,7 +191,7 @@ suite('merge waits for the recording (bw-czcn.7)', () => {
     const html = await page();
     assert.ok(!button(html, 'btn-merge').includes('disabled'));
     assert.strictEqual(line(html), '');
-    assert.deepStrictEqual(await actions.merge(ID), { queued: true });
+    assert.deepStrictEqual(await actions.merge(ID, { approved: [2] }), { queued: true });
   });
 
   test('each recorded criterion shows before seen and after seen; an after-only one only after seen', async () => {
@@ -228,7 +234,8 @@ suite('merge waits for the recording (bw-czcn.7)', () => {
       assert.deepStrictEqual(await labels(), [LABEL_WAITING]);
       answer = true;
       assert.deepStrictEqual(await override(), { queued: true });
-      assert.deepStrictEqual(asked, [[ID, 2, 2], [ID, 2, 2]]);
+      const question: [number[], string] = [[2], '2 of 2 recorded criteria not watched to the end'];
+      assert.deepStrictEqual(unmarked, [question, question]);
       assert.deepStrictEqual(JSON.parse(String((await current()).metadata?.[META_MERGE_UNWATCHED])).criteria, [1, 2]);
     });
 

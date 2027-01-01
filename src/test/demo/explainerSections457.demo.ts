@@ -659,7 +659,8 @@ suite('Explainer film, Boundaries to the close: Sling epic, Awareness, the ask, 
     // pointer already gone or still on its way.
     await clicks.hover({ webview: decisionScreen, element: `document.getElementById('btn-merge')` }, 'Point at Merge');
     await sleep(RECORD ? MERGE_REST_MS : 100);
-    const press =() => inWebview<boolean>(decisionScreen, `(() => { document.getElementById('btn-merge').click(); return true; })()`);
+    // Looks right first (bw-rabb): an unmarked [review] criterion makes Merge ask, in a modal a script cannot press.
+    const press =() => inWebview<boolean>(decisionScreen, `(() => { document.querySelectorAll('[data-mark="ok"][aria-pressed="false"]').forEach((b) => b.click()); document.getElementById('btn-merge').click(); return true; })()`);
     // The last moment the beat shows the decision screen: past the Merge press the panel gives way to the Dispatch panel for
     // under a second, which the film must not play (bw-hqzk, assemble.js endCaps).
     clicks.paintNow('Decision screen: Merge pressed');

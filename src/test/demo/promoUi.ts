@@ -199,7 +199,8 @@ export async function mergeOnDecisionScreen(id: string, holdMs = 2500): Promise<
       }
       if (Date.now() - lastClickAt > 5000) {
         lastClickAt = Date.now();
-        clicks += (await screen<boolean>(`(() => { document.getElementById('btn-merge').click(); return true; })()`)) ? 1 : 0;
+        // Looks right first (bw-rabb): an unmarked [review] criterion makes Merge ask, in a modal a script cannot press.
+        clicks += (await screen<boolean>(`(() => { document.querySelectorAll('[data-mark="ok"][aria-pressed="false"]').forEach((b) => b.click()); document.getElementById('btn-merge').click(); return true; })()`)) ? 1 : 0;
       }
       return false;
     },

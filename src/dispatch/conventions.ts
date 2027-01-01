@@ -552,10 +552,28 @@ export function approvedReviewCriteria(raw: unknown): number[] {
   return Array.isArray(list) ? list.filter((n): n is number => Number.isInteger(n)) : [];
 }
 
+/**
+ * The criterion numbers a `review_approval` value lets Merge go past (bw-rabb): the ones the user marked Looks right
+ * (`criteria`), the ones Merged anyway (`anyway`) and the ones deferred to a follow-up bead (`deferred`'s keys).
+ */
+export function coveredReviewCriteria(raw: unknown): number[] {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return [];
+    }
+  }
+  const { anyway, deferred } = (v ?? {}) as { anyway?: unknown; deferred?: unknown };
+  const more = [...(Array.isArray(anyway) ? anyway : []), ...(deferred && typeof deferred === 'object' ? Object.keys(deferred).map(Number) : [])];
+  return [...new Set([...approvedReviewCriteria(v), ...more.filter((n): n is number => Number.isInteger(n))])];
+}
+
 /** The [review] criteria (by number) that `review_approval` does not cover. */
 export function unapprovedReviewCriteria(required: readonly number[], raw: unknown): number[] {
-  const approved = new Set(approvedReviewCriteria(raw));
-  return required.filter((n) => !approved.has(n));
+  const covered = new Set(coveredReviewCriteria(raw));
+  return required.filter((n) => !covered.has(n));
 }
 
 /**

@@ -543,8 +543,12 @@ ${summary}${rows.userLists}${note}`;
     if (approved.length > 0) {
       facts.push(['Approved', `${approved.length === 1 ? 'Criterion' : 'Criteria'} ${approved.map((n) => esc(n)).join(', ')}, for the user to review`]);
     }
+    const anyway = Array.isArray(approval.anyway) ? approval.anyway : [];
+    if (anyway.length > 0) {
+      facts.push(['Merged anyway', `${anyway.length === 1 ? 'Criterion' : 'Criteria'} ${anyway.map((n) => esc(n)).join(', ')}, not marked Looks right`]);
+    }
     if (deferred.length > 0) {
-      facts.push(['Deferred', deferred.map(([n, follow]) => `Criterion ${esc(n)} to ${linkifyBeadIds(textOf(follow), resolve, issue.id)}`).join(', ')]);
+      facts.push(['Deferred',deferred.map(([n, follow]) => `Criterion ${esc(n)} to ${linkifyBeadIds(textOf(follow), resolve, issue.id)}`).join(', ')]);
     }
     if (override) {
       facts.push(['Override', `Failed ${esc(override.checks.join(', '))}: ${esc(override.reason)}`]);
