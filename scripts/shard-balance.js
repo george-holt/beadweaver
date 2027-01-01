@@ -20,7 +20,7 @@ const WEIGHTS = {
     landStrategy: 60, bdBackendRealBd: 58, storeRestore: 48, mergeSequences: 40, 'localMainGit.real': 35, landChecks: 29,
     storeBackup: 27, 'batchGit.real': 25, stealth: 22, mergeGit: 22, 'mergeRevertGit.real': 22, folderInitBeads: 21,
     landOnRef: 18, beadWorkspaces: 18, catchUp: 18, mergePathInvariants: 18, rerunFailed: 16, mergeFaults: 14,
-    storeCompaction: 14, bdBackendDelete: 13, stealthLocalLand: 13, bdProcessReal: 12, sharedDependencies: 12,
+    bdBackendDelete: 13, stealthLocalLand: 13, bdProcessReal: 12, sharedDependencies: 12,
     targetBranch: 12, beadStoreUntracked: 11, bdVersionFacts: 10, autoRevert: 9, verifyReuse: 9,
   },
   kit: {
