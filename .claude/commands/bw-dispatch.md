@@ -196,14 +196,20 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   scope in your handoff ("Deferred from `$0` mid-work: `<scope>`") so the user files it. `Drop` —
   leave the scope out and keep going.
 - **Demo evidence for a `user-facing` bead.** If the bead carries the label `user-facing`, before
-  writing the handoff leave the bead's demo in `.beads/bw-media/<bead-id>/` of the main checkout
-  (`node scripts/demo/media-dir.js <bead-id>` creates and prints that folder from your worktree):
-  a recording or a few screenshots of the change, using the existing recorder under `scripts/demo/`
-  (frame-to-video encoding, the GIF fallback, or plain screenshots dropped in directly — whichever
-  fits what you built; it need not be a full extest-driven runner). **Do not commit it**: the folder
-  is ignored, shared by every worktree and kept after yours is removed, and `handoff.js` records its
-  path. Point any `[review]` criterion's `review` field at it by that path, not only in prose
-  (`docs/design/conventions.md` "Demo evidence for a `[review]` criterion").
+  writing the handoff record the change into `.beads/bw-media/<bead-id>/` of the main checkout
+  (`node scripts/demo/media-dir.js <bead-id>` creates and prints that folder from your worktree).
+  Commit your work, then run `npm run demo:record -- <bead-id> <script>` from the worktree, with one
+  clip per `[review]` criterion, in criterion order (the script's format is in `docs/testing.md`
+  "Recording a bead's change, one clip per criterion"; keep the script outside the worktree). The
+  user plays each clip at Merge beside that criterion, so write each `[review]` criterion's
+  `review` field as what the user should look for in its clip, and name the media folder there.
+  When the screen cannot be recorded (it is not a webview, such as a tree view, notification or
+  status bar item; ffmpeg is missing; or the repo has no `demo:record` script), leave a few
+  screenshots in the same folder instead and give the reason in the handoff. A bead with no
+  `[review]` criterion has no clip to record: leave screenshots. **Do not commit** the recording or
+  screenshots: the folder is ignored, shared by every worktree and kept after yours is removed, and
+  `handoff.js` records its path (`docs/design/conventions.md` "Demo evidence for a `[review]`
+  criterion").
 
 ## Steps
 

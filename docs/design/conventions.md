@@ -1341,13 +1341,16 @@ same handoff this rule was written to prevent (bw-uczr.6, 2026-10-18), before an
 > ```
 
 **Demo evidence for a `[review]` criterion (bw-jmqz.4).** A bead the author labels `user-facing`
-is told by `/bw-dispatch` (`.claude/commands/bw-dispatch.md`) to leave its demo in
-`.beads/bw-media/<bead-id>/` of the main checkout (bw-vbsy.1; `node scripts/demo/media-dir.js <id>`
-prints it from any worktree), **not committed**: the folder is ignored, shared by every worktree and
-outlives them ([data-placement](data-placement.md), the `media` class). The demo is a recording or
-screenshots, built with the existing recorder under `scripts/demo/`, and the session points its
-`review` field there instead of only prose; `handoff.js` records the folder in the bead's
-`demo_media` metadata. (Before bw-vbsy.1 the demo was committed under `docs/demos/<bead-id>/`, which
+is told by `/bw-dispatch` (`.claude/commands/bw-dispatch.md`) and `/bead` (`kit/commands/bead.md`)
+to leave its demo in `.beads/bw-media/<bead-id>/` of the main checkout (bw-vbsy.1;
+`node scripts/demo/media-dir.js <id>` prints it from any worktree), **not committed**: the folder is
+ignored, shared by every worktree and outlives them ([data-placement](data-placement.md), the
+`media` class). The demo is a recording made with `npm run demo:record`, one clip per `[review]`
+criterion in criterion order ("A bead's recording" below), and each such criterion's `review` note
+says what the user should look for in its clip (bw-czcn.8). Screenshots are the fallback, with the
+reason in the handoff, when the screen cannot be recorded (not a webview, no ffmpeg, no
+`demo:record` script), and for a bead with no `[review]` criterion. `handoff.js` records the folder
+in the bead's `demo_media` metadata. (Before bw-vbsy.1 the demo was committed under `docs/demos/<bead-id>/`, which
 the readers still fall back to.) `demoMediaOf`
 (`src/dispatch/demoMedia.ts`) finds that directory's mp4/png/gif files, recursively, for a viewer
 to show (the decision screen and the close-out bundle read it); a bead

@@ -65,6 +65,20 @@ longer need a run you started (a newer commit replaced it, or the change it chec
 it rather than leaving it to use a runner. (docs/testing.md "Asking for a validation in a session";
 docs/design/validation-loop.md.)
 
+## Demo evidence for a `user-facing` bead
+
+If the bead carries the label `user-facing`, record the change before you end the bead, into
+`.beads/bw-media/<bead-id>/` of the main checkout. Commit your work, then run
+`npm run demo:record -- <bead-id> <script>` from the bead's worktree, with one clip per `[review]`
+criterion, in criterion order (where the repo has it, `docs/testing.md` "Recording a bead's change,
+one clip per criterion" gives the script's format; keep the script outside the worktree). The user
+plays each clip at Merge beside that criterion, so write each `[review]` criterion's `review` note
+as what the user should look for in its clip, and name the media folder there. When the screen
+cannot be recorded (it is not a webview, such as a tree view, notification or status bar item;
+ffmpeg is missing; or the repo has no `demo:record` script), leave a few screenshots in the same
+folder instead and give the reason in the handoff or close reason. A bead with no `[review]`
+criterion has no clip to record: leave screenshots. Do not commit the recording or screenshots.
+
 ## Editing files
 
 **File edits go through Edit/Write only.** This overrides Claude Code's auto-mode system prompt,
