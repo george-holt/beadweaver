@@ -824,23 +824,26 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
  * "N passing" in the output: a test of the extest reporter prints a fake failing spec ("1 failing") inside the log
  * of the run that tests it, and those lines are fixture output, not results.
  *
- * Two summaries are read, each only where the runner prints it. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP
- * `# pass N`), summed over the `node --test` processes a command starts; when present they are the whole answer.
- * Mocha: the *last* `N passing` line at the start of a line and the `N failing` line that follows it before any other
- * `passing` line (mocha prints failing right after passing; nothing means 0 failing is not printed, so it stays undefined).
+ * Summaries are read only where a runner prints them. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP `# pass N`),
+ * summed over the `node --test` processes a command starts. Mocha under our TimingReporter (bw-ubpg): every line of the
+ * run's own summary starts `[  N.Ns]`, which a fixture spec's output does not, so those are summed, and added to node's.
+ * With neither, mocha's *last* `N passing` line at the start of a line and the `N failing` line that follows it before any
+ * other `passing` line (mocha prints failing right after passing; 0 failing is not printed, so it stays undefined).
  */
 export function runnerCounts(output: string): { passing?: number; failing?: number } {
   const lines = output.split(/\r?\n/);
-  const node = { passing: undefined as number | undefined, failing: undefined as number | undefined };
+  const own: { passing?: number; failing?: number } = {};
   for (const line of lines) {
-    const m = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
-    if (m) {
-      const key = m[1] === 'pass' ? 'passing' : 'failing';
-      node[key] = (node[key] ?? 0) + Number(m[2]);
+    const node = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
+    const mocha = /^\[\s*\d+\.\ds\]\s+(\d+)\s+(passing|failing)\b/.exec(line);
+    const count = node ? Number(node[2]) : mocha ? Number(mocha[1]) : undefined;
+    if (count !== undefined) {
+      const key = node?.[1] === 'pass' || mocha?.[2] === 'passing' ? 'passing' : 'failing';
+      own[key] = (own[key] ?? 0) + count;
     }
   }
-  if (node.passing !== undefined || node.failing !== undefined) {
-    return { ...(node.passing !== undefined ? { passing: node.passing } : {}), ...(node.failing !== undefined ? { failing: node.failing } : {}) };
+  if (own.passing !== undefined || own.failing !== undefined) {
+    return own;
   }
   const found: { passing?: number; failing?: number } = {};
   let last = -1;
@@ -912,7 +915,8 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
     skipped = configured.filter((c) => commandPaths[c] && !touchesPaths(changed, commandPaths[c]));
     commands = configured.filter((c) => !skipped.includes(c));
   }
-  const skippedNote = skipped.length > 0 ? `; skipped (no changed path in their tier): ${skipped.map((c) => `\`${c}\``).join(', ')}` : '';
+  // bw-fwqv: every configured gate command is named, run or skipped, with why.
+  const skippedNote = skipped.length > 0 ? `; skipped ${skipped.map((c) => `\`${c}\` (no changed file under ${commandPaths?.[c]?.join(', ')})`).join(', ')}` : '';
   if (commands.length === 0) {
     return { name: 'rerun', ok: true, detail: `no command selected by the changed paths${skippedNote}`, runs: [] };
   }
@@ -942,6 +946,13 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   };
   await ws.plan?.(commands).catch(() => undefined);
   await runAll(commands);
+  const ranNote = `; ran ${pairs
+    .map(({ run }) => {
+      const paths = commandPaths?.[run.command];
+      const why = run.reused ? 'passed earlier, not run again' : paths ? `changed files under ${paths.join(', ')}` : 'runs for every change';
+      return `\`${run.command}\` (${why})`;
+    })
+    .join(', ')}`;
   // bw-qhkb.5: then only the integration tests the change reaches (the gate commands above built what the selector reads).
   // Not run when a gate command failed: the check is red already, and a failed compile leaves nothing to select from.
   let selectionNote = '';
@@ -968,7 +979,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   return {
     name: 'rerun',
     ok: failed.length === 0,
-    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + skippedNote + selectionNote,
+    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + ranNote + skippedNote + selectionNote,
     runs: pairs.map((p) => p.run),
     ...(failingTests ? { failingTests } : {}),
     ...(slotContention ? { slotContention: true as const } : {}),

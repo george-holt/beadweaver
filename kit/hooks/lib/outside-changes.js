@@ -40,6 +40,61 @@ function syncBookkeeping(claudeDir, file) {
  */
 const removedFromTrash = (claudeDir, file, after) => !(file in after.files) && within(path.join(claudeDir, 'skills', '.trash'), file);
 
+const syncedRoot = (claudeDir) => path.join(claudeDir, 'skills', 'synced');
+
+/** One account's `manifest.json` as `{ rest, skills: name -> { updatedAt, sig } }`; null when it does not parse. */
+async function manifestOf(bucket) {
+  try {
+    const { skills, lastUpdated, ...rest } = JSON.parse(await fs.readFile(path.join(bucket, 'manifest.json'), 'utf8'));
+    return {
+      rest: hash(JSON.stringify(rest)),
+      skills: Object.fromEntries(skills.map((s) => [s.name, { updatedAt: s.updatedAt, sig: hash(JSON.stringify(s)) }])),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The manifest of every account the sync has a folder for, by folder name. */
+async function syncedManifests(claudeDir) {
+  const root = syncedRoot(claudeDir);
+  const names = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+  const buckets = names.filter((n) => !n.isFile()).map((n) => n.name);
+  return Object.fromEntries(await Promise.all(buckets.map(async (b) => [b, await manifestOf(path.join(root, b))])));
+}
+
+/**
+ * What the Claude app's skill sync recorded between two captures (bw-agnp): the files of a skill whose manifest entry
+ * got another `updatedAt`, came or went; a `manifest.json` that differs only by such entries and its own stamp; and a
+ * new file in the skills trash holding what one of those files held. A change no manifest records stays listed. A
+ * session that rewrites the manifest too is not seen: nothing in it says who wrote.
+ */
+function syncedBySync(claudeDir, before, after) {
+  const changed = new Set();
+  const manifests = new Set();
+  for (const [account, now] of Object.entries(after.synced ?? {})) {
+    // A baseline from before the manifests were recorded explains nothing; an account with no folder then had no skills.
+    const was = before.synced && (account in before.synced ? before.synced[account] : { rest: now?.rest, skills: {} });
+    if (!was || !now) continue;
+    let explained = was.rest === now.rest;
+    for (const name of new Set([...Object.keys(was.skills), ...Object.keys(now.skills)])) {
+      if (was.skills[name]?.updatedAt !== now.skills[name]?.updatedAt) changed.add(path.join(account, name));
+      else if (was.skills[name].sig !== now.skills[name].sig) explained = false;
+    }
+    if (explained) manifests.add(path.join(account, 'manifest.json'));
+  }
+  const inSkill = (file) => {
+    const [account, name, ...inside] = path.relative(syncedRoot(claudeDir), file).split(path.sep);
+    return inside.length > 0 && changed.has(path.join(account, name));
+  };
+  const moved = new Set(Object.entries(before.files).filter(([file]) => inSkill(file)).map(([, sig]) => sig));
+  const trash = path.join(claudeDir, 'skills', '.trash');
+  return (file) =>
+    inSkill(file) ||
+    manifests.has(path.relative(syncedRoot(claudeDir), file)) ||
+    (!(file in before.files) && within(trash, file) && moved.has(after.files[file]));
+}
+
 /** Where the machine keeps things. Every field can be handed in, so a test never touches the real home. */
 function places(env = process.env, home = os.homedir()) {
   return {
@@ -296,7 +351,7 @@ async function capture({ worktree, home, claudeDir, beadweaverHome }) {
   }
   await walk(files, path.join(beadweaverHome, 'projects'), { keep: (n, isDir) => (isDir ? !['.beads', '.git', 'node_modules'].includes(n) : !/\.(jsonl|log|lock)$/.test(n)) });
   await walk(files, home, { deep: false, keep: (n) => !HOME_CHURN.test(n) });
-  return { repo: main, own, checkouts, files };
+  return { repo: main, own, checkouts, files, synced: await syncedManifests(claudeDir) };
 }
 
 /** The commits each moved checkout gained (or, for a rewind, the files that differ). */
@@ -395,12 +450,14 @@ function compare(before, after, { commits = {}, landed = new Set(), live = [], w
 async function changesSince(before, at, live = [], since = 0) {
   const after = await capture({ worktree: before.own, ...at });
   const commits = await movedCommits(before, after);
+  const bySync = syncedBySync(at.claudeDir, before, after);
+  const unexplained = (files) => Object.fromEntries(Object.entries(files).filter(([file]) => !bySync(file)));
   // A baseline recorded before a file counted as bookkeeping still holds it, which would read as removed.
   const files = Object.fromEntries(
-    Object.entries(before.files).filter(([file]) => !syncBookkeeping(at.claudeDir, file) && !removedFromTrash(at.claudeDir, file, after)),
+    Object.entries(unexplained(before.files)).filter(([file]) => !syncBookkeeping(at.claudeDir, file) && !removedFromTrash(at.claudeDir, file, after)),
   );
   const wrote = ownWrites(await readWrites(at.beadweaverHome), since);
-  return compare({ ...before, files }, after, { commits, landed: await landedCommits(before.repo, commits), live, wrote });
+  return compare({ ...before, files }, { ...after, files: unexplained(after.files) }, { commits, landed: await landedCommits(before.repo, commits), live, wrote });
 }
 
 const repoKey = (repo) => hash(process.platform === 'win32' ? repo.toLowerCase() : repo).slice(0, 12);

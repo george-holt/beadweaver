@@ -392,4 +392,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { keepDir, parseArgs, stageHome };
+module.exports = { keepDir, parseArgs, stageHome, acknowledgeDispatchPolicy };

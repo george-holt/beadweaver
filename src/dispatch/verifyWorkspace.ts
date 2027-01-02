@@ -9,7 +9,7 @@
  */
 
 import { execFile, spawn } from 'child_process';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import * as fsSync from 'fs';
 import * as fs from 'fs/promises';
 import * as os from 'os';
@@ -430,13 +430,106 @@ export function processTable(): Promise<Map<number, number>> {
   });
 }
 
+/** How long after a command's process exits its output may stay open before the command ends without it (bw-zjsc). */
+const LEFTOVER_GRACE_MS = 2000;
+const LEFTOVER_QUERY_TIMEOUT_MS = 15 * 1000;
+const MAX_LEFTOVERS_NAMED = 20;
+/** Set in every command's env: what a leftover inherits, so Linux can name it exactly. */
+const COMMAND_MARKER = 'BW_COMMAND_MARKER';
+
+interface ProcessRow {
+  pid: number;
+  ppid: number;
+  /** Epoch ms; 0 when unknown. */
+  started: number;
+  command: string;
+}
+
+function queryOutput(file: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true, maxBuffer: MAX_BUFFER, timeout: LEFTOVER_QUERY_TIMEOUT_MS }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+
+/**
+ * The processes a finished command left running (bw-zjsc). Linux: those carrying its env marker. Windows cannot read
+ * another process's env and keeps only a dead parent's pid, not the chain above it, so: what descends from the shell,
+ * plus what started during the command and has lost its parent (which may include a process of someone else's).
+ * Elsewhere: what is still in the command's process group.
+ */
+async function leftoverProcesses(rootPid: number, marker: string, startedAt: number): Promise<ProcessRow[]> {
+  if (process.platform === 'linux') {
+    const found: ProcessRow[] = [];
+    for (const name of await fs.readdir('/proc')) {
+      if (!/^\d+$/.test(name)) {
+        continue;
+      }
+      const env = await fs.readFile(`/proc/${name}/environ`, 'utf8').catch(() => '');
+      if (env.split('\0').includes(`${COMMAND_MARKER}=${marker}`)) {
+        const args = await fs.readFile(`/proc/${name}/cmdline`, 'utf8').catch(() => '');
+        found.push({ pid: Number(name), ppid: 0, started: 0, command: args.split('\0').join(' ').trim() });
+      }
+    }
+    return found;
+  }
+  if (process.platform !== 'win32') {
+    const out = await queryOutput('ps', ['-A', '-o', 'pid=,pgid=,args=']);
+    return out.split('\n').flatMap((line) => {
+      const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+      return m && Number(m[2]) === rootPid ? [{ pid: Number(m[1]), ppid: 0, started: 0, command: m[3] }] : [];
+    });
+  }
+  const script =
+    'Get-CimInstance Win32_Process | ForEach-Object { $s = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }; ' +
+    '$c = if ($_.CommandLine) { $_.CommandLine -replace "\\s+", " " } else { $_.Name }; "$($_.ProcessId)|$($_.ParentProcessId)|$s|$c" }';
+  const rows = new Map<number, ProcessRow>();
+  for (const line of (await queryOutput('powershell', ['-NoProfile', '-NonInteractive', '-Command', script])).split(/\r?\n/)) {
+    const m = /^(\d+)\|(\d+)\|(\d+)\|(.*)$/.exec(line);
+    if (m) {
+      rows.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), started: Number(m[3]), command: m[4] });
+    }
+  }
+  const left = new Set<number>();
+  for (const row of rows.values()) {
+    const parent = rows.get(row.ppid);
+    // A "parent" younger than its child is a reused pid: the real one is gone.
+    const orphaned = !parent || parent.started > row.started;
+    if (row.ppid === rootPid || (orphaned && row.started >= startedAt)) {
+      left.add(row.pid);
+    }
+  }
+  for (const pid of left) {
+    for (const row of rows.values()) {
+      if (row.ppid === pid) {
+        left.add(row.pid); // a Set visits what is added while it is walked
+      }
+    }
+  }
+  return [...left].map((pid) => rows.get(pid)!).sort((a, b) => b.started - a.started);
+}
+
+/** The lines the log gets when a command's process exited but something it started still held its output. */
+function leftoverNote(found: readonly ProcessRow[]): string {
+  const head = `\nthe command exited, but its output was still open ${LEFTOVER_GRACE_MS} ms later: a process it started was left running.`;
+  if (found.length === 0) {
+    return `${head} It could not be identified.\n`;
+  }
+  const lines = found.slice(0, MAX_LEFTOVERS_NAMED).map((p) => `  pid ${p.pid}: ${p.command.slice(0, 500)}`);
+  const more = found.length > lines.length ? `\n  and ${found.length - lines.length} more` : '';
+  const doubt = process.platform === 'win32' ? ' (started during the command with no parent left; may include unrelated processes)' : '';
+  return `${head} Still running${doubt}:\n${lines.join('\n')}${more}\n`;
+}
+
 /** Tells a caller which child process a command started and when it ended (bw-vrxh: the owner marker lists them). */
 export interface ChildTracker {
   start(pid: number): void;
   end(pid: number): void;
 }
 
-/** Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. */
+/**
+ * Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. Ends when the command's process
+ * exits, not when its output closes: a leftover child holding the pipe is named in the output and left behind (bw-zjsc).
+ */
 export function runCommand(
   command: string,
   cwd: string,
@@ -463,7 +556,9 @@ export function runCommand(
       GIT_EDITOR: process.env.GIT_EDITOR ?? 'true',
       // bw-eawb: the caller's tag (runLogEnv) wins over whatever the host itself inherited.
       ...extraEnv,
+      [COMMAND_MARKER]: randomUUID(),
     };
+    const startedAt = Date.now();
     // Not detached on Windows: a detached child there loses its piped output. So a host that dies takes `cmd.exe` with
     // it and the command's own process lives on, out of reach of a tree kill by the shell's pid; `ChildTracker` records
     // the descendants too (bw-vrxh).
@@ -508,21 +603,25 @@ export function runCommand(
       onAbort();
     }
     signal?.addEventListener('abort', onAbort, { once: true });
-    child.on('error', (e) => {
+    let settled = false;
+    let grace: NodeJS.Timeout | undefined;
+    const settle = (): boolean => {
+      if (settled) {
+        return false;
+      }
+      settled = true;
       ended = true;
       clearTimeout(timer);
+      clearTimeout(grace);
       signal?.removeEventListener('abort', onAbort);
       if (track && childPid !== undefined) {
         track.end(childPid);
       }
-      reject(e);
-    });
-    child.on('close', (code) => {
-      ended = true;
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-      if (track && childPid !== undefined) {
-        track.end(childPid);
+      return true;
+    };
+    const finish = (code: number | null) => {
+      if (!settle()) {
+        return;
       }
       resolve(
         timedOut
@@ -530,7 +629,34 @@ export function runCommand(
 command timed out after ${limit} ms and was killed` }
           : { exitCode: code ?? -1, output },
       );
+    };
+    child.on('error', (e) => {
+      if (settle()) {
+        reject(e);
+      }
     });
+    // 'close' waits for every holder of the output pipes, so a process the command leaked can hold it long after the
+    // command ended. The limit is the command's own: it stops counting at 'exit' (bw-zjsc).
+    child.on('exit', (code) => {
+      ended = true; // an extension still being decided must not start another timer (bw-sxng)
+      clearTimeout(timer);
+      grace = setTimeout(() => {
+        void leftoverProcesses(childPid ?? 0, env[COMMAND_MARKER], startedAt)
+          .catch(() => [])
+          .then((found) => {
+            if (settled) {
+              return; // it closed while we were looking
+            }
+            const note = leftoverNote(found);
+            onOutput?.(note);
+            output += note;
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+            finish(code);
+          });
+      }, LEFTOVER_GRACE_MS);
+    });
+    child.on('close', finish);
   });
 }
 

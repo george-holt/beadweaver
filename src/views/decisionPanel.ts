@@ -504,6 +504,7 @@ export class DecisionPanel {
       }
       return;
     }
+    let cancelled = false;
     try {
       if (m && m.type === 'openFile' && typeof m.path === 'string') {
         // A path the Files changed list names opens what Merge will change in it (bw-xjhp.7); the list, not the page, says which.
@@ -548,6 +549,7 @@ export class DecisionPanel {
           }
           if (r.reason === 'cancelled') {
             this.pendingActions.cancel(this.id); // the user's own Cancel is not a failed action
+            cancelled = true;
             break;
           }
           this.pendingActions.fail(this.id, r.message);
@@ -575,6 +577,7 @@ export class DecisionPanel {
           if (r.reason !== 'cancelled') {
             this.deps.report(`Not queued: ${r.message}`);
           }
+          cancelled = r.reason === 'cancelled';
           break;
         }
         case 'showSession': {
@@ -632,6 +635,8 @@ export class DecisionPanel {
       }
       this.deps.report(`${NOT_DONE[String(m?.type)] ?? 'Not done:'} ${message}`);
     }
-    await this.render();
+    // After the user's own Cancel nothing changed: draw only a different page, since a redraw stops the recording the
+    // user went back to while this read was running (bw-czcn.9).
+    await this.render({ background: cancelled });
   }
 }

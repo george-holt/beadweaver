@@ -150,6 +150,51 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.ok(/timed out/i.test(r.output), r.output);
   });
 
+  test('run (bw-zjsc): a command ends when its process exits though a leftover child still holds its output, and the verify log names the child', async function () {
+    this.timeout(90000);
+    const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-leftover-'));
+    const pidFile = path.join(tools, 'sleeper.pid');
+    fs.writeFileSync(path.join(tools, 'sleeper.js'), `setTimeout(() => {}, 120000);\n`);
+    // Detached with the command's own stdout/stderr, then the command exits: the push worker's shape (bw-qmry).
+    fs.writeFileSync(
+      path.join(tools, 'leak.js'),
+      `const c = require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'sleeper.js')], { detached: true, stdio: 'inherit', cwd: __dirname, windowsHide: true });
+require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));
+c.unref();
+console.log('leak done');
+`,
+    );
+    const ws = gitVerifyWorkspace(dir, { beadId: 'bw-leak', timeoutMs: 60000 });
+    let pid = 0;
+    try {
+      await ws.prepare!();
+      const started = Date.now();
+      const r = await ws.run(`node "${path.join(tools, 'leak.js')}"`);
+      const took = Date.now() - started;
+      pid = Number(fs.readFileSync(pidFile, 'utf8'));
+      assert.strictEqual(r.exitCode, 0, r.output);
+      assert.ok(took < 45000, `took ${took} ms: it waited for the leftover child\n${r.output}`);
+      assert.doesNotMatch(r.output, /timed out/i);
+      assert.match(r.output, /leak done/);
+      const log = fs.readFileSync((await ws.logPath!()) as string, 'utf8');
+      assert.match(log, new RegExp(`\\bpid ${pid}\\b.*sleeper\\.js`), log);
+    } finally {
+      if (pid) {
+        try {
+          process.kill(pid);
+        } catch {
+          // already gone
+        }
+      }
+      await ws.dispose!();
+      try {
+        fs.rmSync(tools, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // temp cleanup is best effort
+      }
+    }
+  });
+
   suite('slot wait (bw-asvn): a command is timed from when verify holds the test slot', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const slotScript = require('../../../scripts/test-slot.js') as { acquire(o: { env: NodeJS.ProcessEnv; cwd: string; project: string; pollMs: number }): Promise<{ release(): void }> };
@@ -460,6 +505,40 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.ok(!git('worktree', 'list').includes(path.basename(cwd)), 'worktree still registered');
     assert.strictEqual(git('branch', '--show-current'), 'bead/bw-x');
     assert.ok(fs.existsSync(path.join(dir, 'dirty.ts')), 'session worktree was touched');
+  });
+
+  test('test integrity (bw-ajvf): tests main added after the branch point are not read as removed; one the branch deletes still is', async () => {
+    const { integrityProblems } = require('../../../kit/hooks/lib/test-integrity.js') as {
+      integrityProblems(input: { changed: { path: string; status: string }[]; added: { path: string; text: string }[]; removed: { path: string; text: string }[]; touched: { test: string; reason: string }[] }): string[];
+    };
+    const problems = async (): Promise<string[]> => {
+      const ws = gitVerifyWorkspace(dir);
+      try {
+        return integrityProblems({ changed: await ws.changedFiles(), added: await ws.addedLines(), removed: await ws.removedLines!(), touched: [] });
+      } finally {
+        await ws.dispose!();
+      }
+    };
+    git('checkout', '-q', 'main');
+    const spacer = '\n//\n//\n//\n//\n//\n//\n//\n'; // keeps the two sides' edits in separate hunks, so they merge
+    write('a.test.ts', `test('base rule', () => {});${spacer}`);
+    commit('base test');
+    git('checkout', '-q', '-B', 'bead/bw-x');
+    write('feature.ts', 'feature\n');
+    commit('bead work');
+    git('checkout', '-q', 'main');
+    write('a.test.ts', `test('base rule', () => {});${spacer}test('main added', () => {});\n`);
+    write('b.test.ts', "test('also main', () => {});\n");
+    commit('main moves on again');
+    git('checkout', '-q', 'bead/bw-x');
+
+    assert.deepStrictEqual(await problems(), []);
+
+    write('a.test.ts', spacer);
+    commit('drop the test');
+    const found = await problems();
+    assert.ok(found.some((p) => /"base rule" removed without a tests_touched entry/.test(p)), found.join('\n'));
+    assert.ok(!found.some((p) => /main added|also main/.test(p)), found.join('\n'));
   });
 
   test('checkLanded (bw-fpmn): a squash with the verified tree passes, kept after dispose; a commit with another tree, or no prepare at all, does not', async () => {

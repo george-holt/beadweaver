@@ -1760,7 +1760,8 @@ Merge's own re-render did the same. The rule: *a background re-render never cost
 (2) draws nothing when the page equals the one shown (`renderDecisionPanel` without nonce, as `BeadPanel.contentOf`,
 bw-zuwr); (3) over a page that has reported input (`pageState.ts` `hasInput`) keeps it and posts `changed`, which
 reveals a "changed -- Reload" banner (BeadPanel's `updated`, bw-eepf). A button's result and Reload read fresh and
-always redraw, and `pageState.ts`'s page script restores note, reason, rating, checkboxes, open details and scroll
+always redraw (except a Merge or Accept and defer the user cancelled, which is drawn as a background change: nothing
+happened, and a redraw would stop the recording the user went back to, bw-czcn.9), and `pageState.ts`'s page script restores note, reason, rating, checkboxes, open details and scroll
 from `vscode.getState()`, falling back to the state the panel embeds from the page's last `pageState` post. Why both:
 `setState` is the webview's own and survives anything the host does; the embedded copy exists because the host cannot
 drive the page, so it is what the extension-host test can see. `pageState.ts` is page-agnostic so the other panels

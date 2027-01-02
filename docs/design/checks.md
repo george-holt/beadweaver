@@ -290,10 +290,11 @@ records (`listRuns`, filtered to the bead by `DecisionPanel`).
   tooltip; the log has all of it.
 - **A run past `STALLED_RUN_MS` (one hour) still marked running reads "stopped responding"**, not "running 3h 29m": a command is
   killed after ten minutes, so an hour with no end is a host that died.
-- **Counts are the runner's own summary** (`runnerCounts`, `src/dispatch/verify.ts`): node:test's `ℹ pass N` / `ℹ fail N` lines, else
-  mocha's last `N passing` and the `N failing` line after it. A test of the extest reporter prints a fake failing spec into the log of
-  the run that tests it; those lines are fixture output and are not counted (the form once read "2 failing" and "8810 failing" under an
-  exit 0). A run that exits 0 yet counts failures is flagged "exit 0, inconsistent: the output counts N failing" in the command runs
+- **Counts are the runner's own summary** (`runnerCounts`, `src/dispatch/verify.ts`): node:test's `ℹ pass N` / `ℹ fail N` lines plus
+  mocha's `N passing` / `N failing` lines stamped with our reporter's elapsed time (`[  N.Ns]`), each summed, so a command with both
+  halves reports both (bw-ubpg). With neither, mocha's last `N passing` and the `N failing` line after it. A test of the extest
+  reporter prints a fake failing spec into the log of the run that tests it; those lines are fixture output and are not counted (the
+  form once read "2 failing" and "8810 failing" under an exit 0). A run that exits 0 yet counts failures is flagged "exit 0, inconsistent: the output counts N failing" in the command runs
   table and on a criterion's rerun line, never shown as a plain exit 0.
 - **Evidence links to its run.** A criterion's `check.command` links to the newest gate run whose commands include it (`runLink`), else
   to an agent run of it, labelled "agent run, not evidence". A command that no record names links nowhere. A trailing `2>&1` is not
