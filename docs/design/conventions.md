@@ -2972,9 +2972,11 @@ Verify and the merge queue's re-check, the batch path included, give each comman
 `gateTimeouts` is a settings key in minutes, read from all three layers like `gateCommands`, and edited on the
 [Gates page](gates.md#editing-gates). A command over its limit
 has its whole process tree killed, and its output ends with the limit it hit and where that came from
-(`time limit reached (10 min, the default limit): command timed out after 600000 ms and was killed`). This repo sets
-integration 40 and kit 45 in `.beadweaver/settings.json`: on 2026-12-04 the integration tier was killed at 20 minutes
-while another verify ran (bw-rhme, which splits the suites so that a single command stays short).
+(`time limit reached (10 min, the default limit): command timed out after 600000 ms and was killed`).
+
+The built-in integration limit can be too short for this repo: the tier was killed at 20 minutes on 2026-12-04 while
+another verify ran, and took 1,467 s through verify's rerun step on 2027-01-01. The user sets this repo's limits on the
+Gates page; bw-rhme splits the suites so that a single command stays short.
 
 #### Merge queue: path-conditional gate commands (bw-zgdn)
 
