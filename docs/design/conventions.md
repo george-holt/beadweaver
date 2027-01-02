@@ -2559,8 +2559,18 @@ that was removed. Beadweaver's own temporary checkouts.
 The bookkeeping of Claude Code's skill sync (bw-hmgp): in `~/.claude/skills/synced/<account>/`, the file
 `.last-complete-round`, the `.staging/` folder and `manifest.json.tmp*` leftovers. The sync rewrites them while sessions
 run, so watching them held beads whose session wrote nothing outside its worktree (that the sync is the writer is
-inferred from their place and content, not observed). The synced skills and `manifest.json` stay watched, since sessions
-load them; so does a file of one of those names anywhere else.
+inferred from their place and content, not observed). A file of one of those names anywhere else is watched.
+
+A synced skill update that the sync's manifest records (bw-agnp). Each capture keeps, per account, every `manifest.json`
+entry's `updatedAt` and content hash. Left out: the files of a skill whose entry got another `updatedAt`, came or went; a
+`manifest.json` that differs only by such entries and its `lastUpdated`; and a new file in `~/.claude/skills/.trash/`
+holding what one of those files held. Listed: a skill edited or added with no such entry, an entry rewritten under the
+same `updatedAt`, any other change to the manifest, and everything when the manifest is gone or does not parse. Why: the
+skills are instructions later sessions load, so a session writing one must not pass unseen, yet every hold on a skill
+file seen up to 2026-12-31 came with a manifest change. The user chose (2027-01-01) this over leaving out all of
+`skills/synced/`. That the sync moves `updatedAt` with each update is inferred from two skills' file times, not
+documented. A session that rewrites the manifest too is not seen. A baseline recorded without the entries leaves nothing
+out.
 
 A file removed from `~/.claude/skills/.trash/` (bw-ahbh). The sync moves the skills it drops there, and Claude Code's
 retention clean-up deletes them once they are older than `cleanupPeriodDays` (30 days by default), or sooner when there

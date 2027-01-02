@@ -184,6 +184,7 @@
     "scripts/dolt-stragglers.test.js",
     "scripts/escape-suite/own-writes.test.js",
     "scripts/escape-suite/run.test.js",
+    "scripts/escape-suite/skill-sync.test.js",
     "scripts/outside-changes-repo.test.js",
     "scripts/filter-bead-store.test.js",
     "scripts/gates/show.test.js",
