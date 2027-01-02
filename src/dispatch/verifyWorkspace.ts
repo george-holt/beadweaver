@@ -73,7 +73,18 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testSlot = require('../../scripts/test-slot.js') as {
   acquire(opts: { env: NodeJS.ProcessEnv; cwd: string; command?: string }): Promise<{ env: Record<string, string>; release(): void; inherited?: boolean }>;
+  heldSlots(opts: { env: NodeJS.ProcessEnv }): Promise<{ token?: string }[]>;
 };
+
+/** Whether another run holds a test slot right now: any holder but the one whose token is `own`. */
+async function slotShared(runEnv: Record<string, string>): Promise<boolean> {
+  const env = { ...process.env, ...runEnv };
+  try {
+    return (await testSlot.heldSlots({ env })).some((h) => h.token !== env.BW_TEST_SLOT_HELD);
+  } catch {
+    return false;
+  }
+}
 
 /** A command whose runner takes a machine test slot (npm test / test:* scripts, run-selected, run-integration, test-slot.js). */
 const SLOT_TAKING = /\bnpm\s+(?:run\s+)?test\b|\btest:|run-selected\.js|run-integration\.js|test-slot\.js/;
@@ -528,6 +539,8 @@ export function runCommand(
   signal?: AbortSignal,
   /** bw-tbws: called with each chunk of output as it arrives, so a run's log can be read while it is still going. */
   onOutput?: (chunk: string) => void,
+  /** bw-sxng: asked once, when `timeoutMs` is reached: how much longer the command may run (0: stop it now). */
+  extend?: () => Promise<number>,
 ): Promise<{ exitCode: number; output: string }> {
   return new Promise((resolve, reject) => {
     // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
@@ -565,9 +578,24 @@ export function runCommand(
     };
     child.stdout?.on('data', collect);
     child.stderr?.on('data', collect);
-    const timer = setTimeout(() => {
+    let limit = timeoutMs;
+    let ended = false;
+    const stopAtLimit = () => {
       timedOut = true;
       killTree(child.pid);
+    };
+    let timer = setTimeout(() => {
+      void (extend?.() ?? Promise.resolve(0)).catch(() => 0).then((more) => {
+        if (ended) {
+          return;
+        }
+        if (more > 0) {
+          limit += more;
+          timer = setTimeout(stopAtLimit, more);
+        } else {
+          stopAtLimit();
+        }
+      });
     }, timeoutMs);
     // bw-jxjg.2: a stop (the caller aborts) ends the command and everything it started, like a timeout does.
     const onAbort = () => killTree(child.pid);
@@ -582,6 +610,7 @@ export function runCommand(
         return false;
       }
       settled = true;
+      ended = true;
       clearTimeout(timer);
       clearTimeout(grace);
       signal?.removeEventListener('abort', onAbort);
@@ -597,7 +626,7 @@ export function runCommand(
       resolve(
         timedOut
           ? { exitCode: -1, output: `${output}
-command timed out after ${timeoutMs} ms and was killed` }
+command timed out after ${limit} ms and was killed` }
           : { exitCode: code ?? -1, output },
       );
     };
@@ -609,6 +638,7 @@ command timed out after ${timeoutMs} ms and was killed` }
     // 'close' waits for every holder of the output pipes, so a process the command leaked can hold it long after the
     // command ended. The limit is the command's own: it stops counting at 'exit' (bw-zjsc).
     child.on('exit', (code) => {
+      ended = true; // an extension still being decided must not start another timer (bw-sxng)
       clearTimeout(timer);
       grace = setTimeout(() => {
         void leftoverProcesses(childPid ?? 0, env[COMMAND_MARKER], startedAt)
@@ -1449,7 +1479,11 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         const record = await runRecord(cwd);
         const once = async (extra: Record<string, string>): Promise<void> => {
           const since = new Date().toISOString();
-          const go = (onOutput?: (chunk: string) => void) => runCommand(command, cwd, limit, { ...runEnv, ...slot?.env, ...extra }, tracker, undefined, onOutput);
+          const env = { ...runEnv, ...slot?.env, ...extra };
+          // bw-sxng: two test runs at once slow each other, so a command that had company at its start or at its limit gets twice the limit.
+          const companyAtStart = SLOT_TAKING.test(command) ? slotShared(env) : undefined;
+          const extend = companyAtStart && (async () => ((await companyAtStart) || (await slotShared(env)) ? limit : 0));
+          const go = (onOutput?: (chunk: string) => void) => runCommand(command, cwd, limit, env, tracker, undefined, onOutput, extend);
           result = await (record ? record.command(command, go) : go());
           logged = await readRunsSince(cwd, (await git(cwd, ['rev-parse', 'HEAD'])).trim(), since);
         };

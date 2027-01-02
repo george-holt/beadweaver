@@ -283,6 +283,16 @@ for (let i = 0; i < 2; i++) {
       again.release(); // the slot was released when the command was stopped
     });
 
+    test('bw-sxng: a command that shares the machine with another slot holder gets twice its limit', async () => {
+      fs.writeFileSync(path.join(home, 'machine.json'), JSON.stringify({ testSlots: 2 }));
+      const other = await holdSlot();
+      const ws = gitVerifyWorkspace(dir, { timeoutMs: 3000 });
+      const r = await ws.run(work(4000));
+      await ws.dispose!();
+      other.release();
+      assert.strictEqual(r.exitCode, 0, r.output);
+    });
+
     test('slot wait: three runs at once on one slot all pass when each one\'s own time is under the limit and the total is over it', async () => {
       const limit = 2500;
       const runs = [0, 1, 2].map(() => gitVerifyWorkspace(dir, { timeoutMs: limit }));
