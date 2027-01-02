@@ -1473,8 +1473,8 @@ diff, against the real selector), `mergeQueue.test.ts` "bw-qhkb.5 AC3" (the queu
 **The five quick source checks are in the gate (bw-kxnt).** The committed repo layer `.beadweaver/settings.json` adds, after
 `npm run compile` and `npm test`, the CSS-token, assertion-free-test, bare-`mkdtemp`, demo-label and `windowsHide` checks
 (file-reading only, seconds), each path-gated to the files it scans, so a bead that breaks one waits at verify with that
-command named instead of the break surfacing in a background run. A local-layer `gateCommands` outranks the repo layer
-(per field): remove it from `~/.beadweaver/projects/<name>.json` for the repo list to apply. Test: `verify.test.ts` "bw-kxnt" (unit, one case per check).
+command named instead of the break surfacing in a background run. A local-layer `gateCommands` adds to this list and
+cannot drop from it (bw-fwqv, [main-authority.md 4.11](design/main-authority.md)). Test: `verify.test.ts` "bw-kxnt" (unit, one case per check).
 
 ### The full pass (bw-qhkb.6)
 

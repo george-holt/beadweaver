@@ -892,7 +892,8 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
     skipped = configured.filter((c) => commandPaths[c] && !touchesPaths(changed, commandPaths[c]));
     commands = configured.filter((c) => !skipped.includes(c));
   }
-  const skippedNote = skipped.length > 0 ? `; skipped (no changed path in their tier): ${skipped.map((c) => `\`${c}\``).join(', ')}` : '';
+  // bw-fwqv: every configured gate command is named, run or skipped, with why.
+  const skippedNote = skipped.length > 0 ? `; skipped ${skipped.map((c) => `\`${c}\` (no changed file under ${commandPaths?.[c]?.join(', ')})`).join(', ')}` : '';
   if (commands.length === 0) {
     return { name: 'rerun', ok: true, detail: `no command selected by the changed paths${skippedNote}`, runs: [] };
   }
@@ -922,6 +923,13 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   };
   await ws.plan?.(commands).catch(() => undefined);
   await runAll(commands);
+  const ranNote = `; ran ${pairs
+    .map(({ run }) => {
+      const paths = commandPaths?.[run.command];
+      const why = run.reused ? 'passed earlier, not run again' : paths ? `changed files under ${paths.join(', ')}` : 'runs for every change';
+      return `\`${run.command}\` (${why})`;
+    })
+    .join(', ')}`;
   // bw-qhkb.5: then only the integration tests the change reaches (the gate commands above built what the selector reads).
   // Not run when a gate command failed: the check is red already, and a failed compile leaves nothing to select from.
   let selectionNote = '';
@@ -948,7 +956,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   return {
     name: 'rerun',
     ok: failed.length === 0,
-    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + skippedNote + selectionNote,
+    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + ranNote + skippedNote + selectionNote,
     runs: pairs.map((p) => p.run),
     ...(failingTests ? { failingTests } : {}),
     ...(slotContention ? { slotContention: true as const } : {}),
