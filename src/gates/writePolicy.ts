@@ -127,7 +127,31 @@ export function withAreas(settings: Record<string, unknown>, areas: Record<strin
   return { ...settings, areas };
 }
 
+/** Why `timeouts` cannot be saved as `gateTimeouts` (bw-nfrt), or undefined. */
+export function timeoutsProblem(timeouts: Record<string, number>): string | undefined {
+  for (const [key, minutes] of Object.entries(timeouts)) {
+    if (key.trim() === '' || typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) { return `the time limit for "${key}" must be a number of minutes above 0`; }
+  }
+  return undefined;
+}
+
+/** `gateTimeouts` replaced whole (an empty list removes the key), every other key kept. */
+export function withTimeouts(settings: Record<string, unknown>, timeouts: Record<string, number>): Record<string, unknown> {
+  const { gateTimeouts: _was, ...rest } = settings;
+  return Object.keys(timeouts).length > 0 ? { ...rest, gateTimeouts: timeouts } : rest;
+}
+
 export type WriteResult = { ok: true; layer: 'global' | 'local'; file: string } | EditRefusal;
+
+/** Writes the time limits into the user or local file, then reads the file back; throws if it differs. */
+export function writeTimeoutsLayer(source: ReadSettingsInput, layer: 'global' | 'local', timeouts: Record<string, number>): WriteResult {
+  const problem = timeoutsProblem(timeouts);
+  if (problem) { return { ok: false, reason: problem }; }
+  const file = layer === 'global' ? path.join(source.home, 'settings.json') : projectSettingsPath(source.home, source.name);
+  const want = JSON.stringify(withTimeouts({}, timeouts).gateTimeouts);
+  writeLayerFile(file, (cur) => withTimeouts(cur, timeouts), (back) => JSON.stringify(back.gateTimeouts) === want, `time limits in ${file}`);
+  return { ok: true, layer, file };
+}
 
 /** Writes one gate's value into the global or local file, then reads the file back; throws if the read-back differs. */
 export function writeGateLayer(source: ReadSettingsInput, layer: 'global' | 'local', gate: GateName, value: GateValue): WriteResult {
@@ -181,8 +205,10 @@ export interface TeamEditInput {
   value?: GateValue;
   /** Or some of the gate's loop settings (bw-tfwx.16), merged into the landed gate. With `gate`, instead of `value`. */
   loop?: GateLoop;
-  /** Or areas, edited on the same page. Exactly one of `gate` (with `value`, or `loop`) and `areas`. */
+  /** Or areas, edited on the same page. Exactly one of `gate` (with `value`, or `loop`), `areas` and `timeouts`. */
   areas?: Record<string, string[]>;
+  /** Or the commands' time limits (bw-nfrt), replacing the landed `gateTimeouts` whole. */
+  timeouts?: Record<string, number>;
   by: string;
   /** The landed ref the team layer is read from: `refs/beadweaver/<the repo's main branch>`. */
   baseRef: string;
@@ -196,7 +222,9 @@ export interface TeamEditInput {
  */
 export async function teamGateEdit(i: TeamEditInput): Promise<TeamEditResult> {
   const { git, backend } = i;
-  const what = i.gate ? (i.loop && !i.value ? `${i.gate} gate's loop settings` : `${i.gate} gate`) : 'areas';
+  const what = i.gate ? (i.loop && !i.value ? `${i.gate} gate's loop settings` : `${i.gate} gate`) : i.timeouts ? 'time limits' : 'areas';
+  const badTimeouts = i.timeouts ? timeoutsProblem(i.timeouts) : undefined;
+  if (badTimeouts) { return { ok: false, reason: badTimeouts }; }
   if (i.gate) {
     const problem = i.value ? valueProblem(i.gate, i.value) : i.loop ? loopProblem(i.loop) : 'no value to write';
     if (problem) { return { ok: false, reason: problem }; }
@@ -210,7 +238,7 @@ export async function teamGateEdit(i: TeamEditInput): Promise<TeamEditResult> {
     try { const raw = JSON.parse(landedText) as unknown; if (isRecord(raw)) { current = raw; } } catch { return { ok: false, reason: `${TEAM_SETTINGS_FILE} on ${ref} is not valid JSON; fix it first` }; }
   }
   const gated = i.gate && i.value ? withGate(current, i.gate, i.value) : current;
-  const next = i.gate && i.loop ? withGateLoop(gated, i.gate, i.loop) : i.gate ? gated : withAreas(current, i.areas ?? {});
+  const next = i.gate && i.loop ? withGateLoop(gated, i.gate, i.loop) : i.gate ? gated : i.timeouts ? withTimeouts(current, i.timeouts) : withAreas(current, i.areas ?? {});
   const created = await backend.create({
     title: `Project gate settings: change the ${what}`,
     issueType: 'task',

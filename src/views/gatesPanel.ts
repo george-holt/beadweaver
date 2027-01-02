@@ -8,13 +8,14 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { logWebviewMessage } from './verbLog';
 import type { Issue } from '../backend/types';
-import { buildLifecycle, reviewCriteriaHistory, type LifecycleSettings } from '../gates/lifecycleModel';
+import { buildLifecycle, reviewCriteriaHistory, timeLimitRows, type LifecycleSettings } from '../gates/lifecycleModel';
+import { gateCommandsOf } from '../dispatch/validations';
 import { effectiveForScope, PROJECT_SCOPE, scopeChoices } from '../gates/scope';
-import type { ReadSettingsInput } from '../settings/settingsLayers';
+import { readSettings, type ReadSettingsInput } from '../settings/settingsLayers';
 import { effectiveGates } from '../gates/readPolicy';
 import { GATE_NAMES, type GateEntry, type GateLoop, type GateName } from '../gates/policy';
 import type { EditLayer } from '../gates/writePolicy';
-import { parseAreasText, renderAreasEditor, renderGateEditor, renderGatesMessage, renderGatesPage } from './gatesHtml';
+import { parseAreasText, renderAreasEditor, renderGateEditor, renderGatesMessage, renderGatesPage, renderTimeLimitsEditor } from './gatesHtml';
 
 export const GATES_PANEL_VIEW_TYPE = 'beadweaver.gates';
 
@@ -29,6 +30,8 @@ export interface GatesEditDeps {
   /** `loop` holds only the loop settings the user changed (bw-tfwx.16); absent, the gate's loop settings are left alone. */
   saveGate(layer: EditLayer, gate: GateName, entries: GateEntry[], loop?: GateLoop): Promise<EditOutcome>;
   saveAreas(layer: EditLayer, areas: Record<string, string[]>): Promise<EditOutcome>;
+  /** The commands' time limits (bw-nfrt): replaces `gateTimeouts` in the layer. */
+  saveTimeouts(layer: EditLayer, timeouts: Record<string, number>): Promise<EditOutcome>;
   /** The validations table's entry names, for a check entry to pick from. */
   checkNames(): string[];
 }
@@ -49,7 +52,7 @@ export class GatesPanel {
   private scope = PROJECT_SCOPE;
   private deps: GatesPanelDeps;
   /** What the panel shows instead of the page: a gate's editor, or the areas editor. */
-  private editing: { kind: 'gate'; gate: GateName } | { kind: 'areas' } | undefined;
+  private editing: { kind: 'gate'; gate: GateName } | { kind: 'areas' } | { kind: 'limits' } | undefined;
   private notice: EditOutcome | undefined;
 
   static show(deps: GatesPanelDeps): GatesPanel {
@@ -77,7 +80,7 @@ export class GatesPanel {
   }
 
   private async onMessage(m: unknown): Promise<void> {
-    const msg = (m ?? {}) as { scope?: unknown; edit?: unknown; editAreas?: unknown; cancel?: unknown; save?: unknown; saveAreas?: unknown };
+    const msg = (m ?? {}) as { scope?: unknown; edit?: unknown; editAreas?: unknown; editLimits?: unknown; cancel?: unknown; save?: unknown; saveAreas?: unknown; saveTimeouts?: unknown };
     const edit = this.deps.edit;
     if (typeof msg.scope === 'string') {
       this.scope = msg.scope;
@@ -87,6 +90,13 @@ export class GatesPanel {
     } else if (edit && msg.editAreas === true) {
       this.editing = { kind: 'areas' };
       this.notice = undefined;
+    } else if (edit && msg.editLimits === true) {
+      this.editing = { kind: 'limits' };
+      this.notice = undefined;
+    } else if (edit && this.editing?.kind === 'limits' && isRecord(msg.saveTimeouts) && isRecord(msg.saveTimeouts.timeouts) && isLayer(msg.saveTimeouts.layer)) {
+      const layer = msg.saveTimeouts.layer;
+      const timeouts = msg.saveTimeouts.timeouts as Record<string, number>;
+      this.notice = await attempt(() => edit.saveTimeouts(layer, timeouts));
     } else if (msg.cancel === true) {
       this.editing = undefined;
       this.notice = undefined;
@@ -111,14 +121,24 @@ export class GatesPanel {
       const source = this.deps.policySource();
       const choices = scopeChoices(source, beads);
       if (!choices.some((c) => c.value === this.scope)) { this.scope = PROJECT_SCOPE; }
-      if (this.editing && this.deps.edit) {
+      const layered = readSettings(source);
+      const timeLimits = {
+        rows: timeLimitRows(gateCommandsOf(this.deps.settings().validations), layered.settings.gateTimeouts),
+        source: layered.sources.gateTimeouts,
+      };
+      if (this.editing?.kind === 'limits' && this.deps.edit) {
+        const nonce = crypto.randomBytes(16).toString('hex');
+        this.panel.webview.html = renderTimeLimitsEditor(timeLimits, { nonce, cspSource: this.panel.webview.cspSource, ...(this.notice ? { notice: this.notice } : {}) });
+        return;
+      }
+      if (this.editing && this.editing.kind !== 'limits' && this.deps.edit) {
         const nonce = crypto.randomBytes(16).toString('hex');
         const eff = effectiveGates(source);
         const options = { nonce, cspSource: this.panel.webview.cspSource, checkNames: this.deps.edit.checkNames(), ...(this.editing.kind === 'gate' && eff.loops ? { loop: eff.loops[this.editing.gate] } : {}), ...(this.notice ? { notice: this.notice } : {}) };
         this.panel.webview.html = this.editing.kind === 'gate' ? renderGateEditor(this.editing.gate, eff.policy[this.editing.gate], options) : renderAreasEditor(eff.areas, options);
         return;
       }
-      const lifecycle = buildLifecycle(this.deps.settings(), effectiveForScope(source, this.scope, beads), reviewCriteriaHistory(beads));
+      const lifecycle = buildLifecycle(this.deps.settings(), effectiveForScope(source, this.scope, beads), reviewCriteriaHistory(beads), timeLimits);
       this.panel.webview.html = renderGatesPage(lifecycle, {
         cspSource: this.panel.webview.cspSource,
         scopes: choices,

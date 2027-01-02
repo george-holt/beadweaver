@@ -9,8 +9,10 @@
  * and `automatic` occur), a *validation type* is what kind of check an entry runs (`check`, `human`).
  */
 
+import { commandLimit, TIERS, type CommandTimeouts } from '../dispatch/commandLimits';
 import { EVENT_MERGED, EVENT_MERGE_GATE, whereItRuns, type Validation } from '../dispatch/validations';
 import type { MergePath, PostMergeFailure } from '../settings/projectSettings';
+import type { Layer } from '../settings/settingsLayers';
 import type { GateMode, GateName, GateSource, ResolvedGate, ResolvedLoop, ValidationType } from './policy';
 import type { AreaRule, EffectiveGates } from './readPolicy';
 
@@ -214,7 +216,34 @@ export function noticeOfWarning(w: string): LayerNotice {
   return unreadable('a setting', 'it could not be used', w);
 }
 
+/** One command's time limit as the page shows and edits it (bw-nfrt). */
+export interface TimeLimitRow {
+  /** The `gateTimeouts` key: a command, or a tier name. */
+  key: string;
+  /** The effective limit. */
+  minutes: number;
+  /** The value the setting holds for this key; absent when the limit is built in. */
+  set?: number;
+}
+
+export interface TimeLimits {
+  rows: TimeLimitRow[];
+  /** The layer the setting's values come from. */
+  source: Layer;
+}
+
+/** A row per gate command, per tier, and per other key the setting names. */
+export function timeLimitRows(commands: readonly string[], timeouts: CommandTimeouts = {}): TimeLimitRow[] {
+  return [...new Set([...commands, ...TIERS, ...Object.keys(timeouts)])].map((key) => ({
+    key,
+    minutes: commandLimit(key, timeouts).ms / 60000,
+    ...(Object.prototype.hasOwnProperty.call(timeouts, key) ? { set: timeouts[key] } : {}),
+  }));
+}
+
 export interface Lifecycle {
+  /** The commands' time limits (bw-nfrt); absent when the caller gives none. */
+  timeLimits?: TimeLimits;
   stages: LifecycleStage[];
   checkpoints: Checkpoint[];
   gates: GateView[];
@@ -298,7 +327,7 @@ const checkEntry = (stage: string, v: Validation, detail: string): GateEntryView
  * The page's model for `settings`: no settings gives today's defaults (empty validations table, queue merge path).
  * `effective` (the policy for the chosen scope, `effectiveGates`) puts each gate's resolved entries on it.
  */
-export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_SETTINGS, effective?: EffectiveGates, reviewHistory?: JudgmentHistory): Lifecycle {
+export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_SETTINGS, effective?: EffectiveGates, reviewHistory?: JudgmentHistory, timeLimits?: TimeLimits): Lifecycle {
   const mergeChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGE_GATE));
   const afterChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGED));
 
@@ -354,6 +383,7 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
     .map((g) => (g.id === 'merge' ? { ...g, validations: pool } : g));
   return {
     notices: layerNotices(effective, withPolicy),
+    ...(timeLimits ? { timeLimits } : {}),
     stages: STAGES.map((s) => {
       const own = checkpoints.filter((c) => c.stage === s.id);
       return { ...s, summary: own.map((c) => c.summary).join(' '), checkpoints: own.map((c) => c.id), builtIn: BUILT_IN_CHECKS.filter((c) => c.stage === s.id).map((c) => ({ ...c })) };

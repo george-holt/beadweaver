@@ -12,7 +12,7 @@ import { effectiveGates } from '../gates/readPolicy';
 import { GATE_NAMES, MODES, type GateEntry, type GateLoop, type GateName } from '../gates/policy';
 import { landedRefName } from '../dispatch/landedRef';
 import { resolveMainRefAsync } from '../dispatch/mainBranch';
-import { setBeadOverride, teamGateEdit, writeAreasLayer, writeGateLayer, writeLoopLayer, type EditLayer, type GitPort } from '../gates/writePolicy';
+import { setBeadOverride, teamGateEdit, writeAreasLayer, writeGateLayer, writeLoopLayer, writeTimeoutsLayer, type EditLayer, type GitPort } from '../gates/writePolicy';
 import { validationsOf, readProjectSettings } from '../settings/projectSettings';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
 import type { GatesEditDeps } from './gatesPanel';
@@ -56,6 +56,16 @@ export function gatesEditDeps(env: GatesEditEnv): GatesEditDeps {
       if (l && !l.ok) { return { ok: false, text: l.reason }; }
       const r = writeGateLayer(env.source(), layer, gate, value);
       return r.ok ? { ok: true, text: `Written to the ${layer === 'local' ? 'local' : 'user'} settings and read back. It takes effect now.` } : { ok: false, text: r.reason };
+    },
+    async saveTimeouts(layer: EditLayer, timeouts: Record<string, number>) {
+      if (layer === 'team') {
+        const team = await teamSource();
+        if (!team) { return { ok: false, text: 'Open a project folder first: the project layer is the project’s own settings file.' }; }
+        const r = await teamGateEdit({ git: team.git, backend: env.backend(), timeouts, by: whoOf(env), baseRef: team.baseRef });
+        return r.ok ? { ok: true, text: `Created ${r.beadId} on branch ${r.branch}. It takes effect once it merges.` } : { ok: false, text: r.reason };
+      }
+      const r = writeTimeoutsLayer(env.source(), layer, timeouts);
+      return r.ok ? { ok: true, text: 'Written and read back. It takes effect now.' } : { ok: false, text: r.reason };
     },
     async saveAreas(layer: EditLayer, areas: Record<string, string[]>) {
       if (layer === 'team') {

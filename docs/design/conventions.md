@@ -2969,7 +2969,8 @@ Verify and the merge queue's re-check, the batch path included, give each comman
 3. the tier's built-in limit: kit 30 minutes, integration (and host) 20 (bw-uwqd);
 4. 10 minutes.
 
-`gateTimeouts` is a settings key in minutes, read from all three layers like `gateCommands`. A command over its limit
+`gateTimeouts` is a settings key in minutes, read from all three layers like `gateCommands`, and edited on the
+[Gates page](gates.md#editing-gates). A command over its limit
 has its whole process tree killed, and its output ends with the limit it hit and where that came from
 (`time limit reached (10 min, the default limit): command timed out after 600000 ms and was killed`). This repo sets
 integration 40 and kit 45 in `.beadweaver/settings.json`: on 2026-12-04 the integration tier was killed at 20 minutes

@@ -1,4 +1,4 @@
-import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage, type ValidationRow } from '../gates/lifecycleModel';
+import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage, type TimeLimitRow, type TimeLimits, type ValidationRow } from '../gates/lifecycleModel';
 import { layerName, LOOP_CANCEL_RULES, LOOP_FIELD_WORDS, LOOP_STOP_CONDITIONS, MODE_WORDS, type GateMode, type GateSource, type LoopCancelRule, type LoopField, type LoopStopCondition, type ResolvedEntry, type ResolvedGate, type ResolvedLoop, type ValidationType } from '../gates/policy';
 import type { AreaRule } from '../gates/readPolicy';
 import type { ScopeChoice } from '../gates/scope';
@@ -263,8 +263,26 @@ function builtInCard(s: LifecycleStage): string {
 </section>`;
 }
 
+/** A `gateTimeouts` key as a reader knows it: a tier by what it covers, a command as itself. */
+function limitName(key: string): string {
+  return key === 'kit' || key === 'integration' ? `Every ${key} test command` : `<code>${esc(key)}</code>`;
+}
+
+/** The time limits of the commands Build and tests runs (bw-nfrt), on the Verify stage. */
+function timeLimitsCard(t: TimeLimits, editable: boolean): string {
+  const row = (r: TimeLimitRow): string =>
+    `<li class="entry limit-entry"><span class="step">${limitName(r.key)}</span><span class="what">${r.minutes} min <span class="muted">${r.set === undefined ? 'built in' : `from ${esc(t.source)} settings`}</span></span></li>`;
+  const edit = editable ? '<p><button type="button" class="btn-secondary" data-edit-limits>Edit time limits…</button></p>' : '';
+  return `<section class="gate" data-time-limits aria-label="Time limits">
+<h3>Time limits</h3>
+<p class="gate-note muted">A command that runs longer is stopped, in Build and tests and in the merge queue’s re-check.</p>
+<ul class="entries">${t.rows.map(row).join('')}</ul>${edit}
+</section>`;
+}
+
 function stageSection(s: LifecycleStage, lifecycle: Lifecycle, editable: boolean): string {
-  const cards = [...lifecycle.gates.map((g) => gateCard(g, s, editable)), builtInCard(s)].filter((c) => c !== '');
+  const limits = s.id === 'verify' && lifecycle.timeLimits ? timeLimitsCard(lifecycle.timeLimits, editable) : '';
+  const cards = [...lifecycle.gates.map((g) => gateCard(g, s, editable)), builtInCard(s), limits].filter((c) => c !== '');
   return `<li class="stage" data-stage="${esc(s.id)}" data-checkpoints="${esc(s.checkpoints.join(' '))}">
 <h2>${esc(s.label)}</h2>
 <p class="stage-summary muted">${esc(s.summary)}</p>
@@ -308,7 +326,7 @@ ${withPicker ? picker(opts.scopes!, opts.scope) : ''}${editable ? '<p><button ty
 ${noticesBlock(lifecycle.notices)}
 <ol class="flow">${lifecycle.stages.map((s) => stageSection(s, lifecycle, editable)).join('\n')}</ol>`;
   const script = withScript
-    ? `<script nonce="${esc(opts.nonce!)}">const vscode = acquireVsCodeApi(); const pick = document.getElementById('scope'); if (pick) { pick.addEventListener('change', (e) => vscode.postMessage({ scope: e.target.value })); } document.querySelectorAll('[data-edit-gate]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ edit: b.getAttribute('data-edit-gate') }))); document.querySelectorAll('[data-edit-areas]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ editAreas: true })));</script>`
+    ? `<script nonce="${esc(opts.nonce!)}">const vscode = acquireVsCodeApi(); const pick = document.getElementById('scope'); if (pick) { pick.addEventListener('change', (e) => vscode.postMessage({ scope: e.target.value })); } document.querySelectorAll('[data-edit-gate]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ edit: b.getAttribute('data-edit-gate') }))); document.querySelectorAll('[data-edit-areas]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ editAreas: true }))); document.querySelectorAll('[data-edit-limits]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ editLimits: true })));</script>`
     : '';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -510,6 +528,31 @@ ${layerFieldset(undefined, 'the areas')}
 const form = document.getElementById('areas-form');
 document.getElementById('cancel').addEventListener('click', () => vscode.postMessage({ cancel: true }));
 form.addEventListener('submit', (ev) => { ev.preventDefault(); vscode.postMessage({ saveAreas: { layer: form.querySelector('[name=layer]:checked').value, text: form.querySelector('[name=text]').value } }); });`;
+  return editorPage(body, script, o);
+}
+
+/** The time-limit editor (bw-nfrt): minutes per command and tier, and the layer to write. Posts `{saveTimeouts: {layer, timeouts}}`. */
+export function renderTimeLimitsEditor(t: TimeLimits, o: GateEditorOptions): string {
+  const row = (r: TimeLimitRow): string =>
+    `<div class="row"><label>${limitName(r.key)} <input type="number" data-key="${esc(r.key)}" min="1" step="any" value="${r.set ?? ''}" placeholder="${r.minutes}"> minutes</label></div>`;
+  const from = t.rows.some((r) => r.set !== undefined) ? `<p class="muted">The values shown come from the ${esc(t.source)} settings.</p>` : '';
+  const body = `<h1>Edit time limits</h1>
+<p class="muted">How long each command may run before it is stopped. An empty box keeps the built-in limit, shown in grey. A command’s own limit wins over its tier’s.</p>
+${noticeHtml(o.notice)}${from}
+<form id="limits-form">
+<fieldset><legend>Time limits</legend>${t.rows.map(row).join('')}</fieldset>
+${layerFieldset(undefined, 'the whole list of time limits in that layer. Local settings win over project settings, and project over user')}
+<p><button type="submit" class="btn-primary">Save</button><button type="button" class="btn-secondary" id="cancel">Back to the gates</button></p>
+</form>`;
+  const script = `
+const form = document.getElementById('limits-form');
+document.getElementById('cancel').addEventListener('click', () => vscode.postMessage({ cancel: true }));
+form.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const timeouts = {};
+  for (const i of form.querySelectorAll('[data-key]')) { if (i.value !== '') { timeouts[i.getAttribute('data-key')] = Number(i.value); } }
+  vscode.postMessage({ saveTimeouts: { layer: form.querySelector('[name=layer]:checked').value, timeouts } });
+});`;
   return editorPage(body, script, o);
 }
 

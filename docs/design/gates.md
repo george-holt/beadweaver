@@ -666,6 +666,13 @@ gate's entries (who checks, mode, `sample`, a `check` picked **by name from the 
   'team'`, an internal identifier), instead of being left for the resolver to ignore silently. A gate that is locked opens its editor with *Locked by the
   project settings* and the project layer preselected.
 
+**Time limits (bw-nfrt).** The Verify stage has a **Time limits** section: each gate command, each test tier
+(`kit`, `integration`) and any other `gateTimeouts` key, with its effective minutes and whether they are built in or from
+a settings layer. **Edit time limits…** has one box per row (empty keeps the built-in limit) and the same three layer
+choices. Saving replaces that layer's whole `gateTimeouts` (`writeTimeoutsLayer`, or `teamGateEdit` for the project); all
+boxes empty removes the key. Layers are not merged per command, so a local list hides the project's
+([conventions](conventions.md#time-limits-per-command-bw-nfrt)). Tests: `gates page: time limits`, `gates: write time limits`.
+
 **Gates for this bead…** is a button in the bead panel's *Gates* row (the same row lists the bead's `gate_override` with
 who set it and when). It asks which gate and how strictly, then `setBeadOverride` writes `gate_override` (JSON of
 `{<gate>: {entries, by, at}}`, other gates kept) and reads it back; `by` and `at` are what lets the resolver accept a loosening
