@@ -34,6 +34,8 @@ export interface CliDeps {
   backend: IssueBackend;
   workspaceFor(issue: Issue, tag?: RunTag): VerifyWorkspace | undefined;
   commands: readonly string[];
+  /** The project's `gateTimeouts` (bw-nfrt), for `land --batch`'s check; verify's are on the workspace. */
+  commandTimeouts?: Readonly<Record<string, number>>;
   git: QueueGit;
   /** `land --batch`'s git side. */
   batchGit: BatchGit;
@@ -78,7 +80,7 @@ async function cmdVerify(id: string | undefined, deps: CliDeps): Promise<CliResu
 async function cmdLand(batch: boolean, deps: CliDeps): Promise<CliResult> {
   const issues = await deps.backend.list();
   const outcomes = batch
-    ? await new MergeBatch({ backend: deps.backend, git: deps.batchGit, workspaceFor: deps.workspaceFor, commands: deps.commands }).process(issues)
+    ? await new MergeBatch({ backend: deps.backend, git: deps.batchGit, workspaceFor: deps.workspaceFor, commands: deps.commands, commandTimeouts: deps.commandTimeouts }).process(issues)
     : await new MergeQueue({ backend: deps.backend, git: deps.git, workspaceFor: deps.workspaceFor, commands: deps.commands }).process(issues);
   return printed(outcomes);
 }
@@ -193,9 +195,10 @@ function realDeps(repo: string): CliDeps {
     backend,
     workspaceFor: (issue, runTag) => {
       const wt = issue.metadata?.git_worktree_path;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, commandTimeouts: () => readSettings({ home, name, repoRoot: repo }).settings.gateTimeouts }) : undefined;
     },
     commands: readSettings({ home, name, repoRoot: repo }).settings.gateCommands,
+    commandTimeouts: readSettings({ home, name, repoRoot: repo }).settings.gateTimeouts,
     git: gitQueueGit(repo, undefined, undefined, undefined, strategy),
     batchGit: gitBatchGit(repo, undefined, undefined, strategy),
     settings: () => readSettings({ home, name, repoRoot: repo }),

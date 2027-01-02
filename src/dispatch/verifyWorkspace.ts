@@ -58,15 +58,45 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 export const KIT_TIER_TIMEOUT_MS = 30 * 60 * 1000;
 export const INTEGRATION_TIER_TIMEOUT_MS = 20 * 60 * 1000;
 
-/** The limit for one verify command: its tier's (kit, integration), else `fallback`. Matches the whole-tier npm scripts and `run-selected.js <tier>`. */
-export function timeoutForCommand(command: string, fallback: number = DEFAULT_TIMEOUT_MS): number {
+/** The settings file's `gateTimeouts` (bw-nfrt): minutes, keyed by an exact command or by a tier name (`kit`, `integration`). */
+export type CommandTimeouts = Readonly<Record<string, number>>;
+
+/** A command's time limit and, for the timeout message, where it came from. */
+export interface CommandLimit {
+  ms: number;
+  from: string;
+}
+
+/** The tier a command belongs to: the whole-tier npm scripts and `run-selected.js <tier>`. */
+function tierOf(command: string): 'kit' | 'integration' | undefined {
   if (/\btest:kit\b|run-selected\.js\s+kit\b/.test(command)) {
-    return Math.max(fallback, KIT_TIER_TIMEOUT_MS);
+    return 'kit';
   }
-  if (/\btest:integration(?!-host)\b|run-selected\.js\s+(?:integration|host)\b|\btest:integration-host\b/.test(command)) {
-    return Math.max(fallback, INTEGRATION_TIER_TIMEOUT_MS);
+  return /\btest:integration(?:-host)?\b|run-selected\.js\s+(?:integration|host)\b/.test(command) ? 'integration' : undefined;
+}
+
+/** The limit for one command: its own `gateTimeouts` entry, else its tier's entry, else its tier's built-in limit, else 10 minutes. */
+export function commandLimit(command: string, timeouts: CommandTimeouts = {}): CommandLimit {
+  const tier = tierOf(command);
+  const key = [command, tier].find((k): k is string => k !== undefined && Object.prototype.hasOwnProperty.call(timeouts, k));
+  if (key !== undefined) {
+    return { ms: timeouts[key] * 60 * 1000, from: `gateTimeouts[${JSON.stringify(key)}]` };
   }
-  return fallback;
+  if (tier) {
+    return { ms: tier === 'kit' ? KIT_TIER_TIMEOUT_MS : INTEGRATION_TIER_TIMEOUT_MS, from: `the built-in ${tier} limit` };
+  }
+  return { ms: DEFAULT_TIMEOUT_MS, from: 'the default limit' };
+}
+
+export function timeoutForCommand(command: string, timeouts?: CommandTimeouts): number {
+  return commandLimit(command, timeouts).ms;
+}
+
+/** The last line of a killed command's output; `verify.ts`'s `killedByTimeout` reads its ending (bw-yjdk.3). */
+export function timedOutLine(limit: number | CommandLimit): string {
+  const ms = typeof limit === 'number' ? limit : limit.ms;
+  const which = typeof limit === 'number' ? '' : `time limit reached (${Math.round(ms / 60000)} min, ${limit.from}): `;
+  return `${which}command timed out after ${ms} ms and was killed`;
 }
 const MAX_BUFFER = 64 * 1024 * 1024;
 
@@ -97,8 +127,10 @@ async function takeTestSlot(command: string, project: string, runEnv: Record<str
 export interface GitVerifyOptions {
   /** The branch the bead branch was cut from. Default: the repo's main branch (mainBranch.ts). */
   mainRef?: string;
-  /** Per-command limit for `run`; a command over it is killed and fails. Default 10 minutes. */
+  /** One limit for every command, overriding `commandTimeouts` (tests). A command over its limit is killed and fails. */
   timeoutMs?: number;
+  /** The project's `gateTimeouts` (bw-nfrt), read at each command; without it each command gets its tier's limit, else 10 minutes. */
+  commandTimeouts?: () => CommandTimeouts | undefined;
   /** `runInCleanCheckout` only (bw-jxjg.2): aborting it kills the running command and its children and ends the run as stopped. */
   signal?: AbortSignal;
   /**
@@ -429,7 +461,7 @@ export interface ChildTracker {
 export function runCommand(
   command: string,
   cwd: string,
-  timeoutMs: number,
+  limit: number | CommandLimit,
   extraEnv: Record<string, string> = {},
   track?: ChildTracker,
   signal?: AbortSignal,
@@ -473,7 +505,7 @@ export function runCommand(
     const timer = setTimeout(() => {
       timedOut = true;
       killTree(child.pid);
-    }, timeoutMs);
+    }, typeof limit === 'number' ? limit : limit.ms);
     // bw-jxjg.2: a stop (the caller aborts) ends the command and everything it started, like a timeout does.
     const onAbort = () => killTree(child.pid);
     if (signal?.aborted) {
@@ -496,8 +528,7 @@ export function runCommand(
       }
       resolve(
         timedOut
-          ? { exitCode: -1, output: `${output}
-command timed out after ${timeoutMs} ms and was killed` }
+          ? { exitCode: -1, output: `${output}\n${timedOutLine(limit)}` }
           : { exitCode: code ?? -1, output },
       );
     });
@@ -830,7 +861,8 @@ export async function runInCleanCheckout(
       if (signal?.aborted) {
         break;
       }
-      const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, signal, onOutput);
+      const limit = options.timeoutMs ?? commandLimit(command, options.commandTimeouts?.());
+      const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, limit, env, undefined, signal, onOutput);
       const failed = (await inRun(command, go)).exitCode !== 0;
       if (failed) {
         failedCommands.push(command);
@@ -1301,7 +1333,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 
     async run(command, runOpts) {
       const start = Date.now();
-      const limit = options.timeoutMs !== undefined ? timeoutMs : timeoutForCommand(command);
+      const limit = options.timeoutMs ?? commandLimit(command, options.commandTimeouts?.());
       const cwd = await root();
       const file = await ledgerFile().catch(() => undefined);
       if (file !== undefined && verifiedTree !== undefined) {

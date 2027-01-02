@@ -438,6 +438,9 @@ export class FakeRepo implements LocalMainContractWorld {
 
   // --- the batch queue's git side (bw-nnwt): a staging chain is a run of squash commits on top of a base ----------
 
+  /** The time limit (ms) the batch check gave each command it ran (bw-nfrt). */
+  readonly batchLimits: Record<string, number> = {};
+
   readonly batchGit: BatchGit = {
     isOnMain: (commit) => this.git.isOnMain(commit),
     removeWorktree: (dir) => this.git.removeWorktree(dir),
@@ -475,7 +478,10 @@ export class FakeRepo implements LocalMainContractWorld {
           return { ok: true, commit, ...(kitCommit === undefined ? {} : { kitCommit }) };
         },
         // Same env the real adapter's runCommand gives every check command: the persistent test cache, then the caller's.
-        run: async (commands, env) => {
+        run: async (commands, env, limit) => {
+          for (const command of commands) {
+            this.batchLimits[command] = typeof limit === 'number' ? limit : limit(command).ms;
+          }
           const full = { BW_VSCODE_TEST_CACHE: process.env.BW_VSCODE_TEST_CACHE ?? vscodeTestCacheDir(), ...env };
           return commands.map((command) => ({ command, exitCode: this.runner(command, this.files(tip), full) }));
         },

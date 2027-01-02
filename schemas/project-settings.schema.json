@@ -15,6 +15,11 @@
       "additionalProperties": { "type": "array", "items": { "type": "string" } },
       "description": "Path filters for gate commands: { \"<a gateCommands entry>\": [\"kit/\", \"!kit/test/\"] }. The merge queue's rerun runs such a command only when the bead's diff touches one of its paths; a command not named always runs."
     },
+    "gateTimeouts": {
+      "type": "object",
+      "additionalProperties": { "type": "number", "exclusiveMinimum": 0 },
+      "description": "Time limits in minutes for the commands verify and the merge queue run, keyed by an exact command or by a tier name (kit, integration), which covers every command of that tier. A command not covered keeps its tier's built-in limit (kit 30, integration 20), else 10."
+    },
     "allowedCommands": {
       "type": "array",
       "items": { "type": "string" },

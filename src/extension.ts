@@ -2564,7 +2564,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
     // a cache miss.
     mainBaseline: mainBaselineGate(fileMainBaselineStore(path.join(context.globalStorageUri.fsPath, 'main-baseline')), async (sha) => {
       const commands = verifyCommands();
-      const run = await runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', sha, commands, {}, 'baseline');
+      const run = await runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', sha, commands, { commandTimeouts: () => currentProjectSettings().gateTimeouts }, 'baseline');
       await settleRedMain(run, { tier: '', source: 'baseline', sha, commands });
       return [...run.failingTests];
     }),
@@ -2573,7 +2573,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
       // bw-unfa: a local land squashes onto the local target branch, so verify merges onto that same tip.
       const repoRoot = beadsFolder()?.uri.fsPath;
       const baseRef = repoRoot !== undefined && landsLocally(repoRoot) ? async () => `refs/heads/${await resolveMainRefAsync(repoRoot)}` : undefined;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders, testResultsPaths: () => currentProjectSettings().testResultsPaths, ...(baseRef ? { baseRef } : {}) }) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag, onStaleCheckoutSkipped: reportStaleCheckout, mediaFolders: () => currentProjectSettings().mediaFolders, testResultsPaths: () => currentProjectSettings().testResultsPaths, commandTimeouts: () => currentProjectSettings().gateTimeouts, ...(baseRef ? { baseRef } : {}) }) : undefined;
     },
     get commands() {
       return verifyCommands();
@@ -2609,6 +2609,7 @@ function activateEnabled(context: vscode.ExtensionContext): BeadweaverApi {
           },
           commands: verifyCommands(),
           commandPaths: currentProjectSettings().gatePaths,
+          commandTimeouts: currentProjectSettings().gateTimeouts,
           judgeRemoval: worktreeRemovalJudge(),
         }).process(issues, env),
     },

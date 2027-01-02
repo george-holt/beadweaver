@@ -1452,7 +1452,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
 - Adapter: "against the base" is `git merge-base HEAD main` in the refinery checkout, so only
   committed work counts (uncommitted edits and untracked files in the session's worktree are not
   seen) and `main` moving on does not show up as the session's change. `run` executes each
-  command through the shell in that checkout with a 10-minute limit (the kit tier 30, the integration tier 20, bw-uwqd); on timeout the whole
+  command through the shell in that checkout with a time limit of its own (["Time limits per command"](#time-limits-per-command-bw-nfrt)); on timeout the whole
   process tree is killed and the run fails.
 - Refinery checkout (`prepare`/`dispose` on `VerifyWorkspace`, implemented by `gitVerifyWorkspace`;
   the merge queue reuses it): verify makes a temporary detached worktree
@@ -2958,6 +2958,23 @@ touches run in a clean checkout of it, one merge at a time, logged with `scope: 
 result is measurement only: it never blocks, delays, parks or reopens anything. Off unless `shadowTiers` is set.
 Details and the week's report: [docs/testing.md](../testing.md) "Shadow runs after merge".
 
+#### Time limits per command (bw-nfrt)
+
+Verify and the merge queue's re-check, the batch path included, give each command its own time limit
+([verifyWorkspace.ts](../../src/dispatch/verifyWorkspace.ts) `commandLimit`), the first of:
+
+1. `gateTimeouts[<the exact command>]`;
+2. `gateTimeouts.kit` or `gateTimeouts.integration`, which cover every command of that tier (the whole-tier npm
+   scripts and `run-selected.js <tier>`, whose file list changes from bead to bead);
+3. the tier's built-in limit: kit 30 minutes, integration (and host) 20 (bw-uwqd);
+4. 10 minutes.
+
+`gateTimeouts` is a settings key in minutes, read from all three layers like `gateCommands`. A command over its limit
+has its whole process tree killed, and its output ends with the limit it hit and where that came from
+(`time limit reached (10 min, the default limit): command timed out after 600000 ms and was killed`). This repo sets
+integration 40 and kit 45 in `.beadweaver/settings.json`: on 2026-12-04 the integration tier was killed at 20 minutes
+while another verify ran (bw-rhme, which splits the suites so that a single command stays short).
+
 #### Merge queue: path-conditional gate commands (bw-zgdn)
 
 The project settings file's `gatePaths` maps a gate command to path prefixes; the queue's rerun
@@ -3322,7 +3339,7 @@ The folder also holds `location.json` (the main checkout it was made for), writt
 - **Per field, in the order local, project, user, built-in default.** A field present but invalid in a layer (wrong type, unknown enum value) is logged and falls back to the *next* layer, not the default. A missing or unparseable file is no layer. Keep local files to the keys you mean to override: a key written at its default (the one-time migration from `.vscode/settings.json` writes every key) still wins over the project and user layers.
 - **The project layer is the landed tree.** It is `git show refs/beadweaver/<main>:.beadweaver/settings.json` (one local git call, no fetch), never a working tree or a bead branch. A bead that edits the file is verified and landed under its base's settings; the next bead sees the new values once the queue has moved the ref. No ref, or no file at it: no project layer.
 - **Not project-settable: `allowedCommands`, `intervalCommands`, `shadowTiers`, `validations`, `queueRerun`, `testSlotLimit`, `testPriority`, and `sessionCap`** (the session cap is VS Code's `beadweaver.lite.maxSessions`, user scope). They constrain what a session may run or what the host runs unattended, so a landed change would widen the next session with only the merge as review. A project file that sets one has it ignored, with a logged line naming the key (R12); local and user still set them. (`validations`, `queueRerun`, `testSlotLimit` and `testPriority` are not named in the design table; they are classed with the host-unattended and capacity keys.)
-- **Takes all three layers:** `landStrategy` (default `squash`), `catchUpMinutes` (default 5, `0` off; an explicit `beadweaver.git.catchUpMinutes` in VS Code Settings still wins), `mergePath`, `onPostMergeFailure`, `idPrefix`, `gateCommands`, `gatePaths`, `intervalMinutes`, `quietWindows`.
+- **Takes all three layers:** `landStrategy` (default `squash`), `catchUpMinutes` (default 5, `0` off; an explicit `beadweaver.git.catchUpMinutes` in VS Code Settings still wins), `mergePath`, `onPostMergeFailure`, `idPrefix`, `gateCommands`, `gatePaths`, `gateTimeouts`, `intervalMinutes`, `quietWindows`.
 - `bw settings show` prints every field, its value and the layer it came from (`local`, `project`, `user` or `default`), then a `warning:` line for each ignored or fallen-back value.
 
 ## Target branch (bw-rjqy)

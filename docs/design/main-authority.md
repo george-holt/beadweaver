@@ -364,7 +364,7 @@ Those stay local and user only. Everything else takes all three layers.
 | `mergePath` | local, project, user | project policy |
 | `onPostMergeFailure` | local, project, user | project policy |
 | `idPrefix` | local, project, user | belongs with the repo's beads; the kit's `idFormat` already lives in the repo |
-| `gateCommands`, `gatePaths` | local, project, user | the project's own build and test commands belong with its code; read from the landed tree, so a bead cannot weaken its own gate |
+| `gateCommands`, `gatePaths`, `gateTimeouts` | local, project, user | the project's own build and test commands belong with its code; read from the landed tree, so a bead cannot weaken its own gate |
 | `intervalMinutes` | local, project, user | preference |
 | `gates`, `areas` ([gates.md](gates.md)) | local, project, user | how strictly each point is checked; resolved per gate, not per field, by `src/gates/readPolicy.ts` (the one reader), and a project `lock` is a floor the other layers cannot loosen. They loosen no session permission, so the project may set them |
 | `sessionCap` | not a project-file key (bw-yava) | machine capacity, not project policy: it is VS Code's `beadweaver.lite.maxSessions`, user scope only |

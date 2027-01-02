@@ -56,6 +56,7 @@ export const FIELDS: readonly Field[] = [
   { key: 'idPrefix', repo: true, valid: (v) => typeof v === 'string' },
   { key: 'gateCommands', repo: true, valid: isStrings },
   { key: 'gatePaths', repo: true, valid: (v) => isObject(v) && Object.values(v as object).every(isStrings) },
+  { key: 'gateTimeouts', repo: true, valid: (v) => isObject(v) && Object.values(v as object).every((n) => typeof n === 'number' && n > 0) },
   { key: 'intervalMinutes', repo: true, valid: isPosInt },
   { key: 'quietWindows', repo: true, valid: isStrings },
   { key: 'passGroupSize', repo: true, valid: isPosInt },

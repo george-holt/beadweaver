@@ -23,7 +23,7 @@ import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQue
 import { touchesPaths } from './shadowRuns';
 import { checkBead, CommandPaths, NO_VERIFY_COMMANDS_DETAIL, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import type { RemovalJudge } from './removalJudge';
-import { RunTag, runLogEnv } from './verifyWorkspace';
+import { CommandLimit, commandLimit, CommandTimeouts, RunTag, runLogEnv } from './verifyWorkspace';
 
 /** `commit` is the squash itself; `kitCommit` (bw-wnaz) is the kit reinstall commit on top of it, present exactly when the squash touched `kit/`: the chain's tip is then `kitCommit`. */
 export type SquashResult = { ok: true; commit: string; kitCommit?: string } | { ok: false; reason: string };
@@ -33,7 +33,7 @@ export interface BatchStaging {
   /** Squashes `branch` onto the chain's tip as one new commit; a conflict or an empty squash leaves the tip where it was. */
   squash(branch: string, message: string): Promise<SquashResult>;
   /** Runs each command once, in order, against the chain's current tip, with `env` added to its environment. */
-  run(commands: readonly string[], env: Record<string, string>, timeoutMs: number): Promise<{ command: string; exitCode: number }[]>;
+  run(commands: readonly string[], env: Record<string, string>, limit: number | ((command: string) => CommandLimit)): Promise<{ command: string; exitCode: number }[]>;
   /** Discards the staging checkout; the commits it made stay addressable by sha, so `landChain` can still take the tip. */
   dispose(): Promise<void>;
 }
@@ -68,7 +68,10 @@ export interface BatchDeps {
   commandPaths?: CommandPaths;
   /** The independent check for an unexplained removed test (bw-xrxu), used by the per-bead cheap checks (bw-ksjc). */
   judgeRemoval?: RemovalJudge;
+  /** One limit for every command, overriding `commandTimeouts`. */
   timeoutMs?: number;
+  /** The project's `gateTimeouts` (bw-nfrt): the batch check limits each command as verify does (`commandLimit`). */
+  commandTimeouts?: CommandTimeouts;
   /** Called with a line per batch attempt and per bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
 }
@@ -93,7 +96,7 @@ interface BuildResult {
 
 interface BuildCtx {
   git: BatchGit;
-  timeoutMs: number;
+  limit: number | ((command: string) => CommandLimit);
   commands: readonly string[];
   commandPaths?: CommandPaths;
   /** The test slot the queue holds, passed to every command (bw-unfy.8). */
@@ -136,7 +139,7 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
       return { tip: landed[landed.length - 1].tip, landed, excluded, passed: true, detail: 'no command selected by the changed paths' };
     }
     // bw-eawb: the run lines these commands append name every bead in this (sub-)batch, so a failure is attributable.
-    const runs = await staging.run(selected, runLogEnv(batchRunTag(landed, ctx.env)), ctx.timeoutMs);
+    const runs = await staging.run(selected, runLogEnv(batchRunTag(landed, ctx.env)), ctx.limit);
     const failed = runs.filter((r) => r.exitCode !== 0);
     return {
       tip: landed[landed.length - 1].tip,
@@ -251,7 +254,7 @@ export class MergeBatch {
     }
     const ctx: BuildCtx & { report?(message: string): void } = {
       git,
-      timeoutMs: this.deps.timeoutMs ?? 10 * 60 * 1000,
+      limit: this.deps.timeoutMs ?? ((command) => commandLimit(command, this.deps.commandTimeouts)),
       commands: this.deps.commands,
       commandPaths: this.deps.commandPaths,
       report: this.deps.report,

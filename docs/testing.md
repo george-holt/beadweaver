@@ -615,8 +615,9 @@ it in the other 9. 1200s is 2x the worst passing run: room for host load, while 
 cannot stall the suite for more than 20 minutes. `BW_KIT_CONCURRENCY=1` gives back the old
 one-file-at-a-time run.
 
-**Verify's per-tier command limits (bw-uwqd)**: verify (`gitVerifyWorkspace.run`, `src/dispatch/verifyWorkspace.ts`)
-kills a command at a limit chosen by its tier (`timeoutForCommand`), not one 600 s for all:
+**Verify's command limits (bw-uwqd, bw-nfrt)**: verify and the merge queue's re-check kill a command at its own limit
+(`commandLimit`, `src/dispatch/verifyWorkspace.ts`), not one 600 s for all. The project's `gateTimeouts` setting changes
+any of them ([conventions](design/conventions.md#time-limits-per-command-bw-nfrt)); unset, the built-in ones are:
 
 | Tier (command) | Limit | Reason |
 |---|---|---|

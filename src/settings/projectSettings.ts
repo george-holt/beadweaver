@@ -41,6 +41,10 @@ export interface ProjectSettings {
   /** Path filters for gate commands (bw-zgdn): `{ "<a gateCommands entry>": ["kit/", "!kit/test/"] }`. The merge queue's
    * rerun runs such a command only when the bead's diff touches one of its paths; a command not named always runs. */
   gatePaths: Record<string, string[]>;
+  /** Time limits in minutes (bw-nfrt): `{ "<a command, or kit | integration>": 45 }`, read by verify and the merge queue's
+   * re-check (`commandLimit`, verifyWorkspace.ts). A command not covered keeps its tier's built-in limit, else 10 minutes.
+   * Absent until set. */
+  gateTimeouts?: Record<string, number>;
   /** Extra commands a dispatched session may run beyond the defaults (was `beadweaver.lite.allowedCommands`). */
   allowedCommands: string[];
   /** How a bead reaches `main`: Beadweaver's merge queue, or a plain GitHub PR. */
@@ -231,6 +235,14 @@ function gatePaths(v: unknown): Record<string, string[]> {
   return out;
 }
 
+/** `{ key: minutes }` with every blank key or non-positive value dropped (bw-nfrt). */
+function gateTimeouts(v: unknown): Record<string, number> {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => e[0].trim() !== '' && typeof e[1] === 'number' && Number.isFinite(e[1]) && e[1] > 0));
+}
+
 function shadowTiers(v: unknown): ShadowTier[] {
   if (!Array.isArray(v)) {
     return [];
@@ -304,6 +316,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     ...(r.rankMode === 'epicFirst' || r.rankMode === 'priorityFirst' ? { rankMode: r.rankMode } : {}),
     ...(r.landing === 'pullRequest' || r.landing === 'local' ? { landing: r.landing } : {}),
     ...(Object.keys(resultsPaths(r.testResultsPaths)).length > 0 ? { testResultsPaths: resultsPaths(r.testResultsPaths) } : {}),
+    ...(Object.keys(gateTimeouts(r.gateTimeouts)).length > 0 ? { gateTimeouts: gateTimeouts(r.gateTimeouts) } : {}),
     ...(r.requireChecks === true ? { requireChecks: true as const } : {}),
     ...(r.githubCi === true ? { githubCi: true as const } : {}),
     ...(r.disabled === true ? { disabled: true as const } : {}),

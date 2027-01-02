@@ -29,7 +29,7 @@ import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
-import { GIT_IDENTITY, provideDependencies,runCommand, runsDir, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
+import { commandLimit, GIT_IDENTITY, provideDependencies,runCommand, runsDir, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 import { pruneRunsQuietly, RunHandle } from './runRecord';
 import type { LandStrategy } from '../settings/settingsLayers';
 import { isSpecPage, resolveConflictedText } from './specPageMerge';
@@ -1043,9 +1043,9 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
       return kit.kitCommit === undefined ? { ok: true, commit } : { ok: true, commit, kitCommit: kit.kitCommit };
     },
 
-    async run(commands, env, timeoutMs) {
+    async run(commands, env, limit) {
       // bw-weaj, bw-nkyd: matched against the batch's own lockfile; a failed install shows as the commands failing
-      await provideDependencies(dir, repo, timeoutMs).catch(() => undefined);
+      await provideDependencies(dir, repo, typeof limit === 'number' ? limit : commandLimit('npm ci').ms).catch(() => undefined);
       const runs: { command: string; exitCode: number }[] = [];
       // bw-tbws: the batch's once-per-batch check keeps a record and its full log like every other run.
       const keep = await runsDir(repo).catch(() => undefined);
@@ -1060,7 +1060,7 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
       record?.plan(commands); // bw-gtzc: the steps still to come are listed
       try {
         for (const command of commands) {
-          const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, timeoutMs, env, undefined, undefined, onOutput);
+          const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, typeof limit === 'number' ? limit : limit(command), env, undefined, undefined, onOutput);
           const { exitCode } = await (record ? record.command(command, go) : go());
           runs.push({ command, exitCode });
         }

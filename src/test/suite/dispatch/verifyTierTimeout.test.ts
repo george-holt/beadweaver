@@ -1,5 +1,8 @@
 import * as assert from 'assert';
-import { INTEGRATION_TIER_TIMEOUT_MS, KIT_TIER_TIMEOUT_MS, timeoutForCommand } from '../../../dispatch/verifyWorkspace';
+import { killedByTimeout } from '../../../dispatch/verify';
+import { commandLimit, INTEGRATION_TIER_TIMEOUT_MS, KIT_TIER_TIMEOUT_MS, timedOutLine, timeoutForCommand } from '../../../dispatch/verifyWorkspace';
+import { parseProjectSettings } from '../../../settings/projectSettings';
+import { resolveSettings } from '../../../settings/settingsLayers';
 
 const TEN_MIN = 10 * 60 * 1000;
 
@@ -40,5 +43,53 @@ suite('timeoutForCommand (bw-uwqd): verify limits per tier', () => {
     assert.strictEqual(timeoutForCommand('npm test'), TEN_MIN);
     assert.strictEqual(timeoutForCommand('npm run test:scripts'), TEN_MIN);
     assert.strictEqual(timeoutForCommand('npm run compile'), TEN_MIN);
+  });
+});
+
+suite('commandLimit (bw-nfrt): a time limit per command or tier from the settings', () => {
+  const minutes = (n: number): number => n * 60 * 1000;
+
+  test('a command named in gateTimeouts gets its own limit, the others keep 10 minutes', () => {
+    const set = { 'npm test': 25 };
+    assert.strictEqual(commandLimit('npm test', set).ms, minutes(25));
+    assert.strictEqual(commandLimit('npm run compile', set).ms, TEN_MIN);
+  });
+
+  test('a tier name covers every command of that tier, the selected-files ones too', () => {
+    const set = { kit: 45, integration: 40 };
+    assert.strictEqual(commandLimit('node scripts/run-selected.js kit a.js b.js', set).ms, minutes(45));
+    assert.strictEqual(commandLimit('npm run test:kit', set).ms, minutes(45));
+    assert.strictEqual(commandLimit('node scripts/run-selected.js host y.test.ts', set).ms, minutes(40));
+    assert.strictEqual(commandLimit('npm run test:integration', set).ms, minutes(40));
+  });
+
+  test('the exact command wins over its tier, and a setting can be shorter than the built-in limit', () => {
+    assert.strictEqual(commandLimit('npm run test:kit', { kit: 45, 'npm run test:kit': 5 }).ms, minutes(5));
+  });
+
+  test('an unset tier command keeps its built-in limit', () => {
+    assert.strictEqual(commandLimit('npm run test:kit', {}).ms, KIT_TIER_TIMEOUT_MS);
+    assert.strictEqual(commandLimit('npm run test:integration').ms, INTEGRATION_TIER_TIMEOUT_MS);
+  });
+
+  test('gateTimeouts is read from the project settings, keeping only positive minutes', () => {
+    assert.deepStrictEqual(parseProjectSettings({ gateTimeouts: { kit: 45, 'npm test': 0, x: '5', ' ': 3 } }).gateTimeouts, { kit: 45 });
+    assert.strictEqual(parseProjectSettings({}).gateTimeouts, undefined);
+    assert.deepStrictEqual(resolveSettings({ repo: { gateTimeouts: { kit: 45 } } }).settings.gateTimeouts, { kit: 45 });
+    assert.deepStrictEqual(resolveSettings({ local: { gateTimeouts: { kit: 50 } }, repo: { gateTimeouts: { kit: 45 } } }).settings.gateTimeouts, { kit: 50 });
+  });
+
+  test('a timed-out command says which limit it hit, and still reads as a timeout', () => {
+    const cases: [string, Record<string, number>, RegExp][] = [
+      ['npm test', {}, /10 min, the default limit/],
+      ['npm test', { 'npm test': 25 }, /25 min, gateTimeouts\["npm test"\]/],
+      ['npm run test:kit', { kit: 45 }, /45 min, gateTimeouts\["kit"\]/],
+      ['npm run test:kit', {}, /30 min, the built-in kit limit/],
+    ];
+    for (const [command, set, says] of cases) {
+      const line = timedOutLine(commandLimit(command, set));
+      assert.match(line, says);
+      assert.ok(killedByTimeout(`some output\n${line}`), line);
+    }
   });
 });

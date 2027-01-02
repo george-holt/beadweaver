@@ -3,7 +3,7 @@ import { Issue } from '../../../backend/types';
 import { META_MERGED_COMMIT, META_PUSH_PENDING } from '../../../dispatch/conventions';
 import { MergeBatch } from '../../../dispatch/mergeBatch';
 import { QueueBackend } from '../../../dispatch/mergeQueue';
-import { vscodeTestCacheDir } from '../../../dispatch/verifyWorkspace';
+import { commandLimit, vscodeTestCacheDir } from '../../../dispatch/verifyWorkspace';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
 
@@ -57,6 +57,20 @@ suite('MergeBatch (in-memory repo, bw-bqxx)', () => {
       assert.strictEqual(repo.localBranchExists(`bead/${id}`), false, `${id} branch removed`);
       assert.ok(repo.mainFile(`${id}.txt`) !== undefined, `${id}.txt landed on main`);
     }
+  });
+
+  test('bw-nfrt AC3: the batch check gives each command the same limit verify does', async () => {
+    const backend = memoryBackend([bead('bw-a', repo.makeBead('bw-a', 'a.txt').dir)]);
+    const batch = new MergeBatch({ backend, git: repo.batchGit, workspaceFor: repo.workspaceFor, commands: ['pass', 'npm run test:kit', 'npm run test:integration'], commandTimeouts: { pass: 3, kit: 45 } });
+
+    repo.runner = () => 0;
+    await batch.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(repo.batchLimits, {
+      pass: commandLimit('pass', { pass: 3 }).ms,
+      'npm run test:kit': commandLimit('npm run test:kit', { kit: 45 }).ms,
+      'npm run test:integration': commandLimit('npm run test:integration').ms,
+    });
   });
 
   test('bw-rkyk AC3: a bead whose origin branch holds a commit its local branch never had is not batched; the others still land', async () => {
