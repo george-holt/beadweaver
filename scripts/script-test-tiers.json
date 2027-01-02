@@ -109,6 +109,7 @@
     "scripts/shadow-report.test.js",
     "scripts/store/convert.test.js",
     "scripts/survival/snapshot.test.js",
+    "scripts/test-shards.test.js",
     "scripts/test-progress.test.js",
     "scripts/test-summary.test.js",
     "scripts/ui-review/install.test.js",

@@ -5,6 +5,10 @@
  * runs and into the sentence the check shows the user at Merge: what ran, what was skipped and why. Pure.
  */
 
+// bw-rhme: the shards' balancing, shared with `npm run test:integration:<i>` and `test:kit:<i>`.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { splitFiles } = require('../../scripts/shard-balance.js') as { splitFiles(tier: string, files: string[]): string[][] };
+
 export type SelectedTier = 'host' | 'integration' | 'kit' | 'tooling';
 
 /** `scripts/select-tests.js` `select`'s answer, plus how many tests each tier has (`counts`). */
@@ -48,8 +52,9 @@ export function planSelection(sel: TestSelection): SelectionPlan {
     const files = sel.selected.filter((s) => s.tier === tier).map((s) => s.file);
     const total = sel.counts[tier];
     if (files.length > 0) {
-      commands.push(`node scripts/run-selected.js ${tier} ${files.join(' ')}`);
-      ran.push(`${tier} ${files.length} of ${total} (${files.slice(0, 5).map(base).join(', ')}${files.length > 5 ? `, +${files.length - 5} more` : ''})`);
+      const groups = splitFiles(tier, files);
+      commands.push(...groups.map((g) => `node scripts/run-selected.js ${tier} ${g.join(' ')}`));
+      ran.push(`${tier} ${files.length} of ${total} (${files.slice(0, 5).map(base).join(', ')}${files.length > 5 ? `, +${files.length - 5} more` : ''})${groups.length > 1 ? ` in ${groups.length} commands` : ''}`);
     }
     if (total - files.length > 0) {
       skipped.push(`${tier} ${total - files.length}`);
