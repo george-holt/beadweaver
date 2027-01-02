@@ -150,6 +150,51 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.ok(/timed out/i.test(r.output), r.output);
   });
 
+  test('run (bw-zjsc): a command ends when its process exits though a leftover child still holds its output, and the verify log names the child', async function () {
+    this.timeout(90000);
+    const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-leftover-'));
+    const pidFile = path.join(tools, 'sleeper.pid');
+    fs.writeFileSync(path.join(tools, 'sleeper.js'), `setTimeout(() => {}, 120000);\n`);
+    // Detached with the command's own stdout/stderr, then the command exits: the push worker's shape (bw-qmry).
+    fs.writeFileSync(
+      path.join(tools, 'leak.js'),
+      `const c = require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'sleeper.js')], { detached: true, stdio: 'inherit', cwd: __dirname, windowsHide: true });
+require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));
+c.unref();
+console.log('leak done');
+`,
+    );
+    const ws = gitVerifyWorkspace(dir, { beadId: 'bw-leak', timeoutMs: 60000 });
+    let pid = 0;
+    try {
+      await ws.prepare!();
+      const started = Date.now();
+      const r = await ws.run(`node "${path.join(tools, 'leak.js')}"`);
+      const took = Date.now() - started;
+      pid = Number(fs.readFileSync(pidFile, 'utf8'));
+      assert.strictEqual(r.exitCode, 0, r.output);
+      assert.ok(took < 45000, `took ${took} ms: it waited for the leftover child\n${r.output}`);
+      assert.doesNotMatch(r.output, /timed out/i);
+      assert.match(r.output, /leak done/);
+      const log = fs.readFileSync((await ws.logPath!()) as string, 'utf8');
+      assert.match(log, new RegExp(`\\bpid ${pid}\\b.*sleeper\\.js`), log);
+    } finally {
+      if (pid) {
+        try {
+          process.kill(pid);
+        } catch {
+          // already gone
+        }
+      }
+      await ws.dispose!();
+      try {
+        fs.rmSync(tools, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // temp cleanup is best effort
+      }
+    }
+  });
+
   suite('slot wait (bw-asvn): a command is timed from when verify holds the test slot', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const slotScript = require('../../../scripts/test-slot.js') as { acquire(o: { env: NodeJS.ProcessEnv; cwd: string; project: string; pollMs: number }): Promise<{ release(): void }> };

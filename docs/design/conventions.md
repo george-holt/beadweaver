@@ -1454,6 +1454,14 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   seen) and `main` moving on does not show up as the session's change. `run` executes each
   command through the shell in that checkout with a 10-minute limit (the kit tier 30, the integration tier 20, bw-uwqd); on timeout the whole
   process tree is killed and the run fails.
+  A command **ends when its process exits** (bw-zjsc), not when its output closes, and the limit counts only until
+  then. If the output is still open 2 s after the exit, something the command started was left running: the log says so,
+  names it, and the command's own exit code stands. The leftover is not killed. *Why:* a detached grandchild can hold
+  the pipe (`cmd` with a redirect and `powershell` pass their inheritable copy of it on, even to a child started with
+  `stdio: 'ignore'`), and waiting for the pipe reported passing kit runs as timeouts. Windows keeps only a dead
+  parent's pid, so the names there are what descends from the shell plus processes started during the command whose
+  parent is gone, which may include unrelated ones; on Linux they are the processes carrying the command's
+  `BW_COMMAND_MARKER`.
 - Refinery checkout (`prepare`/`dispose` on `VerifyWorkspace`, implemented by `gitVerifyWorkspace`;
   the merge queue reuses it): verify makes a temporary detached worktree
   (`<tmpdir>/bw-verify-*`, `git worktree add --detach`) at the bead worktree's committed `HEAD`,
