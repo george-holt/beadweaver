@@ -1,7 +1,9 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { parseProjectSettings } from '../../../settings/projectSettings';
+import { parseProjectSettings, validationsOf } from '../../../settings/projectSettings';
+import { resolveSettings } from '../../../settings/settingsLayers';
+import { gateCommandsOf } from '../../../dispatch/validations';
 import { runnerCounts, checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf, criteriaOf, waitingReasonOfFailedChecks } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { BeadEvent } from '../../../dispatch/events';
@@ -1258,6 +1260,51 @@ suite('bw-kxnt: the committed gate runs the five quick source checks, each selec
     const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: [{ path: 'docs/a.md', status: 'modified' }] }, ran), gate);
     assert.strictEqual(check(r, 'rerun').ok, true);
     assert.deepStrictEqual(ran, ['npm run compile', 'npm test']);
+  });
+});
+
+suite('bw-fwqv: a local check list adds to the committed one, and the check says what ran and what was skipped', () => {
+  const HIDE = 'node node_modules/mocha/bin/mocha.js --ui tdd out/test/integration/windowsHide.test.js';
+  const ASSERTIONS = 'node --test scripts/check-test-assertions.test.js';
+  const CSS = 'node --test scripts/check-css-tokens.test.js';
+  // The settings bw-wwvx was verified under: the committed file at e6341c8e3^ (abridged to three path-filtered checks) and
+  // the user's local file, which held only the first two commands.
+  const repo = {
+    gateCommands: ['npm run compile', 'npm test', CSS, ASSERTIONS, HIDE],
+    gatePaths: { [CSS]: ['webview/'], [ASSERTIONS]: ['src/test/'], [HIDE]: ['src/'] },
+  };
+  const local = { gateCommands: ['npm run compile', 'npm test'], gatePaths: {} };
+  const changed: ChangedFile[] = ['docs/design/store-restore.md', 'src/dispatch/storeRestore.ts', 'src/extension.ts', 'src/test/integration/storeRestore.test.ts'].map((p) => ({
+    path: p,
+    status: 'modified',
+  }));
+
+  test("replaying bw-wwvx: every committed check its paths match runs, then the selected tests, and each check is named with why", async () => {
+    const { settings } = resolveSettings({ local, repo });
+    const ran: string[] = [];
+    const ws: VerifyWorkspace = {
+      ...fakeWorkspace({ files: changed }, ran),
+      async selectTests() {
+        return { everything: false, everythingBecause: [], selected: [{ file: 'src/test/integration/storeRestore.test.ts', tier: 'integration', reasons: [] }], counts: { host: 0, integration: 1, kit: 0, tooling: 0 } };
+      },
+    };
+
+    const r = await verifyBead('bw-x', fakeBackend(bead()), ws, { commands: gateCommandsOf(validationsOf(settings)), commandPaths: settings.gatePaths });
+
+    assert.deepStrictEqual(ran, ['npm run compile', 'npm test', ASSERTIONS, HIDE, 'node scripts/run-selected.js integration src/test/integration/storeRestore.test.ts']);
+    const detail = check(r, 'rerun').detail;
+    assert.ok(detail.includes(`ran \`npm run compile\` (runs for every change), \`npm test\` (runs for every change), \`${ASSERTIONS}\` (changed files under src/test/), \`${HIDE}\` (changed files under src/)`), detail);
+    assert.ok(detail.includes(`skipped \`${CSS}\` (no changed file under webview/)`), detail);
+  });
+
+  test('a failed run still names the checks that passed and the ones skipped', async () => {
+    const r = await checkBead(bead(), fakeWorkspace({ files: changed, runs: { 'npm test': { exitCode: 1, output: '1 failing' } } }), {
+      commands: repo.gateCommands,
+      commandPaths: repo.gatePaths,
+    });
+    const detail = check(r, 'rerun').detail;
+    assert.ok(detail.includes('ran `npm run compile` (runs for every change)'), detail);
+    assert.ok(detail.includes(`skipped \`${CSS}\``), detail);
   });
 });
 

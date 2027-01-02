@@ -3,7 +3,7 @@
  * (`~/.beadweaver/projects/<name>.json`), project (`.beadweaver/settings.json`) and user (`~/.beadweaver/settings.json`),
  * resolved per field -- local, then project, then user, then the built-in default (bw-egej.4: Claude Code's names; the
  * identifiers `repo` and `global` stay in `RawLayers` and the gate policy, never shown). A field that is present but
- * invalid in one layer falls back to the next.
+ * invalid in one layer falls back to the next. Gate commands are the exception: see `addCommittedGate`.
  *
  * The project layer is read from the landed tree, `git show refs/beadweaver/<main>:.beadweaver/settings.json`, never from a
  * working tree: a session that edits the file changes nothing until the edit lands through the queue, and the verify and
@@ -154,6 +154,7 @@ export function resolveSettings(layers: RawLayers): SettingsReport {
     (out as unknown as Record<string, unknown>)[key] = value;
     sources[key] = found;
   }
+  addCommittedGate(out, sources, repo, local);
   // `queueRerun: never` needs a chosen response to a red main (bw-unfy.2): recorded when any layer names it validly.
   const named = [local, repo, global].some((l) => l.onPostMergeFailure === 'revert' || l.onPostMergeFailure === 'fixForward');
   if (named) {
@@ -162,6 +163,27 @@ export function resolveSettings(layers: RawLayers): SettingsReport {
     delete out.onPostMergeFailureSet;
   }
   return { settings: out, sources, warnings };
+}
+
+/**
+ * The one exception to per-field resolution (bw-fwqv): committed gate commands always run. The local layer adds commands,
+ * with its own paths, and cannot drop a committed one or narrow when it runs -- a local list that replaced the committed
+ * one let a bead pass verify without a check the project requires.
+ */
+function addCommittedGate(out: LayeredSettings, sources: Record<string, Layer>, repo: Record<string, unknown>, local: Record<string, unknown>): void {
+  const project = parseProjectSettings(repo);
+  const committed = project.gateCommands;
+  if (committed.length === 0) {
+    return;
+  }
+  const extra = parseProjectSettings(local).gateCommands.filter((c) => !committed.includes(c));
+  const pick = (commands: readonly string[], paths: Record<string, string[]>): [string, string[]][] =>
+    commands.filter((c) => paths[c]).map((c) => [c, paths[c]]);
+  out.gatePaths = Object.fromEntries([...pick(committed, project.gatePaths), ...pick(extra, out.gatePaths)]);
+  out.gateCommands = [...committed, ...extra];
+  out.committedGateCommands = committed;
+  sources.gateCommands = extra.length > 0 ? 'local' : 'project';
+  sources.gatePaths = 'project';
 }
 
 function readJsonObject(file: string, label: string, warnings: string[]): unknown {
