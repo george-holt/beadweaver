@@ -1812,6 +1812,11 @@ present and fresh.
 a VS Code profile and an extest storage directory. All are removed on exit unless `--keep` (or `BW_KEEP_TEMP=1`,
 see [Temp workspaces](#temp-workspaces-bw_keep_temp-and-the-sweep)), which leaves them and prints the workspace path.
 
+**A demo that slings calls `trustDemoFolder(claudeConfigDir, workspace)`** (bw-vefb) with the run's own temp
+`CLAUDE_CONFIG_DIR`. The workspace is new on every run, so Claude Code does not trust it and the launcher would stop at
+its modal question, which a test host refuses and nothing in a demo answers. The helper refuses a config directory
+outside the temp folder, so the user's own `.claude.json` is never written.
+
 | Entry point | Scenario |
 |---|---|
 | `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended`, `demo:review`, `demo:terminal-sessions` | basic |
