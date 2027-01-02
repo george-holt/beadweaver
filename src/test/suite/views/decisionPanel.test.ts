@@ -670,6 +670,25 @@ suite('decision screen keeps your place (bw-mysd.1)', () => {
     assert.strictEqual(panel.panel.webview.html, before, 'same string, so no new nonce, so no assignment');
   });
 
+  test('a cancelled Merge leaves webview.html unassigned, so a recording started meanwhile keeps playing (bw-czcn.9)', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    const bead = issue('bw-k0', READY);
+    const panel = DecisionPanel.show(
+      bead.id,
+      {
+        backend: { show: async () => bead },
+        actions: { ...fakeActions(), merge: async () => ({ queued: false, reason: 'cancelled', message: '' }) },
+        report: () => undefined,
+      },
+      ev.event,
+    );
+    panels.push(panel);
+    await sleep(80);
+    const before = panel.panel.webview.html;
+    await panel.handleMessage({ type: 'merge', note: '' });
+    assert.strictEqual(panel.panel.webview.html, before);
+  });
+
   test('a change event while the page has reported touched input posts the banner and does not replace the page', async () => {
     const { panel, state, fire } = openCounting(issue('bw-k2', READY));
     await sleep(80);

@@ -2238,6 +2238,14 @@ Test: `npm run compile && npm run compile:tests`, then `node --test scripts/demo
 windows (about 2 minutes). Under `npm run test:scripts` the recording tests are skipped; the refusals and the starting
 commit helper run.
 
+## Reviewing a recorded change, end to end (`npm run demo:watch-at-merge`, bw-czcn.9)
+
+`scripts/demo/run-watch-at-merge-demo.js` records a real UI fix of this repo (bw-fmty) with `demo:record`'s command in a
+throwaway clone, then reviews it on the decision page of a scripted bead in an ordinary VS Code window, from **Merge…**
+to the merge, and writes the walkthrough and its recording to bw-czcn.9's media folder. It needs ffmpeg and takes a
+test slot while it records. **An ordinary window, not an extension test:** VS Code refuses modal dialogs while it hosts
+a test run, so a demo that has to show one of Merge's questions drives the window over DevTools from outside.
+
 ## Demo recordings and their captions
 
 Every `npm run demo:*` runner builds `recording.mp4` through one shared module,

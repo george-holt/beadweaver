@@ -23,6 +23,14 @@ test('BW_FAKE_EVIDENCE gives a bead real-looking evidence: its text and media pe
   assert.deepStrictEqual(doneEvidence('demo-hello.2', bead, 'r.md', {})[0].evidence, 'scripted demo session (no real evidence)', 'without the knob, as before');
 });
 
+test('BW_FAKE_EVIDENCE can say what the user should look for on a [review] criterion (bw-czcn.9)', () => {
+  const bead = { acceptance_criteria: '1. [review] nothing overlaps\n2. [review] the wide lane is unchanged' };
+  const env = { BW_FAKE_EVIDENCE: JSON.stringify({ 'demo-a': { criteria: { 1: { review: 'The header stays on one row.' } } } }) };
+  const given = doneEvidence('demo-a', bead, 'r.md', env);
+  assert.strictEqual(given[0].review, 'The header stays on one row.');
+  assert.match(given[1].review, /^r\.md: read it and judge/, 'a criterion it names nothing for is as before');
+});
+
 test('BW_FAKE_QUIET: the session prints nothing before the question, and BW_FAKE_HANDOFF is the handoff sentence (bw-decx)', () => {
   const { isQuiet, sayer, handoffText } = require('./fake-session');
   assert.ok(isQuiet({ BW_FAKE_QUIET: '1' }));

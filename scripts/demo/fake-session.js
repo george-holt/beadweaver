@@ -166,8 +166,8 @@ function sessionOutput(id, bead, env) {
 
 /**
  * BW_FAKE_EVIDENCE (JSON, { "<id>": { files: [{ rel, from }], criteria: { "<n>": { evidence, media } } } }; the
- * explainer film's Steering, George 2026-11-20): the evidence a bead is given -- per criterion its text and media (paths
- * the decision screen shows inline, bw-msxj.14), and the files to commit at those paths.
+ * explainer film's Steering, George 2026-11-20): the evidence a bead is given -- per criterion its text, media (paths
+ * the decision screen shows inline, bw-msxj.14) and `review` note, and the files to commit at those paths.
  */
 const givenEvidence = (id, env) => (env.BW_FAKE_EVIDENCE ? JSON.parse(env.BW_FAKE_EVIDENCE)[id] : undefined) ?? {};
 const evidenceFiles = (id, env) => givenEvidence(id, env).files ?? [];
@@ -190,7 +190,7 @@ function doneEvidence(id, bead, rel, env) {
       return { ...entry, after_merge: `Open ${rel.replace(/\\/g, '/')} on main and check it is there` };
     }
     // a [review] criterion is judged by a human at Merge: point at the committed file to judge (bw-puwb.4)
-    return reviewCriteriaOf(bead.acceptance_criteria).includes(i + 1) ? { ...entry, review: `${rel.replace(/\\/g, '/')}: read it and judge whether it satisfies the criterion` } : entry;
+    return reviewCriteriaOf(bead.acceptance_criteria).includes(i + 1) ? { ...entry, review: given[i + 1]?.review ?? `${rel.replace(/\\/g, '/')}: read it and judge whether it satisfies the criterion` } : entry;
   });
 }
 

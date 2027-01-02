@@ -1885,6 +1885,7 @@
     "demo:evidence-cards":"npm run compile && npm run compile:tests && node scripts/demo/run-evidence-cards-demo.js",
     "demo:decision-page": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-page-demo.js",
     "demo:decision-recording": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-recording-demo.js",
+    "demo:watch-at-merge": "npm run compile && npm run compile:tests && node scripts/demo/run-watch-at-merge-demo.js",
     "demo:decision-handoff":"npm run compile && npm run compile:tests && node scripts/demo/run-decision-handoff-demo.js",
     "demo:closeout": "npm run compile && npm run compile:tests && node scripts/demo/run-closeout-demo.js",
     "demo:progress": "npm run compile && npm run compile:tests && node scripts/demo/progress-run.js",
