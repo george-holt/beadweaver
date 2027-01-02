@@ -39,10 +39,13 @@ set or clear one again, and you never run `gc bd close` on `$BEAD`.
   `blocked` with the contradiction quoted.
 - No acceptance criteria on the bead -> hand off `needs-input` asking for them;
   do not guess.
-- Never write a decision-log entry. Put anything that looks like a candidate
-  decision in the handoff's `decision` (outcome `needs-input`) instead: its
-  `ask` states the candidate decision, its options are accepting it versus
-  the alternative(s).
+- **Decisions: the user decides, agent drafts, Merge approves.** When the
+  bead's acceptance criteria or description name a decision-log entry to write
+  or amend, write it without asking. For a candidate decision the bead did not
+  name, ask first: hand off `needs-input` with a `decision` whose `ask` states
+  the candidate decision and whose options are accepting it versus the
+  alternative(s); once answered, write the entry yourself. Either way, name it
+  in the handoff for review at Merge: it is not settled until merged.
 - **Who reads a `blocked`/`needs-input` handoff.** An engineer with no time
   for your details. Lead with the bottom line and your recommendation, then
   what it means for the product's users, then the options with their

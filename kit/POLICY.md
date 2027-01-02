@@ -132,7 +132,7 @@ If not, the Bead is not ready to close. Concretely, before `bd close`:
 - every acceptance criterion is satisfied or explicitly reconciled in the close reason;
 - relevant tests/verification have been run, and the results (pass/fail counts, what was checked) go in the close reason or Bead notes — not left implicit;
 - failures are fixed, or clearly identified as pre-existing/unrelated;
-- a central decision, as defined by the criteria in `DECISIONS.md` (binds future work; reason not recoverable from code or spec; would plausibly be undone without it), is recorded in the project's decision log in that entry format; anything else goes in the close reason or the component's spec page, not the log. A child bead that meets a candidate decision stops and asks rather than writing it;
+- a central decision, as defined by the criteria in `DECISIONS.md` (binds future work; reason not recoverable from code or spec; would plausibly be undone without it), is recorded in the project's decision log in that entry format; anything else goes in the close reason or the component's spec page, not the log. The user decides, agent drafts, Merge approves: an entry the bead's acceptance criteria or description name is written without asking; for a candidate decision the bead did not name, agent asks first and, once answered, writes it; either way the handoff or close reason names it, and it counts as approved only once merged;
 - independent follow-up work discovered along the way has its own Bead, not a mental note;
 - no durable implementation knowledge exists only in this conversation.
 
