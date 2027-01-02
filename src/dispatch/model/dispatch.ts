@@ -803,6 +803,7 @@ export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: str
   permission: { word: 'Permission', icon: 'shield' },
   'ai-review': { word: 'AI review found a problem', icon: 'comment-discussion' },
   'loop-stopped': { word: 'Validation loop stopped', icon: 'debug-stop' },
+  'timed-out': { word: 'Checks timed out', icon: 'watch' },
   'ready-to-merge': { word: 'Ready to merge', icon: 'git-merge' },
 };
 

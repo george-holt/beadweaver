@@ -140,3 +140,11 @@ test('the real repo graph finds the integration tests and places a src file they
   assert.strictEqual(r.everything, false);
   assert.ok(files(r).includes('src/test/integration/mergeQueue.test.ts'));
 });
+
+test('bw-rhme: a kit change selects every kit file the shards hold, and the selector and the shards list the same integration files', () => {
+  const { allFiles } = require('./test-shards.js');
+  const g = buildGraph();
+  const r = selectTests({ changed: ['kit/hooks/bd-id.js'], universe: g.universe, deps: g.deps });
+  assert.deepStrictEqual(r.selected.filter((s) => s.tier === 'kit').map((s) => s.file).sort(), allFiles('kit'));
+  assert.deepStrictEqual([...g.universe.integration].sort(), allFiles('integration'));
+});

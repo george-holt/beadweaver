@@ -9,7 +9,7 @@
  */
 
 import { execFile, spawn } from 'child_process';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import * as fsSync from 'fs';
 import * as fs from 'fs/promises';
 import * as os from 'os';
@@ -56,7 +56,18 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testSlot = require('../../scripts/test-slot.js') as {
   acquire(opts: { env: NodeJS.ProcessEnv; cwd: string; command?: string }): Promise<{ env: Record<string, string>; release(): void; inherited?: boolean }>;
+  heldSlots(opts: { env: NodeJS.ProcessEnv }): Promise<{ token?: string }[]>;
 };
+
+/** Whether another run holds a test slot right now: any holder but the one whose token is `own`. */
+async function slotShared(runEnv: Record<string, string>): Promise<boolean> {
+  const env = { ...process.env, ...runEnv };
+  try {
+    return (await testSlot.heldSlots({ env })).some((h) => h.token !== env.BW_TEST_SLOT_HELD);
+  } catch {
+    return false;
+  }
+}
 
 /** A command whose runner takes a machine test slot (npm test / test:* scripts, run-selected, run-integration, test-slot.js). */
 const SLOT_TAKING = /\bnpm\s+(?:run\s+)?test\b|\btest:|run-selected\.js|run-integration\.js|test-slot\.js/;
@@ -404,23 +415,119 @@ export function processTable(): Promise<Map<number, number>> {
   });
 }
 
+/** How long after a command's process exits its output may stay open before the command ends without it (bw-zjsc). */
+const LEFTOVER_GRACE_MS = 2000;
+const LEFTOVER_QUERY_TIMEOUT_MS = 15 * 1000;
+const MAX_LEFTOVERS_NAMED = 20;
+/** Set in every command's env: what a leftover inherits, so Linux can name it exactly. */
+const COMMAND_MARKER = 'BW_COMMAND_MARKER';
+
+interface ProcessRow {
+  pid: number;
+  ppid: number;
+  /** Epoch ms; 0 when unknown. */
+  started: number;
+  command: string;
+}
+
+function queryOutput(file: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true, maxBuffer: MAX_BUFFER, timeout: LEFTOVER_QUERY_TIMEOUT_MS }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+
+/**
+ * The processes a finished command left running (bw-zjsc). Linux: those carrying its env marker. Windows cannot read
+ * another process's env and keeps only a dead parent's pid, not the chain above it, so: what descends from the shell,
+ * plus what started during the command and has lost its parent (which may include a process of someone else's).
+ * Elsewhere: what is still in the command's process group.
+ */
+async function leftoverProcesses(rootPid: number, marker: string, startedAt: number): Promise<ProcessRow[]> {
+  if (process.platform === 'linux') {
+    const found: ProcessRow[] = [];
+    for (const name of await fs.readdir('/proc')) {
+      if (!/^\d+$/.test(name)) {
+        continue;
+      }
+      const env = await fs.readFile(`/proc/${name}/environ`, 'utf8').catch(() => '');
+      if (env.split('\0').includes(`${COMMAND_MARKER}=${marker}`)) {
+        const args = await fs.readFile(`/proc/${name}/cmdline`, 'utf8').catch(() => '');
+        found.push({ pid: Number(name), ppid: 0, started: 0, command: args.split('\0').join(' ').trim() });
+      }
+    }
+    return found;
+  }
+  if (process.platform !== 'win32') {
+    const out = await queryOutput('ps', ['-A', '-o', 'pid=,pgid=,args=']);
+    return out.split('\n').flatMap((line) => {
+      const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+      return m && Number(m[2]) === rootPid ? [{ pid: Number(m[1]), ppid: 0, started: 0, command: m[3] }] : [];
+    });
+  }
+  const script =
+    'Get-CimInstance Win32_Process | ForEach-Object { $s = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }; ' +
+    '$c = if ($_.CommandLine) { $_.CommandLine -replace "\\s+", " " } else { $_.Name }; "$($_.ProcessId)|$($_.ParentProcessId)|$s|$c" }';
+  const rows = new Map<number, ProcessRow>();
+  for (const line of (await queryOutput('powershell', ['-NoProfile', '-NonInteractive', '-Command', script])).split(/\r?\n/)) {
+    const m = /^(\d+)\|(\d+)\|(\d+)\|(.*)$/.exec(line);
+    if (m) {
+      rows.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), started: Number(m[3]), command: m[4] });
+    }
+  }
+  const left = new Set<number>();
+  for (const row of rows.values()) {
+    const parent = rows.get(row.ppid);
+    // A "parent" younger than its child is a reused pid: the real one is gone.
+    const orphaned = !parent || parent.started > row.started;
+    if (row.ppid === rootPid || (orphaned && row.started >= startedAt)) {
+      left.add(row.pid);
+    }
+  }
+  for (const pid of left) {
+    for (const row of rows.values()) {
+      if (row.ppid === pid) {
+        left.add(row.pid); // a Set visits what is added while it is walked
+      }
+    }
+  }
+  return [...left].map((pid) => rows.get(pid)!).sort((a, b) => b.started - a.started);
+}
+
+/** The lines the log gets when a command's process exited but something it started still held its output. */
+function leftoverNote(found: readonly ProcessRow[]): string {
+  const head = `\nthe command exited, but its output was still open ${LEFTOVER_GRACE_MS} ms later: a process it started was left running.`;
+  if (found.length === 0) {
+    return `${head} It could not be identified.\n`;
+  }
+  const lines = found.slice(0, MAX_LEFTOVERS_NAMED).map((p) => `  pid ${p.pid}: ${p.command.slice(0, 500)}`);
+  const more = found.length > lines.length ? `\n  and ${found.length - lines.length} more` : '';
+  const doubt = process.platform === 'win32' ? ' (started during the command with no parent left; may include unrelated processes)' : '';
+  return `${head} Still running${doubt}:\n${lines.join('\n')}${more}\n`;
+}
+
 /** Tells a caller which child process a command started and when it ended (bw-vrxh: the owner marker lists them). */
 export interface ChildTracker {
   start(pid: number): void;
   end(pid: number): void;
 }
 
-/** Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. */
+/**
+ * Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. Ends when the command's process
+ * exits, not when its output closes: a leftover child holding the pipe is named in the output and left behind (bw-zjsc).
+ */
 export function runCommand(
   command: string,
   cwd: string,
-  limit: number | CommandLimit,
+  timeLimit: number | CommandLimit,
   extraEnv: Record<string, string> = {},
   track?: ChildTracker,
   signal?: AbortSignal,
   /** bw-tbws: called with each chunk of output as it arrives, so a run's log can be read while it is still going. */
   onOutput?: (chunk: string) => void,
+  /** bw-sxng: asked once, when the time limit is reached: how much longer the command may run (0: stop it now). */
+  extend?: () => Promise<number>,
 ): Promise<{ exitCode: number; output: string }> {
+  const timeoutMs = typeof timeLimit === 'number' ? timeLimit : timeLimit.ms;
   return new Promise((resolve, reject) => {
     // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
     // otherwise every verify/batch-check command gets the same persistent cache, so concurrent
@@ -435,7 +542,9 @@ export function runCommand(
       GIT_EDITOR: process.env.GIT_EDITOR ?? 'true',
       // bw-eawb: the caller's tag (runLogEnv) wins over whatever the host itself inherited.
       ...extraEnv,
+      [COMMAND_MARKER]: randomUUID(),
     };
+    const startedAt = Date.now();
     // Not detached on Windows: a detached child there loses its piped output. So a host that dies takes `cmd.exe` with
     // it and the command's own process lives on, out of reach of a tree kill by the shell's pid; `ChildTracker` records
     // the descendants too (bw-vrxh).
@@ -455,36 +564,85 @@ export function runCommand(
     };
     child.stdout?.on('data', collect);
     child.stderr?.on('data', collect);
-    const timer = setTimeout(() => {
+    let limit = timeoutMs;
+    let ended = false;
+    const stopAtLimit = () => {
       timedOut = true;
       killTree(child.pid);
-    }, typeof limit === 'number' ? limit : limit.ms);
+    };
+    let timer = setTimeout(() => {
+      void (extend?.() ?? Promise.resolve(0)).catch(() => 0).then((more) => {
+        if (ended) {
+          return;
+        }
+        if (more > 0) {
+          limit += more;
+          timer = setTimeout(stopAtLimit, more);
+        } else {
+          stopAtLimit();
+        }
+      });
+    }, timeoutMs);
     // bw-jxjg.2: a stop (the caller aborts) ends the command and everything it started, like a timeout does.
     const onAbort = () => killTree(child.pid);
     if (signal?.aborted) {
       onAbort();
     }
     signal?.addEventListener('abort', onAbort, { once: true });
-    child.on('error', (e) => {
+    let settled = false;
+    let grace: NodeJS.Timeout | undefined;
+    const settle = (): boolean => {
+      if (settled) {
+        return false;
+      }
+      settled = true;
+      ended = true;
       clearTimeout(timer);
+      clearTimeout(grace);
       signal?.removeEventListener('abort', onAbort);
       if (track && childPid !== undefined) {
         track.end(childPid);
       }
-      reject(e);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-      if (track && childPid !== undefined) {
-        track.end(childPid);
+      return true;
+    };
+    const finish = (code: number | null) => {
+      if (!settle()) {
+        return;
       }
       resolve(
         timedOut
-          ? { exitCode: -1, output: `${output}\n${timedOutLine(limit)}` }
+          // `limit` includes an extension (bw-sxng); the line names that total and where the limit came from (bw-nfrt).
+          ? { exitCode: -1, output: `${output}\n${timedOutLine(typeof timeLimit === 'number' ? limit : { ms: limit, from: limit > timeoutMs ? `${timeLimit.from}, doubled beside another test run` : timeLimit.from })}` }
           : { exitCode: code ?? -1, output },
       );
+    };
+    child.on('error', (e) => {
+      if (settle()) {
+        reject(e);
+      }
     });
+    // 'close' waits for every holder of the output pipes, so a process the command leaked can hold it long after the
+    // command ended. The limit is the command's own: it stops counting at 'exit' (bw-zjsc).
+    child.on('exit', (code) => {
+      ended = true; // an extension still being decided must not start another timer (bw-sxng)
+      clearTimeout(timer);
+      grace = setTimeout(() => {
+        void leftoverProcesses(childPid ?? 0, env[COMMAND_MARKER], startedAt)
+          .catch(() => [])
+          .then((found) => {
+            if (settled) {
+              return; // it closed while we were looking
+            }
+            const note = leftoverNote(found);
+            onOutput?.(note);
+            output += note;
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+            finish(code);
+          });
+      }, LEFTOVER_GRACE_MS);
+    });
+    child.on('close', finish);
   });
 }
 
@@ -1308,7 +1466,12 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         const record = await runRecord(cwd);
         const once = async (extra: Record<string, string>): Promise<void> => {
           const since = new Date().toISOString();
-          const go = (onOutput?: (chunk: string) => void) => runCommand(command, cwd, limit, { ...runEnv, ...slot?.env, ...extra }, tracker, undefined, onOutput);
+          const env = { ...runEnv, ...slot?.env, ...extra };
+          // bw-sxng: two test runs at once slow each other, so a command that had company at its start or at its limit gets twice the limit.
+          const companyAtStart = SLOT_TAKING.test(command) ? slotShared(env) : undefined;
+          const more = typeof limit === 'number' ? limit : limit.ms;
+          const extend = companyAtStart && (async () => ((await companyAtStart) || (await slotShared(env)) ? more : 0));
+          const go = (onOutput?: (chunk: string) => void) => runCommand(command, cwd, limit, env, tracker, undefined, onOutput, extend);
           result = await (record ? record.command(command, go) : go());
           logged = await readRunsSince(cwd, (await git(cwd, ['rev-parse', 'HEAD'])).trim(), since);
         };

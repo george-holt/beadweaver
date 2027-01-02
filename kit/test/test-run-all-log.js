@@ -111,6 +111,18 @@ function main() {
       assert.strictEqual(entry.scope, 'narrowed');
     });
 
+    record('a passing file\'s "(cleanup)" warnings are in the run\'s output (bw-esdf)', () => {
+      const warnDir = path.join(fixtureDir, 'warn');
+      fs.mkdirSync(warnDir);
+      fs.writeFileSync(path.join(warnDir, 'test-warns.js'), "console.warn('(cleanup) could not remove sandbox X: EBUSY');\nconsole.log('all passed');\n");
+      const out = execFileSync('node', [path.join(__dirname, 'run-all.js'), 'test-warns.js'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, BW_RUN_SCOPE: '', BW_KIT_RUN_ALL_TEST_DIR: warnDir, BW_KIT_RUNLOG_PATH: path.join(fixtureDir, 'warn-runs.jsonl') },
+      });
+      assert.match(out, /^\(cleanup\) could not remove sandbox X: EBUSY$/m);
+    });
+
     record('bw-atnb AC1: a shadow run after merge logs scope "shadow" with its source and bead', () => {
       const shadowDir = path.join(fixtureDir, 'shadow');
       const shadowLog = path.join(fixtureDir, 'shadow-runs.jsonl');

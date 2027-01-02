@@ -275,7 +275,7 @@ function timeLimitsCard(t: TimeLimits, editable: boolean): string {
   const edit = editable ? '<p><button type="button" class="btn-secondary" data-edit-limits>Edit time limits…</button></p>' : '';
   return `<section class="gate" data-time-limits aria-label="Time limits">
 <h3>Time limits</h3>
-<p class="gate-note muted">A command that runs longer is stopped, in Build and tests and in the merge queue’s re-check.</p>
+<p class="gate-note muted">A command that runs longer is stopped, in Build and tests and in the merge queue’s re-check. Build and tests allows twice the limit while another test run is going.</p>
 <ul class="entries">${t.rows.map(row).join('')}</ul>${edit}
 </section>`;
 }

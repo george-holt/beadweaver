@@ -346,6 +346,15 @@ project and by machine, so a user may set them in three places, and the most spe
 Resolution is per field, not per file: a local file that sets two fields leaves the others to the project, then
 user, then the default. Unknown or invalid fields fall back the way they do today.
 
+**Committed gate commands always run** (bw-fwqv, the one exception to per-field resolution). When the project file names
+`gateCommands`, the gate runs all of them, selected by the project file's `gatePaths`; a local `gateCommands` list only
+adds commands, with local `gatePaths` for those additions, and the user file's list is not read. A local `gatePaths`
+entry for a committed command is ignored, and a local validation named `gate` does not remove them. Why: a local list
+holding only compile and the unit tests replaced the committed one, verify passed without the `windowsHide` check, and
+main went red (bw-wwvx). The user chose this over keeping the replacement and reporting it; the accepted cost is that a
+slow committed check cannot be dropped on one machine. Verify's rerun check names each gate command it ran and skipped,
+and why.
+
 **The project layer is read from the landed tree, never from a working tree.** The queue, verify and the launcher
 read `.beadweaver/settings.json` with `git show refs/beadweaver/main:.beadweaver/settings.json`, the same move
 the kit's guard makes when it reads its config from the main checkout rather than the worktree. A dispatched

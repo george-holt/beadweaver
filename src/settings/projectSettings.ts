@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ShadowTier } from '../dispatch/shadowRuns';
-import { parseValidation, resolveValidations, type Validation } from '../dispatch/validations';
+import { EVENT_MERGE_GATE, gateCommandsOf, parseValidation, resolveValidations, type Validation } from '../dispatch/validations';
 
 export type MergePath = 'queue' | 'pr';
 
@@ -45,6 +45,9 @@ export interface ProjectSettings {
    * re-check (`commandLimit`, verifyWorkspace.ts). A command not covered keeps its tier's built-in limit, else 10 minutes.
    * Absent until set. */
   gateTimeouts?: Record<string, number>;
+  /** The gate commands the project's committed file names (bw-fwqv), set only by the layered read (`settingsLayers.ts`): no
+   * local setting removes them from the merge gate. Never read from or written to a settings file. */
+  committedGateCommands?: string[];
   /** Extra commands a dispatched session may run beyond the defaults (was `beadweaver.lite.allowedCommands`). */
   allowedCommands: string[];
   /** How a bead reaches `main`: Beadweaver's merge queue, or a plain GitHub PR. */
@@ -553,5 +556,9 @@ export function writeProjectGateCommands(home: string, name: string, commands: r
 
 /** The effective validations table of `settings`: the three older keys as aliases, then the explicit table. */
 export function validationsOf(settings: ProjectSettings): Validation[] {
-  return resolveValidations(settings);
+  const table = resolveValidations(settings);
+  // bw-fwqv: an explicit `gate` entry replaces the alias, which must not take the committed commands with it.
+  const gate = gateCommandsOf(table);
+  const dropped = (settings.committedGateCommands ?? []).filter((c) => !gate.includes(c));
+  return dropped.length === 0 ? table : [{ name: 'committed-gate', commands: dropped, trigger: 'event', on: EVENT_MERGE_GATE }, ...table];
 }

@@ -29,6 +29,7 @@ import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
+import { killedOnlyByTimeout } from './verify';
 import { commandLimit, GIT_IDENTITY, provideDependencies,runCommand, runsDir, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 import { pruneRunsQuietly, RunHandle } from './runRecord';
 import type { LandStrategy } from '../settings/settingsLayers';
@@ -1046,7 +1047,7 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
     async run(commands, env, limit) {
       // bw-weaj, bw-nkyd: matched against the batch's own lockfile; a failed install shows as the commands failing
       await provideDependencies(dir, repo, typeof limit === 'number' ? limit : commandLimit('npm ci').ms).catch(() => undefined);
-      const runs: { command: string; exitCode: number }[] = [];
+      const runs: { command: string; exitCode: number; timedOut?: true }[] = [];
       // bw-tbws: the batch's once-per-batch check keeps a record and its full log like every other run.
       const keep = await runsDir(repo).catch(() => undefined);
       const record = keep
@@ -1061,8 +1062,8 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
       try {
         for (const command of commands) {
           const go = (onOutput?: (chunk: string) => void) => runCommand(command, dir, typeof limit === 'number' ? limit : limit(command), env, undefined, undefined, onOutput);
-          const { exitCode } = await (record ? record.command(command, go) : go());
-          runs.push({ command, exitCode });
+          const { exitCode, output } = await (record ? record.command(command, go) : go());
+          runs.push({ command, exitCode, ...(exitCode !== 0 && killedOnlyByTimeout(output) ? { timedOut: true as const } : {}) });
         }
         record?.finishFromCommands();
       } finally {

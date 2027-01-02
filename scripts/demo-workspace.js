@@ -4,6 +4,7 @@
 // bw-vhyy lock (scripts/demo-lock.js).
 //   createDemoWorkspace({ scenario })  -> { path, root, runId, cleanup }
 //   createDemoRun({ demo, scenario, keep, label }) -> { demo, port, profile, storage, cleanup }
+//   trustDemoFolder(claudeConfigDir, folder)   so a sling in a demo window never stops at the folder-trust dialog
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const net = require('node:net');
@@ -108,6 +109,28 @@ function installShippedCommands(dir) {
   for (const name of SHIPPED_COMMAND_NAMES) {
     fs.copyFileSync(path.join(SHIPPED_COMMANDS_SOURCE, `${name}.md`), path.join(dir, '.claude', 'commands', `${name}.md`));
   }
+}
+
+/**
+ * Records `folder` (a demo workspace's root; its bead worktrees are keyed on it too) as trusted by Claude Code in the
+ * run's own config directory, the run's CLAUDE_CONFIG_DIR (bw-vefb; src/dispatch/folderTrust.ts). A demo workspace is
+ * new on every run, so without this a sling raises the modal "does not trust this folder" question, which nothing in a
+ * demo answers. `claudeConfigDir` must be inside the temp folder, so the user's own .claude.json is never written.
+ */
+function trustDemoFolder(claudeConfigDir, folder) {
+  const below = claudeConfigDir ? path.relative(os.tmpdir(), path.resolve(claudeConfigDir)) : '';
+  if (!below || below.startsWith('..') || path.isAbsolute(below)) {
+    throw new Error(`trustDemoFolder: the Claude config directory must be a run's own folder inside the temp folder, not ${claudeConfigDir || '(none)'}`);
+  }
+  const file = path.join(claudeConfigDir, '.claude.json');
+  const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const key = path.resolve(folder).replace(/\\/g, '/');
+  // Claude Code matches the key exactly, and its start folder may spell the drive letter either way.
+  const keys = /^[A-Za-z]:/.test(key) ? [key[0].toUpperCase() + key.slice(1), key[0].toLowerCase() + key.slice(1)] : [key];
+  state.projects = { ...state.projects };
+  for (const k of keys) state.projects[k] = { ...state.projects[k], hasTrustDialogAccepted: true };
+  fs.mkdirSync(claudeConfigDir, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(state, null, 2));
 }
 
 const STORES = ['embedded', 'server'];
@@ -325,4 +348,4 @@ function ensureVSCode({ download } = {}) {
   return withExclusive('vscode-download', () => downloadAndUnzipVSCode({ cachePath }));
 }
 
-module.exports = { endProcess, removeRunRoot,cwdHolders, createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };
+module.exports = { endProcess, removeRunRoot,cwdHolders, createDemoWorkspace, createDemoRun, bdNoTelemetry, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES, trustDemoFolder };

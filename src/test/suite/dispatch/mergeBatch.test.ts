@@ -86,6 +86,30 @@ suite('MergeBatch (in-memory repo, bw-bqxx)', () => {
     assert.strictEqual(repo.originBranchTip(a.branch), theirs, 'their commit is still on origin');
   });
 
+  test('bw-sxng: a batch check killed by its time limit blames no bead: it is not bisected, and each bead waits as timed out', async () => {
+    const backend = memoryBackend(['bw-a', 'bw-b'].map((id) => bead(id, repo.makeBead(id, `${id}.txt`).dir)));
+    let checks = 0;
+    const git = {
+      ...repo.batchGit,
+      stage: async (base: string) => ({
+        ...(await repo.batchGit.stage(base)),
+        run: async (commands: readonly string[]) => {
+          checks += 1;
+          return commands.map((command) => ({ command, exitCode: -1, timedOut: true as const }));
+        },
+      }),
+    };
+
+    const out = await new MergeBatch({ backend, git, workspaceFor: repo.workspaceFor, commands: ['pass'] }).process([...backend.all.values()]);
+
+    assert.strictEqual(checks, 1, 'no bisecting');
+    assert.deepStrictEqual(out.map((o) => o.kind), ['stuck', 'stuck']);
+    for (const b of backend.all.values()) {
+      assert.strictEqual(b.metadata?.waiting_reason, 'timed-out');
+      assert.match(String(b.metadata?.failure_reason), /timed out/);
+    }
+  });
+
   test('bw-ndws: the batch check command runs with BW_VSCODE_TEST_CACHE set to the same persistent cache gitVerifyWorkspace uses', async () => {
     const probe = repo.envProbe('BW_VSCODE_TEST_CACHE');
     const backend = memoryBackend([bead('bw-a', repo.makeBead('bw-a', 'a.txt').dir)]);

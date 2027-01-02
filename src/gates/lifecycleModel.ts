@@ -290,7 +290,7 @@ export const BUILT_IN_CHECKS: readonly BuiltInCheck[] = [
   auto('session', 'C3', 'Guards on every session', 'Hooks block force-pushes, history rewrites, process kills and unsafe closes'),
   auto('session', 'C3', 'Stop guard', 'The session can’t end while it still owns an open bead'),
   auto('session', 'C3', 'Decision-log format', 'A new decision entry must carry Rule, Why, Rejected, Kind, Applies to and Revisit if'),
-  { stage: 'session', checkpoint: 'C3', type: 'human', mode: 'human-before', label: 'Questions for the user', detail: 'The agent must ask the user about a candidate decision, a contradicted premise or extra scope. Not enforced by code' },
+  { stage: 'session', checkpoint: 'C3', type: 'human', mode: 'human-before', label: 'Questions for the user', detail: 'The agent must ask the user about a candidate decision the bead does not name, a contradicted premise or extra scope. It drafts decision entries and Merge approves them. Not enforced by code' },
   auto('session', 'C4', 'Handoff check', 'Refused unless it has evidence for every criterion, a clean worktree and a commit beyond main'),
   auto('verify', 'C5', 'Handoff present', 'The handoff exists and says done'),
   auto('verify', 'C5', 'Acceptance evidence', 'Every criterion has evidence and none is marked not met; [review] criteria are only counted'),

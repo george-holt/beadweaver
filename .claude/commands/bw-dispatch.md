@@ -119,14 +119,18 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   one of the options you offered, is not a go-ahead: answer what it asks (lay out the options and
   their consequences if that is what it wants), ask your question again, and wait. Never pick an
   option yourself because the user did not, and never read "continue" or silence as a choice.
-- **Decisions.** Never write a decision-log entry. A candidate decision meets all three: it binds
-  future work in a way a capable agent reading only the code or spec would not see; its reason is
-  not recoverable from the code or spec; and a capable agent would plausibly undo it without being
-  told the reason. If a code-level mechanism (a guard, assertion, type or comment at the point of
-  use) can make the constraint self-evident instead, that is better than a decision. If this bead
-  meets a candidate decision, ask at your prompt: the question states the candidate
-  decision, and the options are accepting it versus the alternative(s). Everything else goes in the
-  commit message and the handoff.
+- **Decisions: the user decides, agent drafts, Merge approves.** When this bead's acceptance
+  criteria or description name a decision-log entry to write or amend, write it without asking:
+  that decision is already made. A candidate decision meets all three: it binds future work in a
+  way a capable agent reading only the code or spec would not see; its reason is not recoverable
+  from the code or spec; and a capable agent would plausibly undo it without being told the reason.
+  If a code-level mechanism (a guard, assertion, type or comment at the point of use) can make the
+  constraint self-evident instead, that is better than a decision. For a candidate decision the bead
+  did not name, ask at your prompt first (the question states the candidate decision, and the
+  options are accepting it versus the alternative(s)) and, once answered, write the entry yourself
+  in the decision log's own entry format. Either way, name it in the handoff (file and title) for
+  review at Merge: your entry is not settled until merged. Everything else goes in the commit
+  message and the handoff.
 - **Who reads your question.** An engineer with no time for your details. Lead with the bottom line
   and your recommendation, then what it means for the product's users, then the options with their
   consequences; technical detail comes last, for whoever wants to check it. In AskUserQuestion the

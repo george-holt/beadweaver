@@ -32,16 +32,21 @@ else {
 /**
  * `script` is handoff.js's path; `labels` the bead's labels before; `handoff` the JSON submitted. Runs from a fresh
  * git repo with one commit beyond main, so a done handoff's branch check passes. Returns {status, stdout, stderr,
- * labels, metadata, writes}.
+ * labels, metadata, writes}. `prepare(dir, git)` may reshape that repo first; it is called on bead/x.
  */
-function runHandoffScript(script, labels, handoff, env = {}) {
+function runHandoffScript(script, labels, handoff, env = {}, prepare = undefined) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ho-labels-'));
   try {
-    const git = (...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' });
+    const git = (...a) => {
+      const r = spawnSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=T', ...a], { encoding: 'utf8' });
+      if (r.status !== 0) throw new Error(`git ${a.join(' ')} failed: ${r.stderr || r.error}`);
+      return r.stdout;
+    };
     git('init', '-q', '-b', 'main');
-    git('-c', 'user.email=t@example.com', '-c', 'user.name=T', 'commit', '-q', '--allow-empty', '-m', 'base');
+    git('commit', '-q', '--allow-empty', '-m', 'base');
     git('checkout', '-q', '-b', 'bead/x');
-    git('-c', 'user.email=t@example.com', '-c', 'user.name=T', 'commit', '-q', '--allow-empty', '-m', 'work');
+    git('commit', '-q', '--allow-empty', '-m', 'work');
+    if (prepare) prepare(dir, git);
     const store = path.join(os.tmpdir(), `${path.basename(dir)}-store.json`);
     const fakeBd = path.join(os.tmpdir(), `${path.basename(dir)}-bd.js`);
     const hf = path.join(os.tmpdir(), `${path.basename(dir)}-h.json`);

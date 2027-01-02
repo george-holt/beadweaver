@@ -10,7 +10,7 @@
  * verify.ts's types, not this file.
  */
 
-import { REVIEW_TOOLS, spawnExec, type ReviewExec } from './aiReviewRun';
+import { readOnlyClaudeArgs, spawnExec, type ReviewExec } from './aiReviewRun';
 
 /** What the judge is shown for one removed test. */
 export interface RemovalRequest {
@@ -126,8 +126,8 @@ export function worktreeRemovalJudge(opts: RemovalJudgeRun = {}): RemovalJudge {
       throw new Error('no worktree to judge in');
     }
     const command = opts.command ?? 'claude';
-    const args = [...(opts.args ?? []), '-p', '--output-format', 'json', '--allowedTools', ...REVIEW_TOOLS, '--disallowedTools', 'Edit', 'Write', 'NotebookEdit'];
     const shell = opts.command === undefined && process.platform === 'win32';
+    const args = readOnlyClaudeArgs(opts.args ?? [], shell);
     const done = await (opts.exec ?? spawnExec)(command, args, { cwd, input: removalPrompt(req), env: opts.env, timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, shell });
     if (done.code !== 0) {
       throw new Error(`${command} exited ${done.code}: ${done.stderr.trim().split(/\r?\n/)[0] ?? ''}`);

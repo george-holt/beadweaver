@@ -33,7 +33,8 @@ export interface BatchStaging {
   /** Squashes `branch` onto the chain's tip as one new commit; a conflict or an empty squash leaves the tip where it was. */
   squash(branch: string, message: string): Promise<SquashResult>;
   /** Runs each command once, in order, against the chain's current tip, with `env` added to its environment. */
-  run(commands: readonly string[], env: Record<string, string>, limit: number | ((command: string) => CommandLimit)): Promise<{ command: string; exitCode: number }[]>;
+  /** `timedOut`: the command was killed by its time limit with no test seen failing (bw-sxng). */
+  run(commands: readonly string[], env: Record<string, string>, limit: number | ((command: string) => CommandLimit)): Promise<{ command: string; exitCode: number; timedOut?: true }[]>;
   /** Discards the staging checkout; the commits it made stay addressable by sha, so `landChain` can still take the tip. */
   dispose(): Promise<void>;
 }
@@ -92,6 +93,8 @@ interface BuildResult {
   excluded: { id: string; reason: string }[];
   passed: boolean;
   detail: string;
+  /** Every failed command only ran out of time (bw-sxng). */
+  timedOut?: true;
 }
 
 interface BuildCtx {
@@ -147,6 +150,7 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
       excluded,
       passed: failed.length === 0,
       detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.command}\` exit ${r.exitCode}`).join('; '),
+      ...(failed.length > 0 && failed.every((r) => r.timedOut) ? { timedOut: true as const } : {}),
     };
   } finally {
     await staging.dispose();
@@ -156,7 +160,7 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
 interface Resolved {
   tip: string;
   landed: { id: string; commit: string }[];
-  failed: { id: string; reason: string }[];
+  failed: { id: string; reason: string; timedOut?: true }[];
 }
 
 /**
@@ -173,6 +177,10 @@ async function resolve(ctx: BuildCtx & { report?(message: string): void }, base:
   ctx.report?.(`batch of ${candidates.length} (${candidates.map((c) => c.id).join(', ')}): ${built.passed ? 'passed' : 'failed'}`);
   if (built.passed) {
     return { tip: built.tip, landed: built.landed, failed: built.excluded };
+  }
+  if (built.timedOut) {
+    // bw-sxng: a timeout points at no bead, so splitting the batch would only run into it again.
+    return { tip: base, landed: [], failed: [...built.excluded, ...built.landed.map((l) => ({ id: l.id, reason: built.detail, timedOut: true as const }))] };
   }
   if (built.landed.length === 1) {
     return { tip: base, landed: [], failed: [...built.excluded, { id: built.landed[0].id, reason: built.detail }] };
@@ -277,8 +285,9 @@ export class MergeBatch {
         }
       }
     }
-    for (const { id, reason } of failed) {
-      outcomes.push(await this.stuck(byId.get(id) as Issue, `merge queue batch check failed: ${reason}`));
+    for (const { id, reason, timedOut } of failed) {
+      const issue = byId.get(id) as Issue;
+      outcomes.push(timedOut ? await this.stuck(issue, `merge queue batch check timed out, so nothing is known to be wrong with the bead; Merge again: ${reason}`, 'timed-out') : await this.stuck(issue, `merge queue batch check failed: ${reason}`));
     }
 
     return outcomes;
@@ -336,9 +345,9 @@ export class MergeBatch {
     return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
   }
 
-  private async stuck(issue: Issue, reason: string): Promise<QueueOutcome> {
+  private async stuck(issue: Issue, reason: string, why: 'checks-failed' | 'timed-out' = 'checks-failed'): Promise<QueueOutcome> {
     const { backend } = this.deps;
-    await markWaiting(backend, issue.id, 'checks-failed', [LABEL_MERGING], { [META_FAILURE_REASON]: reason });
+    await markWaiting(backend, issue.id, why, [LABEL_MERGING], { [META_FAILURE_REASON]: reason });
     return { kind: 'stuck', id: issue.id, reason };
   }
 }

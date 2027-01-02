@@ -21,7 +21,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
+const { createDemoRun, parseRunArgs, ensureVSCode, trustDemoFolder } = require('../demo-workspace.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
 const { BD } = require('../seed-bw-demo');
 const { recordFrames } = require('./recorder.js');
@@ -119,12 +119,10 @@ async function main() {
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   fs.writeFileSync(settingsFile, JSON.stringify(projectSettings(), null, 2));
 
-  // Claude Code's trust of the workspace lives in <CLAUDE_CONFIG_DIR>/.claude.json; a scratch one that trusts only the demo
-  // workspace means Start never raises the (modal, so refused in a test host) "does not trust this folder" question, and the
-  // real ~/.claude.json is neither read nor written.
+  // A scratch Claude config that trusts only the demo workspace: Start never raises the (modal, so refused in a test host)
+  // "does not trust this folder" question.
   const claudeConfig = path.join(root, 'claude-config');
-  fs.mkdirSync(claudeConfig, { recursive: true });
-  fs.writeFileSync(path.join(claudeConfig, '.claude.json'), JSON.stringify({ projects: { [demo.replace(/\\/g, '/')]: { hasTrustDialogAccepted: true } } }, null, 2));
+  trustDemoFolder(claudeConfig, demo);
   process.env.CLAUDE_CONFIG_DIR = claudeConfig;
 
   fs.rmSync(out, { recursive: true, force: true });

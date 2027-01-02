@@ -142,7 +142,10 @@ function loadQuarantine() {
 function runFile(f, { dir = testDir, timeoutMs = FILE_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
     const fileStart = Date.now();
-    const child = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // bw-esdf: bd's usage-metrics flusher is a detached `bd send-metrics` that keeps the command's cwd (a test's sandbox)
+    // as its working directory for 10-20 s, so on Windows the sandbox cannot be removed (EBUSY). DO_NOT_TRACK=1 turns it off.
+    const env = { ...process.env, DO_NOT_TRACK: '1' };
+    const child = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'], env });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
@@ -185,6 +188,9 @@ async function runPool(fileList, concurrency, { dir = testDir, timeoutMs = FILE_
       // A test file's "REPORT " lines are its output for the reader, printed whether it passed or not.
       const report = r.stdout.split('\n').filter((l) => l.startsWith('REPORT '));
       if (report.length) line += `\n${report.map((l) => l.slice('REPORT '.length).trimEnd()).join('\n')}`;
+      // bw-esdf: a passing file's sandbox it could not remove is in the run's log too, not only its last line.
+      const cleanup = (r.stdout + r.stderr).split('\n').filter((l) => l.startsWith('(cleanup)'));
+      if (cleanup.length) line += `\n${cleanup.map((l) => l.trimEnd()).join('\n')}`;
       log(line);
     }
   }

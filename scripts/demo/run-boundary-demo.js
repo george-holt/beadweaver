@@ -15,7 +15,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync, execFileSync } = require('node:child_process');
-const { createDemoWorkspace } = require('../demo-workspace.js');
+const { createDemoWorkspace, trustDemoFolder } = require('../demo-workspace.js');
 const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { BD } = require('../seed-bw-demo.js');
 const { recordFrames, captionSteps } = require('./recorder.js');
@@ -76,8 +76,7 @@ function main(argv) {
     const home = path.join(scratch, 'beadweaver');
     for (const dir of [bin, claudeDir, home]) fs.mkdirSync(dir, { recursive: true });
     buildStandIn(bin);
-    const trusted = { hasTrustDialogAccepted: true };
-    fs.writeFileSync(path.join(claudeDir, '.claude.json'), JSON.stringify({ projects: { [workspace.path.replace(/\\/g, '/')]: trusted } }));
+    trustDemoFolder(claudeDir, workspace.path);
 
     const env = isolatedEnv(scratch);
     const pathName = Object.keys(env).find((n) => n.toLowerCase() === 'path') ?? 'PATH';

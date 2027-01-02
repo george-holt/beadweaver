@@ -1,4 +1,6 @@
 import * as assert from 'assert';
+import { gateCommandsOf } from '../../../dispatch/validations';
+import { validationsOf } from '../../../settings/projectSettings';
 import { formatSettingsShow, makeRepoLayerCache, resolveSettings } from '../../../settings/settingsLayers';
 
 /** bw-mjzh.9 (docs/design/main-authority.md 4.11): local, repo and global settings, resolved per field. */
@@ -20,6 +22,22 @@ suite('settingsLayers', () => {
       [r.sources.idPrefix, r.sources.intervalMinutes, r.sources.mergePath, r.sources.landStrategy, r.sources.queueRerun],
       ['local', 'project', 'user', 'project', 'default'],
     );
+  });
+
+  test('committed gate commands always run: local adds to them and cannot drop them or narrow their paths (bw-fwqv)', () => {
+    const repo = { gateCommands: ['a', 'b'], gatePaths: { b: ['src/'] } };
+    const r = resolveSettings({ repo, local: { gateCommands: ['b', 'c'], gatePaths: { b: ['never/'], c: ['kit/'] } }, global: { gateCommands: ['u'] } });
+    assert.deepStrictEqual(r.settings.gateCommands, ['a', 'b', 'c']);
+    assert.deepStrictEqual(r.settings.gatePaths, { b: ['src/'], c: ['kit/'] });
+    assert.strictEqual(r.sources.gateCommands, 'local');
+
+    const emptied = resolveSettings({ repo, local: { gateCommands: [], gatePaths: { a: ['never/'] } } });
+    assert.deepStrictEqual([emptied.settings.gateCommands, emptied.settings.gatePaths, emptied.sources.gateCommands], [['a', 'b'], { b: ['src/'] }, 'project']);
+  });
+
+  test('a local validation named "gate" does not drop the committed commands (bw-fwqv)', () => {
+    const { settings } = resolveSettings({ repo: { gateCommands: ['a'] }, local: { validations: [{ name: 'gate', commands: ['c'], trigger: 'event', on: 'bead.merge-gate' }] } });
+    assert.deepStrictEqual(gateCommandsOf(validationsOf(settings)), ['a', 'c']);
   });
 
   test('the defaults are landStrategy squash and catchUpMinutes 5 (0 stays a real value, not "unset")', () => {

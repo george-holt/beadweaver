@@ -95,11 +95,12 @@ suite('stealth dispatch contract', () => {
   const { stealthDispatchContract } = require('../../../../scripts/kit/stealth-contract.js') as { stealthDispatchContract(base: string): string };
   const base = fs.readFileSync(path.join(ROOT, '.claude', 'commands', 'bw-dispatch.md'), 'utf8');
 
-  test('stealth dispatch contract: names the off-tree evidence location and has no decision-log or docs/demos instruction', () => {
+  test('stealth dispatch contract: names the off-tree evidence location, keeps bead ids out of decision entries and has no docs/demos instruction', () => {
     const text = stealthDispatchContract(base);
     assert.match(text, /bd comments add \$0/);
     assert.match(text, /Evidence goes on the bead, not in the repo/);
-    assert.doesNotMatch(text, /decision-log|decision log|docs\/demos|DECISIONS\.md/i);
+    assert.match(text, /Never put a bead id in an entry/);
+    assert.doesNotMatch(text, /docs\/demos|DECISIONS\.md/i);
   });
 
   test('stealth dispatch contract: forbids a bead id in a commit message and keeps the rest of the contract', () => {

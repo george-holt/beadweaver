@@ -117,6 +117,40 @@ suite('verifyBead verdict (bw-jztx.9)', () => {
   });
 });
 
+suite('a check killed by its time limit (bw-sxng)', () => {
+  const KILLED = '  53 passing\ncommand timed out after 600000 ms and was killed';
+  const killedWorkspace = (output: string): VerifyWorkspace => ({ ...workspace({}, true), run: async (command) => (command === 'npm test' ? { exitCode: -1, output } : { exitCode: 0, output: '' }) });
+
+  test('is recorded as a timeout the user can retry, not sent back to the session as a failure of the work', async () => {
+    const issue = issueWith(GOOD_EVIDENCE);
+    const sent: string[] = [];
+    const r = await verifyBead('bw-x', backend(issue), killedWorkspace(KILLED), {
+      commands: COMMANDS,
+      sendBack: async (result) => {
+        sent.push(result.reason ?? '');
+        return true;
+      },
+    });
+
+    assert.strictEqual(r.waitingReason, 'timed-out');
+    assert.strictEqual(issue.metadata?.waiting_reason, 'timed-out');
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.deepStrictEqual(sent, [], 'nothing goes back to the session');
+    assert.match(String(issue.metadata?.failure_reason), /^timed out: .*Verify now/);
+    const d = decisionOf(issue, issue.metadata ?? {});
+    assert.match(d?.ask ?? '', /ran out of time/);
+    assert.ok(d?.options.some((o) => o.label === d.recommendation.option));
+  });
+
+  test('stays a failed check when a test had already failed before the limit', async () => {
+    for (const output of [`FAIL  test-close-guard.js  378.7s\n${KILLED}`, '  3 passing\n  1 failing\ncommand timed out after 600000 ms and was killed']) {
+      const issue = issueWith(GOOD_EVIDENCE);
+      const r = await verifyBead('bw-x', backend(issue), killedWorkspace(output), { commands: COMMANDS });
+      assert.strictEqual(r.waitingReason, 'checks-failed', output);
+    }
+  });
+});
+
 suite('decisionOf (bw-jztx.9)', () => {
   const waiting = (reason: string, meta: Record<string, unknown> = {}): Issue => ({
     ...issueWith(GOOD_EVIDENCE),

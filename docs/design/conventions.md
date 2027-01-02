@@ -42,7 +42,8 @@ Every view that groups beads — Needs the user, the Dispatch panel's Now tab, t
 slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../../src/dispatch/model/dispatch.ts)):
 **Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on the user** with a reason (`question`, `blocked`,
 `checks-failed`, `criteria-unmet`, `conflict`, `permission`, `loop-stopped` (the agent's validation loop spent its failed rounds or hit
-the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), or `ready-to-merge` for a `dispatch-needs-merge` bead;
+the same cause again, bw-tfwx.9; [validation-loop.md](validation-loop.md)), `timed-out` (the checks ran past their time limit with
+no test seen failing, bw-sxng), or `ready-to-merge` for a `dispatch-needs-merge` bead;
 `waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-the-user reason offers the same five verbs from the one
 `VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current
@@ -530,7 +531,12 @@ label, whenever they move the bead to any other label (bw-xncg.3); the reasons a
 `criteria-unmet` (bw-derz: the handoff came back and verify's `acceptance` check failed, a criterion unmet or without usable
 evidence, so the failure is the work's own, not a test's, a merge's or a session's; `waitingReasonOfFailedChecks` in
 `verify.ts` ranks `conflict` over `criteria-unmet` over `checks-failed` when several checks fail, and the Merge override
-is not offered for it, since only `checks-failed` has failed checks to override),
+is not offered for it, since only `checks-failed` and `timed-out` have failed checks to override), `timed-out`
+(bw-sxng: every failed command was killed by its time limit and none had shown a failing test, `killedOnlyByTimeout` in
+`verify.ts`. It is not sent back to the session and spends no retry; **Verify now** or **Merge** runs the checks again, and
+the batch merge queue does not bisect it. Mocha's numbered failure lines are not read as a failing test, because fixture
+tests print them in passing runs, so a mocha run killed after a failure but before its summary also reads as timed out, and
+the rerun then shows the failure),
 `conflict`, `permission` and `ai-review` (the Merge gate's AI review found a finding at its `holdAt`, bw-uvke.10, with the
 review itself in `ai_review {findings, cost, at}`, [gates](gates.md)); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
 branch reached `main` without having been `dispatch-needs-merge` (ignored for display while the bead is
@@ -1449,11 +1455,19 @@ Built: `verifyBead(id, backend, workspace, {commands})` in `src/dispatch/verify.
 and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `VerifyWorkspace`
 (`gitVerifyWorkspace`) and the trigger (`verifyFinishedSession`, wired in `src/extension.ts`).
 
-- Adapter: "against the base" is `git merge-base HEAD main` in the refinery checkout, so only
+- Adapter: "against the base" is `git merge-base HEAD <integration ref>` in the refinery checkout, so only
   committed work counts (uncommitted edits and untracked files in the session's worktree are not
   seen) and `main` moving on does not show up as the session's change. `run` executes each
   command through the shell in that checkout with a time limit of its own (["Time limits per command"](#time-limits-per-command-bw-nfrt)); on timeout the whole
   process tree is killed and the run fails.
+  A command **ends when its process exits** (bw-zjsc), not when its output closes, and the limit counts only until
+  then. If the output is still open 2 s after the exit, something the command started was left running: the log says so,
+  names it, and the command's own exit code stands. The leftover is not killed. *Why:* a detached grandchild can hold
+  the pipe (`cmd` with a redirect and `powershell` pass their inheritable copy of it on, even to a child started with
+  `stdio: 'ignore'`), and waiting for the pipe reported passing kit runs as timeouts. Windows keeps only a dead
+  parent's pid, so the names there are what descends from the shell plus processes started during the command whose
+  parent is gone, which may include unrelated ones; on Linux they are the processes carrying the command's
+  `BW_COMMAND_MARKER`.
 - Refinery checkout (`prepare`/`dispose` on `VerifyWorkspace`, implemented by `gitVerifyWorkspace`;
   the merge queue reuses it): verify makes a temporary detached worktree
   (`<tmpdir>/bw-verify-*`, `git worktree add --detach`) at the bead worktree's committed `HEAD`,
@@ -1618,8 +1632,11 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `kit/hooks/lib/test-integrity.js` (bw-kakc), is run by verify and, on a `done` handoff, by
   `handoff.js` before it writes anything, so the session sees the verdict (rule and an example entry
   in the message) first; `bd-claim.js` warns a removal/replacement bead which tests mention what it names.
-  The change is read against the **merge-base** of the branch and main (`readChange`, bw-ksjc), so a test
-  main added after the branch point is never read as removed by the bead. A **revert the merge queue makes**
+  **Diff base (bw-ksjc, bw-ajvf):** never main's tip as a tree, so a test main added after the branch point is
+  never read as removed by the bead. `handoff.js` (`readChange`) diffs the worktree against the **merge-base** of
+  `HEAD` and the main branch, or the later merge-base with `refs/beadweaver/main` when the branch has taken that
+  ref by a merge. Verify diffs its [refinery checkout](#verify) (the branch merged onto the integration ref)
+  against that checkout's merge-base with the ref, which is the ref commit it merged onto. A **revert the merge queue makes**
   (`autoRevert.ts`) writes `tests_touched` itself: each test file and test name the reverted commit added
   (`RevertGit.addedTests`), reason `reverted with <bead>`, so it passes without anyone editing it. The judge
   below is wired into every verify entry point: the session-end verify, Verify now, the merge queue's
@@ -2548,8 +2565,18 @@ that was removed. Beadweaver's own temporary checkouts.
 The bookkeeping of Claude Code's skill sync (bw-hmgp): in `~/.claude/skills/synced/<account>/`, the file
 `.last-complete-round`, the `.staging/` folder and `manifest.json.tmp*` leftovers. The sync rewrites them while sessions
 run, so watching them held beads whose session wrote nothing outside its worktree (that the sync is the writer is
-inferred from their place and content, not observed). The synced skills and `manifest.json` stay watched, since sessions
-load them; so does a file of one of those names anywhere else.
+inferred from their place and content, not observed). A file of one of those names anywhere else is watched.
+
+A synced skill update that the sync's manifest records (bw-agnp). Each capture keeps, per account, every `manifest.json`
+entry's `updatedAt` and content hash. Left out: the files of a skill whose entry got another `updatedAt`, came or went; a
+`manifest.json` that differs only by such entries and its `lastUpdated`; and a new file in `~/.claude/skills/.trash/`
+holding what one of those files held. Listed: a skill edited or added with no such entry, an entry rewritten under the
+same `updatedAt`, any other change to the manifest, and everything when the manifest is gone or does not parse. Why: the
+skills are instructions later sessions load, so a session writing one must not pass unseen, yet every hold on a skill
+file seen up to 2026-12-31 came with a manifest change. The user chose (2027-01-01) this over leaving out all of
+`skills/synced/`. That the sync moves `updatedAt` with each update is inferred from two skills' file times, not
+documented. A session that rewrites the manifest too is not seen. A baseline recorded without the entries leaves nothing
+out.
 
 A file removed from `~/.claude/skills/.trash/` (bw-ahbh). The sync moves the skills it drops there, and Claude Code's
 retention clean-up deletes them once they are older than `cleanupPeriodDays` (30 days by default), or sooner when there
@@ -2965,18 +2992,19 @@ Verify and the merge queue's re-check, the batch path included, give each comman
 
 1. `gateTimeouts[<the exact command>]`;
 2. `gateTimeouts.kit` or `gateTimeouts.integration`, which cover every command of that tier (the whole-tier npm
-   scripts and `run-selected.js <tier>`, whose file list changes from bead to bead);
+   scripts, their shards, and `run-selected.js <tier>`, whose file list changes from bead to bead);
 3. the tier's built-in limit: kit 30 minutes, integration (and host) 20 (bw-uwqd);
 4. 10 minutes.
 
 `gateTimeouts` is a settings key in minutes, read from all three layers like `gateCommands`, and edited on the
 [Gates page](gates.md#editing-gates). A command over its limit
 has its whole process tree killed, and its output ends with the limit it hit and where that came from
-(`time limit reached (10 min, the default limit): command timed out after 600000 ms and was killed`).
+(`time limit reached (10 min, the default limit): command timed out after 600000 ms and was killed`). Verify doubles
+whichever limit applies when another test run holds a slot beside the command (bw-sxng, [docs/testing.md](../testing.md)
+"Two runs at once"); the line then gives the total and says it was doubled.
 
-The built-in integration limit can be too short for this repo: the tier was killed at 20 minutes on 2026-12-04 while
-another verify ran, and took 1,467 s through verify's rerun step on 2027-01-01. The user sets this repo's limits on the
-Gates page; bw-rhme splits the suites so that a single command stays short.
+The user sets this repo's own limits on the Gates page. The kit and integration suites run as three shards each
+(bw-rhme), so a single command stays well short of its tier's limit.
 
 #### Merge queue: path-conditional gate commands (bw-zgdn)
 
@@ -3343,6 +3371,7 @@ The folder also holds `location.json` (the main checkout it was made for), writt
 - **The project layer is the landed tree.** It is `git show refs/beadweaver/<main>:.beadweaver/settings.json` (one local git call, no fetch), never a working tree or a bead branch. A bead that edits the file is verified and landed under its base's settings; the next bead sees the new values once the queue has moved the ref. No ref, or no file at it: no project layer.
 - **Not project-settable: `allowedCommands`, `intervalCommands`, `shadowTiers`, `validations`, `queueRerun`, `testSlotLimit`, `testPriority`, and `sessionCap`** (the session cap is VS Code's `beadweaver.lite.maxSessions`, user scope). They constrain what a session may run or what the host runs unattended, so a landed change would widen the next session with only the merge as review. A project file that sets one has it ignored, with a logged line naming the key (R12); local and user still set them. (`validations`, `queueRerun`, `testSlotLimit` and `testPriority` are not named in the design table; they are classed with the host-unattended and capacity keys.)
 - **Takes all three layers:** `landStrategy` (default `squash`), `catchUpMinutes` (default 5, `0` off; an explicit `beadweaver.git.catchUpMinutes` in VS Code Settings still wins), `mergePath`, `onPostMergeFailure`, `idPrefix`, `gateCommands`, `gatePaths`, `gateTimeouts`, `intervalMinutes`, `quietWindows`.
+- **Committed gate commands always run (bw-fwqv):** a local `gateCommands` list adds to the project file's and cannot drop from it ([main-authority.md 4.11](main-authority.md)).
 - `bw settings show` prints every field, its value and the layer it came from (`local`, `project`, `user` or `default`), then a `warning:` line for each ignored or fallen-back value.
 
 ## Target branch (bw-rjqy)

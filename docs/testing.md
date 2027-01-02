@@ -111,7 +111,7 @@ Before the handoff, a session (a dispatched `/bw-dispatch` or a manual `/bead`) 
 for what it changed; no category is required. What each costs: unit (`npm test`) runs in seconds; kit (`npm run test:kit`) takes
 about 11 minutes; a full `npm run test:integration` takes about 8 minutes and holds the project's one test slot for that
 long, so every other session's and the merge gate's tests wait behind it. Narrowing is cheaper:
-`BW_TEST_GREP='<name>' npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`),
+`BW_TEST_GREP='<name>' npm run test:integration`, one [shard](#the-integration-and-kit-suites-in-shards-bw-rhme), a single kit file (`node kit/test/test-<name>.js`),
 `node --test <file>`, the one `npm run demo:*` script that drives the change. Whatever the session ran, the Merge gate
 runs Build and tests on the bead before it lands, and Scheduled checks (the
 [interval and post-merge runs](#test-tiers)) cover the full tiers. Why: required tests belong where they are enforced, at
@@ -625,8 +625,38 @@ any of them ([conventions](design/conventions.md#time-limits-per-command-bw-nfrt
 | integration (`npm run test:integration`, `test:integration-host`, `run-selected.js integration\|host`) | 20 min | 485, 547 and 599 s in verify logs, once cut off before its summary; 2x the worst passing run |
 | everything else (compile, unit, scripts) | 10 min | unchanged; none of them has come near it |
 
+**Two runs at once (bw-sxng)**: waiting for a test slot is not timed (bw-asvn), but two runs holding slots side by side slow
+each other. A slot-taking command that had another slot holder beside it when it started, or when it reached its limit, gets
+twice the limit. A command killed with no test seen failing leaves the bead `timed-out`, not failed
+([conventions](design/conventions.md)).
+
 An explicit `timeoutMs` option still applies to every command (tests use it). Verify runs in the installed extension, so
 the new limits take effect only once merged and the extension reloaded.
+
+### The integration and kit suites in shards (bw-rhme)
+
+Each of the two suites also runs as three smaller commands, each well inside its limit, so a timeout points at a third of
+the suite:
+
+| Suite | Commands | The whole suite in one command |
+|---|---|---|
+| integration (git-bd) | `npm run test:integration:1`, `:2`, `:3` | `npm run test:integration` |
+| kit | `npm run test:kit:1`, `:2`, `:3` | `npm run test:kit` |
+
+- **Which files:** [scripts/test-shards.js](../scripts/test-shards.js) lists every test file of the suite and
+  [scripts/shard-balance.js](../scripts/shard-balance.js) deals them out, heaviest first onto the lightest shard, by
+  measured seconds per file (`WEIGHTS`). A new test file needs no entry: it counts as an average file. To see a shard's
+  files, read the `run-selected` line it prints first.
+- **Every file is in exactly one shard:** `node --test scripts/test-shards.test.js` compares the union of the shards with
+  the files the whole-suite command runs, and `package.json` with the shard count (it runs with `npm test`).
+- **A shard is an ordinary narrowed run** (`run-selected.js <tier> <files>`): it takes a test slot, and its run log line
+  is the suite's command with `scope: narrowed`. `BW_NO_CACHE=1` forces a real integration run.
+- **One integration shard at a time in a checkout:** each builds first, and the build empties `out/`, so a second one
+  started meanwhile makes the first fail with `Cannot find module ... out/test/...`.
+- **Verify** splits a selection the same way: a few files stay one command, a large one (any `kit/` change selects all of
+  kit) becomes up to three per suite, each with the suite's command limit.
+- **Use the shards** wherever a suite is configured as a command of its own (a validation, `gateCommands`,
+  `intervalCommands`). CI still runs `npm run test:kit` in one job.
 
 Use `node kit/test/<file>.js` directly to run one file in isolation (bypassing concurrency and the
 `SERIAL_ONLY` exemptions entirely), or `npm run test:linux` for the Docker-based concurrent path.
@@ -1289,6 +1319,10 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   `TEMP`/`TMP`/`TMPDIR` at one `bw-kit-run-*` folder and removes it when the run ends, since most kit test files
   never remove their own sandboxes (`rid-*`, `no-progress-*`, `bd-ws-test-*` had piled up by the hundred). Test:
   `node kit/test/test-run-all-log.js`.
+- **Kit tests run with bd's usage metrics off** (bw-esdf): `run-all.js` starts each file with `DO_NOT_TRACK=1`, and
+  `kit/test/prepared-store.js` sets it for a file run on its own. Why: bd's detached `bd send-metrics` keeps the
+  sandbox as its working directory for 10-20 s, so on Windows the sandbox cannot be removed (`EBUSY`). Test:
+  `node kit/test/test-no-telemetry.js`.
 - **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and a kit or script test run directly
   (`node kit/test/<file>`, `node --test <file>`) is outside both the sealed temp and the kit runner's. For what those
   leave there is the sweep:
@@ -1447,7 +1481,8 @@ Verify at handoff and the merge queue's re-check are the same `checkRerun` ([ver
 do this. First the project's gate commands run (here `npm run compile` and `npm test`: the unit tier, no VS Code window). Then,
 only when all of them passed, `VerifyWorkspace.selectTests` asks [scripts/select-tests.js](../scripts/select-tests.js) which
 host, git-bd, kit and tooling tests the changed files reach, and [testSelection.ts](../src/dispatch/testSelection.ts) turns the
-answer into one `node scripts/run-selected.js <tier> <files...>` command per tier that has any
+answer into one `node scripts/run-selected.js <tier> <files...>` command per tier that has any (up to three for a large
+integration or kit selection, [shards](#the-integration-and-kit-suites-in-shards-bw-rhme))
 ([run-selected.js](../scripts/run-selected.js): host narrows the VS Code run with `BW_TEST_FILES`, integration and tooling use
 `BW_INTEGRATION_FILES` and `BW_SCRIPT_TEST_FILES`, kit runs one process per file, pooled by `kit/test/run-all.js` as `npm run test:kit` is). The selector is only asked in a checkout that
 has `scripts/select-tests.js`; any other project's rerun runs its gate commands alone.
@@ -1474,8 +1509,8 @@ diff, against the real selector), `mergeQueue.test.ts` "bw-qhkb.5 AC3" (the queu
 **The five quick source checks are in the gate (bw-kxnt).** The committed repo layer `.beadweaver/settings.json` adds, after
 `npm run compile` and `npm test`, the CSS-token, assertion-free-test, bare-`mkdtemp`, demo-label and `windowsHide` checks
 (file-reading only, seconds), each path-gated to the files it scans, so a bead that breaks one waits at verify with that
-command named instead of the break surfacing in a background run. A local-layer `gateCommands` outranks the repo layer
-(per field): remove it from `~/.beadweaver/projects/<name>.json` for the repo list to apply. Test: `verify.test.ts` "bw-kxnt" (unit, one case per check).
+command named instead of the break surfacing in a background run. A local-layer `gateCommands` adds to this list and
+cannot drop from it (bw-fwqv, [main-authority.md 4.11](design/main-authority.md)). Test: `verify.test.ts` "bw-kxnt" (unit, one case per check).
 
 ### The full pass (bw-qhkb.6)
 
@@ -1782,6 +1817,11 @@ present and fresh.
 `createDemoRun()` gives a run everything it must not share: that workspace, a free debug port (never a fixed one),
 a VS Code profile and an extest storage directory. All are removed on exit unless `--keep` (or `BW_KEEP_TEMP=1`,
 see [Temp workspaces](#temp-workspaces-bw_keep_temp-and-the-sweep)), which leaves them and prints the workspace path.
+
+**A demo that slings calls `trustDemoFolder(claudeConfigDir, workspace)`** (bw-vefb) with the run's own temp
+`CLAUDE_CONFIG_DIR`. The workspace is new on every run, so Claude Code does not trust it and the launcher would stop at
+its modal question, which a test host refuses and nothing in a demo answers. The helper refuses a config directory
+outside the temp folder, so the user's own `.claude.json` is never written.
 
 | Entry point | Scenario |
 |---|---|
@@ -2234,6 +2274,14 @@ module.exports = {
 Test: `npm run compile && npm run compile:tests`, then `node --test scripts/demo/record.test.js`. It opens real
 windows (about 2 minutes). Under `npm run test:scripts` the recording tests are skipped; the refusals and the starting
 commit helper run.
+
+## Reviewing a recorded change, end to end (`npm run demo:watch-at-merge`, bw-czcn.9)
+
+`scripts/demo/run-watch-at-merge-demo.js` records a real UI fix of this repo (bw-fmty) with `demo:record`'s command in a
+throwaway clone, then reviews it on the decision page of a scripted bead in an ordinary VS Code window, from **Merge…**
+to the merge, and writes the walkthrough and its recording to bw-czcn.9's media folder. It needs ffmpeg and takes a
+test slot while it records. **An ordinary window, not an extension test:** VS Code refuses modal dialogs while it hosts
+a test run, so a demo that has to show one of Merge's questions drives the window over DevTools from outside.
 
 ## Demo recordings and their captions
 

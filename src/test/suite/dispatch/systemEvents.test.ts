@@ -260,7 +260,7 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     i.metadata = { ...i.metadata, dispatch_retry_count: '2' };
     const r = await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
     assert.strictEqual(r?.passed, true);
-    const rerunReason = 'rerun: `npm test` exit 1 (2 failing)\n2 failing';
+    const rerunReason = 'rerun: `npm test` exit 1 (2 failing)\n2 failing; ran `npm test` (runs for every change)';
     assert.deepStrictEqual(withoutSteps(recorded), [
       ['bw-x', { kind: 'state', to: 'verifying', source: 'observed', cause: 'session-end' }],
       ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['rerun'], reason: rerunReason }],

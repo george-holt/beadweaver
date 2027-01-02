@@ -302,6 +302,18 @@ export function killedByTimeout(output: string): boolean {
   return /command timed out after \d+ ms and was killed\s*$/.test(output);
 }
 
+/**
+ * Killed by the timeout with no test seen failing first (bw-sxng): only this says nothing about the work. A failure is
+ * read from the runner's summary count or the kit runner's `FAIL <file>` line; mocha's numbered failure lines are not
+ * read, since fixture tests print them in passing runs.
+ */
+export function killedOnlyByTimeout(output: string): boolean {
+  return killedByTimeout(output) && !runnerCounts(output).failing && !/^FAIL\s+test-\S+\.js\s/m.test(output);
+}
+
+/** A failed check that is only the machine running out of time: waits as `timed-out`, never sent back to the session. */
+export const TIMED_OUT_PREFIX = 'timed out: the checks ran past their time limit and no test had failed, so nothing is known to be wrong with the work; Verify now runs them again.';
+
 const CHECK_LABEL: Record<CheckResult['name'], string> = {
   handoff: 'handoff',
   acceptance: 'evidence',
@@ -627,8 +639,16 @@ export function decisionOf(issue: Issue, meta: Record<string, unknown>): Decisio
       detail,
     };
   }
+  if (reason === 'timed-out') {
+    return {
+      ask: `The checks for ${issue.id} ran out of time. Verify now runs them again.`,
+      options: [DISCUSS_OPTION],
+      recommendation: { option: 'Discuss', why: 'No test had failed, so there is nothing for the session to fix; Discuss only if it keeps timing out.' },
+      detail,
+    };
+  }
   if (reason !== undefined) {
-    const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
+    const spent =Number(text(meta[META_RETRY_COUNT]) || '0');
     const retryUnused = Number.isFinite(spent) && spent <= 0;
     return {
       // bw-derz: unmet criteria are the work's own failure, so the ask says so; `detail` already lists them with the agent's evidence.
@@ -804,23 +824,26 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
  * "N passing" in the output: a test of the extest reporter prints a fake failing spec ("1 failing") inside the log
  * of the run that tests it, and those lines are fixture output, not results.
  *
- * Two summaries are read, each only where the runner prints it. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP
- * `# pass N`), summed over the `node --test` processes a command starts; when present they are the whole answer.
- * Mocha: the *last* `N passing` line at the start of a line and the `N failing` line that follows it before any other
- * `passing` line (mocha prints failing right after passing; nothing means 0 failing is not printed, so it stays undefined).
+ * Summaries are read only where a runner prints them. node:test: the `ℹ pass N` / `ℹ fail N` lines (or TAP `# pass N`),
+ * summed over the `node --test` processes a command starts. Mocha under our TimingReporter (bw-ubpg): every line of the
+ * run's own summary starts `[  N.Ns]`, which a fixture spec's output does not, so those are summed, and added to node's.
+ * With neither, mocha's *last* `N passing` line at the start of a line and the `N failing` line that follows it before any
+ * other `passing` line (mocha prints failing right after passing; 0 failing is not printed, so it stays undefined).
  */
 export function runnerCounts(output: string): { passing?: number; failing?: number } {
   const lines = output.split(/\r?\n/);
-  const node = { passing: undefined as number | undefined, failing: undefined as number | undefined };
+  const own: { passing?: number; failing?: number } = {};
   for (const line of lines) {
-    const m = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
-    if (m) {
-      const key = m[1] === 'pass' ? 'passing' : 'failing';
-      node[key] = (node[key] ?? 0) + Number(m[2]);
+    const node = /^\s*(?:ℹ|#)\s+(pass|fail)\s+(\d+)\s*$/.exec(line);
+    const mocha = /^\[\s*\d+\.\ds\]\s+(\d+)\s+(passing|failing)\b/.exec(line);
+    const count = node ? Number(node[2]) : mocha ? Number(mocha[1]) : undefined;
+    if (count !== undefined) {
+      const key = node?.[1] === 'pass' || mocha?.[2] === 'passing' ? 'passing' : 'failing';
+      own[key] = (own[key] ?? 0) + count;
     }
   }
-  if (node.passing !== undefined || node.failing !== undefined) {
-    return { ...(node.passing !== undefined ? { passing: node.passing } : {}), ...(node.failing !== undefined ? { failing: node.failing } : {}) };
+  if (own.passing !== undefined || own.failing !== undefined) {
+    return own;
   }
   const found: { passing?: number; failing?: number } = {};
   let last = -1;
@@ -892,7 +915,8 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
     skipped = configured.filter((c) => commandPaths[c] && !touchesPaths(changed, commandPaths[c]));
     commands = configured.filter((c) => !skipped.includes(c));
   }
-  const skippedNote = skipped.length > 0 ? `; skipped (no changed path in their tier): ${skipped.map((c) => `\`${c}\``).join(', ')}` : '';
+  // bw-fwqv: every configured gate command is named, run or skipped, with why.
+  const skippedNote = skipped.length > 0 ? `; skipped ${skipped.map((c) => `\`${c}\` (no changed file under ${commandPaths?.[c]?.join(', ')})`).join(', ')}` : '';
   if (commands.length === 0) {
     return { name: 'rerun', ok: true, detail: `no command selected by the changed paths${skippedNote}`, runs: [] };
   }
@@ -922,6 +946,13 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   };
   await ws.plan?.(commands).catch(() => undefined);
   await runAll(commands);
+  const ranNote = `; ran ${pairs
+    .map(({ run }) => {
+      const paths = commandPaths?.[run.command];
+      const why = run.reused ? 'passed earlier, not run again' : paths ? `changed files under ${paths.join(', ')}` : 'runs for every change';
+      return `\`${run.command}\` (${why})`;
+    })
+    .join(', ')}`;
   // bw-qhkb.5: then only the integration tests the change reaches (the gate commands above built what the selector reads).
   // Not run when a gate command failed: the check is red already, and a failed compile leaves nothing to select from.
   let selectionNote = '';
@@ -943,12 +974,12 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   }
   const failed = pairs.filter((p) => p.run.exitCode !== 0);
   const slotContention = failed.length > 0 && failed.every((p) => neverGotTestSlot(p.output));
-  const timedOut = failed.length > 0 && !slotContention && failed.every((p) => killedByTimeout(p.output));
+  const timedOut = failed.length > 0 && !slotContention && failed.every((p) => killedOnlyByTimeout(p.output) && !p.run.failingTests?.length);
   const failingTests = failed.length > 0 && !slotContention && !timedOut ? await ws.failingTests?.() : undefined;
   return {
     name: 'rerun',
     ok: failed.length === 0,
-    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + skippedNote + selectionNote,
+    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + ranNote + skippedNote + selectionNote,
     runs: pairs.map((p) => p.run),
     ...(failingTests ? { failingTests } : {}),
     ...(slotContention ? { slotContention: true as const } : {}),
@@ -1255,7 +1286,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
             passed: false,
             label: LABEL_WAITING,
             waitingReason: waitingReasonOfFailedChecks(failed),
-            reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '),
+            reason: `${waitingReasonOfFailedChecks(failed) === 'timed-out' ? `${TIMED_OUT_PREFIX} ` : ''}${failed.map((c) => `${c.name}: ${c.detail}`).join(' | ')}`,
             checks,
             // A failed GitHub CI run's own log is the one the session is told to read (bw-tfwx.11).
             ...(ciLog ?? logPath ? { logPath: ciLog ?? logPath } : {}),
@@ -1269,12 +1300,16 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
 /**
  * Why a failed set of checks makes the bead wait (bw-eptd.3, bw-derz): a branch that does not merge onto the ref is a
  * `conflict`; otherwise a failed `acceptance` check -- a criterion unmet, or without usable evidence -- is
- * `criteria-unmet`, the work's own failure; anything else (tests, integrity, handoff, start) is `checks-failed`.
+ * `criteria-unmet`, the work's own failure; a rerun that only ran out of time, and nothing else, is `timed-out`
+ * (bw-sxng); anything else (tests, integrity, handoff, start) is `checks-failed`.
  * One classifier for `checkBead` and the Merge override's re-derivation (`withOverride`), so they cannot disagree.
  */
-export function waitingReasonOfFailedChecks(failed: readonly Pick<CheckResult, 'name'>[]): WaitingReason {
+export function waitingReasonOfFailedChecks(failed: readonly Pick<CheckResult, 'name' | 'timedOut'>[]): WaitingReason {
   if (failed.some((c) => c.name === 'merge')) {
     return 'conflict';
+  }
+  if (failed.length > 0 && failed.every((c) => c.timedOut)) {
+    return 'timed-out';
   }
   return failed.some((c) => c.name === 'acceptance') ? 'criteria-unmet' : 'checks-failed';
 }
@@ -1345,8 +1380,8 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   let sentBack = false;
   let sendBackError: unknown;
   // GitHub that could not answer (bw-tfwx.11) is nothing the session can fix: it waits on the user instead.
-  // Nor is a bead the user's setting holds for them (bw-dhns.11).
-  if (failure && !conflict && opts.sendBack && !result.checks.some((c) => c.ciUnavailable || c.holdForUser)) {
+  // Nor is a bead the user's setting holds for them (bw-dhns.11), nor a check that only ran out of time (bw-sxng).
+  if (failure && !conflict && result.waitingReason !== 'timed-out' && opts.sendBack &&!result.checks.some((c) => c.ciUnavailable || c.holdForUser)) {
     try {
       await flush();
       sentBack = await opts.sendBack(result);

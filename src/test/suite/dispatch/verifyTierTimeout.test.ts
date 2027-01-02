@@ -63,6 +63,11 @@ suite('commandLimit (bw-nfrt): a time limit per command or tier from the setting
     assert.strictEqual(commandLimit('npm run test:integration', set).ms, minutes(40));
   });
 
+  test('a tier name covers that tier\'s shards (bw-rhme)', () => {
+    assert.strictEqual(commandLimit('npm run test:kit:2', { kit: 45 }).ms, minutes(45));
+    assert.strictEqual(commandLimit('npm run test:integration:3', { integration: 40 }).ms, minutes(40));
+  });
+
   test('the exact command wins over its tier, and a setting can be shorter than the built-in limit', () => {
     assert.strictEqual(commandLimit('npm run test:kit', { kit: 45, 'npm run test:kit': 5 }).ms, minutes(5));
   });
